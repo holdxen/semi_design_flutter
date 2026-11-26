@@ -631,7 +631,7 @@
 | 622 | editor | `editor/contrib/linesOperations/test/browser/copyLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/copyLinesCommand.test.dart` | pending |
 | 623 | editor | `editor/contrib/linesOperations/test/browser/linesOperations.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/linesOperations.test.dart` | pending |
 | 624 | editor | `editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/moveLinesCommand.test.dart` | pending |
-| 625 | editor | `editor/contrib/linesOperations/test/browser/sortLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/sortLinesCommand.test.dart` | pending |
+| 625 | editor | `editor/contrib/linesOperations/test/browser/sortLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/sortLinesCommand.test.dart` | tested |
 | 626 | editor | `editor/contrib/linkedEditing/browser/linkedEditing.ts` | `lib/src/monaco/editor/contrib/linkedEditing/browser/linkedEditing.dart` | pending |
 | 627 | editor | `editor/contrib/linkedEditing/test/browser/linkedEditing.test.ts` | `lib/src/monaco/editor/contrib/linkedEditing/test/browser/linkedEditing.test.dart` | pending |
 | 628 | editor | `editor/contrib/links/browser/getLinks.ts` | `lib/src/monaco/editor/contrib/links/browser/getLinks.dart` | tested |
@@ -768,7 +768,7 @@
 | 759 | editor | `editor/standalone/test/browser/standaloneServices.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneServices.test.dart` | pending |
 | 760 | editor | `editor/test/browser/commands/shiftCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/shiftCommand.test.dart` | pending |
 | 761 | editor | `editor/test/browser/commands/sideEditing.test.ts` | `lib/src/monaco/editor/test/browser/commands/sideEditing.test.dart` | pending |
-| 762 | editor | `editor/test/browser/commands/trimTrailingWhitespaceCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/trimTrailingWhitespaceCommand.test.dart` | pending |
+| 762 | editor | `editor/test/browser/commands/trimTrailingWhitespaceCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/trimTrailingWhitespaceCommand.test.dart` | tested |
 | 763 | editor | `editor/test/browser/config/editorConfiguration.test.ts` | `lib/src/monaco/editor/test/browser/config/editorConfiguration.test.dart` | pending |
 | 764 | editor | `editor/test/browser/config/editorLayoutProvider.test.ts` | `lib/src/monaco/editor/test/browser/config/editorLayoutProvider.test.dart` | tested |
 | 765 | editor | `editor/test/browser/config/fontMeasurements.test.ts` | `lib/src/monaco/editor/test/browser/config/fontMeasurements.test.dart` | tested |
@@ -827,7 +827,7 @@
 | 818 | editor | `editor/test/common/core/textEdit.test.ts` | `lib/src/monaco/editor/test/common/core/textEdit.test.dart` | tested |
 | 819 | editor | `editor/test/common/core/textLength.test.ts` | `lib/src/monaco/editor/test/common/core/textLength.test.dart` | tested |
 | 820 | editor | `editor/test/common/diff/diffComputer.test.ts` | `lib/src/monaco/editor/test/common/diff/diffComputer.test.dart` | pending |
-| 821 | editor | `editor/test/common/languages/defaultDocumentColorsComputer.test.ts` | `lib/src/monaco/editor/test/common/languages/defaultDocumentColorsComputer.test.dart` | pending |
+| 821 | editor | `editor/test/common/languages/defaultDocumentColorsComputer.test.ts` | `lib/src/monaco/editor/test/common/languages/defaultDocumentColorsComputer.test.dart` | tested |
 | 822 | editor | `editor/test/common/model/annotations.test.ts` | `lib/src/monaco/editor/test/common/model/annotations.test.dart` | tested |
 | 823 | editor | `editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.dart` | tested |
 | 824 | editor | `editor/test/common/model/bracketPairColorizer/brackets.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/brackets.test.dart` | pending |
@@ -881,7 +881,7 @@
 | 872 | editor | `editor/test/common/services/markerDecorationsService.test.ts` | `lib/src/monaco/editor/test/common/services/markerDecorationsService.test.dart` | pending |
 | 873 | editor | `editor/test/common/services/modelService.test.ts` | `lib/src/monaco/editor/test/common/services/modelService.test.dart` | pending |
 | 874 | editor | `editor/test/common/services/semanticTokensDto.test.ts` | `lib/src/monaco/editor/test/common/services/semanticTokensDto.test.dart` | tested |
-| 875 | editor | `editor/test/common/services/semanticTokensProviderStyling.test.ts` | `lib/src/monaco/editor/test/common/services/semanticTokensProviderStyling.test.dart` | pending |
+| 875 | editor | `editor/test/common/services/semanticTokensProviderStyling.test.ts` | `lib/src/monaco/editor/test/common/services/semanticTokensProviderStyling.test.dart` | tested |
 | 876 | editor | `editor/test/common/services/testEditorWorkerService.ts` | `lib/src/monaco/editor/test/common/services/testEditorWorkerService.dart` | pending |
 | 877 | editor | `editor/test/common/services/testTextResourcePropertiesService.ts` | `lib/src/monaco/editor/test/common/services/testTextResourcePropertiesService.dart` | tested |
 | 878 | editor | `editor/test/common/services/testTreeSitterLibraryService.ts` | `lib/src/monaco/editor/test/common/services/testTreeSitterLibraryService.dart` | tested |
@@ -889,7 +889,7 @@
 | 880 | editor | `editor/test/common/services/unicodeTextModelHighlighter.test.ts` | `lib/src/monaco/editor/test/common/services/unicodeTextModelHighlighter.test.dart` | pending |
 | 881 | editor | `editor/test/common/testTextModel.ts` | `lib/src/monaco/editor/test/common/testTextModel.dart` | pending |
 | 882 | editor | `editor/test/common/view/overviewZoneManager.test.ts` | `lib/src/monaco/editor/test/common/view/overviewZoneManager.test.dart` | tested |
-| 883 | editor | `editor/test/common/viewLayout/lineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart` | pending |
+| 883 | editor | `editor/test/common/viewLayout/lineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart` | tested |
 | 884 | editor | `editor/test/common/viewLayout/lineHeights.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart` | pending |
 | 885 | editor | `editor/test/common/viewLayout/linesLayout.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/linesLayout.test.dart` | pending |
 | 886 | editor | `editor/test/common/viewLayout/viewLineRenderer.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/viewLineRenderer.test.dart` | pending |

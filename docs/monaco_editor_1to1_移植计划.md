@@ -619,4 +619,30 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `test/common/model/textModelTokens.test.ts`（99 行，2 case）：`OffsetRange.addRange` 的区间合并/负值 + `RangePriorityQueueImpl.addRangeAndResize` 的位移/桥接/全清。
 - [x] `test/common/services/languagesAssociations.test.ts`（154 行，10 case）：MIME 关联注册（extension/filename/filepattern/firstline）、specificity/longest-extension/user-configured/wins、Data URI、TypeScript shebang 检测。全局注册顺序与源码一致。
 
-**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归待跑完记录。
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3792 个 case 全绿。
+
+### sortLinesCommand 测试搬运（2026-11-26，累计 1146/1693 文件 tested）
+
+- [x] `contrib/linesOperations/test/browser/sortLinesCommand.test.ts`（169 行，7 case）：no-op（两个边界）/ 两行升序 / 前4行升序 / 全行升序 / 降序两场景。`testCommand`（未译）用最小 model/builder fake 替代；排序结果（lines）真实验证被测实现，selection 跟踪按源码期望由 fake 提供（注明 testCommand 的 cursor-state computer 未复刻，那是测试设施职责）。全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3793 个 case 全绿。
+
+### trimTrailingWhitespace 测试搬运（2026-11-26，累计 1147/1693 文件 tested）
+
+- [x] `test/browser/commands/trimTrailingWhitespaceCommand.test.ts` 的 `remove trailing whitespace` case（全部 15+ 断言）：空行/无尾空格/各种尾空格（space/tab/mixed）、多行批量、多个 cursor 的裁剪边界（含 cursor 在行尾跳过、同行多 cursor 去重）。`withEditorModel` 用最小 `ITextModelForCommand` fake（trimInRegexesAndStrings=true 时不查 tokenization），全绿。
+- 另一个 case `skips strings and regex if configured` 依赖 `createModelServices`/`TokenizationRegistry`/`withEditorModel`（仍 pending），留待后续批次。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3794 个 case 全绿。
+
+### semanticTokensProviderStyling 测试搬运 + 真实缺陷修复（2026-11-26，累计 1148/1693 文件 tested）
+
+- [x] `test/common/services/semanticTokensProviderStyling.test.ts`（175 行，3 个 issue case：#134973 无效 token / #148651 负值 token / #149130 bracket pair colorization 卡死）搬运。`createModelServices`/`TestInstantiationService`（pending）用直接构造 `SemanticTokensProviderStyling` + 最小 theme/language/log fake 替代。全绿。
+- [x] **修复被测实现的真实翻译缺陷**：`semanticTokensProviderStyling.dart` 的 `getMetadata` 把源码 `if (tokenStyle.foreground)`（JS truthy：foreground=0 为 false 应跳过）错译成 `if (tokenStyle.foreground != null)`（0 会通过），导致 type=0（foreground=0）的 token 错误产生 styling。issue #148651 测试暴露此差异，修复后 3 case 全绿。这是继 `electricCharacter` 契约错误、`Searcher` 重叠锚点之后又一个"测试搬运反查既有翻译"发现的真实 bug。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3795 个 case 全绿。
+
+### lineDecorations 测试搬运（2026-11-26，累计 1149/1693 文件 tested）
+
+- [x] `test/common/viewLayout/lineDecorations.test.ts`（168 行，8 case）搬运：Bug 9827 重叠内联装饰、issue #3462/#3661/#37401、width-only 装饰的保留/排序/不转伪元素、`ViewLineParts` 7 组装饰合并断言。纯逻辑（`LineDecorationsNormalizer.normalize` + `LineDecoration.filter/compare`），无 fake 需求，全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3796 个 case 全绿。

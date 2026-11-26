@@ -133,7 +133,9 @@ class SemanticTokensProviderStyling {
             metadata |=
                 strikethroughBit | MetadataConsts.semanticUseStrikethrough;
           }
-          if (tokenStyle.foreground != null) {
+          // 1:1: source uses `if (tokenStyle.foreground)` (JS truthiness:
+          // foreground == 0 is falsy and must be skipped).
+          if (tokenStyle.foreground != null && tokenStyle.foreground != 0) {
             final int foregroundBits =
                 tokenStyle.foreground! << MetadataConsts.foregroundOffset;
             metadata |= foregroundBits | MetadataConsts.semanticUseForeground;
