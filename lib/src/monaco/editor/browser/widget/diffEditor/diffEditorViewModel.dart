@@ -688,7 +688,15 @@ class _ProviderRef {
 }
 
 class _Provider {
-  _Provider(this._spec);
+  _Provider(this._spec) {
+    final List<Object?> raw = (_spec['diffs'] as List<Object?>?) ?? <Object?>[];
+    for (final Object? item in raw) {
+      _diffs.add(_mkDiff(_map(item))!);
+    }
+    if (_diffs.isEmpty) {
+      _diffs.add(IDocumentDiff(<DetailedLineRangeMapping>[], <MovedText>[], false, false));
+    }
+  }
 
   final Map<String, Object?> _spec;
   final Object _event = Object();
@@ -698,7 +706,7 @@ class _Provider {
 
   void fireChange() => _record('provider.onDidChange');
 
-  IDocumentDiff computeDiff(
+  IDocumentDiff? computeDiff(
     _TextModel original,
     _TextModel modified,
     Map<String, Object?> options,
@@ -716,11 +724,6 @@ class _Provider {
     });
     final IDocumentDiff? override = diffsOverride;
     if (override != null) return override;
-    final List<Object?> raw = (_spec['diffs'] as List<Object?>?) ?? <Object?>[];
-    for (final Object? item in raw) {
-      _diffs.add(_mkDiff(_map(item))!);
-    }
-    if (_diffs.isEmpty) _diffs.add(IDocumentDiff(<DetailedLineRangeMapping>[], <MovedText>[], false, false));
     final IDocumentDiff result = _diffs[_index < _diffs.length - 1 ? _index++ : _diffs.length - 1];
     return result;
   }
@@ -897,7 +900,7 @@ class UnchangedRegion {
     _shouldHideControls = derived<bool>(this, (reader) =>
         _visibleLineCountTop.read(reader) + _visibleLineCountBottom.read(reader) ==
             lineCount &&
-        !isDragged.read(reader));
+        isDragged.read(reader) == null);
     isDragged = observableValue<Object?>(this, null);
 
     final num top2 = _clamp(visibleLineCountTop, 0, lineCount);
@@ -1108,7 +1111,7 @@ class DiffEditorViewModel extends Disposable implements IDiffEditorViewModel {
     final _Signal contentChangedSignal = observableSignal('contentChangedSignal');
     final RunOnceScheduler debouncer = _register(
       RunOnceScheduler(() => contentChangedSignal.trigger(null), 200),
-    );
+    ) as RunOnceScheduler;
 
     autorun((_Reader reader) {
       final _UnchangedRegionsState? lastUnchangedRegions = _unchangedRegions.read(reader);
@@ -1640,6 +1643,13 @@ Object? _stable(Object? value) {
     return <String, Object?>{'lineRangeMapping': _stable(value.lineRangeMapping)};
   }
   if (value is UnchangedRegion) return _stableRegion(value);
+  if (value is _UnchangedRegionsState) {
+    return <String, Object?>{
+      'regions': value.regions.map(_stable).toList(),
+      'originalDecorationIds': value.originalDecorationIds,
+      'modifiedDecorationIds': value.modifiedDecorationIds,
+    };
+  }
   if (value is LineRange) {
     return <Object?>[value.startLineNumber, value.endLineNumberExclusive];
   }
@@ -1814,6 +1824,7 @@ Map<String, Object?> _runScenario(Map<String, dynamic> config) {
   final DiffEditorViewModel instance =
       DiffEditorViewModel(model, options, service);
 
+  SerializedState? lastSerialized;
   final List<Object?> snapshots = <Object?>[_snapshot('init', instance)];
   for (final Object? rawStep in (config['steps'] as List<Object?>?) ?? <Object?>[]) {
     final Map<String, Object?> step = _map(rawStep);
@@ -1915,7 +1926,6 @@ Map<String, Object?> _runScenario(Map<String, dynamic> config) {
       // The replay carrier completes synchronously; awaiting is still exercised.
       instance.waitForDiff();
     }
-    SerializedState? lastSerialized;
     if (step['serialize'] == true) {
       lastSerialized = instance.serializeState();
       _resultEvent(lastSerialized);

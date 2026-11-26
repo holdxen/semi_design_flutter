@@ -54,8 +54,10 @@ void main() {
       'applyEdits',
     ]) {
       test('$category matches', () {
+        final String caseKey =
+            category == 'normalizeRange' ? 'normalize' : category;
         final Map<String, Object?> result = _replay(category, <String, dynamic>{
-          'cases': _truth['helperCases'][category],
+          'cases': _truth['helperCases'][caseKey],
         });
         expect(
           result['results'],

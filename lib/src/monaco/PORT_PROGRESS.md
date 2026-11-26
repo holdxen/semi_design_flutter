@@ -135,11 +135,11 @@
 | 126 | editor | `editor/browser/widget/diffEditor/delegatingEditorImpl.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/delegatingEditorImpl.dart` | tested |
 | 127 | editor | `editor/browser/widget/diffEditor/diffEditor.contribution.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffEditor.contribution.dart` | tested |
 | 128 | editor | `editor/browser/widget/diffEditor/diffEditorOptions.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffEditorOptions.dart` | tested |
-| 129 | editor | `editor/browser/widget/diffEditor/diffEditorViewModel.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffEditorViewModel.dart` | pending |
-| 130 | editor | `editor/browser/widget/diffEditor/diffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffEditorWidget.dart` | pending |
-| 131 | editor | `editor/browser/widget/diffEditor/diffProviderFactoryService.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffProviderFactoryService.dart` | pending |
-| 132 | editor | `editor/browser/widget/diffEditor/embeddedDiffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/embeddedDiffEditorWidget.dart` | pending |
-| 133 | editor | `editor/browser/widget/diffEditor/features/gutterFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/gutterFeature.dart` | pending |
+| 129 | editor | `editor/browser/widget/diffEditor/diffEditorViewModel.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffEditorViewModel.dart` | tested |
+| 130 | editor | `editor/browser/widget/diffEditor/diffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffEditorWidget.dart` | tested |
+| 131 | editor | `editor/browser/widget/diffEditor/diffProviderFactoryService.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/diffProviderFactoryService.dart` | tested |
+| 132 | editor | `editor/browser/widget/diffEditor/embeddedDiffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/embeddedDiffEditorWidget.dart` | tested |
+| 133 | editor | `editor/browser/widget/diffEditor/features/gutterFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/gutterFeature.dart` | tested |
 | 134 | editor | `editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature.dart` | pending |
 | 135 | editor | `editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.dart` | pending |
 | 136 | editor | `editor/browser/widget/diffEditor/features/overviewRulerFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/overviewRulerFeature.dart` | pending |
