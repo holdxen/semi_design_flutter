@@ -512,3 +512,17 @@ semi_design_flutter/
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；本批新增测试 3+22+11(同构)+7 个 case；全量回归 3755 个 case 全绿。
 
 **folding 模块剩余**：仅 `folding.ts`（1326 行，贡献层接线 + 24 个 action 类，依赖 40+ 模块）——注意当前 `folding.dart` 是部分搬运（只含 SelectedLines/RangeProvider/FoldingLimitReporter 三个声明），完整翻译需把它升级为全量实现并把声明内联，属下一独立大批次。
+
+### folding 模块收官：folding.ts（2026-11-26，累计 1125/1693 文件 tested）
+
+`editor/contrib/folding/` 全部文件完成。本批把 `folding.ts`（1326 行）从"仅 3 个声明的部分搬运"升级为完整 1:1 实现：
+
+- [x] `FoldingController`（447 行）：生命周期（构造/onModelChanged/onFoldingStrategyChanged）、view state 存取、range provider 选择、debounce 调度、鼠标 down/up 折叠交互、cursor reveal。**关键适配**：`editorExtensions.dart`/`stableEditorScroll.dart`/`languageConfigurationRegistry.dart` 未译 → `EditorAction`/注册函数/`StableEditorScrollState` 用本地契约承载；erased service（`IContextKeyServiceType` 有私有字段不可外部实现）→ 用 dynamic 辅助函数 `_bindContextKey`。
+- [x] `RangesLimitReporter`：limit/computed/limited + onDidChange 仅在变化时 fire。
+- [x] `toSelectedLines` 完整版（含非空 selections 分支）、`foldingArgumentsConstraint`、`FoldingArguments`、`FoldingRange` carrier。
+- [x] 24 个 action 类 + 19 个 `registerEditorAction` + 7 个 FoldLevelAction 循环 + `_executeFoldingRangeProvider` 命令注册（收拢到 `registerFolding()`，Dart 无顶层语句）。
+- [x] 自建 11 个 case（toSelectedLines、foldingArgumentsConstraint、RangesLimitReporter、静态 ID、Fold/Unfold/FoldAll/FoldLevel/FoldRangeFromSelection 的 invoke）全绿。
+
+**folding 模块完成清单**：folding.ts / foldingRanges.ts / foldingModel.ts / hiddenRangeModel.ts / indentRangeProvider.ts / syntaxRangeProvider.ts / foldingDecorations.ts + 6 个源码测试搬运，共 8 源文件 + 6 测试文件。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；folding 模块零 error/warning；全量回归 3766 个 case 全绿。

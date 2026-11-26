@@ -167,7 +167,7 @@ final String expanded =
 class FoldingDecorationProvider implements IDecorationProvider {
   FoldingDecorationProvider(this.editor);
 
-  final ICodeEditorForFoldingDecorations editor;
+  final Object editor;
 
   /// showFoldingControls: 'always' | 'never' | 'mouseover' = 'mouseover'
   String showFoldingControls = 'mouseover';
@@ -342,11 +342,11 @@ class FoldingDecorationProvider implements IDecorationProvider {
   @override
   T? changeDecorations<T>(
       T? Function(IModelDecorationsChangeAccessor accessor) callback) {
-    return editor.changeDecorations<T>(callback);
+    return (editor as dynamic).changeDecorations<T>(callback);
   }
 
   @override
   void removeDecorations(List<String> decorationIds) {
-    editor.removeDecorations(decorationIds);
+    (editor as dynamic).removeDecorations(decorationIds);
   }
 }

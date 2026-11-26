@@ -480,7 +480,7 @@
 | 471 | editor | `editor/contrib/find/test/browser/replacePattern.test.ts` | `lib/src/monaco/editor/contrib/find/test/browser/replacePattern.test.dart` | tested |
 | 472 | editor | `editor/contrib/floatingMenu/browser/floatingMenu.contribution.ts` | `lib/src/monaco/editor/contrib/floatingMenu/browser/floatingMenu.contribution.dart` | pending |
 | 473 | editor | `editor/contrib/floatingMenu/browser/floatingMenu.ts` | `lib/src/monaco/editor/contrib/floatingMenu/browser/floatingMenu.dart` | pending |
-| 474 | editor | `editor/contrib/folding/browser/folding.ts` | `lib/src/monaco/editor/contrib/folding/browser/folding.dart` | pending |
+| 474 | editor | `editor/contrib/folding/browser/folding.ts` | `lib/src/monaco/editor/contrib/folding/browser/folding.dart` | tested |
 | 475 | editor | `editor/contrib/folding/browser/foldingDecorations.ts` | `lib/src/monaco/editor/contrib/folding/browser/foldingDecorations.dart` | tested |
 | 476 | editor | `editor/contrib/folding/browser/foldingModel.ts` | `lib/src/monaco/editor/contrib/folding/browser/foldingModel.dart` | tested |
 | 477 | editor | `editor/contrib/folding/browser/foldingRanges.ts` | `lib/src/monaco/editor/contrib/folding/browser/foldingRanges.dart` | tested |
