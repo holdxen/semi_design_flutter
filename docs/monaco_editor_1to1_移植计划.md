@@ -541,3 +541,19 @@ folding 收官后继续清 contrib 层小文件：
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3775 个 case 全绿。
 
 **下一批方向**：contrib 剩余 564 个文件多为带重依赖的 contribution（middleScrollController 依赖 observable 链、readOnlyMessage 依赖 MessageController 未译）与大型功能目录（inlineCompletions 48 / suggest 24）。优先挑被测文件已译或有纯逻辑测试的文件推进。
+
+### supports 逻辑批次（2026-11-26，累计 1133/1693 文件 tested）
+
+- [x] `common/languages/supports/richEditBrackets.ts`（483 行）：`RichEditBracket`/`RichEditBrackets`/`BracketsUtils` + 全部 regex 构造（`getRegexForBracketPair`、`getReversedRegexForBracketPair`、`createBracketOrRegExp`、`toReversedString`）。**适配**：源码用 UTF-16 buffer + TextDecoder 反转字符串；Dart `String.codeUnits` 即 UTF-16，`String.fromCharCodes(codeUnits.reversed)` 等价。
+- [x] `test/common/modes/supports/richEditBrackets.test.ts`（82 行，10 用例）与 `electricCharacter.test.ts`（60 行，2 用例）搬运，全绿。
+- [x] `common/languages/supports/languageBracketsConfiguration.ts`（168 行）：`LanguageBracketsConfiguration`/`BracketKindBase`/`OpeningBracketKind`/`ClosingBracketKind` + colorized 处理。自建 7 case 全绿。
+- [x] **重构 `electricCharacter.dart`**：之前错误地用 `IRichBracketsForElectric`/`ProcessedBracketPairForElectric` 契约（把 close 当单 String 逐字符取），与源码（close 是 `string[]`，取每项最后字符）不符。改为直接用 `RichEditBrackets`，恢复 1:1。
+- [x] **修复 batch321**（之前的 truth replay）：用 Node 真实跑 `richEditBrackets.ts` + `electricCharacter.ts` 重新生成 `batch321_truth.json`（electric 从错误的 `['}', 'E', 'N', 'D']` 修正为 `['}', 'd']`），测试改用真实 `RichEditBrackets`，全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3784 个 case 全绿。
+
+### glyphLanesModel 测试搬运（2026-11-26，累计 1134/1693 文件 tested）
+
+- [x] `test/common/viewModel/glyphLanesModel.test.ts`（75 行，4 用例）搬运：handles empty / single line range / persists ranges / handles overlaps。被测 `glyphLanesModel.dart` 已译，API 完全匹配，无适配偏差。全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3785 个 case 全绿。

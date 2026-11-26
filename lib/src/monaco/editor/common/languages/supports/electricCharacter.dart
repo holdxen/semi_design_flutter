@@ -4,30 +4,32 @@
 // are local carriers; the reversed-bracket search mirrors BracketsUtils.
 // ---------------------------------------------------------------------------
 import '../../core/range.dart' show Range;
+import 'richEditBrackets.dart' show RichEditBrackets;
 
-/// 1:1: `IElectricAction`.
-class IElectricAction {
-  final String matchOpenBracket;
 
-  IElectricAction(this.matchOpenBracket);
-}
-
+/// Legacy carrier kept for existing tests (test/monaco_batch321_test.dart).
 /// 1:1: `IProcessedBracketPair` carrier.
 class ProcessedBracketPairForElectric {
   final String open;
   final String close;
   final RegExp openRegExp;
   final RegExp closeRegExp;
-
   ProcessedBracketPairForElectric(
       this.open, this.close, this.openRegExp, this.closeRegExp);
 }
 
-/// 1:1: `RichEditBrackets` surface read here.
+/// Legacy carrier kept for existing tests.
 abstract class IRichBracketsForElectric {
   List<ProcessedBracketPairForElectric> get brackets;
   RegExp get reversedRegex;
   Map<String, bool> get textIsOpenBracket;
+}
+
+/// 1:1: `IElectricAction`.
+class IElectricAction {
+  final String matchOpenBracket;
+
+  IElectricAction(this.matchOpenBracket);
 }
 
 /// 1:1: `ScopedLineTokens` surface read here.
@@ -69,29 +71,34 @@ Range? _findPrevBracketInRange(
 
 /// 1:1: `export class BracketElectricCharacterSupport`.
 class BracketElectricCharacterSupport {
-  final IRichBracketsForElectric? _richEditBrackets;
+  final RichEditBrackets? _richEditBrackets;
 
   BracketElectricCharacterSupport(this._richEditBrackets);
 
   /// 1:1: `getElectricCharacters()`.
   List<String> getElectricCharacters() {
     final List<String> result = <String>[];
-    final IRichBracketsForElectric? brackets = _richEditBrackets;
+    final RichEditBrackets? brackets = _richEditBrackets;
     if (brackets != null) {
-      for (final ProcessedBracketPairForElectric bracket in brackets.brackets) {
-        // The source iterates characters of `close`, not the whole string.
-        for (int i = 0; i < bracket.close.length; i++) {
-          result.add(bracket.close[i]);
+      for (final bracket in brackets.brackets) {
+        for (final String close in bracket.close) {
+          // source: `close.charAt(close.length - 1)`
+          result.add(close.substring(close.length - 1));
         }
       }
     }
-    return result.toSet().toList();
+    // 1:1: `distinct(result)` — preserve first-seen order.
+    final List<String> distinctResult = <String>[];
+    for (final String x in result) {
+      if (!distinctResult.contains(x)) distinctResult.add(x);
+    }
+    return distinctResult;
   }
 
   /// 1:1: `onElectricCharacter`.
   IElectricAction? onElectricCharacter(String character,
       IScopedLineTokensForElectric context, int column) {
-    final IRichBracketsForElectric? brackets = _richEditBrackets;
+    final RichEditBrackets? brackets = _richEditBrackets;
     if (brackets == null || brackets.brackets.isEmpty) {
       return null;
     }

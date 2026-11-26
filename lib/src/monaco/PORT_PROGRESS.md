@@ -263,9 +263,9 @@
 | 254 | editor | `editor/common/languages/supports/indentRules.ts` | `lib/src/monaco/editor/common/languages/supports/indentRules.dart` | tested |
 | 255 | editor | `editor/common/languages/supports/indentationLineProcessor.ts` | `lib/src/monaco/editor/common/languages/supports/indentationLineProcessor.dart` | pending |
 | 256 | editor | `editor/common/languages/supports/inplaceReplaceSupport.ts` | `lib/src/monaco/editor/common/languages/supports/inplaceReplaceSupport.dart` | tested |
-| 257 | editor | `editor/common/languages/supports/languageBracketsConfiguration.ts` | `lib/src/monaco/editor/common/languages/supports/languageBracketsConfiguration.dart` | pending |
+| 257 | editor | `editor/common/languages/supports/languageBracketsConfiguration.ts` | `lib/src/monaco/editor/common/languages/supports/languageBracketsConfiguration.dart` | tested |
 | 258 | editor | `editor/common/languages/supports/onEnter.ts` | `lib/src/monaco/editor/common/languages/supports/onEnter.dart` | tested |
-| 259 | editor | `editor/common/languages/supports/richEditBrackets.ts` | `lib/src/monaco/editor/common/languages/supports/richEditBrackets.dart` | pending |
+| 259 | editor | `editor/common/languages/supports/richEditBrackets.ts` | `lib/src/monaco/editor/common/languages/supports/richEditBrackets.dart` | tested |
 | 260 | editor | `editor/common/languages/supports/tokenization.ts` | `lib/src/monaco/editor/common/languages/supports/tokenization.dart` | tested |
 | 261 | editor | `editor/common/languages/supports.ts` | `lib/src/monaco/editor/common/languages/supports.dart` | tested |
 | 262 | editor | `editor/common/languages/textToHtmlTokenizer.ts` | `lib/src/monaco/editor/common/languages/textToHtmlTokenizer.dart` | tested |
@@ -298,7 +298,7 @@
 | 289 | editor | `editor/common/model/prefixSumComputer.ts` | `lib/src/monaco/editor/common/model/prefixSumComputer.dart` | tested |
 | 290 | editor | `editor/common/model/textModel.ts` | `lib/src/monaco/editor/common/model/textModel.dart` | pending |
 | 291 | editor | `editor/common/model/textModelPart.ts` | `lib/src/monaco/editor/common/model/textModelPart.dart` | tested |
-| 292 | editor | `editor/common/model/textModelSearch.ts` | `lib/src/monaco/editor/common/model/textModelSearch.dart` | pending |
+| 292 | editor | `editor/common/model/textModelSearch.ts` | `lib/src/monaco/editor/common/model/textModelSearch.dart` | tested |
 | 293 | editor | `editor/common/model/textModelStringEdit.ts` | `lib/src/monaco/editor/common/model/textModelStringEdit.dart` | tested |
 | 294 | editor | `editor/common/model/textModelText.ts` | `lib/src/monaco/editor/common/model/textModelText.dart` | tested |
 | 295 | editor | `editor/common/model/textModelTokens.ts` | `lib/src/monaco/editor/common/model/textModelTokens.dart` | tested |
@@ -853,7 +853,7 @@
 | 844 | editor | `editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.ts` | `lib/src/monaco/editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.dart` | pending |
 | 845 | editor | `editor/test/common/model/textChange.test.ts` | `lib/src/monaco/editor/test/common/model/textChange.test.dart` | tested |
 | 846 | editor | `editor/test/common/model/textModel.test.ts` | `lib/src/monaco/editor/test/common/model/textModel.test.dart` | pending |
-| 847 | editor | `editor/test/common/model/textModelSearch.test.ts` | `lib/src/monaco/editor/test/common/model/textModelSearch.test.dart` | pending |
+| 847 | editor | `editor/test/common/model/textModelSearch.test.ts` | `lib/src/monaco/editor/test/common/model/textModelSearch.test.dart` | tested |
 | 848 | editor | `editor/test/common/model/textModelTokens.test.ts` | `lib/src/monaco/editor/test/common/model/textModelTokens.test.dart` | pending |
 | 849 | editor | `editor/test/common/model/textModelWithTokens.test.ts` | `lib/src/monaco/editor/test/common/model/textModelWithTokens.test.dart` | pending |
 | 850 | editor | `editor/test/common/model/tokenStore.test.ts` | `lib/src/monaco/editor/test/common/model/tokenStore.test.dart` | pending |
@@ -864,11 +864,11 @@
 | 855 | editor | `editor/test/common/modes/supports/autoClosingPairsRules.ts` | `lib/src/monaco/editor/test/common/modes/supports/autoClosingPairsRules.dart` | tested |
 | 856 | editor | `editor/test/common/modes/supports/bracketRules.ts` | `lib/src/monaco/editor/test/common/modes/supports/bracketRules.dart` | tested |
 | 857 | editor | `editor/test/common/modes/supports/characterPair.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/characterPair.test.dart` | pending |
-| 858 | editor | `editor/test/common/modes/supports/electricCharacter.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/electricCharacter.test.dart` | pending |
+| 858 | editor | `editor/test/common/modes/supports/electricCharacter.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/electricCharacter.test.dart` | tested |
 | 859 | editor | `editor/test/common/modes/supports/indentationRules.ts` | `lib/src/monaco/editor/test/common/modes/supports/indentationRules.dart` | tested |
 | 860 | editor | `editor/test/common/modes/supports/onEnter.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/onEnter.test.dart` | pending |
 | 861 | editor | `editor/test/common/modes/supports/onEnterRules.ts` | `lib/src/monaco/editor/test/common/modes/supports/onEnterRules.dart` | tested |
-| 862 | editor | `editor/test/common/modes/supports/richEditBrackets.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/richEditBrackets.test.dart` | pending |
+| 862 | editor | `editor/test/common/modes/supports/richEditBrackets.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/richEditBrackets.test.dart` | tested |
 | 863 | editor | `editor/test/common/modes/supports/tokenization.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/tokenization.test.dart` | tested |
 | 864 | editor | `editor/test/common/modes/testLanguageConfigurationService.ts` | `lib/src/monaco/editor/test/common/modes/testLanguageConfigurationService.dart` | pending |
 | 865 | editor | `editor/test/common/modes/textToHtmlTokenizer.test.ts` | `lib/src/monaco/editor/test/common/modes/textToHtmlTokenizer.test.dart` | pending |
@@ -893,7 +893,7 @@
 | 884 | editor | `editor/test/common/viewLayout/lineHeights.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart` | pending |
 | 885 | editor | `editor/test/common/viewLayout/linesLayout.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/linesLayout.test.dart` | pending |
 | 886 | editor | `editor/test/common/viewLayout/viewLineRenderer.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/viewLineRenderer.test.dart` | pending |
-| 887 | editor | `editor/test/common/viewModel/glyphLanesModel.test.ts` | `lib/src/monaco/editor/test/common/viewModel/glyphLanesModel.test.dart` | pending |
+| 887 | editor | `editor/test/common/viewModel/glyphLanesModel.test.ts` | `lib/src/monaco/editor/test/common/viewModel/glyphLanesModel.test.dart` | tested |
 | 888 | editor | `editor/test/common/viewModel/inlineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewModel/inlineDecorations.test.dart` | pending |
 | 889 | editor | `editor/test/common/viewModel/lineBreakData.test.ts` | `lib/src/monaco/editor/test/common/viewModel/lineBreakData.test.dart` | pending |
 | 890 | editor | `editor/test/common/viewModel/monospaceLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/common/viewModel/monospaceLineBreaksComputer.test.dart` | pending |
