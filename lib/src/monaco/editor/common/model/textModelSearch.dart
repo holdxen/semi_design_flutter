@@ -9,7 +9,7 @@
 //     `RegExp.firstMatch(text, startIndex)` plus an explicit [_lastIndex]
 //     cursor in Searcher, reproducing exec()/lastIndex semantics incl. the
 //     zero-length-match advance (surrogate pair -> +2 else +1).
-//   - `RegExpExecArray` -> Dart `RegExpMatch`; `rawMatches[i]` -> `group(i)`.
+//   - `RegExpExecArray` -> Dart `Match`; `rawMatches[i]` -> `group(i)`.
 // ---------------------------------------------------------------------------
 
 import '../../../base/common/charCode.dart' show CharCode;
@@ -116,7 +116,7 @@ bool isMultilineRegexSource(String searchString) {
 
 /// 1:1: `createFindMatch(range, rawMatches, captureMatches)`
 FindMatch createFindMatch(
-    Range range, RegExpMatch rawMatches, bool captureMatches) {
+    Range range, Match rawMatches, bool captureMatches) {
   if (!captureMatches) {
     return FindMatch(range, null);
   }
@@ -251,7 +251,7 @@ class TextModelSearch {
     int counter = 0;
 
     searcher.reset(0);
-    RegExpMatch? m;
+    Match? m;
     while ((m = searcher.next(text)) != null) {
       result.add(createFindMatch(
           _getMultilineMatchRange(
@@ -353,7 +353,7 @@ class TextModelSearch {
     final Searcher searcher = Searcher(wordSeparators, searchData.regex);
     // Reset regex to search from the beginning
     searcher.reset(0);
-    RegExpMatch? m;
+    Match? m;
     do {
       m = searcher.next(text);
       if (m != null) {
@@ -397,7 +397,7 @@ class TextModelSearch {
     final LineFeedCounter? lfCounter =
         model.getEOL() == '\r\n' ? LineFeedCounter(text) : null;
     searcher.reset(searchStart.column - 1);
-    final RegExpMatch? m = searcher.next(text);
+    final Match? m = searcher.next(text);
     if (m != null) {
       return createFindMatch(
           _getMultilineMatchRange(
@@ -438,7 +438,7 @@ class TextModelSearch {
       int lineNumber, int fromColumn, bool captureMatches) {
     // Set regex to search from column
     searcher.reset(fromColumn - 1);
-    final RegExpMatch? m = searcher.next(text);
+    final Match? m = searcher.next(text);
     if (m != null) {
       return createFindMatch(
           Range(lineNumber, m.start + 1, lineNumber, m.start + 1 + m.group(0)!.length),
@@ -508,7 +508,7 @@ class TextModelSearch {
       Searcher searcher, String text, int lineNumber, bool captureMatches) {
     FindMatch? bestResult;
     searcher.reset(0);
-    RegExpMatch? m;
+    Match? m;
     while ((m = searcher.next(text)) != null) {
       bestResult = createFindMatch(
           Range(lineNumber, m!.start + 1, lineNumber, m.start + 1 + m.group(0)!.length),
@@ -583,43 +583,56 @@ class Searcher {
   int _prevMatchStartIndex;
   int _prevMatchLength;
   int _lastIndex; // mirrors JS regex.lastIndex
-  Iterator<RegExpMatch>? _iterator;
 
   /// 1:1: `reset(lastIndex)` — sets the start offset and clears match state.
   void reset(int lastIndex) {
     _lastIndex = lastIndex;
     _prevMatchStartIndex = -1;
     _prevMatchLength = 0;
-    _iterator = null;
   }
 
   /// 1:1: `next(text)` — mirrors stateful `regex.exec()` with lastIndex.
-  /// Dart RegExp has no lastIndex/exec: use `allMatches` over the WHOLE text
-  /// (so ^/$/\b anchors keep their source semantics) and skip matches before
-  /// [_lastIndex]. Dart's allMatches already advances past zero-length matches.
-  RegExpMatch? next(String text) {
-    _iterator ??= _searchRegex
-        .allMatches(text)
-        .where((RegExpMatch m) => m.start >= _lastIndex)
-        .iterator;
+  /// Dart RegExp has no lastIndex/exec. `matchAsPrefix(text, index)` tries a
+  /// match at an exact index while keeping ^/$/\b anchored to the WHOLE text —
+  /// the exact semantics of JS exec() starting at lastIndex. Scanning index by
+  /// index also finds overlapping anchor matches (e.g. `^` on a later line)
+  /// that Dart's `allMatches` skips after a longer preceding match.
+  Match? next(String text) {
+    final int textLength = text.length;
+    while (_lastIndex <= textLength) {
+      if (_prevMatchStartIndex + _prevMatchLength == textLength) {
+        // Reached end of line — JS exec would return null here.
+        return null;
+      }
+      final Match? m = _searchRegex.matchAsPrefix(text, _lastIndex);
+      if (m == null) {
+        _lastIndex++;
+        continue;
+      }
+      // JS exec() advances lastIndex to the end of the match.
+      _lastIndex = m.end;
 
-    while (_iterator!.moveNext()) {
-      final RegExpMatch m = _iterator!.current;
       final int matchStartIndex = m.start;
       final int matchLength = m.group(0)!.length;
       if (matchStartIndex == _prevMatchStartIndex &&
           matchLength == _prevMatchLength) {
+        if (matchLength == 0) {
+          // empty match: advance by surrogate pair (2) or one otherwise
+          if (strings.getNextCodePoint(text, textLength, _lastIndex) > 0xFFFF) {
+            _lastIndex += 2;
+          } else {
+            _lastIndex += 1;
+          }
+          continue;
+        }
         // Exit early if the regex matches the same range twice
         return null;
       }
       _prevMatchStartIndex = matchStartIndex;
       _prevMatchLength = matchLength;
-      // JS exec() advances lastIndex past the match; mirror it so a later
-      // reset(same text) would start after this match.
-      _lastIndex = m.end == m.start ? m.end + 1 : m.end;
 
       if (_wordSeparators == null ||
-          isValidMatch(_wordSeparators!, text, text.length, matchStartIndex,
+          isValidMatch(_wordSeparators!, text, textLength, matchStartIndex,
               matchLength)) {
         return m;
       }
@@ -627,4 +640,3 @@ class Searcher {
     return null;
   }
 }
-

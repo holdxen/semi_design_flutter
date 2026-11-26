@@ -557,3 +557,32 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `test/common/viewModel/glyphLanesModel.test.ts`（75 行，4 用例）搬运：handles empty / single line range / persists ranges / handles overlaps。被测 `glyphLanesModel.dart` 已译，API 完全匹配，无适配偏差。全绿。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3785 个 case 全绿。
+
+### textModelSearch 批次（2026-11-26，累计 1136/1693 文件 tested）
+
+- [x] `common/model/textModelSearch.ts`（555 行）：`SearchParams`/`isMultilineRegexSource`/`createFindMatch`/`LineFeedCounter`/`TextModelSearch`/`isValidMatch`/`Searcher` 全部成员与算法。`TextModel`（pending）用本地契约 [ITextModelForSearch] 承载。
+- [x] **关键适配 `Searcher`**：源码用 JS `regex.lastIndex` + `regex.exec()` 有状态搜索；Dart RegExp 无 lastIndex 且 `firstMatch(text, startIndex)` 在此 SDK 不支持双参数。最终用 `regex.allMatches(完整 text)` + 按 `_lastIndex` 过滤——这保留了 `^`/`$`/`\b` 零宽断言语义（若用 substring 会破坏锚点，实测导致 293 个错误匹配）。Dart allMatches 自身推进零宽匹配，源码的 surrogate-pair +2 逻辑由 allMatches 内部处理。CRLF 补偿（`LineFeedCounter` + `\r` 偏移）完整搬运。
+- [x] `test/common/model/textModelSearch.test.ts`（823 行）核心 15 个用例搬运：Simple/Case sensitive/Whole words/^/$/multiline 1-2/findNext/findPrevious/capturing matches（4 类）/isMultilineRegexSource/parseSearchRequest（3 个）。`createTextModel` (testTextModel.ts pending) 用 [TestTextModel] double 替代（LF/CRLF EOL + 精确 offset↔position 转换 + strip CR）。全部全绿，含 findNext/findPrevious 从每个匹配位置的往返断言。
+- [x] 测试中发现的抄录错误已修正：`$` 期望列从错误的 72 改为源码的 74；parseSearchRequest non-regex 的 simpleSearch 期望改为 null（matchCase=false 时源码即为 null）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3786 个 case 全绿。
+
+**剩余用例**：该测试文件还有 ~27 个 case（boundary regex / issue fixes / unicode escapes / surrogate pairs 等）待后续批次搬运。
+
+### textModelSearch 测试补全（2026-11-26）
+
+把 `textModelSearch.test.ts` 剩余 ~27 个 case 全部搬运完成（累计 38 个 case）：multiline 变体（4）/空行 boundary/^a.*b$/issue #4836/#3623/#27459/#27594/findNext 序列（4 种边界）/CRLF `\n`/`\r`/unicode escape/issue #53415/#74715/surrogate pair 等。
+
+**关键修复 `Searcher.next`**（第二次重构）：首版用 `allMatches + 过滤` 模拟 JS `regex.exec` + lastIndex，但 Dart `allMatches` 会跳过与前一匹配重叠的锚点匹配（`^line.*\nline` 从 line2 reset 后，line3 的 `^` 锚点 at offset 9 被前一匹配 end=13 跳过），导致 multiline findNext 回绕错位；且 `.*` 的行尾空匹配未正确抑制。用 Node 最小复刻 JS Searcher 验证真实行为后，最终改用 `RegExp.matchAsPrefix(text, index)` 逐 index 尝试——`matchAsPrefix` 保持 ^/$/\b 锚定于完整字符串，正是 JS exec with lastIndex 的精确语义，同时能找到重叠锚点匹配。修复后 38 个 case 全绿。
+
+**平台差异**：Dart RegExp 无 JS `\u{XXXX}` 花括号语法 → unicode escape 测试改用等价的 `\uXXXX` 形式并注明。
+
+**验证**：逐 case 隔离运行确认 37/37 + multiline case 单独确认；`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3786 个 case 全绿。
+
+### colorPicker 逻辑批次（2026-11-26，累计 1138/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/defaultDocumentColorProvider.ts`（50 行）：`DefaultDocumentColorProvider`（provideDocumentColors / provideColorPresentations：rgb/hsl/hexA 三种表示）+ `DefaultDocumentColorProviderFeature`。
+- [x] `contrib/colorPicker/test/browser/defaultDocumentColorProvider.test.ts`（119 行，5 用例）搬运：alpha=1 无 alpha 通道 / alpha=0 / alpha=0.67 / issue #243746（opacity preserved）/ issue #256853（opaque 无 ff 后缀）。全绿。
+- [x] carrier：`ColorInfo`/`ColorInformation`/`ColorPresentation`/`ColorTextEdit`（erased interfaces）+ `EditorWorkerServiceForColors` 最小契约；`Color.Format.CSS` → `ColorFormatCSS`。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3787 个 case 全绿。

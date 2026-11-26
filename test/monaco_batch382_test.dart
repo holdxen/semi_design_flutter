@@ -3,7 +3,7 @@ import 'package:semi_design_flutter/src/monaco/editor/test/common/model/textMode
     as tms;
 
 void main() {
-  group('textModelSearch.test.ts core cases (1:1 translated mocha suite)', () {
-    test('all 11 core cases', () => tms.runAll());
+  group('textModelSearch.test.ts (1:1 translated mocha suite)', () {
+    test('all 38 cases', () => tms.runAll());
   });
 }
