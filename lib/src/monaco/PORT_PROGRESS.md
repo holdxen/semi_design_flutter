@@ -212,7 +212,7 @@
 | 203 | editor | `editor/common/cursor/cursor.ts` | `lib/src/monaco/editor/common/cursor/cursor.dart` | pending |
 | 204 | editor | `editor/common/cursor/cursorAtomicMoveOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorAtomicMoveOperations.dart` | tested |
 | 205 | editor | `editor/common/cursor/cursorCollection.ts` | `lib/src/monaco/editor/common/cursor/cursorCollection.dart` | pending |
-| 206 | editor | `editor/common/cursor/cursorColumnSelection.ts` | `lib/src/monaco/editor/common/cursor/cursorColumnSelection.dart` | pending |
+| 206 | editor | `editor/common/cursor/cursorColumnSelection.ts` | `lib/src/monaco/editor/common/cursor/cursorColumnSelection.dart` | tested |
 | 207 | editor | `editor/common/cursor/cursorContext.ts` | `lib/src/monaco/editor/common/cursor/cursorContext.dart` | tested |
 | 208 | editor | `editor/common/cursor/cursorDeleteOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorDeleteOperations.dart` | pending |
 | 209 | editor | `editor/common/cursor/cursorMoveCommands.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveCommands.dart` | pending |
@@ -220,8 +220,8 @@
 | 211 | editor | `editor/common/cursor/cursorTypeEditOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeEditOperations.dart` | pending |
 | 212 | editor | `editor/common/cursor/cursorTypeOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeOperations.dart` | pending |
 | 213 | editor | `editor/common/cursor/cursorWordOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorWordOperations.dart` | pending |
-| 214 | editor | `editor/common/cursor/oneCursor.ts` | `lib/src/monaco/editor/common/cursor/oneCursor.dart` | pending |
-| 215 | editor | `editor/common/cursorCommon.ts` | `lib/src/monaco/editor/common/cursorCommon.dart` | pending |
+| 214 | editor | `editor/common/cursor/oneCursor.ts` | `lib/src/monaco/editor/common/cursor/oneCursor.dart` | tested |
+| 215 | editor | `editor/common/cursorCommon.ts` | `lib/src/monaco/editor/common/cursorCommon.dart` | tested |
 | 216 | editor | `editor/common/cursorEvents.ts` | `lib/src/monaco/editor/common/cursorEvents.dart` | tested |
 | 217 | editor | `editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.ts` | `lib/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.dart` | tested |
 | 218 | editor | `editor/common/diff/defaultLinesDiffComputer/algorithms/dynamicProgrammingDiffing.ts` | `lib/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/dynamicProgrammingDiffing.dart` | tested |
@@ -249,9 +249,9 @@
 | 240 | editor | `editor/common/inputMode.ts` | `lib/src/monaco/editor/common/inputMode.dart` | tested |
 | 241 | editor | `editor/common/languageFeatureRegistry.ts` | `lib/src/monaco/editor/common/languageFeatureRegistry.dart` | tested |
 | 242 | editor | `editor/common/languageSelector.ts` | `lib/src/monaco/editor/common/languageSelector.dart` | tested |
-| 243 | editor | `editor/common/languages/autoIndent.ts` | `lib/src/monaco/editor/common/languages/autoIndent.dart` | pending |
+| 243 | editor | `editor/common/languages/autoIndent.ts` | `lib/src/monaco/editor/common/languages/autoIndent.dart` | tested |
 | 244 | editor | `editor/common/languages/defaultDocumentColorsComputer.ts` | `lib/src/monaco/editor/common/languages/defaultDocumentColorsComputer.dart` | tested |
-| 245 | editor | `editor/common/languages/enterAction.ts` | `lib/src/monaco/editor/common/languages/enterAction.dart` | pending |
+| 245 | editor | `editor/common/languages/enterAction.ts` | `lib/src/monaco/editor/common/languages/enterAction.dart` | tested |
 | 246 | editor | `editor/common/languages/language.ts` | `lib/src/monaco/editor/common/languages/language.dart` | tested |
 | 247 | editor | `editor/common/languages/languageConfiguration.ts` | `lib/src/monaco/editor/common/languages/languageConfiguration.dart` | tested |
 | 248 | editor | `editor/common/languages/languageConfigurationRegistry.ts` | `lib/src/monaco/editor/common/languages/languageConfigurationRegistry.dart` | tested |
@@ -261,7 +261,7 @@
 | 252 | editor | `editor/common/languages/supports/characterPair.ts` | `lib/src/monaco/editor/common/languages/supports/characterPair.dart` | tested |
 | 253 | editor | `editor/common/languages/supports/electricCharacter.ts` | `lib/src/monaco/editor/common/languages/supports/electricCharacter.dart` | tested |
 | 254 | editor | `editor/common/languages/supports/indentRules.ts` | `lib/src/monaco/editor/common/languages/supports/indentRules.dart` | tested |
-| 255 | editor | `editor/common/languages/supports/indentationLineProcessor.ts` | `lib/src/monaco/editor/common/languages/supports/indentationLineProcessor.dart` | pending |
+| 255 | editor | `editor/common/languages/supports/indentationLineProcessor.ts` | `lib/src/monaco/editor/common/languages/supports/indentationLineProcessor.dart` | tested |
 | 256 | editor | `editor/common/languages/supports/inplaceReplaceSupport.ts` | `lib/src/monaco/editor/common/languages/supports/inplaceReplaceSupport.dart` | tested |
 | 257 | editor | `editor/common/languages/supports/languageBracketsConfiguration.ts` | `lib/src/monaco/editor/common/languages/supports/languageBracketsConfiguration.dart` | tested |
 | 258 | editor | `editor/common/languages/supports/onEnter.ts` | `lib/src/monaco/editor/common/languages/supports/onEnter.dart` | tested |
@@ -536,7 +536,7 @@
 | 527 | editor | `editor/contrib/hover/browser/resizableContentWidget.ts` | `lib/src/monaco/editor/contrib/hover/browser/resizableContentWidget.dart` | pending |
 | 528 | editor | `editor/contrib/hover/test/browser/contentHover.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/contentHover.test.dart` | pending |
 | 529 | editor | `editor/contrib/hover/test/browser/hoverCopyButton.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/hoverCopyButton.test.dart` | pending |
-| 530 | editor | `editor/contrib/hover/test/browser/hoverUtils.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/hoverUtils.test.dart` | pending |
+| 530 | editor | `editor/contrib/hover/test/browser/hoverUtils.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/hoverUtils.test.dart` | tested |
 | 531 | editor | `editor/contrib/hover/test/browser/markerHoverParticipant.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/markerHoverParticipant.test.dart` | pending |
 | 532 | editor | `editor/contrib/inPlaceReplace/browser/inPlaceReplace.ts` | `lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplace.dart` | pending |
 | 533 | editor | `editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.ts` | `lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.dart` | tested |

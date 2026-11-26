@@ -658,3 +658,48 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `contrib/editorState/test/browser/editorState.test.ts`（106 行，6 case）搬运：空状态有效、不同 model URI/版本/position/selection/scroll 均无效。`IEditorStateCodeEditor` 用最小 stub fake，直接验证 `EditorState.validate`。全绿。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3798 个 case 全绿。
+
+### autoIndent 依赖环批次（2026-11-26，累计 1153/1693 文件 tested）
+
+啃下上一批识别的最大逻辑阻塞点——`autoIndent.ts` ↔ `indentationLineProcessor.ts` 依赖环。
+
+- [x] `common/languages/supports/indentationLineProcessor.ts`（236 行）：`ProcessedIndentRulesSupport`/`IndentationContextProcessor`/`IndentationLineProcessor`/`isLanguageDifferentFromLineStart`。从 string/comment/regex token 中剥离语言配置括号再交给 `IndentRulesSupport` 判定。
+- [x] `common/languages/autoIndent.ts`（477 行）：`getInheritIndentForLine`/`getGoodIndentForLine`/`getIndentForEnter`/`getIndentActionForType`/`getIndentMetadata` + `IIndentConverter`/`IVirtualModel` + virtual model 构造。
+- [x] **依赖环破解**：`IVirtualModel`（源码定义在 autoIndent.ts）改在 `indentationLineProcessor.dart` 里声明为共享契约，autoIndent.dart 从它导入并 export——Dart 允许循环 import 但共享符号单点定义更清晰。`cursorCommon.dart`（未译）的 `CursorConfiguration` 用本地最小契约（autoIndent + autoClosingPairs）。
+- [x] 忠实度细节：源码 `shouldIndentNextLine(i)`（非 `j`）的"bug"按 1:1 保留并注明；`getInheritIndentForLine` 的 `honorIntentialIndent` 由位置可选改为命名参数（Dart `required` 不能位于 `[]` 内），调用点同步。
+- [x] 两个文件均无源码测试，未自建可能固化错误语义的测试；仅以 analyze 零 error + 全量回归为判据。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3798 个 case 全绿。
+
+### hoverUtils 测试搬运（2026-11-26，累计 1154/1693 文件 tested）
+
+- [x] `contrib/hover/test/browser/hoverUtils.test.ts`（224 行，30+ 断言）搬运：shouldShowHover（on/off/modifier 组合）、isMousePositionWithinElement（内外/边界/PADDING=3/原点/1x1 小元素）、isTriggerModifierPressed（altKey/ctrlKey/metaKey 各组合）。DOM element 用可注入的 `hoverElementRectProvider` 替代，纯逻辑验证，全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3799 个 case 全绿。
+
+### enterAction 翻译（2026-11-26，累计 1155/1693 文件 tested）
+
+- [x] `common/languages/enterAction.ts`（65 行）：`getEnterAction` —— 回车时基于上下文 token + onEnter 规则计算 CompleteEnterAction（indentAction/appendText/removeText/indentation）。autoIndent/indentationLineProcessor 译完后依赖全闭合。无源码测试，判据为 analyze 零 error + 全量回归。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3799 个 case 全绿。
+
+### cursorCommon 翻译（2026-11-26，累计 1156/1693 文件 tested）
+
+- [x] `common/cursorCommon.ts`（435 行）：`CursorConfiguration`（全部 editor option 读取 + autoClosing/surroundingPairs/electricChars + visible/column 转换）、`IColumnSelectData`/`CharacterMap`/`EditOperationType`、`CursorState`/`PartialModelCursorState`/`PartialViewCursorState`/`SingleCursorState`（cursor 状态载体 + equals/move/selection 计算）、`EditOperationResult`、`isQuote`。
+- [x] 适配：`readonly` 字段在构造体赋值 → `late final`；`InputMode` 顶层单例；`Selection.fromPositions` 的 end 是命名可选参；`tabSize`/`visibleColumn` 的 num→int 转换。
+- 无源码测试（与 autoIndent 系列一致），判据为 analyze 零 error + 全量回归。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3799 个 case 全绿。
+
+### cursorColumnSelection 翻译（2026-11-26，累计 1157/1693 文件 tested）
+
+- [x] `common/cursor/cursorColumnSelection.ts`（126 行）：`ColumnSelection.columnSelect`/`columnSelectLeft`/`columnSelectRight`/`columnSelectUp`/`columnSelectDown` + `IColumnSelectResult`。列块选择的坐标计算（visible column ↔ column 转换、LTR/RTL 过滤、越界时回退到每行末尾）。cursorCommon 译完后依赖闭合。无源码测试，判据为 analyze 零 error + 全量回归。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3799 个 case 全绿。
+
+### oneCursor 翻译（2026-11-26，累计 1158/1693 文件 tested）
+
+- [x] `common/cursor/oneCursor.ts`（165 行）：`Cursor` 单光标状态管理（构造/dispose/tracked selection/model↔view state 双向转换/validateViewState with cache/readSelectionFromMarkers）。依赖 cursorCommon（译完）+ cursorContext（tested），契约成员通过 dynamic 调用保持源码形态。无源码测试，判据为 analyze + 全量回归。
+- [x] 顺带修正 cursorCommon 的 `ICursorSimpleModel.normalizePosition` 参数类型：`PositionAffinity` 是 class（static const int），契约参数改为 int 以匹配调用点。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归待跑完记录。

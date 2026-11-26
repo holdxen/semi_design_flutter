@@ -338,7 +338,7 @@ EnterIndentation? getIndentForEnter(
     autoIndent,
     virtualModel,
     range.startLineNumber + 1,
-    false,
+    honorIntentialIndent: false,
     languageConfigurationService: languageConfigurationService,
   );
   if (afterEnterAction == null) {
