@@ -463,7 +463,7 @@
 | 454 | editor | `editor/contrib/dropOrPasteInto/test/browser/editSort.test.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/test/browser/editSort.test.dart` | tested |
 | 455 | editor | `editor/contrib/editorState/browser/editorState.ts` | `lib/src/monaco/editor/contrib/editorState/browser/editorState.dart` | tested |
 | 456 | editor | `editor/contrib/editorState/browser/keybindingCancellation.ts` | `lib/src/monaco/editor/contrib/editorState/browser/keybindingCancellation.dart` | pending |
-| 457 | editor | `editor/contrib/editorState/test/browser/editorState.test.ts` | `lib/src/monaco/editor/contrib/editorState/test/browser/editorState.test.dart` | pending |
+| 457 | editor | `editor/contrib/editorState/test/browser/editorState.test.ts` | `lib/src/monaco/editor/contrib/editorState/test/browser/editorState.test.dart` | tested |
 | 458 | editor | `editor/contrib/find/browser/findController.ts` | `lib/src/monaco/editor/contrib/find/browser/findController.dart` | pending |
 | 459 | editor | `editor/contrib/find/browser/findDecorations.ts` | `lib/src/monaco/editor/contrib/find/browser/findDecorations.dart` | pending |
 | 460 | editor | `editor/contrib/find/browser/findModel.ts` | `lib/src/monaco/editor/contrib/find/browser/findModel.dart` | pending |

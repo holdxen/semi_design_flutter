@@ -646,3 +646,15 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `test/common/viewLayout/lineDecorations.test.ts`（168 行，8 case）搬运：Bug 9827 重叠内联装饰、issue #3462/#3661/#37401、width-only 装饰的保留/排序/不转伪元素、`ViewLineParts` 7 组装饰合并断言。纯逻辑（`LineDecorationsNormalizer.normalize` + `LineDecoration.filter/compare`），无 fake 需求，全绿。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3796 个 case 全绿。
+
+### defaultDocumentColorsComputer 测试搬运（2026-11-26，累计 1150/1693 文件 tested）
+
+- [x] `test/common/languages/defaultDocumentColorsComputer.test.ts`（204 行，13 case）搬运：hex 单/双引号、多色数组、行首/空白、issue #261765（hex-like 标识符排除）、8 位 hex、hsl/hsla 各变体（小数/百分比/CSS Level 4 空格语法）、rgb/rgba 逗号与空格语法。测试自带 `TestDocumentModel`（实现 `IDocumentColorComputerTarget`），直接搬运。全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3797 个 case 全绿。
+
+### editorState 测试搬运（2026-11-26，累计 1151/1693 文件 tested）
+
+- [x] `contrib/editorState/test/browser/editorState.test.ts`（106 行，6 case）搬运：空状态有效、不同 model URI/版本/position/selection/scroll 均无效。`IEditorStateCodeEditor` 用最小 stub fake，直接验证 `EditorState.validate`。全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3798 个 case 全绿。
