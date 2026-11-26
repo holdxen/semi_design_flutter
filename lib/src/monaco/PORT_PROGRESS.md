@@ -217,8 +217,8 @@
 | 208 | editor | `editor/common/cursor/cursorDeleteOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorDeleteOperations.dart` | tested |
 | 209 | editor | `editor/common/cursor/cursorMoveCommands.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveCommands.dart` | pending |
 | 210 | editor | `editor/common/cursor/cursorMoveOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveOperations.dart` | tested |
-| 211 | editor | `editor/common/cursor/cursorTypeEditOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeEditOperations.dart` | pending |
-| 212 | editor | `editor/common/cursor/cursorTypeOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeOperations.dart` | pending |
+| 211 | editor | `editor/common/cursor/cursorTypeEditOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeEditOperations.dart` | tested |
+| 212 | editor | `editor/common/cursor/cursorTypeOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeOperations.dart` | tested |
 | 213 | editor | `editor/common/cursor/cursorWordOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorWordOperations.dart` | pending |
 | 214 | editor | `editor/common/cursor/oneCursor.ts` | `lib/src/monaco/editor/common/cursor/oneCursor.dart` | tested |
 | 215 | editor | `editor/common/cursorCommon.ts` | `lib/src/monaco/editor/common/cursorCommon.dart` | tested |

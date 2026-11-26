@@ -733,3 +733,14 @@ folding 收官后继续清 contrib 层小文件：
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3800 个 case 全绿。
 
 **cursor 操作链闭环**：cursorCommon / cursorColumnSelection / oneCursor / cursorCollection / cursorMoveOperations / cursorDeleteOperations / shiftCommand 均已翻译。剩余 `cursorTypeOperations` 依赖 `cursorTypeEditOperations`（1115 行大文件）仍未译。
+
+### cursor 打字链闭环（2026-11-27，累计 1166/1693 文件 tested）
+
+- [x] `common/cursor/cursorTypeEditOperations.ts`（1115 行）：23 个 operation 类（AutoIndent/AutoClosingOvertype(+Interceptors)/AutoClosingOpenChar/CompositionEndOvertype/SurroundSelection/InterceptorElectricChar/SimpleCharacterType/Enter/Paste/Composition/TypeWithoutInterceptors/Tab + BaseTypeWithAutoClosingCommand/TypeWithAutoClosingCommand/TypeWithIndentationAndAutoClosingCommand）+ 6 个 helpers（getTypingOperation/shouldPushStackElementBetween/normalizeOperationType/isTypingOperation/isAutoClosingOvertype/typeCommand/shiftIndent/unshiftIndent/shouldSurroundChar）。含 auto-closing pair 检测（长 open pair、contained pair、quote vs bracket、balance/neutral character/token 验证）、smart enter 缩进、paste 分发、electric char 匹配。
+- [x] `common/cursor/cursorTypeOperations.ts`（215 行）：`TypeOperations` 调度层（indent/outdent/paste/tab/compositionType/compositionEndWithInterceptors/typeWithInterceptors/typeWithoutInterceptors）。
+- [x] `CompositionOutcome` 单一定义于 cursorTypeEditOperations.dart，cursorTypeOperations.dart re-export（源码定义在后者，循环依赖以单点 carrier 破解）。
+- 无源码测试，判据为 analyze 零 error + 全量回归。
+
+**cursor 核心层全部翻译完成**：cursorCommon / cursorColumnSelection / oneCursor / cursorCollection / cursorMoveOperations / cursorDeleteOperations / shiftCommand / cursorTypeEditOperations / cursorTypeOperations。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3800 个 case 全绿。
