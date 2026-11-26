@@ -664,7 +664,7 @@ final List<(String, Object, _Patch, _Read, _Default)> fields = [
     ),
     (SemiResolvedRadioThemeData d) =>
         d.spacingRadioButtonRadioGroupSmallPaddingY,
-    (SemiThemeData theme) => 4.0,
+    (SemiThemeData theme) => 2.0,
   ),
   (
     r'$spacing-radio_buttonRadioGroup_middle-padding: $spacing-extra-tight',
@@ -1535,7 +1535,7 @@ void main() {
       expect(style.fontWeight, FontWeight.w600);
     }
 
-    testWidgets('button small: paddings 2/4 + 2/16, font 12/16', (
+    testWidgets('button small: paddings 2/2 + 2/16, font 12/16', (
       tester,
     ) async {
       final t = resolved();

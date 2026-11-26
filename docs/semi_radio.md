@@ -116,7 +116,7 @@ advanced 点已选项 → 取消：组值置 null、`event.checked=false`、`eve
 | `$spacing-radio_group_horizontal-marginRight: $spacing-base` | `spacingRadioGroupHorizontalMarginRight` | `16` |
 | `$spacing-radio_buttonRadio-padding: $spacing-extra-tight` | `spacingRadioButtonRadioPadding` | `4` |
 | `$spacing-radio_buttonRadioGroup_small-paddingX: $spacing-super-tight` | `spacingRadioButtonRadioGroupSmallPaddingX` | `2` |
-| `$spacing-radio_buttonRadioGroup_small-paddingY: $spacing-extra-tight` | `spacingRadioButtonRadioGroupSmallPaddingY` | `4` |
+| `$spacing-radio_buttonRadioGroup_small-paddingY: $spacing-extra-tight` | `spacingRadioButtonRadioGroupSmallPaddingY` | `2（本项目覆写，上游 4）` |
 | `$spacing-radio_buttonRadioGroup_middle-padding: $spacing-extra-tight` | `spacingRadioButtonRadioGroupMiddlePadding` | `4` |
 | `$spacing-radio_buttonRadioGroup_large-padding: $spacing-extra-tight` | `spacingRadioButtonRadioGroupLargePadding` | `4` |
 | `$spacing-radio_buttonRadioGroup-paddingRight: $spacing-none` | `spacingRadioButtonRadioGroupPaddingRight` | `0` |

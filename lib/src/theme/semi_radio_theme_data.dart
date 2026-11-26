@@ -1083,7 +1083,7 @@ class SemiRadioThemeData {
     spacingRadioButtonRadioGroupSmallPaddingX:
         spacingRadioButtonRadioGroupSmallPaddingX ?? 2,
     spacingRadioButtonRadioGroupSmallPaddingY:
-        spacingRadioButtonRadioGroupSmallPaddingY ?? 4,
+        spacingRadioButtonRadioGroupSmallPaddingY ?? 2,
     spacingRadioButtonRadioGroupMiddlePadding:
         spacingRadioButtonRadioGroupMiddlePadding ?? 4,
     spacingRadioButtonRadioGroupLargePadding:
