@@ -586,3 +586,37 @@ folding 收官后继续清 contrib 层小文件：
 - [x] carrier：`ColorInfo`/`ColorInformation`/`ColorPresentation`/`ColorTextEdit`（erased interfaces）+ `EditorWorkerServiceForColors` 最小契约；`Color.Format.CSS` → `ColorFormatCSS`。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3787 个 case 全绿。
+
+### languageConfigurationRegistry 基础设施批次（2026-11-26，累计 1140/1693 文件 tested）
+
+这是解锁 `enterAction`/`indentationLineProcessor`/`testLanguageConfigurationService` 等一批文件的关键基础设施。
+
+- [x] `common/languages/languageConfigurationRegistry.ts`（480 行）：`LanguageConfigurationService`/`LanguageConfigurationRegistry`/`ResolvedLanguageConfiguration`/`ComposedLanguageConfiguration`/`LanguageConfigurationChangeEvent` + `computeConfig`/`combineLanguageConfigurations`/`getIndentationAtPosition`/`validateBracketPairs` 全部逻辑。
+- [x] `test/common/modes/languageConfiguration.test.ts`（106 行，11 用例）搬运：`StandardAutoClosingPairConditional.isOK` 的 10 种 notIn 组合 + 配置优先级（priority 100 胜 10）。全绿。
+- [x] **carrier 桥接**：项目里 `LanguageConfiguration`/`OnEnterRule` 在多个库各有同名定义（languageConfiguration.dart / supports/characterPair.dart / supports/onEnter.dart），跨库类型不兼容。用 import 前缀别名（`cp.LanguageConfiguration`/`oe.OnEnterRule`）+ 顶层 bridge 类 [_OnEnterOptions] 转换，保持各库 1:1 不被污染。
+- [x] **Disposable.register 冲突**：源码 `register(languageId, config, priority)` 与 Dart `Disposable.register<T>(o)` 同名，改名为 `registerConfiguration`（文件头注明），调用点同步。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3788 个 case 全绿。
+
+### onEnter 测试批次（2026-11-26，累计 1141/1693 文件 tested）
+
+- [x] `test/common/modes/supports/onEnter.test.ts`（192 行，4 用例）搬运：`uses brackets`（16 个 bracket 断言）、`Issue #121125`（global modifier）、`uses regExpRules`（60+ 断言，javascriptOnEnterRules 全部规则，含 issue #43469）、`issue #141816`（regex literal 中的 `{`）。全绿。
+- [x] `OnEnterRule`/`EnterAction` 跨库同名类型（`languageConfiguration.dart` vs `supports/onEnter.dart`）用 import 前缀别名 `oe.*` 构造，保持各库 1:1 定义。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3789 个 case 全绿。
+
+### testLanguageConfigurationService 搬运（2026-11-26，累计 1142/1693 文件 tested）
+
+- [x] `test/common/modes/testLanguageConfigurationService.ts`（31 行）：测试辅助服务（registry-backed，转发 onDidChange）。同样处理了 `Disposable.register` 冲突（改名 `registerConfiguration`）。无独立测试，随全量回归验证。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3789 个 case 全绿。
+
+### 测试搬运批次（被测源已译）（2026-11-26，累计 1145/1693 文件 tested）
+
+扫描出一批"被测源文件已译、只差测试搬运"的 pending 测试，本批搬 3 个：
+
+- [x] `contrib/semanticTokens/test/browser/getSemanticTokens.test.ts`（48 行，issue #136540）：canceling provider 的 rejection 验证。`createTextModel` 用最小 `ISemanticTokensModel` fake 替代。
+- [x] `test/common/model/textModelTokens.test.ts`（99 行，2 case）：`OffsetRange.addRange` 的区间合并/负值 + `RangePriorityQueueImpl.addRangeAndResize` 的位移/桥接/全清。
+- [x] `test/common/services/languagesAssociations.test.ts`（154 行，10 case）：MIME 关联注册（extension/filename/filepattern/firstline）、specificity/longest-extension/user-configured/wins、Data URI、TypeScript shebang 检测。全局注册顺序与源码一致。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归待跑完记录。
