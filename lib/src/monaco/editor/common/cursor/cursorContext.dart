@@ -25,16 +25,20 @@ abstract class CursorConfigurationForCursorContext {}
 /// 1:1: `export class CursorContext`.
 class CursorContext {
   /// 1:1: `public readonly model: ITextModel`
-  final ITextModelForCursorContext model;
+  ///
+  /// Carried as `Object` (not the empty carrier interface) so the now-ported
+  /// concrete model / config / simple-model types can be passed directly;
+  /// every consumer already reads these members structurally via `as dynamic`.
+  final Object model;
 
   /// 1:1: `public readonly viewModel: ICursorSimpleModel`
-  final ICursorSimpleModelForCursorContext viewModel;
+  final Object viewModel;
 
   /// 1:1: `public readonly coordinatesConverter: ICoordinatesConverter`
   final ICoordinatesConverter coordinatesConverter;
 
   /// 1:1: `public readonly cursorConfig: CursorConfiguration`
-  final CursorConfigurationForCursorContext cursorConfig;
+  final Object cursorConfig;
 
   CursorContext(
     this.model,

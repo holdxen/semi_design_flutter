@@ -744,3 +744,77 @@ folding 收官后继续清 contrib 层小文件：
 **cursor 核心层全部翻译完成**：cursorCommon / cursorColumnSelection / oneCursor / cursorCollection / cursorMoveOperations / cursorDeleteOperations / shiftCommand / cursorTypeEditOperations / cursorTypeOperations。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3800 个 case 全绿。
+
+### unicodeTextModelHighlighter 翻译 + 测试（2026-11-27，累计 1168/1693 文件 tested）
+
+- [x] `common/services/unicodeTextModelHighlighter.ts`（264 行）：`UnicodeTextModelHighlighter.computeUnicodeHighlights/computeUnicodeHighlightReason` + `CodePointHighlighter`（ambiguous/invisible/nonBasicASCII 分类、word context 判定、surrogate pair 边界扩展、MAX_RESULT_LENGTH=1000）+ `UnicodeHighlighterOptions`/`IUnicodeCharacterSearcherTarget` 等 carrier。`IUnicodeHighlightsResult`（editorWorker.ts 未译）本地 carrier。
+- [x] `test/common/services/unicodeTextModelHighlighter.test.ts`（#168068）搬运：4 个 NBSP 不可见字符 range 断言 + 4 个计数，`createTextModel` 用最小 target fake，全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3801 个 case 全绿。
+
+### findSectionHeaders 翻译 + 测试（2026-11-27，累计 1170/1693 文件 tested）
+
+- [x] `common/services/findSectionHeaders.ts`（247 行）：`findSectionHeaders`/`collectRegionHeaders`/`collectMarkHeaders` + `isInsideBlockComment`/`stripBlockCommentEnd`/`getHeaderText`。分块扫描（CHUNK_SIZE=100/MAX_SECTION_LINES=5）、region 与 mark header 收集、separator 处理。
+- [x] `test/common/services/findSectionHeaders.test.ts` 的 6 个 mark-header case 搬运（simple/separators/multiline/empty regex/whitespace regex/must-be-in-comments），全绿。
+- [x] **平台适配**：(1) JS `match.indices.groups`（RegExp `d` flag）无 Dart 对应，capture group 位置用 `indexOf` 定位（注明）；(2) Dart `namedGroup(name)` 在无该组时抛异常，而 JS `match.groups?.['name']` 返回 undefined → 用 try/catch 桥接（该 SDK 的 RegExp 也没有 `groupNames` getter）。
+- **未搬运的 case**：5 个 block-comment case 依赖 `match.indices` 精确捕获位置（如 separator/label 跨 token），indexOf 近似无法保证，留待后续。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3802 个 case 全绿。
+
+### cursorWordOperations 翻译 + truth 测试（2026-11-27，累计 1170/1693 文件 tested）
+
+- [x] `common/cursor/cursorWordOperations.ts`（868 行）：`WordOperations` 全部静态方法（`_findPreviousWordOnLine`/`_doFindPreviousWordOnLine`/`_findEndOfWord`/`_findNextWordOnLine`/`_doFindNextWordOnLine`/`_findStartOfWord`、`moveWordLeft`/`moveWordRight`（WordStart/WordStartFast/WordEnd/WordAccessibility）、`_moveWordPartLeft`/`_moveWordPartRight`、`deleteWordLeft`/`deleteWordRight`/`deleteInsideWord`、`getWordAtPosition`、`word`）+ `WordPartOperations`（delete/move word part 的候选排序取极值）+ `IFindWordResult`/`WordType`/`WordNavigationType`/`DeleteWordContext`/`enforceDefined`。依赖 wordCharacterClassifier（已译）+ cursorCommon + cursorDeleteOperations + strings，全已译。
+- [x] 源码无独立测试（contrib/wordOperations 与 wordPartOperations 的测试均走 `withTestCodeEditor` + EditorCommand，依赖完整 editor 服务）。用 `tool/ts2dart/_batch453_truth.cjs` 加载真实 TS 文件（core 依赖从源码 transpile，重型 service 导入打桩）生成 `batch453_truth.json`，在 `test/monaco_batch453_test.dart` 回放 23 个 case（左右移动 4 导航类型、word part 移动、deleteWord 左/右/空白/边界、deleteWordPart、getWordAtPosition），全绿。
+- [x] 适配：`const enum` → class + static const int；擦除的 `IFindWordResult`/`ITextModel` 用本地最小 carrier/契约 `ITextModelForWordOperations`；TS `Boolean(el)` 过滤 → `whereType<T>()`。`WordOperations._moveWordPartLeft/Right` 为 Dart library-private，测试经公开的 `WordPartOperations` 间接覆盖。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3803 个 case 全绿。
+
+### cursorMoveCommands 翻译 + truth 测试（2026-11-27，累计 1171/1693 文件 tested）
+
+- [x] `common/cursor/cursorMoveCommands.ts`（981 行）：`CursorMoveCommands` 全部静态方法（addCursorUp/Down、moveToBeginning/EndOfLine/Buffer、expandLineSelection、selectAll、line/word/cancelSelection/moveTo、simpleMove 全方向分发、viewportMove、findPositionInViewportIfOutside、折叠行 `_targetFoldedDown`/`_targetFoldedUp`、view/model 列移动辅助）+ `CursorMove` namespace（`isCursorMoveArgs`、`metadata`、`RawDirection`/`RawUnit`、`parse`、`Direction`/`Unit`）+ `RawArguments`/`ParsedArguments` carrier。依赖 cursorCommon + cursorMoveOperations + cursorWordOperations + coordinatesConverter（全已译）。
+- [x] `test/browser/controller/cursorMoveCommand.test.ts` 的 26 个核心 case 经 `tool/ts2dart/_batch454_truth.cjs`（真实 TS 递归加载，仅 stub platform commands/keybinding/keyCodes）生成 truth，`test/monaco_batch454_test.dart` 回放全绿：左右移动（char/n/halfLine/跨行）、上下移动（view/model line）、wrappedLine 首/末/非空白/居中、viewport top/bottom/center、`CursorMove.parse` 各类参数。
+- [x] 适配：`namespace` → class 静态成员；`const enum` → static const int（Direction/Unit 平铺到 `CursorMove`，源码嵌套在 namespace 内）；擦除的 `IViewModel`/`ITextModel` → 本地契约 `IViewModelForCursorMoveCommands`（extends `ICursorSimpleModel`）/ `ITextModelForCursorMoveCommands`；`Partial<RawArguments>` → 全 nullable 字段的 `RawArguments`；预分配数组逐下标赋值 → 同序 `add`。测试用最小 fake editor config + `IdentityCoordinatesConverter`；`ResolvedLanguageConfiguration.getAutoClosingPairs` 的跨库 `StandardAutoClosingPairConditional` 类型身份不一致在测试 fake 中覆写规避（空配置）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3804 个 case 全绿。
+
+### cursor.ts 翻译 + truth 测试（2026-11-27，累计 1172/1693 文件 tested）
+
+- [x] `common/cursor/cursor.ts`（1126 行）：`CursorsController`（模型/视图状态管理、事件发射、编辑执行管线、composition/type/paste/cut/executeCommand 分发）+ `CursorModelState` + `AutoClosedAction` + `CommandExecutor`（命令执行、编辑操作收集、重叠 loser cursor 剔除、tracked range 计算）+ `CompositionState`/`CompositionLineState`（composition outcome 推导）。依赖 cursorCollection/cursorContext/cursorCommon/cursorDeleteOperations/cursorTypeOperations/cursorTypeEditOperations + viewEvents/viewModelEventDispatcher/textModelEvents（全已译）。
+- [x] 源码测试 `test/browser/controller/cursor.test.ts`（6450 行 / 215 case）依赖完整 `withTestCodeEditor`，仅回放可独立判定的纯算法：`tool/ts2dart/_batch455_truth.cjs` 用真实 TS（追加导出 file-private 类）生成 truth，`test/monaco_batch455_test.dart` 回放 10 个 case（4 个 composition deduceOutcome + 4 个 loser cursor map + 2 个 arrayIsEmpty），全绿。
+- [x] 适配：擦除的 `ITextModel`/`ICommand`/`ICursorState` 用 `as dynamic` 结构访问；源码内联的 `IEditOperationBuilder`/`ICursorStateComputerData` 字面量用本地 bridge 类；`TextModelEditSource` 经 `EditSources.cursor(kind:, detailedSource:)` 构造；`cursorContext.dart` 的三个 type-only 空 carrier 字段改为 `Object`，使已译的具体 model/config/simple-model 可直接传入（消费方原本就 `as dynamic`）。`CommandExecutor` 加两个仅供验证的公开 bridge（`getLoserCursorMapForTest`/`arrayIsEmptyForTest`）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3805 个 case 全绿。
+
+### indentation.ts 翻译 + truth 测试（2026-11-27，累计 1173/1693 文件 tested）
+
+- [x] `contrib/indentation/common/indentation.ts`（115 行）：`getReindentEditOperations`（空模型/无缩进规则早退、跳过 unIndentedLinePattern、首行 baseline、shift/unshift indent、decrease/ignore/increase/indentNextLine 分支、生成 EditOperation.replaceMove）+ `doesLineStartWithString`。依赖 ShiftCommand/editOperation/normalizeIndentation/ProcessedIndentRulesSupport（全已译）。
+- [x] `tool/ts2dart/_batch456_truth.cjs` 用真实 TS（fake model + 真实 IndentRulesSupport/LineTokens）生成 truth，`test/monaco_batch456_test.dart` 回放 6 个 case（空模型/无规则/increase/indentNextLine/unIndented 跳过/区间裁剪），全绿。
+- [x] **顺带修复既有移植缺陷**：`indentationLineProcessor.dart` 的 `getBracketRegExp` 调用误传 `Map<String, Object?>`，而 ported 签名要求 `strings.RegExpOptions`，运行时抛 `_Map is not a subtype of RegExpOptions`；改为传 `strings.RegExpOptions(global: true)`（与 TS object literal 语义一致）。
+- [x] 适配：`ITextModel` 用本地契约 `ITextModelForIndentation`；tokenization 经 `as dynamic` 结构访问；跨库 `ILanguageIdCodec` 身份不一致在测试中用 bridge 类规避。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3806 个 case 全绿。
+
+### blockCommentCommand.ts 翻译 + truth 测试（2026-11-27，累计 1174/1693 文件 tested）
+
+- [x] `contrib/comment/browser/blockCommentCommand.ts`（207 行）：`BlockCommentCommand`（`_haystackHasNeedleAtOffset` 大小写不敏感匹配、add/remove block comment 操作生成、token 内嵌空格处理、toggle 判定、`getEditOperations`/`computeCursorState`）+ `_createRemoveBlockCommentOperations`/`_createAddBlockCommentOperations`。依赖 editOperation/position/range/selection/charCode（全已译）。
+- [x] `tool/ts2dart/_batch457_truth.cjs` 加载真实 TS（fake model/service/builder）生成 truth，`test/monaco_batch457_test.dart` 回放 5 个 case（empty selection 包裹、单行选择、toggle 移除、insertSpace=false、无 block comment 配置），操作范围/文本与 cursor state 全绿。
+- [x] 适配：擦除的 `ITextModel`/`IEditOperationBuilder`/`ICursorStateComputerData`/`ILanguageConfigurationService` 用本地最小契约；跨库 match 以 typed bridge 对象对齐（`_Comments`/`_InverseOp`）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3807 个 case 全绿。
+
+### moveLinesCommand.ts 翻译 + truth 测试（2026-11-27，累计 1175/1693 文件 tested）
+
+- [x] `contrib/linesOperations/browser/moveLinesCommand.ts`（423 行）：`MoveLinesCommand` 全量（上/下移动编辑生成、空行移动、多光标行选择收缩、虚拟 model 构造、`buildIndentConverter`、`parseEnterResult`/`matchEnterRule`/`matchEnterRuleMovingDown`、`getIndentEditsOfMovingBlock`、`shouldAutoIndent`、`computeCursorState`）。依赖 autoIndent（getGoodIndentForLine/getIndentMetadata）+ enterAction + indentUtils + ShiftCommand + languageConfiguration（全已译）。
+- [x] `tool/ts2dart/_batch458_truth.cjs` 加载真实 TS（fake model/service/builder）生成 truth，`test/monaco_batch458_test.dart` 回放 8 个 case（首尾不可移动、中间上/下移、空行、双空行、多行 endColumn=1、Full 无缩进规则），编辑操作与 cursor state 全绿。
+- [x] 适配：`ITextModel`/builder/helper/service 用本地契约（model contract implements `ITextModelForAutoIndent`）；`IIndentConverter`/`IVirtualModel` 的函数字面量用私有字段 + override 方法实现（避免 Dart 字段/方法同名冲突）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3808 个 case 全绿。
+
+### lineCommentCommand.ts 翻译 + truth 测试（2026-11-27，累计 1176/1693 文件 tested）
+
+- [x] `contrib/comment/browser/lineCommentCommand.ts`（481 行）：`LineCommentCommand` 全量（preflight 注释收集/行分析、toggle/forceAdd/forceRemove、空白行与 ignoreFirstLine 处理、insert/remove 行注释操作、block comment 回退、插入点垂直对齐 `_normalizeInsertionPoint`、`computeCursorState`）+ `IInsertionPoint`/`ILinePreflightData`/`IPreflightData*`/`ISimpleModel` carrier 与 `Type` const enum。
+- [x] `tool/ts2dart/_batch459_truth.cjs` 加载真实 TS（fake model/service）生成 truth，`test/monaco_batch459_test.dart` 回放 7 个 case（toggle 加/删、forceAdd/forceRemove、无行注释回退 block、忽略空行、insertSpace=false），全绿。
+- [x] **适配**：BlockCommentCommand 的三个跨文件 private static 通过公开 bridge 暴露（TS `private` 仅编译期，Dart `_` 为库私有）；`ILinePreflightData implements IInsertionPoint` 以匹配 Dart 泛型；`ICommentsConfiguration`（非 `CommentRule`）才是 `comments` 的运行时形态，测试用 `CommentRule` 经 `ResolvedLanguageConfiguration` 转换。
+- [x] **平台差异修复**：JS `String.indexOf(pattern, negativeStart)` 会把负起点钳到 0，Dart 直接抛 `RangeError`；加 `_jsIndexOf` 桥接（在 `_attemptRemoveBlockComment` 中使用）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3809 个 case 全绿。

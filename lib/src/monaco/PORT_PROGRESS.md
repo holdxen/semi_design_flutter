@@ -209,17 +209,17 @@
 | 200 | editor | `editor/common/core/textChange.ts` | `lib/src/monaco/editor/common/core/textChange.dart` | tested |
 | 201 | editor | `editor/common/core/wordCharacterClassifier.ts` | `lib/src/monaco/editor/common/core/wordCharacterClassifier.dart` | tested |
 | 202 | editor | `editor/common/core/wordHelper.ts` | `lib/src/monaco/editor/common/core/wordHelper.dart` | tested |
-| 203 | editor | `editor/common/cursor/cursor.ts` | `lib/src/monaco/editor/common/cursor/cursor.dart` | pending |
+| 203 | editor | `editor/common/cursor/cursor.ts` | `lib/src/monaco/editor/common/cursor/cursor.dart` | tested |
 | 204 | editor | `editor/common/cursor/cursorAtomicMoveOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorAtomicMoveOperations.dart` | tested |
 | 205 | editor | `editor/common/cursor/cursorCollection.ts` | `lib/src/monaco/editor/common/cursor/cursorCollection.dart` | tested |
 | 206 | editor | `editor/common/cursor/cursorColumnSelection.ts` | `lib/src/monaco/editor/common/cursor/cursorColumnSelection.dart` | tested |
 | 207 | editor | `editor/common/cursor/cursorContext.ts` | `lib/src/monaco/editor/common/cursor/cursorContext.dart` | tested |
 | 208 | editor | `editor/common/cursor/cursorDeleteOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorDeleteOperations.dart` | tested |
-| 209 | editor | `editor/common/cursor/cursorMoveCommands.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveCommands.dart` | pending |
+| 209 | editor | `editor/common/cursor/cursorMoveCommands.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveCommands.dart` | tested |
 | 210 | editor | `editor/common/cursor/cursorMoveOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveOperations.dart` | tested |
 | 211 | editor | `editor/common/cursor/cursorTypeEditOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeEditOperations.dart` | tested |
 | 212 | editor | `editor/common/cursor/cursorTypeOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeOperations.dart` | tested |
-| 213 | editor | `editor/common/cursor/cursorWordOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorWordOperations.dart` | pending |
+| 213 | editor | `editor/common/cursor/cursorWordOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorWordOperations.dart` | tested |
 | 214 | editor | `editor/common/cursor/oneCursor.ts` | `lib/src/monaco/editor/common/cursor/oneCursor.dart` | tested |
 | 215 | editor | `editor/common/cursorCommon.ts` | `lib/src/monaco/editor/common/cursorCommon.dart` | tested |
 | 216 | editor | `editor/common/cursorEvents.ts` | `lib/src/monaco/editor/common/cursorEvents.dart` | tested |
@@ -322,7 +322,7 @@
 | 313 | editor | `editor/common/services/editorWebWorkerMain.ts` | `lib/src/monaco/editor/common/services/editorWebWorkerMain.dart` | pending |
 | 314 | editor | `editor/common/services/editorWorker.ts` | `lib/src/monaco/editor/common/services/editorWorker.dart` | pending |
 | 315 | editor | `editor/common/services/editorWorkerHost.ts` | `lib/src/monaco/editor/common/services/editorWorkerHost.dart` | tested |
-| 316 | editor | `editor/common/services/findSectionHeaders.ts` | `lib/src/monaco/editor/common/services/findSectionHeaders.dart` | pending |
+| 316 | editor | `editor/common/services/findSectionHeaders.ts` | `lib/src/monaco/editor/common/services/findSectionHeaders.dart` | tested |
 | 317 | editor | `editor/common/services/getIconClasses.ts` | `lib/src/monaco/editor/common/services/getIconClasses.dart` | tested |
 | 318 | editor | `editor/common/services/inMemoryTextModelService.ts` | `lib/src/monaco/editor/common/services/inMemoryTextModelService.dart` | tested |
 | 319 | editor | `editor/common/services/languageFeatureDebounce.ts` | `lib/src/monaco/editor/common/services/languageFeatureDebounce.dart` | tested |
@@ -349,7 +349,7 @@
 | 340 | editor | `editor/common/services/treeSitter/treeSitterThemeService.ts` | `lib/src/monaco/editor/common/services/treeSitter/treeSitterThemeService.dart` | tested |
 | 341 | editor | `editor/common/services/treeViewsDnd.ts` | `lib/src/monaco/editor/common/services/treeViewsDnd.dart` | tested |
 | 342 | editor | `editor/common/services/treeViewsDndService.ts` | `lib/src/monaco/editor/common/services/treeViewsDndService.dart` | tested |
-| 343 | editor | `editor/common/services/unicodeTextModelHighlighter.ts` | `lib/src/monaco/editor/common/services/unicodeTextModelHighlighter.dart` | pending |
+| 343 | editor | `editor/common/services/unicodeTextModelHighlighter.ts` | `lib/src/monaco/editor/common/services/unicodeTextModelHighlighter.dart` | tested |
 | 344 | editor | `editor/common/standalone/standaloneEnums.ts` | `lib/src/monaco/editor/common/standalone/standaloneEnums.dart` | tested |
 | 345 | editor | `editor/common/standaloneStrings.ts` | `lib/src/monaco/editor/common/standaloneStrings.dart` | tested |
 | 346 | editor | `editor/common/textModelBracketPairs.ts` | `lib/src/monaco/editor/common/textModelBracketPairs.dart` | pending |
@@ -437,9 +437,9 @@
 | 428 | editor | `editor/contrib/colorPicker/test/browser/colorDetector.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/colorDetector.test.dart` | pending |
 | 429 | editor | `editor/contrib/colorPicker/test/browser/colorPickerPointerMonitor.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/colorPickerPointerMonitor.test.dart` | pending |
 | 430 | editor | `editor/contrib/colorPicker/test/browser/defaultDocumentColorProvider.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/defaultDocumentColorProvider.test.dart` | tested |
-| 431 | editor | `editor/contrib/comment/browser/blockCommentCommand.ts` | `lib/src/monaco/editor/contrib/comment/browser/blockCommentCommand.dart` | pending |
+| 431 | editor | `editor/contrib/comment/browser/blockCommentCommand.ts` | `lib/src/monaco/editor/contrib/comment/browser/blockCommentCommand.dart` | tested |
 | 432 | editor | `editor/contrib/comment/browser/comment.ts` | `lib/src/monaco/editor/contrib/comment/browser/comment.dart` | pending |
-| 433 | editor | `editor/contrib/comment/browser/lineCommentCommand.ts` | `lib/src/monaco/editor/contrib/comment/browser/lineCommentCommand.dart` | pending |
+| 433 | editor | `editor/contrib/comment/browser/lineCommentCommand.ts` | `lib/src/monaco/editor/contrib/comment/browser/lineCommentCommand.dart` | tested |
 | 434 | editor | `editor/contrib/comment/test/browser/blockCommentCommand.test.ts` | `lib/src/monaco/editor/contrib/comment/test/browser/blockCommentCommand.test.dart` | pending |
 | 435 | editor | `editor/contrib/comment/test/browser/lineCommentCommand.test.ts` | `lib/src/monaco/editor/contrib/comment/test/browser/lineCommentCommand.test.dart` | pending |
 | 436 | editor | `editor/contrib/contextmenu/browser/contextmenu.ts` | `lib/src/monaco/editor/contrib/contextmenu/browser/contextmenu.dart` | pending |
@@ -542,7 +542,7 @@
 | 533 | editor | `editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.ts` | `lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.dart` | tested |
 | 534 | editor | `editor/contrib/indentation/browser/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/browser/indentation.dart` | pending |
 | 535 | editor | `editor/contrib/indentation/common/indentUtils.ts` | `lib/src/monaco/editor/contrib/indentation/common/indentUtils.dart` | tested |
-| 536 | editor | `editor/contrib/indentation/common/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/common/indentation.dart` | pending |
+| 536 | editor | `editor/contrib/indentation/common/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/common/indentation.dart` | tested |
 | 537 | editor | `editor/contrib/indentation/test/browser/indentation.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentation.test.dart` | pending |
 | 538 | editor | `editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentationLineProcessor.test.dart` | pending |
 | 539 | editor | `editor/contrib/inlayHints/browser/inlayHints.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHints.dart` | tested |
@@ -626,7 +626,7 @@
 | 617 | editor | `editor/contrib/lineSelection/test/browser/lineSelection.test.ts` | `lib/src/monaco/editor/contrib/lineSelection/test/browser/lineSelection.test.dart` | pending |
 | 618 | editor | `editor/contrib/linesOperations/browser/copyLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/copyLinesCommand.dart` | tested |
 | 619 | editor | `editor/contrib/linesOperations/browser/linesOperations.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/linesOperations.dart` | pending |
-| 620 | editor | `editor/contrib/linesOperations/browser/moveLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/moveLinesCommand.dart` | pending |
+| 620 | editor | `editor/contrib/linesOperations/browser/moveLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/moveLinesCommand.dart` | tested |
 | 621 | editor | `editor/contrib/linesOperations/browser/sortLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/sortLinesCommand.dart` | tested |
 | 622 | editor | `editor/contrib/linesOperations/test/browser/copyLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/copyLinesCommand.test.dart` | pending |
 | 623 | editor | `editor/contrib/linesOperations/test/browser/linesOperations.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/linesOperations.test.dart` | pending |
@@ -874,7 +874,7 @@
 | 865 | editor | `editor/test/common/modes/textToHtmlTokenizer.test.ts` | `lib/src/monaco/editor/test/common/modes/textToHtmlTokenizer.test.dart` | pending |
 | 866 | editor | `editor/test/common/modesTestUtils.ts` | `lib/src/monaco/editor/test/common/modesTestUtils.dart` | tested |
 | 867 | editor | `editor/test/common/services/editorWebWorker.test.ts` | `lib/src/monaco/editor/test/common/services/editorWebWorker.test.dart` | pending |
-| 868 | editor | `editor/test/common/services/findSectionHeaders.test.ts` | `lib/src/monaco/editor/test/common/services/findSectionHeaders.test.dart` | pending |
+| 868 | editor | `editor/test/common/services/findSectionHeaders.test.ts` | `lib/src/monaco/editor/test/common/services/findSectionHeaders.test.dart` | tested |
 | 869 | editor | `editor/test/common/services/languageService.test.ts` | `lib/src/monaco/editor/test/common/services/languageService.test.dart` | pending |
 | 870 | editor | `editor/test/common/services/languagesAssociations.test.ts` | `lib/src/monaco/editor/test/common/services/languagesAssociations.test.dart` | tested |
 | 871 | editor | `editor/test/common/services/languagesRegistry.test.ts` | `lib/src/monaco/editor/test/common/services/languagesRegistry.test.dart` | pending |
@@ -886,7 +886,7 @@
 | 877 | editor | `editor/test/common/services/testTextResourcePropertiesService.ts` | `lib/src/monaco/editor/test/common/services/testTextResourcePropertiesService.dart` | tested |
 | 878 | editor | `editor/test/common/services/testTreeSitterLibraryService.ts` | `lib/src/monaco/editor/test/common/services/testTreeSitterLibraryService.dart` | tested |
 | 879 | editor | `editor/test/common/services/textResourceConfigurationService.test.ts` | `lib/src/monaco/editor/test/common/services/textResourceConfigurationService.test.dart` | pending |
-| 880 | editor | `editor/test/common/services/unicodeTextModelHighlighter.test.ts` | `lib/src/monaco/editor/test/common/services/unicodeTextModelHighlighter.test.dart` | pending |
+| 880 | editor | `editor/test/common/services/unicodeTextModelHighlighter.test.ts` | `lib/src/monaco/editor/test/common/services/unicodeTextModelHighlighter.test.dart` | tested |
 | 881 | editor | `editor/test/common/testTextModel.ts` | `lib/src/monaco/editor/test/common/testTextModel.dart` | pending |
 | 882 | editor | `editor/test/common/view/overviewZoneManager.test.ts` | `lib/src/monaco/editor/test/common/view/overviewZoneManager.test.dart` | tested |
 | 883 | editor | `editor/test/common/viewLayout/lineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart` | tested |

@@ -236,8 +236,10 @@ class IndentationLineProcessor {
     final Object bracketsNew = _languageConfigurationService
         .getLanguageConfiguration(languageId)
         .bracketsNew;
-    final RegExp bracketsRegExp =
-        (bracketsNew as dynamic).getBracketRegExp(<String, Object?>{'global': true}) as RegExp;
+    // 1:1: `getBracketRegExp({ global: true })` — the ported signature takes
+    // `strings.RegExpOptions`, not a bare map literal.
+    final RegExp bracketsRegExp = (bracketsNew as dynamic)
+        .getBracketRegExp(strings.RegExpOptions(global: true)) as RegExp;
     final List<({int metadata, String text})> textAndMetadata =
         <({int metadata, String text})>[];
     tokens.forEach((int tokenIndex) {
