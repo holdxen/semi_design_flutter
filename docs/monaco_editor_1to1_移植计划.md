@@ -526,3 +526,18 @@ semi_design_flutter/
 **folding 模块完成清单**：folding.ts / foldingRanges.ts / foldingModel.ts / hiddenRangeModel.ts / indentRangeProvider.ts / syntaxRangeProvider.ts / foldingDecorations.ts + 6 个源码测试搬运，共 8 源文件 + 6 测试文件。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；folding 模块零 error/warning；全量回归 3766 个 case 全绿。
+
+### contrib 小文件批次（2026-11-26，累计 1129/1693 文件 tested）
+
+folding 收官后继续清 contrib 层小文件：
+
+- [x] `caretOperations/test/browser/moveCarretCommand.test.ts`（72 行，4 用例）：`testCommand` (testCodeEditor.ts, pending) 用最小 model/builder double 替代；用 Node 真实跑 TS 提取 `MoveCaretCommand.getEditOperations` 的 edit ops 验证翻译一致；复刻 Monaco 编辑"从后往前应用"的语义。4 用例全绿。
+- [x] `insertFinalNewLine/browser/insertFinalNewLine.ts`（38 行）：action + undo-stop 包裹的命令执行。
+- [x] `longLinesHelper/browser/longLinesHelper.ts`（35 行）：鼠标 down 长行检测 → `updateOptions({stopRenderingLineAfter: -1})`。
+- [x] `fontZoom/browser/fontZoom.ts`（58 行）：3 个 zoom action（+1/-1/reset），`EditorZoom` 已译可直接用。
+- [x] 新增 `editor/browser/editorExtensionsContracts.dart`：`EditorAction`/注册函数/`EditorContributionInstantiation` 本地契约（editorExtensions.ts pending 的承载设施，非清单文件）。
+- [x] 测试 `monaco_batch377/378_test.dart`，共 12 个 case 全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3775 个 case 全绿。
+
+**下一批方向**：contrib 剩余 564 个文件多为带重依赖的 contribution（middleScrollController 依赖 observable 链、readOnlyMessage 依赖 MessageController 未译）与大型功能目录（inlineCompletions 48 / suggest 24）。优先挑被测文件已译或有纯逻辑测试的文件推进。

@@ -396,7 +396,7 @@
 | 387 | editor | `editor/contrib/caretOperations/browser/caretOperations.ts` | `lib/src/monaco/editor/contrib/caretOperations/browser/caretOperations.dart` | pending |
 | 388 | editor | `editor/contrib/caretOperations/browser/moveCaretCommand.ts` | `lib/src/monaco/editor/contrib/caretOperations/browser/moveCaretCommand.dart` | tested |
 | 389 | editor | `editor/contrib/caretOperations/browser/transpose.ts` | `lib/src/monaco/editor/contrib/caretOperations/browser/transpose.dart` | pending |
-| 390 | editor | `editor/contrib/caretOperations/test/browser/moveCarretCommand.test.ts` | `lib/src/monaco/editor/contrib/caretOperations/test/browser/moveCarretCommand.test.dart` | pending |
+| 390 | editor | `editor/contrib/caretOperations/test/browser/moveCarretCommand.test.ts` | `lib/src/monaco/editor/contrib/caretOperations/test/browser/moveCarretCommand.test.dart` | tested |
 | 391 | editor | `editor/contrib/clipboard/browser/clipboard.ts` | `lib/src/monaco/editor/contrib/clipboard/browser/clipboard.dart` | pending |
 | 392 | editor | `editor/contrib/codeAction/browser/codeAction.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeAction.dart` | pending |
 | 393 | editor | `editor/contrib/codeAction/browser/codeActionCommands.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionCommands.dart` | pending |
@@ -493,7 +493,7 @@
 | 484 | editor | `editor/contrib/folding/test/browser/indentFold.test.ts` | `lib/src/monaco/editor/contrib/folding/test/browser/indentFold.test.dart` | tested |
 | 485 | editor | `editor/contrib/folding/test/browser/indentRangeProvider.test.ts` | `lib/src/monaco/editor/contrib/folding/test/browser/indentRangeProvider.test.dart` | tested |
 | 486 | editor | `editor/contrib/folding/test/browser/syntaxFold.test.ts` | `lib/src/monaco/editor/contrib/folding/test/browser/syntaxFold.test.dart` | tested |
-| 487 | editor | `editor/contrib/fontZoom/browser/fontZoom.ts` | `lib/src/monaco/editor/contrib/fontZoom/browser/fontZoom.dart` | pending |
+| 487 | editor | `editor/contrib/fontZoom/browser/fontZoom.ts` | `lib/src/monaco/editor/contrib/fontZoom/browser/fontZoom.dart` | tested |
 | 488 | editor | `editor/contrib/format/browser/format.ts` | `lib/src/monaco/editor/contrib/format/browser/format.dart` | pending |
 | 489 | editor | `editor/contrib/format/browser/formatActions.ts` | `lib/src/monaco/editor/contrib/format/browser/formatActions.dart` | pending |
 | 490 | editor | `editor/contrib/format/browser/formattingEdit.ts` | `lib/src/monaco/editor/contrib/format/browser/formattingEdit.dart` | pending |
@@ -620,7 +620,7 @@
 | 611 | editor | `editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.dart` | pending |
 | 612 | editor | `editor/contrib/inlineCompletions/test/browser/utils.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/utils.dart` | pending |
 | 613 | editor | `editor/contrib/inlineProgress/browser/inlineProgress.ts` | `lib/src/monaco/editor/contrib/inlineProgress/browser/inlineProgress.dart` | pending |
-| 614 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.dart` | pending |
+| 614 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.dart` | tested |
 | 615 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.dart` | tested |
 | 616 | editor | `editor/contrib/lineSelection/browser/lineSelection.ts` | `lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dart` | pending |
 | 617 | editor | `editor/contrib/lineSelection/test/browser/lineSelection.test.ts` | `lib/src/monaco/editor/contrib/lineSelection/test/browser/lineSelection.test.dart` | pending |
@@ -636,7 +636,7 @@
 | 627 | editor | `editor/contrib/linkedEditing/test/browser/linkedEditing.test.ts` | `lib/src/monaco/editor/contrib/linkedEditing/test/browser/linkedEditing.test.dart` | pending |
 | 628 | editor | `editor/contrib/links/browser/getLinks.ts` | `lib/src/monaco/editor/contrib/links/browser/getLinks.dart` | tested |
 | 629 | editor | `editor/contrib/links/browser/links.ts` | `lib/src/monaco/editor/contrib/links/browser/links.dart` | pending |
-| 630 | editor | `editor/contrib/longLinesHelper/browser/longLinesHelper.ts` | `lib/src/monaco/editor/contrib/longLinesHelper/browser/longLinesHelper.dart` | pending |
+| 630 | editor | `editor/contrib/longLinesHelper/browser/longLinesHelper.ts` | `lib/src/monaco/editor/contrib/longLinesHelper/browser/longLinesHelper.dart` | tested |
 | 631 | editor | `editor/contrib/message/browser/messageController.ts` | `lib/src/monaco/editor/contrib/message/browser/messageController.dart` | pending |
 | 632 | editor | `editor/contrib/message/test/browser/messageController.test.ts` | `lib/src/monaco/editor/contrib/message/test/browser/messageController.test.dart` | pending |
 | 633 | editor | `editor/contrib/middleScroll/browser/middleScroll.contribution.ts` | `lib/src/monaco/editor/contrib/middleScroll/browser/middleScroll.contribution.dart` | pending |
