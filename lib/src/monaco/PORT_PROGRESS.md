@@ -163,7 +163,7 @@
 | 154 | editor | `editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.dart` | pending |
 | 155 | editor | `editor/common/commands/columnSelectionPasteCommand.ts` | `lib/src/monaco/editor/common/commands/columnSelectionPasteCommand.dart` | tested |
 | 156 | editor | `editor/common/commands/replaceCommand.ts` | `lib/src/monaco/editor/common/commands/replaceCommand.dart` | tested |
-| 157 | editor | `editor/common/commands/shiftCommand.ts` | `lib/src/monaco/editor/common/commands/shiftCommand.dart` | pending |
+| 157 | editor | `editor/common/commands/shiftCommand.ts` | `lib/src/monaco/editor/common/commands/shiftCommand.dart` | tested |
 | 158 | editor | `editor/common/commands/surroundSelectionCommand.ts` | `lib/src/monaco/editor/common/commands/surroundSelectionCommand.dart` | tested |
 | 159 | editor | `editor/common/commands/trimTrailingWhitespaceCommand.ts` | `lib/src/monaco/editor/common/commands/trimTrailingWhitespaceCommand.dart` | tested |
 | 160 | editor | `editor/common/config/diffEditor.ts` | `lib/src/monaco/editor/common/config/diffEditor.dart` | tested |
@@ -211,12 +211,12 @@
 | 202 | editor | `editor/common/core/wordHelper.ts` | `lib/src/monaco/editor/common/core/wordHelper.dart` | tested |
 | 203 | editor | `editor/common/cursor/cursor.ts` | `lib/src/monaco/editor/common/cursor/cursor.dart` | pending |
 | 204 | editor | `editor/common/cursor/cursorAtomicMoveOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorAtomicMoveOperations.dart` | tested |
-| 205 | editor | `editor/common/cursor/cursorCollection.ts` | `lib/src/monaco/editor/common/cursor/cursorCollection.dart` | pending |
+| 205 | editor | `editor/common/cursor/cursorCollection.ts` | `lib/src/monaco/editor/common/cursor/cursorCollection.dart` | tested |
 | 206 | editor | `editor/common/cursor/cursorColumnSelection.ts` | `lib/src/monaco/editor/common/cursor/cursorColumnSelection.dart` | tested |
 | 207 | editor | `editor/common/cursor/cursorContext.ts` | `lib/src/monaco/editor/common/cursor/cursorContext.dart` | tested |
-| 208 | editor | `editor/common/cursor/cursorDeleteOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorDeleteOperations.dart` | pending |
+| 208 | editor | `editor/common/cursor/cursorDeleteOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorDeleteOperations.dart` | tested |
 | 209 | editor | `editor/common/cursor/cursorMoveCommands.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveCommands.dart` | pending |
-| 210 | editor | `editor/common/cursor/cursorMoveOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveOperations.dart` | pending |
+| 210 | editor | `editor/common/cursor/cursorMoveOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorMoveOperations.dart` | tested |
 | 211 | editor | `editor/common/cursor/cursorTypeEditOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeEditOperations.dart` | pending |
 | 212 | editor | `editor/common/cursor/cursorTypeOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorTypeOperations.dart` | pending |
 | 213 | editor | `editor/common/cursor/cursorWordOperations.ts` | `lib/src/monaco/editor/common/cursor/cursorWordOperations.dart` | pending |
@@ -766,7 +766,7 @@
 | 757 | editor | `editor/standalone/test/browser/standaloneCodeEditor.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneCodeEditor.test.dart` | pending |
 | 758 | editor | `editor/standalone/test/browser/standaloneLanguages.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart` | pending |
 | 759 | editor | `editor/standalone/test/browser/standaloneServices.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneServices.test.dart` | pending |
-| 760 | editor | `editor/test/browser/commands/shiftCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/shiftCommand.test.dart` | pending |
+| 760 | editor | `editor/test/browser/commands/shiftCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/shiftCommand.test.dart` | tested |
 | 761 | editor | `editor/test/browser/commands/sideEditing.test.ts` | `lib/src/monaco/editor/test/browser/commands/sideEditing.test.dart` | pending |
 | 762 | editor | `editor/test/browser/commands/trimTrailingWhitespaceCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/trimTrailingWhitespaceCommand.test.dart` | tested |
 | 763 | editor | `editor/test/browser/config/editorConfiguration.test.ts` | `lib/src/monaco/editor/test/browser/config/editorConfiguration.test.dart` | pending |

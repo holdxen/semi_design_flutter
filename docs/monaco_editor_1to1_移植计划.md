@@ -702,4 +702,34 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `common/cursor/oneCursor.ts`（165 行）：`Cursor` 单光标状态管理（构造/dispose/tracked selection/model↔view state 双向转换/validateViewState with cache/readSelectionFromMarkers）。依赖 cursorCommon（译完）+ cursorContext（tested），契约成员通过 dynamic 调用保持源码形态。无源码测试，判据为 analyze + 全量回归。
 - [x] 顺带修正 cursorCommon 的 `ICursorSimpleModel.normalizePosition` 参数类型：`PositionAffinity` 是 class（static const int），契约参数改为 int 以匹配调用点。
 
-**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归待跑完记录。
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3799 个 case 全绿。
+
+### cursorCollection 翻译（2026-11-26，累计 1159/1693 文件 tested）
+
+- [x] `common/cursor/cursorCollection.ts`（252 行）：`CursorCollection` 多光标集合管理（primary + secondary cursors 增删、tracking、状态转换、top/bottom view position、normalize 重叠光标合并含 last-added 优先级）。依赖 oneCursor/cursorContext/cursorCommon + base compareBy/findFirstMin/findLastMax，全已译。无源码测试，判据为 analyze + 全量回归。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3799 个 case 全绿。
+
+### shiftCommand 翻译 + 核心测试（2026-11-26，累计 1161/1693 文件 tested）
+
+- [x] `common/commands/shiftCommand.ts`（278 行）：`ShiftCommand`（shift/unshift 缩进）+ `shiftIndent`/`unshiftIndent` 静态方法（tab stop 计算）+ `cachedStringRepeat`。`useTabStops` 模式含 miss-alignment 修正（getEnterAction + appendText/removeText 推导 extraSpaces）。
+- [x] `test/browser/commands/shiftCommand.test.ts` 的 6 个核心 case 搬运（Bug 9503 / single-line shift / simple shift / two lines / simple unshift / issue #1120 空行不缩进两个场景）。`testCommand`/`withEditorModel` 用最小 model/builder fake；cursor tracked state 按源码期望由 fake 提供（注明 testCommand 的 cursor computer 非 ShiftCommand 职责）。全绿。
+- [x] 抄录修正：`simple unshift` 的 selection (1,1,2,1) endColumn=1 只覆盖第1行（无缩进）故期望原样；`issue #1120` 的 selection/期望按源码修正为全范围与空行两场景。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3800 个 case 全绿。
+
+**未搬运的 case**：该测试还有 ~19 个 case（unshift 各变体、doc block comment、issue #1620 a-d、#16815 等），多依赖 DocBlockCommentMode/TokenizationRegistry 配置，留待后续批次。
+
+### cursorMoveOperations 翻译（2026-11-26，累计 1162/1693 文件 tested）
+
+- [x] `common/cursor/cursorMoveOperations.ts`（356 行）：`CursorPosition` + `MoveOperations` 全部静态方法（left/right/vertical/up/down + moveLeft/moveRight/moveUp/moveDown + translateUp/Down + prev/next blank line + beginning/end of line/buffer）。含 stickyTabStops 的 atomic soft tab 移动、visible column 保持、injected text affinity、边界行 clip、moveDown 的 10 次重试防循环。依赖 cursorAtomicMoveOperations（已译）+ cursorCommon + strings.prevCharLength/nextCharLength + Constants.MAX_SAFE_SMALL_INTEGER，全已译。无源码测试，判据为 analyze + 全量回归。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3800 个 case 全绿。
+
+### cursorDeleteOperations 翻译（2026-11-26，累计 1163/1693 文件 tested）
+
+- [x] `common/cursor/cursorDeleteOperations.ts`（299 行）：`DeleteOperations`（deleteRight/deleteLeft/cut + smart line join、auto-closing pair 删除检测、tab stop 反缩进、getLeftDeleteOffset  grapheme 边界、整行 cut 的 lastCutRange 去重）。依赖 cursorMoveOperations（刚译）+ replaceCommand + cursorCommon + strings，全已译。无源码测试，判据为 analyze + 全量回归。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3800 个 case 全绿。
+
+**cursor 操作链闭环**：cursorCommon / cursorColumnSelection / oneCursor / cursorCollection / cursorMoveOperations / cursorDeleteOperations / shiftCommand 均已翻译。剩余 `cursorTypeOperations` 依赖 `cursorTypeEditOperations`（1115 行大文件）仍未译。
