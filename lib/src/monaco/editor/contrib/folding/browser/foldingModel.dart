@@ -724,7 +724,10 @@ int? getNextFoldLine(int lineNumber, FoldingModel foldingModel) {
         if (foldingRegion.startLineNumber > lineNumber) {
           return foldingRegion.startLineNumber;
         }
-        if (foldingRegion.regionIndex < foldingModel.regions.length) {
+        // 1:1: source guard is `< length`, so `index + 1` can equal length;
+        // the Uint32Array read yields undefined and the loop exits. Mirror
+        // that without indexing past the buffer.
+        if (foldingRegion.regionIndex + 1 < foldingModel.regions.length) {
           foldingRegion = foldingModel.regions
               .toRegion(foldingRegion.regionIndex + 1);
         } else {

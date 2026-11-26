@@ -6,6 +6,9 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/fo
 
 void main() {
   group('foldingRanges.ts (1:1 translated mocha suites)', () {
+    test('test max folding regions', folding_ranges.testMaxFoldingRegions);
+    test('findRange', folding_ranges.testFindRange);
+    test('setCollapsed', folding_ranges.testSetCollapsed);
     test('sanitizeAndMerge1', folding_ranges.testSanitizeAndMerge1);
     test('sanitizeAndMerge2', folding_ranges.testSanitizeAndMerge2);
     test('sanitizeAndMerge3', folding_ranges.testSanitizeAndMerge3);

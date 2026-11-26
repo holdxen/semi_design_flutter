@@ -3,23 +3,27 @@
 // @bfbf12b
 // Translated 1:1. Suite/test structure and every assertion preserved.
 //
-// Scope note (honest, tracked): the source file's first three cases —
-//   'test max folding regions', 'findRange', 'setCollapsed' — drive
-//   `RangesCollector` / `computeRanges` (indentRangeProvider.ts) and
-//   `createTextModel` (testTextModel.ts). Those files are still `pending` in
-//   PORT_PROGRESS.md, so those three cases cannot be asserted yet; they are
-//   ported verbatim in [pendingDependencyCases] below as documentation and are
-//   activated once indentRangeProvider + testTextModel land.
-// The four `sanitizeAndMerge*` cases depend only on foldingRanges.ts and are
-// executed here in full.
+// All seven source cases are active: indentRangeProvider.ts is now ported,
+// which unblocked 'test max folding regions', 'findRange' and 'setCollapsed'.
+// `createTextModel` (testTextModel.ts, still pending) is replaced by a minimal
+// model double exposing exactly the ITextModel surface the three cases read.
 // ---------------------------------------------------------------------------
 
+import '../../../../common/languages/languageConfiguration.dart'
+    show FoldingMarkers;
+import '../../browser/folding.dart' show FoldingLimitReporter;
 import '../../browser/foldingRanges.dart'
     show
         FoldRange,
         FoldSource,
         FoldingRegions,
         MAX_FOLDING_REGIONS;
+import '../../browser/indentRangeProvider.dart'
+    show
+        ITextModelForIndentRanges,
+        ITextModelOptionsForIndentRanges,
+        RangesCollector,
+        computeRanges;
 
 // 1:1: `const foldRange = (from, to, collapsed = undefined, source = provider, type = undefined) => ({...})`
 FoldRange foldRange(
@@ -162,26 +166,126 @@ void testSanitizeAndMerge4() {
       result[2], foldRange(30, 38, true, FoldSource.recovered, 'b2'), 'R3');
 }
 
-/// 1:1 assertions of the three blocked cases, kept verbatim for activation.
-/// Each entry is `<case name>` -> source assertion lines; activated when
-/// `indentRangeProvider.ts` / `testTextModel.ts` are ported.
-const List<String> pendingDependencyCases = <String>[
-  // 'test max folding regions': collector over MAX_FOLDING_REGIONS regions,
-  //   assert actual.length == nRegions
-  // 'findRange': computeRanges(model, false, markers) then
-  //   findRange(1..13) == [0,0,1,2,3,3,2,2,4,4,2,1,-1]
-  // 'setCollapsed': 500 regions, setCollapsed(i, i % 3 == 0),
-  //   isCollapsed(i) == (i % 3 == 0)
-  'test max folding regions',
-  'findRange',
-  'setCollapsed',
-];
+// ---------------------------------------------------------------------------
+// Model double (replaces createTextModel from testTextModel.ts, still pending)
+// ---------------------------------------------------------------------------
 
-// Referenced so `MAX_FOLDING_REGIONS` stays part of this file's documented
-// surface (used by the pending cases above).
-final int maxFoldingRegions = MAX_FOLDING_REGIONS;
+class _FakeModelOptions implements ITextModelOptionsForIndentRanges {
+  _FakeModelOptions(this.tabSize);
+  @override
+  final int tabSize;
+}
+
+class FakeTextModel implements ITextModelForIndentRanges {
+  FakeTextModel(String text) : _lines = text.split('\n');
+
+  final List<String> _lines;
+
+  @override
+  int getLineCount() => _lines.length;
+
+  @override
+  String getLineContent(int lineNumber) => _lines[lineNumber - 1];
+
+  @override
+  String getLanguageId() => 'plaintext';
+
+  @override
+  ITextModelOptionsForIndentRanges getOptions() => _FakeModelOptions(4);
+}
+
+class _LimitReporter implements FoldingLimitReporter {
+  _LimitReporter(this.limit);
+  @override
+  final int limit;
+  @override
+  void update(int computed, Object? limited) {}
+}
+
+/// 1:1: `const markers: FoldingMarkers = { start: /^#region$/, end: /^#endregion$/ }`
+final FoldingMarkers markers = FoldingMarkers(
+  start: RegExp(r'^#region$'),
+  end: RegExp(r'^#endregion$'),
+);
+
+/// 1:1: `test('test max folding regions')`
+void testMaxFoldingRegions() {
+  final List<String> lines = <String>[];
+  final int nRegions = MAX_FOLDING_REGIONS;
+  final RangesCollector collector = RangesCollector(_LimitReporter(MAX_FOLDING_REGIONS));
+  for (int i = 0; i < nRegions; i++) {
+    final int startLineNumber = lines.length;
+    lines.add('#region');
+    final int endLineNumber = lines.length;
+    lines.add('#endregion');
+    collector.insertFirst(startLineNumber, endLineNumber, 0);
+  }
+  final FakeTextModel model = FakeTextModel(lines.join('\n'));
+  final FoldingRegions actual = collector.toIndentRanges(model);
+  assert(actual.length == nRegions, 'len');
+}
+
+/// 1:1: `test('findRange')`
+void testFindRange() {
+  const List<String> lines = <String>[
+    '#region',
+    '#endregion',
+    'class A {',
+    '  void foo() {',
+    '    if (true) {',
+    '        return;',
+    '    }',
+    '',
+    '    if (true) {',
+    '      return;',
+    '    }',
+    '  }',
+    '}',
+  ];
+
+  final FakeTextModel model = FakeTextModel(lines.join('\n'));
+  final FoldingRegions actual = computeRanges(model, false, markers);
+
+  assert(actual.findRange(1) == 0, '1');
+  assert(actual.findRange(2) == 0, '2');
+  assert(actual.findRange(3) == 1, '3');
+  assert(actual.findRange(4) == 2, '4');
+  assert(actual.findRange(5) == 3, '5');
+  assert(actual.findRange(6) == 3, '6');
+  assert(actual.findRange(7) == 2, '7');
+  assert(actual.findRange(8) == 2, '8');
+  assert(actual.findRange(9) == 4, '9');
+  assert(actual.findRange(10) == 4, '10');
+  assert(actual.findRange(11) == 2, '11');
+  assert(actual.findRange(12) == 1, '12');
+  assert(actual.findRange(13) == -1, '13');
+}
+
+/// 1:1: `test('setCollapsed')`
+void testSetCollapsed() {
+  final List<String> lines = <String>[];
+  final int nRegions = 500;
+  for (int i = 0; i < nRegions; i++) {
+    lines.add('#region');
+  }
+  for (int i = 0; i < nRegions; i++) {
+    lines.add('#endregion');
+  }
+  final FakeTextModel model = FakeTextModel(lines.join('\n'));
+  final FoldingRegions actual = computeRanges(model, false, markers);
+  assert(actual.length == nRegions, 'len');
+  for (int i = 0; i < nRegions; i++) {
+    actual.setCollapsed(i, i % 3 == 0);
+  }
+  for (int i = 0; i < nRegions; i++) {
+    assert(actual.isCollapsed(i) == (i % 3 == 0), 'line$i');
+  }
+}
 
 void runAll() {
+  testMaxFoldingRegions();
+  testFindRange();
+  testSetCollapsed();
   testSanitizeAndMerge1();
   testSanitizeAndMerge2();
   testSanitizeAndMerge3();

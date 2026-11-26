@@ -494,3 +494,21 @@ semi_design_flutter/
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning（7447 条均为源码命名风格 info）；全量 `test/monaco*_test.dart` **3743 个 case 全绿**；本批新增测试 40 个 case。
 
 **folding 模块剩余**（仍 pending）：`folding.ts`(1326 行，贡献层接线/键位/DOM 鼠标/actions)、`foldingDecorations.ts`(169 行，依赖主题注册与 `ModelDecorationOptions.register`)、`foldingModel.test.ts`(1004 行)、`foldingRanges.test.ts` 的 3 个需 `computeRanges` 的用例（现已可解除阻塞，待补）、`indentFold.test.ts`。
+
+### contrib/folding 测试补全批次（2026-11-26，累计 1124/1693 文件 tested）
+
+把上批遗留的源码测试全部搬完，并修复 3 处真实移植缺陷：
+
+- [x] `foldingRanges.test.ts` 的 3 个此前被 `computeRanges` 阻塞的用例激活（`test max folding regions` / `findRange` / `setCollapsed`）——`indentRangeProvider` 已译，用最小 model double 替代 pending 的 testTextModel。源码 7 个用例全部激活。
+- [x] `foldingModel.test.ts`（1004 行，22 个用例）完整 1:1 搬运：覆盖 getRegionAtLine/collapse/update/delete/getRegionsInside(+WithLevel)/getRegionAtLine2/6 个 collapse-state 函数/folding decoration/fold jumping(+issue #129503)/5 个 removeManualRanges 场景。**测试 harness 关键适配**：offset-based `applyEdits`（Monaco `Position/Range` → offset，含 `endColumn == 0` clamp 到 1 的规范化）+ decoration 端点随 edit 做 offset 往返（复刻 stickiness，否则 update 后折叠状态会错配）。22 用例全绿。
+- [x] `indentFold.test.ts`（82 行，`Limit by indent` 11 组断言）与 `syntaxFold.test.ts` 同构搬运，全绿。
+- [x] `foldingDecorations.ts`（169 行）：12 个 `ModelDecorationOptions.register` 静态装饰选项（用 `FoldingDecorationOptions` 值类承载，保持身份比较语义）+ 3 个颜色注册 + 4 个图标注册 + `FoldingDecorationProvider.getDecorationOption` 全部 12 分支。无源码测试，自建 7 个 case 验证分支/字段/主题注册/delegation，全绿。
+
+**本批修复的 3 个真实移植缺陷**（都在 `foldingModel.dart` / `foldingRanges.dart`）：
+1. `getNextFoldLine` 的 else 分支（"first fold after current line"）——同上一批的越界读：`regionIndex < length` 后 `toRegion(index+1)` 可达 length，JS 越界读 undefined 自然退出，Dart 需显式 `+1 < length` 守卫。
+2. `applyEdits` 的 decoration 不跟随移动（测试 harness）——Monaco stickiness 让 decoration range 随编辑移动，fake model 必须做 offset 往返，否则 `update()` 读旧 range 导致折叠状态错配（实测该断言失败后定位）。
+3. `Range(6,11,9,0)` 的 `endColumn == 0` 规范化——Monaco `validateRange` clamp 到 1（删到第9行行首），而非"上一行行末"；用 Node 真实跑 offset 验证后修正。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；本批新增测试 3+22+11(同构)+7 个 case；全量回归 3755 个 case 全绿。
+
+**folding 模块剩余**：仅 `folding.ts`（1326 行，贡献层接线 + 24 个 action 类，依赖 40+ 模块）——注意当前 `folding.dart` 是部分搬运（只含 SelectedLines/RangeProvider/FoldingLimitReporter 三个声明），完整翻译需把它升级为全量实现并把声明内联，属下一独立大批次。
