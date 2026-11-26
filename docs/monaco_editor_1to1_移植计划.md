@@ -474,3 +474,23 @@ semi_design_flutter/
   - 这些文件彼此成环，无法逐个闭包翻译；需**整组推进**：先按拓扑顺序翻 observableInternal 内部叶子（commonFacade/utils/valueWithChangeEvent 等），再翻 observable 核心（base/derivedImpl/observableValue 等），最后翻 arrays/cancellation/lifecycle/event/async。由于 analyze 在 Dart 中按文件逐一检查，可以边翻边 analyze（只要有 import 的文件存在即可，不强求先全部闭合）。
 
 **下一批**：开始核心环 observableInternal 子族，从最小叶子起（`commonFacade/cancellation.ts` 8 行、`observable.ts` 9 行、`commonFacade/deps.ts` 11 行、`valueWithChangeEvent.ts` 30 行、`sequence.ts` 35 行），逐步建立可 analyze 的子图。
+
+### contrib/folding 模块批次（2026-11-26，累计 1121/1693 文件 tested）
+
+按源码目录整块推进 `editor/contrib/folding/`，本批 8 个文件（5 源文件 + 3 源码测试搬运），全部 analyze 零 error/warning + 正式测试：
+
+- [x] `contrib/folding/browser/foldingRanges.dart`（429 行）：`ILineRange`/`FoldSource`/`foldSourceAbbr`/`FoldRange`/`MAX_FOLDING_REGIONS`/`MAX_LINE_NUMBER`/`BitField`/`FoldingRegions`/`FoldingRegion` 全部成员。**关键适配**：(1) `Uint32Array` → `Uint32List`；`(a/32)|0` → `a ~/ 32`；`>>> n` on masked → `>> n`；(2) `FoldingRegion implements ILineRange`——TS 结构化类型允许把 region 传给 `containedBy`，Dart 需显式声明；(3) `stackedRanges.pop()` 空数组 → JS 返回 undefined 结束循环，Dart 改 `isNotEmpty ? removeLast() : null`（**这是源码真实路径，不是防御性代码**）。源码测试 `sanitizeAndMerge1~4` 4 个用例逐字搬运全绿。
+- [x] `contrib/folding/browser/indentRangeProvider.dart`（225 行）：`IndentRangeProvider`/`RangesCollector`/`computeRanges` + `PreviousRegion`。**关键适配**：(1) JS 稀疏数组 `arr[i]=v` 越界自动扩展 → `_setSparse` 助手；(2) `previousRegions.length = i+1` → `removeRange`；(3) `entries++ < limit` → 显式先比较后自增；(4) `Uint32Array(limit)` 越界写静默丢弃（JS 行为）→ `if (k < length)` 守卫；**(5) `markers.start.flags === markers.end.flags` 无 Dart 对应 → 用 `isMultiLine`/`isCaseSensitive` 两布尔表达 flags 等价性**。源码 `indentRangeProvider.test.ts` 全部 22 个用例（Fold one/two/three levels、Java/Javadoc/Whitespace/Tabs、13 个 region 场景含 off-side 与 stateful flags）精确搬运全绿。
+- [x] `contrib/folding/browser/foldingModel.dart`（603 行）：`IDecorationProvider`/`FoldingModelChangeEvent`/`ILineMemento`/`FoldingModel` 全部方法 + 12 个自由函数（`toggleCollapseState`/`setCollapseStateLevelsDown/Up`/`setCollapseStateAtLevel/ForRest/ForMatchingLines/ForType`/`getParentFoldLine`/`getPreviousFoldLine`/`getNextFoldLine`）。**关键适配**：(1) `filter.length === 2` 参数个数嗅探 → `is RegionFilterWithLevel` 运行时类型判断；(2) `{ [key: string]: boolean }` → `Map<String,bool>`；(3) TS 对象字面量 `{model, collapseStateChanged}` → `FoldingModelChangeEvent` 值类；(4) `getNextFoldLine` 中 `regionIndex < length` 后 `toRegion(index+1)` 会越界一读（源码在 Uint32Array 上得 undefined，所有比较为 false 后经 else 退出）→ 加 `nextIndex >= length` 提前返回，**保持与源码相同的退出结果且不越界**。
+- [x] `contrib/folding/browser/hiddenRangeModel.dart`（150 行）：`HiddenRangeModel` 全部成员 + 顶层 `isInside`/`findRange`。**关键适配**：(1) `Number.MAX_VALUE` → `double.maxFinite`；(2) `if (adjustedStartLine)` 对行号 0 的 falsy 判断 → `!= null`；(3) `_foldingModel` 直接用真正的 `FoldingModel`（源码就如此，不需要中间契约）。源码 `hiddenRangeModel.test.ts` 的 `hasRanges` 用例（两次折叠、逐行 `isHidden` 断言 3 组、最终全部展开）逐字搬运全绿——**这是本批最强的行为证据**：折叠→隐藏区间→展开的完整链路与 TS 一致。
+- [x] `contrib/folding/browser/syntaxRangeProvider.dart`（210 行）：`SyntaxRangeProvider`/`RangesCollector`/`sanitizeRanges`/`collectSyntaxRanges` + `IFoldingRangeData`。**关键适配**：(1) `previous.pop()` 空栈 → 同上 JS 语义复刻；(2) `entry.kind && entry.kind.value` → `entry.kind?.value`；(3) `FoldingRegions | null` 返回 → `Future<FoldingRegions?>`；(4) `Array.isArray(ranges)` → `is List`。源码 `syntaxFold.test.ts` 的 `Limit by nesting level` 用例（9 个嵌套区间的 11 组 limit 断言 1000/9/8/…/0，含 `reported` 标志校验）精确搬运全绿。
+- [x] 新增 `contrib/folding/browser/folding.dart`：承载 `SelectedLines`/`RangeProvider`/`FoldingLimitReporter` 三个纯声明（源码在 `folding.ts` 1326 行内，但主体仍是 pending）。这是**部分搬运**，文件头已注明；等 `folding.ts` 完整翻译时把这些声明移回并删除本文件。
+- [x] 新建 5 个测试包装（`test/monaco_batch369~372_test.dart`），共 40 个 case。
+
+**本批发现并修复的两个真实移植缺陷**：
+1. `indentRangeProvider.RangesCollector.toIndentRanges` 的 `Uint32Array` 越界写：JS 静默丢弃，Dart `List` 抛 RangeError → 复刻 JS 语义。
+2. `foldingRanges.sanitizeAndMerge` 的 `stackedRanges.pop()`：JS 空数组 pop 返回 undefined 使循环自然终止，Dart `removeLast()` 抛异常 → 复刻 JS 语义（该路径在正常输入下可达）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning（7447 条均为源码命名风格 info）；全量 `test/monaco*_test.dart` **3743 个 case 全绿**；本批新增测试 40 个 case。
+
+**folding 模块剩余**（仍 pending）：`folding.ts`(1326 行，贡献层接线/键位/DOM 鼠标/actions)、`foldingDecorations.ts`(169 行，依赖主题注册与 `ModelDecorationOptions.register`)、`foldingModel.test.ts`(1004 行)、`foldingRanges.test.ts` 的 3 个需 `computeRanges` 的用例（现已可解除阻塞，待补）、`indentFold.test.ts`。
