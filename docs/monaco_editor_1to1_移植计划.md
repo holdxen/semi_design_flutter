@@ -818,3 +818,43 @@ folding 收官后继续清 contrib 层小文件：
 - [x] **平台差异修复**：JS `String.indexOf(pattern, negativeStart)` 会把负起点钳到 0，Dart 直接抛 `RangeError`；加 `_jsIndexOf` 桥接（在 `_attemptRemoveBlockComment` 中使用）。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3809 个 case 全绿。
+
+### openerService.ts 翻译 + truth 测试（2026-11-27，累计 1177/1693 文件 tested）
+
+- [x] `browser/services/openerService.ts`（314 行）：`OpenerService`（open 分发、validator/resolver/opener 链表、外部 URI 解析与 contributed opener、默认浏览器 opener）+ `CommandOpener`/`EditorOpener` + `shouldOpenExternal`/`shouldUseContributedExternalOpeners`。依赖 URI/network/resources/marshalling/LinkedList/ResourceMap/platform opener 与 editor service（全已译）。
+- [x] `tool/ts2dart/_batch460_truth.cjs` 加载真实 TS（fake editor/command service + 覆盖默认外部 opener 避开 DOM）生成 truth，`test/monaco_batch460_test.dart` 回放 10 个 case（editor scheme、file/fragment selection、command 允许/禁用、internal(scheme=`private`) 拒绝、validator 拒绝、https 外部、contributed opener），全绿。
+- [x] 适配：`URI.with(...)` → `withChanges(UriChange(...))`；`LinkedList` 用 `iterable` getter 遍历；`mainWindow.location` 经 opaque `window` 载体 dynamic 访问；JS `decodeURIComponent` → `Uri.decodeComponent`。注意 `Schemas.internal == 'private'`（非 `'internal'`）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3810 个 case 全绿。
+
+### testDiffProviderFactoryService.ts 翻译 + truth 测试（2026-11-27，累计 1178/1693 文件 tested）
+
+- [x] `editor/test/browser/diff/testDiffProviderFactoryService.ts`（33 行）：`TestDiffProviderFactoryService` + `SyncDocumentDiffProvider`（同步 `linesDiffComputers.getDefault().computeDiff`，映射 changes/hitTimeout/identical/moves）。
+- [x] `tool/ts2dart/_batch461_truth.cjs`（真实 TS；处理 `import.meta`）生成 truth，`test/monaco_batch461_test.dart` 回放 4 个 case（identical/oneChange/inserted/deleted），全绿。
+- [x] 适配：`IDocumentDiffProviderOptions` → `ILinesDiffComputerOptions` 显式转换；内联 `IDocumentDiff` 对象字面量用本地 carrier；跨目录 type 从 rangeMapping/verifyLinesDiff 引入。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3811 个 case 全绿。
+
+### multiDiffEditorOptions.ts 翻译 + truth 测试（2026-11-27，累计 1179/1693 文件 tested）
+
+- [x] `browser/widget/multiDiffEditor/multiDiffEditorOptions.ts`（59 行）：`IMultiDiffEditorWidgetOptions`/`IMultiDiffEditorVariantConfiguration` carrier + `getMultiDiffEditorVariantConfiguration`（noCardsNonCompact/noCards/cards 三分支），re-export `multiDiffEditorVariants`。
+- [x] 无源码测试；`tool/ts2dart/_batch462_truth.cjs` 加载真实 TS 生成 3 个 variant 的配置 truth，`test/monaco_batch462_test.dart` 回放全绿。
+- [x] 适配：`MultiDiffEditorVariant`/`DiffEditorVariant` 在 Dart 为 `String` 别名；`IDiffEditorOptions` 用 cascade 设置 `hideOriginalLineNumbers`；Dart 穷尽 switch 需 default，源码无该分支 → 抛 `StateError`（正常输入不会到达）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3812 个 case 全绿。
+
+### documentSemanticTokens.ts 翻译 + truth 测试（2026-11-27，累计 1180/1693 文件 tested）
+
+- [x] `contrib/semanticTokens/browser/documentSemanticTokens.ts`（446 行）：`DocumentSemanticTokensFeature`（model watchers、theme/config/provider 变更绑定）+ `ModelSemanticColoring`（debounce scheduler、provider 请求与取消、pending changes 重排、theme/registry/provider 变更处理）+ `SemanticTokensResponse` + semantic token edits 的倒序合并算法（deleteCount/start 越界校验、release + 重取）+ `registerEditorFeature` 侧效应。
+- [x] `tool/ts2dart/_batch463_truth.cjs`（真实 TS，追加导出 file-private 类 + fake services）生成 truth，`test/monaco_batch463_test.dart` 回放 6 个 case（full tokens、空 edits、replace edits、deleteCount 越界、start 越界、无 provider），setSemanticTokens 调用序列全绿；warning 文案因 fake/真实 styling 不同，仅比对调用/释放序列（文档注明）。
+- [x] 适配：`Uint32Array` → `List<int>`；Dart 无顶层语句，`registerEditorFeature` 侧效应改为 `registerDocumentSemanticTokensFeature()`；`Disposable._register` → `register`；debounce 服务方法为 `forFeature`（Dart port）；`SemanticTokensEdits` 用 `label` 承载源码 `resultId`；擦除 service/model 用契约 + dynamic。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3813 个 case 全绿。
+
+### domLineBreaksComputer.ts 翻译 + truth 测试（2026-11-27，累计 1181/1693 文件 tested）
+
+- [x] `browser/view/domLineBreaksComputer.ts`（483 行）：`DOMLineBreaksComputerFactory` + `createLineBreaks` + `renderLine`/`readLineBreaks`/`discoverBreaks`/`readLineTop`/`readClientRect`/`findSpanIndex`。含注入文本固定宽度区间、全角拉伸、缩进/制表符、HTML 转义、二分折行测量。
+- [x] 源码测试依赖真实浏览器布局（`getClientRects`），无法在 Node/Dart 侧复现；`tool/ts2dart/_batch464_truth.cjs` 追加导出 file-private 纯函数生成 truth，`test/monaco_batch464_test.dart` 回放 10 个 case（普通/制表符/全角/HTML 转义/缩进/fixedWidthRange + 4 个 findSpanIndex），全绿。
+- [x] 适配：DOM 对象用 opaque carrier + `as dynamic`；`WeakRef` → `WeakReference`；`CharCode` 常量名对齐（UTF8_BOM 等大写形式）；Dart 字符串 `'\0'` 不是 NUL（是字符 `'0'`），测试中改用 `'\u0000'` 才与 TS `'\0'` 一致。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3814 个 case 全绿。

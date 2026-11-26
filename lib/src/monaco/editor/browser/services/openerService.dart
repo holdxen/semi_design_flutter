@@ -29,7 +29,7 @@ import '../../../platform/opener/common/opener.dart'
         OpenOptions,
         ResolveExternalUriOptions,
         defaultExternalUriOpenerId,
-        extractSelection;
+        extractSelection, ExtractSelectionResult;
 
 /// 1:1: `interface IExternalUriOpenTarget`
 class IExternalUriOpenTarget {
@@ -95,7 +95,7 @@ class CommandOpener implements IOpener {
     // execute as command
     List<Object?> args = <Object?>[];
     try {
-      args = _asList(parse(decodeUriComponent(uri.query)));
+      args = _asList(parse(decodeURIComponent(uri.query)));
     } catch (_) {
       // ignore and retry
       try {
@@ -188,7 +188,7 @@ class OpenerService implements IDisposable {
               path: null, fragment: null, query: null))
           .toString());
 
-  late final IExternalOpener _defaultExternalOpener;
+  late IExternalOpener _defaultExternalOpener;
   final LinkedList<IExternalOpener> _externalOpeners =
       LinkedList<IExternalOpener>();
   late final IOpener _externalResourceOpener;
@@ -245,7 +245,7 @@ class OpenerService implements IDisposable {
     }
 
     // check with contributed openers
-    for (final IOpener opener in _openers) {
+    for (final IOpener opener in _openers.iterable) {
       if (externalUriOpenTarget != null &&
           identical(opener, _externalResourceOpener)) {
         return _openDefaultExternal(externalUriOpenTarget);
@@ -261,7 +261,7 @@ class OpenerService implements IDisposable {
 
   Future<IResolvedExternalUriResult> resolveExternalUri(
       URI resource, [Object? options]) async {
-    for (final IExternalUriResolver resolver in _resolvers) {
+    for (final IExternalUriResolver resolver in _resolvers.iterable) {
       try {
         final Object? result =
             await resolver.resolveExternalUri(resource, options);
@@ -316,7 +316,7 @@ class OpenerService implements IDisposable {
         options?.allowContributedOpeners is String
             ? options!.allowContributedOpeners
             : null;
-    for (final IExternalOpener opener in _externalOpeners) {
+    for (final IExternalOpener opener in _externalOpeners.iterable) {
       final bool didOpen = await opener.openExternal(
         target.href,
         _ExternalUriOpenContext(
@@ -356,7 +356,7 @@ class OpenerService implements IDisposable {
   }
 
   Future<bool> _validate(Object resource, OpenOptions? options) async {
-    for (final IValidator validator in _validators) {
+    for (final IValidator validator in _validators.iterable) {
       if (!(await validator.shouldOpen(resource, options))) {
         return false;
       }

@@ -71,11 +71,11 @@
 | 62 | editor | `editor/browser/services/editorWorkerService.ts` | `lib/src/monaco/editor/browser/services/editorWorkerService.dart` | pending |
 | 63 | editor | `editor/browser/services/inlineCompletionsService.ts` | `lib/src/monaco/editor/browser/services/inlineCompletionsService.dart` | tested |
 | 64 | editor | `editor/browser/services/markerDecorations.ts` | `lib/src/monaco/editor/browser/services/markerDecorations.dart` | tested |
-| 65 | editor | `editor/browser/services/openerService.ts` | `lib/src/monaco/editor/browser/services/openerService.dart` | pending |
+| 65 | editor | `editor/browser/services/openerService.ts` | `lib/src/monaco/editor/browser/services/openerService.dart` | tested |
 | 66 | editor | `editor/browser/services/renameSymbolTrackerService.ts` | `lib/src/monaco/editor/browser/services/renameSymbolTrackerService.dart` | tested |
 | 67 | editor | `editor/browser/stableEditorScroll.ts` | `lib/src/monaco/editor/browser/stableEditorScroll.dart` | pending |
 | 68 | editor | `editor/browser/triggerInlineEditCommandsRegistry.ts` | `lib/src/monaco/editor/browser/triggerInlineEditCommandsRegistry.dart` | tested |
-| 69 | editor | `editor/browser/view/domLineBreaksComputer.ts` | `lib/src/monaco/editor/browser/view/domLineBreaksComputer.dart` | pending |
+| 69 | editor | `editor/browser/view/domLineBreaksComputer.ts` | `lib/src/monaco/editor/browser/view/domLineBreaksComputer.dart` | tested |
 | 70 | editor | `editor/browser/view/dynamicViewOverlay.ts` | `lib/src/monaco/editor/browser/view/dynamicViewOverlay.dart` | tested |
 | 71 | editor | `editor/browser/view/renderingContext.ts` | `lib/src/monaco/editor/browser/view/renderingContext.dart` | tested |
 | 72 | editor | `editor/browser/view/viewController.ts` | `lib/src/monaco/editor/browser/view/viewController.dart` | pending |
@@ -154,7 +154,7 @@
 | 145 | editor | `editor/browser/widget/multiDiffEditor/diffEditorItemTemplate.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/diffEditorItemTemplate.dart` | pending |
 | 146 | editor | `editor/browser/widget/multiDiffEditor/model.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/model.dart` | tested |
 | 147 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.dart` | pending |
-| 148 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.dart` | pending |
+| 148 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.dart` | tested |
 | 149 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.dart` | pending |
 | 150 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.dart` | pending |
 | 151 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.dart` | pending |
@@ -660,7 +660,7 @@
 | 651 | editor | `editor/contrib/rename/browser/rename.ts` | `lib/src/monaco/editor/contrib/rename/browser/rename.dart` | pending |
 | 652 | editor | `editor/contrib/rename/browser/renameWidget.ts` | `lib/src/monaco/editor/contrib/rename/browser/renameWidget.dart` | pending |
 | 653 | editor | `editor/contrib/sectionHeaders/browser/sectionHeaders.ts` | `lib/src/monaco/editor/contrib/sectionHeaders/browser/sectionHeaders.dart` | pending |
-| 654 | editor | `editor/contrib/semanticTokens/browser/documentSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/browser/documentSemanticTokens.dart` | pending |
+| 654 | editor | `editor/contrib/semanticTokens/browser/documentSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/browser/documentSemanticTokens.dart` | tested |
 | 655 | editor | `editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/browser/viewportSemanticTokens.dart` | pending |
 | 656 | editor | `editor/contrib/semanticTokens/common/getSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart` | tested |
 | 657 | editor | `editor/contrib/semanticTokens/common/semanticTokensConfig.ts` | `lib/src/monaco/editor/contrib/semanticTokens/common/semanticTokensConfig.dart` | tested |
@@ -782,7 +782,7 @@
 | 773 | editor | `editor/test/browser/controller/nativeEditContextUtils.test.ts` | `lib/src/monaco/editor/test/browser/controller/nativeEditContextUtils.test.dart` | tested |
 | 774 | editor | `editor/test/browser/controller/textAreaInput.test.ts` | `lib/src/monaco/editor/test/browser/controller/textAreaInput.test.dart` | pending |
 | 775 | editor | `editor/test/browser/controller/textAreaState.test.ts` | `lib/src/monaco/editor/test/browser/controller/textAreaState.test.dart` | pending |
-| 776 | editor | `editor/test/browser/diff/testDiffProviderFactoryService.ts` | `lib/src/monaco/editor/test/browser/diff/testDiffProviderFactoryService.dart` | pending |
+| 776 | editor | `editor/test/browser/diff/testDiffProviderFactoryService.ts` | `lib/src/monaco/editor/test/browser/diff/testDiffProviderFactoryService.dart` | tested |
 | 777 | editor | `editor/test/browser/editorMarkdownSanitizer.test.ts` | `lib/src/monaco/editor/test/browser/editorMarkdownSanitizer.test.dart` | pending |
 | 778 | editor | `editor/test/browser/editorTestServices.ts` | `lib/src/monaco/editor/test/browser/editorTestServices.dart` | pending |
 | 779 | editor | `editor/test/browser/gpu/atlas/testUtil.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/testUtil.dart` | tested |
