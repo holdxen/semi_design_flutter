@@ -1743,3 +1743,23 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch588_truth.cjs` 加载真实 TS（DOM/键盘/Toggle 打桩）生成 truth，`test/monaco_batch588_test.dart` 回放 6 组 case，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7126 个 case 全绿。
+
+### towersLayout.ts 补充 truth 回放（2026-11-27，累计 1302/1693 文件 tested，不变）
+
+- [x] `inlineCompletions/.../utils/towersLayout.ts`：为已有实现补充 `tool/ts2dart/_batch589_truth.cjs` / `test/monaco_batch589_test.dart`，覆盖单塔/部分重叠/间隙/越界/空列表/零宽 6 个 case，全绿。该文件此前已标记 tested，计数不变。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7132 个 case 全绿。
+
+### editor.api.ts 翻译 + truth 测试（2026-11-27，累计 1303/1693 文件 tested）
+
+- [x] `editor/editor.api.ts`（73 行）：monaco 公共 API 装配全量（wrappingIndent/glyphMargin/autoIndent/overviewRulerLanes 默认值、formatter selector、base/editor/languages API 汇总、AMD ignoreDuplicateModules 列表）。
+- [x] `tool/ts2dart/_batch590_truth.cjs` 加载真实 TS（API 工厂/全局环境打桩）生成 truth，`test/monaco_batch590_test.dart` 回放 4 组断言，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7133 个 case 全绿。
+
+### editorWorker.ts 翻译 + truth 测试（2026-11-27，累计 1304/1693 文件 tested）
+
+- [x] `editor/common/services/editorWorker.ts`（113 行）：`IEditorWorkerService` 服务标识与所有 carrier 接口/类型别名（diff 算法名、unicode 高亮结果、line/char change、text move 等）全量。
+- [x] `tool/ts2dart/_batch591_truth.cjs` 加载真实 TS（createDecorator 打桩）生成 truth，`test/monaco_batch591_test.dart` 校验服务标识，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7134 个 case 全绿。

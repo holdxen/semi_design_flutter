@@ -320,7 +320,7 @@
 | 311 | editor | `editor/common/services/editorBaseApi.ts` | `lib/src/monaco/editor/common/services/editorBaseApi.dart` | tested |
 | 312 | editor | `editor/common/services/editorWebWorker.ts` | `lib/src/monaco/editor/common/services/editorWebWorker.dart` | pending |
 | 313 | editor | `editor/common/services/editorWebWorkerMain.ts` | `lib/src/monaco/editor/common/services/editorWebWorkerMain.dart` | pending |
-| 314 | editor | `editor/common/services/editorWorker.ts` | `lib/src/monaco/editor/common/services/editorWorker.dart` | pending |
+| 314 | editor | `editor/common/services/editorWorker.ts` | `lib/src/monaco/editor/common/services/editorWorker.dart` | tested |
 | 315 | editor | `editor/common/services/editorWorkerHost.ts` | `lib/src/monaco/editor/common/services/editorWorkerHost.dart` | tested |
 | 316 | editor | `editor/common/services/findSectionHeaders.ts` | `lib/src/monaco/editor/common/services/findSectionHeaders.dart` | tested |
 | 317 | editor | `editor/common/services/getIconClasses.ts` | `lib/src/monaco/editor/common/services/getIconClasses.dart` | tested |
@@ -733,7 +733,7 @@
 | 724 | editor | `editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.dart` | pending |
 | 725 | editor | `editor/contrib/zoneWidget/browser/zoneWidget.ts` | `lib/src/monaco/editor/contrib/zoneWidget/browser/zoneWidget.dart` | pending |
 | 726 | editor | `editor/editor.all.ts` | `lib/src/monaco/editor/editor.all.dart` | tested |
-| 727 | editor | `editor/editor.api.ts` | `lib/src/monaco/editor/editor.api.dart` | pending |
+| 727 | editor | `editor/editor.api.ts` | `lib/src/monaco/editor/editor.api.dart` | tested |
 | 728 | editor | `editor/editor.main.ts` | `lib/src/monaco/editor/editor.main.dart` | pending |
 | 729 | editor | `editor/editor.worker.start.ts` | `lib/src/monaco/editor/editor.worker.start.dart` | tested |
 | 730 | editor | `editor/standalone/browser/colorizer.ts` | `lib/src/monaco/editor/standalone/browser/colorizer.dart` | tested |
