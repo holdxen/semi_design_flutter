@@ -1624,3 +1624,31 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 修复与 batch319/batch452 既有测试的 API 兼容性（保留 `DropYieldToForEdit` / `IYieldToEdit` / `SnippetInsertText` / `yieldToCycleWarn` 及四参数返回形态），三批测试同时通过。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7090 个 case 全绿。
+
+### placeholderTextContribution.ts 翻译 + truth 测试（2026-11-27，累计 1286/1693 文件 tested）
+
+- [x] `contrib/placeholderText/browser/placeholderTextContribution.ts`（85 行）：`PlaceholderTextContribution` 全量（placeholder 选项、空模型判断、derived view、DOM 样式/字体定位、overlay widget 创建）。
+- [x] `tool/ts2dart/_batch572_truth.cjs` 加载真实 TS（observable/DOM 打桩）生成 truth，`test/monaco_batch572_test.dart` 回放可见/无 placeholder 2 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7093 个 case 全绿。
+
+### suggestWidgetStatus.ts 翻译 + truth 测试（2026-11-27，累计 1287/1693 文件 tested）
+
+- [x] `contrib/suggest/browser/suggestWidgetStatus.ts`（86 行）：`SuggestWidgetStatus` 全量（左右 ActionBar、actionViewItemProvider 的图标/文本模式、show/hide/dispose、菜单分组渲染）。
+- [x] `tool/ts2dart/_batch573_truth.cjs` 加载真实 TS（DOM/ActionBar/menu 打桩）生成 truth，`test/monaco_batch573_test.dart` 回放 6 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7094 个 case 全绿。
+
+### rulersGpu.ts 翻译 + truth 测试（2026-11-27，累计 1288/1693 文件 tested）
+
+- [x] `editor/browser/viewParts/rulersGpu/rulersGpu.ts`（80 行）：`RulersGpu` 全量（rulers 选项、设备像素比、颜色解析、GPU shape 注册/更新/收缩释放）。
+- [x] `tool/ts2dart/_batch574_truth.cjs` 加载真实 TS（ViewPart/GPU/observable 打桩）生成 truth，`test/monaco_batch574_test.dart` 回放 4 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7095 个 case 全绿。
+
+### inlineCompletionsAccessibleView.ts 翻译 + truth 测试（2026-11-27，累计 1289/1693 文件 tested）
+
+- [x] `contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts`（90 行）：accessible view 元数据/provider 获取、ghostText 与 edit 两种内容生成、next/previous 内容变更事件、onClose 清理。
+- [x] `tool/ts2dart/_batch575_truth.cjs` 加载真实 TS（accessibleView/model 打桩）生成 truth，`test/monaco_batch575_test.dart` 回放 8 组断言，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7100 个 case 全绿。

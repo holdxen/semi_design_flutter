@@ -106,7 +106,7 @@
 | 97 | editor | `editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.dart` | pending |
 | 98 | editor | `editor/browser/viewParts/overviewRuler/overviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/overviewRuler.dart` | tested |
 | 99 | editor | `editor/browser/viewParts/rulers/rulers.ts` | `lib/src/monaco/editor/browser/viewParts/rulers/rulers.dart` | tested |
-| 100 | editor | `editor/browser/viewParts/rulersGpu/rulersGpu.ts` | `lib/src/monaco/editor/browser/viewParts/rulersGpu/rulersGpu.dart` | pending |
+| 100 | editor | `editor/browser/viewParts/rulersGpu/rulersGpu.ts` | `lib/src/monaco/editor/browser/viewParts/rulersGpu/rulersGpu.dart` | tested |
 | 101 | editor | `editor/browser/viewParts/scrollDecoration/scrollDecoration.ts` | `lib/src/monaco/editor/browser/viewParts/scrollDecoration/scrollDecoration.dart` | tested |
 | 102 | editor | `editor/browser/viewParts/selections/selections.ts` | `lib/src/monaco/editor/browser/viewParts/selections/selections.dart` | tested |
 | 103 | editor | `editor/browser/viewParts/viewCursors/viewCursor.ts` | `lib/src/monaco/editor/browser/viewParts/viewCursors/viewCursor.dart` | tested |
@@ -558,7 +558,7 @@
 | 549 | editor | `editor/contrib/inlineCompletions/browser/hintsWidget/hoverParticipant.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/hoverParticipant.dart` | pending |
 | 550 | editor | `editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.dart` | pending |
 | 551 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.dart` | tested |
-| 552 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.dart` | pending |
+| 552 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.dart` | tested |
 | 553 | editor | `editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.dart` | tested |
 | 554 | editor | `editor/contrib/inlineCompletions/browser/model/changeRecorder.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/changeRecorder.dart` | tested |
 | 555 | editor | `editor/contrib/inlineCompletions/browser/model/computeGhostText.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/computeGhostText.dart` | tested |
@@ -703,7 +703,7 @@
 | 694 | editor | `editor/contrib/suggest/browser/suggestWidget.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidget.dart` | pending |
 | 695 | editor | `editor/contrib/suggest/browser/suggestWidgetDetails.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetDetails.dart` | pending |
 | 696 | editor | `editor/contrib/suggest/browser/suggestWidgetRenderer.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetRenderer.dart` | pending |
-| 697 | editor | `editor/contrib/suggest/browser/suggestWidgetStatus.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetStatus.dart` | pending |
+| 697 | editor | `editor/contrib/suggest/browser/suggestWidgetStatus.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetStatus.dart` | tested |
 | 698 | editor | `editor/contrib/suggest/browser/wordContextKey.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordContextKey.dart` | tested |
 | 699 | editor | `editor/contrib/suggest/browser/wordDistance.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordDistance.dart` | tested |
 | 700 | editor | `editor/contrib/suggest/test/browser/completionModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/completionModel.test.dart` | pending |
