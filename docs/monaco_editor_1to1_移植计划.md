@@ -1903,3 +1903,24 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 为已有实现补充 `tool/ts2dart/_batch612_truth.cjs` / `test/monaco_batch612_test.dart`，覆盖 RowSignatures 签名/差异检测与 RecordedFrame 重放 8 个 case，全绿。该文件此前已标记 tested，计数不变。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7164 个 case 全绿。
+
+### stickyScrollActions.ts 翻译 + truth 测试（2026-11-28，累计 1328/1693 文件 tested）
+
+- [x] `contrib/stickyScroll/browser/stickyScrollActions.ts`（149 行）：6 个 sticky scroll action 的描述与执行（toggle 配置、focus、next/previous/goto/selectEditor）。
+- [x] `tool/ts2dart/_batch613_truth.cjs` 加载真实 TS（EditorAction2/context/config 打桩）生成 truth，`test/monaco_batch613_test.dart` 回放描述与 6 个 run，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7166 个 case 全绿。
+
+### raster.ts 补充 truth 回放（2026-11-28，累计 1328/1693 文件 tested，不变）
+
+- [x] 为已有 `raster.dart` 补充 `tool/ts2dart/_batch614_truth.cjs` / `test/monaco_batch614_test.dart`，验证类型-only 模块与 carrier（BoundingBox/OriginOffset/TextMetrics/OffscreenCanvas/RasterizedGlyph），全绿。
+- [x] 修复与 batch108/batch18/batch20/batch177 既有测试的 API 兼容性（恢复 `RasterizedGlyph` 等 carrier），全部测试同时通过。该文件此前已标记 tested，计数不变。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7167 个 case 全绿。
+
+### inPlaceReplace.ts 翻译 + truth 测试（2026-11-28，累计 1329/1693 文件 tested）
+
+- [x] `contrib/inPlaceReplace/browser/inPlaceReplace.ts`（165 行）：controller 的取消/校验/worker navigateValueSet/命令执行/decoration 与延时清理，以及 up/down action 注册。
+- [x] `tool/ts2dart/_batch615_truth.cjs` 用真实 TS 源码转译（直接依赖打桩）生成 truth，`test/monaco_batch615_test.dart` 回放注册与两次 run，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7168 个 case 全绿。
