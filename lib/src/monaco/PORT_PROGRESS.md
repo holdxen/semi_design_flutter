@@ -681,7 +681,7 @@
 | 672 | editor | `editor/contrib/snippet/test/browser/snippetSession.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetSession.test.dart` | pending |
 | 673 | editor | `editor/contrib/snippet/test/browser/snippetVariables.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetVariables.test.dart` | pending |
 | 674 | editor | `editor/contrib/stickyScroll/browser/stickyScrollActions.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollActions.dart` | pending |
-| 675 | editor | `editor/contrib/stickyScroll/browser/stickyScrollContribution.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollContribution.dart` | pending |
+| 675 | editor | `editor/contrib/stickyScroll/browser/stickyScrollContribution.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollContribution.dart` | tested |
 | 676 | editor | `editor/contrib/stickyScroll/browser/stickyScrollController.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollController.dart` | pending |
 | 677 | editor | `editor/contrib/stickyScroll/browser/stickyScrollElement.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollElement.dart` | tested |
 | 678 | editor | `editor/contrib/stickyScroll/browser/stickyScrollModelProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollModelProvider.dart` | pending |
@@ -734,7 +734,7 @@
 | 725 | editor | `editor/contrib/zoneWidget/browser/zoneWidget.ts` | `lib/src/monaco/editor/contrib/zoneWidget/browser/zoneWidget.dart` | pending |
 | 726 | editor | `editor/editor.all.ts` | `lib/src/monaco/editor/editor.all.dart` | tested |
 | 727 | editor | `editor/editor.api.ts` | `lib/src/monaco/editor/editor.api.dart` | tested |
-| 728 | editor | `editor/editor.main.ts` | `lib/src/monaco/editor/editor.main.dart` | pending |
+| 728 | editor | `editor/editor.main.ts` | `lib/src/monaco/editor/editor.main.dart` | tested |
 | 729 | editor | `editor/editor.worker.start.ts` | `lib/src/monaco/editor/editor.worker.start.dart` | tested |
 | 730 | editor | `editor/standalone/browser/colorizer.ts` | `lib/src/monaco/editor/standalone/browser/colorizer.dart` | tested |
 | 731 | editor | `editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.ts` | `lib/src/monaco/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.dart` | tested |
@@ -1638,7 +1638,7 @@
 | 1629 | monaco | `languages/definitions/yaml/yaml.test.ts` | `lib/src/monaco/languages/definitions/yaml/yaml.test.dart` | tested |
 | 1630 | monaco | `languages/definitions/yaml/yaml.ts` | `lib/src/monaco/languages/definitions/yaml/yaml.dart` | tested |
 | 1631 | monaco | `languages/features/common/lspLanguageFeatures.ts` | `lib/src/monaco/languages/features/common/lspLanguageFeatures.dart` | tested |
-| 1632 | monaco | `languages/features/css/css.worker.ts` | `lib/src/monaco/languages/features/css/css.worker.dart` | pending |
+| 1632 | monaco | `languages/features/css/css.worker.ts` | `lib/src/monaco/languages/features/css/css.worker.dart` | tested |
 | 1633 | monaco | `languages/features/css/cssMode.ts` | `lib/src/monaco/languages/features/css/cssMode.dart` | pending |
 | 1634 | monaco | `languages/features/css/cssWorker.ts` | `lib/src/monaco/languages/features/css/cssWorker.dart` | pending |
 | 1635 | monaco | `languages/features/css/register.ts` | `lib/src/monaco/languages/features/css/register.dart` | pending |

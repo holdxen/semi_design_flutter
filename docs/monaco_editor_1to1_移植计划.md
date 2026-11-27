@@ -1820,3 +1820,24 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch599_truth.cjs` 加载真实 TS（扩展/颜色注册打桩）生成 truth，`test/monaco_batch599_test.dart` 回放注册序列，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7147 个 case 全绿。
+
+### stickyScrollContribution.ts 翻译 + truth 测试（2026-11-27，累计 1313/1693 文件 tested）
+
+- [x] `contrib/stickyScroll/browser/stickyScrollContribution.ts`（17 行）：`StickyScrollController` 的 AfterFirstRender 注册与 6 个 sticky scroll action 注册。
+- [x] `tool/ts2dart/_batch600_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch600_test.dart` 回放注册序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7148 个 case 全绿。
+
+### editor.main.ts 翻译 + truth 测试（2026-11-27，累计 1314/1693 文件 tested）
+
+- [x] `editor/editor.main.ts`（16 行）：9 个 side-effect import 与 `editor.api` 重导出的装配序列。
+- [x] `tool/ts2dart/_batch601_truth.cjs` 加载真实 TS（import 打桩）生成 truth，`test/monaco_batch601_test.dart` 回放导入序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7149 个 case 全绿。
+
+### css.worker.ts 翻译 + truth 测试（2026-11-27，累计 1315/1693 文件 tested）
+
+- [x] `languages/features/css/css.worker.ts`（15 行）：`self.onmessage` 忽略首条消息并调用 `initialize` 创建 `CSSWorker`。
+- [x] `tool/ts2dart/_batch602_truth.cjs` 从真实 TS 源码转译（initialize/worker 打桩）生成 truth，`test/monaco_batch602_test.dart` 回放 3 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7150 个 case 全绿。
