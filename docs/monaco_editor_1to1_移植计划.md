@@ -1525,3 +1525,39 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch557_truth.cjs` 加载真实 TS（EditorAction/Position/Selection/cursorMove 打桩）生成 truth，`test/monaco_batch557_test.dart` 调用 `runAll()`，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7036 个 case 全绿。
+
+### quickInputTree.ts 翻译 + truth 测试（2026-11-27，累计 1273/1693 文件 tested）
+
+- [x] `platform/quickinput/browser/tree/quickInputTree.ts`（46 行）：`IQuickTreeFilterData` carrier 与 `getParentNodeState` 全量（checked/mixed/unchecked 三态合并）。
+- [x] `tool/ts2dart/_batch558_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch558_test.dart` 回放 9 组组合，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7045 个 case 全绿。
+
+### wordTestUtils.ts 翻译 + truth 测试（2026-11-27，累计 1274/1693 文件 tested）
+
+- [x] `contrib/wordOperations/test/browser/wordTestUtils.ts`（78 行）：`deserializePipePositions` / `serializePipePositions` / `testRepeatedActionAndExtractPositions` 全量（`|` 位置编解码、排序、越界检查、循环上限）。
+- [x] `tool/ts2dart/_batch559_truth.cjs` 加载真实 TS（Position/testCodeEditor 打桩）生成 truth，`test/monaco_batch559_test.dart` 回放 13 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7058 个 case 全绿。
+
+### standaloneCodeEditor.test.ts + markdown images helper（2026-11-27，累计 1276/1693 文件 tested）
+
+- [x] `standalone/browser/standaloneCodeEditor.ts`：先移植测试所需的 `applyStandaloneMarkdownImagesDefault` 导出函数（完整 StandaloneCodeEditor 类仍 pending）。
+- [x] `standalone/test/browser/standaloneCodeEditor.test.ts`（34 行）：官方 Markdown images 测试搬运，`test/monaco_batch560_test.dart` 调用 `runAll()`，全绿。
+- [x] `tool/ts2dart/_batch560_truth.cjs` 从真实 TS 源码抽取函数并编译生成 truth，覆盖默认阻止/显式允许/重置/更新身份 6 组。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7059 个 case 全绿。
+
+### standaloneColorPickerController.ts 翻译 + truth 测试（2026-11-27，累计 1277/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.ts`（63 行）：`StandaloneColorPickerController` 全量（两个 context key 绑定、showOrFocus 创建/聚焦分支、hide、insertColor、静态 get）。
+- [x] `tool/ts2dart/_batch561_truth.cjs` 加载真实 TS（contextKey/widget/editor 打桩）生成 truth，`test/monaco_batch561_test.dart` 回放 7 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7066 个 case 全绿。
+
+### standaloneColorPickerActions.ts 翻译 + truth 测试（2026-11-27，累计 1278/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.ts`（85 行）：三个 action 全量（showOrFocus 的 EditorAction2/菜单/描述、hide 的 Escape、insert 的 Enter、context key precondition 与控制器调用）。
+- [x] `tool/ts2dart/_batch562_truth.cjs` 加载真实 TS（EditorAction/keybinding/contextKey/controller 打桩）生成 truth，`test/monaco_batch562_test.dart` 回放 4 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7068 个 case 全绿。

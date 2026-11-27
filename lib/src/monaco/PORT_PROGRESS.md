@@ -430,8 +430,8 @@
 | 421 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.dart` | pending |
 | 422 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.dart` | pending |
 | 423 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.dart` | pending |
-| 424 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.dart` | pending |
-| 425 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.dart` | pending |
+| 424 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.dart` | tested |
+| 425 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.dart` | tested |
 | 426 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerParticipant.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerParticipant.dart` | pending |
 | 427 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerWidget.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerWidget.dart` | pending |
 | 428 | editor | `editor/contrib/colorPicker/test/browser/colorDetector.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/colorDetector.test.dart` | pending |
@@ -727,7 +727,7 @@
 | 718 | editor | `editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.dart` | pending |
 | 719 | editor | `editor/contrib/wordOperations/browser/wordOperations.ts` | `lib/src/monaco/editor/contrib/wordOperations/browser/wordOperations.dart` | tested |
 | 720 | editor | `editor/contrib/wordOperations/test/browser/wordOperations.test.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordOperations.test.dart` | pending |
-| 721 | editor | `editor/contrib/wordOperations/test/browser/wordTestUtils.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordTestUtils.dart` | pending |
+| 721 | editor | `editor/contrib/wordOperations/test/browser/wordTestUtils.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordTestUtils.dart` | tested |
 | 722 | editor | `editor/contrib/wordPartOperations/browser/wordPartOperations.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/browser/wordPartOperations.dart` | tested |
 | 723 | editor | `editor/contrib/wordPartOperations/test/browser/utils.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/utils.dart` | tested |
 | 724 | editor | `editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.dart` | pending |
@@ -746,7 +746,7 @@
 | 737 | editor | `editor/standalone/browser/quickInput/standaloneQuickInputService.ts` | `lib/src/monaco/editor/standalone/browser/quickInput/standaloneQuickInputService.dart` | pending |
 | 738 | editor | `editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts` | `lib/src/monaco/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.dart` | pending |
 | 739 | editor | `editor/standalone/browser/services/standaloneWebWorkerService.ts` | `lib/src/monaco/editor/standalone/browser/services/standaloneWebWorkerService.dart` | tested |
-| 740 | editor | `editor/standalone/browser/standaloneCodeEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditor.dart` | pending |
+| 740 | editor | `editor/standalone/browser/standaloneCodeEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditor.dart` | tested |
 | 741 | editor | `editor/standalone/browser/standaloneCodeEditorService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditorService.dart` | tested |
 | 742 | editor | `editor/standalone/browser/standaloneEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneEditor.dart` | pending |
 | 743 | editor | `editor/standalone/browser/standaloneLanguages.ts` | `lib/src/monaco/editor/standalone/browser/standaloneLanguages.dart` | pending |
@@ -763,7 +763,7 @@
 | 754 | editor | `editor/standalone/common/standaloneTheme.ts` | `lib/src/monaco/editor/standalone/common/standaloneTheme.dart` | tested |
 | 755 | editor | `editor/standalone/common/themes.ts` | `lib/src/monaco/editor/standalone/common/themes.dart` | tested |
 | 756 | editor | `editor/standalone/test/browser/monarch.test.ts` | `lib/src/monaco/editor/standalone/test/browser/monarch.test.dart` | pending |
-| 757 | editor | `editor/standalone/test/browser/standaloneCodeEditor.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneCodeEditor.test.dart` | pending |
+| 757 | editor | `editor/standalone/test/browser/standaloneCodeEditor.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneCodeEditor.test.dart` | tested |
 | 758 | editor | `editor/standalone/test/browser/standaloneLanguages.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart` | pending |
 | 759 | editor | `editor/standalone/test/browser/standaloneServices.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneServices.test.dart` | pending |
 | 760 | editor | `editor/test/browser/commands/shiftCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/shiftCommand.test.dart` | tested |
@@ -1255,7 +1255,7 @@
 | 1246 | platform | `platform/quickinput/browser/quickInputService.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputService.dart` | pending |
 | 1247 | platform | `platform/quickinput/browser/quickInputUtils.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputUtils.dart` | tested |
 | 1248 | platform | `platform/quickinput/browser/tree/quickInputDelegate.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputDelegate.dart` | tested |
-| 1249 | platform | `platform/quickinput/browser/tree/quickInputTree.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTree.dart` | pending |
+| 1249 | platform | `platform/quickinput/browser/tree/quickInputTree.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTree.dart` | tested |
 | 1250 | platform | `platform/quickinput/browser/tree/quickInputTreeAccessibilityProvider.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeAccessibilityProvider.dart` | tested |
 | 1251 | platform | `platform/quickinput/browser/tree/quickInputTreeController.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeController.dart` | pending |
 | 1252 | platform | `platform/quickinput/browser/tree/quickInputTreeFilter.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeFilter.dart` | tested |
