@@ -46,14 +46,22 @@ class StandaloneWebWorkerEnvironment {
 }
 
 class _MonacoWebWorkerImpl implements IMonacoWebWorker {
-  _MonacoWebWorkerImpl(this._client, this._host, this._env);
+  _MonacoWebWorkerImpl(this._client, this._host, this._env) {
+    _foreignProxy = _client.getProxyInternal().then(
+        (Object proxy) => _env.createProxy((String method, List<Object> args) =>
+            (() {
+              final dynamic p = proxy;
+              if (p is Map) {
+                return (p[r'$fmr'] as Function)(method, args);
+              }
+              return p.$fmr(method, args);
+            })()));
+  }
 
   final IEditorWorkerClient _client;
   final Map<String, Function>? _host;
   final StandaloneWebWorkerEnvironment _env;
-  late final Future<Object> _foreignProxy = _client.getProxyInternal().then(
-      (Object proxy) => _env.createProxy((String method, List<Object> args) =>
-          (proxy as dynamic).$fmr(method, args)) as Object);
+  late final Future<Object> _foreignProxy;
 
   @override
   void dispose() => _client.dispose();
@@ -73,7 +81,8 @@ class _MonacoWebWorkerImpl implements IMonacoWebWorker {
           'Missing method $method or missing main thread foreign host.'));
     }
     try {
-      return Future<Object>.value(Function.apply(fn, args) as Object);
+      return Future<Object>.value(
+          (Function.apply(fn, args) ?? <String, Object>{}) as Object);
     } catch (e) {
       return Future<Object>.error(e);
     }
