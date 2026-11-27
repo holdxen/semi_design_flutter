@@ -858,3 +858,19 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：DOM 对象用 opaque carrier + `as dynamic`；`WeakRef` → `WeakReference`；`CharCode` 常量名对齐（UTF8_BOM 等大写形式）；Dart 字符串 `'\0'` 不是 NUL（是字符 `'0'`），测试中改用 `'\u0000'` 才与 TS `'\0'` 一致。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3814 个 case 全绿。
+
+### clipboardUtils.test.ts 翻译 + truth 测试（2026-11-27，累计 1182/1693 文件 tested）
+
+- [x] `editor/test/browser/controller/clipboardUtils.test.ts`（43 行）：`runAll()` 复现源码唯一 case（文件管理器复制链接：带路径/不带路径/in-memory 三种），`paste()` helper 与 `PasteResult` carrier。
+- [x] **补齐实现缺口**：`clipboardUtils.dart` 原移植缺少源码的 `createClipboardPasteEvent` / `IClipboardPasteEvent`（manifest 曾标 tested 但实现不完整）；本批按源码补上（含 `setHandled` 闭包 + `isHandled` 桥、`toExternalVSDataTransfer`、in-memory metadata 回退）。
+- [x] `tool/ts2dart/_batch465_truth.cjs` 加载真实 TS（fake DataTransfer/File）生成 truth，`test/monaco_batch465_test.dart` 回放 3 个 case，全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3816 个 case 全绿。
+
+### viewLayer.ts 翻译 + truth 测试（2026-11-27，累计 1183/1693 文件 tested）
+
+- [x] `browser/view/viewLayer.ts`（630 行）：`RenderedLinesCollection`（删除/变更/插入/token 变更的行集合维护）+ `VisibleLinesCollection`（view event 处理）+ `ViewLayerRenderer`（无重叠/插入/删除/新增行渲染、innerHTML 与 DOM 节点复用）+ `IVisibleLine`/`ILine`/`ILineFactory`/`IRendererContext` 契约。
+- [x] `tool/ts2dart/_batch466_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch466_test.dart` 回放源码 4 个 suite 的 47 个 case（删除 18 + 变更 8 + 插入 15 + token 6），全绿。
+- [x] 适配：DOM 对象 opaque carrier + dynamic；`FastDomNode` 跨库 `DomElement` 类型身份不一致 → 用 dynamic 构造避免泛型 bound 冲突；`_set`/`_get` 增加 `setForTest`/`getForTest` bridge（源码 TS private 编译期可见）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3817 个 case 全绿。

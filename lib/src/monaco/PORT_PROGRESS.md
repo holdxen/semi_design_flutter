@@ -79,7 +79,7 @@
 | 70 | editor | `editor/browser/view/dynamicViewOverlay.ts` | `lib/src/monaco/editor/browser/view/dynamicViewOverlay.dart` | tested |
 | 71 | editor | `editor/browser/view/renderingContext.ts` | `lib/src/monaco/editor/browser/view/renderingContext.dart` | tested |
 | 72 | editor | `editor/browser/view/viewController.ts` | `lib/src/monaco/editor/browser/view/viewController.dart` | pending |
-| 73 | editor | `editor/browser/view/viewLayer.ts` | `lib/src/monaco/editor/browser/view/viewLayer.dart` | pending |
+| 73 | editor | `editor/browser/view/viewLayer.ts` | `lib/src/monaco/editor/browser/view/viewLayer.dart` | tested |
 | 74 | editor | `editor/browser/view/viewOverlays.ts` | `lib/src/monaco/editor/browser/view/viewOverlays.dart` | pending |
 | 75 | editor | `editor/browser/view/viewPart.ts` | `lib/src/monaco/editor/browser/view/viewPart.dart` | tested |
 | 76 | editor | `editor/browser/view/viewUserInputEvents.ts` | `lib/src/monaco/editor/browser/view/viewUserInputEvents.dart` | tested |
@@ -773,7 +773,7 @@
 | 764 | editor | `editor/test/browser/config/editorLayoutProvider.test.ts` | `lib/src/monaco/editor/test/browser/config/editorLayoutProvider.test.dart` | tested |
 | 765 | editor | `editor/test/browser/config/fontMeasurements.test.ts` | `lib/src/monaco/editor/test/browser/config/fontMeasurements.test.dart` | tested |
 | 766 | editor | `editor/test/browser/config/testConfiguration.ts` | `lib/src/monaco/editor/test/browser/config/testConfiguration.dart` | pending |
-| 767 | editor | `editor/test/browser/controller/clipboardUtils.test.ts` | `lib/src/monaco/editor/test/browser/controller/clipboardUtils.test.dart` | pending |
+| 767 | editor | `editor/test/browser/controller/clipboardUtils.test.ts` | `lib/src/monaco/editor/test/browser/controller/clipboardUtils.test.dart` | tested |
 | 768 | editor | `editor/test/browser/controller/columnSelectionPaste.test.ts` | `lib/src/monaco/editor/test/browser/controller/columnSelectionPaste.test.dart` | pending |
 | 769 | editor | `editor/test/browser/controller/cursor.integrationTest.ts` | `lib/src/monaco/editor/test/browser/controller/cursor.integrationTest.dart` | pending |
 | 770 | editor | `editor/test/browser/controller/cursor.test.ts` | `lib/src/monaco/editor/test/browser/controller/cursor.test.dart` | pending |

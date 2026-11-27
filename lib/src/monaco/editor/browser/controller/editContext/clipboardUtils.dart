@@ -12,7 +12,9 @@
 
 import 'dart:convert' show jsonDecode, jsonEncode;
 
+import '../../../../base/common/dataTransfer.dart' show VSDataTransfer;
 import '../../../../base/common/mime.dart' show Mimes;
+import '../../dataTransfer.dart' show toExternalVSDataTransfer;
 
 /// 1:1: `ClipboardStoredMetadata`.
 class ClipboardStoredMetadata {
@@ -190,4 +192,92 @@ class _WritableClipboardData implements IWritableClipboardData {
 
   @override
   void setData(String type, String value) => _dataTransfer?.setData(type, value);
+}
+
+/// 1:1: `interface IClipboardPasteEvent`
+class IClipboardPasteEvent {
+  IClipboardPasteEvent({
+    required this.clipboardData,
+    required this.metadata,
+    required this.text,
+    required this.browserEvent,
+    required this.toExternalVSDataTransfer,
+    required this.setHandled,
+  });
+
+  final IReadableClipboardData clipboardData;
+  final ClipboardStoredMetadata? metadata;
+  final String text;
+  final Object? browserEvent;
+  final VSDataTransfer? Function() toExternalVSDataTransfer;
+  final void Function() setHandled;
+
+}
+
+/// Minimal browser-event surface used by [createClipboardPasteEvent].
+abstract class IClipboardBrowserEvent {
+  Object? get clipboardData;
+  void preventDefault();
+  void stopImmediatePropagation();
+}
+
+/// 1:1: `export function createClipboardPasteEvent`
+IClipboardPasteEvent createClipboardPasteEvent(
+  IClipboardBrowserEvent e, [
+  String? Function(Object file)? getFilePath,
+]) {
+  bool handled = false;
+  final IClipboardDataTransfer? data = e.clipboardData as IClipboardDataTransfer?;
+  final List<Object?> textAndMetadata = data != null
+      ? getClipboardTextData(
+          data, getFilePath ?? ((Object file) => null))
+      : <Object?>[
+          '',
+          null,
+        ];
+  String text = textAndMetadata[0] as String;
+  ClipboardStoredMetadata? metadata =
+      textAndMetadata[1] as ClipboardStoredMetadata?;
+  metadata = metadata ?? InMemoryClipboardMetadataManager.INSTANCE.get(text);
+  final IClipboardPasteEvent result = IClipboardPasteEvent(
+    clipboardData: createReadableClipboardData(data),
+    metadata: metadata,
+    text: text,
+    browserEvent: e,
+    toExternalVSDataTransfer: () => data == null
+        ? null
+        : toExternalVSDataTransfer(data as dynamic),
+    setHandled: () {
+      handled = true;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+  );
+  // Mirror the source's `get isHandled()` which closes over `handled`.
+  return _DelegatePasteEvent(result, () => handled);
+}
+
+/// Delegating wrapper so [IClipboardPasteEvent.isHandled] reflects the closure
+/// variable updated by `setHandled` (Dart fields cannot be getter-only here).
+class _DelegatePasteEvent implements IClipboardPasteEvent {
+  _DelegatePasteEvent(this._inner, this._isHandled);
+
+  final IClipboardPasteEvent _inner;
+  final bool Function() _isHandled;
+
+  @override
+  IReadableClipboardData get clipboardData => _inner.clipboardData;
+  @override
+  ClipboardStoredMetadata? get metadata => _inner.metadata;
+  @override
+  String get text => _inner.text;
+  @override
+  Object? get browserEvent => _inner.browserEvent;
+  @override
+  VSDataTransfer? Function() get toExternalVSDataTransfer =>
+      _inner.toExternalVSDataTransfer;
+  @override
+  void Function() get setHandled => _inner.setHandled;
+  @override
+  bool get isHandled => _isHandled();
 }
