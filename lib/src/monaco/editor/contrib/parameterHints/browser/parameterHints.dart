@@ -32,20 +32,23 @@ class ParameterHintsController {
   ParameterHintsController(
     this.editor,
     Object instantiationService,
-    Object languageFeaturesService,
-  ) {
-    model = register(ParameterHintsModel(
+    Object languageFeaturesService, [
+    Object? modelOverride,
+  ]) {
+    model = modelOverride != null
+        ? modelOverride
+        : register(ParameterHintsModel(
       editor as dynamic,
       (languageFeaturesService as dynamic).signatureHelpProvider,
       ParameterHintsModel.DEFAULT_DELAY,
-      provideSignatureHelp,
-    ) as Object) as ParameterHintsModel;
+      provideSignatureHelp as dynamic,
+    ));
     register(model.onChangedHints((Object? newParameterHints) {
       if (newParameterHints != null) {
         (widget.value as dynamic).show();
         (widget.value as dynamic).render(newParameterHints);
       } else {
-        (widget.rawValue as dynamic?)?.hide();
+        (widget.rawValue as dynamic)?.hide();
       }
     }));
     widget = Lazy<dynamic>(() => register((instantiationService as dynamic)
@@ -58,7 +61,7 @@ class ParameterHintsController {
       (editor as dynamic).getContribution(ID) as ParameterHintsController?;
 
   final Object editor;
-  late final ParameterHintsModel model;
+  late final dynamic model;
   late final Lazy<dynamic> widget;
 
   Object register(Object disposable) {
@@ -68,9 +71,9 @@ class ParameterHintsController {
 
   void cancel() => model.cancel();
 
-  void previous() => (widget.rawValue as dynamic?)?.previous();
+  void previous() => (widget.rawValue as dynamic)?.previous();
 
-  void next() => (widget.rawValue as dynamic?)?.next();
+  void next() => (widget.rawValue as dynamic)?.next();
 
   void trigger(TriggerContext context) => model.trigger(context, 0);
 }
@@ -129,7 +132,7 @@ void registerParameterHints() {
   registerEditorAction(() => TriggerParameterHintsAction());
 
   const int weight = KeybindingWeight.EditorContrib + 75;
-  registerEditorCommand(() => _ParameterHintsCommand(
+  registerEditorCommand(_ParameterHintsCommand(
         'closeParameterHints',
         Context.Visible,
         (ParameterHintsController c) => c.cancel(),
@@ -144,7 +147,7 @@ void registerParameterHints() {
     Context.Visible as dynamic,
     Context.MultipleSignatures as dynamic,
   ]);
-  registerEditorCommand(() => _ParameterHintsCommand(
+  registerEditorCommand(_ParameterHintsCommand(
         'showPrevParameterHint',
         visibleAndMultiple,
         (ParameterHintsController c) => c.previous(),
@@ -162,7 +165,7 @@ void registerParameterHints() {
           ),
         ),
       ));
-  registerEditorCommand(() => _ParameterHintsCommand(
+  registerEditorCommand(_ParameterHintsCommand(
         'showNextParameterHint',
         visibleAndMultiple,
         (ParameterHintsController c) => c.next(),

@@ -643,7 +643,7 @@
 | 634 | editor | `editor/contrib/middleScroll/browser/middleScrollController.ts` | `lib/src/monaco/editor/contrib/middleScroll/browser/middleScrollController.dart` | pending |
 | 635 | editor | `editor/contrib/multicursor/browser/multicursor.ts` | `lib/src/monaco/editor/contrib/multicursor/browser/multicursor.dart` | pending |
 | 636 | editor | `editor/contrib/multicursor/test/browser/multicursor.test.ts` | `lib/src/monaco/editor/contrib/multicursor/test/browser/multicursor.test.dart` | pending |
-| 637 | editor | `editor/contrib/parameterHints/browser/parameterHints.ts` | `lib/src/monaco/editor/contrib/parameterHints/browser/parameterHints.dart` | pending |
+| 637 | editor | `editor/contrib/parameterHints/browser/parameterHints.ts` | `lib/src/monaco/editor/contrib/parameterHints/browser/parameterHints.dart` | tested |
 | 638 | editor | `editor/contrib/parameterHints/browser/parameterHintsModel.ts` | `lib/src/monaco/editor/contrib/parameterHints/browser/parameterHintsModel.dart` | tested |
 | 639 | editor | `editor/contrib/parameterHints/browser/parameterHintsWidget.ts` | `lib/src/monaco/editor/contrib/parameterHints/browser/parameterHintsWidget.dart` | pending |
 | 640 | editor | `editor/contrib/parameterHints/browser/provideSignatureHelp.ts` | `lib/src/monaco/editor/contrib/parameterHints/browser/provideSignatureHelp.dart` | tested |

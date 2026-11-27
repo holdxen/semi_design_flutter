@@ -1301,3 +1301,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch524_truth.cjs` 加载真实 TS（observable/editorObs 打桩）生成 truth，`test/monaco_batch524_test.dart` 回放可用空间/outline/连续区间拆分 5 个快照，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3882 个 case 全绿。
+
+### parameterHints.ts 翻译 + truth 测试（2026-11-27，累计 1243/1693 文件 tested）
+
+- [x] `contrib/parameterHints/browser/parameterHints.ts`（142 行）：`ParameterHintsController`（lazy widget、结果回调、cancel/previous/next/trigger）与 `TriggerParameterHintsAction` 及三个贡献命令全量。
+- [x] `tool/ts2dart/_batch525_truth.cjs` 加载真实 TS（EditorExtensions/Lazy/widget 打桩）生成 truth，`test/monaco_batch525_test.dart` 回放 controller 与 action 行为，全绿；测试通过可选 model 注入桥避免真实签名帮助请求。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3884 个 case 全绿。
