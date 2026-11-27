@@ -1274,3 +1274,30 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：Dart 端口没有 `AbstractCodeEditorService` 的 decoration provider/GlobalStyleSheet，测试内用等价的样式表规则收集器与主题色解析替身；主题覆盖用例按可用选项子集断言。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3877 个 case 全绿。
+
+### textResourceConfigurationService.test.ts 翻译（2026-11-27，累计 1239/1693 文件 tested）
+
+- [x] `editor/test/common/services/textResourceConfigurationService.test.ts`（330 行）：官方 `TextResourceConfigurationService - Update` 测试文件搬运（22 个 case：显式 target 与全部派生 target、override 标识符、各作用域 value 组合），`test/monaco_batch521_test.dart` 调用 `runAll()` 全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3878 个 case 全绿。
+
+### suggestWidgetColors.test.ts 翻译（2026-11-27，累计 1240/1693 文件 tested）
+
+- [x] `editor/contrib/suggest/test/browser/suggestWidgetColors.test.ts`（99 行）：官方 `SuggestWidgetColors` 测试全量搬运（高对比度颜色反转、默认 quick input 引用、focused match 高亮来源），`test/monaco_batch522_test.dart` 调用 `runAll()` 全绿。
+- [x] 适配：`suggestWidget.ts` 尚未移植，测试内按其注册声明构造颜色 contribution 表与 mock theme，保留原测试的颜色匹配/默认值解析控制流。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3879 个 case 全绿。
+
+### standaloneCodeEditorService.ts 翻译 + truth 测试（2026-11-27，累计 1241/1693 文件 tested）
+
+- [x] `editor/standalone/browser/standaloneCodeEditorService.ts`（107 行）：`StandaloneCodeEditorService` 全量（editorIsOpen context key、活动编辑器、open handler：无 model/http URL/选区 range/选区 position 四条路径）。
+- [x] `tool/ts2dart/_batch523_truth.cjs` 加载真实 TS（AbstractCodeEditorService/DOM 打桩）生成 truth，`test/monaco_batch523_test.dart` 回放 7 个 case，全绿；未移植的 `AbstractCodeEditorService` 用本地最小 carrier base 桥接。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3880 个 case 全绿。
+
+### longDistnaceWidgetPlacement.ts 翻译 + truth 测试（2026-11-27，累计 1242/1693 文件 tested）
+
+- [x] `contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistnaceWidgetPlacement.ts`（189 行）：`WidgetPlacementContext`（可用空间、垂直 outline、最近距离 widget 放置）与 `splitIntoContinuousLineRanges`（折叠导致的不连续检测）全量。
+- [x] `tool/ts2dart/_batch524_truth.cjs` 加载真实 TS（observable/editorObs 打桩）生成 truth，`test/monaco_batch524_test.dart` 回放可用空间/outline/连续区间拆分 5 个快照，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3882 个 case 全绿。

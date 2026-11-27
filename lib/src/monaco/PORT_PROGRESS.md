@@ -599,7 +599,7 @@
 | 590 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jumpToView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jumpToView.dart` | pending |
 | 591 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.dart` | pending |
 | 592 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistancePreviewEditor.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistancePreviewEditor.dart` | pending |
-| 593 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistnaceWidgetPlacement.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistnaceWidgetPlacement.dart` | pending |
+| 593 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistnaceWidgetPlacement.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistnaceWidgetPlacement.dart` | tested |
 | 594 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/originalEditorInlineDiffView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/originalEditorInlineDiffView.dart` | pending |
 | 595 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/theme.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/theme.dart` | pending |
 | 596 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/flexBoxLayout.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/flexBoxLayout.dart` | tested |
@@ -713,7 +713,7 @@
 | 704 | editor | `editor/contrib/suggest/test/browser/suggestMemory.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestMemory.test.dart` | pending |
 | 705 | editor | `editor/contrib/suggest/test/browser/suggestModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestModel.test.dart` | pending |
 | 706 | editor | `editor/contrib/suggest/test/browser/suggestWidget.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidget.test.dart` | pending |
-| 707 | editor | `editor/contrib/suggest/test/browser/suggestWidgetColors.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidgetColors.test.dart` | pending |
+| 707 | editor | `editor/contrib/suggest/test/browser/suggestWidgetColors.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidgetColors.test.dart` | tested |
 | 708 | editor | `editor/contrib/suggest/test/browser/wordDistance.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/wordDistance.test.dart` | pending |
 | 709 | editor | `editor/contrib/symbolIcons/browser/symbolIcons.ts` | `lib/src/monaco/editor/contrib/symbolIcons/browser/symbolIcons.dart` | tested |
 | 710 | editor | `editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts` | `lib/src/monaco/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.dart` | tested |
@@ -747,7 +747,7 @@
 | 738 | editor | `editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts` | `lib/src/monaco/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.dart` | pending |
 | 739 | editor | `editor/standalone/browser/services/standaloneWebWorkerService.ts` | `lib/src/monaco/editor/standalone/browser/services/standaloneWebWorkerService.dart` | tested |
 | 740 | editor | `editor/standalone/browser/standaloneCodeEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditor.dart` | pending |
-| 741 | editor | `editor/standalone/browser/standaloneCodeEditorService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditorService.dart` | pending |
+| 741 | editor | `editor/standalone/browser/standaloneCodeEditorService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditorService.dart` | tested |
 | 742 | editor | `editor/standalone/browser/standaloneEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneEditor.dart` | pending |
 | 743 | editor | `editor/standalone/browser/standaloneLanguages.ts` | `lib/src/monaco/editor/standalone/browser/standaloneLanguages.dart` | pending |
 | 744 | editor | `editor/standalone/browser/standaloneLayoutService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneLayoutService.dart` | tested |
@@ -885,7 +885,7 @@
 | 876 | editor | `editor/test/common/services/testEditorWorkerService.ts` | `lib/src/monaco/editor/test/common/services/testEditorWorkerService.dart` | pending |
 | 877 | editor | `editor/test/common/services/testTextResourcePropertiesService.ts` | `lib/src/monaco/editor/test/common/services/testTextResourcePropertiesService.dart` | tested |
 | 878 | editor | `editor/test/common/services/testTreeSitterLibraryService.ts` | `lib/src/monaco/editor/test/common/services/testTreeSitterLibraryService.dart` | tested |
-| 879 | editor | `editor/test/common/services/textResourceConfigurationService.test.ts` | `lib/src/monaco/editor/test/common/services/textResourceConfigurationService.test.dart` | pending |
+| 879 | editor | `editor/test/common/services/textResourceConfigurationService.test.ts` | `lib/src/monaco/editor/test/common/services/textResourceConfigurationService.test.dart` | tested |
 | 880 | editor | `editor/test/common/services/unicodeTextModelHighlighter.test.ts` | `lib/src/monaco/editor/test/common/services/unicodeTextModelHighlighter.test.dart` | tested |
 | 881 | editor | `editor/test/common/testTextModel.ts` | `lib/src/monaco/editor/test/common/testTextModel.dart` | pending |
 | 882 | editor | `editor/test/common/view/overviewZoneManager.test.ts` | `lib/src/monaco/editor/test/common/view/overviewZoneManager.test.dart` | tested |
