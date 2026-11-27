@@ -1412,3 +1412,74 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch540_truth.cjs` 加载真实 TS（lifecycle/SimpleButton/clipboard/aria 打桩）生成 truth，`test/monaco_batch540_test.dart` 回放 content/empty 2 个 case 与 Codicon.copy 检查，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6975 个 case 全绿。
+
+### suggestAlternatives.ts 翻译 + truth 测试（2026-11-27，累计 1258/1693 文件 tested）
+
+- [x] `contrib/suggest/browser/suggestAlternatives.ts`（104 行）：`SuggestAlternatives` 全量（RawContextKey 绑定、set/reset、_moveIndex 跳过 additionalTextEdits、next/prev、光标变化重置与 _ignore 抑制）。
+- [x] `tool/ts2dart/_batch541_truth.cjs` 加载真实 TS（contextKey/completionModel 打桩）生成 truth，`test/monaco_batch541_test.dart` 回放 8 个 case，全绿；测试中通过注入的 IContextKey 绕过未移植的 contextKeyService 运行时类型。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6983 个 case 全绿。
+
+### table.ts 翻译 + truth 测试（2026-11-27，累计 1259/1693 文件 tested）
+
+- [x] `base/browser/ui/table/table.ts`（40 行）：`ITableColumn` / `ITableVirtualDelegate` / `ITableRenderer` 与各类事件 carrier，以及 `TableError` 全量。
+- [x] `tool/ts2dart/_batch542_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch542_test.dart` 回放错误消息 1 例，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6984 个 case 全绿。
+
+### codeActionMenu.ts 翻译 + truth 测试（2026-11-27，累计 1260/1693 文件 tested）
+
+- [x] `contrib/codeAction/browser/codeActionMenu.ts`（85 行）：`toMenuItems` 全量（无表头平铺、按 `HierarchicalKind` 分组、header/action 项、禁用原因、keybinding、AI sparkle 图标、canPreview）。
+- [x] `tool/ts2dart/_batch543_truth.cjs` 加载真实 TS（codicon/hierarchicalKind/actionList 打桩）生成 truth，`test/monaco_batch543_test.dart` 回放 flat/grouped/unknown 3 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6987 个 case 全绿。
+
+### lineSelection.ts 实现补齐 + truth 测试（2026-11-27，累计 1260/1693 文件 tested，不变）
+
+- [x] `contrib/lineSelection/browser/lineSelection.ts`（35 行）：此前 batch470 仅回放了 action 行为但缺少实现文件，本批补齐 `ExpandLineSelectionAction` 全量（keybinding/注册、pushStackElement、setCursorStates、revealAllCursors）。TS 的私有 `_getViewModel` 通过公共桥 `getViewModel()` 适配。
+- [x] `tool/ts2dart/_batch544_truth.cjs` 加载真实 TS（EditorAction/keyCodes/cursorMove 打桩）生成 truth，`test/monaco_batch544_test.dart` 回放 registration/options/default/source/noModel 5 个 case，全绿；同时修正 batch470 测试中 accessor 类型以适配新签名。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6992 个 case 全绿。
+
+### modelUndoRedoParticipant.ts 翻译 + truth 测试（2026-11-27，累计 1261/1693 文件 tested）
+
+- [x] `common/services/modelUndoRedoParticipant.ts`（62 行）：`ModelUndoRedoParticipant` 全量（模型移除时给 past/future 中的 MultiModelEditStackElement 设置 delegate、`prepareUndoRedo` 并行加载缺失模型引用、失败回退 `Disposable.none`、统一 dispose）。
+- [x] `tool/ts2dart/_batch545_truth.cjs` 加载真实 TS（lifecycle/editStack/undoRedo 打桩）生成 truth，`test/monaco_batch545_test.dart` 回放 5 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6997 个 case 全绿。
+
+### glyphLanesModel.ts 实现补齐 + truth 测试（2026-11-27，累计 1261/1693 文件 tested，不变）
+
+- [x] `common/viewModel/glyphLanesModel.ts`（70 行）：补齐 `GlyphMarginLanesModel` 全量（Uint8List 位图、persist 掩码、push/reset、requiredLanes、getLanesAtLine 默认 Center）。
+- [x] `tool/ts2dart/_batch546_truth.cjs` 加载真实 TS（Range/GlyphMarginLane 打桩）生成 truth，`test/monaco_batch546_test.dart` 回放 6 组状态快照，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6998 个 case 全绿。
+
+### quickInputTreeFilter.ts 翻译 + truth 测试（2026-11-27，累计 1262/1693 文件 tested）
+
+- [x] `platform/quickinput/browser/tree/quickInputTreeFilter.ts`（46 行）：`QuickInputTreeFilter` 全量（空过滤直通、label/description 模糊高亮、父级可见时子项全部可见、无匹配时 Recurse/Hidden）。
+- [x] `tool/ts2dart/_batch547_truth.cjs` 加载真实 TS（TreeVisibility/iconLabels 打桩）生成 truth，`test/monaco_batch547_test.dart` 回放 8 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7006 个 case 全绿。
+
+### quickInputTreeSorter.ts 翻译 + truth 测试（2026-11-27，累计 1263/1693 文件 tested）
+
+- [x] `platform/quickinput/browser/tree/quickInputTreeSorter.ts`（46 行）：`QuickInputTreeSorter` 全量（sortByLabel 开关、label 排序、description 打破平局、JS 空字符串假值语义）。
+- [x] `tool/ts2dart/_batch548_truth.cjs` 加载真实 TS（tree/lifecycle 打桩）生成 truth，`test/monaco_batch548_test.dart` 回放 8 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7014 个 case 全绿。
+
+### quickInputDelegate.ts + quickInputTreeAccessibilityProvider.ts 翻译 + truth 测试（2026-11-27，累计 1265/1693 文件 tested）
+
+- [x] `platform/quickinput/browser/tree/quickInputDelegate.ts`（21 行）：`QuickInputTreeDelegate` 全量（固定 22px 行高、renderer template id）。
+- [x] `platform/quickinput/browser/tree/quickInputTreeAccessibilityProvider.ts`（44 行）：`QuickTreeAccessibilityProvider` 全量（aria label/role、codicon aria 转换、checked/mixed 状态与按 item 身份过滤 onDidChange）。
+- [x] `tool/ts2dart/_batch549_truth.cjs` / `_batch550_truth.cjs` 加载真实 TS 生成 truth，对应 `test/monaco_batch549_test.dart` / `test/monaco_batch550_test.dart` 共 12 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7026 个 case 全绿。
+
+### viewModelDecorations.ts 翻译 + truth 测试（2026-11-27，累计 1266/1693 文件 tested）
+
+- [x] `common/viewModel/viewModelDecorations.ts`（83 行）：`ViewModelDecorations` 全量（decorations resolver 缓存、minimap/viewport/onLine 查询、model/lineMapping 变更清缓存、reset/dispose 转发）。
+- [x] `tool/ts2dart/_batch551_truth.cjs` 加载真实 TS（inline decorations/computer 打桩）生成 truth，`test/monaco_batch551_test.dart` 回放 11 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7027 个 case 全绿。

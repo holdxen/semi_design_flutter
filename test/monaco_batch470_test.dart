@@ -10,6 +10,13 @@ import '../lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dar
     show ExpandLineSelectionAction, ExpandLinesSelectionArgs;
 import '../lib/src/monaco/editor/contrib/tokenization/browser/tokenization.dart'
     show ForceRetokenizeAction;
+import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
+    show ServiceIdentifier, ServicesAccessor;
+
+class _Accessor implements ServicesAccessor {
+  @override
+  Object? get(ServiceIdentifier id) => null;
+}
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch470_truth.json')
         .readAsStringSync()) as Map<String, dynamic>);
@@ -73,7 +80,7 @@ void main() {
 
       final List<String> lineCalls = <String>[];
       ExpandLineSelectionAction().run(
-          Object(), _LineEditor(hasModel, lineCalls),
+          _Accessor(), _LineEditor(hasModel, lineCalls),
           ExpandLinesSelectionArgs(source: 'test'));
       actual['line_${hasModel ? 'withModel' : 'noModel'}'] = lineCalls;
     }
