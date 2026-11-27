@@ -1763,3 +1763,60 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch591_truth.cjs` 加载真实 TS（createDecorator 打桩）生成 truth，`test/monaco_batch591_test.dart` 校验服务标识，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7134 个 case 全绿。
+
+### diffEditor.contribution.ts 补充 truth 回放（2026-11-27，累计 1304/1693 文件 tested，不变）
+
+- [x] 为已有 `diffEditor.contribution.dart` 补充 `tool/ts2dart/_batch592_truth.cjs` / `test/monaco_batch592_test.dart`，以注入式注册回调回放 action/menu/alias 19 步序列，全绿。
+- [x] 恢复与 batch361 既有测试的 `replayScenario` API 兼容性，两批测试同时通过。该文件此前已标记 tested，计数不变。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7135 个 case 全绿。
+
+### contextView.ts 翻译 + truth 测试（2026-11-27，累计 1305/1693 文件 tested）
+
+- [x] `platform/contextview/browser/contextView.ts`（98 行）：`IContextViewService` / `IContextMenuService` 服务标识与 `IContextViewDelegate` / `IContextMenuMenuDelegate` 等 carrier 接口全量。
+- [x] `tool/ts2dart/_batch593_truth.cjs` 加载真实 TS（createDecorator 打桩）生成 truth，`test/monaco_batch593_test.dart` 校验两个服务标识，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7136 个 case 全绿。
+
+### contextMenuService.ts 翻译 + truth 测试（2026-11-27，累计 1306/1693 文件 tested）
+
+- [x] `platform/contextview/browser/contextMenuService.ts`（102 行）：`ContextMenuService` 与 `ContextMenuMenuDelegate.transform` 全量（handler 延迟创建、configure、plain/menu delegate 显示、show/hide 事件、重置按键状态、菜单动作拼接）。
+- [x] `tool/ts2dart/_batch594_truth.cjs` 加载真实 TS（handler/menu/key 打桩）生成 truth，`test/monaco_batch594_test.dart` 回放 5 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7137 个 case 全绿。
+
+### editor/browser/services/contribution.ts 翻译 + truth 测试（2026-11-27，累计 1307/1693 文件 tested）
+
+- [x] `editor/browser/services/contribution.ts`（21 行）：`IEditorWorkerService` 单例与 `MarkerDecorationsContribution` 的 Eager 注册。
+- [x] `tool/ts2dart/_batch595_truth.cjs` 加载真实 TS（extension/editorExtensions 打桩）生成 truth，`test/monaco_batch595_test.dart` 回放注册序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7138 个 case 全绿。
+
+### editorWebWorkerMain.ts 翻译 + truth 测试（2026-11-27，累计 1308/1693 文件 tested）
+
+- [x] `editor/common/services/editorWebWorkerMain.ts`（11 行）：`bootstrapWebWorker(() => new EditorWorker(null))` 启动序列。
+- [x] `tool/ts2dart/_batch596_truth.cjs` 加载真实 TS（bootstrap/EditorWorker 打桩）生成 truth，`test/monaco_batch596_test.dart` 回放启动序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7139 个 case 全绿。
+
+### hoverColorPicker.ts 翻译 + truth 测试（2026-11-27，累计 1309/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.ts`（15 行）：`isOnColorDecorator` 全量（CONTENT_TEXT 目标、injectedText attachedData 标记匹配）。
+- [x] `tool/ts2dart/_batch597_truth.cjs` 加载真实 TS（editorBrowser/colorDetector 打桩）生成 truth，`test/monaco_batch597_test.dart` 回放 5 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7144 个 case 全绿。
+
+### floatingMenu.contribution.ts + middleScroll.contribution.ts（2026-11-27，累计 1311/1693 文件 tested）
+
+- [x] `contrib/floatingMenu/browser/floatingMenu.contribution.ts`（11 行）：`FloatingEditorToolbar` 的 AfterFirstRender contribution 注册。
+- [x] `contrib/middleScroll/browser/middleScroll.contribution.ts`（10 行）：`MiddleScrollController` 的 BeforeFirstInteraction contribution 注册。
+- [x] `tool/ts2dart/_batch598_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch598_test.dart` 回放两条注册序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7146 个 case 全绿。
+
+### placeholderText.contribution.ts 翻译 + truth 测试（2026-11-27，累计 1312/1693 文件 tested）
+
+- [x] `contrib/placeholderText/browser/placeholderText.contribution.ts`（17 行）：`PlaceholderTextContribution` 的 Eager 注册（reloadable class 包装）与 `editor.placeholder.foreground` 颜色注册。
+- [x] `tool/ts2dart/_batch599_truth.cjs` 加载真实 TS（扩展/颜色注册打桩）生成 truth，`test/monaco_batch599_test.dart` 回放注册序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7147 个 case 全绿。
