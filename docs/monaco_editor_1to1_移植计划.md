@@ -940,3 +940,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：observable 的 `set(value, tx, change)` 为三参、`IChangeTracker` 需具类实现（本地 `_ChangeTracker`）；`findLast` 谓词带 index；Dart local function 需先声明后使用；DOM 用 opaque carrier。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3825 个 case 全绿。
+
+### editorNavigationQuickAccess.ts 翻译 + truth 测试（2026-11-27，累计 1193/1693 文件 tested）
+
+- [x] `contrib/quickAccess/browser/editorNavigationQuickAccess.ts`（246 行）：`AbstractEditorNavigationQuickAccessProvider` 全量（picker 标志设置、provide/doProvide、view state 保存与取消恢复、decorations 添加/清理、gotoLocation/getModel、active editor 抽象接口）+ 全部 erased interface carrier。
+- [x] `tool/ts2dart/_batch475_truth.cjs` 加载真实 TS（CSS import 打桩）生成 truth，`test/monaco_batch475_test.dart` 回放 2 个 case（picker flags + decorations delta 序列），全绿。
+- [x] 适配：`token.onCancellationRequested` 用真实 `CancellationTokenSource().token`；Dart `Event<T>` 为 typedef，测试 fake 用 `dynamic` 参数闭包；DOM/UI 对象 opaque carrier + dynamic。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3826 个 case 全绿。

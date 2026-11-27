@@ -652,7 +652,7 @@
 | 643 | editor | `editor/contrib/placeholderText/browser/placeholderText.contribution.ts` | `lib/src/monaco/editor/contrib/placeholderText/browser/placeholderText.contribution.dart` | pending |
 | 644 | editor | `editor/contrib/placeholderText/browser/placeholderTextContribution.ts` | `lib/src/monaco/editor/contrib/placeholderText/browser/placeholderTextContribution.dart` | pending |
 | 645 | editor | `editor/contrib/quickAccess/browser/commandsQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/commandsQuickAccess.dart` | tested |
-| 646 | editor | `editor/contrib/quickAccess/browser/editorNavigationQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/editorNavigationQuickAccess.dart` | pending |
+| 646 | editor | `editor/contrib/quickAccess/browser/editorNavigationQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/editorNavigationQuickAccess.dart` | tested |
 | 647 | editor | `editor/contrib/quickAccess/browser/gotoLineQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/gotoLineQuickAccess.dart` | pending |
 | 648 | editor | `editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.dart` | pending |
 | 649 | editor | `editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.ts` | `lib/src/monaco/editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.dart` | pending |

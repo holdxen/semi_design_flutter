@@ -55,6 +55,12 @@ void registerEditorAction(Object ctorOrInstance) {}
 /// 1:1: `registerEditorContribution(id, ctor, instantiation)` — no-op.
 void registerEditorContribution(String id, Object ctor, [Object? instantiation]) {}
 
+/// 1:1: `registerEditorCommand(instance)` — no-op on the Flutter side.
+void registerEditorCommand(Object command) {}
+
+/// 1:1: `registerCommandAlias(alias, id)` — no-op.
+void registerCommandAlias(String alias, String id) {}
+
 /// 1:1: `registerInstantiatedEditorAction(instance)` — no-op.
 void registerInstantiatedEditorAction(Object instance) {}
 
