@@ -451,7 +451,7 @@
 | 442 | editor | `editor/contrib/documentSymbols/browser/documentSymbols.ts` | `lib/src/monaco/editor/contrib/documentSymbols/browser/documentSymbols.dart` | tested |
 | 443 | editor | `editor/contrib/documentSymbols/browser/outlineModel.ts` | `lib/src/monaco/editor/contrib/documentSymbols/browser/outlineModel.dart` | tested |
 | 444 | editor | `editor/contrib/documentSymbols/test/browser/outlineModel.test.ts` | `lib/src/monaco/editor/contrib/documentSymbols/test/browser/outlineModel.test.dart` | pending |
-| 445 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.dart` | pending |
+| 445 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.dart` | tested |
 | 446 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteController.dart` | pending |
 | 447 | editor | `editor/contrib/dropOrPasteInto/browser/defaultProviders.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/defaultProviders.dart` | tested |
 | 448 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.dart` | tested |
@@ -546,7 +546,7 @@
 | 537 | editor | `editor/contrib/indentation/test/browser/indentation.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentation.test.dart` | pending |
 | 538 | editor | `editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentationLineProcessor.test.dart` | pending |
 | 539 | editor | `editor/contrib/inlayHints/browser/inlayHints.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHints.dart` | tested |
-| 540 | editor | `editor/contrib/inlayHints/browser/inlayHintsContribution.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsContribution.dart` | pending |
+| 540 | editor | `editor/contrib/inlayHints/browser/inlayHintsContribution.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsContribution.dart` | tested |
 | 541 | editor | `editor/contrib/inlayHints/browser/inlayHintsController.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsController.dart` | pending |
 | 542 | editor | `editor/contrib/inlayHints/browser/inlayHintsHover.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsHover.dart` | pending |
 | 543 | editor | `editor/contrib/inlayHints/browser/inlayHintsLocations.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsLocations.dart` | pending |
@@ -957,7 +957,7 @@
 | 948 | base | `base/browser/ui/list/listView.ts` | `lib/src/monaco/base/browser/ui/list/listView.dart` | pending |
 | 949 | base | `base/browser/ui/list/listWidget.ts` | `lib/src/monaco/base/browser/ui/list/listWidget.dart` | pending |
 | 950 | base | `base/browser/ui/list/rangeMap.ts` | `lib/src/monaco/base/browser/ui/list/rangeMap.dart` | tested |
-| 951 | base | `base/browser/ui/list/rowCache.ts` | `lib/src/monaco/base/browser/ui/list/rowCache.dart` | pending |
+| 951 | base | `base/browser/ui/list/rowCache.ts` | `lib/src/monaco/base/browser/ui/list/rowCache.dart` | tested |
 | 952 | base | `base/browser/ui/list/splice.ts` | `lib/src/monaco/base/browser/ui/list/splice.dart` | tested |
 | 953 | base | `base/browser/ui/menu/menu.ts` | `lib/src/monaco/base/browser/ui/menu/menu.dart` | pending |
 | 954 | base | `base/browser/ui/mouseCursor/mouseCursor.ts` | `lib/src/monaco/base/browser/ui/mouseCursor/mouseCursor.dart` | tested |
@@ -1196,7 +1196,7 @@
 | 1187 | platform | `platform/files/browser/htmlFileSystemProvider.ts` | `lib/src/monaco/platform/files/browser/htmlFileSystemProvider.dart` | tested |
 | 1188 | platform | `platform/files/browser/webFileSystemAccess.ts` | `lib/src/monaco/platform/files/browser/webFileSystemAccess.dart` | tested |
 | 1189 | platform | `platform/files/common/files.ts` | `lib/src/monaco/platform/files/common/files.dart` | tested |
-| 1190 | platform | `platform/history/browser/contextScopedHistoryWidget.ts` | `lib/src/monaco/platform/history/browser/contextScopedHistoryWidget.dart` | pending |
+| 1190 | platform | `platform/history/browser/contextScopedHistoryWidget.ts` | `lib/src/monaco/platform/history/browser/contextScopedHistoryWidget.dart` | tested |
 | 1191 | platform | `platform/history/browser/historyWidgetKeybindingHint.ts` | `lib/src/monaco/platform/history/browser/historyWidgetKeybindingHint.dart` | tested |
 | 1192 | platform | `platform/hover/browser/hover.ts` | `lib/src/monaco/platform/hover/browser/hover.dart` | tested |
 | 1193 | platform | `platform/hover/browser/hoverService.ts` | `lib/src/monaco/platform/hover/browser/hoverService.dart` | pending |
@@ -1310,12 +1310,12 @@
 | 1301 | monaco | `deprecated/editor/editor.main.ts` | `lib/src/monaco/deprecated/editor/editor.main.dart` | tested |
 | 1302 | monaco | `deprecated/editor/editor.worker.ts` | `lib/src/monaco/deprecated/editor/editor.worker.dart` | tested |
 | 1303 | monaco | `deprecated/language/css/css.worker.ts` | `lib/src/monaco/deprecated/language/css/css.worker.dart` | tested |
-| 1304 | monaco | `deprecated/language/css/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/css/monaco.contribution.dart` | pending |
+| 1304 | monaco | `deprecated/language/css/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/css/monaco.contribution.dart` | tested |
 | 1305 | monaco | `deprecated/language/html/html.worker.ts` | `lib/src/monaco/deprecated/language/html/html.worker.dart` | tested |
-| 1306 | monaco | `deprecated/language/html/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/html/monaco.contribution.dart` | pending |
+| 1306 | monaco | `deprecated/language/html/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/html/monaco.contribution.dart` | tested |
 | 1307 | monaco | `deprecated/language/json/json.worker.ts` | `lib/src/monaco/deprecated/language/json/json.worker.dart` | tested |
-| 1308 | monaco | `deprecated/language/json/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/json/monaco.contribution.dart` | pending |
-| 1309 | monaco | `deprecated/language/typescript/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/typescript/monaco.contribution.dart` | pending |
+| 1308 | monaco | `deprecated/language/json/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/json/monaco.contribution.dart` | tested |
+| 1309 | monaco | `deprecated/language/typescript/monaco.contribution.ts` | `lib/src/monaco/deprecated/language/typescript/monaco.contribution.dart` | tested |
 | 1310 | monaco | `deprecated/language/typescript/ts.worker.ts` | `lib/src/monaco/deprecated/language/typescript/ts.worker.dart` | tested |
 | 1311 | monaco | `editor.ts` | `lib/src/monaco/editor.dart` | tested |
 | 1312 | monaco | `features/anchorSelect/register.d.ts` | `lib/src/monaco/features/anchorSelect/register.d.dart` | tested |
@@ -1662,7 +1662,7 @@
 | 1653 | monaco | `languages/features/typescript/lib/typescriptServices.d.ts` | `lib/src/monaco/languages/features/typescript/lib/typescriptServices.d.dart` | tested |
 | 1654 | monaco | `languages/features/typescript/lib/typescriptServicesMetadata.ts` | `lib/src/monaco/languages/features/typescript/lib/typescriptServicesMetadata.dart` | tested |
 | 1655 | monaco | `languages/features/typescript/register.ts` | `lib/src/monaco/languages/features/typescript/register.dart` | pending |
-| 1656 | monaco | `languages/features/typescript/ts.worker.ts` | `lib/src/monaco/languages/features/typescript/ts.worker.dart` | pending |
+| 1656 | monaco | `languages/features/typescript/ts.worker.ts` | `lib/src/monaco/languages/features/typescript/ts.worker.dart` | tested |
 | 1657 | monaco | `languages/features/typescript/tsMode.ts` | `lib/src/monaco/languages/features/typescript/tsMode.dart` | pending |
 | 1658 | monaco | `languages/features/typescript/tsWorker.ts` | `lib/src/monaco/languages/features/typescript/tsWorker.dart` | pending |
 | 1659 | monaco | `languages/features/typescript/workerManager.ts` | `lib/src/monaco/languages/features/typescript/workerManager.dart` | tested |

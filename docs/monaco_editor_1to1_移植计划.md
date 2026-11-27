@@ -1855,3 +1855,51 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch605_truth.cjs` 从真实 TS 源码转译（模块打桩）生成 truth，`test/monaco_batch605_test.dart` 回放导入与导出，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7153 个 case 全绿。
+
+### ts.worker.ts 翻译 + truth 测试（2026-11-27，累计 1319/1693 文件 tested）
+
+- [x] `languages/features/typescript/ts.worker.ts`（19 行）：worker 启动（忽略首条消息、`initialize` 创建 TS worker）与 5 个命名再导出。
+- [x] `tool/ts2dart/_batch606_truth.cjs` 从真实 TS 源码转译（initialize/tsWorker 打桩）生成 truth，`test/monaco_batch606_test.dart` 回放启动与导出，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7154 个 case 全绿。
+
+### deprecated language monaco.contribution.ts × 4（2026-11-27，累计 1323/1693 文件 tested）
+
+- [x] `deprecated/language/{css,html,json,typescript}/monaco.contribution.ts`：四行 re-export 文件全量，补建对应 `languages/features/<lang>/register.dart` carrier。
+- [x] `tool/ts2dart/_batch607_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch607_test.dart` 回放四条 re-export，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7158 个 case 全绿。
+
+### inlayHintsContribution.ts 翻译 + truth 测试（2026-11-27，累计 1324/1693 文件 tested）
+
+- [x] `contrib/inlayHints/browser/inlayHintsContribution.ts`（12 行）：`InlayHintsController` 的 AfterFirstRender 注册与 `InlayHintsHover` participant 注册。
+- [x] `tool/ts2dart/_batch608_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch608_test.dart` 回放注册序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7159 个 case 全绿。
+
+### copyPasteContribution.ts 翻译 + truth 测试（2026-11-27，累计 1325/1693 文件 tested）
+
+- [x] `contrib/dropOrPasteInto/browser/copyPasteContribution.ts`（128 行）：整段注册（Eager contribution、feature、changePasteType/hidePasteWidget 命令、pasteAs/pasteAsText action）与两种 paste preference 解析。
+- [x] `tool/ts2dart/_batch609_truth.cjs` 用真实 TS 源码浅层转译（直接依赖打桩）生成 truth，`test/monaco_batch609_test.dart` 回放注册与命令行为，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7160 个 case 全绿。
+
+### rowCache.ts 翻译 + truth 测试（2026-11-27，累计 1326/1693 文件 tested）
+
+- [x] `base/browser/ui/list/rowCache.ts`（130 行）：`RowCache` 全量（按 templateId 分配/复用行、release、事务内延迟移除、stale 标记、dispose 清理 renderer）。
+- [x] `tool/ts2dart/_batch610_truth.cjs` 加载真实 TS（DOM/renderer 打桩）生成 truth，`test/monaco_batch610_test.dart` 回放 6 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7161 个 case 全绿。
+
+### contextScopedHistoryWidget.ts 翻译 + truth 测试（2026-11-27，累计 1327/1693 文件 tested）
+
+- [x] `platform/history/browser/contextScopedHistoryWidget.ts`（139 行）：history navigation context 注册（focus/backwards/forwards context key、焦点跟踪、重复注册报错、dispose）与两条 keybinding rule。
+- [x] `tool/ts2dart/_batch611_truth.cjs` 加载真实 TS（contextKey/keybindings/widget 打桩）生成 truth，`test/monaco_batch611_test.dart` 回放 7 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7162 个 case 全绿。
+
+### minimapDirtyRows.ts 补充 truth 回放（2026-11-27，累计 1327/1693 文件 tested，不变）
+
+- [x] 为已有实现补充 `tool/ts2dart/_batch612_truth.cjs` / `test/monaco_batch612_test.dart`，覆盖 RowSignatures 签名/差异检测与 RecordedFrame 重放 8 个 case，全绿。该文件此前已标记 tested，计数不变。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7164 个 case 全绿。
