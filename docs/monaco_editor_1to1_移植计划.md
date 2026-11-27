@@ -1363,3 +1363,52 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch533_truth.cjs` 加载真实 TS（HoverWidget/HoverOperation/DOM 打桩）生成 truth，`test/monaco_batch533_test.dart` 回放 glyph/lineNo/other 三种触发与显示状态，全绿；HoverOperation 内部调用序列未暴露到 Dart 事件日志，断言限定为可观察的显示状态。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3893 个 case 全绿。
+
+### colorizer.ts 翻译 + truth 测试（2026-11-27，累计 1251/1693 文件 tested）
+
+- [x] `editor/standalone/browser/colorizer.ts`（225 行）：`Colorizer.colorize`/`colorizeLine` 全量（BOM 去除、行拆分、fake colorize 走 `renderViewLine2`、`Uint32List` metadata）。
+- [x] `tool/ts2dart/_batch534_truth.cjs` 加载真实 TS（trustedTypes/language/theme 打桩）生成 truth，`test/monaco_batch534_test.dart` 回放纯文本/BOM/多行 3 个 case，全绿；`LanguageIdCodec` 经 `ILanguageIdCodec` 适配器桥接。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3896 个 case 全绿。
+
+### glyphHoverController.ts 翻译 + truth 测试（2026-11-27，累计 1252/1693 文件 tested）
+
+- [x] `contrib/hover/browser/glyphHoverController.ts`（245 行）：`GlyphHoverController` 全量（事件订阅/重挂、鼠标按下/移动/离开、滚动、键盘、hover 设置与 widget 创建/隐藏）。
+- [x] `tool/ts2dart/_batch535_truth.cjs` 加载真实 TS（widget/RunOnceScheduler 打桩）生成 truth，`test/monaco_batch535_test.dart` 回放 mouseMove/leave/downUp/scroll/key 5 个 case，全绿；Dart 端口不可观察的 scheduler cancel 事件按事件流过滤。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3897 个 case 全绿。
+
+### overlayWidgets.ts 翻译 + truth 测试（2026-11-27，累计 1253/1693 文件 tested）
+
+- [x] `editor/browser/viewParts/overlayWidgets/overlayWidgets.ts`（241 行）：`ViewOverlayWidgets` 全量（layoutInfo 尺寸、widget 增删、preference/stack 定位、TOP_RIGHT/BOTTOM_RIGHT/TOP_CENTER 与坐标定位、overflow widget、`setOverlayWidgetsMinWidth`）。DOM/FastDomNode 以窄 carrier 注入，便于无浏览器回放。
+- [x] `tool/ts2dart/_batch536_truth.cjs` 加载真实 TS（FastDomNode/ViewPart/dom/option 打桩）生成 truth，`test/monaco_batch536_test.dart` 回放 add/render/config/remove 4 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6944 个 case 全绿。
+
+### wordDistance.ts 翻译 + truth 测试（2026-11-27，累计 1254/1693 文件 tested）
+
+- [x] `contrib/suggest/browser/wordDistance.ts`（80 行）：`WordDistance` 全量（localityBonus/model/service 提前返回、bracket ranges、词频删除当前词、binarySearch 定位、blockDistance、关键词/缺失词大距离）。
+- [x] `tool/ts2dart/_batch537_truth.cjs` 加载真实 TS（arrays/range/languages/bracket provider 打桩）生成 truth，`test/monaco_batch537_test.dart` 回放 12 个 case，全绿；`CompletionItemKind.Keyword` 使用真实枚举值 17。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6956 个 case 全绿。
+
+### suggestCommitCharacters.ts 翻译 + truth 测试（2026-11-27，累计 1255/1693 文件 tested）
+
+- [x] `contrib/suggest/browser/suggestCommitCharacters.ts`（77 行）：`CommitCharacterController` 全量（suggest/cancel/show/focus/hide/willType 事件订阅、CharacterSet 提交字符、frozen/Idle/选项关闭判断、reset/dispose）。
+- [x] `tool/ts2dart/_batch538_truth.cjs` 加载真实 TS（lifecycle/characterClassifier/option 打桩）生成 truth，`test/monaco_batch538_test.dart` 回放 9 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6965 个 case 全绿。
+
+### suggestOvertypingCapturer.ts 翻译 + truth 测试（2026-11-27，累计 1256/1693 文件 tested）
+
+- [x] `contrib/suggest/browser/suggestOvertypingCapturer.ts`（74 行）：`OvertypingCapturer` 全量（onWillType 捕获选中文本、51200 长度上限、多行标记、trigger/cancel 锁定、清空与 getLastOvertypedInfo 边界）。
+- [x] `tool/ts2dart/_batch539_truth.cjs` 加载真实 TS（lifecycle/editorBrowser/suggestModel 打桩）生成 truth，`test/monaco_batch539_test.dart` 回放 7 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6972 个 case 全绿。
+
+### hoverCopyButton.ts 翻译 + truth 测试（2026-11-27，累计 1257/1693 文件 tested）
+
+- [x] `contrib/hover/browser/hoverCopyButton.ts`（48 行）：`HoverCopyButton` 全量（hover-row 样式、SimpleButton 创建/挂载、空内容跳过、写剪贴板与 aria 状态播报）。SimpleButton/clipboard/aria 通过窄 carrier 注入。
+- [x] `tool/ts2dart/_batch540_truth.cjs` 加载真实 TS（lifecycle/SimpleButton/clipboard/aria 打桩）生成 truth，`test/monaco_batch540_test.dart` 回放 content/empty 2 个 case 与 Codicon.copy 检查，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 6975 个 case 全绿。
