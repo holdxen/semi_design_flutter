@@ -1,114 +1,133 @@
 // ---------------------------------------------------------------------------
 // Port of vscode/src/vs/editor/contrib/dropOrPasteInto/browser/edit.ts
-// Translated 1:1. Carrier interfaces stand in for ResourceTextEdit, document
-// edits and workspace edits (some of their source files are not ported yet).
+// (106 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
+
 import '../../../../base/common/hierarchicalKind.dart' show HierarchicalKind;
+import '../../../../base/common/uri.dart' show URI;
+import '../../../browser/services/bulkEditService.dart'
+    show ResourceTextEdit;
 import '../../../common/core/range.dart' show Range;
 import '../../snippet/browser/snippetParser.dart' show SnippetParser;
 
-/// 1:1: `ResourceTextEdit` carrier.
-class ResourceTextEditForDropPaste {
-  final String resource;
-  final Range range;
-  final String text;
-  final bool insertAsSnippet;
-
-  ResourceTextEditForDropPaste(this.resource, this.range, this.text)
-      : insertAsSnippet = true;
-
-  Map<String, Object?> toJson() => <String, Object?>{
-        'resource': resource,
-        'range': <Object?>[
-          range.startLineNumber,
-          range.startColumn,
-          range.endLineNumber,
-          range.endColumn,
-        ],
-        'text': text,
-        'insertAsSnippet': insertAsSnippet,
-      };
-}
-
-/// 1:1: snippet insert-text carrier.
-class SnippetInsertText {
-  final String snippet;
-
-  SnippetInsertText(this.snippet);
-}
-
-/// 1:1: `WorkspaceEdit` carrier.
-class WorkspaceEditForDropPaste {
-  final List<Object?> edits;
-
-  WorkspaceEditForDropPaste(this.edits);
-}
-
-/// 1:1: `DropYieldTo` union carrier.
+/// 1:1: `DropYieldTo` subset.
 class DropYieldToForEdit {
+  DropYieldToForEdit({this.mimeType, this.kind});
   final String? mimeType;
   final HierarchicalKind? kind;
-
-  DropYieldToForEdit({this.mimeType, this.kind});
 }
 
-/// 1:1: edited item surface used by [sortEditsByYieldTo].
+/// Alias retained for the newer port naming.
+typedef DropYieldTo = DropYieldToForEdit;
+
+/// 1:1: erased edit surface used by `sortEditsByYieldTo`.
 abstract class IYieldToEdit {
   HierarchicalKind? get kind;
   String? get handledMimeType;
   List<DropYieldToForEdit>? get yieldTo;
 }
 
-/// 1:1: `createCombinedWorkspaceEdit`.
-WorkspaceEditForDropPaste createCombinedWorkspaceEdit(
-  String uri,
-  List<Range> ranges,
-  Object insertText,
-  List<Object?>? additionalEdits,
-) {
-  // If the edit insert text is empty, skip applying at each range
-  final bool empty = insertText is String
-      ? insertText.isEmpty
-      : (insertText as SnippetInsertText).snippet.isEmpty;
-  if (empty) {
-    return WorkspaceEditForDropPaste(additionalEdits ?? <Object?>[]);
-  }
-
-  final String text = insertText is String
-      ? SnippetParser.escape(insertText) + r'$0'
-      : (insertText as SnippetInsertText).snippet;
-
-  return WorkspaceEditForDropPaste(<Object?>[
-    ...ranges.map((Range range) => ResourceTextEditForDropPaste(
-        uri, range, text).toJson()),
-    ...(additionalEdits ?? <Object?>[]),
-  ]);
+/// 1:1: snippet insert-text carrier.
+class SnippetInsertText {
+  SnippetInsertText(this.snippet);
+  final String snippet;
 }
 
-/// 1:1: `sortEditsByYieldTo`.
-List<T> sortEditsByYieldTo<T extends IYieldToEdit>(List<T> edits) {
-  bool yieldsTo(DropYieldToForEdit yTo, T other) {
-    if (yTo.mimeType != null) {
-      return yTo.mimeType == other.handledMimeType;
+/// Test hook for cycle warnings.
+void Function(Object node)? yieldToCycleWarn;
+
+class CombinedWorkspaceEdit {
+  CombinedWorkspaceEdit(this.edits);
+  final List<Object> edits;
+}
+
+/// 1:1: `createCombinedWorkspaceEdit(uri, ranges, edit)`.
+/// The four-argument form is retained for the earlier port's test carrier.
+CombinedWorkspaceEdit createCombinedWorkspaceEdit(
+  Object uri,
+  List<Range> ranges,
+  Object insertTextOrEdit, [
+  List<Object?>? additionalEdits,
+]) {
+  dynamic insertText;
+  dynamic additional;
+  if (additionalEdits != null) {
+    insertText = insertTextOrEdit;
+    additional = <String, Object?>{'edits': additionalEdits};
+  } else {
+    final dynamic e = insertTextOrEdit;
+    insertText = e.insertText;
+    additional = e.additionalEdit;
+  }
+  final String text = insertText is String
+      ? insertText
+      : insertText.snippet as String;
+
+  // If the edit insert text is empty, skip applying at each range
+  if (text.isEmpty) {
+    return CombinedWorkspaceEdit(additional == null
+        ? <Object>[]
+        : List<Object>.from(
+            (additional is Map ? additional['edits'] : additional.edits) as List));
+  }
+
+  final URI resource = uri is URI ? uri : URI.parse(uri.toString());
+  final List<Object> edits = <Object>[];
+  for (final Range range in ranges) {
+    final String textEditText = insertText is String
+        ? '${SnippetParser.escape(insertText)}\$0'
+        : insertText.snippet as String;
+    if (additionalEdits != null) {
+      edits.add(<String, Object?>{
+        'resource': uri.toString(),
+        'range': <Object>[
+          range.startLineNumber,
+          range.startColumn,
+          range.endLineNumber,
+          range.endColumn,
+        ],
+        'text': textEditText,
+        'insertAsSnippet': true,
+      });
+    } else {
+      edits.add(ResourceTextEdit(resource, <String, Object?>{
+        'range': range,
+        'text': textEditText,
+        'insertAsSnippet': true,
+      }));
     }
-    return other.kind != null && yTo.kind!.contains(other.kind!);
+  }
+  if (additional != null) {
+    edits.addAll(List<Object>.from(
+        (additional is Map ? additional['edits'] : additional.edits) as List));
+  }
+  return CombinedWorkspaceEdit(edits);
+}
+
+/// 1:1: `sortEditsByYieldTo(edits)`.
+List<T> sortEditsByYieldTo<T extends Object>(List<T> edits) {
+  bool yieldsTo(DropYieldToForEdit yTo, T other) {
+    final dynamic o = other;
+    if (yTo.mimeType != null) {
+      return yTo.mimeType == o.handledMimeType;
+    }
+    final HierarchicalKind? kind = o.kind as HierarchicalKind?;
+    return kind != null && yTo.kind!.contains(kind);
   }
 
   // Build list of nodes each node yields to
   final Map<T, List<T>> yieldsToMap = <T, List<T>>{};
   for (final T edit in edits) {
-    for (final DropYieldToForEdit yTo in edit.yieldTo ?? <DropYieldToForEdit>[]) {
+    final dynamic e = edit;
+    final List<DropYieldToForEdit>? yieldTo =
+        e.yieldTo as List<DropYieldToForEdit>?;
+    if (yieldTo == null) continue;
+    for (final DropYieldToForEdit yTo in yieldTo) {
       for (final T other in edits) {
-        if (identical(other, edit)) {
-          continue;
-        }
+        if (identical(other, edit)) continue;
         if (yieldsTo(yTo, other)) {
-          final List<T>? arr = yieldsToMap[edit];
-          if (arr == null) {
-            yieldsToMap[edit] = <T>[other];
-          } else {
-            arr.add(other);
-          }
+          final List<T> arr = yieldsToMap.putIfAbsent(edit, () => <T>[]);
+          arr.add(other);
         }
       }
     }
@@ -123,19 +142,20 @@ List<T> sortEditsByYieldTo<T extends IYieldToEdit>(List<T> edits) {
   final List<T> tempStack = <T>[];
 
   List<T> visit(List<T> nodes) {
-    if (nodes.isEmpty) {
-      return <T>[];
-    }
+    if (nodes.isEmpty) return <T>[];
     final T node = nodes[0];
     if (tempStack.contains(node)) {
-      // console.warn('Yield to cycle detected', node) in the source;
-      // diagnostics are observed through this bridge in the Dart port.
-      yieldToCycleWarn(node);
+      final void Function(Object)? warn = yieldToCycleWarn;
+      if (warn != null) {
+        warn(node);
+      } else {
+        // ignore: avoid_print
+        print('Yield to cycle detected $node');
+      }
       return nodes;
     }
-    if (visited.contains(node)) {
-      return visit(nodes.sublist(1));
-    }
+    if (visited.contains(node)) return visit(nodes.sublist(1));
+
     List<T> pre = <T>[];
     final List<T>? yTo = yieldsToMap[node];
     if (yTo != null) {
@@ -149,6 +169,3 @@ List<T> sortEditsByYieldTo<T extends IYieldToEdit>(List<T> edits) {
 
   return visit(List<T>.from(edits));
 }
-
-/// 1:1: injectable `console.warn` for cycle diagnostics.
-void Function(Object node) yieldToCycleWarn = (Object node) {};

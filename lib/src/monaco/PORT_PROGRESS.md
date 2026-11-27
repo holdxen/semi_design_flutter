@@ -400,7 +400,7 @@
 | 391 | editor | `editor/contrib/clipboard/browser/clipboard.ts` | `lib/src/monaco/editor/contrib/clipboard/browser/clipboard.dart` | pending |
 | 392 | editor | `editor/contrib/codeAction/browser/codeAction.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeAction.dart` | pending |
 | 393 | editor | `editor/contrib/codeAction/browser/codeActionCommands.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionCommands.dart` | pending |
-| 394 | editor | `editor/contrib/codeAction/browser/codeActionContributions.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionContributions.dart` | pending |
+| 394 | editor | `editor/contrib/codeAction/browser/codeActionContributions.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionContributions.dart` | tested |
 | 395 | editor | `editor/contrib/codeAction/browser/codeActionController.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart` | pending |
 | 396 | editor | `editor/contrib/codeAction/browser/codeActionKeybindingResolver.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionKeybindingResolver.dart` | tested |
 | 397 | editor | `editor/contrib/codeAction/browser/codeActionMenu.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionMenu.dart` | tested |
@@ -416,7 +416,7 @@
 | 407 | editor | `editor/contrib/codelens/browser/codelensWidget.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelensWidget.dart` | pending |
 | 408 | editor | `editor/contrib/colorPicker/browser/color.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/color.dart` | tested |
 | 409 | editor | `editor/contrib/colorPicker/browser/colorDetector.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorDetector.dart` | pending |
-| 410 | editor | `editor/contrib/colorPicker/browser/colorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerContribution.dart` | pending |
+| 410 | editor | `editor/contrib/colorPicker/browser/colorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerContribution.dart` | tested |
 | 411 | editor | `editor/contrib/colorPicker/browser/colorPickerModel.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart` | tested |
 | 412 | editor | `editor/contrib/colorPicker/browser/colorPickerParticipantUtils.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParticipantUtils.dart` | tested |
 | 413 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.dart` | tested |
@@ -428,7 +428,7 @@
 | 419 | editor | `editor/contrib/colorPicker/browser/colorPickerWidget.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerWidget.dart` | tested |
 | 420 | editor | `editor/contrib/colorPicker/browser/defaultDocumentColorProvider.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/defaultDocumentColorProvider.dart` | tested |
 | 421 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.dart` | pending |
-| 422 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.dart` | pending |
+| 422 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.dart` | tested |
 | 423 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.dart` | pending |
 | 424 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.dart` | tested |
 | 425 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.dart` | tested |
@@ -454,7 +454,7 @@
 | 445 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.dart` | pending |
 | 446 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteController.dart` | pending |
 | 447 | editor | `editor/contrib/dropOrPasteInto/browser/defaultProviders.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/defaultProviders.dart` | tested |
-| 448 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.dart` | pending |
+| 448 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.dart` | tested |
 | 449 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.dart` | pending |
 | 450 | editor | `editor/contrib/dropOrPasteInto/browser/edit.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/edit.dart` | tested |
 | 451 | editor | `editor/contrib/dropOrPasteInto/browser/pasteEditSession.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/pasteEditSession.dart` | tested |
@@ -526,7 +526,7 @@
 | 517 | editor | `editor/contrib/hover/browser/hoverAccessibleViews.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverAccessibleViews.dart` | pending |
 | 518 | editor | `editor/contrib/hover/browser/hoverActionIds.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverActionIds.dart` | tested |
 | 519 | editor | `editor/contrib/hover/browser/hoverActions.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverActions.dart` | pending |
-| 520 | editor | `editor/contrib/hover/browser/hoverContribution.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverContribution.dart` | pending |
+| 520 | editor | `editor/contrib/hover/browser/hoverContribution.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverContribution.dart` | tested |
 | 521 | editor | `editor/contrib/hover/browser/hoverCopyButton.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverCopyButton.dart` | tested |
 | 522 | editor | `editor/contrib/hover/browser/hoverOperation.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverOperation.dart` | tested |
 | 523 | editor | `editor/contrib/hover/browser/hoverTypes.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverTypes.dart` | tested |
@@ -557,7 +557,7 @@
 | 548 | editor | `editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.dart` | pending |
 | 549 | editor | `editor/contrib/inlineCompletions/browser/hintsWidget/hoverParticipant.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/hoverParticipant.dart` | pending |
 | 550 | editor | `editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.dart` | pending |
-| 551 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.dart` | pending |
+| 551 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.dart` | tested |
 | 552 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.dart` | pending |
 | 553 | editor | `editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.dart` | tested |
 | 554 | editor | `editor/contrib/inlineCompletions/browser/model/changeRecorder.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/changeRecorder.dart` | tested |
@@ -650,7 +650,7 @@
 | 641 | editor | `editor/contrib/parameterHints/test/browser/parameterHintsModel.test.ts` | `lib/src/monaco/editor/contrib/parameterHints/test/browser/parameterHintsModel.test.dart` | pending |
 | 642 | editor | `editor/contrib/peekView/browser/peekView.ts` | `lib/src/monaco/editor/contrib/peekView/browser/peekView.dart` | pending |
 | 643 | editor | `editor/contrib/placeholderText/browser/placeholderText.contribution.ts` | `lib/src/monaco/editor/contrib/placeholderText/browser/placeholderText.contribution.dart` | pending |
-| 644 | editor | `editor/contrib/placeholderText/browser/placeholderTextContribution.ts` | `lib/src/monaco/editor/contrib/placeholderText/browser/placeholderTextContribution.dart` | pending |
+| 644 | editor | `editor/contrib/placeholderText/browser/placeholderTextContribution.ts` | `lib/src/monaco/editor/contrib/placeholderText/browser/placeholderTextContribution.dart` | tested |
 | 645 | editor | `editor/contrib/quickAccess/browser/commandsQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/commandsQuickAccess.dart` | tested |
 | 646 | editor | `editor/contrib/quickAccess/browser/editorNavigationQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/editorNavigationQuickAccess.dart` | tested |
 | 647 | editor | `editor/contrib/quickAccess/browser/gotoLineQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/gotoLineQuickAccess.dart` | tested |
@@ -741,7 +741,7 @@
 | 732 | editor | `editor/standalone/browser/inspectTokens/inspectTokens.ts` | `lib/src/monaco/editor/standalone/browser/inspectTokens/inspectTokens.dart` | pending |
 | 733 | editor | `editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.dart` | tested |
 | 734 | editor | `editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.dart` | tested |
-| 735 | editor | `editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.dart` | pending |
+| 735 | editor | `editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.dart` | tested |
 | 736 | editor | `editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.dart` | tested |
 | 737 | editor | `editor/standalone/browser/quickInput/standaloneQuickInputService.ts` | `lib/src/monaco/editor/standalone/browser/quickInput/standaloneQuickInputService.dart` | pending |
 | 738 | editor | `editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts` | `lib/src/monaco/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.dart` | pending |

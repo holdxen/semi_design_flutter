@@ -5,76 +5,71 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../lib/src/monaco/base/common/lifecycle.dart'
+    show IDisposable, toDisposable;
 import '../lib/src/monaco/editor/contrib/hover/browser/contentHoverStatusBar.dart'
     show
-        ContentHoverStatusBarEnvironment,
         EditorHoverStatusBar,
-        HoverAction,
-        HoverActionOptions,
-        IStatusBarElement;
+        HoverBarAction,
+        HoverBarActionOptions,
+        HoverBarActionRenderer,
+        IHoverDelegateFactoryForHoverBar,
+        IHoverServiceForHoverBar,
+        IKeybindingServiceForHoverBar,
+        IStatusBarKeybinding,
+        IStatusBarNode,
+        StatusBarDomEnvironment;
 
 Map<String, dynamic> _truth() =>
     (jsonDecode(File('tool/ts2dart/batch563_truth.json').readAsStringSync())
         as Map<String, dynamic>);
 
-class _Element implements IStatusBarElement {
-  _Element(this.id, this.events);
-  final String id;
+class _Node implements IStatusBarNode {
+  _Node(this.description, this.events);
+  @override
+  final String description;
   final List<Object?> events;
   @override
-  IStatusBarElement get classList => this;
+  int tabIndex = -1;
   @override
-  void setClassName(String className) {}
+  final List<IStatusBarNode> children = <IStatusBarNode>[];
   @override
-  IStatusBarElement appendChild(IStatusBarElement child) {
-    events.add('append:$id:${child.id}');
+  IStatusBarNode appendChild(IStatusBarNode child) {
+    events.add('append:$description:${child.description}');
+    children.add(child);
     return child;
   }
-
-  @override
-  void remove() => events.add('remove:$id');
 }
 
-class _Action implements HoverAction {
-  _Action(this.options, this.events);
-  final HoverActionOptions options;
-  final List<Object?> events;
+class _Keybinding implements IStatusBarKeybinding {
+  _Keybinding(this.label);
   @override
-  IStatusBarElement get actionContainer => _Element('actionDom', events);
-  @override
-  String get actionRenderedLabel => options.label;
-  @override
-  void dispose() {}
+  String getLabel() => label;
+  final String label;
 }
 
-class _KeybindingService {
-  _KeybindingService(this.label);
+class _Keybindings implements IKeybindingServiceForHoverBar {
+  _Keybindings(this.label);
   final String? label;
-  Object? lookupKeybinding(String id) =>
+  @override
+  IStatusBarKeybinding? lookupKeybinding(String commandId) =>
       label == null ? null : _Keybinding(label!);
 }
 
-class _Keybinding {
-  _Keybinding(this.label);
-  final String label;
-  String getLabel() => label;
+class _HoverService implements IHoverServiceForHoverBar {
+  _HoverService(this.events);
+  final List<Object?> events;
+  @override
+  IDisposable setupManagedHover(Object delegate, Object container, Object label) {
+    events.add('hover:$delegate:${(container as _Node).description}:$label');
+    return toDisposable(() {});
+  }
 }
 
-ContentHoverStatusBarEnvironment _env(List<Object?> events) =>
-    ContentHoverStatusBarEnvironment(
-      createElement: (String selector) => _Element(
-          selector.replaceFirst('.', ''), events),
-      createAction: (IStatusBarElement parent, HoverActionOptions options,
-          String? keybindingLabel) {
-        events.add('action:${options.label}:${options.iconClass ?? 'undefined'}:${keybindingLabel ?? 'null'}');
-        return _Action(options, events);
-      },
-      setupManagedHover: (Object delegate, IStatusBarElement container,
-          String label) {
-        events.add('hover:$delegate:${container.id}:$label');
-      },
-      defaultHoverDelegate: 'delegate:element',
-    );
+class _DelegateFactory implements IHoverDelegateFactoryForHoverBar {
+  @override
+  Object getDefaultHoverDelegate(String kind) => 'delegate:$kind';
+}
 
 void main() {
   final Map<String, dynamic> truth = _truth();
@@ -83,11 +78,36 @@ void main() {
       raw[0] as String: raw[1],
   };
 
-  test('EditorHoverStatusBar matches real TS truth', () {
+  (EditorHoverStatusBar, List<Object?>) mk(String? label) {
     final List<Object?> events = <Object?>[];
+    final StatusBarDomEnvironment env = StatusBarDomEnvironment(
+      createNode: (String description) => _Node(
+          description.replaceFirst('.', ''), events),
+      append: (IStatusBarNode parent, IStatusBarNode child) =>
+          parent.appendChild(child),
+    );
+    final HoverBarActionRenderer renderer = (
+      Object parent,
+      HoverBarActionOptions options,
+      String? keybindingLabel,
+    ) {
+      events.add('action:${options.label}:${options.iconClass ?? 'undefined'}:${keybindingLabel ?? 'null'}');
+      return HoverBarAction(_Node('actionDom', events), options.label,
+          toDisposable(() {}));
+    };
     final EditorHoverStatusBar bar = EditorHoverStatusBar(
-        _KeybindingService('Ctrl+.'), const <String, Object>{}, _env(events));
-    bar.addAction(HoverActionOptions(
+      _Keybindings(label),
+      _HoverService(events),
+      _DelegateFactory(),
+      renderer,
+      env,
+    );
+    return (bar, events);
+  }
+
+  test('EditorHoverStatusBar matches real TS truth', () {
+    final (EditorHoverStatusBar bar, List<Object?> events) = mk('Ctrl+.');
+    bar.addAction(HoverBarActionOptions(
       label: 'Fix',
       iconClass: 'icon',
       commandId: 'cmd',
@@ -97,17 +117,15 @@ void main() {
     expect(<Object?>[bar.hasContent, bar.actions.length], expected['content']);
 
     events.clear();
-    bar.append(_Element('extra', events));
+    bar.append(_Node('extra', events));
     expect(events, expected['append']);
 
     events.clear();
     bar.dispose();
     expect(events, expected['dispose']);
 
-    final List<Object?> noKbEvents = <Object?>[];
-    final EditorHoverStatusBar noKb = EditorHoverStatusBar(
-        _KeybindingService(null), const <String, Object>{}, _env(noKbEvents));
-    noKb.addAction(HoverActionOptions(
+    final (EditorHoverStatusBar noKb, List<Object?> noKbEvents) = mk(null);
+    noKb.addAction(HoverBarActionOptions(
       label: 'Fix',
       commandId: 'cmd',
       run: (Object target) {},

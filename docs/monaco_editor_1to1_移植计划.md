@@ -1561,3 +1561,66 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch562_truth.cjs` 加载真实 TS（EditorAction/keybinding/contextKey/controller 打桩）生成 truth，`test/monaco_batch562_test.dart` 回放 4 个 case，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7068 个 case 全绿。
+
+### contentHoverStatusBar.ts 补充 truth 回放（2026-11-27，累计 1278/1693 文件 tested，不变）
+
+- [x] 为已有 `contentHoverStatusBar.dart` 补充 `tool/ts2dart/_batch563_truth.cjs` / `test/monaco_batch563_test.dart`，回放构造、addAction（含/无 keybinding）、append、dispose 5 组事件，全绿。
+- [x] 修复与 batch315 既有测试的 API 兼容性，恢复 `IStatusBarNode` / `HoverBarActionOptions` / `StatusBarDomEnvironment` 等 carrier；两批测试同时通过。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7069 个 case 全绿。
+
+### hoverContribution.ts 翻译 + truth 测试（2026-11-27，累计 1279/1693 文件 tested）
+
+- [x] `contrib/hover/browser/hoverContribution.ts`（54 行）：`registerHoverContributions` 全量（两个 contribution、13 个 action、两个 hover participant、hideLongLine 命令、theming、3 个 accessible view），注册表通过窄回调注入。
+- [x] `tool/ts2dart/_batch564_truth.cjs` 用真实 TS 源码浅层转译（所有直接依赖打桩）生成 truth，`test/monaco_batch564_test.dart` 回放注册序列与命令行为，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7070 个 case 全绿。
+
+### hoverColorPickerContribution.ts 翻译 + truth 测试（2026-11-27，累计 1280/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.ts`（54 行）：`HoverColorPickerContribution` 全量（onMouseDown 订阅、click/clickAndHover 判断、color decorator 命中、hover controller 可见性/targetRange 检查、shift 后 showContentHover）。
+- [x] `tool/ts2dart/_batch565_truth.cjs` 加载真实 TS（editor/hover/color 打桩）生成 truth，`test/monaco_batch565_test.dart` 回放 7 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7077 个 case 全绿。
+
+### colorPickerContribution.ts 翻译 + truth 测试（2026-11-27，累计 1281/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/colorPickerContribution.ts`（57 行）：整段注册与两个命令全量（3 个 action、3 个 contribution、feature、participant、`_executeDocumentColorProvider` / `_executeColorPresentationProvider` 的参数校验与转发）。
+- [x] `tool/ts2dart/_batch566_truth.cjs` 用真实 TS 源码浅层转译（直接依赖打桩）生成 truth，`test/monaco_batch566_test.dart` 回放注册序列与 4 组命令行为，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7078 个 case 全绿。
+
+### codeActionContributions.ts 翻译 + truth 测试（2026-11-27，累计 1282/1693 文件 tested）
+
+- [x] `contrib/codeAction/browser/codeActionContributions.ts`（60 行）：整段注册全量（2 个 contribution、1 个 Action2、5 个 EditorAction、1 个 EditorCommand、3 个配置项含 localize 参数替换）。
+- [x] `tool/ts2dart/_batch567_truth.cjs` 用真实 TS 源码浅层转译（直接依赖打桩）生成 truth，`test/monaco_batch567_test.dart` 回放注册序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7079 个 case 全绿。
+
+### inlineCompletions.contribution.ts 翻译 + truth 测试（2026-11-27，累计 1283/1693 文件 tested）
+
+- [x] `contrib/inlineCompletions/browser/inlineCompletions.contribution.ts`（35 行）：整段注册全量（1 个 contribution、10 个 EditorAction、3 个 Action2、hover participant、accessible view）。
+- [x] `tool/ts2dart/_batch568_truth.cjs` 用真实 TS 源码浅层转译（直接依赖打桩）生成 truth，`test/monaco_batch568_test.dart` 回放注册序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7080 个 case 全绿。
+
+### standaloneGotoSymbolQuickAccess.ts 翻译 + truth 测试（2026-11-27，累计 1284/1693 文件 tested）
+
+- [x] `standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts`（76 行）：provider（activeTextEditorControl）、`GotoSymbolAction` 全量（id/label/alias/keybinding/contextMenu/run 打开 quickAccess）、quick access provider 注册与 helpEntries。
+- [x] `tool/ts2dart/_batch569_truth.cjs` 用真实 TS 源码浅层转译（直接依赖打桩）生成 truth，`test/monaco_batch569_test.dart` 回放 5 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7082 个 case 全绿。
+
+### dropIntoEditorContribution.ts 翻译 + truth 测试（2026-11-27，累计 1285/1693 文件 tested）
+
+- [x] `contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts`（52 行）：整段注册全量（contribution、feature、changeDropType/hideDropWidget 两个命令及其 keybinding），并回放命令对 controller 的调用。
+- [x] `tool/ts2dart/_batch570_truth.cjs` 用真实 TS 源码浅层转译（直接依赖打桩）生成 truth，`test/monaco_batch570_test.dart` 回放注册序列与命令行为，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7083 个 case 全绿。
+
+### dropOrPasteInto/browser/edit.ts 补充 truth 回放（2026-11-27，累计 1285/1693 文件 tested，不变）
+
+- [x] 为已有 `edit.dart` 补充 `tool/ts2dart/_batch571_truth.cjs` / `test/monaco_batch571_test.dart`，覆盖空 insertText 跳过、字符串/snippet 转义、additionalEdit 合入与 `sortEditsByYieldTo` 的 kind/mime/环检测 7 个 case。
+- [x] 修复与 batch319/batch452 既有测试的 API 兼容性（保留 `DropYieldToForEdit` / `IYieldToEdit` / `SnippetInsertText` / `yieldToCycleWarn` 及四参数返回形态），三批测试同时通过。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7090 个 case 全绿。

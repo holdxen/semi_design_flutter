@@ -8,26 +8,38 @@
 
 import '../../../../base/common/lifecycle.dart' show Disposable, IDisposable;
 
-/// 1:1: DOM element subset used here.
-abstract class IStatusBarElement {
-  String get id;
-  IStatusBarElement get classList;
-  void setClassName(String className);
-  IStatusBarElement appendChild(IStatusBarElement child);
-  void remove();
+/// 1:1: DOM node subset used here.
+abstract class IStatusBarNode {
+  String get description;
+  int get tabIndex;
+  set tabIndex(int value);
+  List<IStatusBarNode> get children;
+  IStatusBarNode appendChild(IStatusBarNode child);
 }
 
-/// 1:1: `HoverAction` subset used here.
-abstract class HoverAction implements IDisposable {
-  IStatusBarElement get actionContainer;
-  String get actionRenderedLabel;
-  @override
-  void dispose();
+/// 1:1: keybinding result subset.
+abstract class IStatusBarKeybinding {
+  String getLabel();
 }
 
-/// 1:1: `addAction` options.
-class HoverActionOptions {
-  HoverActionOptions({
+/// 1:1: `IKeybindingService` subset used here.
+abstract class IKeybindingServiceForHoverBar {
+  IStatusBarKeybinding? lookupKeybinding(String commandId);
+}
+
+/// 1:1: `IHoverService` subset used here.
+abstract class IHoverServiceForHoverBar {
+  IDisposable setupManagedHover(Object delegate, Object container, Object label);
+}
+
+/// 1:1: `IHoverDelegateFactory` subset used here.
+abstract class IHoverDelegateFactoryForHoverBar {
+  Object getDefaultHoverDelegate(String kind);
+}
+
+/// 1:1: `HoverActionOptions` subset used here.
+class HoverBarActionOptions {
+  HoverBarActionOptions({
     required this.label,
     this.iconClass,
     required this.run,
@@ -39,78 +51,77 @@ class HoverActionOptions {
   final String commandId;
 }
 
-/// 1:1: environment for the injected collaborators.
-class ContentHoverStatusBarEnvironment {
-  ContentHoverStatusBarEnvironment({
-    required this.createElement,
-    required this.createAction,
-    required this.setupManagedHover,
-    required this.defaultHoverDelegate,
-  });
+/// 1:1: `HoverAction` subset used here.
+class HoverBarAction implements IDisposable {
+  HoverBarAction(this.actionContainer, this.actionRenderedLabel, this.disposable);
 
-  final IStatusBarElement Function(String selector) createElement;
-  final HoverAction Function(
-      IStatusBarElement parent, HoverActionOptions options, String? keybindingLabel)
-      createAction;
-  final void Function(Object delegate, IStatusBarElement container, String label)
-      setupManagedHover;
-  final Object defaultHoverDelegate;
+  final IStatusBarNode actionContainer;
+  final String actionRenderedLabel;
+  final IDisposable disposable;
+  @override
+  void dispose() => disposable.dispose();
+}
+
+/// 1:1: `HoverAction.render` injection seam.
+typedef HoverBarActionRenderer = HoverBarAction Function(
+    Object parent, HoverBarActionOptions options, String? keybindingLabel);
+
+/// 1:1: DOM creation/append injection seam.
+class StatusBarDomEnvironment {
+  StatusBarDomEnvironment({
+    required this.createNode,
+    required this.append,
+  });
+  final IStatusBarNode Function(String description) createNode;
+  final IStatusBarNode Function(IStatusBarNode parent, IStatusBarNode child) append;
 }
 
 /// 1:1: `EditorHoverStatusBar`.
 class EditorHoverStatusBar extends Disposable {
-  EditorHoverStatusBar(Object keybindingService, Object hoverService,
-      [ContentHoverStatusBarEnvironment? environment])
-      : _keybindingService = keybindingService,
-        _hoverService = hoverService,
-        _env = environment ?? _unimplementedEnvironment() {
-    _hoverEl = _env.createElement('div.hover-row.status-bar');
-    _hoverEl.setClassName('hover-row status-bar');
-    _actionsElement = _env.createElement('div.actions');
-    _actionsElement.setClassName('actions');
-    _hoverEl.appendChild(_actionsElement);
+  EditorHoverStatusBar(
+    this._keybindingService,
+    this._hoverService,
+    this._delegateFactory,
+    this._actionRenderer,
+    this._dom,
+  ) {
+    _hoverElement = _dom.createNode('div.hover-row.status-bar');
+    _hoverElement.tabIndex = 0;
+    _actionsElement = _dom.append(_hoverElement, _dom.createNode('div.actions'));
   }
 
-  static ContentHoverStatusBarEnvironment _unimplementedEnvironment() =>
-      ContentHoverStatusBarEnvironment(
-        createElement: (String selector) =>
-            throw UnimplementedError('DOM must be supplied by the host'),
-        createAction: (IStatusBarElement parent, HoverActionOptions options,
-                String? keybindingLabel) =>
-            throw UnimplementedError('HoverAction must be supplied by the host'),
-        setupManagedHover: (Object delegate, IStatusBarElement container,
-                String label) {},
-        defaultHoverDelegate: 'element',
-      );
+  final IKeybindingServiceForHoverBar _keybindingService;
+  final IHoverServiceForHoverBar _hoverService;
+  final IHoverDelegateFactoryForHoverBar _delegateFactory;
+  final HoverBarActionRenderer _actionRenderer;
+  final StatusBarDomEnvironment _dom;
 
-  final Object _keybindingService;
-  // ignore: unused_field
-  final Object _hoverService;
-  final ContentHoverStatusBarEnvironment _env;
-
-  late final IStatusBarElement _hoverEl;
-  late final IStatusBarElement _actionsElement;
-  final List<HoverAction> actions = <HoverAction>[];
+  late final IStatusBarNode _hoverElement;
+  late final IStatusBarNode _actionsElement;
+  final List<HoverBarAction> actions = <HoverBarAction>[];
   bool _hasContent = false;
 
   bool get hasContent => _hasContent;
-  IStatusBarElement get hoverElement => _hoverEl;
+  IStatusBarNode get hoverElement => _hoverElement;
 
-  HoverAction addAction(HoverActionOptions actionOptions) {
-    final dynamic kb = (_keybindingService as dynamic)
-        .lookupKeybinding(actionOptions.commandId);
-    final String? keybindingLabel = kb == null ? null : kb.getLabel() as String?;
+  HoverBarAction addAction(HoverBarActionOptions actionOptions) {
+    final IStatusBarKeybinding? keybinding =
+        _keybindingService.lookupKeybinding(actionOptions.commandId);
+    final String? keybindingLabel = keybinding?.getLabel();
     _hasContent = true;
-    final HoverAction action = register(_env.createAction(
+    final HoverBarAction action = register(_actionRenderer(
         _actionsElement, actionOptions, keybindingLabel));
-    _env.setupManagedHover(_env.defaultHoverDelegate, action.actionContainer,
-        action.actionRenderedLabel);
+    register(_hoverService.setupManagedHover(
+      _delegateFactory.getDefaultHoverDelegate('element'),
+      action.actionContainer,
+      action.actionRenderedLabel,
+    ));
     actions.add(action);
     return action;
   }
 
-  IStatusBarElement append(IStatusBarElement element) {
-    final IStatusBarElement result = _actionsElement.appendChild(element);
+  IStatusBarNode append(IStatusBarNode element) {
+    final IStatusBarNode result = _dom.append(_actionsElement, element);
     _hasContent = true;
     return result;
   }
