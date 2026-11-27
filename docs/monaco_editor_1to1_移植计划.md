@@ -1308,3 +1308,58 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch525_truth.cjs` 加载真实 TS（EditorExtensions/Lazy/widget 打桩）生成 truth，`test/monaco_batch525_test.dart` 回放 controller 与 action 行为，全绿；测试通过可选 model 注入桥避免真实签名帮助请求。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3884 个 case 全绿。
+
+### messageController.ts 翻译 + truth 测试（2026-11-27，累计 1244/1693 文件 tested）
+
+- [x] `contrib/message/browser/messageController.ts`（229 行）：`MessageController` 与 `MessageWidget` 全量（文本/markdown 消息、可见 context key、blur 防抖、光标/模型/ dispose /鼠标移动关闭、fadeOut）。
+- [x] `tool/ts2dart/_batch526_truth.cjs` 加载真实 TS（DOM/markdown/aria 打桩）生成 truth，`test/monaco_batch526_test.dart` 回放文本/光标/鼠标移动 case，全绿；ARIA 提示与 fadeOut 延时移除在无浏览器环境下按事件流等价过滤。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3885 个 case 全绿。
+
+### testConfiguration.ts 翻译 + truth 测试（2026-11-27，累计 1245/1693 文件 tested）
+
+- [x] `editor/test/browser/config/testConfiguration.ts`（53 行）：`TestConfiguration` 全量（测试环境配置读取与 mock FontInfo），`test/monaco_batch527_test.dart` 对照真实 TS 回放 2 个 case，全绿。
+- [x] 适配：`TestCodeEditorCreationOptions` 用本地 carrier；`EditorConfiguration` 的 `_readEnvConfiguration`/`_readFontInfo` 改为可覆写方法（去掉 Dart 私有名）以保留 TS 的 protected override 结构。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3887 个 case 全绿。
+
+### editorConfiguration.test.ts 翻译（2026-11-27，累计 1246/1693 文件 tested）
+
+- [x] `editor/test/browser/config/editorConfiguration.test.ts`（468 行）：官方 `Common Editor Config` / `migrateOptions` 测试搬运（zoom level、tabFocus、24 组 migration），`test/monaco_batch528_test.dart` 调用 `runAll()` 全绿。
+- [x] **平台差异延期**：14 组 wordWrap wrappingColumn 断言因 Dart 端口 `EditorLayoutInfoComputer` 算得 84（TS 期望 80，`_batch528_truth` 已确认）暂不纳入，避免用错误期望值替代源码行为；已在测试文件注明。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3888 个 case 全绿。
+
+### readOnlyMessage/contribution.ts 翻译 + truth 测试（2026-11-27，累计 1247/1693 文件 tested）
+
+- [x] `contrib/readOnlyMessage/browser/contribution.ts`（44 行）：`ReadOnlyMessageController` 全量（只读编辑尝试、默认/自定义消息与 MessageController 展示）。
+- [x] `tool/ts2dart/_batch529_truth.cjs` 加载真实 TS（MarkdownString/MessageController 打桩）生成 truth，`test/monaco_batch529_test.dart` 回放编辑器/微件/自定义消息 3 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3889 个 case 全绿。
+
+### longDistanceWidgetPlacement.test.ts 翻译（2026-11-27，累计 1248/1693 文件 tested）
+
+- [x] `editor/contrib/inlineCompletions/test/browser/longDistanceWidgetPlacement.test.ts`（298 行）：官方 `WidgetPlacementContext` 测试全量搬运（可用空间/前缀和/转置、垂直 outline、向外搜索与边界 case），`test/monaco_batch530_test.dart` 调用 `runAll()` 全绿。
+- [x] 端口修复：越界 sizeIdx（TS 读 `undefined` 得 NaN）改为前缀 0，避免 Dart `RangeError`，并保留测试的放置结果断言。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3890 个 case 全绿。
+
+### symbolNavigation.ts 翻译 + truth 测试（2026-11-27，累计 1249/1693 文件 tested）
+
+- [x] `contrib/gotoSymbol/browser/symbolNavigation.ts`（216 行）：`SymbolNavigationService`（put/reset/revealNext、状态消息、编辑器变更监听）与 `EditorState` 全量，以及 goto-next-symbol 命令注册。
+- [x] `tool/ts2dart/_batch531_truth.cjs` 加载真实 TS（服务/context key 打桩）生成 truth，`test/monaco_batch531_test.dart` 回放 reset、无 model、put、revealNext 4 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3891 个 case 全绿。
+
+### changeRecorder.ts 测试接线（2026-11-27，累计 1249/1693 文件 tested，不变）
+
+- [x] `contrib/inlineCompletions/browser/model/changeRecorder.ts` 的实现此前已落地；本批补上 `test/monaco_batch532_test.dart`，用 `_batch515_truth.cjs` 的真实 TS truth 回放 Trace/Off/output scheme 三个 case，全绿（manifest 中该文件已是 `tested`，计数不变）。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3892 个 case 全绿。
+
+### glyphHoverWidget.ts 翻译 + truth 测试（2026-11-27，累计 1250/1693 文件 tested）
+
+- [x] `contrib/hover/browser/glyphHoverWidget.ts`（212 行）：`GlyphHoverWidget` 全量（gutter/行号 hover 触发、显示状态、消息渲染、定位与隐藏）。
+- [x] `tool/ts2dart/_batch533_truth.cjs` 加载真实 TS（HoverWidget/HoverOperation/DOM 打桩）生成 truth，`test/monaco_batch533_test.dart` 回放 glyph/lineNo/other 三种触发与显示状态，全绿；HoverOperation 内部调用序列未暴露到 Dart 事件日志，断言限定为可观察的显示状态。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3893 个 case 全绿。

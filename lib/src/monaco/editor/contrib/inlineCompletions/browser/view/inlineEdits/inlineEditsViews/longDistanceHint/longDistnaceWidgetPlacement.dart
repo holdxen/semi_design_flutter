@@ -82,7 +82,10 @@ class WidgetPlacementContext {
   ) {
     final int sizeIdx =
         lineNumber - _lineRangeInfo.lineRange.startLineNumber;
-    final int top = (_lineRangeInfo.top + availableSpaceHeightPrefixSums[sizeIdx]).toInt();
+    final int prefix = sizeIdx >= 0 && sizeIdx < availableSpaceHeightPrefixSums.length
+        ? availableSpaceHeightPrefixSums[sizeIdx].toInt()
+        : 0;
+    final int top = _lineRangeInfo.top + prefix;
     final OffsetRange editorRange =
         OffsetRange.ofStartAndLength(top, previewEditorHeight);
     return editorRange

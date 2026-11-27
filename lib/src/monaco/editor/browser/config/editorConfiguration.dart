@@ -1074,13 +1074,13 @@ class EditorConfiguration extends Disposable implements IEditorConfiguration {
 
   /// 1:1: `private _computeOptions(): ComputedEditorOptions`.
   ComputedEditorOptions _computeOptions() {
-    final IEnvConfiguration partialEnv = _readEnvConfiguration();
+    final IEnvConfiguration partialEnv = readEnvConfiguration();
     final BareFontInfo bareFontInfo = createBareFontInfoFromValidatedSettings(
       _validatedOptions,
       partialEnv.pixelRatio.toDouble(),
       isSimpleWidget,
     );
-    final FontInfo fontInfo = _readFontInfo(bareFontInfo);
+    final FontInfo fontInfo = readFontInfo(bareFontInfo);
     final IEnvironmentalOptions env = _EnvironmentalOptionsImpl(
       memory: _computeOptionsMemory,
       outerWidth: partialEnv.outerWidth.toDouble(),
@@ -1103,8 +1103,8 @@ class EditorConfiguration extends Disposable implements IEditorConfiguration {
     return EditorOptionsUtil.computeOptions(_validatedOptions, env);
   }
 
-  /// 1:1: `protected _readEnvConfiguration(): IEnvConfiguration`.
-  IEnvConfiguration _readEnvConfiguration() {
+  /// 1:1: `protected readEnvConfiguration(): IEnvConfiguration`.
+  IEnvConfiguration readEnvConfiguration() {
     return IEnvConfiguration(
       extraEditorClassName: getExtraEditorClassName(),
       outerWidth: _containerObserver.getWidth(),
@@ -1119,8 +1119,8 @@ class EditorConfiguration extends Disposable implements IEditorConfiguration {
     );
   }
 
-  /// 1:1: `protected _readFontInfo(bareFontInfo: BareFontInfo): FontInfo`.
-  FontInfo _readFontInfo(BareFontInfo bareFontInfo) {
+  /// 1:1: `protected readFontInfo(bareFontInfo: BareFontInfo): FontInfo`.
+  FontInfo readFontInfo(BareFontInfo bareFontInfo) {
     final CodeWindow targetWindow = getWindowById(_targetWindowId, true)!.window;
     return FontMeasurements.readFontInfo(windowCarrier(targetWindow), bareFontInfo);
   }
