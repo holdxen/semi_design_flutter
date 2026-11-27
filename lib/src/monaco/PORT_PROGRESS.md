@@ -57,7 +57,7 @@
 | 48 | editor | `editor/browser/gpu/raster/raster.ts` | `lib/src/monaco/editor/browser/gpu/raster/raster.dart` | tested |
 | 49 | editor | `editor/browser/gpu/rectangleRenderer.ts` | `lib/src/monaco/editor/browser/gpu/rectangleRenderer.dart` | pending |
 | 50 | editor | `editor/browser/gpu/rectangleRenderer.wgsl.ts` | `lib/src/monaco/editor/browser/gpu/rectangleRenderer.wgsl.dart` | tested |
-| 51 | editor | `editor/browser/gpu/renderStrategy/baseRenderStrategy.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/baseRenderStrategy.dart` | pending |
+| 51 | editor | `editor/browser/gpu/renderStrategy/baseRenderStrategy.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/baseRenderStrategy.dart` | tested |
 | 52 | editor | `editor/browser/gpu/renderStrategy/fullFileRenderStrategy.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/fullFileRenderStrategy.dart` | pending |
 | 53 | editor | `editor/browser/gpu/renderStrategy/fullFileRenderStrategy.wgsl.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/fullFileRenderStrategy.wgsl.dart` | tested |
 | 54 | editor | `editor/browser/gpu/renderStrategy/viewportRenderStrategy.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/viewportRenderStrategy.dart` | pending |
@@ -160,7 +160,7 @@
 | 151 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.dart` | pending |
 | 152 | editor | `editor/browser/widget/multiDiffEditor/utils.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/utils.dart` | tested |
 | 153 | editor | `editor/browser/widget/multiDiffEditor/virtualizedItemManager.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/virtualizedItemManager.dart` | pending |
-| 154 | editor | `editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.dart` | pending |
+| 154 | editor | `editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.dart` | tested |
 | 155 | editor | `editor/common/commands/columnSelectionPasteCommand.ts` | `lib/src/monaco/editor/common/commands/columnSelectionPasteCommand.dart` | tested |
 | 156 | editor | `editor/common/commands/replaceCommand.ts` | `lib/src/monaco/editor/common/commands/replaceCommand.dart` | tested |
 | 157 | editor | `editor/common/commands/shiftCommand.ts` | `lib/src/monaco/editor/common/commands/shiftCommand.dart` | tested |
@@ -581,8 +581,8 @@
 | 572 | editor | `editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.dart` | pending |
 | 573 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.dart` | pending |
 | 574 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.dart` | pending |
-| 575 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.dart` | pending |
-| 576 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.dart` | pending |
+| 575 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.dart` | tested |
+| 576 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.dart` | tested |
 | 577 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.dart` | pending |
 | 578 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsView.dart` | pending |
 | 579 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewInterface.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewInterface.dart` | tested |
@@ -623,7 +623,7 @@
 | 614 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.dart` | tested |
 | 615 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.dart` | tested |
 | 616 | editor | `editor/contrib/lineSelection/browser/lineSelection.ts` | `lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dart` | tested |
-| 617 | editor | `editor/contrib/lineSelection/test/browser/lineSelection.test.ts` | `lib/src/monaco/editor/contrib/lineSelection/test/browser/lineSelection.test.dart` | pending |
+| 617 | editor | `editor/contrib/lineSelection/test/browser/lineSelection.test.ts` | `lib/src/monaco/editor/contrib/lineSelection/test/browser/lineSelection.test.dart` | tested |
 | 618 | editor | `editor/contrib/linesOperations/browser/copyLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/copyLinesCommand.dart` | tested |
 | 619 | editor | `editor/contrib/linesOperations/browser/linesOperations.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/linesOperations.dart` | pending |
 | 620 | editor | `editor/contrib/linesOperations/browser/moveLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/moveLinesCommand.dart` | tested |
@@ -721,7 +721,7 @@
 | 712 | editor | `editor/contrib/unicodeHighlighter/browser/bannerController.ts` | `lib/src/monaco/editor/contrib/unicodeHighlighter/browser/bannerController.dart` | pending |
 | 713 | editor | `editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.ts` | `lib/src/monaco/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.dart` | pending |
 | 714 | editor | `editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.ts` | `lib/src/monaco/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.dart` | tested |
-| 715 | editor | `editor/contrib/wordHighlighter/browser/highlightDecorations.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/browser/highlightDecorations.dart` | pending |
+| 715 | editor | `editor/contrib/wordHighlighter/browser/highlightDecorations.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/browser/highlightDecorations.dart` | tested |
 | 716 | editor | `editor/contrib/wordHighlighter/browser/textualHighlightProvider.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/browser/textualHighlightProvider.dart` | tested |
 | 717 | editor | `editor/contrib/wordHighlighter/browser/wordHighlighter.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/browser/wordHighlighter.dart` | pending |
 | 718 | editor | `editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.dart` | pending |

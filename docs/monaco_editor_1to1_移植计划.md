@@ -1483,3 +1483,45 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch551_truth.cjs` 加载真实 TS（inline decorations/computer 打桩）生成 truth，`test/monaco_batch551_test.dart` 回放 11 组状态，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7027 个 case 全绿。
+
+### baseRenderStrategy.ts 翻译 + truth 测试（2026-11-27，累计 1267/1693 文件 tested）
+
+- [x] `editor/browser/gpu/renderStrategy/baseRenderStrategy.ts`（36 行）：`BaseRenderStrategy` 抽象基类全量（ViewEventHandler 注册、glyphRasterizer getter、type/wgsl/bindGroupEntries 抽象成员与 reset/update/draw 契约）。
+- [x] `tool/ts2dart/_batch552_truth.cjs` 加载真实 TS（ViewEventHandler/GPU 类型打桩）生成 truth，`test/monaco_batch552_test.dart` 回放注册、getter 与 update 6 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7028 个 case 全绿。
+
+### inlineEditWithChanges.ts 翻译 + truth 测试（2026-11-27，累计 1268/1693 文件 tested）
+
+- [x] `contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.ts`（47 行）：`InlineEditWithChanges` 全量（lineEdit 的 jumpTo/edit/default 分支、original/modifiedLineRange、displayRange 相交拼接）。
+- [x] `tool/ts2dart/_batch553_truth.cjs` 加载真实 TS（lineEdit/textEdit/lineRange 打桩）生成 truth，`test/monaco_batch553_test.dart` 回放 default/jump/edit 3 个 case，全绿；Dart 复用真实 LineReplacement/LineRange 实现。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7031 个 case 全绿。
+
+### inlineEditsModel.ts 翻译 + truth 测试（2026-11-27，累计 1269/1693 文件 tested）
+
+- [x] `contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.ts`（57 行）：`ModelPerInlineEdit` 全量（editorType/displayLocation/inViewPort/onDidAccept、accept、handleInlineEditShownNextFrame 的 addRef/removeRef 与下一帧通知）。
+- [x] `tool/ts2dart/_batch554_truth.cjs` 加载真实 TS（observable/setTimeout0/inlineCompletionsModel 打桩）生成 truth，`test/monaco_batch554_test.dart` 回放构造、accept、shown 3 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7032 个 case 全绿。
+
+### highlightDecorations.ts 翻译 + truth 测试（2026-11-27，累计 1270/1693 文件 tested）
+
+- [x] `contrib/wordHighlighter/browser/highlightDecorations.ts`（106 行）：移植 9 个颜色注册、5 组 ModelDecorationOptions（write/text/regular/selection overview/no-overview）与 `getHighlightDecorationOptions` / `getSelectionHighlightDecorationOptions`。
+- [x] `tool/ts2dart/_batch555_truth.cjs` 加载真实 TS（colorRegistry/themeService/ModelDecorationOptions 打桩）生成 truth，`test/monaco_batch555_test.dart` 回放 8 组断言，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7034 个 case 全绿。
+
+### workbenchUIElementFactory.ts 翻译 + truth 测试（2026-11-27，累计 1271/1693 文件 tested）
+
+- [x] `editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.ts`（51 行）：`MultiDiffEditorItemLabelKind` 常量与 `IWorkbenchUIElementFactory` / `IResourceLabel` / `IResourceLabelOptions` carrier 全量。
+- [x] `tool/ts2dart/_batch556_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch556_test.dart` 回放 label kind 2 例，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7035 个 case 全绿。
+
+### lineSelection.test.ts 翻译 + truth 测试（2026-11-27，累计 1272/1693 文件 tested）
+
+- [x] `contrib/lineSelection/test/browser/lineSelection.test.ts`（78 行）：官方 `LineSelection` 测试搬运，使用真实 Dart `ExpandLineSelectionAction` + `CursorMoveCommands.expandLineSelection` 回放 11 步选择扩展序列。
+- [x] `tool/ts2dart/_batch557_truth.cjs` 加载真实 TS（EditorAction/Position/Selection/cursorMove 打桩）生成 truth，`test/monaco_batch557_test.dart` 调用 `runAll()`，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7036 个 case 全绿。
