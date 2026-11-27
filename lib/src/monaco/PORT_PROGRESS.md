@@ -144,7 +144,7 @@
 | 135 | editor | `editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.dart` | pending |
 | 136 | editor | `editor/browser/widget/diffEditor/features/overviewRulerFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/overviewRulerFeature.dart` | tested |
 | 137 | editor | `editor/browser/widget/diffEditor/features/revertButtonsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/revertButtonsFeature.dart` | tested |
-| 138 | editor | `editor/browser/widget/diffEditor/registrations.contribution.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/registrations.contribution.dart` | pending |
+| 138 | editor | `editor/browser/widget/diffEditor/registrations.contribution.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/registrations.contribution.dart` | tested |
 | 139 | editor | `editor/browser/widget/diffEditor/utils/editorGutter.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils/editorGutter.dart` | tested |
 | 140 | editor | `editor/browser/widget/diffEditor/utils.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils.dart` | tested |
 | 141 | editor | `editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.ts` | `lib/src/monaco/editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.dart` | tested |
@@ -688,7 +688,7 @@
 | 679 | editor | `editor/contrib/stickyScroll/browser/stickyScrollProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollProvider.dart` | pending |
 | 680 | editor | `editor/contrib/stickyScroll/browser/stickyScrollWidget.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollWidget.dart` | pending |
 | 681 | editor | `editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts` | `lib/src/monaco/editor/contrib/stickyScroll/test/browser/stickyScroll.test.dart` | pending |
-| 682 | editor | `editor/contrib/structuralDiff/common/structuralDiff.contribution.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.contribution.dart` | pending |
+| 682 | editor | `editor/contrib/structuralDiff/common/structuralDiff.contribution.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.contribution.dart` | tested |
 | 683 | editor | `editor/contrib/structuralDiff/common/structuralDiff.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.dart` | pending |
 | 684 | editor | `editor/contrib/structuralDiff/test/common/structuralDiff.test.ts` | `lib/src/monaco/editor/contrib/structuralDiff/test/common/structuralDiff.test.dart` | pending |
 | 685 | editor | `editor/contrib/suggest/browser/completionModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/completionModel.dart` | pending |
@@ -735,7 +735,7 @@
 | 726 | editor | `editor/editor.all.ts` | `lib/src/monaco/editor/editor.all.dart` | tested |
 | 727 | editor | `editor/editor.api.ts` | `lib/src/monaco/editor/editor.api.dart` | pending |
 | 728 | editor | `editor/editor.main.ts` | `lib/src/monaco/editor/editor.main.dart` | pending |
-| 729 | editor | `editor/editor.worker.start.ts` | `lib/src/monaco/editor/editor.worker.start.dart` | pending |
+| 729 | editor | `editor/editor.worker.start.ts` | `lib/src/monaco/editor/editor.worker.start.dart` | tested |
 | 730 | editor | `editor/standalone/browser/colorizer.ts` | `lib/src/monaco/editor/standalone/browser/colorizer.dart` | tested |
 | 731 | editor | `editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.ts` | `lib/src/monaco/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.dart` | tested |
 | 732 | editor | `editor/standalone/browser/inspectTokens/inspectTokens.ts` | `lib/src/monaco/editor/standalone/browser/inspectTokens/inspectTokens.dart` | pending |
@@ -940,7 +940,7 @@
 | 931 | base | `base/browser/ui/dropdown/dropdown.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdown.dart` | pending |
 | 932 | base | `base/browser/ui/dropdown/dropdownActionViewItem.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdownActionViewItem.dart` | pending |
 | 933 | base | `base/browser/ui/findinput/findInput.ts` | `lib/src/monaco/base/browser/ui/findinput/findInput.dart` | pending |
-| 934 | base | `base/browser/ui/findinput/findInputToggles.ts` | `lib/src/monaco/base/browser/ui/findinput/findInputToggles.dart` | pending |
+| 934 | base | `base/browser/ui/findinput/findInputToggles.ts` | `lib/src/monaco/base/browser/ui/findinput/findInputToggles.dart` | tested |
 | 935 | base | `base/browser/ui/findinput/replaceInput.ts` | `lib/src/monaco/base/browser/ui/findinput/replaceInput.dart` | pending |
 | 936 | base | `base/browser/ui/highlightedlabel/highlightedLabel.ts` | `lib/src/monaco/base/browser/ui/highlightedlabel/highlightedLabel.dart` | tested |
 | 937 | base | `base/browser/ui/hover/hover.ts` | `lib/src/monaco/base/browser/ui/hover/hover.dart` | tested |
@@ -1642,18 +1642,18 @@
 | 1633 | monaco | `languages/features/css/cssMode.ts` | `lib/src/monaco/languages/features/css/cssMode.dart` | pending |
 | 1634 | monaco | `languages/features/css/cssWorker.ts` | `lib/src/monaco/languages/features/css/cssWorker.dart` | pending |
 | 1635 | monaco | `languages/features/css/register.ts` | `lib/src/monaco/languages/features/css/register.dart` | pending |
-| 1636 | monaco | `languages/features/css/workerManager.ts` | `lib/src/monaco/languages/features/css/workerManager.dart` | pending |
+| 1636 | monaco | `languages/features/css/workerManager.ts` | `lib/src/monaco/languages/features/css/workerManager.dart` | tested |
 | 1637 | monaco | `languages/features/html/html.worker.ts` | `lib/src/monaco/languages/features/html/html.worker.dart` | pending |
 | 1638 | monaco | `languages/features/html/htmlMode.ts` | `lib/src/monaco/languages/features/html/htmlMode.dart` | pending |
 | 1639 | monaco | `languages/features/html/htmlWorker.ts` | `lib/src/monaco/languages/features/html/htmlWorker.dart` | pending |
 | 1640 | monaco | `languages/features/html/register.ts` | `lib/src/monaco/languages/features/html/register.dart` | pending |
-| 1641 | monaco | `languages/features/html/workerManager.ts` | `lib/src/monaco/languages/features/html/workerManager.dart` | pending |
+| 1641 | monaco | `languages/features/html/workerManager.ts` | `lib/src/monaco/languages/features/html/workerManager.dart` | tested |
 | 1642 | monaco | `languages/features/json/json.worker.ts` | `lib/src/monaco/languages/features/json/json.worker.dart` | pending |
 | 1643 | monaco | `languages/features/json/jsonMode.ts` | `lib/src/monaco/languages/features/json/jsonMode.dart` | pending |
 | 1644 | monaco | `languages/features/json/jsonWorker.ts` | `lib/src/monaco/languages/features/json/jsonWorker.dart` | pending |
 | 1645 | monaco | `languages/features/json/register.ts` | `lib/src/monaco/languages/features/json/register.dart` | pending |
 | 1646 | monaco | `languages/features/json/tokenization.ts` | `lib/src/monaco/languages/features/json/tokenization.dart` | tested |
-| 1647 | monaco | `languages/features/json/workerManager.ts` | `lib/src/monaco/languages/features/json/workerManager.dart` | pending |
+| 1647 | monaco | `languages/features/json/workerManager.ts` | `lib/src/monaco/languages/features/json/workerManager.dart` | tested |
 | 1648 | monaco | `languages/features/register.all.ts` | `lib/src/monaco/languages/features/register.all.dart` | pending |
 | 1649 | monaco | `languages/features/typescript/languageFeatures.ts` | `lib/src/monaco/languages/features/typescript/languageFeatures.dart` | pending |
 | 1650 | monaco | `languages/features/typescript/lib/editor.worker.d.ts` | `lib/src/monaco/languages/features/typescript/lib/editor.worker.d.dart` | tested |
@@ -1665,7 +1665,7 @@
 | 1656 | monaco | `languages/features/typescript/ts.worker.ts` | `lib/src/monaco/languages/features/typescript/ts.worker.dart` | pending |
 | 1657 | monaco | `languages/features/typescript/tsMode.ts` | `lib/src/monaco/languages/features/typescript/tsMode.dart` | pending |
 | 1658 | monaco | `languages/features/typescript/tsWorker.ts` | `lib/src/monaco/languages/features/typescript/tsWorker.dart` | pending |
-| 1659 | monaco | `languages/features/typescript/workerManager.ts` | `lib/src/monaco/languages/features/typescript/workerManager.dart` | pending |
+| 1659 | monaco | `languages/features/typescript/workerManager.ts` | `lib/src/monaco/languages/features/typescript/workerManager.dart` | tested |
 | 1660 | monaco | `languages/register.all.ts` | `lib/src/monaco/languages/register.all.dart` | tested |
 | 1661 | lsp | `adapters/ITextModelBridge.ts` | `lib/src/monaco/lsp/adapters/ITextModelBridge.dart` | tested |
 | 1662 | lsp | `adapters/LspCapabilitiesRegistry.ts` | `lib/src/monaco/lsp/adapters/LspCapabilitiesRegistry.dart` | tested |

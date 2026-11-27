@@ -1687,3 +1687,59 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch580_truth.cjs` 加载真实 TS（ReferencesController/editorExtensions 打桩）生成 truth，`test/monaco_batch580_test.dart` 回放两组断言，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7117 个 case 全绿。
+
+### structuralDiff.contribution.ts 翻译 + truth 测试（2026-11-27，累计 1295/1693 文件 tested）
+
+- [x] `contrib/structuralDiff/common/structuralDiff.contribution.ts`（33 行）：`_executeStructuralDiffProvider` 命令全量（URI 校验、模型引用创建/释放、服务获取与 StructuralDiffs.compute 调用）。
+- [x] `tool/ts2dart/_batch581_truth.cjs` 用真实 TS 源码浅层转译（直接依赖打桩）生成 truth，`test/monaco_batch581_test.dart` 回放注册、正常与非法参数 3 组，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7118 个 case 全绿。
+
+### editor.worker.start.ts 翻译 + truth 测试（2026-11-27，累计 1296/1693 文件 tested）
+
+- [x] `editor/editor.worker.start.ts`（48 行）：`start()` 全量（worker bootstrap、EditorWorkerHost channel、host Proxy 的 `$fhr` 转发与 then 保护、getMirrorModels、createClient 返回）。
+- [x] `tool/ts2dart/_batch582_truth.cjs` 加载真实 TS（bootstrap/channel/EditorWorker 打桩）生成 truth，`test/monaco_batch582_test.dart` 回放 5 组断言，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7119 个 case 全绿。
+
+### css/workerManager.ts 翻译 + truth 测试（2026-11-27，累计 1297/1693 文件 tested）
+
+- [x] `languages/features/css/workerManager.ts`（91 行）：`WorkerManager` 全量（2 分钟空闲检查、worker 创建/复用/同步资源、配置变更停止、dispose 清理）。
+- [x] `tool/ts2dart/_batch583_truth.cjs` 从 monaco-editor 真实 TS 源码转译（bootstrap/timer 打桩）生成 truth，`test/monaco_batch583_test.dart` 回放 6 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7120 个 case 全绿。
+
+### html/workerManager.ts 翻译 + truth 测试（2026-11-27，累计 1298/1693 文件 tested）
+
+- [x] `languages/features/html/workerManager.ts`（92 行）：`WorkerManager` 全量（空闲检查、worker 创建/复用/资源同步、配置变更停止、dispose），`moduleId` 为 `vs/language/html/htmlWorker`，`createData` 使用 `languageSettings`。
+- [x] `tool/ts2dart/_batch584_truth.cjs` 从真实 TS 源码转译生成 truth，`test/monaco_batch584_test.dart` 回放 6 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7121 个 case 全绿。
+
+### json/workerManager.ts 翻译 + truth 测试（2026-11-27，累计 1299/1693 文件 tested）
+
+- [x] `languages/features/json/workerManager.ts`（93 行）：`WorkerManager` 全量（空闲检查、worker 创建/复用/资源同步、配置变更停止、dispose），`createData` 使用 `diagnosticsOptions` 与 `enableSchemaRequest`。
+- [x] `tool/ts2dart/_batch585_truth.cjs` 从真实 TS 源码转译生成 truth，`test/monaco_batch585_test.dart` 回放 6 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7122 个 case 全绿。
+
+### typescript/workerManager.ts 翻译 + truth 测试（2026-11-27，累计 1300/1693 文件 tested）
+
+- [x] `languages/features/typescript/workerManager.ts`（103 行）：`WorkerManager` 全量（配置/额外库双监听、worker 创建与 eager model sync、extraLibs 去抖更新、配置变更停止、dispose）。
+- [x] `tool/ts2dart/_batch586_truth.cjs` 从真实 TS 源码转译生成 truth，`test/monaco_batch586_test.dart` 回放 6 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7123 个 case 全绿。
+
+### diffEditor/registrations.contribution.ts 翻译 + truth 测试（2026-11-27，累计 1301/1693 文件 tested）
+
+- [x] `editor/browser/widget/diffEditor/registrations.contribution.ts`（96 行）：3 个 diff 颜色、2 个 diff icon 与 10 组 `ModelDecorationOptions` 全量。
+- [x] `tool/ts2dart/_batch587_truth.cjs` 加载真实 TS（color/icon/decoration 打桩）生成 truth，`test/monaco_batch587_test.dart` 回放 4 组断言，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7124 个 case 全绿。
+
+### findInputToggles.ts 翻译 + truth 测试（2026-11-27，累计 1302/1693 文件 tested）
+
+- [x] `base/browser/ui/findinput/findInputToggles.ts`（102 行）：`navigateToggles` 左右/Escape 导航与事件停止，以及 CaseSensitive/WholeWords/Regex 三个 toggle 的标题与选项。
+- [x] `tool/ts2dart/_batch588_truth.cjs` 加载真实 TS（DOM/键盘/Toggle 打桩）生成 truth，`test/monaco_batch588_test.dart` 回放 6 组 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7126 个 case 全绿。
