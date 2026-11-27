@@ -29,7 +29,7 @@ import '../lib/src/monaco/platform/keybinding/common/keybinding.dart'
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKeyServiceType;
 import '../lib/src/monaco/platform/quickinput/common/quickAccess.dart'
-    show Extensions, IQuickAccessProviderHelp, IQuickAccessRegistry;
+    show Extensions, IQuickAccessProviderHelp, IQuickAccessRegistry, quickAccessRegistryRegistration;
 import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
     show IQuickInputService;
 import '../lib/src/monaco/platform/registry/common/platform.dart' show Registry;
@@ -155,6 +155,7 @@ void main() {
     GotoLineAction().run(_Accessor(_QuickInputService(shown)), Object(), null);
     expect(shown, expected['show'], reason: 'show');
 
+    quickAccessRegistryRegistration.toString(); // trigger module-level registration
     final IQuickAccessRegistry registry =
         Registry.as(Extensions.Quickaccess) as IQuickAccessRegistry;
     registerStandaloneCommandsQuickAccess();

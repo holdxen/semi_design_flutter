@@ -1155,3 +1155,45 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch503_truth.cjs` 加载真实 TS（注册桩捕获未导出 provider）生成 truth，`test/monaco_batch503_test.dart` 回放 7 个 case，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3858 个 case 全绿。
+
+### standaloneCommandsQuickAccess.ts 翻译 + truth 测试（2026-11-27，累计 1222/1693 文件 tested）
+
+- [x] `editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.ts`（86 行）：`StandaloneCommandsQuickAccessProvider`（活动编辑器控制、命令 picks、无额外 picks）与 `GotoLineAction`（F1 打开命令面板）及 quick access provider 注册全量。
+- [x] `tool/ts2dart/_batch504_truth.cjs` 加载真实 TS（服务/注册桩）生成 truth，`test/monaco_batch504_test.dart` 回放注册信息、活动编辑器、picks 与 `show(':')`，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3859 个 case 全绿。
+
+### gotoLineQuickAccess.ts 翻译 + truth 测试（2026-11-27，累计 1223/1693 文件 tested）
+
+- [x] `contrib/quickAccess/browser/gotoLineQuickAccess.ts`（245 行）：`AbstractGotoLineQuickAccessProvider` 全量（无编辑器提示、picker 按钮/值更新、zero-based offset 开关、行/列正负与裁剪、offset/visible column 解析、相对行号恢复）。
+- [x] `tool/ts2dart/_batch505_truth.cjs` 加载真实 TS（base/storage/quickinput 打桩）生成 truth，`test/monaco_batch505_test.dart` 回放 11 个 `parsePosition` case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3860 个 case 全绿。
+
+### diffEditorBreadcrumbs/contribution.ts 翻译 + truth 测试（2026-11-27，累计 1224/1693 文件 tested）
+
+- [x] `contrib/diffEditorBreadcrumbs/browser/contribution.ts`（74 行）：`DiffEditorBreadcrumbsSource` 全量（outline model observable、document-symbol 变更监听、面包屑项和指定行的符号过滤与跨度倒序排序）与 source factory 注册。
+- [x] `tool/ts2dart/_batch506_truth.cjs` 加载真实 TS（observable/outline 打桩、工厂注册捕获）生成 truth，`test/monaco_batch506_test.dart` 回放 5 个 case，全绿；测试桥把 TS 私有 `_currentModel` 暴露为 `currentModel`。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3861 个 case 全绿。
+
+### colorPickerParts/colorPickerHeader.ts 翻译 + truth 测试（2026-11-27，累计 1225/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/colorPickerParts/colorPickerHeader.ts`（95 行）：`ColorPickerHeader` 全量（DOM 构建、颜色/呈现点击处理、颜色与主题变更刷新、standalone 关闭按钮）。
+- [x] `tool/ts2dart/_batch507_truth.cjs` 加载真实 TS（DOM/主题/CloseButton 打桩）生成 truth，`test/monaco_batch507_test.dart` 用真实 Dart DOM 回放 hover/standalone 两种快照，全绿；TS `dom.$` 简写用 `document.createElement` + `className` 桥接。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3862 个 case 全绿。
+
+### colorPickerParts/colorPickerStrip.ts 翻译 + truth 测试（2026-11-27，累计 1226/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/colorPickerParts/colorPickerStrip.ts`（128 行）：`Strip` 基类与 `OpacityStrip`/`HueStrip` 全量（DOM 构建、指针监控、值→滑块位置、透明度渐变与色相取值）。
+- [x] `tool/ts2dart/_batch508_truth.cjs` 加载真实 TS（DOM/指针监控打桩）生成 truth，`test/monaco_batch508_test.dart` 用真实 Dart DOM 回放 hover/standalone 两种初始化与 `onDidChangeTop`，全绿；TS `dom.$` 用 `document.createElement` + `classList` 桥接。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3863 个 case 全绿。
+
+### resizableContentWidget.ts 翻译 + truth 测试（2026-11-27，累计 1227/1693 文件 tested）
+
+- [x] `contrib/hover/browser/resizableContentWidget.ts`（109 行）：`ResizableContentWidget` 全量（sash 启用、上下可用空间计算、above/below 偏好、resize/will-resize 状态）。
+- [x] `tool/ts2dart/_batch509_truth.cjs` 加载真实 TS（resizable/DOM 打桩）生成 truth，`test/monaco_batch509_test.dart` 用真实 Dart DOM 回放 9 个 case，全绿；测试桥公开 `layoutCalls`/`sashes` 以断言内部调用。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3864 个 case 全绿。
