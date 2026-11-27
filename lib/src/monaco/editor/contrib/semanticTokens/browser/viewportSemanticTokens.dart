@@ -12,8 +12,6 @@ import '../../../../base/common/lifecycle.dart'
 import '../../../browser/editorExtensions.dart'
     show EditorContributionInstantiation, registerEditorContribution;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/editorCommon.dart' show IEditorContribution;
-import '../../../common/languages.dart' show DocumentRangeSemanticTokensProvider;
 import '../../../common/languageFeatureRegistry.dart'
     show LanguageFeatureRegistry;
 import '../../../common/services/semanticTokensProviderStyling.dart'
@@ -21,15 +19,24 @@ import '../../../common/services/semanticTokensProviderStyling.dart'
 import '../common/getSemanticTokens.dart'
     show
         DocumentRangeSemanticTokensResult,
+        IDocumentRangeSemanticTokensProvider,
+        ISemanticTokensModel,
         getDocumentRangeSemanticTokens,
         hasDocumentRangeSemanticTokensProvider;
 import '../common/semanticTokensConfig.dart'
     show SEMANTIC_HIGHLIGHTING_SETTING_ID, isSemanticColoringEnabled;
+import '../../../../platform/theme/common/themeService.dart' show IThemeServiceType;
+import '../../../../platform/configuration/common/configuration.dart'
+    show IConfigurationServiceType;
+import '../../../../base/common/cancellation.dart' show CancellationToken;
+import '../../../common/services/semanticTokensProviderStyling.dart'
+    show SemanticTokensProviderStyling;
+import '../common/getSemanticTokens.dart' show SemanticTokens;
+import '../../../common/languageFeatureRegistry.dart' show ILanguageFeatureModel;
 import '../../../../base/common/stopwatch.dart' show StopWatch;
 
 /// 1:1: `export class ViewportSemanticTokensContribution`
-class ViewportSemanticTokensContribution extends Disposable
-    implements IEditorContribution {
+class ViewportSemanticTokensContribution extends Disposable {
   ViewportSemanticTokensContribution(
     this._editor,
     Object semanticTokensStylingService,
@@ -43,8 +50,8 @@ class ViewportSemanticTokensContribution extends Disposable
     _configurationService = configurationService;
     _provider = (languageFeaturesService as dynamic)
         .documentRangeSemanticTokensProvider
-        as LanguageFeatureRegistry<DocumentRangeSemanticTokensProvider>;
-    _debounceInformation = (languageFeatureDebounceService as dynamic).for_(
+        as LanguageFeatureRegistry<IDocumentRangeSemanticTokensProvider>;
+    _debounceInformation = (languageFeatureDebounceService as dynamic).forFeature(
         _provider,
         'DocumentRangeSemanticTokens',
         <String, Object?>{'min': 100, 'max': 500});
@@ -64,7 +71,7 @@ class ViewportSemanticTokensContribution extends Disposable
       _cleanupProviderListeners();
       if ((_editor as dynamic).hasModel() as bool) {
         final Object model = (_editor as dynamic).getModel() as Object;
-        for (final DocumentRangeSemanticTokensProvider p in _provider.all(model)) {
+        for (final IDocumentRangeSemanticTokensProvider p in _provider.all(model as ILanguageFeatureModel)) {
           final Object? disposable = (p as dynamic).onDidChange?.call(() {
             _cancelAll();
             scheduleTokenizeViewport();
@@ -126,11 +133,11 @@ class ViewportSemanticTokensContribution extends Disposable
   late final Object _semanticTokensStylingService;
   late final Object _themeService;
   late final Object _configurationService;
-  late final LanguageFeatureRegistry<DocumentRangeSemanticTokensProvider> _provider;
+  late final LanguageFeatureRegistry<IDocumentRangeSemanticTokensProvider> _provider;
   late final Object _debounceInformation;
   late final RunOnceScheduler _tokenizeViewport;
-  late final List<CancelablePromise<Object?>> _outstandingRequests;
-  late final List<IDisposable> _rangeProvidersChangeListeners;
+  late List<CancelablePromise<Object?>> _outstandingRequests;
+  late List<IDisposable> _rangeProvidersChangeListeners;
 
   @override
   void dispose() {
@@ -161,6 +168,9 @@ class ViewportSemanticTokensContribution extends Disposable
     }
   }
 
+  /// Bridge for the port verification test (source member is private).
+  void tokenizeViewportNowForTest() => _tokenizeViewportNow();
+
   void _tokenizeViewportNow() {
     if (!((_editor as dynamic).hasModel() as bool)) {
       return;
@@ -169,13 +179,14 @@ class ViewportSemanticTokensContribution extends Disposable
     if ((model as dynamic).tokenization.hasCompleteSemanticTokens() as bool) {
       return;
     }
-    if (!isSemanticColoringEnabled(model, _themeService, _configurationService)) {
+    if (!(isSemanticColoringEnabled as dynamic)(
+        model, _themeService, _configurationService)) {
       if ((model as dynamic).tokenization.hasSomeSemanticTokens() as bool) {
         (model as dynamic).tokenization.setSemanticTokens(null, false);
       }
       return;
     }
-    if (!hasDocumentRangeSemanticTokensProvider(_provider, model)) {
+    if (!(hasDocumentRangeSemanticTokensProvider as dynamic)(_provider, model)) {
       if ((model as dynamic).tokenization.hasSomeSemanticTokens() as bool) {
         (model as dynamic).tokenization.setSemanticTokens(null, false);
       }
@@ -195,7 +206,8 @@ class ViewportSemanticTokensContribution extends Disposable
     final int requestVersionId = (model as dynamic).getVersionId() as int;
     final CancelablePromise<Object?> request =
         createCancelablePromise<Object?>((Object token) async {
-      return getDocumentRangeSemanticTokens(_provider, model, range, token);
+      return getDocumentRangeSemanticTokens(_provider, model as ISemanticTokensModel,
+          range, token as CancellationToken);
     });
     final StopWatch sw = StopWatch(false);
     request.then((Object? r) {
@@ -207,16 +219,16 @@ class ViewportSemanticTokensContribution extends Disposable
         return;
       }
       final DocumentRangeSemanticTokensResult result = r;
-      final Object styling = (_semanticTokensStylingService as dynamic)
-          .getStyling(result.provider) as Object;
+      final SemanticTokensProviderStyling styling =
+          (_semanticTokensStylingService as dynamic)
+          .getStyling(result.provider) as SemanticTokensProviderStyling;
       (model as dynamic).tokenization.setPartialSemanticTokens(
           range,
           toMultilineTokens2(
-              result.tokens as dynamic, styling,
+              result.tokens as SemanticTokens, styling,
               (model as dynamic).getLanguageId() as String));
-    }).then((_) => _removeOutstandingRequest(request), (_) {
-      _removeOutstandingRequest(request);
-    });
+    }).then((_) => _removeOutstandingRequest(request),
+        onError: (Object _) => _removeOutstandingRequest(request));
     return request;
   }
 }

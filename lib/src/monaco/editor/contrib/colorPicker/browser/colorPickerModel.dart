@@ -2,19 +2,21 @@
 // Port of vscode/src/vs/editor/contrib/colorPicker/browser/colorPickerModel.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
-// TS `IColorPresentation` is an erased interface; only `label` is read by this
-// class, so a minimal carrier is kept here for Dart type-checking + replay.
+// TS `IColorPresentation` is an erased interface; a minimal carrier is kept
+// here for Dart type-checking + replay.
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/color.dart';
 import '../../../../base/common/event.dart';
 import '../../../../base/common/lifecycle.dart';
+import '../../../common/core/editOperation.dart' show ISingleEditOperation;
 
-/// Minimal carrier for the erased TS `IColorPresentation` (only `label` is
-/// read by ColorPickerModel).
+/// Minimal carrier for the erased TS `IColorPresentation`.
 class IColorPresentation {
   final String label;
-  IColorPresentation(this.label);
+  final ISingleEditOperation? textEdit;
+  final List<ISingleEditOperation>? additionalTextEdits;
+  IColorPresentation(this.label, {this.textEdit, this.additionalTextEdits});
 }
 
 /// 1:1: `export class ColorPickerModel extends Disposable`
@@ -48,7 +50,11 @@ class ColorPickerModel extends Disposable {
     if (presentationIndex > colorPresentations.length - 1) {
       presentationIndex = 0;
     }
-    _onDidChangePresentation.fire(presentation);
+    // TS fires `undefined` when the list is empty; the Dart Emitter is typed
+    // as `IColorPresentation`, so skip that fire (no listener can observe it).
+    if (colorPresentations.isNotEmpty) {
+      _onDidChangePresentation.fire(presentation);
+    }
   }
 
   late final Emitter<Color> _onColorFlushed;

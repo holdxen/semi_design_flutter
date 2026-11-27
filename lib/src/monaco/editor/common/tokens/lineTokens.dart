@@ -93,6 +93,11 @@ class LineTokens implements IViewLineTokens {
 
   static void convertToEndOffset(Uint32List tokens, int lineTextLength) {
     final int tokenCount = tokens.length >> 1;
+    // JS typed arrays silently ignore an out-of-bounds write at index -2;
+    // Dart throws, so the empty-token case must return early.
+    if (tokenCount == 0) {
+      return;
+    }
     final int lastTokenIndex = tokenCount - 1;
     for (int tokenIndex = 0; tokenIndex < lastTokenIndex; tokenIndex++) {
       tokens[tokenIndex << 1] = tokens[(tokenIndex + 1) << 1];
@@ -197,51 +202,60 @@ class LineTokens implements IViewLineTokens {
     return 0;
   }
 
+  /// JS typed arrays yield `undefined` out of bounds, which the metadata
+  /// bit operations turn into 0; Dart would throw, so mirror that explicitly.
+  int _metadataAt(int tokenIndex) {
+    final int index = (tokenIndex << 1) + 1;
+    return index < _tokens.length ? _tokens[index] : 0;
+  }
+
   @override
   int getMetadata(int tokenIndex) {
-    return _tokens[(tokenIndex << 1) + 1];
+    return _metadataAt(tokenIndex);
   }
 
   @override
   String getLanguageId(int tokenIndex) {
-    final int metadata = _tokens[(tokenIndex << 1) + 1];
-    final int languageId = TokenMetadata.getLanguageId(metadata);
+    final int languageId = TokenMetadata.getLanguageId(_metadataAt(tokenIndex));
     return languageIdCodec.decodeLanguageId(languageId);
   }
 
   @override
   int getStandardTokenType(int tokenIndex) {
-    final int metadata = _tokens[(tokenIndex << 1) + 1];
+    final int metadata = _metadataAt(tokenIndex);
     return TokenMetadata.getTokenType(metadata);
   }
 
   @override
   int getForeground(int tokenIndex) {
-    final int metadata = _tokens[(tokenIndex << 1) + 1];
+    final int metadata = _metadataAt(tokenIndex);
     return TokenMetadata.getForeground(metadata);
   }
 
   @override
   String getClassName(int tokenIndex) {
-    final int metadata = _tokens[(tokenIndex << 1) + 1];
+    final int metadata = _metadataAt(tokenIndex);
     return TokenMetadata.getClassNameFromMetadata(metadata);
   }
 
   @override
   String getInlineStyle(int tokenIndex, List<String> colorMap) {
-    final int metadata = _tokens[(tokenIndex << 1) + 1];
+    final int metadata = _metadataAt(tokenIndex);
     return TokenMetadata.getInlineStyleFromMetadata(metadata, colorMap);
   }
 
   @override
   ITokenPresentation getPresentation(int tokenIndex) {
-    final int metadata = _tokens[(tokenIndex << 1) + 1];
+    final int metadata = _metadataAt(tokenIndex);
     return TokenMetadata.getPresentationFromMetadata(metadata);
   }
 
   @override
   int getEndOffset(int tokenIndex) {
-    return _tokens[tokenIndex << 1];
+    // JS typed arrays yield `undefined` out of bounds; Dart throws. The empty
+    // token array case reaches here through `createScopedLineTokens`.
+    final int index = tokenIndex << 1;
+    return index < _tokens.length ? _tokens[index] : 0;
   }
 
   /// Find the token containing offset `offset`.

@@ -1,8 +1,14 @@
 // ---------------------------------------------------------------------------
 // Port of vscode/src/vs/editor/common/languages/supports/characterPair.ts
-// Translated 1:1. Carrier interfaces for languageConfiguration.ts are local
-// because that file is not ported yet (erased-interface convention).
+// Translated 1:1. Carrier interfaces for languageConfiguration.ts are local;
+// the `shouldAutoClose` behavior delegates to the full port in
+// languageConfiguration.dart (erased-interface convention).
 // ---------------------------------------------------------------------------
+
+import '../languageConfiguration.dart'
+    as lc
+    show IAutoClosingPairConditional, StandardAutoClosingPairConditional;
+import '../supports.dart' show ScopedLineTokens;
 
 /// 1:1: `IAutoClosingPair`.
 class IAutoClosingPair {
@@ -55,6 +61,18 @@ class StandardAutoClosingPairConditional extends IAutoClosingPairConditional {
           notIn: source.notIn,
           beforeText: source.beforeText,
         );
+
+  /// 1:1: `shouldAutoClose(context, column)` from languageConfiguration.ts.
+  bool shouldAutoClose(ScopedLineTokens context, int column) {
+    return lc.StandardAutoClosingPairConditional(
+      lc.IAutoClosingPairConditional(
+        open: open,
+        close: close,
+        notIn: notIn,
+        beforeText: beforeText as RegExp?,
+      ),
+    ).shouldAutoClose(context, column);
+  }
 }
 
 /// 1:1: `IDocComment` (legacy, partially supported).

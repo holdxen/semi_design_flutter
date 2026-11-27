@@ -1004,3 +1004,154 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：`LocationLink`/provider 为擦除接口 → 本地 carrier；`ReferencesModel` 需 `List<ReferenceLocation>` → 显式转换；JS `LocationLink[]` 的 `uri/range/targetSelectionRange` 在 carrier 上显式声明。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3833 个 case 全绿。
+
+### viewportSemanticTokens.ts 翻译 + truth 测试（2026-11-27，累计 1201/1693 文件 tested）
+
+- [x] `contrib/semanticTokens/browser/viewportSemanticTokens.ts`（183 行）：`ViewportSemanticTokensContribution` 全量（viewport tokenize 调度、scroll/model/content/theme/config/provider 变更监听、请求取消与未决请求清理、局部 semantic tokens 写入）。
+- [x] `tool/ts2dart/_batch483_truth.cjs` 加载真实 TS（注册/decorator 打桩）生成 truth，`test/monaco_batch483_test.dart` 回放 3 个 case（已完成 token、禁用但有 token、无 provider），全绿；请求/tokenization 细节仅做移植校验（文档注明）。
+- [x] 修复端口自身两处 `late final` 误用（请求与 provider 监听器列表会被重建）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3834 个 case 全绿。
+
+### viewLayer.test.ts 翻译（2026-11-27，累计 1202/1693 文件 tested）
+
+- [x] `editor/test/browser/view/viewLayer.test.ts`（247 行）：官方 `RenderedLinesCollection` 测试文件 1:1 搬运（`TestLine`/`LinesState`/`assertState` + onLinesDeleted 30 例 + onLineChanged 9 例 + onLinesInserted 31 例 + onTokensChanged 9 例），`test/monaco_batch484_test.dart` 调用 `runAll()` 全绿。
+- [x] 该测试的实现已在 batch466 用真实 TS truth 验证过（47 个 case），本批补齐官方测试文件本身。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3835 个 case 全绿。
+
+### lineTokens.test.ts 翻译（2026-11-27，累计 1203/1693 文件 tested）
+
+- [x] `editor/test/common/core/lineTokens.test.ts`（252 行）：官方 `LineTokens` 测试文件 1:1 搬运（withInserted 三种场景、basics/findToken/inflate/sliceAndInflate 全套断言），`test/monaco_batch485_test.dart` 调用 `runAll()` 全绿。
+- [x] 适配：`withInserted` 的 TS 对象字面量 → Dart record `({int offset, String text, int tokenMetadata})`；跨库 `LanguageIdCodec` → 本地 `ILanguageIdCodec` bridge。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3836 个 case 全绿。
+
+### linkComputer.test.ts 翻译（2026-11-27，累计 1204/1693 文件 tested）
+
+- [x] `editor/test/common/modes/linkComputer.test.ts`（286 行）：官方 `Link Computer` 测试文件 1:1 搬运（`SimpleLinkComputerTarget`/`myComputeLinks`/`assertLink` + Null model + Parsing 39 例，含 issue #7855/#62278/#70254/#86358/#67022/#100353/#121438/#150905/#156875/#225513），`test/monaco_batch486_test.dart` 调用 `runAll()` 全绿。
+- [x] 该测试的实现已在早前批次用真实 TS truth 验证过，本批补齐官方测试文件本身；`ILinkComputerTarget` 为擦除接口 → 本地 `SimpleLinkComputerTarget` 实现，`ILink`/`Range` 字段逐一比较。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning（新增文件仅 `avoid_relative_lib_imports` info）；全量回归 3837 个 case 全绿。
+
+### colorPickerParticipantUtils.ts 翻译 + truth 测试（2026-11-27，累计 1205/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/colorPickerParticipantUtils.ts`（76 行）：`ColorPickerWidgetType`/`BaseColor` + `createColorHover`/`updateEditorModel`/`updateColorPresentations` 全量。
+- [x] `tool/ts2dart/_batch487_truth.cjs` 加载真实 TS（model/services/configuration 打桩）生成 truth，`test/monaco_batch487_test.dart` 回放 5 个 case（含 null presentations、textEdit/additionalTextEdits/insertionRanges、tracked range 回退），全绿。
+- [x] 适配：`IColorPresentation` carrier 扩充 `textEdit`/`additionalTextEdits`；TS 私有 `_setTrackedRange`/`_getTrackedRange` 通过公开 `IColorPickerTrackedRangeModel` 桥接（Dart 私有名按库隔离）；空 presentation 列表时跳过 `onDidChangePresentation` 的 `undefined` fire。
+
+**验证**：新增文件 `flutter analyze` 仅命名/导入 info，零 error/warning；全量回归 3840 个 case 全绿。
+
+### characterPair.test.ts 翻译（2026-11-27，累计 1206/1693 文件 tested）
+
+- [x] `editor/test/common/modes/supports/characterPair.test.ts`（127 行）：官方 `CharacterPairSupport` 测试文件 1:1 搬运（autoClosingPairs/brackets/surroundingPairs 组合 7 例 + shouldAutoClose 6 组），`test/monaco_batch488_test.dart` 调用 `runAll()` 全绿。
+- [x] 补齐端口缺口：`characterPair.dart` 的 `StandardAutoClosingPairConditional.shouldAutoClose` 委托给 `languageConfiguration.dart` 的完整实现；`LineTokens` 的 metadata/endOffset 读取按 JS typed array 越界语义返回 0（空行 token 场景）。
+
+**验证**：相关文件 `flutter analyze` 仅命名/导入 info，零 error/warning；全量回归 3841 个 case 全绿。
+
+### smartSelect.ts 翻译 + truth 测试（2026-11-27，累计 1207/1693 文件 tested）
+
+- [x] `contrib/smartSelect/browser/smartSelect.ts`（320 行）：`SelectionRanges.mov`/`SmartSelectController`/`AbstractSmartSelect` + Grow/Shrink action 与注册 + `provideSelectionRanges` 全量（排序、去重、trivia 扩展、错误收集、`_executeSelectionRangeProvider` alias）。
+- [x] `tool/ts2dart/_batch489_truth.cjs` 加载真实 TS（editorExtensions/keyCodes/nls 等打桩）生成 truth，`test/monaco_batch489_test.dart` 回放 8 个 case（排序包裹、trivia、provider 拒绝、无 provider、controller 三次移动+dispose），全绿。
+- [x] 适配：Dart 的 word/bracket provider `provideSelectionRanges` 无 token 参数 → 三参数调用失败后回退两参数；`Selection.fromPositions` 的 end 为命名参数。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3843 个 case 全绿。
+
+### languagesRegistry.test.ts 翻译（2026-11-27，累计 1208/1693 文件 tested）
+
+- [x] `editor/test/common/services/languagesRegistry.test.ts`（306 行）：官方 `LanguagesRegistry` 测试文件 1:1 搬运（14 组：output 无名称、alias 覆盖、mimetype 生成/优先级、aliases 合并、extensions/filenames/configuration 等），`test/monaco_batch490_test.dart` 调用 `runAll()` 全绿。
+- [x] 适配：Dart 端口 `_registerLanguages` 暴露为 `registerLanguages`；`ILanguageExtensionPoint` 为 carrier；测试中嵌套列表与 `URI` 需按内容比较。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3844 个 case 全绿。
+
+### stableEditorScroll.ts 翻译 + truth 测试（2026-11-27，累计 1209/1693 文件 tested）
+
+- [x] `editor/browser/stableEditorScroll.ts`（107 行）：`StableEditorScrollState` 与 `StableEditorBottomScrollState` 全量（capture/restore/相对光标恢复、pending animation 与顶部跳过）。
+- [x] `tool/ts2dart/_batch491_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch491_test.dart` 回放 6 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3846 个 case 全绿。
+
+### transpose.ts 翻译 + truth 测试（2026-11-27，累计 1210/1693 文件 tested）
+
+- [x] `contrib/caretOperations/browser/transpose.ts`（84 行）：`TransposeLettersAction` 全量（空选区跳过、文件开头特殊处理、行尾向左交换两字符、moveOperations 定位、ReplaceCommand 收集与 undoStop 包裹）。
+- [x] `tool/ts2dart/_batch492_truth.cjs` 加载真实 TS（通过注册桩捕获未导出的 action 类）生成 truth，`test/monaco_batch492_test.dart` 回放 6 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3847 个 case 全绿。
+
+### caretOperations.ts 翻译 + truth 测试（2026-11-27，累计 1211/1693 文件 tested）
+
+- [x] `contrib/caretOperations/browser/caretOperations.ts`（63 行）：`MoveCaretAction` 与 Left/Right 两个 action 全量（选区遍历、undoStop 包裹、`MoveCaretCommand` 收集）。
+- [x] `tool/ts2dart/_batch493_truth.cjs` 加载真实 TS（通过注册桩捕获未导出的 action 类，并把命令序列化为 edit operations）生成 truth，`test/monaco_batch493_test.dart` 回放 4 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3848 个 case 全绿。
+
+### markerSelectionStatus.ts 翻译 + truth 测试（2026-11-27，累计 1212/1693 文件 tested）
+
+- [x] `contrib/gotoError/browser/markerSelectionStatus.ts`（71 行）：`MarkerSelectionStatus` 全量（构造订阅 selection/model/marker 变更、按 URI 过滤 marker、与选区相交判定和 context key 更新、dispose reset）。
+- [x] `tool/ts2dart/_batch494_truth.cjs` 加载真实 TS（注册桩捕获未导出的 contribution、context key 打桩）生成 truth，`test/monaco_batch494_test.dart` 回放 5 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3849 个 case 全绿。
+
+### toggleHighContrast.ts 翻译 + truth 测试（2026-11-27，累计 1213/1693 文件 tested）
+
+- [x] `editor/standalone/browser/toggleHighContrast/toggleHighContrast.ts`（42 行）：`ToggleHighContrast` action 全量（HC 开关、原主题名记忆、dark/light 回退目标）。
+- [x] `tool/ts2dart/_batch495_truth.cjs` 加载真实 TS（注册桩捕获未导出 action）生成 truth，`test/monaco_batch495_test.dart` 回放 5 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3850 个 case 全绿。
+
+### formattingEdit.ts 翻译 + truth 测试（2026-11-27，累计 1214/1693 文件 tested）
+
+- [x] `contrib/format/browser/formattingEdit.ts`（65 行）：`FormattingEdit.execute` 全量（EOL edit 过滤与 `pushEOL`、全模型替换判定、replace/replaceMove 语义、undoStop 与滚动位置恢复）。
+- [x] `tool/ts2dart/_batch496_truth.cjs` 加载真实 TS（languages/model 打桩）生成 truth，`test/monaco_batch496_test.dart` 回放 4 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3851 个 case 全绿。
+
+### keybindingCancellation.ts 翻译 + truth 测试（2026-11-27，累计 1215/1693 文件 tested）
+
+- [x] `contrib/editorState/browser/keybindingCancellation.ts`（107 行）：`EditorCancellationTokens` 单例（add/remove/cancel，`Expando` 代替 WeakMap、context key 同步）与 `EditorKeybindingCancellationTokenSource`、`editor.cancelOperation` 命令全量。
+- [x] `tool/ts2dart/_batch497_truth.cjs` 加载真实 TS（注册桩捕获单例/命令、context key 打桩）生成 truth，`test/monaco_batch497_test.dart` 回放 5 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3852 个 case 全绿。
+
+### contentHoverComputer.ts 翻译 + truth 测试（2026-11-27，累计 1216/1693 文件 tested）
+
+- [x] `contrib/hover/browser/contentHoverComputer.ts`（103 行）：`ContentHoverComputer` 全量（行装饰过滤：whole-line/showIfCollapsed/越界行、sync 合并与 coalesce、async producer 合并）。
+- [x] `tool/ts2dart/_batch498_truth.cjs` 加载真实 TS（hoverTypes/cancel 打桩、异步 producer 用可迭代桩）生成 truth，`test/monaco_batch498_test.dart` 回放 6 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3853 个 case 全绿。
+
+### comment.ts 翻译 + truth 测试（2026-11-27，累计 1217/1693 文件 tested）
+
+- [x] `contrib/comment/browser/comment.ts`（182 行）：`CommentLineAction`（Toggle/Add/Remove）与 `BlockCommentAction` 全量（选区排序与重叠去重、indentSize/insertSpace/ignoreEmptyLines 传递、undoStop 包裹）。
+- [x] `tool/ts2dart/_batch499_truth.cjs` 加载真实 TS（注册桩捕获 action、editorOptions/contextkey 打桩）生成 truth，`test/monaco_batch499_test.dart` 回放 5 个 case，全绿。
+- [x] 适配：菜单/键位选项改用 `ICommandMenuOptions`/`ICommandKeybindingsOptions`/`IKeybindingsPlatform`，block command 服务契约用本地适配器。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3854 个 case 全绿。
+
+### unusualLineTerminators.ts 翻译 + truth 测试（2026-11-27，累计 1218/1693 文件 tested）
+
+- [x] `contrib/unusualLineTerminators/browser/unusualLineTerminators.ts`（122 行）：`UnusualLineTerminatorsDetector` 全量（配置/model/content 事件订阅、off/auto/prompt 三态、忽略状态持久化、只读跳过、异步确认防抖）。
+- [x] `tool/ts2dart/_batch500_truth.cjs` 加载真实 TS（注册桩捕获 contribution、dialog/editor service 打桩）生成 truth，`test/monaco_batch500_test.dart` 回放 10 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3855 个 case 全绿。
+
+### anchorSelect.ts 翻译 + truth 测试（2026-11-27，累计 1219/1693 文件 tested）
+
+- [x] `contrib/anchorSelect/browser/anchorSelect.ts`（177 行）：`SelectionAnchorController`（锚点 decoration 设置/跳转/选区/取消、context key 同步、model 变更重置）与四个 action 全量。
+- [x] `tool/ts2dart/_batch501_truth.cjs` 加载真实 TS（CSS/注册桩、context key/aria 打桩）生成 truth，`test/monaco_batch501_test.dart` 回放 7 个 case，全绿；`alert` 在无 ARIA 容器的测试环境下不产生可断言输出，truth/实测均按事件流过滤该项。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3856 个 case 全绿。
+
+### clickLinkGesture.ts 翻译 + truth 测试（2026-11-27，累计 1220/1693 文件 tested）
+
+- [x] `contrib/gotoSymbol/browser/link/clickLinkGesture.ts`（236 行）：`ClickLinkMouseEvent`/`ClickLinkKeyboardEvent`/`ClickLinkOptions` 与 `ClickLinkGesture` 全量（修饰键判定、middle-click 重定向、鼠标/键盘触发、配置变更 cancel、滚动/选择/拖拽 reset）。
+- [x] `tool/ts2dart/_batch502_truth.cjs` 加载真实 TS（platform/keyCodes/editorOptions 打桩）生成 truth，`test/monaco_batch502_test.dart` 回放 11 个 case，全绿（按当前 darwin 平台生成 mac 分支 truth）。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3857 个 case 全绿。
+
+### defaultProviders.ts 翻译 + truth 测试（2026-11-27，累计 1221/1693 文件 tested）
+
+- [x] `contrib/dropOrPasteInto/browser/defaultProviders.ts`（266 行）：纯文本/绝对 URI 路径/相对路径/HTML 四个 provider 与 drop/paste 两个 feature 注册全量（uriList 抑制、`extractUriList` 解析、workspace 相对路径、`yieldTo`）。
+- [x] `tool/ts2dart/_batch503_truth.cjs` 加载真实 TS（注册桩捕获未导出 provider）生成 truth，`test/monaco_batch503_test.dart` 回放 7 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 3858 个 case 全绿。
