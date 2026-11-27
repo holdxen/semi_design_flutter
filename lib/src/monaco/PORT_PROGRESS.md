@@ -1654,7 +1654,7 @@
 | 1645 | monaco | `languages/features/json/register.ts` | `lib/src/monaco/languages/features/json/register.dart` | pending |
 | 1646 | monaco | `languages/features/json/tokenization.ts` | `lib/src/monaco/languages/features/json/tokenization.dart` | tested |
 | 1647 | monaco | `languages/features/json/workerManager.ts` | `lib/src/monaco/languages/features/json/workerManager.dart` | tested |
-| 1648 | monaco | `languages/features/register.all.ts` | `lib/src/monaco/languages/features/register.all.dart` | pending |
+| 1648 | monaco | `languages/features/register.all.ts` | `lib/src/monaco/languages/features/register.all.dart` | tested |
 | 1649 | monaco | `languages/features/typescript/languageFeatures.ts` | `lib/src/monaco/languages/features/typescript/languageFeatures.dart` | pending |
 | 1650 | monaco | `languages/features/typescript/lib/editor.worker.d.ts` | `lib/src/monaco/languages/features/typescript/lib/editor.worker.d.dart` | tested |
 | 1651 | monaco | `languages/features/typescript/lib/lib.index.ts` | `lib/src/monaco/languages/features/typescript/lib/lib.index.dart` | tested |

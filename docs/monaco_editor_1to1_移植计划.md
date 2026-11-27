@@ -1848,3 +1848,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch603_truth.cjs` 从真实 TS 源码转译生成 truth，`test/monaco_batch603_test.dart` / `test/monaco_batch604_test.dart` 回放两组启动序列，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7152 个 case 全绿。
+
+### register.all.ts 翻译 + truth 测试（2026-11-27，累计 1318/1693 文件 tested）
+
+- [x] `languages/features/register.all.ts`（8 行）：css/html/json/typescript 四个 register 模块的导入顺序与命名再导出。
+- [x] `tool/ts2dart/_batch605_truth.cjs` 从真实 TS 源码转译（模块打桩）生成 truth，`test/monaco_batch605_test.dart` 回放导入与导出，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7153 个 case 全绿。
