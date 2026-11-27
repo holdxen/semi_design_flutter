@@ -1652,3 +1652,17 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch575_truth.cjs` 加载真实 TS（accessibleView/model 打桩）生成 truth，`test/monaco_batch575_test.dart` 回放 8 组断言，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7100 个 case 全绿。
+
+### contextmenu.ts 翻译 + truth 测试（2026-11-27，累计 1290/1693 文件 tested）
+
+- [x] `base/browser/contextmenu.ts`（82 行）：`IContextMenuDelegate` / `IContextMenuProvider` carrier 与 `getContextMenuAutoSelectItem` 全量（布尔/整数/越界/非整数/NaN 归一化）。
+- [x] `tool/ts2dart/_batch576_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch576_test.dart` 回放 11 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7111 个 case 全绿。
+
+### actionViewItemService.ts 翻译 + truth 测试（2026-11-27，累计 1291/1693 文件 tested）
+
+- [x] `platform/actions/browser/actionViewItemService.ts`（89 行）：服务标识、`NullActionViewItemService`、`ActionViewItemService` 全量（按 menu/submenu/command 注册与查找、重复注册报错、事件触发、dispose 注销）。
+- [x] `tool/ts2dart/_batch577_truth.cjs` 加载真实 TS（Emitter/MenuId/lifecycle 打桩）生成 truth，`test/monaco_batch577_test.dart` 回放 6 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7113 个 case 全绿。
