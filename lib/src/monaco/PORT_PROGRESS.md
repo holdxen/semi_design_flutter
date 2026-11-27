@@ -38,7 +38,7 @@
 | 29 | editor | `editor/browser/dataTransfer.ts` | `lib/src/monaco/editor/browser/dataTransfer.dart` | tested |
 | 30 | editor | `editor/browser/editorBrowser.ts` | `lib/src/monaco/editor/browser/editorBrowser.dart` | tested |
 | 31 | editor | `editor/browser/editorDom.ts` | `lib/src/monaco/editor/browser/editorDom.dart` | pending |
-| 32 | editor | `editor/browser/editorExtensions.ts` | `lib/src/monaco/editor/browser/editorExtensions.dart` | pending |
+| 32 | editor | `editor/browser/editorExtensions.ts` | `lib/src/monaco/editor/browser/editorExtensions.dart` | tested |
 | 33 | editor | `editor/browser/editorMarkdownSanitizer.ts` | `lib/src/monaco/editor/browser/editorMarkdownSanitizer.dart` | tested |
 | 34 | editor | `editor/browser/gpu/atlas/atlas.ts` | `lib/src/monaco/editor/browser/gpu/atlas/atlas.dart` | tested |
 | 35 | editor | `editor/browser/gpu/atlas/textureAtlas.ts` | `lib/src/monaco/editor/browser/gpu/atlas/textureAtlas.dart` | tested |
@@ -414,7 +414,7 @@
 | 405 | editor | `editor/contrib/codelens/browser/codelens.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelens.dart` | tested |
 | 406 | editor | `editor/contrib/codelens/browser/codelensController.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelensController.dart` | pending |
 | 407 | editor | `editor/contrib/codelens/browser/codelensWidget.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelensWidget.dart` | pending |
-| 408 | editor | `editor/contrib/colorPicker/browser/color.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/color.dart` | pending |
+| 408 | editor | `editor/contrib/colorPicker/browser/color.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/color.dart` | tested |
 | 409 | editor | `editor/contrib/colorPicker/browser/colorDetector.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorDetector.dart` | pending |
 | 410 | editor | `editor/contrib/colorPicker/browser/colorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerContribution.dart` | pending |
 | 411 | editor | `editor/contrib/colorPicker/browser/colorPickerModel.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart` | tested |
@@ -502,7 +502,7 @@
 | 493 | editor | `editor/contrib/gotoError/browser/markerNavigationService.ts` | `lib/src/monaco/editor/contrib/gotoError/browser/markerNavigationService.dart` | tested |
 | 494 | editor | `editor/contrib/gotoError/browser/markerSelectionStatus.ts` | `lib/src/monaco/editor/contrib/gotoError/browser/markerSelectionStatus.dart` | pending |
 | 495 | editor | `editor/contrib/gotoSymbol/browser/goToCommands.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/goToCommands.dart` | pending |
-| 496 | editor | `editor/contrib/gotoSymbol/browser/goToSymbol.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/goToSymbol.dart` | pending |
+| 496 | editor | `editor/contrib/gotoSymbol/browser/goToSymbol.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/goToSymbol.dart` | tested |
 | 497 | editor | `editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.dart` | pending |
 | 498 | editor | `editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.dart` | pending |
 | 499 | editor | `editor/contrib/gotoSymbol/browser/peek/referencesController.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/peek/referencesController.dart` | pending |
@@ -704,7 +704,7 @@
 | 695 | editor | `editor/contrib/suggest/browser/suggestWidgetDetails.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetDetails.dart` | pending |
 | 696 | editor | `editor/contrib/suggest/browser/suggestWidgetRenderer.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetRenderer.dart` | pending |
 | 697 | editor | `editor/contrib/suggest/browser/suggestWidgetStatus.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetStatus.dart` | pending |
-| 698 | editor | `editor/contrib/suggest/browser/wordContextKey.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordContextKey.dart` | pending |
+| 698 | editor | `editor/contrib/suggest/browser/wordContextKey.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordContextKey.dart` | tested |
 | 699 | editor | `editor/contrib/suggest/browser/wordDistance.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordDistance.dart` | pending |
 | 700 | editor | `editor/contrib/suggest/test/browser/completionModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/completionModel.test.dart` | pending |
 | 701 | editor | `editor/contrib/suggest/test/browser/suggest.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggest.test.dart` | pending |
@@ -725,10 +725,10 @@
 | 716 | editor | `editor/contrib/wordHighlighter/browser/textualHighlightProvider.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/browser/textualHighlightProvider.dart` | tested |
 | 717 | editor | `editor/contrib/wordHighlighter/browser/wordHighlighter.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/browser/wordHighlighter.dart` | pending |
 | 718 | editor | `editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.dart` | pending |
-| 719 | editor | `editor/contrib/wordOperations/browser/wordOperations.ts` | `lib/src/monaco/editor/contrib/wordOperations/browser/wordOperations.dart` | pending |
+| 719 | editor | `editor/contrib/wordOperations/browser/wordOperations.ts` | `lib/src/monaco/editor/contrib/wordOperations/browser/wordOperations.dart` | tested |
 | 720 | editor | `editor/contrib/wordOperations/test/browser/wordOperations.test.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordOperations.test.dart` | pending |
 | 721 | editor | `editor/contrib/wordOperations/test/browser/wordTestUtils.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordTestUtils.dart` | pending |
-| 722 | editor | `editor/contrib/wordPartOperations/browser/wordPartOperations.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/browser/wordPartOperations.dart` | pending |
+| 722 | editor | `editor/contrib/wordPartOperations/browser/wordPartOperations.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/browser/wordPartOperations.dart` | tested |
 | 723 | editor | `editor/contrib/wordPartOperations/test/browser/utils.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/utils.dart` | tested |
 | 724 | editor | `editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.dart` | pending |
 | 725 | editor | `editor/contrib/zoneWidget/browser/zoneWidget.ts` | `lib/src/monaco/editor/contrib/zoneWidget/browser/zoneWidget.dart` | pending |
@@ -784,7 +784,7 @@
 | 775 | editor | `editor/test/browser/controller/textAreaState.test.ts` | `lib/src/monaco/editor/test/browser/controller/textAreaState.test.dart` | pending |
 | 776 | editor | `editor/test/browser/diff/testDiffProviderFactoryService.ts` | `lib/src/monaco/editor/test/browser/diff/testDiffProviderFactoryService.dart` | tested |
 | 777 | editor | `editor/test/browser/editorMarkdownSanitizer.test.ts` | `lib/src/monaco/editor/test/browser/editorMarkdownSanitizer.test.dart` | pending |
-| 778 | editor | `editor/test/browser/editorTestServices.ts` | `lib/src/monaco/editor/test/browser/editorTestServices.dart` | pending |
+| 778 | editor | `editor/test/browser/editorTestServices.ts` | `lib/src/monaco/editor/test/browser/editorTestServices.dart` | tested |
 | 779 | editor | `editor/test/browser/gpu/atlas/testUtil.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/testUtil.dart` | tested |
 | 780 | editor | `editor/test/browser/gpu/atlas/textureAtlas.test.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/textureAtlas.test.dart` | pending |
 | 781 | editor | `editor/test/browser/gpu/atlas/textureAtlasAllocator.test.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/textureAtlasAllocator.test.dart` | tested |

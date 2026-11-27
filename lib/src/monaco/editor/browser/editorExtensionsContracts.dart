@@ -55,6 +55,20 @@ void registerEditorAction(Object ctorOrInstance) {}
 /// 1:1: `registerEditorContribution(id, ctor, instantiation)` — no-op.
 void registerEditorContribution(String id, Object ctor, [Object? instantiation]) {}
 
+/// 1:1: `abstract class EditorCommand` (minimal erased carrier).
+abstract class EditorCommand {
+  EditorCommand(this.options);
+
+  final Map<String, Object?> options;
+
+  String get id => options['id'] as String;
+
+  void runEditorCommand(Object accessor, Object editor, [Object? args]);
+}
+
+/// 1:1: `ICommandOptions` carrier.
+typedef ICommandOptions = Map<String, Object?>;
+
 /// 1:1: `registerEditorCommand(instance)` — no-op on the Flutter side.
 void registerEditorCommand(Object command) {}
 

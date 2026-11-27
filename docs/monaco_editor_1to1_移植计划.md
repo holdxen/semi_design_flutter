@@ -948,3 +948,59 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：`token.onCancellationRequested` 用真实 `CancellationTokenSource().token`；Dart `Event<T>` 为 typedef，测试 fake 用 `dynamic` 参数闭包；DOM/UI 对象 opaque carrier + dynamic。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3826 个 case 全绿。
+
+### wordPartOperations.ts 翻译 + truth 测试（2026-11-27，累计 1194/1693 文件 tested）
+
+- [x] `contrib/wordPartOperations/browser/wordPartOperations.ts`（157 行）：`DeleteWordPartLeft/Right`、`WordPartLeftCommand`/`WordPartRightCommand` 与 4 个 Cursor action、keybinding 配置、两个兼容 alias 注册。
+- [x] `tool/ts2dart/_batch476_truth.cjs` 加载真实 TS（wordOperations 基类打桩）生成 truth，`test/monaco_batch476_test.dart` 回放 4 个 case（delete/move 左右），全绿。
+- [x] 适配：新增 `wordOperationsContracts.dart` carrier（未移植的 wordOperations 基类）并向 `editorExtensionsContracts.dart` 补 `registerEditorCommand`/`registerCommandAlias` no-op；`ICursorSimpleModel` 显式转换。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3827 个 case 全绿。
+
+### wordOperations.ts 翻译 + truth 测试（2026-11-27，累计 1195/1693 文件 tested）
+
+- [x] `contrib/wordOperations/browser/wordOperations.ts`（540 行）：`MoveWordCommand`/`DeleteWordCommand` 基类 + `WordLeftCommand`/`WordRightCommand` + 16 个 Cursor action（含 accessibility 变体）+ 6 个 delete action + `DeleteInsideWord` + 全部 keybinding 与注册。
+- [x] **替换 carrier**：`wordPartOperations.dart` 已从 `wordOperationsContracts.dart` carrier 切换到正式移植的基类；`editorExtensionsContracts.dart` 补 `EditorCommand`/`ICommandOptions`。
+- [x] `tool/ts2dart/_batch477_truth.cjs` 加载真实 TS（editorExtensions 打桩）生成 truth，`test/monaco_batch477_test.dart` 回放 5 个 case（3 个 move + delete + deleteInsideWord 的命令调用序列），全绿。
+- [x] 适配：TS private `_getViewModel()` 加 `getViewModel()` 回退；`ContextKeyExpr.and` 在 Dart 需 `List<ContextKeyExpression?>`；`EditorAction` carrier 需显式 override getter。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3828 个 case 全绿。
+
+### wordContextKey.ts 翻译 + truth 测试（2026-11-27，累计 1196/1693 文件 tested）
+
+- [x] `contrib/suggest/browser/wordContextKey.ts`（71 行）：`WordContextKey`（`atEndOfWord` context key、tab-completion 配置监听、词尾判定与 selection 监听生命周期）。
+- [x] `tool/ts2dart/_batch478_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch478_test.dart` 回放 4 个 case（禁用、启用无词、单行词尾、多行），全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3829 个 case 全绿。
+
+### editorExtensions.ts 翻译 + truth 测试（2026-11-27，累计 1197/1693 文件 tested）
+
+- [x] `browser/editorExtensions.ts`（726 行）：`Command`/`MultiCommand`/`ProxyCommand`/`EditorCommand`/`EditorAction`/`MultiEditorAction`/`EditorAction2` + 全部注册函数与 `EditorExtensionsRegistry`/`EditorContributionRegistry` + 内置 `UndoCommand`/`RedoCommand`/`SelectAllCommand`。
+- [x] `tool/ts2dart/_batch479_truth.cjs` 加载真实 TS（注册服务打桩）生成 truth，`test/monaco_batch479_test.dart` 回放 4 个 case（MultiCommand 优先级顺序、默认命令 id、registry），全绿。
+- [x] 说明：原有 `editorExtensionsContracts.dart` carrier 继续保留（多个 contrib 文件仍从其 import）；正式实现与本批并行存在，后续可逐步切换。
+- [x] 适配：`KeybindingsRegistry.registerKeybindingRule` 需 `IKeybindingRule`（含 `IKeybindingsPlatform`），用具类替代 JS 对象字面量；Dart 无顶层语句，模块级注册统一收口到 `registerEditorExtensions()`。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3830 个 case 全绿。
+
+### editorTestServices.ts 翻译 + truth 测试（2026-11-27，累计 1198/1693 文件 tested）
+
+- [x] `editor/test/browser/editorTestServices.ts`（89 行）：`TestCodeEditorService`、`TestGlobalStyleSheet`、`TestCommandService` + 本地 `AbstractCodeEditorService`/`GlobalStyleSheet` carrier（abstractCodeEditorService.ts 未译）。
+- [x] `tool/ts2dart/_batch480_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch480_test.dart` 回放 3 个 case（规则插入顺序、read、按 selector 删除），全绿。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3831 个 case 全绿。
+
+### color.ts 翻译 + truth 测试（2026-11-27，累计 1199/1693 文件 tested）
+
+- [x] `contrib/colorPicker/browser/color.ts`（115 行）：`getColors`/`getColorPresentations`/`_findColorData` + `ColorDataCollector`/`ExtColorDataCollector`/`ColorPresentationsCollector` + `_setupColorCommand` + `IColorData`/`IExtColorData` carrier 与 `DocumentColorProvider` 契约。
+- [x] `tool/ts2dart/_batch481_truth.cjs` 加载真实 TS（error helper 打桩）生成 truth，`test/monaco_batch481_test.dart` 回放 4 个 case（正常收集、null、抛异常、多 provider），全绿。
+- [x] 适配：`LanguageFeatureRegistry.ordered` 的参数为 `ILanguageFeatureModel`（测试 fake 实现）；`CancellationToken.None` → `CancellationToken.none`；测试中把 `onUnexpectedExternalError` 设为静默（默认 handler 会重抛）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3832 个 case 全绿。
+
+### goToSymbol.ts 翻译 + truth 测试（2026-11-27，累计 1200/1693 文件 tested）
+
+- [x] `contrib/gotoSymbol/browser/goToSymbol.ts`（159 行）：`shouldIncludeLocationLink`/`getLocationLinks` + definition/declaration/implementation/typeDefinition/reference 五个查询函数 + `_sortedAndDeduped` + 全部 API command 注册（同时向 `editorExtensions.dart` 补 `registerModelAndPositionCommand`）。
+- [x] `tool/ts2dart/_batch482_truth.cjs` 加载真实 TS（注册/error helper 打桩）生成 truth，`test/monaco_batch482_test.dart` 回放 4 个 case（正常、内部 scheme 过滤、多 provider 展平、provider 抛异常），全绿。
+- [x] 适配：`LocationLink`/provider 为擦除接口 → 本地 carrier；`ReferencesModel` 需 `List<ReferenceLocation>` → 显式转换；JS `LocationLink[]` 的 `uri/range/targetSelectionRange` 在 carrier 上显式声明。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3833 个 case 全绿。
