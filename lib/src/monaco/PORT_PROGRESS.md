@@ -1643,12 +1643,12 @@
 | 1634 | monaco | `languages/features/css/cssWorker.ts` | `lib/src/monaco/languages/features/css/cssWorker.dart` | pending |
 | 1635 | monaco | `languages/features/css/register.ts` | `lib/src/monaco/languages/features/css/register.dart` | pending |
 | 1636 | monaco | `languages/features/css/workerManager.ts` | `lib/src/monaco/languages/features/css/workerManager.dart` | tested |
-| 1637 | monaco | `languages/features/html/html.worker.ts` | `lib/src/monaco/languages/features/html/html.worker.dart` | pending |
+| 1637 | monaco | `languages/features/html/html.worker.ts` | `lib/src/monaco/languages/features/html/html.worker.dart` | tested |
 | 1638 | monaco | `languages/features/html/htmlMode.ts` | `lib/src/monaco/languages/features/html/htmlMode.dart` | pending |
 | 1639 | monaco | `languages/features/html/htmlWorker.ts` | `lib/src/monaco/languages/features/html/htmlWorker.dart` | pending |
 | 1640 | monaco | `languages/features/html/register.ts` | `lib/src/monaco/languages/features/html/register.dart` | pending |
 | 1641 | monaco | `languages/features/html/workerManager.ts` | `lib/src/monaco/languages/features/html/workerManager.dart` | tested |
-| 1642 | monaco | `languages/features/json/json.worker.ts` | `lib/src/monaco/languages/features/json/json.worker.dart` | pending |
+| 1642 | monaco | `languages/features/json/json.worker.ts` | `lib/src/monaco/languages/features/json/json.worker.dart` | tested |
 | 1643 | monaco | `languages/features/json/jsonMode.ts` | `lib/src/monaco/languages/features/json/jsonMode.dart` | pending |
 | 1644 | monaco | `languages/features/json/jsonWorker.ts` | `lib/src/monaco/languages/features/json/jsonWorker.dart` | pending |
 | 1645 | monaco | `languages/features/json/register.ts` | `lib/src/monaco/languages/features/json/register.dart` | pending |

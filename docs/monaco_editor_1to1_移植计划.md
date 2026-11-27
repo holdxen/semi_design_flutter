@@ -1841,3 +1841,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch602_truth.cjs` 从真实 TS 源码转译（initialize/worker 打桩）生成 truth，`test/monaco_batch602_test.dart` 回放 3 组状态，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7150 个 case 全绿。
+
+### html.worker.ts + json.worker.ts（2026-11-27，累计 1317/1693 文件 tested）
+
+- [x] `languages/features/html/html.worker.ts` 与 `languages/features/json/json.worker.ts`：移植 worker 启动（忽略首条消息、`initialize` 创建对应 Worker）。
+- [x] `tool/ts2dart/_batch603_truth.cjs` 从真实 TS 源码转译生成 truth，`test/monaco_batch603_test.dart` / `test/monaco_batch604_test.dart` 回放两组启动序列，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7152 个 case 全绿。
