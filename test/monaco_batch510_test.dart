@@ -28,7 +28,6 @@ Map<String, dynamic> _truth() =>
 
 class _EditorService
     implements ICodeEditorServiceType, IContextKeyServiceType {
-  @override
   Object? getContribution(Object id) => null;
   @override
   Object? getFocusedCodeEditor() => <String, Object>{'tag': 'editor'};

@@ -104,7 +104,7 @@
 | 95 | editor | `editor/browser/viewParts/minimap/minimapPreBaked.ts` | `lib/src/monaco/editor/browser/viewParts/minimap/minimapPreBaked.dart` | tested |
 | 96 | editor | `editor/browser/viewParts/overlayWidgets/overlayWidgets.ts` | `lib/src/monaco/editor/browser/viewParts/overlayWidgets/overlayWidgets.dart` | pending |
 | 97 | editor | `editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.dart` | pending |
-| 98 | editor | `editor/browser/viewParts/overviewRuler/overviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/overviewRuler.dart` | pending |
+| 98 | editor | `editor/browser/viewParts/overviewRuler/overviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/overviewRuler.dart` | tested |
 | 99 | editor | `editor/browser/viewParts/rulers/rulers.ts` | `lib/src/monaco/editor/browser/viewParts/rulers/rulers.dart` | tested |
 | 100 | editor | `editor/browser/viewParts/rulersGpu/rulersGpu.ts` | `lib/src/monaco/editor/browser/viewParts/rulersGpu/rulersGpu.dart` | pending |
 | 101 | editor | `editor/browser/viewParts/scrollDecoration/scrollDecoration.ts` | `lib/src/monaco/editor/browser/viewParts/scrollDecoration/scrollDecoration.dart` | tested |
@@ -142,10 +142,10 @@
 | 133 | editor | `editor/browser/widget/diffEditor/features/gutterFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/gutterFeature.dart` | tested |
 | 134 | editor | `editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature.dart` | tested |
 | 135 | editor | `editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.dart` | pending |
-| 136 | editor | `editor/browser/widget/diffEditor/features/overviewRulerFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/overviewRulerFeature.dart` | pending |
-| 137 | editor | `editor/browser/widget/diffEditor/features/revertButtonsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/revertButtonsFeature.dart` | pending |
+| 136 | editor | `editor/browser/widget/diffEditor/features/overviewRulerFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/overviewRulerFeature.dart` | tested |
+| 137 | editor | `editor/browser/widget/diffEditor/features/revertButtonsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/revertButtonsFeature.dart` | tested |
 | 138 | editor | `editor/browser/widget/diffEditor/registrations.contribution.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/registrations.contribution.dart` | pending |
-| 139 | editor | `editor/browser/widget/diffEditor/utils/editorGutter.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils/editorGutter.dart` | pending |
+| 139 | editor | `editor/browser/widget/diffEditor/utils/editorGutter.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils/editorGutter.dart` | tested |
 | 140 | editor | `editor/browser/widget/diffEditor/utils.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils.dart` | tested |
 | 141 | editor | `editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.ts` | `lib/src/monaco/editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.dart` | tested |
 | 142 | editor | `editor/browser/widget/multiDiffEditor/colors.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/colors.dart` | tested |
@@ -419,13 +419,13 @@
 | 410 | editor | `editor/contrib/colorPicker/browser/colorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerContribution.dart` | pending |
 | 411 | editor | `editor/contrib/colorPicker/browser/colorPickerModel.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart` | tested |
 | 412 | editor | `editor/contrib/colorPicker/browser/colorPickerParticipantUtils.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParticipantUtils.dart` | tested |
-| 413 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.dart` | pending |
+| 413 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.dart` | tested |
 | 414 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerCloseButton.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerCloseButton.dart` | tested |
 | 415 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerHeader.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerHeader.dart` | tested |
 | 416 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerInsertButton.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerInsertButton.dart` | tested |
 | 417 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerSaturationBox.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerSaturationBox.dart` | tested |
 | 418 | editor | `editor/contrib/colorPicker/browser/colorPickerParts/colorPickerStrip.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerStrip.dart` | tested |
-| 419 | editor | `editor/contrib/colorPicker/browser/colorPickerWidget.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerWidget.dart` | pending |
+| 419 | editor | `editor/contrib/colorPicker/browser/colorPickerWidget.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerWidget.dart` | tested |
 | 420 | editor | `editor/contrib/colorPicker/browser/defaultDocumentColorProvider.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/defaultDocumentColorProvider.dart` | tested |
 | 421 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.dart` | pending |
 | 422 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.dart` | pending |
@@ -435,7 +435,7 @@
 | 426 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerParticipant.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerParticipant.dart` | pending |
 | 427 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerWidget.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerWidget.dart` | pending |
 | 428 | editor | `editor/contrib/colorPicker/test/browser/colorDetector.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/colorDetector.test.dart` | pending |
-| 429 | editor | `editor/contrib/colorPicker/test/browser/colorPickerPointerMonitor.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/colorPickerPointerMonitor.test.dart` | pending |
+| 429 | editor | `editor/contrib/colorPicker/test/browser/colorPickerPointerMonitor.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/colorPickerPointerMonitor.test.dart` | tested |
 | 430 | editor | `editor/contrib/colorPicker/test/browser/defaultDocumentColorProvider.test.ts` | `lib/src/monaco/editor/contrib/colorPicker/test/browser/defaultDocumentColorProvider.test.dart` | tested |
 | 431 | editor | `editor/contrib/comment/browser/blockCommentCommand.ts` | `lib/src/monaco/editor/contrib/comment/browser/blockCommentCommand.dart` | tested |
 | 432 | editor | `editor/contrib/comment/browser/comment.ts` | `lib/src/monaco/editor/contrib/comment/browser/comment.dart` | tested |
@@ -560,7 +560,7 @@
 | 551 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.dart` | pending |
 | 552 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.dart` | pending |
 | 553 | editor | `editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.dart` | tested |
-| 554 | editor | `editor/contrib/inlineCompletions/browser/model/changeRecorder.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/changeRecorder.dart` | pending |
+| 554 | editor | `editor/contrib/inlineCompletions/browser/model/changeRecorder.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/changeRecorder.dart` | tested |
 | 555 | editor | `editor/contrib/inlineCompletions/browser/model/computeGhostText.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/computeGhostText.dart` | tested |
 | 556 | editor | `editor/contrib/inlineCompletions/browser/model/editKind.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/editKind.dart` | tested |
 | 557 | editor | `editor/contrib/inlineCompletions/browser/model/ghostText.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/ghostText.dart` | tested |
@@ -737,7 +737,7 @@
 | 728 | editor | `editor/editor.main.ts` | `lib/src/monaco/editor/editor.main.dart` | pending |
 | 729 | editor | `editor/editor.worker.start.ts` | `lib/src/monaco/editor/editor.worker.start.dart` | pending |
 | 730 | editor | `editor/standalone/browser/colorizer.ts` | `lib/src/monaco/editor/standalone/browser/colorizer.dart` | pending |
-| 731 | editor | `editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.ts` | `lib/src/monaco/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.dart` | pending |
+| 731 | editor | `editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.ts` | `lib/src/monaco/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.dart` | tested |
 | 732 | editor | `editor/standalone/browser/inspectTokens/inspectTokens.ts` | `lib/src/monaco/editor/standalone/browser/inspectTokens/inspectTokens.dart` | pending |
 | 733 | editor | `editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.dart` | tested |
 | 734 | editor | `editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.dart` | tested |
@@ -791,7 +791,7 @@
 | 782 | editor | `editor/test/browser/gpu/bufferDirtyTracker.test.ts` | `lib/src/monaco/editor/test/browser/gpu/bufferDirtyTracker.test.dart` | tested |
 | 783 | editor | `editor/test/browser/gpu/decorationCssRulerExtractor.test.ts` | `lib/src/monaco/editor/test/browser/gpu/decorationCssRulerExtractor.test.dart` | tested |
 | 784 | editor | `editor/test/browser/gpu/objectCollectionBuffer.test.ts` | `lib/src/monaco/editor/test/browser/gpu/objectCollectionBuffer.test.dart` | tested |
-| 785 | editor | `editor/test/browser/services/decorationRenderOptions.test.ts` | `lib/src/monaco/editor/test/browser/services/decorationRenderOptions.test.dart` | pending |
+| 785 | editor | `editor/test/browser/services/decorationRenderOptions.test.ts` | `lib/src/monaco/editor/test/browser/services/decorationRenderOptions.test.dart` | tested |
 | 786 | editor | `editor/test/browser/services/openerService.test.ts` | `lib/src/monaco/editor/test/browser/services/openerService.test.dart` | pending |
 | 787 | editor | `editor/test/browser/testCodeEditor.ts` | `lib/src/monaco/editor/test/browser/testCodeEditor.dart` | pending |
 | 788 | editor | `editor/test/browser/testCommand.ts` | `lib/src/monaco/editor/test/browser/testCommand.dart` | pending |
