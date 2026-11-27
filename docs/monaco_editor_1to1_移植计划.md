@@ -874,3 +874,69 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：DOM 对象 opaque carrier + dynamic；`FastDomNode` 跨库 `DomElement` 类型身份不一致 → 用 dynamic 构造避免泛型 bound 冲突；`_set`/`_get` 增加 `setForTest`/`getForTest` bridge（源码 TS private 编译期可见）。
 
 **验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3817 个 case 全绿。
+
+### viewLineRenderer.ts 翻译 + truth 测试（2026-11-27，累计 1184/1693 文件 tested）
+
+- [x] `common/viewLayout/viewLineRenderer.ts`（1267 行）：`RenderLineInput`（构造/equals/isLTR + renderWhitespace 枚举映射）、`CharacterMapping`/`DomPosition`（part/char/visible column 双向映射）、`RenderLineOutput`/`RenderLineOutput2`、`renderViewLine`/`renderViewLine2`、token 变换/溢出裁剪/长 token 拆分/RTL 拆分/全角拆分/控制字符抽取/空白渲染/inline decoration 合并/最终 HTML 渲染。
+- [x] `tool/ts2dart/_batch467_truth.cjs`（真实 TS + 已有 TestLineTokens）生成 truth，`test/monaco_batch467_test.dart` 回放 13 个 case（空格替换/HTML 转义/制表符/空行/换行空行/多 part/溢出/四种空白渲染/控制字符/全角），HTML 与 character mapping 全绿。
+- [x] 适配：`const enum` → static const int；`Uint32Array` → `Uint32List`；JS `>>> 0` 用 `& 0xFFFFFFFF` + `>>> 0` 保留；`nls.localize` 在 Dart port 需要 args list。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3818 个 case 全绿。
+
+### editorBrowser.ts 翻译 + truth 测试（2026-11-27，累计 1185/1693 文件 tested）
+
+- [x] `browser/editorBrowser.ts`（1545 行）：源码 37 个 interface/type 全为类型层（按仓库惯例擦除），运行时面为 4 个 const enum（`ContentWidgetPositionPreference`/`OverlayWidgetPositionPreference`/`MouseTargetType`/`DiffEditorState`）+ 6 个 type guard/访问函数（`isCodeEditor`/`isDiffEditor`/`isCompositeEditor`/`getCodeEditor`/`getIEditor`/`isIOverlayWidgetPositionCoordinates`）。
+- [x] `tool/ts2dart/_batch468_truth.cjs` 加载真实 TS（含从源码文本提取 const enum 值）生成 truth，`test/monaco_batch468_test.dart` 回放 19 个 case，全绿。
+- [x] **平台差异修复**：JS 访问缺失属性返回 `undefined`，Dart dynamic 访问抛 `NoSuchMethodError`；guard 中改用 try/catch 的成员探测 helper（`_hasGetEditorType`/`_hasOnDidChangeActiveEditor`/`_hasTopLeft`）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3819 个 case 全绿。
+
+### textAreaEditContextInput.ts 翻译 + truth 测试（2026-11-27，累计 1186/1693 文件 tested）
+
+- [x] `browser/controller/editContext/textArea/textAreaEditContextInput.ts`（796 行）：`CompositionContext`、`TextAreaInput`（焦点/键盘/composition/input/clipboard 事件管线、selectionchange 节流与 deduceModelPosition、screen reader 内容写入）、`TextAreaWrapper`（DOM 事件绑定、value/selection 读写、Firefox iframe focus 修正）+ 全部 carrier 契约与 `TextAreaSyntethicEvents`。
+- [x] **补齐实现缺口**：`clipboardUtils.dart` 原缺少 `ClipboardDataToCopy`/`generateDataToCopy`/`IClipboardCopyEvent`/`createClipboardCopyEvent` 及 `IClipboardPasteEvent.isHandled`，本批按源码补上。
+- [x] 源码无独立测试；`tool/ts2dart/_batch469_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch469_test.dart` 回放 `CompositionContext.handleCompositionUpdate` 的 5 个 case（连续更新、空数据、unicode、重置），全绿；DOM 事件管线只做移植与 analyze 校验（文档注明）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3820 个 case 全绿。
+
+### tokenization.ts + lineSelection.ts 翻译 + truth 测试（2026-11-27，累计 1188/1693 文件 tested）
+
+- [x] `contrib/tokenization/browser/tokenization.ts`（34 行）：`ForceRetokenizeAction`（重置 tokenization、强制 tokenize 全行并计时）。
+- [x] `contrib/lineSelection/browser/lineSelection.ts`（49 行）：`ExpandLineSelectionAction`（`expandLineSelectionArgs`、pushStackElement、setCursorStates、revealAllCursors）+ keybinding 配置。
+- [x] 两个文件都通过已有的 `editorExtensionsContracts.dart` carrier 接入（editorExtensions.ts 尚未全量移植）；`tool/ts2dart/_batch470_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch470_test.dart` 回放 4 个 case（两个 action × 有/无 model），全绿。
+- [x] 适配：TS `_getViewModel()` 在 Dart 为库私有，加 `getViewModel()` 回退；`CursorMoveCommands.expandLineSelection` 的 viewModel 参数放宽为 `Object` 以接受 opaque carrier（内部 dynamic 调用）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3821 个 case 全绿。
+
+### cursorUndo.ts 翻译 + truth 测试（2026-11-27，累计 1189/1693 文件 tested）
+
+- [x] `contrib/cursorUndo/browser/cursorUndo.ts`（163 行）：`CursorUndoRedoController`（undo/redo 栈、selection 变化监听、50 条上限、model/content 变化清空、`_applyState`）+ `CursorState`/`StackElement` + `CursorUndo`/`CursorRedo` action + 注册。
+- [x] `tool/ts2dart/_batch471_truth.cjs` 加载真实 TS（fake editor）生成 truth，`test/monaco_batch471_test.dart` 回放 8 个 case（空栈、记录后 undo/redo、无 oldSelections、版本变化、model/content 变化清空），全绿。
+- [x] 修复端口自身两处 `late final` 误用（`_undoStack`/`_redoStack`/`_isCursorUndoRedo` 需可变）。
+- [x] 适配：通过 `editorExtensionsContracts.dart` carrier 接入未移植的 editorExtensions；`IEditorContribution` 本地 carrier。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3822 个 case 全绿。
+
+### editorMarkdownCodeBlockRenderer.ts 翻译 + truth 测试（2026-11-27，累计 1190/1693 文件 tested）
+
+- [x] `browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.ts`（80 行）：`EditorMarkdownCodeBlockRenderer.renderCodeBlock`（language alias 解析、tokenizeToString、trusted HTML、`.monaco-tokenized-source` 查找与字体应用）+ `getFontInfo`（编辑器字体或全局字体设置回退）。
+- [x] 源码无独立测试；`tool/ts2dart/_batch472_truth.cjs` 加载真实 TS（CSS import 打桩、fake services）生成 truth，`test/monaco_batch472_test.dart` 回放 2 个 case（有/无 editor 的 fontFamily/isMonospace），全绿；`renderCodeBlock` 的 DOM 部分仅做移植校验（文档注明）。
+- [x] 适配：`RawFontSettingsOptions` 值类替代 JS 对象字面量；DOM 用 opaque carrier + dynamic；CSS 副作用 import 在 Dart 无对应。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3823 个 case 全绿。
+
+### bulkEditService.ts 翻译 + truth 测试（2026-11-27，累计 1191/1693 文件 tested）
+
+- [x] `browser/services/bulkEditService.ts`（127 行）：`ResourceEdit.convert` + `ResourceTextEdit`/`ResourceFileEdit` 的 `is`/`lift` + `IBulkEditService` decorator 与全部 erased interface carrier。
+- [x] `tool/ts2dart/_batch473_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch473_test.dart` 回放 10 个 case（text/file is 判定、lift、convert），全绿。
+- [x] 适配：Dart `is` 是关键字，源码 `ResourceTextEdit.is` → `isCandidate`；JS 缺失属性返回 `undefined`、Dart dynamic 抛异常，用 `_read`/`_optional` 桥接（兼容 Map 与 typed carrier）。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3824 个 case 全绿。
+
+### diffEditor/utils.ts 翻译 + truth 测试（2026-11-27，累计 1192/1693 文件 tested）
+
+- [x] `browser/widget/diffEditor/utils.ts`（541 行）：`joinCombine`/`deepMerge`/`translatePosition`/`filterWithPrevious`/`easeOutExpo`/`lengthBetweenPositions` 等纯函数 + `ObservableElementSizeObserver`/`animatedObservable`/`PlaceholderViewZone`/`ManagedOverlayWidget`/`applyStyle`/`applyViewZones`/`RefCounted`（含 `BaseRefCounted`/`ClonedRefCounted` 引用计数）。
+- [x] `tool/ts2dart/_batch474_truth.cjs` 加载真实 TS 生成 truth，`test/monaco_batch474_test.dart` 回放 8 个纯函数 case（join 三种、deepMerge、filterWithPrevious、refCount、translatePosition 两种），全绿；observable/DOM 部分只做移植校验（文档注明）。
+- [x] 适配：observable 的 `set(value, tx, change)` 为三参、`IChangeTracker` 需具类实现（本地 `_ChangeTracker`）；`findLast` 谓词带 index；Dart local function 需先声明后使用；DOM 用 opaque carrier。
+
+**验证**：`flutter analyze lib/src/monaco` 零 error/warning；全量回归 3825 个 case 全绿。

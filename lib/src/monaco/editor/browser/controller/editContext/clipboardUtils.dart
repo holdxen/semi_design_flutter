@@ -14,6 +14,9 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 
 import '../../../../base/common/dataTransfer.dart' show VSDataTransfer;
 import '../../../../base/common/mime.dart' show Mimes;
+import '../../../../base/common/platform.dart' show isWindows;
+import '../../../../base/common/uuid.dart' show generateUuid;
+import '../../../common/config/editorOptions.dart' show EditorOption;
 import '../../dataTransfer.dart' show toExternalVSDataTransfer;
 
 /// 1:1: `ClipboardStoredMetadata`.
@@ -203,7 +206,8 @@ class IClipboardPasteEvent {
     required this.browserEvent,
     required this.toExternalVSDataTransfer,
     required this.setHandled,
-  });
+    required bool Function() isHandled,
+  }) : _isHandled = isHandled;
 
   final IReadableClipboardData clipboardData;
   final ClipboardStoredMetadata? metadata;
@@ -211,6 +215,10 @@ class IClipboardPasteEvent {
   final Object? browserEvent;
   final VSDataTransfer? Function() toExternalVSDataTransfer;
   final void Function() setHandled;
+  final bool Function() _isHandled;
+
+  /// Source's `get isHandled()` closes over `handled`.
+  bool get isHandled => _isHandled();
 
 }
 
@@ -252,9 +260,9 @@ IClipboardPasteEvent createClipboardPasteEvent(
       e.preventDefault();
       e.stopImmediatePropagation();
     },
+    isHandled: () => handled,
   );
-  // Mirror the source's `get isHandled()` which closes over `handled`.
-  return _DelegatePasteEvent(result, () => handled);
+  return result;
 }
 
 /// Delegating wrapper so [IClipboardPasteEvent.isHandled] reflects the closure
@@ -278,6 +286,191 @@ class _DelegatePasteEvent implements IClipboardPasteEvent {
       _inner.toExternalVSDataTransfer;
   @override
   void Function() get setHandled => _inner.setHandled;
+  @override
+  bool get isHandled => _isHandled();
+}
+
+/// 1:1: `interface ClipboardDataToCopy`
+class ClipboardDataToCopy {
+  ClipboardDataToCopy({
+    required this.isFromEmptySelection,
+    required this.isBlock,
+    required this.sourceRanges,
+    required this.multicursorText,
+    required this.text,
+    required this.html,
+    required this.mode,
+  });
+
+  final bool isFromEmptySelection;
+  final bool isBlock;
+  final List<Object?> sourceRanges;
+  final List<String>? multicursorText;
+  final String text;
+  final String? html;
+  final String? mode;
+}
+
+/// 1:1: `interface IClipboardCopyEvent`
+abstract class IClipboardCopyEvent {
+  bool get isCut;
+  IWritableClipboardData get clipboardData;
+  ClipboardDataToCopy get dataToCopy;
+  void ensureClipboardGetsEditorData();
+  void setHandled();
+  bool get isHandled;
+}
+
+/// 1:1: `storeMetadataInMemory` (module-private in source).
+void storeMetadataInMemory(
+    String textToCopy, ClipboardStoredMetadata metadata, bool isFirefox) {
+  InMemoryClipboardMetadataManager.INSTANCE.set(
+    // Firefox pastes "LINE\n" for written "LINE\r\n".
+    isFirefox ? textToCopy.replaceAll('\r\n', '\n') : textToCopy,
+    metadata,
+  );
+}
+
+/// 1:1: `generateDataToCopy` (module-private in source).
+({ClipboardDataToCopy dataToCopy, ClipboardStoredMetadata metadata})
+    generateDataToCopy(Object viewModel) {
+  final dynamic vm = viewModel;
+  final bool emptySelectionClipboard =
+      vm.getEditorOption(EditorOption.emptySelectionClipboard) as bool;
+  final bool copyWithSyntaxHighlighting =
+      vm.getEditorOption(EditorOption.copyWithSyntaxHighlighting) as bool;
+  final List<Object?> selections = (vm.getCursorStates() as List)
+      .map((dynamic s) => s.modelState.selection as Object?)
+      .toList();
+  final bool isBlock = (vm.getCursorColumnSelectData() as dynamic).isReal as bool;
+  final Map<dynamic, dynamic> plain = (vm.getPlainTextToCopy(
+          selections, emptySelectionClipboard, isWindows) as Map)
+      .cast<dynamic, dynamic>();
+  final List<dynamic> sourceRanges = (plain['sourceRanges'] as List?) ?? <dynamic>[];
+  final Object? sourceText = plain['sourceText'];
+  final String newLineCharacter = (vm.model as dynamic).getEOL() as String;
+  final bool isFromEmptySelection = emptySelectionClipboard &&
+      selections.length == 1 &&
+      (selections[0] as dynamic).isEmpty() as bool;
+  final List<String>? multicursorText =
+      sourceText is List ? sourceText.cast<String>() : null;
+  final String text = sourceText is List
+      ? (sourceText as List).join(newLineCharacter)
+      : (sourceText as String?) ?? '';
+
+  String? html;
+  String? mode;
+  if (CopyOptions.forceCopyWithSyntaxHighlighting ||
+      (copyWithSyntaxHighlighting && text.length < 65536)) {
+    final Object? richText = vm.getRichTextToCopy(
+        selections, emptySelectionClipboard) as Object?;
+    if (richText != null) {
+      html = (richText as dynamic).html as String?;
+      mode = (richText as dynamic).mode as String?;
+    }
+  }
+
+  final ClipboardDataToCopy dataToCopy = ClipboardDataToCopy(
+    isFromEmptySelection: isFromEmptySelection,
+    isBlock: isBlock,
+    sourceRanges: sourceRanges.cast<Object?>(),
+    multicursorText: multicursorText,
+    text: text,
+    html: html,
+    mode: mode,
+  );
+  final ClipboardStoredMetadata metadata = ClipboardStoredMetadata(
+    version: 1,
+    id: generateUuid(),
+    isFromEmptySelection: dataToCopy.isFromEmptySelection,
+    isBlock: dataToCopy.isBlock,
+    multicursorText: dataToCopy.multicursorText,
+    mode: dataToCopy.mode,
+  );
+  return (dataToCopy: dataToCopy, metadata: metadata);
+}
+
+/// 1:1: `export function createClipboardCopyEvent`
+IClipboardCopyEvent createClipboardCopyEvent(
+  Object e,
+  bool isCut,
+  Object context,
+  Object logService,
+  bool isFirefox,
+) {
+  final Object viewModel = (context as dynamic).viewModel as Object;
+  final ({ClipboardDataToCopy dataToCopy, ClipboardStoredMetadata metadata}) gen =
+      generateDataToCopy(viewModel);
+  final ClipboardDataToCopy dataToCopy = gen.dataToCopy;
+  final ClipboardStoredMetadata metadata = gen.metadata;
+  bool handled = false;
+  final _ClipboardCopyEvent result = _ClipboardCopyEvent(
+    isCut: isCut,
+    clipboardData: _WritableFromEvent(e),
+    dataToCopy: dataToCopy,
+    ensureClipboardGetsEditorData: () {
+      (e as dynamic).preventDefault();
+      final Object? dt = (e as dynamic).clipboardData;
+      if (dt != null) {
+        setClipboardTextData(dt as IWritableClipboardData, dataToCopy.text,
+            dataToCopy.html, metadata);
+      }
+      storeMetadataInMemory(dataToCopy.text, metadata, isFirefox);
+      (logService as dynamic).trace(
+          'ensureClipboardGetsEditorSelection with id : ',
+          metadata.id,
+          ' with text.length: ',
+          dataToCopy.text.length);
+    },
+    setHandled: () {
+      handled = true;
+      (e as dynamic).preventDefault();
+      (e as dynamic).stopImmediatePropagation();
+    },
+    isHandled: () => handled,
+  );
+  return result;
+}
+
+class _WritableFromEvent implements IWritableClipboardData {
+  _WritableFromEvent(this._event);
+  final Object _event;
+
+  @override
+  void setData(String type, String value) {
+    final Object? dt = (_event as dynamic).clipboardData;
+    if (dt != null) (dt as dynamic).setData(type, value);
+  }
+}
+
+class _ClipboardCopyEvent implements IClipboardCopyEvent {
+  _ClipboardCopyEvent({
+    required this.isCut,
+    required this.clipboardData,
+    required this.dataToCopy,
+    required void Function() ensureClipboardGetsEditorData,
+    required void Function() setHandled,
+    required bool Function() isHandled,
+  })  : _isHandled = isHandled,
+        _ensureClipboardGetsEditorData = ensureClipboardGetsEditorData,
+        _setHandled = setHandled;
+
+  @override
+  final bool isCut;
+  @override
+  final IWritableClipboardData clipboardData;
+  @override
+  final ClipboardDataToCopy dataToCopy;
+  final void Function() _ensureClipboardGetsEditorData;
+  final void Function() _setHandled;
+  final bool Function() _isHandled;
+
+  @override
+  void ensureClipboardGetsEditorData() => _ensureClipboardGetsEditorData();
+
+  @override
+  void setHandled() => _setHandled();
+
   @override
   bool get isHandled => _isHandled();
 }

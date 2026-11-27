@@ -28,7 +28,7 @@
 | 19 | editor | `editor/browser/controller/editContext/native/screenReaderUtils.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/screenReaderUtils.dart` | tested |
 | 20 | editor | `editor/browser/controller/editContext/screenReaderUtils.ts` | `lib/src/monaco/editor/browser/controller/editContext/screenReaderUtils.dart` | tested |
 | 21 | editor | `editor/browser/controller/editContext/textArea/textAreaEditContext.ts` | `lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContext.dart` | pending |
-| 22 | editor | `editor/browser/controller/editContext/textArea/textAreaEditContextInput.ts` | `lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextInput.dart` | pending |
+| 22 | editor | `editor/browser/controller/editContext/textArea/textAreaEditContextInput.ts` | `lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextInput.dart` | tested |
 | 23 | editor | `editor/browser/controller/editContext/textArea/textAreaEditContextRegistry.ts` | `lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextRegistry.dart` | tested |
 | 24 | editor | `editor/browser/controller/editContext/textArea/textAreaEditContextState.ts` | `lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextState.dart` | tested |
 | 25 | editor | `editor/browser/controller/mouseHandler.ts` | `lib/src/monaco/editor/browser/controller/mouseHandler.dart` | pending |
@@ -36,7 +36,7 @@
 | 27 | editor | `editor/browser/controller/pointerHandler.ts` | `lib/src/monaco/editor/browser/controller/pointerHandler.dart` | pending |
 | 28 | editor | `editor/browser/coreCommands.ts` | `lib/src/monaco/editor/browser/coreCommands.dart` | pending |
 | 29 | editor | `editor/browser/dataTransfer.ts` | `lib/src/monaco/editor/browser/dataTransfer.dart` | tested |
-| 30 | editor | `editor/browser/editorBrowser.ts` | `lib/src/monaco/editor/browser/editorBrowser.dart` | pending |
+| 30 | editor | `editor/browser/editorBrowser.ts` | `lib/src/monaco/editor/browser/editorBrowser.dart` | tested |
 | 31 | editor | `editor/browser/editorDom.ts` | `lib/src/monaco/editor/browser/editorDom.dart` | pending |
 | 32 | editor | `editor/browser/editorExtensions.ts` | `lib/src/monaco/editor/browser/editorExtensions.dart` | pending |
 | 33 | editor | `editor/browser/editorMarkdownSanitizer.ts` | `lib/src/monaco/editor/browser/editorMarkdownSanitizer.dart` | tested |
@@ -65,7 +65,7 @@
 | 56 | editor | `editor/browser/gpu/viewGpuContext.ts` | `lib/src/monaco/editor/browser/gpu/viewGpuContext.dart` | pending |
 | 57 | editor | `editor/browser/observableCodeEditor.ts` | `lib/src/monaco/editor/browser/observableCodeEditor.dart` | pending |
 | 58 | editor | `editor/browser/services/abstractCodeEditorService.ts` | `lib/src/monaco/editor/browser/services/abstractCodeEditorService.dart` | pending |
-| 59 | editor | `editor/browser/services/bulkEditService.ts` | `lib/src/monaco/editor/browser/services/bulkEditService.dart` | pending |
+| 59 | editor | `editor/browser/services/bulkEditService.ts` | `lib/src/monaco/editor/browser/services/bulkEditService.dart` | tested |
 | 60 | editor | `editor/browser/services/codeEditorService.ts` | `lib/src/monaco/editor/browser/services/codeEditorService.dart` | tested |
 | 61 | editor | `editor/browser/services/contribution.ts` | `lib/src/monaco/editor/browser/services/contribution.dart` | pending |
 | 62 | editor | `editor/browser/services/editorWorkerService.ts` | `lib/src/monaco/editor/browser/services/editorWorkerService.dart` | pending |
@@ -146,8 +146,8 @@
 | 137 | editor | `editor/browser/widget/diffEditor/features/revertButtonsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/revertButtonsFeature.dart` | pending |
 | 138 | editor | `editor/browser/widget/diffEditor/registrations.contribution.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/registrations.contribution.dart` | pending |
 | 139 | editor | `editor/browser/widget/diffEditor/utils/editorGutter.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils/editorGutter.dart` | pending |
-| 140 | editor | `editor/browser/widget/diffEditor/utils.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils.dart` | pending |
-| 141 | editor | `editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.ts` | `lib/src/monaco/editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.dart` | pending |
+| 140 | editor | `editor/browser/widget/diffEditor/utils.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/utils.dart` | tested |
+| 141 | editor | `editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.ts` | `lib/src/monaco/editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.dart` | tested |
 | 142 | editor | `editor/browser/widget/multiDiffEditor/colors.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/colors.dart` | tested |
 | 143 | editor | `editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollLayout.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollLayout.dart` | tested |
 | 144 | editor | `editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.dart` | pending |
@@ -374,7 +374,7 @@
 | 365 | editor | `editor/common/viewLayout/linePart.ts` | `lib/src/monaco/editor/common/viewLayout/linePart.dart` | tested |
 | 366 | editor | `editor/common/viewLayout/linesLayout.ts` | `lib/src/monaco/editor/common/viewLayout/linesLayout.dart` | tested |
 | 367 | editor | `editor/common/viewLayout/viewLayout.ts` | `lib/src/monaco/editor/common/viewLayout/viewLayout.dart` | tested |
-| 368 | editor | `editor/common/viewLayout/viewLineRenderer.ts` | `lib/src/monaco/editor/common/viewLayout/viewLineRenderer.dart` | pending |
+| 368 | editor | `editor/common/viewLayout/viewLineRenderer.ts` | `lib/src/monaco/editor/common/viewLayout/viewLineRenderer.dart` | tested |
 | 369 | editor | `editor/common/viewLayout/viewLinesViewportData.ts` | `lib/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart` | tested |
 | 370 | editor | `editor/common/viewModel/glyphLanesModel.ts` | `lib/src/monaco/editor/common/viewModel/glyphLanesModel.dart` | tested |
 | 371 | editor | `editor/common/viewModel/inlineDecorations.ts` | `lib/src/monaco/editor/common/viewModel/inlineDecorations.dart` | tested |
@@ -443,7 +443,7 @@
 | 434 | editor | `editor/contrib/comment/test/browser/blockCommentCommand.test.ts` | `lib/src/monaco/editor/contrib/comment/test/browser/blockCommentCommand.test.dart` | pending |
 | 435 | editor | `editor/contrib/comment/test/browser/lineCommentCommand.test.ts` | `lib/src/monaco/editor/contrib/comment/test/browser/lineCommentCommand.test.dart` | pending |
 | 436 | editor | `editor/contrib/contextmenu/browser/contextmenu.ts` | `lib/src/monaco/editor/contrib/contextmenu/browser/contextmenu.dart` | pending |
-| 437 | editor | `editor/contrib/cursorUndo/browser/cursorUndo.ts` | `lib/src/monaco/editor/contrib/cursorUndo/browser/cursorUndo.dart` | pending |
+| 437 | editor | `editor/contrib/cursorUndo/browser/cursorUndo.ts` | `lib/src/monaco/editor/contrib/cursorUndo/browser/cursorUndo.dart` | tested |
 | 438 | editor | `editor/contrib/cursorUndo/test/browser/cursorUndo.test.ts` | `lib/src/monaco/editor/contrib/cursorUndo/test/browser/cursorUndo.test.dart` | pending |
 | 439 | editor | `editor/contrib/diffEditorBreadcrumbs/browser/contribution.ts` | `lib/src/monaco/editor/contrib/diffEditorBreadcrumbs/browser/contribution.dart` | pending |
 | 440 | editor | `editor/contrib/dnd/browser/dnd.ts` | `lib/src/monaco/editor/contrib/dnd/browser/dnd.dart` | pending |
@@ -622,7 +622,7 @@
 | 613 | editor | `editor/contrib/inlineProgress/browser/inlineProgress.ts` | `lib/src/monaco/editor/contrib/inlineProgress/browser/inlineProgress.dart` | pending |
 | 614 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.dart` | tested |
 | 615 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.dart` | tested |
-| 616 | editor | `editor/contrib/lineSelection/browser/lineSelection.ts` | `lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dart` | pending |
+| 616 | editor | `editor/contrib/lineSelection/browser/lineSelection.ts` | `lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dart` | tested |
 | 617 | editor | `editor/contrib/lineSelection/test/browser/lineSelection.test.ts` | `lib/src/monaco/editor/contrib/lineSelection/test/browser/lineSelection.test.dart` | pending |
 | 618 | editor | `editor/contrib/linesOperations/browser/copyLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/copyLinesCommand.dart` | tested |
 | 619 | editor | `editor/contrib/linesOperations/browser/linesOperations.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/linesOperations.dart` | pending |
@@ -717,7 +717,7 @@
 | 708 | editor | `editor/contrib/suggest/test/browser/wordDistance.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/wordDistance.test.dart` | pending |
 | 709 | editor | `editor/contrib/symbolIcons/browser/symbolIcons.ts` | `lib/src/monaco/editor/contrib/symbolIcons/browser/symbolIcons.dart` | tested |
 | 710 | editor | `editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts` | `lib/src/monaco/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.dart` | tested |
-| 711 | editor | `editor/contrib/tokenization/browser/tokenization.ts` | `lib/src/monaco/editor/contrib/tokenization/browser/tokenization.dart` | pending |
+| 711 | editor | `editor/contrib/tokenization/browser/tokenization.ts` | `lib/src/monaco/editor/contrib/tokenization/browser/tokenization.dart` | tested |
 | 712 | editor | `editor/contrib/unicodeHighlighter/browser/bannerController.ts` | `lib/src/monaco/editor/contrib/unicodeHighlighter/browser/bannerController.dart` | pending |
 | 713 | editor | `editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.ts` | `lib/src/monaco/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.dart` | pending |
 | 714 | editor | `editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.ts` | `lib/src/monaco/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.dart` | pending |

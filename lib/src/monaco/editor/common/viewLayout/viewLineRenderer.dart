@@ -116,11 +116,13 @@ class RenderLineInput {
     this.lineDecorations = List<LineDecoration>.from(lineDecorations)
       ..sort(LineDecoration.compare);
     this.renderWhitespace = _toRenderWhitespace(renderWhitespace);
-    this.selectionsOnLine = selectionsOnLine == null
-        ? null
-        : List<OffsetRange>.from(selectionsOnLine)
-          ..sort((OffsetRange a, OffsetRange b) =>
-              a.start < b.start ? -1 : 1);
+    if (selectionsOnLine == null) {
+      this.selectionsOnLine = null;
+    } else {
+      final List<OffsetRange> sorted = List<OffsetRange>.from(selectionsOnLine)
+        ..sort((OffsetRange a, OffsetRange b) => a.start < b.start ? -1 : 1);
+      this.selectionsOnLine = sorted;
+    }
 
     final int wsmiddotDiff = (wsmiddotWidth - spaceWidth).abs();
     final int middotDiff = (middotWidth - spaceWidth).abs();

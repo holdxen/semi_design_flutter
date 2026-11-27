@@ -219,17 +219,20 @@ class CursorMoveCommands {
         sticky));
   }
 
+  /// Accepts `Object` so contrib actions can pass their opaque view model
+  /// carrier (TS has no nominal type check here).
   static List<PartialCursorState> expandLineSelection(
-      IViewModelForCursorMoveCommands viewModel, List<CursorState> cursors) {
+      Object viewModel, List<CursorState> cursors) {
+    final dynamic vm = viewModel;
     final List<PartialCursorState> result = <PartialCursorState>[];
     for (final CursorState cursor in cursors) {
       final int startLineNumber = cursor.modelState.selection.startLineNumber;
-      final int lineCount = viewModel.model.getLineCount();
+      final int lineCount = (vm.model as dynamic).getLineCount() as int;
 
       int endLineNumber = cursor.modelState.selection.endLineNumber;
       late final int endColumn;
       if (endLineNumber == lineCount) {
-        endColumn = viewModel.model.getLineMaxColumn(lineCount);
+        endColumn = (vm.model as dynamic).getLineMaxColumn(lineCount) as int;
       } else {
         endLineNumber++;
         endColumn = 1;
