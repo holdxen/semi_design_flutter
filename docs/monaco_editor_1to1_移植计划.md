@@ -1666,3 +1666,24 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch577_truth.cjs` 加载真实 TS（Emitter/MenuId/lifecycle 打桩）生成 truth，`test/monaco_batch577_test.dart` 回放 6 个 case，全绿。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7113 个 case 全绿。
+
+### testCommand.ts 翻译 + truth 测试（2026-11-27，累计 1292/1693 文件 tested）
+
+- [x] `editor/test/browser/testCommand.ts`（82 行）：`getEditOperation` 全量（addEditOperation/addTrackedEditOperation 收集、forceMoveMarkers 默认值、trackSelection 空标签）与 `testCommand` 的 carrier 骨架。
+- [x] `tool/ts2dart/_batch578_truth.cjs` 加载真实 TS（断言/编辑器服务打桩）生成 truth，`test/monaco_batch578_test.dart` 回放 2 个 case，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7115 个 case 全绿。
+
+### contextViewService.ts 翻译 + truth 测试（2026-11-27，累计 1293/1693 文件 tested）
+
+- [x] `platform/contextview/browser/contextViewService.ts`（82 行）：`ContextViewHandler` / `ContextViewService` 全量（容器位置判定：ABSOLUTE/FIXED/FIXED_SHADOW/POPOVER/POPOVER_SHADOW、window 容器、show/close/layout/hide）。
+- [x] `tool/ts2dart/_batch579_truth.cjs` 加载真实 TS（ContextView/layout 打桩）生成 truth，`test/monaco_batch579_test.dart` 回放 17 组状态，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7116 个 case 全绿。
+
+### standaloneReferenceSearch.ts 翻译 + truth 测试（2026-11-27，累计 1294/1693 文件 tested）
+
+- [x] `standalone/browser/referenceSearch/standaloneReferenceSearch.ts`（40 行）：`StandaloneReferencesController` 构造参数透传与 Lazy contribution 注册。
+- [x] `tool/ts2dart/_batch580_truth.cjs` 加载真实 TS（ReferencesController/editorExtensions 打桩）生成 truth，`test/monaco_batch580_test.dart` 回放两组断言，全绿。
+
+**验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7117 个 case 全绿。

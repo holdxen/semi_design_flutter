@@ -744,7 +744,7 @@
 | 735 | editor | `editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.dart` | tested |
 | 736 | editor | `editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.ts` | `lib/src/monaco/editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.dart` | tested |
 | 737 | editor | `editor/standalone/browser/quickInput/standaloneQuickInputService.ts` | `lib/src/monaco/editor/standalone/browser/quickInput/standaloneQuickInputService.dart` | pending |
-| 738 | editor | `editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts` | `lib/src/monaco/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.dart` | pending |
+| 738 | editor | `editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts` | `lib/src/monaco/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.dart` | tested |
 | 739 | editor | `editor/standalone/browser/services/standaloneWebWorkerService.ts` | `lib/src/monaco/editor/standalone/browser/services/standaloneWebWorkerService.dart` | tested |
 | 740 | editor | `editor/standalone/browser/standaloneCodeEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditor.dart` | tested |
 | 741 | editor | `editor/standalone/browser/standaloneCodeEditorService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditorService.dart` | tested |
@@ -794,7 +794,7 @@
 | 785 | editor | `editor/test/browser/services/decorationRenderOptions.test.ts` | `lib/src/monaco/editor/test/browser/services/decorationRenderOptions.test.dart` | tested |
 | 786 | editor | `editor/test/browser/services/openerService.test.ts` | `lib/src/monaco/editor/test/browser/services/openerService.test.dart` | pending |
 | 787 | editor | `editor/test/browser/testCodeEditor.ts` | `lib/src/monaco/editor/test/browser/testCodeEditor.dart` | pending |
-| 788 | editor | `editor/test/browser/testCommand.ts` | `lib/src/monaco/editor/test/browser/testCommand.dart` | pending |
+| 788 | editor | `editor/test/browser/testCommand.ts` | `lib/src/monaco/editor/test/browser/testCommand.dart` | tested |
 | 789 | editor | `editor/test/browser/view/domLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/browser/view/domLineBreaksComputer.test.dart` | pending |
 | 790 | editor | `editor/test/browser/view/minimapCharRenderer.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapCharRenderer.test.dart` | tested |
 | 791 | editor | `editor/test/browser/view/minimapDirtyRows.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapDirtyRows.test.dart` | tested |
@@ -1180,7 +1180,7 @@
 | 1171 | platform | `platform/contextview/browser/contextMenuHandler.ts` | `lib/src/monaco/platform/contextview/browser/contextMenuHandler.dart` | pending |
 | 1172 | platform | `platform/contextview/browser/contextMenuService.ts` | `lib/src/monaco/platform/contextview/browser/contextMenuService.dart` | pending |
 | 1173 | platform | `platform/contextview/browser/contextView.ts` | `lib/src/monaco/platform/contextview/browser/contextView.dart` | pending |
-| 1174 | platform | `platform/contextview/browser/contextViewService.ts` | `lib/src/monaco/platform/contextview/browser/contextViewService.dart` | pending |
+| 1174 | platform | `platform/contextview/browser/contextViewService.ts` | `lib/src/monaco/platform/contextview/browser/contextViewService.dart` | tested |
 | 1175 | platform | `platform/dataChannel/browser/forwardingTelemetryService.ts` | `lib/src/monaco/platform/dataChannel/browser/forwardingTelemetryService.dart` | tested |
 | 1176 | platform | `platform/dataChannel/common/dataChannel.ts` | `lib/src/monaco/platform/dataChannel/common/dataChannel.dart` | tested |
 | 1177 | platform | `platform/defaultAccount/common/defaultAccount.ts` | `lib/src/monaco/platform/defaultAccount/common/defaultAccount.dart` | tested |
