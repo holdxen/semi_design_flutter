@@ -2235,3 +2235,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch658_truth.cjs` 加载真实 TS（strings/cache/lazy/uint/cancellation/event/lifecycle/buffer/stringBuilder/textChange/eolCounter/range/position/pieceTreeBase/rbTreeBase 全真实 + charCode 运行时桩 + model.ts 最小桩）生成 55 组 truth：分片装配（BOM/\r 悬置/CRLF 选型）、EOL 占比逻辑 4 例、首行截断、applyEdits 插入/删除/替换的 raw/reverse/textChange/changes/fire 计数、多编辑升序排序与 reverse 顺序、trim 候选、no-op 与 overlap 报错、range 值三态与 EOL 补偿、surrogate 计数两路、空白列、快照、equals 三态、搜索透传、静态逆区间 4 例、setEOL；`test/monaco_batch658_test.dart` 15 个测试全部回放通过。
 
 **验证**：目标目录、model.dart 与测试文件 `flutter analyze` 零 error/warning；全量回归 7478 个 case 全绿（较上批 +15）。
+
+### intervalTree.ts 翻译 + truth 测试（2026-11-28，累计 1374/1693 文件 tested）
+
+- [x] `editor/common/model/intervalTree.ts`（1281 行）：装饰区间红黑树全量 1:1——`IntervalNode`（start/end/delta/maxEnd 元数据位打包：color/visited/isForValidation/stickiness/collapseOnReplaceEdit/isMargin/affectsFont 七位掩码读写族）、`ClassName` 常量、`IntervalTree`（intervalSearch/search/collectNodesFromOwner/collectNodesPostOrder/insert/delete/resolveNode/acceptReplace 四步编辑（收集受影响节点→摘除→noOverlapReplace 平移→nodeAcceptEdit 逐节点贴回）/getAllInOrder/_normalizeDeltaIfNecessary）、normalizeDelta（visited 位标记的迭代展平）、adjustMarkerBeforeColumn/nodeAcceptEdit（stickiness 四象限 + collapse + forceMove/ForceStay 语义）、searchForEditing/noOverlapReplace（maxEnd 剪枝 + delta 平移 + SMI 溢出检测）、collectNodesFromOwner/PostOrder、search/intervalSearch（四过滤器）、rbTreeInsert/treeInsert（delta 编码定位插入 + maxEnd 爬升）、rbTreeDelete（delta 转移/SMI 检测 + RB-DELETE-FIXUP）、leftRotate/rightRotate（delta 感知旋转）、computeMaxEnd/recomputeMaxEndWalkToRoot、intervalCompare。`ModelDecorationOptions` 窄化为本地抽象（textModel.ts 未翻；五成员接口），`Constants`/`ClassName`/`MarkerMoveSemantics` 转静态常量（`0b` 字面量转等值十进制），`detach()` 用 DETACHED 哨兵，`>>>` 转 `>>`（元数据恒为小非负整数）。
+- [x] `tool/ts2dart/_batch659_truth.cjs` 加载真实 TS（Range 真实、ModelDecorationOptions/TrackedRangeStickiness 结构桩）生成 22 组 truth：区间搜索三态、四过滤器 + owner 收集、stickiness/forceMove/collapse 三种 acceptReplace 移动、删除后遍历、40 节点 + 100000 大偏移的 delta 归一化、intervalCompare、setOptions 元数据位反射；`test/monaco_batch659_test.dart` 8 个测试全部回放通过。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7486 个 case 全绿（较上批 +8）。
