@@ -2263,3 +2263,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch662_truth.cjs` 加载真实 TS（wordHelper/observable/SparseTokensStore 打桩、Range/Position/eolCounter 真实）生成 22 组 truth：语言 id 三态 + 事件计数、语法/语义标志六态、force/cheap/accurate/reset/insertType/tokenizeLines 代理、内容变更转发与 attached、语义 token 设置后的 complete/some/事件；`test/monaco_batch662_test.dart` 3 个测试全部回放通过。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7499 个 case 全绿（较上批 +3）。
+
+### bracketPairsTree/ast.ts 翻译 + truth 测试（2026-11-28，累计 1378/1693 文件 tested）
+
+- [x] `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.ts`（706 行）：括号配对树 AST 全量 1:1——AstNodeKind 常量枚举、BaseAstNode 抽象基类（length/kind/childrenLength/getChild/children/missingOpeningBracketIds/listHeight/canBeReused/flattenLists/deepClone/computeMinIndentation）、PairAstNode（create 长度累加与 child 缺失括号集继承、unclosed 不可复用、双括号/子节点/闭括号三元结构）、ListAstNode（create23/create/getEmpty、2-3 树 append/unappend/prepend/unprepend 同高变换、makeFirst/LastElementMutable、canBeReused 沿最深层列表下行至叶、handleChildrenChanged 重算 length/missing/cache、computeMinIndentation 缓存与失效）、TwoThree/Immutable23/Array/ImmutableArray 四种列表节点（不可变变体 throwIfImmutable 抛错、toMutable 浅拷贝）、ImmutableLeafAstNode 与 TextAstNode（computeMinIndentation 起始行列推导 + 可见列计算）、BracketAstNode（bracketInfo.bracketText/languageId）、InvalidBracketAstNode（交集判定可复用）。ITextModel 窄化为 ITextModelForAst（getLineFirstNonWhitespaceColumn/getLineContent/getOptions().tabSize）；AstNode 联合类型以 typedef 别名 BaseAstNode；TextAstNode 经隐式构造透传 length（tokenizer 以 new TextAstNode(length) 使用）。Dart 运行时 cast 语义与 TS 编译期 cast 的差异：canBeReused 下行改为确认 kind==List 后再转换，行为与源一致。
+- [x] `tool/ts2dart/_batch663_truth.cjs` 加载真实 TS（model.js/tokenizer.js 类型桩、errors/cursorColumns/length/smallImmutableSet/languageBracketsConfiguration/richEditBrackets 全真实）生成 146 组 truth：叶节点五态、pair 闭/开/无子三型 + canBeReused 交集三态、invalid bracket 交集判定、list create/create23 长度与高度校验、嵌套 canBeReused 下行、2-3 树增删四变换与满/空错误、不可变节点五类抛错 + toMutable、computeMinIndentation 真实 tab 缩进可见列（8/2/12 等）与缓存失效、flattenLists 内联与 deepClone 结构/身份、unprepend 轮转；`test/monaco_batch663_test.dart` 8 个测试全部回放通过。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7507 个 case 全绿（较上批 +8）。
