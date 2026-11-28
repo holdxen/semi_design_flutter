@@ -2547,3 +2547,22 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 895 行 `pending` → `tested`（1412 → 1413，剩余 282）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 **4591 个 case 全绿**。全量 `flutter test` 被外部并行改动引入的 `test/semi_design_flutter_test.dart: Calculator not found` 阻断，与本批无关。
+
+
+### selectBox.ts 翻译 + truth 测试（2026-11-29，累计 1413/1693 文件 tested）
+
+- [x] `base/browser/ui/selectBox/selectBox.ts`（152 行）：`SelectBox` 的 native/custom delegate 选择（`isMacintosh && !useCustomDrawn`）与全部公开方法转发全量移植；`SeparatorSelectOption` / `unthemedSelectBoxStyles` 同步照搬。
+- [x] 待移植的 `SelectBoxNative` / `SelectBoxList` 通过可注入 delegate factory 承载，Mac 判定走 `selectBoxIsMacintosh` hook。
+- [x] `tool/ts2dart/_batch699_truth.cjs` 加载真实 TS（fake Widget/delegates）生成 3 组 truth；`test/monaco_batch699_test.dart` 3 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 977 行 `pending` → `tested`（1412 → 1413，剩余 280）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4594 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### selectBoxNative.ts 翻译 + truth 测试（2026-11-29，累计 1414/1693 文件 tested）
+
+- [x] `base/browser/ui/selectBox/selectBoxNative.ts`（194 行）：`SelectBoxNative` 的 DOM 构造、Aria 属性、选项去重/索引钳位、focus/blur/enable/focusable、render/style/applyStyles 与 change 事件全量移植；DOM 创建与监听走可注入 hook。
+- [x] `tool/ts2dart/_batch700_truth.cjs` 加载真实 TS + fake DOM/Emitter 生成 5 组 truth；`test/monaco_batch700_test.dart` 5 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 979 行 `pending` → `tested`（1413 → 1414，剩余 279）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4599 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。

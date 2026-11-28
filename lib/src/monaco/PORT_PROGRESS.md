@@ -974,9 +974,9 @@
 | 965 | base | `base/browser/ui/scrollbar/scrollbarState.ts` | `lib/src/monaco/base/browser/ui/scrollbar/scrollbarState.dart` | tested |
 | 966 | base | `base/browser/ui/scrollbar/scrollbarVisibilityController.ts` | `lib/src/monaco/base/browser/ui/scrollbar/scrollbarVisibilityController.dart` | tested |
 | 967 | base | `base/browser/ui/scrollbar/verticalScrollbar.ts` | `lib/src/monaco/base/browser/ui/scrollbar/verticalScrollbar.dart` | tested |
-| 968 | base | `base/browser/ui/selectBox/selectBox.ts` | `lib/src/monaco/base/browser/ui/selectBox/selectBox.dart` | pending |
+| 968 | base | `base/browser/ui/selectBox/selectBox.ts` | `lib/src/monaco/base/browser/ui/selectBox/selectBox.dart` | tested |
 | 969 | base | `base/browser/ui/selectBox/selectBoxCustom.ts` | `lib/src/monaco/base/browser/ui/selectBox/selectBoxCustom.dart` | pending |
-| 970 | base | `base/browser/ui/selectBox/selectBoxNative.ts` | `lib/src/monaco/base/browser/ui/selectBox/selectBoxNative.dart` | pending |
+| 970 | base | `base/browser/ui/selectBox/selectBoxNative.ts` | `lib/src/monaco/base/browser/ui/selectBox/selectBoxNative.dart` | tested |
 | 971 | base | `base/browser/ui/severityIcon/severityIcon.ts` | `lib/src/monaco/base/browser/ui/severityIcon/severityIcon.dart` | tested |
 | 972 | base | `base/browser/ui/splitview/splitview.ts` | `lib/src/monaco/base/browser/ui/splitview/splitview.dart` | tested |
 | 973 | base | `base/browser/ui/table/table.ts` | `lib/src/monaco/base/browser/ui/table/table.dart` | tested |

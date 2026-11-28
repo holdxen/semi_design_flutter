@@ -33,7 +33,7 @@ import '../internal/data_grid/semi_sprites.dart';
 import '../internal/data_grid/render/semi_draw_grid_arg.dart';
 import '../internal/data_grid_overlay_editor/semi_data_grid_overlay_editor.dart';
 import '../internal/scrolling_data_grid/semi_autoscroll.dart';
-import '../internal/scrolling_data_grid/semi_data_grid_horizontal_scrollbar.dart';
+import '../internal/scrolling_data_grid/semi_data_grid_scrollbar.dart';
 import '../internal/scrolling_data_grid/semi_scrolling_data_grid.dart';
 import 'semi_clipboard.dart';
 import 'semi_data_editor_fns.dart';
@@ -3492,7 +3492,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   }
 
   // -------------------------------------------------------------------------
-  // Horizontal scrollbar overlay
+  // Scrollbar overlays
   // -------------------------------------------------------------------------
 
   void _setPointerOverGrid(bool value) {
@@ -3500,7 +3500,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     setState(() => _pointerOverGrid = value);
   }
 
-  /// Keeps the scrollbar revealed briefly after a wheel/touch/keyboard scroll,
+  /// Keeps the scrollbars revealed briefly after a wheel/touch/keyboard scroll,
   /// mirroring the "reveal while scrolling" half of `.semi-light-scrollbar`.
   void _bumpScrollbarActivity() {
     _scrollbarActivityTimer?.cancel();
@@ -3517,10 +3517,18 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     setState(() => _scrollbarInteracting = interacting);
   }
 
-  void _scrollToFromScrollbar(double offset) {
+  void _scrollToFromHorizontalScrollbar(double offset) {
     final next = clampDouble(offset, 0, _maxScrollX);
     if (next == _scrollX) return;
     setState(() => _scrollX = next);
+    _applyScroll();
+    _bumpScrollbarActivity();
+  }
+
+  void _scrollToFromVerticalScrollbar(double offset) {
+    final next = clampDouble(offset, 0, _maxScrollY);
+    if (next == _scrollY) return;
+    setState(() => _scrollY = next);
     _applyScroll();
     _bumpScrollbarActivity();
   }
@@ -3786,19 +3794,26 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         );
 
         // `.semi-light-scrollbar`: reveal on grid hover and while scrolling,
-        // fade out again afterwards. The thumb length mirrors the fraction of
-        // the horizontal content currently in view.
+        // fade out again afterwards. Each thumb length mirrors the fraction of
+        // the content currently in that axis' viewport.
         final scrollbarTheme = SemiScrollBarTheme.resolve(context);
-        final showScrollbar = _maxScrollX > 0 && _viewportWidth > 0;
-        final visibleExtent = _columnsWidth - _maxScrollX;
-        final thumbFraction = _columnsWidth <= 0
+        final showHorizontalScrollbar =
+            _maxScrollX > 0 && _viewportWidth > 0;
+        final horizontalVisibleExtent = _columnsWidth - _maxScrollX;
+        final horizontalThumbFraction = _columnsWidth <= 0
             ? 1.0
-            : (visibleExtent / _columnsWidth).clamp(0.0, 1.0);
+            : (horizontalVisibleExtent / _columnsWidth).clamp(0.0, 1.0);
+        final verticalContentExtent =
+            _rowsHeight + _remAdjustment.overscrollY;
+        final showVerticalScrollbar = _maxScrollY > 0 && _viewportHeight > 0;
+        final verticalVisibleExtent = verticalContentExtent - _maxScrollY;
+        final verticalThumbFraction = verticalContentExtent <= 0
+            ? 1.0
+            : (verticalVisibleExtent / verticalContentExtent).clamp(0.0, 1.0);
         final scrollbarVisible =
-            showScrollbar &&
-            (_pointerOverGrid ||
-                _scrollbarActivity ||
-                _scrollbarInteracting);
+            _pointerOverGrid ||
+            _scrollbarActivity ||
+            _scrollbarInteracting;
 
         return Shortcuts(
           shortcuts: _clipboardShortcuts,
@@ -3843,21 +3858,41 @@ class _SemiDataEditorState extends State<SemiDataEditor>
                         controller: _gridController,
                       ),
                     ),
-                    if (showScrollbar)
+                    if (showHorizontalScrollbar)
                       Positioned(
                         left: scrollbarTheme.mainAxisMargin,
                         right: scrollbarTheme.mainAxisMargin,
                         bottom: scrollbarTheme.crossAxisMargin,
                         height: scrollbarTheme.thickness,
-                        child: SemiDataGridHorizontalScrollbar(
+                        child: SemiDataGridScrollbar(
                           key: const ValueKey(
                             'semi-data-grid-horizontal-scrollbar',
                           ),
+                          axis: Axis.horizontal,
                           scrollOffset: _scrollX,
                           maxScrollOffset: _maxScrollX,
-                          thumbFraction: thumbFraction,
+                          thumbFraction: horizontalThumbFraction,
                           visible: scrollbarVisible,
-                          onScrollTo: _scrollToFromScrollbar,
+                          onScrollTo: _scrollToFromHorizontalScrollbar,
+                          onInteractionChanged: _setScrollbarInteracting,
+                        ),
+                      ),
+                    if (showVerticalScrollbar)
+                      Positioned(
+                        top: scrollbarTheme.mainAxisMargin,
+                        bottom: scrollbarTheme.mainAxisMargin,
+                        right: scrollbarTheme.crossAxisMargin,
+                        width: scrollbarTheme.thickness,
+                        child: SemiDataGridScrollbar(
+                          key: const ValueKey(
+                            'semi-data-grid-vertical-scrollbar',
+                          ),
+                          axis: Axis.vertical,
+                          scrollOffset: _scrollY,
+                          maxScrollOffset: _maxScrollY,
+                          thumbFraction: verticalThumbFraction,
+                          visible: scrollbarVisible,
+                          onScrollTo: _scrollToFromVerticalScrollbar,
                           onInteractionChanged: _setScrollbarInteracting,
                         ),
                       ),

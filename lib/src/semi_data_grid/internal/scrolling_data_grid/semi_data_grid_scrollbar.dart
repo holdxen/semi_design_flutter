@@ -1,16 +1,17 @@
-// Semi-style horizontal scrollbar for the canvas-based data grid.
+// Semi-style overlay scrollbars for the canvas-based data grid.
 //
 // Glide lays its canvas inside a native overflow container, so the browser
-// paints the scrollbar. The Flutter port drives `_scrollX` itself and has no
-// `Scrollable`, which leaves nothing for `RawScrollbar`/`SemiScrollBar` to
-// attach to. This widget reproduces the official `.semi-light-scrollbar` look
-// from [SemiScrollBarThemeData] on top of the grid instead: an 8px track-less
-// thumb with a 6px radius, `colorFill2` normally and `colorFill1` while the
-// thumb is hovered, fading in on grid hover and while scrolling.
+// paints the scrollbars. The Flutter port drives `_scrollX`/`_scrollY` itself
+// and has no `Scrollable`, which leaves nothing for `RawScrollbar`/
+// `SemiScrollBar` to attach to. This widget reproduces the official
+// `.semi-light-scrollbar` look from [SemiScrollBarThemeData] on top of the grid
+// instead: an 8px track-less thumb with a 6px radius, `colorFill2` normally and
+// `colorFill1` while the thumb is hovered, fading in on grid hover and while
+// scrolling.
 //
 // The scrollbar is purely a view of the grid's own scroll state: [onScrollTo]
-// reports an absolute horizontal offset in the same pixel space as
-// `SemiDataEditor`'s `_scrollX`.
+// reports an absolute offset in the same pixel space as the editor's
+// `_scrollX`/`_scrollY`.
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -18,10 +19,11 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/semi_scroll_bar_theme.dart';
 
-/// A horizontal overlay scrollbar driven by an externally owned offset.
-class SemiDataGridHorizontalScrollbar extends StatefulWidget {
-  const SemiDataGridHorizontalScrollbar({
+/// An overlay scrollbar driven by an externally owned offset.
+class SemiDataGridScrollbar extends StatefulWidget {
+  const SemiDataGridScrollbar({
     super.key,
+    required this.axis,
     required this.scrollOffset,
     required this.maxScrollOffset,
     required this.thumbFraction,
@@ -30,10 +32,13 @@ class SemiDataGridHorizontalScrollbar extends StatefulWidget {
     this.onInteractionChanged,
   }) : assert(maxScrollOffset >= 0);
 
-  /// Current horizontal scroll offset, in content pixels.
+  /// Which axis this scrollbar controls.
+  final Axis axis;
+
+  /// Current scroll offset, in content pixels.
   final double scrollOffset;
 
-  /// Maximum horizontal scroll offset. The bar is not drawn at zero.
+  /// Maximum scroll offset. The bar is not drawn at zero.
   final double maxScrollOffset;
 
   /// Visible fraction of the content, `0..1`; determines the thumb length.
@@ -50,12 +55,10 @@ class SemiDataGridHorizontalScrollbar extends StatefulWidget {
   final ValueChanged<bool>? onInteractionChanged;
 
   @override
-  State<SemiDataGridHorizontalScrollbar> createState() =>
-      _SemiDataGridHorizontalScrollbarState();
+  State<SemiDataGridScrollbar> createState() => _SemiDataGridScrollbarState();
 }
 
-class _SemiDataGridHorizontalScrollbarState
-    extends State<SemiDataGridHorizontalScrollbar> {
+class _SemiDataGridScrollbarState extends State<SemiDataGridScrollbar> {
   bool _thumbHovered = false;
   bool _dragging = false;
 
@@ -68,8 +71,15 @@ class _SemiDataGridHorizontalScrollbarState
   static const double _minThumbOpacity = 0.42;
   static const double _minThumbHoverOpacity = 0.68;
 
+  bool get _horizontal => widget.axis == Axis.horizontal;
+
   Color _ensureOpacity(Color color, double minOpacity) =>
       color.a >= minOpacity ? color : color.withValues(alpha: minOpacity);
+
+  double _axisPosition(Offset position) =>
+      _horizontal ? position.dx : position.dy;
+
+  double _thumbStart(Rect rect) => _horizontal ? rect.left : rect.top;
 
   void _setThumbHovered(bool value) {
     if (value == _thumbHovered) return;
@@ -84,20 +94,22 @@ class _SemiDataGridHorizontalScrollbarState
 
   void _handleDown(
     PointerDownEvent event, {
-    required double thumbStart,
+    required Rect thumbRect,
     required double thumbLength,
     required double travel,
   }) {
     if ((event.buttons & kPrimaryButton) == 0) return;
-    final x = event.localPosition.dx;
-    final onThumb = x >= thumbStart && x <= thumbStart + thumbLength;
+    final position = _axisPosition(event.localPosition);
+    final thumbStart = _thumbStart(thumbRect);
+    final onThumb =
+        position >= thumbStart && position <= thumbStart + thumbLength;
     if (onThumb) {
-      _dragAnchor = x - thumbStart;
+      _dragAnchor = position - thumbStart;
     } else {
       // Track click: centre the thumb under the pointer immediately, then let
       // the subsequent move continue from there (matches native scrollbars).
       _dragAnchor = thumbLength / 2;
-      _jumpTo(x - _dragAnchor, travel);
+      _jumpTo(position - _dragAnchor, travel);
     }
     setState(() => _dragging = true);
     widget.onInteractionChanged?.call(true);
@@ -105,7 +117,7 @@ class _SemiDataGridHorizontalScrollbarState
 
   void _handleMove(PointerMoveEvent event, double travel) {
     if (!_dragging) return;
-    _jumpTo(event.localPosition.dx - _dragAnchor, travel);
+    _jumpTo(_axisPosition(event.localPosition) - _dragAnchor, travel);
   }
 
   void _handleUp() {
@@ -132,29 +144,35 @@ class _SemiDataGridHorizontalScrollbarState
         curve: Curves.easeOut,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final trackWidth = constraints.maxWidth;
+            final trackExtent = _horizontal
+                ? constraints.maxWidth
+                : constraints.maxHeight;
+            final crossExtent = _horizontal
+                ? constraints.maxHeight
+                : constraints.maxWidth;
             final fraction = widget.thumbFraction.clamp(0.0, 1.0);
-            if (trackWidth <= 0 ||
+            if (trackExtent <= 0 ||
                 widget.maxScrollOffset <= 0 ||
                 fraction >= 1) {
-              return SizedBox(height: thickness);
+              return _horizontal
+                  ? SizedBox(height: thickness)
+                  : SizedBox(width: thickness);
             }
 
             // Clamp the thumb between the theme's minimum and the track. A
             // non-positive travel would make the offset mapping divide by zero.
             final thumbLength = math
-                .max(theme.minThumbLength, trackWidth * fraction)
-                .clamp(0.0, trackWidth)
+                .max(theme.minThumbLength, trackExtent * fraction)
+                .clamp(0.0, trackExtent)
                 .toDouble();
-            final travel = trackWidth - thumbLength;
+            final travel = trackExtent - thumbLength;
             final progress = (widget.scrollOffset / widget.maxScrollOffset)
                 .clamp(0.0, 1.0);
-            final thumbRect = Rect.fromLTWH(
-              travel * progress,
-              (constraints.maxHeight - thickness) / 2,
-              thumbLength,
-              thickness,
-            );
+            final start = travel * progress;
+            final crossStart = (crossExtent - thickness) / 2;
+            final thumbRect = _horizontal
+                ? Rect.fromLTWH(start, crossStart, thumbLength, thickness)
+                : Rect.fromLTWH(crossStart, start, thickness, thumbLength);
 
             return MouseRegion(
               cursor: _dragging
@@ -167,7 +185,7 @@ class _SemiDataGridHorizontalScrollbarState
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: (event) => _handleDown(
                   event,
-                  thumbStart: thumbRect.left,
+                  thumbRect: thumbRect,
                   thumbLength: thumbLength,
                   travel: travel,
                 ),
@@ -175,7 +193,7 @@ class _SemiDataGridHorizontalScrollbarState
                 onPointerUp: (_) => _handleUp(),
                 onPointerCancel: (_) => _handleUp(),
                 child: CustomPaint(
-                  size: Size(trackWidth, constraints.maxHeight),
+                  size: Size(constraints.maxWidth, constraints.maxHeight),
                   painter: _SemiScrollbarThumbPainter(
                     thumbRect: thumbRect,
                     color: _thumbHovered ? thumbHoverColor : thumbColor,
