@@ -2566,3 +2566,30 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 979 行 `pending` → `tested`（1413 → 1414，剩余 279）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4599 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### dataTree.ts 翻译 + truth 测试（2026-11-29，累计 1415/1693 文件 tested）
+
+- [x] `base/browser/ui/tree/dataTree.ts`（173 行）：`DataTree` 的 input 设置/清空、identity 校验、递归子节点构建、viewState 恢复（focus/selection/scrollTop）、`updateChildren` / `resort` / `refresh` 全量移植；待移植的 `AbstractTree` / `ObjectTreeModel` 以可注入 base/model carrier 承载。
+- [x] `tool/ts2dart/_batch701_truth.cjs` 加载真实 TS + fake AbstractTree/ObjectTreeModel 生成 7 组 truth；`test/monaco_batch701_test.dart` 7 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 990 行 `pending` → `tested`（1414 → 1415，剩余 278）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4606 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### tree.ts 翻译 + truth 测试（2026-11-29，累计 1416/1693 文件 tested）
+
+- [x] `base/browser/ui/tree/tree.ts`（263 行）：`TreeVisibility` / `TreeDragOverBubble` / `ObjectTreeElementCollapseState` / `TreeMouseEventTarget` 常量类，`TreeError`、`WeakMapper`（identity WeakMap 缓存）与 `TreeDragOverReactions` 四个工厂全量移植；接口按仓库惯例以本地 erased 声明承载。
+- [x] `tool/ts2dart/_batch702_truth.cjs` 加载真实 TS 生成 4 组 truth；`test/monaco_batch702_test.dart` 4 个测试逐项回放全部一致。truth harness 的 `ListDragOverEffect*` 枚举值已对齐既有 Dart 端口。
+- [x] `PORT_PROGRESS.md` 第 994 行 `pending` → `tested`（1415 → 1416，剩余 277）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4610 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### dnd.ts 翻译 + truth 测试（2026-11-29，累计 1417/1693 文件 tested）
+
+- [x] `editor/contrib/dnd/browser/dnd.ts`（242 行）：`DragAndDropController` 的修饰键判定、鼠标 down/up/drag/drop/cancel、blur 清理、选择集移动与拖拽命令执行、目标装饰显示全量移植；editor 事件与 `DragAndDropCommand` 以可注入 seam 承载。
+- [x] `tool/ts2dart/_batch703_truth.cjs` 加载真实 TS + fake editor/decorations 生成 6 组 truth；`test/monaco_batch703_test.dart` 6 个测试逐项回放全部一致。truth harness 的 `KeyCode` 值已对齐既有 Dart 端口。
+- [x] `PORT_PROGRESS.md` 第 449 行 `pending` → `tested`（1416 → 1417，剩余 276）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4616 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。

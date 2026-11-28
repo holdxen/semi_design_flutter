@@ -446,7 +446,7 @@
 | 437 | editor | `editor/contrib/cursorUndo/browser/cursorUndo.ts` | `lib/src/monaco/editor/contrib/cursorUndo/browser/cursorUndo.dart` | tested |
 | 438 | editor | `editor/contrib/cursorUndo/test/browser/cursorUndo.test.ts` | `lib/src/monaco/editor/contrib/cursorUndo/test/browser/cursorUndo.test.dart` | pending |
 | 439 | editor | `editor/contrib/diffEditorBreadcrumbs/browser/contribution.ts` | `lib/src/monaco/editor/contrib/diffEditorBreadcrumbs/browser/contribution.dart` | tested |
-| 440 | editor | `editor/contrib/dnd/browser/dnd.ts` | `lib/src/monaco/editor/contrib/dnd/browser/dnd.dart` | pending |
+| 440 | editor | `editor/contrib/dnd/browser/dnd.ts` | `lib/src/monaco/editor/contrib/dnd/browser/dnd.dart` | tested |
 | 441 | editor | `editor/contrib/dnd/browser/dragAndDropCommand.ts` | `lib/src/monaco/editor/contrib/dnd/browser/dragAndDropCommand.dart` | tested |
 | 442 | editor | `editor/contrib/documentSymbols/browser/documentSymbols.ts` | `lib/src/monaco/editor/contrib/documentSymbols/browser/documentSymbols.dart` | tested |
 | 443 | editor | `editor/contrib/documentSymbols/browser/outlineModel.ts` | `lib/src/monaco/editor/contrib/documentSymbols/browser/outlineModel.dart` | tested |
@@ -987,11 +987,11 @@
 | 978 | base | `base/browser/ui/tree/abstractTree.ts` | `lib/src/monaco/base/browser/ui/tree/abstractTree.dart` | pending |
 | 979 | base | `base/browser/ui/tree/asyncDataTree.ts` | `lib/src/monaco/base/browser/ui/tree/asyncDataTree.dart` | pending |
 | 980 | base | `base/browser/ui/tree/compressedObjectTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/compressedObjectTreeModel.dart` | pending |
-| 981 | base | `base/browser/ui/tree/dataTree.ts` | `lib/src/monaco/base/browser/ui/tree/dataTree.dart` | pending |
+| 981 | base | `base/browser/ui/tree/dataTree.ts` | `lib/src/monaco/base/browser/ui/tree/dataTree.dart` | tested |
 | 982 | base | `base/browser/ui/tree/indexTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/indexTreeModel.dart` | pending |
 | 983 | base | `base/browser/ui/tree/objectTree.ts` | `lib/src/monaco/base/browser/ui/tree/objectTree.dart` | pending |
 | 984 | base | `base/browser/ui/tree/objectTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/objectTreeModel.dart` | pending |
-| 985 | base | `base/browser/ui/tree/tree.ts` | `lib/src/monaco/base/browser/ui/tree/tree.dart` | pending |
+| 985 | base | `base/browser/ui/tree/tree.ts` | `lib/src/monaco/base/browser/ui/tree/tree.dart` | tested |
 | 986 | base | `base/browser/ui/widget.ts` | `lib/src/monaco/base/browser/ui/widget.dart` | tested |
 | 987 | base | `base/browser/window.ts` | `lib/src/monaco/base/browser/window.dart` | tested |
 | 988 | base | `base/common/actions.ts` | `lib/src/monaco/base/common/actions.dart` | tested |
