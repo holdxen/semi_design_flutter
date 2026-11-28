@@ -2311,3 +2311,19 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch669_truth.cjs` 加载真实 TS（tokenizerSyntaxTokenBackend + Position/LineRange/eolCounter 真实；TextModel/tokenization support/token stores/AttachedViews 最小 fake）生成 24 组 truth：无 support 的默认值（hasTokens/lineTokens/accurate/cheap/insertType/tokenizeLinesAt/state/token fire）、support 下 force 前后 hasTokens、token fire 计数、line token count/endOffset、insertType、tokenizeLinesAt 数量、content normal/EOL/flush 的 fire 与 hasTokens、背景 tokenizer 的 state/初始 1、setTokens→hasTokens+token fire、setFontInfo→font fire、backgroundTokenizationFinished→Completed 且只 fire 一次；`test/monaco_batch669_test.dart` 3 个测试全部回放通过。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7542 个 case 全绿（较上批 +3）。
+
+### structuralDiff.ts 翻译 + truth 测试（2026-11-28，累计 1385/1693 文件 tested）
+
+- [x] `editor/contrib/structuralDiff/common/structuralDiff.ts`（315 行）：结构化 diff 全量 1:1——`StructuralDiffs.TimeoutError` 与 `StructuralDiffs.compute`（取消/销毁早退、provider 优先级、`clampedInt` 时间预算、`raceCancellationError` 文本 diff、版本/取消检查、`toRangeMapping`/`innerChanges` 两路 context 装配、provider 异常跳过并回调 `onProviderError`、结果校验后附 context 返回）；`clampRange`（offset/position 双向夹取）、`toValidRange`、`containsChangedText`、`validateItem`（name/detail/kind、范围、selectionRange、父包含）、`validateCoverage`（textChangeIndex、范围、分类/标签）、`validateStructuralDiff`（id 唯一、双侧文件与全文档覆盖、节点包含与变更归属、覆盖不重叠、非 incomplete 时覆盖连续）。`languages.dart` 只有枚举，故 `StructuralDiffItem/Coverage/Node/Context/Result` 与 provider 契约在本文件内以窄 carrier 承载；`isEnumValue` 对齐 TS 数字枚举的反向映射。
+- [x] `tool/ts2dart/_batch670_truth.cjs` 加载真实 TS（Range/Position 真实；cancellation、registry、worker、configuration、errors 最小 fake）生成 36 组 truth：无 provider、预取消、销毁模型、默认/非法/负数/超大时间预算的 worker 参数、`nullTextDiff`、`quitEarly` 超时文案、provider 返回 undefined、抛错后切换 provider、全部抛错、取消错误、`innerChanges` 路径；以及 22 组 provider 结果校验（合法/嵌套、isIncomplete 非布尔、根非文件/非全文档、重复 id、空节点、非法 name/kind、越界/未包含范围、changes 无 item、coverage 索引/空/越界/分类/标签、覆盖重叠与不完整）。`test/monaco_batch670_test.dart` 7 个测试全部回放通过；测试内吞掉 `onUnexpectedExternalError` 的同步 rethrow 以对齐 TS 的异步上报语义。
+- [x] `PORT_PROGRESS.md` 第 683 行 `pending` → `tested`（1384 → 1385，剩余 308）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7549 个 case 全绿（较上批 +7）。
+
+### concat23Trees.test.ts 官方测试移植 + truth 回放（2026-11-28，累计 1386/1693 文件 tested）
+
+- [x] `editor/test/common/model/bracketPairColorizer/concat23Trees.test.ts`（94 行）：6 个 mocha case 全量 1:1 移植为 `concat23Trees.test.dart` 的顶层函数（`testClone` / `testEmptyList` / `testSameHeightLists` / `testDifferentHeightLists1~3` + `runAll`）；套件级 `ensureNoDisposablesAreLeakedInTestSuite()` 按既有惯例由外层 runner 承担。suite 内的 `equals` 与 `testMerge` 助手逐行照搬，保留 “trivial merge 不维持 (2,3) 不变量” 的参考树对照。
+- [x] `tool/ts2dart/_batch671_truth.cjs` 加载真实 TS（ast/concat23Trees/length/smallImmutableSet 全真实；Position/Range/TextLength 真实，BracketKind/CursorColumns/errors 打桩）生成 6 组 truth：Clone 的深度克隆等价性、Empty List、Same Height Lists（5 棵同高树）、Different Height Lists 的三种排列，每组输出官方 `equals` 判定与合并树/参考树的结构快照（kind/length/childrenLength/listHeight/missing 位掩码/子节点）。`test/monaco_batch671_test.dart` 5 个测试回放通过，并直接调用移植后的 `runAll()` 跑通原始断言。
+- [x] `PORT_PROGRESS.md` 第 826 行 `pending` → `tested`（1385 → 1386，剩余 307）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 issue；全量回归 7554 个 case 全绿（较上批 +5）。

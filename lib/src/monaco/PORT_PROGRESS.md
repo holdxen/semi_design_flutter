@@ -689,7 +689,7 @@
 | 680 | editor | `editor/contrib/stickyScroll/browser/stickyScrollWidget.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollWidget.dart` | pending |
 | 681 | editor | `editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts` | `lib/src/monaco/editor/contrib/stickyScroll/test/browser/stickyScroll.test.dart` | pending |
 | 682 | editor | `editor/contrib/structuralDiff/common/structuralDiff.contribution.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.contribution.dart` | tested |
-| 683 | editor | `editor/contrib/structuralDiff/common/structuralDiff.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.dart` | pending |
+| 683 | editor | `editor/contrib/structuralDiff/common/structuralDiff.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.dart` | tested |
 | 684 | editor | `editor/contrib/structuralDiff/test/common/structuralDiff.test.ts` | `lib/src/monaco/editor/contrib/structuralDiff/test/common/structuralDiff.test.dart` | pending |
 | 685 | editor | `editor/contrib/suggest/browser/completionModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/completionModel.dart` | pending |
 | 686 | editor | `editor/contrib/suggest/browser/suggest.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggest.dart` | pending |
@@ -832,7 +832,7 @@
 | 823 | editor | `editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.dart` | tested |
 | 824 | editor | `editor/test/common/model/bracketPairColorizer/brackets.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/brackets.test.dart` | tested |
 | 825 | editor | `editor/test/common/model/bracketPairColorizer/combineTextEditInfos.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/combineTextEditInfos.test.dart` | tested |
-| 826 | editor | `editor/test/common/model/bracketPairColorizer/concat23Trees.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/concat23Trees.test.dart` | pending |
+| 826 | editor | `editor/test/common/model/bracketPairColorizer/concat23Trees.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/concat23Trees.test.dart` | tested |
 | 827 | editor | `editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.dart` | pending |
 | 828 | editor | `editor/test/common/model/bracketPairColorizer/length.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/length.test.dart` | tested |
 | 829 | editor | `editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.dart` | tested |
