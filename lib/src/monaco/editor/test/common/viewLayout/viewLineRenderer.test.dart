@@ -3,24 +3,20 @@ import 'dart:convert' show jsonEncode;
 import '../../../../base/common/charCode.dart' show CharCode;
 import '../../../../base/common/strings.dart' as strings;
 import '../../../common/core/ranges/offsetRange.dart' show OffsetRange;
-import '../../../common/core/position.dart' show Position;
-import '../../../common/core/range.dart' show Range;
-import '../../../common/encodedTokenAttributes.dart'
-    show ColorId, MetadataConsts, StandardTokenType, TokenMetadata;
+import '../../../common/encodedTokenAttributes.dart' show MetadataConsts;
 import '../../../common/model.dart' show TextDirection;
 import '../../../common/tokens/lineTokens.dart' show IViewLineTokens;
 import '../../../common/viewLayout/lineDecorations.dart'
     show LineDecoration;
 import '../../../common/viewLayout/viewLineRenderer.dart' as vr;
 
+import '../../../common/viewModel/inlineDecorations.dart'
+    show InlineDecorationType;
+import '../core/testLineToken.dart' show TestLineToken, TestLineTokens;
+
 typedef CharacterMapping = vr.CharacterMapping;
 typedef DomPosition = vr.DomPosition;
 typedef RenderLineOutput2 = vr.RenderLineOutput2;
-
-
-import '../../../common/viewModel/inlineDecorations.dart'
-    show InlineDecoration, InlineDecorationType;
-import '../core/testLineToken.dart' show TestLineToken, TestLineTokens;
 
 class RenderLineInput extends vr.RenderLineInput {
   RenderLineInput(
@@ -83,9 +79,6 @@ void _add(List<Object?> entry) =>
     (records[currentCase] ??= <Object?>[]).add(entry);
 void _check(Object? a, Object? b) =>
     _add(<Object?>['eq', a.toString(), b.toString()]);
-void _checkJson(Object? a, Object? b) =>
-    _add(<Object?>['json', jsonEncode(a), jsonEncode(b)]);
-void _checkOk(Object? a) => _add(<Object?>['ok', a.toString(), 'true']);
 Object? _norm(Object? v) {
   if (v is List) return <Object?>['@list', ...v.map(_norm)];
   if (v is Map) {
@@ -104,6 +97,8 @@ Object? _norm(Object? v) {
   }
   return v;
 }
+void _checkJson(Object? a, Object? b) =>
+    _add(<Object?>['json', jsonEncode(_norm(a)), jsonEncode(_norm(b))]);
 void _assertSnapshot(Object? value, [String ext = '']) =>
     _add(<Object?>['snapshot', jsonEncode(_norm(value)), ext]);
 
@@ -144,6 +139,8 @@ _Inflated inflateRenderLineOutput(RenderLineOutput2 out) {
   return _Inflated(spans, out.characterMapping.inflate());
 }
 
+int _asInt(Object? value) => value is num ? value.round() : value as int;
+
 RenderLineInput _createRenderLineInput(Map<String, Object?> opts) {
   Object? get(String key, [Object? fallback]) => opts.containsKey(key) ? opts[key] : fallback;
   final List<LineDecoration> decorations =
@@ -160,21 +157,21 @@ RenderLineInput _createRenderLineInput(Map<String, Object?> opts) {
     get('continuesWithWrappedLine', false) as bool,
     get('isBasicASCII', true) as bool,
     get('containsRTL', false) as bool,
-    get('fauxIndentLength', 0) as int,
+    _asInt(get('fauxIndentLength', 0)),
     get('lineTokens', createViewLineTokens(<TestLineToken>[])) as IViewLineTokens,
     decorations,
-    get('tabSize', 4) as int,
-    get('startVisibleColumn', 0) as int,
-    get('spaceWidth', 10) as int,
-    get('middotWidth', 10) as int,
-    get('wsmiddotWidth', 10) as int,
-    get('stopRenderingLineAfter', -1) as int,
+    _asInt(get('tabSize', 4)),
+    _asInt(get('startVisibleColumn', 0)),
+    _asInt(get('spaceWidth', 10)),
+    _asInt(get('middotWidth', 10)),
+    _asInt(get('wsmiddotWidth', 10)),
+    _asInt(get('stopRenderingLineAfter', -1)),
     get('renderWhitespace', 'none') as String,
     get('renderControlCharacters', false) as bool,
     get('fontLigatures', false) as bool,
     selections,
     get('textDirection', TextDirection.LTR) as int,
-    get('verticalScrollbarSize', 14) as int,
+    _asInt(get('verticalScrollbarSize', 14)),
     get('renderNewLineWhenEmpty', false) as bool,
     get('useTwoCellFullwidthCharacters', false) as bool,
   );
@@ -192,6 +189,17 @@ List<String> render(String lineContent, [Map<String, Object?>? opts]) {
   };
   if (opts != null) merged.addAll(opts);
   return inflateRenderLineOutput(renderViewLine(_createRenderLineInput(merged))).html;
+}
+
+void assertSplitsTokens(String message, String lineContent,
+    List<Object?> expectedOutput, [bool fontLigatures = false]) {
+  final IViewLineTokens tokens =
+      createViewLineTokens(<Object?>[createPart(lineContent.length, 1)]);
+  final RenderLineOutput2 actual = renderViewLine(_createRenderLineInput(
+    <String, Object?>{'lineContent': lineContent, 'lineTokens': tokens,
+      if (fontLigatures) 'fontLigatures': true},
+  ));
+  _check(actual.html, '<span>${expectedOutput.join('')}</span>');
 }
 
 _Inflated testCreateLineParts(bool fontIsMonospace, String lineContent,
@@ -299,9 +307,9 @@ void assertCharacterMapping3(
 
 void test_000() {
   currentCase = 'renderViewLine :: replaces spaces';
-  assertCharacterReplacement(" ", 4, "\\u00a0", <Object?>[0, 1]);
-  assertCharacterReplacement("  ", 4, "\\u00a0\\u00a0", <Object?>[0, 1, 2]);
-  assertCharacterReplacement("a  b", 4, "a\\u00a0\\u00a0b", <Object?>[0, 1, 2, 3, 4]);
+  assertCharacterReplacement(" ", 4, " ", <Object?>[0, 1]);
+  assertCharacterReplacement("  ", 4, "  ", <Object?>[0, 1, 2]);
+  assertCharacterReplacement("a  b", 4, "a  b", <Object?>[0, 1, 2, 3, 4]);
 }
 
 void test_001() {
@@ -313,18 +321,18 @@ void test_001() {
 
 void test_002() {
   currentCase = 'renderViewLine :: replaces some bad characters';
-  assertCharacterReplacement("a\\0b", 4, "a&#00;b", <Object?>[0, 1, 2, 3]);
-  assertCharacterReplacement("a' + String.fromCharCode(CharCode.UTF8_BOM) + 'b", 4, "a\\ufffdb", <Object?>[0, 1, 2, 3]);
-  assertCharacterReplacement("a\\u2028b", 4, "a\\ufffdb", <Object?>[0, 1, 2, 3]);
+  assertCharacterReplacement("a b", 4, "a&#00;b", <Object?>[0, 1, 2, 3]);
+  assertCharacterReplacement("a" + String.fromCharCode(CharCode.UTF8_BOM) + "b", 4, "a�b", <Object?>[0, 1, 2, 3]);
+  assertCharacterReplacement("a b", 4, "a�b", <Object?>[0, 1, 2, 3]);
 }
 
 void test_003() {
   currentCase = 'renderViewLine :: handles tabs';
-  assertCharacterReplacement("\t", 4, "\\u00a0\\u00a0\\u00a0\\u00a0", <Object?>[0, 4]);
-  assertCharacterReplacement("x\t", 4, "x\\u00a0\\u00a0\\u00a0", <Object?>[0, 1, 4]);
-  assertCharacterReplacement("xx\t", 4, "xx\\u00a0\\u00a0", <Object?>[0, 1, 2, 4]);
-  assertCharacterReplacement("xxx\t", 4, "xxx\\u00a0", <Object?>[0, 1, 2, 3, 4]);
-  assertCharacterReplacement("xxxx\t", 4, "xxxx\\u00a0\\u00a0\\u00a0\\u00a0", <Object?>[0, 1, 2, 3, 4, 8]);
+  assertCharacterReplacement("	", 4, "    ", <Object?>[0, 4]);
+  assertCharacterReplacement("x	", 4, "x   ", <Object?>[0, 1, 4]);
+  assertCharacterReplacement("xx	", 4, "xx  ", <Object?>[0, 1, 2, 4]);
+  assertCharacterReplacement("xxx	", 4, "xxx ", <Object?>[0, 1, 2, 3, 4]);
+  assertCharacterReplacement("xxxx	", 4, "xxxx    ", <Object?>[0, 1, 2, 3, 4, 8]);
 }
 
 void test_004() {
@@ -356,7 +364,7 @@ void test_007() {
 
 void test_008() {
   currentCase = 'renderViewLine :: typical';
-  var lineContent = "\t    export class Game { // http://test.com     ";
+  var lineContent = "	    export class Game { // http://test.com     ";
   var lineTokens = createViewLineTokens(<Object?>[createPart(5, 1), createPart(11, 2), createPart(12, 3), createPart(17, 4), createPart(18, 5), createPart(22, 6), createPart(23, 7), createPart(24, 8), createPart(25, 9), createPart(28, 10), createPart(43, 11), createPart(48, 12)]);
   var _actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': lineContent, 'lineTokens': lineTokens, 'renderWhitespace': "boundary"}));
   var inflated = inflateRenderLineOutput(_actual);
@@ -366,7 +374,7 @@ void test_008() {
 
 void test_009() {
   currentCase = 'renderViewLine :: issue-2255-1';
-  var lineContent = "\t\t\tcursorStyle:\t\t\t\t\t\t(prevOpts.cursorStyle !== newOpts.cursorStyle),";
+  var lineContent = "			cursorStyle:						(prevOpts.cursorStyle !== newOpts.cursorStyle),";
   var lineTokens = createViewLineTokens(<Object?>[createPart(3, 1), createPart(15, 2), createPart(21, 3), createPart(22, 4), createPart(43, 5), createPart(45, 6), createPart(46, 7), createPart(66, 8), createPart(67, 9), createPart(68, 10)]);
   var _actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': lineContent, 'lineTokens': lineTokens}));
   var inflated = inflateRenderLineOutput(_actual);
@@ -376,7 +384,7 @@ void test_009() {
 
 void test_010() {
   currentCase = 'renderViewLine :: issue-2255-2';
-  var lineContent = " \t\t\tcursorStyle:\t\t\t\t\t\t(prevOpts.cursorStyle !== newOpts.cursorStyle),";
+  var lineContent = " 			cursorStyle:						(prevOpts.cursorStyle !== newOpts.cursorStyle),";
   var lineTokens = createViewLineTokens(<Object?>[createPart(4, 1), createPart(16, 2), createPart(22, 3), createPart(23, 4), createPart(44, 5), createPart(46, 6), createPart(47, 7), createPart(67, 8), createPart(68, 9), createPart(69, 10)]);
   var _actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': lineContent, 'lineTokens': lineTokens}));
   var inflated = inflateRenderLineOutput(_actual);
@@ -446,7 +454,7 @@ void test_016() {
 
 void test_017() {
   currentCase = 'renderViewLine :: issue-277693';
-  var lineContent = "نام کاربر: ${user.firstName}";
+  var lineContent = "نام کاربر: \${user.firstName}";
   var lineTokens = createViewLineTokens(<Object?>[createPart(9, 1), createPart(11, 1), createPart(13, 2), createPart(17, 3), createPart(18, 4), createPart(27, 3), createPart(28, 2)]);
   var actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': lineContent, 'isBasicASCII': false, 'containsRTL': true, 'lineTokens': lineTokens}));
   var inflated = inflateRenderLineOutput(actual);
@@ -457,11 +465,18 @@ void test_017() {
 void test_018() {
   currentCase = 'renderViewLine :: issue-6885';
   var _lineText = "This is just a long line that contains very interesting text. This is just a long line that contains very interesting text.";
+  assertSplitsTokens("49 chars", _lineText.substring(0, 0 + 49), <Object?>["<span class=\"mtk1\">This is just a long line that contains very inter</span>"]);
+  assertSplitsTokens("50 chars", _lineText.substring(0, 0 + 50), <Object?>["<span class=\"mtk1\">This is just a long line that contains very intere</span>"]);
+  assertSplitsTokens("51 chars", _lineText.substring(0, 0 + 51), <Object?>["<span class=\"mtk1\">This is just a long line that contains very intere</span>", "<span class=\"mtk1\">s</span>"]);
+  assertSplitsTokens("99 chars", _lineText.substring(0, 0 + 99), <Object?>["<span class=\"mtk1\">This is just a long line that contains very intere</span>", "<span class=\"mtk1\">sting text. This is just a long line that contain</span>"]);
+  assertSplitsTokens("100 chars", _lineText.substring(0, 0 + 100), <Object?>["<span class=\"mtk1\">This is just a long line that contains very intere</span>", "<span class=\"mtk1\">sting text. This is just a long line that contains</span>"]);
+  assertSplitsTokens("101 chars", _lineText.substring(0, 0 + 101), <Object?>["<span class=\"mtk1\">This is just a long line that contains very intere</span>", "<span class=\"mtk1\">sting text. This is just a long line that contains</span>", "<span class=\"mtk1\"> </span>"]);
 }
 
 void test_019() {
   currentCase = 'renderViewLine :: issue-21476';
   var _lineText = "This is just a long line that contains very interesting text. This is just a long line that contains very interesting text.";
+  assertSplitsTokens("101 chars", _lineText.substring(0, 0 + 101), <Object?>["<span class=\"mtk1\">This is just a long line that contains very </span>", "<span class=\"mtk1\">interesting text. This is just a long line that </span>", "<span class=\"mtk1\">contains </span>"], true);
 }
 
 void test_020() {
@@ -482,7 +497,7 @@ void test_021() {
 
 void test_022() {
   currentCase = 'renderViewLine :: issue-95685';
-  var lineContent = "var ftext = [\\u2029\"Und\", \"dann\", \"eines\"];";
+  var lineContent = "var ftext = [ \"Und\", \"dann\", \"eines\"];";
   var lineTokens = createViewLineTokens(<Object?>[createPart(lineContent.length, 1)]);
   var actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': lineContent, 'isBasicASCII': false, 'lineTokens': lineTokens}));
   var inflated = inflateRenderLineOutput(actual);
@@ -548,28 +563,28 @@ void test_029() {
 
 void test_030() {
   currentCase = 'renderViewLine2 :: ws-2-tabs';
-  var actual = testCreateLineParts(false, "\t\tHello world!\t", <Object?>[createPart(2, 1), createPart(4, 2), createPart(15, 3)], 0, "boundary", null);
+  var actual = testCreateLineParts(false, "		Hello world!	", <Object?>[createPart(2, 1), createPart(4, 2), createPart(15, 3)], 0, "boundary", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_031() {
   currentCase = 'renderViewLine2 :: ws-mixed';
-  var actual = testCreateLineParts(false, "  \t\t  Hello world! \t  \t   \t    ", <Object?>[createPart(6, 1), createPart(8, 2), createPart(31, 3)], 0, "boundary", null);
+  var actual = testCreateLineParts(false, "  		  Hello world! 	  	   	    ", <Object?>[createPart(6, 1), createPart(8, 2), createPart(31, 3)], 0, "boundary", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_032() {
   currentCase = 'renderViewLine2 :: ws-faux-indent';
-  var actual = testCreateLineParts(false, "\t\t  Hello world! \t  \t   \t    ", <Object?>[createPart(4, 1), createPart(6, 2), createPart(29, 3)], 2, "boundary", null);
+  var actual = testCreateLineParts(false, "		  Hello world! 	  	   	    ", <Object?>[createPart(4, 1), createPart(6, 2), createPart(29, 3)], 2, "boundary", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_033() {
   currentCase = 'renderViewLine2 :: ws-monospace';
-  var actual = testCreateLineParts(true, "\t\t  Hello world! \t  \t   \t    ", <Object?>[createPart(4, 1), createPart(6, 2), createPart(29, 3)], 2, "boundary", null);
+  var actual = testCreateLineParts(true, "		  Hello world! 	  	   	    ", <Object?>[createPart(4, 1), createPart(6, 2), createPart(29, 3)], 2, "boundary", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
@@ -583,42 +598,42 @@ void test_034() {
 
 void test_035() {
   currentCase = 'renderViewLine2 :: ws-all-middle';
-  var actual = testCreateLineParts(false, " Hello world!\t", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "all", null);
+  var actual = testCreateLineParts(false, " Hello world!	", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "all", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_036() {
   currentCase = 'renderViewLine2 :: ws-sel-none';
-  var actual = testCreateLineParts(false, " Hello world!\t", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", null);
+  var actual = testCreateLineParts(false, " Hello world!	", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_037() {
   currentCase = 'renderViewLine2 :: ws-sel-whole';
-  var actual = testCreateLineParts(false, " Hello world!\t", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(0, 14)]);
+  var actual = testCreateLineParts(false, " Hello world!	", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(0, 14)]);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_038() {
   currentCase = 'renderViewLine2 :: ws-sel-partial';
-  var actual = testCreateLineParts(false, " Hello world!\t", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(0, 5)]);
+  var actual = testCreateLineParts(false, " Hello world!	", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(0, 5)]);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_039() {
   currentCase = 'renderViewLine2 :: ws-sel-multiple';
-  var actual = testCreateLineParts(false, " Hello world!\t", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(0, 5), OffsetRange(9, 14)]);
+  var actual = testCreateLineParts(false, " Hello world!	", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(0, 5), OffsetRange(9, 14)]);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
 
 void test_040() {
   currentCase = 'renderViewLine2 :: ws-sel-unsorted';
-  var actual = testCreateLineParts(false, " Hello world!\t", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(9, 14), OffsetRange(0, 5)]);
+  var actual = testCreateLineParts(false, " Hello world!	", <Object?>[createPart(4, 0), createPart(6, 1), createPart(14, 2)], 0, "selection", <Object?>[OffsetRange(9, 14), OffsetRange(0, 5)]);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
@@ -639,7 +654,7 @@ void test_042() {
 
 void test_043() {
   currentCase = 'renderViewLine2 :: ws-trail-with-trail';
-  var actual = testCreateLineParts(false, " Hello world! \t", <Object?>[createPart(4, 0), createPart(6, 1), createPart(15, 2)], 0, "trailing", null);
+  var actual = testCreateLineParts(false, " Hello world! 	", <Object?>[createPart(4, 0), createPart(6, 1), createPart(15, 2)], 0, "trailing", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
@@ -653,7 +668,7 @@ void test_044() {
 
 void test_045() {
   currentCase = 'renderViewLine2 :: ws-trail-only';
-  var actual = testCreateLineParts(false, " \t ", <Object?>[createPart(2, 0), createPart(3, 1)], 0, "trailing", null);
+  var actual = testCreateLineParts(false, " 	 ", <Object?>[createPart(2, 0), createPart(3, 1)], 0, "trailing", null);
   _assertSnapshot(actual.html.join(""), 'html');
   _assertSnapshot(actual.mapping);
 }
@@ -668,7 +683,7 @@ void test_046() {
 
 void test_047() {
   currentCase = 'renderViewLine2 :: issue-11485';
-  var lineContent = "\tbla";
+  var lineContent = "	bla";
   var actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': lineContent, 'lineTokens': createViewLineTokens(<Object?>[createPart(4, 3)]), 'lineDecorations': <Object?>[LineDecoration(1, 2, "before", InlineDecorationType.Before)], 'renderWhitespace': "all", 'fontLigatures': true}));
   var inflated = inflateRenderLineOutput(actual);
   _assertSnapshot(inflated.html.join(""), 'html');
@@ -677,7 +692,7 @@ void test_047() {
 
 void test_048() {
   currentCase = 'renderViewLine2 :: issue-32436';
-  var lineContent = "\tbla";
+  var lineContent = "	bla";
   var actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': lineContent, 'lineTokens': createViewLineTokens(<Object?>[createPart(4, 3)]), 'lineDecorations': <Object?>[LineDecoration(2, 3, "before", InlineDecorationType.Before)], 'renderWhitespace': "all", 'fontLigatures': true}));
   var inflated = inflateRenderLineOutput(actual);
   _assertSnapshot(inflated.html.join(""), 'html');
@@ -719,7 +734,7 @@ void test_052() {
 
 void test_053() {
   currentCase = 'renderViewLine2 :: issue-38935';
-  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'useMonospaceOptimizations': true, 'lineContent': "\t}", 'lineTokens': createViewLineTokens(<Object?>[createPart(2, 3)]), 'lineDecorations': <Object?>[LineDecoration(3, 3, "ced-TextEditorDecorationType2-5e9b9b3f-3 ced-TextEditorDecorationType2-3", InlineDecorationType.Before), LineDecoration(3, 3, "ced-TextEditorDecorationType2-5e9b9b3f-4 ced-TextEditorDecorationType2-4", InlineDecorationType.After)], 'stopRenderingLineAfter': 10000}));
+  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'useMonospaceOptimizations': true, 'lineContent': "	}", 'lineTokens': createViewLineTokens(<Object?>[createPart(2, 3)]), 'lineDecorations': <Object?>[LineDecoration(3, 3, "ced-TextEditorDecorationType2-5e9b9b3f-3 ced-TextEditorDecorationType2-3", InlineDecorationType.Before), LineDecoration(3, 3, "ced-TextEditorDecorationType2-5e9b9b3f-4 ced-TextEditorDecorationType2-4", InlineDecorationType.After)], 'stopRenderingLineAfter': 10000}));
   var inflated = inflateRenderLineOutput(actual);
   _assertSnapshot(inflated.html.join(""), 'html');
   _assertSnapshot(inflated.mapping);
@@ -735,7 +750,7 @@ void test_054() {
 
 void test_055() {
   currentCase = 'renderViewLine2 :: issue-22832-1';
-  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'useMonospaceOptimizations': true, 'lineContent': "asd = \"擦\"\t\t#asd", 'isBasicASCII': false, 'lineTokens': createViewLineTokens(<Object?>[createPart(15, 3)]), 'stopRenderingLineAfter': 10000}));
+  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'useMonospaceOptimizations': true, 'lineContent': "asd = \"擦\"		#asd", 'isBasicASCII': false, 'lineTokens': createViewLineTokens(<Object?>[createPart(15, 3)]), 'stopRenderingLineAfter': 10000}));
   var inflated = inflateRenderLineOutput(actual);
   _assertSnapshot(inflated.html.join(""), 'html');
   _assertSnapshot(inflated.mapping);
@@ -743,7 +758,7 @@ void test_055() {
 
 void test_056() {
   currentCase = 'renderViewLine2 :: issue-22832-2';
-  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'useMonospaceOptimizations': true, 'lineContent': "asd = \"擦\"\t\t#asd", 'isBasicASCII': false, 'lineTokens': createViewLineTokens(<Object?>[createPart(15, 3)]), 'stopRenderingLineAfter': 10000, 'renderWhitespace': "all"}));
+  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'useMonospaceOptimizations': true, 'lineContent': "asd = \"擦\"		#asd", 'isBasicASCII': false, 'lineTokens': createViewLineTokens(<Object?>[createPart(15, 3)]), 'stopRenderingLineAfter': 10000, 'renderWhitespace': "all"}));
   var inflated = inflateRenderLineOutput(actual);
   _assertSnapshot(inflated.html.join(""), 'html');
   _assertSnapshot(inflated.mapping);
@@ -799,7 +814,7 @@ void test_062() {
 
 void test_063() {
   currentCase = 'renderViewLine2 :: issue-91936';
-  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': "                    else if ($s = 08) then '\\b'", 'lineTokens': createViewLineTokens(<Object?>[createPart(20, 1), createPart(24, 15), createPart(25, 1), createPart(27, 15), createPart(28, 1), createPart(29, 1), createPart(29, 1), createPart(31, 16), createPart(32, 1), createPart(33, 1), createPart(34, 1), createPart(36, 6), createPart(36, 1), createPart(37, 1), createPart(38, 1), createPart(42, 15), createPart(43, 1), createPart(47, 11)]), 'stopRenderingLineAfter': 10000, 'renderWhitespace': "selection", 'selectionsOnLine': <Object?>[OffsetRange(0, 47)], 'middotWidth': 11, 'wsmiddotWidth': 11}));
+  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'lineContent': "                    else if (\$s = 08) then '\\b'", 'lineTokens': createViewLineTokens(<Object?>[createPart(20, 1), createPart(24, 15), createPart(25, 1), createPart(27, 15), createPart(28, 1), createPart(29, 1), createPart(29, 1), createPart(31, 16), createPart(32, 1), createPart(33, 1), createPart(34, 1), createPart(36, 6), createPart(36, 1), createPart(37, 1), createPart(38, 1), createPart(42, 15), createPart(43, 1), createPart(47, 11)]), 'stopRenderingLineAfter': 10000, 'renderWhitespace': "selection", 'selectionsOnLine': <Object?>[OffsetRange(0, 47)], 'middotWidth': 11, 'wsmiddotWidth': 11}));
   var inflated = inflateRenderLineOutput(actual);
   _assertSnapshot(inflated.html.join(""), 'html');
   _assertSnapshot(inflated.mapping);
@@ -807,7 +822,7 @@ void test_063() {
 
 void test_064() {
   currentCase = 'renderViewLine2 :: issue-119416';
-  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'canUseHalfwidthRightwardsArrow': false, 'lineContent': "[' + String.fromCharCode(127) + '] [' + String.fromCharCode(0) + ']", 'lineTokens': createViewLineTokens(<Object?>[createPart(7, 3)]), 'stopRenderingLineAfter': 10000, 'renderControlCharacters': true, 'fontLigatures': true}));
+  var actual = renderViewLine(createRenderLineInput(<String, Object?>{'canUseHalfwidthRightwardsArrow': false, 'lineContent': "[" + String.fromCharCode(127) + "] [" + String.fromCharCode(0) + "]", 'lineTokens': createViewLineTokens(<Object?>[createPart(7, 3)]), 'stopRenderingLineAfter': 10000, 'renderControlCharacters': true, 'fontLigatures': true}));
   var inflated = inflateRenderLineOutput(actual);
   _assertSnapshot(inflated.html.join(""), 'html');
   _assertSnapshot(inflated.mapping);
@@ -869,7 +884,7 @@ void test_068() {
 
 void test_069() {
   currentCase = 'renderViewLine2 :: getColumnOfLinePartOffset 3 - tab with tab size 6';
-  var testGetColumnOfLinePartOffset = createTestGetColumnOfLinePartOffset("\t", 6, <Object?>[createPart(1, 1)], <Object?>[6]);
+  var testGetColumnOfLinePartOffset = createTestGetColumnOfLinePartOffset("	", 6, <Object?>[createPart(1, 1)], <Object?>[6]);
   testGetColumnOfLinePartOffset(0, 6, 0, 1);
   testGetColumnOfLinePartOffset(0, 6, 1, 1);
   testGetColumnOfLinePartOffset(0, 6, 2, 1);
@@ -881,7 +896,7 @@ void test_069() {
 
 void test_070() {
   currentCase = 'renderViewLine2 :: getColumnOfLinePartOffset 4 - once indented line, tab size 4';
-  var testGetColumnOfLinePartOffset = createTestGetColumnOfLinePartOffset("\tfunction", 4, <Object?>[createPart(1, 1), createPart(9, 2)], <Object?>[4, 8]);
+  var testGetColumnOfLinePartOffset = createTestGetColumnOfLinePartOffset("	function", 4, <Object?>[createPart(1, 1), createPart(9, 2)], <Object?>[4, 8]);
   testGetColumnOfLinePartOffset(0, 4, 0, 1);
   testGetColumnOfLinePartOffset(0, 4, 1, 1);
   testGetColumnOfLinePartOffset(0, 4, 2, 1);
@@ -900,7 +915,7 @@ void test_070() {
 
 void test_071() {
   currentCase = 'renderViewLine2 :: getColumnOfLinePartOffset 5 - twice indented line, tab size 4';
-  var testGetColumnOfLinePartOffset = createTestGetColumnOfLinePartOffset("\t\tfunction", 4, <Object?>[createPart(2, 1), createPart(10, 2)], <Object?>[8, 8]);
+  var testGetColumnOfLinePartOffset = createTestGetColumnOfLinePartOffset("		function", 4, <Object?>[createPart(2, 1), createPart(10, 2)], <Object?>[8, 8]);
   testGetColumnOfLinePartOffset(0, 8, 0, 1);
   testGetColumnOfLinePartOffset(0, 8, 1, 1);
   testGetColumnOfLinePartOffset(0, 8, 2, 1);
@@ -953,7 +968,7 @@ void test_077() {
 
 void test_078() {
   currentCase = 'renderViewLine - useTwoCellFullwidthCharacters :: Hangul Jamo outside the shared full-width classification is left alone';
-  var hangulJamo = "\\u1100";
+  var hangulJamo = "ᄀ";
   _checkJson(render(hangulJamo), <Object?>["<span class=\"mtk1\">${hangulJamo}</span>"]);
 }
 
@@ -969,7 +984,7 @@ void test_080() {
 
 void test_081() {
   currentCase = 'renderViewLine - useTwoCellFullwidthCharacters :: characters included by the shared full-width classification are centered';
-  var vaiSyllable = "\\uA500";
+  var vaiSyllable = "ꔀ";
   _checkJson(render(vaiSyllable), <Object?>["<span${cell(20)} class=\"mtk1 mtkfullwidth\">${vaiSyllable}</span>"]);
 }
 
@@ -1005,20 +1020,20 @@ void test_087() {
 
 void test_088() {
   currentCase = 'renderViewLine - useTwoCellFullwidthCharacters :: characters outside the shared full-width classification are not centered';
-  var ideograph = "\\u{2000B}";
+  var ideograph = "𠀋";
   _checkJson(render("${ideograph}漢"), <Object?>["<span class=\"mtk1\">${ideograph}</span>", "<span${cell(20)} class=\"mtk1 mtkfullwidth\">漢</span>"]);
 }
 
 void test_089() {
   currentCase = 'renderViewLine - useTwoCellFullwidthCharacters :: supplementary characters with variation selectors are left intact';
-  var ideographWithVariationSelector = "\\u{2000B}\\uFE00";
+  var ideographWithVariationSelector = "𠀋︀";
   _checkJson(render(ideographWithVariationSelector), <Object?>["<span class=\"mtk1\">${ideographWithVariationSelector}</span>"]);
 }
 
 void test_090() {
   currentCase = 'renderViewLine - useTwoCellFullwidthCharacters :: emoji modifier and ZWJ sequences are left intact';
-  var emojiWithModifier = "\\u{1F469}\\u{1F3FD}";
-  var emojiWithZwj = "\\u{1F469}\\u200D\\u{1F4BB}";
+  var emojiWithModifier = "👩🏽";
+  var emojiWithZwj = "👩‍💻";
   _checkJson(<String, Object?>{'modifier': render(emojiWithModifier), 'zwj': render(emojiWithZwj)}, <String, Object?>{'modifier': <Object?>["<span class=\"mtk1\">${emojiWithModifier}</span>"], 'zwj': <Object?>["<span class=\"mtk1\">${emojiWithZwj}</span>"]});
 }
 

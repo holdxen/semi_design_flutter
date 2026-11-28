@@ -892,7 +892,7 @@
 | 883 | editor | `editor/test/common/viewLayout/lineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart` | tested |
 | 884 | editor | `editor/test/common/viewLayout/lineHeights.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart` | tested |
 | 885 | editor | `editor/test/common/viewLayout/linesLayout.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/linesLayout.test.dart` | tested |
-| 886 | editor | `editor/test/common/viewLayout/viewLineRenderer.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/viewLineRenderer.test.dart` | pending |
+| 886 | editor | `editor/test/common/viewLayout/viewLineRenderer.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/viewLineRenderer.test.dart` | tested |
 | 887 | editor | `editor/test/common/viewModel/glyphLanesModel.test.ts` | `lib/src/monaco/editor/test/common/viewModel/glyphLanesModel.test.dart` | tested |
 | 888 | editor | `editor/test/common/viewModel/inlineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewModel/inlineDecorations.test.dart` | tested |
 | 889 | editor | `editor/test/common/viewModel/lineBreakData.test.ts` | `lib/src/monaco/editor/test/common/viewModel/lineBreakData.test.dart` | tested |

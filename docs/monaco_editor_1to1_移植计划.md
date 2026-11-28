@@ -2537,3 +2537,13 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 443 行 `pending` → `tested`（1410 → 1411，剩余 282）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7636 个 case 全绿（较上批 +1）。
+
+
+### viewLineRenderer.test.ts 官方测试移植 + truth 回放（2026-11-29，累计 1413/1693 文件 tested）
+
+- [x] `editor/test/common/viewLayout/viewLineRenderer.test.ts`（1878 行）：97 个 case 全量移植为 `viewLineRenderer.test.dart`；字符替换/HTML 转义、token/part 拆分、溢出截断、字符映射、`getColumn`、全角字符居中逐项照搬为记录器。
+- [x] `tool/ts2dart/_batch698_truth.cjs` 加载真实 renderer / token 实现与官方测试体（`assertSnapshot` 改为记录器）生成 97 组 truth；`test/monaco_batch698_test.dart` 逐例回放全部一致。
+- [x] 适配：Dart 移植把宽度参数建模为 `int`，truth harness 对分数宽度按 `Math.round` 归一；`nls.localize` 的 `{0}` 占位符按真实参数格式化。
+- [x] `PORT_PROGRESS.md` 第 895 行 `pending` → `tested`（1412 → 1413，剩余 282）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 **4591 个 case 全绿**。全量 `flutter test` 被外部并行改动引入的 `test/semi_design_flutter_test.dart: Calculator not found` 阻断，与本批无关。

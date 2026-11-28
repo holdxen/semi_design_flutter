@@ -21,7 +21,7 @@ class _SemiDataGridPageState extends State<SemiDataGridPage> {
   /// Three groups of four columns; renamed through the group-header action.
   final List<String> _groupNames = ['Group A', 'Group B', 'Group C'];
 
-  String _status = '点击单元格，第二次点击或回车进入编辑；拖动表头边缘可调整列宽';
+  String _status = '点击单元格，第二次点击或回车进入编辑；拖动表头边缘可调整列宽；悬停表格底部显示横向滚动条';
 
   @override
   void initState() {

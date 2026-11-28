@@ -23,6 +23,7 @@ import '../cells/semi_cell_types.dart';
 import '../common/semi_is_hotkey.dart';
 import '../common/semi_math.dart';
 import '../common/semi_utils.dart';
+import '../../theme/semi_scroll_bar_theme.dart';
 import '../../theme/semi_theme.dart';
 import '../../theme/semi_theme_data.dart';
 import '../internal/data_grid/semi_data_grid.dart';
@@ -32,6 +33,7 @@ import '../internal/data_grid/semi_sprites.dart';
 import '../internal/data_grid/render/semi_draw_grid_arg.dart';
 import '../internal/data_grid_overlay_editor/semi_data_grid_overlay_editor.dart';
 import '../internal/scrolling_data_grid/semi_autoscroll.dart';
+import '../internal/scrolling_data_grid/semi_data_grid_horizontal_scrollbar.dart';
 import '../internal/scrolling_data_grid/semi_scrolling_data_grid.dart';
 import 'semi_clipboard.dart';
 import 'semi_data_editor_fns.dart';
@@ -640,6 +642,19 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   Duration _lastInertiaTick = Duration.zero;
   Offset _inertiaVelocity = Offset.zero;
 
+  // Horizontal scrollbar overlay. The grid has no `Scrollable`, so its
+  // scrollbar is painted on top of the canvas and driven by the same
+  // `_scrollX`/`_maxScrollX` pair the rest of the editor uses.
+  bool _pointerOverGrid = false;
+  bool _scrollbarActivity = false;
+  bool _scrollbarInteracting = false;
+  Timer? _scrollbarActivityTimer;
+
+  /// How long the horizontal scrollbar stays revealed after a scroll tick.
+  static const Duration _scrollbarActivityDuration = Duration(
+    milliseconds: 900,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -681,6 +696,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     _searchFocusNode.dispose();
     _autoscrollTicker.dispose();
     _inertiaTicker.dispose();
+    _scrollbarActivityTimer?.cancel();
     super.dispose();
   }
 
@@ -2331,6 +2347,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       _scrollY = clampDouble(_scrollY + scrollY, 0, _maxScrollY);
     });
     _applyScroll();
+    _bumpScrollbarActivity();
   }
 
   // -------------------------------------------------------------------------
@@ -2782,6 +2799,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       _scrollY = clampDouble(_scrollY + dy, 0, _maxScrollY);
     });
     _applyScroll();
+    _bumpScrollbarActivity();
     _adjustSelectionOnScroll();
   }
 
@@ -3474,19 +3492,58 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   }
 
   // -------------------------------------------------------------------------
+  // Horizontal scrollbar overlay
+  // -------------------------------------------------------------------------
+
+  void _setPointerOverGrid(bool value) {
+    if (value == _pointerOverGrid) return;
+    setState(() => _pointerOverGrid = value);
+  }
+
+  /// Keeps the scrollbar revealed briefly after a wheel/touch/keyboard scroll,
+  /// mirroring the "reveal while scrolling" half of `.semi-light-scrollbar`.
+  void _bumpScrollbarActivity() {
+    _scrollbarActivityTimer?.cancel();
+    if (!_scrollbarActivity) {
+      setState(() => _scrollbarActivity = true);
+    }
+    _scrollbarActivityTimer = Timer(_scrollbarActivityDuration, () {
+      if (mounted) setState(() => _scrollbarActivity = false);
+    });
+  }
+
+  void _setScrollbarInteracting(bool interacting) {
+    if (interacting == _scrollbarInteracting) return;
+    setState(() => _scrollbarInteracting = interacting);
+  }
+
+  void _scrollToFromScrollbar(double offset) {
+    final next = clampDouble(offset, 0, _maxScrollX);
+    if (next == _scrollX) return;
+    setState(() => _scrollX = next);
+    _applyScroll();
+    _bumpScrollbarActivity();
+  }
+
+  // -------------------------------------------------------------------------
   // Touch scrolling and inertia
   // -------------------------------------------------------------------------
 
   void _handleEditorPointerDown(PointerDownEvent event) {
     _stopInertia();
     _resetTouchGesture();
+    // A press on the scrollbar is handled by the overlay; do not also start a
+    // touch scroll on the grid underneath it.
+    if (_scrollbarInteracting) return;
     if (event.kind != PointerDeviceKind.touch) return;
     _touchDownPosition = event.localPosition;
     _touchLastPosition = event.localPosition;
   }
 
   void _handleEditorPointerMove(PointerMoveEvent event) {
-    if (event.kind != PointerDeviceKind.touch || _touchDownPosition == null) {
+    if (_scrollbarInteracting ||
+        event.kind != PointerDeviceKind.touch ||
+        _touchDownPosition == null) {
       return;
     }
     _handleTouchDrag(event.localPosition, event.timeStamp);
@@ -3556,6 +3613,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       _scrollY = nextY;
     });
     _applyScroll();
+    _bumpScrollbarActivity();
   }
 
   void _startInertia(Offset velocity) {
@@ -3619,6 +3677,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       _scrollX = nextX;
     });
     _applyScroll();
+    _bumpScrollbarActivity();
   }
 
   double _viewportWidth = 800;
@@ -3726,6 +3785,21 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           a11yRevision: _a11yRevision,
         );
 
+        // `.semi-light-scrollbar`: reveal on grid hover and while scrolling,
+        // fade out again afterwards. The thumb length mirrors the fraction of
+        // the horizontal content currently in view.
+        final scrollbarTheme = SemiScrollBarTheme.resolve(context);
+        final showScrollbar = _maxScrollX > 0 && _viewportWidth > 0;
+        final visibleExtent = _columnsWidth - _maxScrollX;
+        final thumbFraction = _columnsWidth <= 0
+            ? 1.0
+            : (visibleExtent / _columnsWidth).clamp(0.0, 1.0);
+        final scrollbarVisible =
+            showScrollbar &&
+            (_pointerOverGrid ||
+                _scrollbarActivity ||
+                _scrollbarInteracting);
+
         return Shortcuts(
           shortcuts: _clipboardShortcuts,
           child: Actions(
@@ -3756,16 +3830,37 @@ class _SemiDataEditorState extends State<SemiDataEditor>
               onPointerUp: _handleEditorPointerUp,
               onPointerCancel: _handleEditorPointerCancel,
               behavior: HitTestBehavior.opaque,
-              child: Stack(
-                fit: StackFit.expand,
-                clipBehavior: Clip.none,
-                children: [
-                  RepaintBoundary(
-                    child: SemiDataGrid(
-                      props: gridProps,
-                      controller: _gridController,
+              child: MouseRegion(
+                onEnter: (_) => _setPointerOverGrid(true),
+                onExit: (_) => _setPointerOverGrid(false),
+                child: Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    RepaintBoundary(
+                      child: SemiDataGrid(
+                        props: gridProps,
+                        controller: _gridController,
+                      ),
                     ),
-                  ),
+                    if (showScrollbar)
+                      Positioned(
+                        left: scrollbarTheme.mainAxisMargin,
+                        right: scrollbarTheme.mainAxisMargin,
+                        bottom: scrollbarTheme.crossAxisMargin,
+                        height: scrollbarTheme.thickness,
+                        child: SemiDataGridHorizontalScrollbar(
+                          key: const ValueKey(
+                            'semi-data-grid-horizontal-scrollbar',
+                          ),
+                          scrollOffset: _scrollX,
+                          maxScrollOffset: _maxScrollX,
+                          thumbFraction: thumbFraction,
+                          visible: scrollbarVisible,
+                          onScrollTo: _scrollToFromScrollbar,
+                          onInteractionChanged: _setScrollbarInteracting,
+                        ),
+                      ),
                   if (_overlay != null) _buildOverlay(),
                   if (_renameGroup != null)
                     SemiGroupRename(
@@ -3792,7 +3887,8 @@ class _SemiDataEditorState extends State<SemiDataEditor>
                       onClose: _closeSearch,
                       onCancelPointer: () {},
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
