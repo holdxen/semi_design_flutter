@@ -250,15 +250,15 @@ class IntervalNode {
   }
 }
 
-final IntervalNode SENTINEL = IntervalNode('', 0, 0);
+final IntervalNode SENTINEL = _wireSentinel();
 final IntervalNode DETACHED = IntervalNode('', 0, 0);
-final IntervalNode _sentinelWiring = _wireSentinel();
 IntervalNode _wireSentinel() {
-  SENTINEL.parent = SENTINEL;
-  SENTINEL.left = SENTINEL;
-  SENTINEL.right = SENTINEL;
-  setNodeColor(SENTINEL, NodeColor.Black);
-  return SENTINEL;
+  final IntervalNode sentinel = IntervalNode('', 0, 0);
+  sentinel.parent = sentinel;
+  sentinel.left = sentinel;
+  sentinel.right = sentinel;
+  setNodeColor(sentinel, NodeColor.Black);
+  return sentinel;
 }
 
 /// 1:1: `export class IntervalTree`.

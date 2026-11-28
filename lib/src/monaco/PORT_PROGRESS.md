@@ -153,7 +153,7 @@
 | 144 | editor | `editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.dart` | pending |
 | 145 | editor | `editor/browser/widget/multiDiffEditor/diffEditorItemTemplate.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/diffEditorItemTemplate.dart` | pending |
 | 146 | editor | `editor/browser/widget/multiDiffEditor/model.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/model.dart` | tested |
-| 147 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.dart` | pending |
+| 147 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.dart` | tested |
 | 148 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.dart` | tested |
 | 149 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.dart` | pending |
 | 150 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.dart` | pending |
@@ -710,7 +710,7 @@
 | 701 | editor | `editor/contrib/suggest/test/browser/suggest.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggest.test.dart` | pending |
 | 702 | editor | `editor/contrib/suggest/test/browser/suggestController.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestController.test.dart` | pending |
 | 703 | editor | `editor/contrib/suggest/test/browser/suggestInlineCompletions.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestInlineCompletions.test.dart` | pending |
-| 704 | editor | `editor/contrib/suggest/test/browser/suggestMemory.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestMemory.test.dart` | pending |
+| 704 | editor | `editor/contrib/suggest/test/browser/suggestMemory.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestMemory.test.dart` | tested |
 | 705 | editor | `editor/contrib/suggest/test/browser/suggestModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestModel.test.dart` | pending |
 | 706 | editor | `editor/contrib/suggest/test/browser/suggestWidget.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidget.test.dart` | pending |
 | 707 | editor | `editor/contrib/suggest/test/browser/suggestWidgetColors.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidgetColors.test.dart` | tested |
@@ -841,7 +841,7 @@
 | 832 | editor | `editor/test/common/model/editableTextModel.test.ts` | `lib/src/monaco/editor/test/common/model/editableTextModel.test.dart` | pending |
 | 833 | editor | `editor/test/common/model/editableTextModelAuto.test.ts` | `lib/src/monaco/editor/test/common/model/editableTextModelAuto.test.dart` | pending |
 | 834 | editor | `editor/test/common/model/editableTextModelTestUtils.ts` | `lib/src/monaco/editor/test/common/model/editableTextModelTestUtils.dart` | pending |
-| 835 | editor | `editor/test/common/model/intervalTree.test.ts` | `lib/src/monaco/editor/test/common/model/intervalTree.test.dart` | pending |
+| 835 | editor | `editor/test/common/model/intervalTree.test.ts` | `lib/src/monaco/editor/test/common/model/intervalTree.test.dart` | tested |
 | 836 | editor | `editor/test/common/model/linesTextBuffer/linesTextBuffer.test.ts` | `lib/src/monaco/editor/test/common/model/linesTextBuffer/linesTextBuffer.test.dart` | pending |
 | 837 | editor | `editor/test/common/model/linesTextBuffer/linesTextBufferBuilder.test.ts` | `lib/src/monaco/editor/test/common/model/linesTextBuffer/linesTextBufferBuilder.test.dart` | pending |
 | 838 | editor | `editor/test/common/model/model.line.test.ts` | `lib/src/monaco/editor/test/common/model/model.line.test.dart` | pending |
@@ -891,10 +891,10 @@
 | 882 | editor | `editor/test/common/view/overviewZoneManager.test.ts` | `lib/src/monaco/editor/test/common/view/overviewZoneManager.test.dart` | tested |
 | 883 | editor | `editor/test/common/viewLayout/lineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart` | tested |
 | 884 | editor | `editor/test/common/viewLayout/lineHeights.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart` | tested |
-| 885 | editor | `editor/test/common/viewLayout/linesLayout.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/linesLayout.test.dart` | pending |
+| 885 | editor | `editor/test/common/viewLayout/linesLayout.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/linesLayout.test.dart` | tested |
 | 886 | editor | `editor/test/common/viewLayout/viewLineRenderer.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/viewLineRenderer.test.dart` | pending |
 | 887 | editor | `editor/test/common/viewModel/glyphLanesModel.test.ts` | `lib/src/monaco/editor/test/common/viewModel/glyphLanesModel.test.dart` | tested |
-| 888 | editor | `editor/test/common/viewModel/inlineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewModel/inlineDecorations.test.dart` | pending |
+| 888 | editor | `editor/test/common/viewModel/inlineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewModel/inlineDecorations.test.dart` | tested |
 | 889 | editor | `editor/test/common/viewModel/lineBreakData.test.ts` | `lib/src/monaco/editor/test/common/viewModel/lineBreakData.test.dart` | tested |
 | 890 | editor | `editor/test/common/viewModel/monospaceLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/common/viewModel/monospaceLineBreaksComputer.test.dart` | tested |
 | 891 | editor | `editor/test/common/viewModel/prefixSumComputer.test.ts` | `lib/src/monaco/editor/test/common/viewModel/prefixSumComputer.test.dart` | tested |

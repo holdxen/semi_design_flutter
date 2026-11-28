@@ -4,7 +4,11 @@ import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/viewModel/inlineDecorations.dart'
     show
+        IInlineModelDecoration,
+        IInlineModelDecorationOptions,
         IInlineModelDecorationsComputerContext,
+        InjectedTextOptions,
+        IInlineTextModel,
         IInjectedTextContext,
         InlineDecoration,
         InlineDecorationType,
@@ -12,16 +16,55 @@ import '../../../common/viewModel/inlineDecorations.dart'
         InjectedTextInlineDecorationsComputer;
 import '../../../common/coordinatesConverter.dart'
     show ITextModelForCoordinatesConverter, IdentityCoordinatesConverter;
+import '../../../common/viewModel.dart' show ViewModelDecoration;
 
 String currentCase = '';
 final Map<String, List<Object?>> records = <String, List<Object?>>{};
 void _add(List<Object?> entry) => (records[currentCase] ??= <Object?>[]).add(entry);
-void _check(Object? a, Object? b) => _add(<Object?>['eq', a.toString(), b.toString()]);
-void _checkNeq(Object? a, Object? b) => _add(<Object?>['neq', a.toString(), b.toString()]);
+Object? _eqRepr(Object? a, Object? b) {
+  if (a != null && a is! num && a is! String && a is! bool) return identical(a, b);
+  return a.toString();
+}
+Object? _neqRepr(Object? a, Object? b) {
+  if (a != null && a is! num && a is! String && a is! bool) return !identical(a, b);
+  return a.toString();
+}
+void _check(Object? a, Object? b) => _add(<Object?>['eq', _eqRepr(a, b), _eqRepr(b, a)]);
+void _checkNeq(Object? a, Object? b) => _add(<Object?>['neq', _neqRepr(a, b), _neqRepr(b, a)]);
+Object? _norm(Object? v) {
+  if (v is Iterable) return v.map(_norm).toList();
+  if (v is Map) {
+    return v.map((k, value) => MapEntry<String, Object?>(k as String, _norm(value)));
+  }
+  if (v is Range) {
+    return <Object?>['Range', v.startLineNumber, v.startColumn, v.endLineNumber, v.endColumn];
+  }
+  if (v is InlineDecoration) {
+    return <Object?>['InlineDecoration', _norm(v.range), v.inlineClassName, v.type];
+  }
+  if (v is ViewModelDecoration) {
+    Object? options = v.options;
+    try {
+      options = (options as dynamic).raw;
+    } catch (_) {}
+    return <String, Object?>{'range': _norm(v.range), 'options': _norm(options)};
+  }
+  try {
+    final Object? decorations = (v as dynamic).decorations;
+    final Object? inlineDecorations = (v as dynamic).inlineDecorations;
+    final Object? hasVariableFonts = (v as dynamic).hasVariableFonts;
+    if (decorations != null || inlineDecorations != null || hasVariableFonts != null) {
+      return <String, Object?>{
+        'decorations': _norm(decorations),
+        'inlineDecorations': _norm(inlineDecorations),
+        'hasVariableFonts': _norm(hasVariableFonts),
+      };
+    }
+  } catch (_) {}
+  return v;
+}
 void _checkJson(Object? a, Object? b) {
-  if (a is Iterable) a = a.toList();
-  if (b is Iterable) b = b.toList();
-  _add(<Object?>['json', jsonEncode(a), jsonEncode(b)]);
+  _add(<Object?>['json', jsonEncode(_norm(a)), jsonEncode(_norm(b))]);
 }
 
 class _InjectionContext implements IInjectedTextContext {
@@ -34,7 +77,13 @@ class _InjectionContext implements IInjectedTextContext {
       final String name = inv.memberName.toString();
       for (final MapEntry<String, Object?> entry in map.entries) {
         if (name.contains(entry.key)) {
-          return Function.apply(entry.value as Function, <Object?>[]);
+          final Object? value = Function.apply(entry.value as Function, <Object?>[]);
+          if (entry.key == 'getInjectionOptions' && value is List<Object?>) {
+            return value
+                .map((Object? o) => _InjectedOptions(o as Map<String, Object?>))
+                .toList();
+          }
+          return value;
         }
       }
     }
@@ -44,7 +93,7 @@ class _InjectionContext implements IInjectedTextContext {
 
 class _Context implements IInlineModelDecorationsComputerContext {
   _Context(this.decorations);
-  final List<Object?> decorations;
+  final List<IInlineModelDecoration> decorations;
 
   @override
   dynamic noSuchMethod(Invocation inv) {
@@ -56,7 +105,8 @@ class _Context implements IInlineModelDecorationsComputerContext {
   }
 }
 
-class _Model implements ITextModelForCoordinatesConverter {
+class _Model
+    implements ITextModelForCoordinatesConverter, IInlineTextModel {
   _Model(String text) : _lines = text.split('\n');
   final List<String> _lines;
   int getLineCount() => _lines.length;
@@ -70,8 +120,53 @@ class _Model implements ITextModelForCoordinatesConverter {
   void dispose() {}
 }
 Object createTextModel(String text) => _Model(text);
-Object createModelDecoration(String id, Range range, Object options) =>
-    <String, Object?>{'id': id, 'ownerId': 0, 'range': range, 'options': options};
+class _Options implements IInlineModelDecorationOptions {
+  _Options(this.raw);
+  final Map<String, Object?> raw;
+  @override
+  String? get inlineClassName => raw['inlineClassName'] as String?;
+  @override
+  bool? get inlineClassNameAffectsLetterSpacing =>
+      raw['inlineClassNameAffectsLetterSpacing'] as bool?;
+  @override
+  String? get beforeContentClassName => raw['beforeContentClassName'] as String?;
+  @override
+  String? get afterContentClassName => raw['afterContentClassName'] as String?;
+  @override
+  bool? get affectsFont => raw['affectsFont'] as bool?;
+  @override
+  bool? get isWholeLine => raw['isWholeLine'] as bool?;
+  @override
+  bool? get visible => raw['visible'] as bool?;
+}
+
+class _Decoration implements IInlineModelDecoration {
+  _Decoration(this.id, this.range, this.options);
+  @override
+  final String id;
+  @override
+  final Range range;
+  @override
+  final IInlineModelDecorationOptions options;
+}
+
+class _InjectedOptions implements InjectedTextOptions {
+  _InjectedOptions(this.raw);
+  final Map<String, Object?> raw;
+  @override
+  String get content => raw['content'] as String? ?? '';
+  @override
+  num? get widthInEm => raw['widthInEm'] as num?;
+  @override
+  String? get inlineClassName => raw['inlineClassName'] as String?;
+  @override
+  bool? get inlineClassNameAffectsLetterSpacing =>
+      raw['inlineClassNameAffectsLetterSpacing'] as bool?;
+}
+
+IInlineModelDecoration createModelDecoration(
+    String id, Range range, Object options) =>
+    _Decoration(id, range, _Options(options as Map<String, Object?>));
 
 /// 1:'1': `test('no decorations')`.
 void test_no_decorations_0() {

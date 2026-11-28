@@ -2471,3 +2471,50 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 398 行 `pending` → `tested`（1403 → 1404，剩余 289）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7625 个 case 全绿（较上批 +2）。
+
+
+### inlineDecorations.test.ts 官方测试移植 + truth 回放（2026-11-29，累计 1405/1693 文件 tested）
+
+- [x] `editor/test/common/viewModel/inlineDecorations.test.ts`（812 行）：31 个 case 全量移植为 `inlineDecorations.test.dart`；`InlineModelDecorationsComputer`（装饰过滤/视口裁剪/缓存/before/after/整行/contains class）与 `InjectedTextInlineDecorationsComputer`（普通/包裹/纯空白/固定宽度注入、缩进与 view line 偏移）的断言改为记录器。
+- [x] `tool/ts2dart/_batch691_truth.cjs` 加载真实 TS 源码（fake text model / decoration context）生成 31 组 truth；`test/monaco_batch691_test.dart` 逐例回放比对全部一致。回放层补齐 `Range` / `InlineDecoration` / `ViewModelDecoration` / 结果集合的规范化，以及引用相等断言的 identity 语义。
+- [x] `PORT_PROGRESS.md` 第 897 行 `pending` → `tested`（1404 → 1405，剩余 288）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7626 个 case 全绿（较上批 +1）。
+
+
+### intervalTree.test.ts 官方测试移植 + truth 回放（2026-11-29，累计 1406/1693 文件 tested）
+
+- [x] `editor/test/common/model/intervalTree.test.ts`（914 行）：25 个 case 全量移植为 `intervalTree.test.dart`；`TestState`/`Oracle`/红黑树不变量检查、`testIntervalTree` 生成序列、`assertIntervalSearch`、`nodeAcceptEdit` 208 组断言逐项照搬为记录器。
+- [x] `tool/ts2dart/_batch692_truth.cjs` 加载真实 TS 测试与真实 `intervalTree.ts`（fake assert/suite）生成 25 组 truth；`test/monaco_batch692_test.dart` 逐例回放全部一致。
+- [x] 修复 `intervalTree.dart` 中 `SENTINEL` 的惰性接线：Dart 顶层变量惰性求值导致 `_wireSentinel()` 从未执行、哨兵保持红色；改为由 `_wireSentinel()` 直接初始化 `SENTINEL`，与 TS 模块加载时接线一致。
+- [x] `PORT_PROGRESS.md` 第 835 行 `pending` → `tested`（1405 → 1406，剩余 287）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7627 个 case 全绿（较上批 +1）。
+
+
+### linesLayout.test.ts 官方测试移植 + truth 回放（2026-11-29，累计 1407/1693 文件 tested）
+
+- [x] `editor/test/common/viewLayout/linesLayout.test.ts`（1244 行）：12 个 case、833 条断言全量移植为 `linesLayout.test.dart`；whitespace 增改删、padding、行号/垂直偏移映射、viewport 数据、`findInsertionIndex` 逐项照搬为记录器。
+- [x] `tool/ts2dart/_batch693_truth.cjs` 加载真实 `LinesLayout` / `LineHeightsManager` / `strings.singleLetterHash` 与官方测试体（fake assert/suite）生成 12 组 truth；`test/monaco_batch693_test.dart` 逐例回放全部一致。JSON 归一化采用 `@list` / `@obj` + 键排序，避免对象字段顺序差异。
+- [x] `PORT_PROGRESS.md` 第 894 行 `pending` → `tested`（1406 → 1407，剩余 286）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7628 个 case 全绿（较上批 +1）。
+
+
+### multiDiffEditorLogging.ts 翻译 + truth 测试（2026-11-29，累计 1408/1693 文件 tested）
+
+- [x] `editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.ts`（185 行）：`MultiDiffEditorLogger`（开关判定、消息/数据格式化、view model / collapsed / content height 状态变化追踪）与 `formatUri` / `formatDiffItemKey` / `formatValue` 全量移植；pending 的 `MultiDiffEditorViewModel` 以 dynamic 承载。
+- [x] `tool/ts2dart/_batch694_truth.cjs` 加载真实 TS（fake lifecycle/observable/log service）生成 7 组 truth；`test/monaco_batch694_test.dart` 2 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 156 行 `pending` → `tested`（1407 → 1408，剩余 285）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7630 个 case 全绿（较上批 +2）。
+
+
+### suggestMemory.test.ts 官方测试移植 + truth 回放（2026-11-29，累计 1409/1693 文件 tested）
+
+- [x] `editor/contrib/suggest/test/browser/suggestMemory.test.ts`（171 行）：7 个 case、23 条断言全量移植为 `suggestMemory.test.dart`；`Memory.select` 的 preselect 分组、`NoMemory` / `LRUMemory` / `PrefixMemory` 的记忆与子串匹配逐项照搬为记录器。
+- [x] `tool/ts2dart/_batch695_truth.cjs` 加载真实 `suggestMemory.ts`（真实 `LRUCache` / `TernarySearchTree`，fake model / completion item）生成 7 组 truth；`test/monaco_batch695_test.dart` 逐例回放全部一致。
+- [x] 修复 `suggestMemory.dart` 中 `LRUMemory.select` 对 `String.substr(start, length)` 的移植：负 start 在 JS 中从字符串末尾倒数，原实现错误地钳到 0，导致行首附近的前缀被误判为非空后缀。
+- [x] `PORT_PROGRESS.md` 第 713 行 `pending` → `tested`（1408 → 1409，剩余 284）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7631 个 case 全绿（较上批 +1）。

@@ -109,9 +109,16 @@ class LRUMemory extends Memory {
     }
 
     final String line = model.getLineContent(pos.lineNumber) as String;
-    final String lineSuffix = line.substring(
-        (pos.column as int) - 10 < 0 ? 0 : (pos.column as int) - 10,
-        (pos.column as int) - 1 > line.length ? line.length : (pos.column as int) - 1);
+    // 1:1: JS `String.prototype.substr(start, length)` — a negative start
+    // counts back from the end of the string rather than clamping to zero.
+    int start = (pos.column as int) - 10;
+    if (start < 0) start = line.length + start;
+    if (start < 0) start = 0;
+    final int length = (pos.column as int) - 1;
+    int end = start + length;
+    if (end > line.length) end = line.length;
+    if (end < start) end = start;
+    final String lineSuffix = line.substring(start, end);
     if (RegExp(r'\s$').hasMatch(lineSuffix)) {
       return super.select(model, pos, items);
     }
