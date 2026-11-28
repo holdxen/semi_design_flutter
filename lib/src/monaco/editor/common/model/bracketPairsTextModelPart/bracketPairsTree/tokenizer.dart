@@ -13,7 +13,7 @@ import '../../../core/text/textLength.dart' show TextLength;
 import '../../../encodedTokenAttributes.dart'
     show StandardTokenType, TokenMetadata;
 import '../../../tokens/lineTokens.dart' show IViewLineTokens;
-import './ast.dart' show AstNode, BracketAstNode, TextAstNode;
+import './ast.dart' show AstNode, TextAstNode;
 import './brackets.dart' show BracketTokens, LanguageAgnosticBracketTokens;
 import './length.dart'
     show

@@ -16,6 +16,7 @@ import '../../../languages/supports/languageBracketsConfiguration.dart'
 import './tokenizer.dart' show OpeningBracketId;
 import './length.dart'
     show Length, lengthAdd, lengthGetLineCount, lengthToObj, lengthZero;
+import './nodeReader.dart' show IReaderAstNode;
 import './smallImmutableSet.dart' show SmallImmutableSet;
 
 /// 1:1: `const enum AstNodeKind`
@@ -49,7 +50,7 @@ abstract class IEditorOptionsForAst {
 
 /// The base implementation for all AST nodes.
 /// 1:1: `abstract class BaseAstNode`.
-abstract class BaseAstNode {
+abstract class BaseAstNode implements IReaderAstNode {
   BaseAstNode(this._length);
 
   /// 1:1: `abstract readonly kind`.

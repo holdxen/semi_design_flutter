@@ -12,8 +12,10 @@ abstract class IReaderAstNode {
   IReaderAstNode? getChild(int idx);
 }
 
-/// 1:1: `NodeReader`.
-class NodeReader {
+/// 1:1: `NodeReader`. The source reader is typed over `AstNode`; the Dart
+/// type parameter [N] preserves that so callers receive `AstNode?` back
+/// (source: `AstNode | undefined`) instead of the structural `IReaderAstNode`.
+class NodeReader<N extends IReaderAstNode> {
   NodeReader(IReaderAstNode node)
       : _nextNodes = <IReaderAstNode>[node],
         _offsets = <Length>[lengthZero];
@@ -24,9 +26,9 @@ class NodeReader {
   Length _lastOffset = lengthZero;
 
   /// Returns the longest node at [offset] satisfying [predicate].
-  IReaderAstNode? readLongestNodeAt(
+  N? readLongestNodeAt(
     Length offset,
-    bool Function(IReaderAstNode node) predicate,
+    bool Function(N node) predicate,
   ) {
     if (lengthLessThan(offset, _lastOffset)) {
       throw StateError('Invalid offset');
@@ -56,7 +58,7 @@ class NodeReader {
           }
         }
       } else {
-        if (predicate(curNode)) {
+        if (predicate(curNode as N)) {
           _nextNodeAfterCurrent();
           return curNode;
         }

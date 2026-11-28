@@ -279,7 +279,7 @@
 | 270 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/concat23Trees.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/concat23Trees.dart` | tested |
 | 271 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart` | tested |
 | 272 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/nodeReader.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/nodeReader.dart` | tested |
-| 273 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/parser.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/parser.dart` | pending |
+| 273 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/parser.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/parser.dart` | tested |
 | 274 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/smallImmutableSet.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/smallImmutableSet.dart` | tested |
 | 275 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/tokenizer.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/tokenizer.dart` | tested |
 | 276 | editor | `editor/common/model/bracketPairsTextModelPart/colorizedBracketPairsDecorationProvider.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/colorizedBracketPairsDecorationProvider.dart` | tested |
