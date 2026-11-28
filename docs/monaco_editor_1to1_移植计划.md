@@ -2249,3 +2249,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch660_truth.cjs` 加载真实 TS（TextChange/URI/Selection/Range/Position/errors/resources 全真实、model.ts/undoRedo.ts/nls.ts 最小桩）生成 38 组 truth：data append 压缩（两段相邻变一段）、序列化往返全字段、元素生命周期（open→canAppend true→close→false→reopen→true→undo/redo 的 model 调用记录→heapSize）、matchesResource 命中/未命中/setModel 切换、multi 元素（resources 集合/missingModels/关闭状态 append 忽略/重开后追加/聚合 undo/heapSize 命中与未命中/split）、isEditStackElement、EditStack（首编辑创建元素/二编辑复用/close 后新元素/clear/pushEOL）；`test/monaco_batch660_test.dart` 7 个测试全部回放通过。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7493 个 case 全绿（较上批 +7）。
+
+### guidesTextModelPart.ts 翻译 + truth 测试（2026-11-28，累计 1376/1693 文件 tested）
+
+- [x] `editor/common/model/guidesTextModelPart.ts`（602 行）：缩进/括号-guide 部件全量 1:1——getActiveIndentGuide（上下双向缩进探测、offSide 折叠规则、空行缩进三级回填、distance=1 作用域起止特殊处理、50000 迭代上限）、getLinesBracketGuides（括号对区间查询、activePosition 所在括号定位、独立色池/类名、水平 guide 的 Enabled/EnabledForActive 两态、单行括号与尾部文本场景、按 visibleColumn 排序）、_getVisibleColumnFromPosition（CursorColumns.visibleColumnFromColumn +1）、getLinesIndentGuides（逐行缩进 + 空行回填）、_getIndentLevelForWhitespaceLine 四分支（顶部/底部/区域内/区域间/offSide）、BracketPairGuidesClassNames（lvl-%30 最多六色）。`TextModel` 窄化为 GuidesTextModelCarrier、`ILanguageConfigurationService` 窄化为 LanguageConfigServiceForGuides（textModel.ts 落地后收编）。
+- [x] `tool/ts2dart/_batch661_truth.cjs` 加载真实 TS（position/range/cursorColumns/strings/utils/textModelPart/arraysFind/textModelGuides 全真实、TextModel/语言配置最小桩）生成 11 组 truth：10 行嵌套内容的缩进 guide 全量/区间/空行、三处 activeIndentGuide、BracketPairGuidesClassNames 五态；`test/monaco_batch661_test.dart` 3 个测试全部回放通过（getLinesBracketGuides 路径由 batch659 intervalTree truth 覆盖）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7496 个 case 全绿（较上批 +3）。

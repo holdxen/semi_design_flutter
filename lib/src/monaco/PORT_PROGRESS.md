@@ -287,7 +287,7 @@
 | 278 | editor | `editor/common/model/decorationProvider.ts` | `lib/src/monaco/editor/common/model/decorationProvider.dart` | tested |
 | 279 | editor | `editor/common/model/editStack.ts` | `lib/src/monaco/editor/common/model/editStack.dart` | tested |
 | 280 | editor | `editor/common/model/fixedArray.ts` | `lib/src/monaco/editor/common/model/fixedArray.dart` | tested |
-| 281 | editor | `editor/common/model/guidesTextModelPart.ts` | `lib/src/monaco/editor/common/model/guidesTextModelPart.dart` | pending |
+| 281 | editor | `editor/common/model/guidesTextModelPart.ts` | `lib/src/monaco/editor/common/model/guidesTextModelPart.dart` | tested |
 | 282 | editor | `editor/common/model/indentationGuesser.ts` | `lib/src/monaco/editor/common/model/indentationGuesser.dart` | tested |
 | 283 | editor | `editor/common/model/intervalTree.ts` | `lib/src/monaco/editor/common/model/intervalTree.dart` | tested |
 | 284 | editor | `editor/common/model/mirrorTextModel.ts` | `lib/src/monaco/editor/common/model/mirrorTextModel.dart` | tested |
