@@ -2270,3 +2270,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch663_truth.cjs` 加载真实 TS（model.js/tokenizer.js 类型桩、errors/cursorColumns/length/smallImmutableSet/languageBracketsConfiguration/richEditBrackets 全真实）生成 146 组 truth：叶节点五态、pair 闭/开/无子三型 + canBeReused 交集三态、invalid bracket 交集判定、list create/create23 长度与高度校验、嵌套 canBeReused 下行、2-3 树增删四变换与满/空错误、不可变节点五类抛错 + toMutable、computeMinIndentation 真实 tab 缩进可见列（8/2/12 等）与缓存失效、flattenLists 内联与 deepClone 结构/身份、unprepend 轮转；`test/monaco_batch663_test.dart` 8 个测试全部回放通过。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7507 个 case 全绿（较上批 +8）。
+
+### bracketPairsTree/concat23Trees.ts 翻译 + truth 测试（2026-11-28，累计 1379/1693 文件 tested）
+
+- [x] `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/concat23Trees.ts`（196 行）：2-3 树拼接全量 1:1——concat23Trees（readNode 同高分组、异高二叉合并优先小树）、concat23TreesOfSameHeight（减半建父）、heightDiff/concat 分派、append/prepend（parents 栈下行 makeLast/FirstElementMutable、满节点分裂 unappend/unprepend + 新建父层、handleChildrenChanged 重算、残余 nodeTo*OfCorrectHeight 时新建根）。concat23Trees 会变异输入数组（items[i] 被父节点覆写）。TS 的 kind 字面量收窄与循环回边提升在 Dart 中显式化：kind==List 守卫后安全 cast，second 以局部非空变量承载。
+- [x] `tool/ts2dart/_batch664_truth.cjs` 加载真实 TS（ast/length/smallImmutableSet/languageBracketsConfiguration 全真实、model/tokenizer 类型桩）生成 70 组 truth：空/单恒等、2/3/4/5 项同高拼接与减半结构、输入数组变异（items[0] 变 List）、同高不可变列表（append 抛错 + toMutable 浅拷贝）、异高混合 [h1,h0,h0,h0] append 路径、[h0,h2] prepend 路径、不可变 h2 根的 append（原树不变 + 新根后代不同实例）、[h1,h1,h0,h0] 高度均衡三向合并、浅层 append（h1 列表接 h0 pair）；truth 跨用例共享 fixture 并保持变异次序，Dart 侧按同序回放一致。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7515 个 case 全绿（较上批 +8）。
