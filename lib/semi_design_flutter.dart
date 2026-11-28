@@ -222,9 +222,3 @@ export 'src/components/commit_graph_layout.dart';
 export 'src/components/semi_commit_graph.dart';
 export 'src/theme/semi_commit_graph_theme.dart';
 export 'src/theme/semi_commit_graph_theme_data.dart';
-
-/// A Calculator.
-class Calculator {
-  /// Returns [value] plus 1.
-  int addOne(int value) => value + 1;
-}

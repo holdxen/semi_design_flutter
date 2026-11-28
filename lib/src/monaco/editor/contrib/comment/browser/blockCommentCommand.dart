@@ -97,10 +97,18 @@ class BlockCommentCommand {
     final String startLineText = model.getLineContent(startLineNumber);
     final String endLineText = model.getLineContent(endLineNumber);
 
-    int startTokenIndex = startLineText.lastIndexOf(
-        startToken, startColumn - 1 + startToken.length);
-    int endTokenIndex =
-        endLineText.indexOf(endToken, endColumn - 1 - endToken.length);
+    // 1:1: JS `String.indexOf`/`lastIndexOf` clamp the start position;
+    // Dart throws on negative or out-of-range positions.
+    int startSearch = startColumn - 1 + startToken.length;
+    if (startSearch < 0) startSearch = 0;
+    if (startSearch > startLineText.length) {
+      startSearch = startLineText.length;
+    }
+    int endSearch = endColumn - 1 - endToken.length;
+    if (endSearch < 0) endSearch = 0;
+    if (endSearch > endLineText.length) endSearch = endLineText.length;
+    int startTokenIndex = startLineText.lastIndexOf(startToken, startSearch);
+    int endTokenIndex = endLineText.indexOf(endToken, endSearch);
 
     if (startTokenIndex != -1 && endTokenIndex != -1) {
       if (startLineNumber == endLineNumber) {

@@ -2527,3 +2527,13 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 622 行 `pending` → `tested`（1409 → 1410，剩余 283）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7635 个 case 全绿（较上批 +4）。
+
+
+### blockCommentCommand.test.ts 官方测试移植 + truth 回放（2026-11-29，累计 1411/1693 文件 tested）
+
+- [x] `editor/contrib/comment/test/browser/blockCommentCommand.test.ts`（434 行）：12 个 case 全量移植为 `blockCommentCommand.test.dart`；fake text model + edit 应用器/逆操作意志复现 `testCommand`，覆盖空选择、反向选择、跨行切换、`insertSpace=false` 等场景。
+- [x] `tool/ts2dart/_batch697_truth.cjs` 加载真实 `BlockCommentCommand` 与官方测试体（fake model/editor）生成 12 组 truth；`test/monaco_batch697_test.dart` 逐例回放全部一致。
+- [x] 修复 `blockCommentCommand.dart` 中 `String.indexOf/lastIndexOf` 的起始位置：JS 会把负值/超界位置钳到字符串边界，Dart 会抛异常；现已按 JS 语义钳位。
+- [x] `PORT_PROGRESS.md` 第 443 行 `pending` → `tested`（1410 → 1411，剩余 282）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7636 个 case 全绿（较上批 +1）。
