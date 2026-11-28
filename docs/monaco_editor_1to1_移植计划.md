@@ -2256,3 +2256,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch661_truth.cjs` 加载真实 TS（position/range/cursorColumns/strings/utils/textModelPart/arraysFind/textModelGuides 全真实、TextModel/语言配置最小桩）生成 11 组 truth：10 行嵌套内容的缩进 guide 全量/区间/空行、三处 activeIndentGuide、BracketPairGuidesClassNames 五态；`test/monaco_batch661_test.dart` 3 个测试全部回放通过（getLinesBracketGuides 路径由 batch659 intervalTree truth 覆盖）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7496 个 case 全绿（较上批 +3）。
+
+### tokenizationTextModelPart.ts 翻译 + truth 测试（2026-11-28，累计 1377/1693 文件 tested）
+
+- [x] `editor/common/model/tokens/tokenizationTextModelPart.ts`（389 行）：分词部件全量 1:1——语言 id 处理（setLanguageId 同值短路、IModelLanguageChangedEvent、_languageIdObs 更新、bracketPairs/language/configuration 事件）、handleDidChangeContent（isFlush 清空语义 token、非 EOL 变更逐 edit 经 countEOL 转发 acceptEdit）、getLineTokens（语法 + 语义稀疏 token 合并）、getWordAtPosition/getWordUntilPosition（右偏/左偏词边界双分支 + getWordAtText + _findLanguageBoundaries 左右扫描）、语义 token 管理（setSemanticTokens/setPartialSemanticTokens/isComplete/isEmpty）、语法代理（hasTokens/resetTokenization/forceTokenization/hasAccurateTokensForLine/isCheapToTokenize/tokenizeIfCheap/getTokenTypeIfInsertingCharacter/tokenizeLinesAt）。TextModel/BracketPairsTextModelPart/语言服务/语言配置服务/TokenBackend 窄化为本地抽象；observable 派生值用轻量 holder 保留 get/read/set + recompute 语义（完整 observable 需 reader/store 上下文，独立部件不持有）。
+- [x] `tool/ts2dart/_batch662_truth.cjs` 加载真实 TS（wordHelper/observable/SparseTokensStore 打桩、Range/Position/eolCounter 真实）生成 22 组 truth：语言 id 三态 + 事件计数、语法/语义标志六态、force/cheap/accurate/reset/insertType/tokenizeLines 代理、内容变更转发与 attached、语义 token 设置后的 complete/some/事件；`test/monaco_batch662_test.dart` 3 个测试全部回放通过。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7499 个 case 全绿（较上批 +3）。
