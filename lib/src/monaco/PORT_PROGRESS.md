@@ -1661,7 +1661,7 @@
 | 1652 | monaco | `languages/features/typescript/lib/lib.ts` | `lib/src/monaco/languages/features/typescript/lib/lib.dart` | tested |
 | 1653 | monaco | `languages/features/typescript/lib/typescriptServices.d.ts` | `lib/src/monaco/languages/features/typescript/lib/typescriptServices.d.dart` | tested |
 | 1654 | monaco | `languages/features/typescript/lib/typescriptServicesMetadata.ts` | `lib/src/monaco/languages/features/typescript/lib/typescriptServicesMetadata.dart` | tested |
-| 1655 | monaco | `languages/features/typescript/register.ts` | `lib/src/monaco/languages/features/typescript/register.dart` | pending |
+| 1655 | monaco | `languages/features/typescript/register.ts` | `lib/src/monaco/languages/features/typescript/register.dart` | tested |
 | 1656 | monaco | `languages/features/typescript/ts.worker.ts` | `lib/src/monaco/languages/features/typescript/ts.worker.dart` | tested |
 | 1657 | monaco | `languages/features/typescript/tsMode.ts` | `lib/src/monaco/languages/features/typescript/tsMode.dart` | tested |
 | 1658 | monaco | `languages/features/typescript/tsWorker.ts` | `lib/src/monaco/languages/features/typescript/tsWorker.dart` | tested |

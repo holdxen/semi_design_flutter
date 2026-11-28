@@ -15,18 +15,9 @@ import 'dart:async' show Future;
 
 import '../css/cssWorker.dart' show IWorkerContext, MirrorModel;
 import 'lib/lib.dart' show libFileMap;
-
-/// 1:1: `interface IExtraLibs` — `{ [path: string]: { content, version } }`.
-typedef IExtraLibs = Map<String, Object?>;
-
-/// 1:1: `interface EmitOutput` — Map carrier.
-typedef EmitOutput = Map<String, Object?>;
-
-/// 1:1: `interface Diagnostic` — Map carrier (JSON wire shape).
-typedef Diagnostic = Map<String, Object?>;
-
-/// 1:1: `interface DiagnosticRelatedInformation` — Map carrier.
-typedef DiagnosticRelatedInformation = Map<String, Object?>;
+import 'register.dart'
+    show Diagnostic, DiagnosticRelatedInformation, EmitOutput, IExtraLibs;
+import 'register.dart' as ts_register show TypeScriptWorker;
 
 /// 1:1: `typeof TypeScriptWorker` — the worker class seen as a constructor.
 /// The constructor also carries the injected [TsServicesEnvironment] (Dart has
@@ -116,8 +107,8 @@ class ICreateData {
 }
 
 /// 1:1: `export class TypeScriptWorker implements ts.LanguageServiceHost,
-/// ITypeScriptWorker` (structural interfaces erased in Dart).
-class TypeScriptWorker {
+/// ITypeScriptWorker` (the LanguageServiceHost part is structural in Dart).
+class TypeScriptWorker implements ts_register.TypeScriptWorker {
   // --- model sync -----------------------
 
   final IWorkerContext _ctx;
@@ -385,7 +376,7 @@ class TypeScriptWorker {
   }
 
   Future<Object?> getSignatureHelpItems(String fileName, int position,
-      Map<String, Object?>? options) async {
+      Object? options) async {
     if (fileNameIsLib(fileName)) {
       return null;
     }
@@ -437,7 +428,7 @@ class TypeScriptWorker {
   }
 
   Future<List<Object>> getFormattingEditsForDocument(
-      String fileName, Map<String, Object?> options) async {
+      String fileName, Object? options) async {
     if (fileNameIsLib(fileName)) {
       return <Object>[];
     }
@@ -446,7 +437,7 @@ class TypeScriptWorker {
   }
 
   Future<List<Object>> getFormattingEditsForRange(String fileName,
-      int start, int end, Map<String, Object?> options) async {
+      int start, int end, Object? options) async {
     if (fileNameIsLib(fileName)) {
       return <Object>[];
     }
@@ -455,7 +446,7 @@ class TypeScriptWorker {
   }
 
   Future<List<Object>> getFormattingEditsAfterKeystroke(String fileName,
-      int postion, String ch, Map<String, Object?> options) async {
+      int postion, String ch, Object? options) async {
     if (fileNameIsLib(fileName)) {
       return <Object>[];
     }
@@ -478,7 +469,7 @@ class TypeScriptWorker {
   }
 
   Future<Object> getRenameInfo(
-      String fileName, int position, Map<String, Object?> options) async {
+      String fileName, int position, Object? options) async {
     if (fileNameIsLib(fileName)) {
       return <String, Object?>{
         'canRename': false,
@@ -515,7 +506,7 @@ class TypeScriptWorker {
       int start,
       int end,
       List<int> errorCodes,
-      Map<String, Object?> formatOptions) async {
+      Object? formatOptions) async {
     if (fileNameIsLib(fileName)) {
       return <Object>[];
     }
