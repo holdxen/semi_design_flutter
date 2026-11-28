@@ -2185,3 +2185,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch651_truth.cjs` 加载真实 TS（htmlService 打桩）生成 14 组 truth：dataProviders 构造、URI 命中/未命中、9 个 null 分支、format settings 合并；`test/monaco_batch651_test.dart` 4 个测试全部回放通过。
 
 **验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7409 个 case 全绿（较上批 +4）。
+
+### jsonWorker.ts 翻译 + truth 测试（2026-11-28，累计 1366/1693 文件 tested）
+
+- [x] `languages/features/json/jsonWorker.ts`（235 行）：`JSONWorker` 全量 1:1——构造时 `getLanguageService`（workspaceContext.resolveRelativePath 闭包、enableSchemaRequest 分派的 schemaRequestService、ClientCapabilities.LATEST）+ `configure`、11 个 language service 方法的 null-document 分支（doValidation/doComplete/doHover/format/findDocumentSymbols/findDocumentColors/getColorPresentations/getFoldingRanges/getSelectionRanges/parseJSONDocument/getMatchingSchemas）、doResolve/resetSchema 直通、`_getTextDocument` URI 匹配、模块级 `defaultSchemaRequestService`（TS 全局 fetch 判定 → `initDefaultSchemaRequestService` 注入 seam）、`resolvePath`/`normalizePath`/`joinPath` URI 工具函数（复用已移植 base/common/uri.dart；`pop()` 空数组 no-op 加守卫）、`ICreateData` 与 `create`。外部 `vscode-json-languageservice` 用 `JsonLanguageServiceEnvironment` 注入 seam，`IWorkerContext`/`MirrorModel`/`TextDocument` 复用 cssWorker.dart。
+- [x] `tool/ts2dart/_batch652_truth.cjs` 加载真实 TS（jsonService 打桩、vscode-uri 用真实 node_modules）生成 38 组 truth：ctor options/configure、resolveRelativePath 7 种路径（相对/./../绝对/尾斜杠/https）、schemaRequestService 行为回放（fetch 桩→body）、11 个 null 分支、hit 路径 delegation 参数与 TextDocument.create 实参；`test/monaco_batch652_test.dart` 3 个测试全部回放通过。
+
+**验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7412 个 case 全绿（较上批 +3）。

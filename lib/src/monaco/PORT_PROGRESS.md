@@ -1650,7 +1650,7 @@
 | 1641 | monaco | `languages/features/html/workerManager.ts` | `lib/src/monaco/languages/features/html/workerManager.dart` | tested |
 | 1642 | monaco | `languages/features/json/json.worker.ts` | `lib/src/monaco/languages/features/json/json.worker.dart` | tested |
 | 1643 | monaco | `languages/features/json/jsonMode.ts` | `lib/src/monaco/languages/features/json/jsonMode.dart` | tested |
-| 1644 | monaco | `languages/features/json/jsonWorker.ts` | `lib/src/monaco/languages/features/json/jsonWorker.dart` | pending |
+| 1644 | monaco | `languages/features/json/jsonWorker.ts` | `lib/src/monaco/languages/features/json/jsonWorker.dart` | tested |
 | 1645 | monaco | `languages/features/json/register.ts` | `lib/src/monaco/languages/features/json/register.dart` | tested |
 | 1646 | monaco | `languages/features/json/tokenization.ts` | `lib/src/monaco/languages/features/json/tokenization.dart` | tested |
 | 1647 | monaco | `languages/features/json/workerManager.ts` | `lib/src/monaco/languages/features/json/workerManager.dart` | tested |
