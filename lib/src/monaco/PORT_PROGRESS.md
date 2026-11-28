@@ -270,7 +270,7 @@
 | 261 | editor | `editor/common/languages/supports.ts` | `lib/src/monaco/editor/common/languages/supports.dart` | tested |
 | 262 | editor | `editor/common/languages/textToHtmlTokenizer.ts` | `lib/src/monaco/editor/common/languages/textToHtmlTokenizer.dart` | tested |
 | 263 | editor | `editor/common/languages.ts` | `lib/src/monaco/editor/common/languages.dart` | tested |
-| 264 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsImpl.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsImpl.dart` | pending |
+| 264 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsImpl.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsImpl.dart` | tested |
 | 265 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.dart` | tested |
 | 266 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/beforeEditPositionMapper.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/beforeEditPositionMapper.dart` | tested |
 | 267 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracketPairsTree.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracketPairsTree.dart` | tested |
