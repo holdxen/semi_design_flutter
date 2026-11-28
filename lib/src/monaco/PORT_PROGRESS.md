@@ -80,7 +80,7 @@
 | 71 | editor | `editor/browser/view/renderingContext.ts` | `lib/src/monaco/editor/browser/view/renderingContext.dart` | tested |
 | 72 | editor | `editor/browser/view/viewController.ts` | `lib/src/monaco/editor/browser/view/viewController.dart` | pending |
 | 73 | editor | `editor/browser/view/viewLayer.ts` | `lib/src/monaco/editor/browser/view/viewLayer.dart` | tested |
-| 74 | editor | `editor/browser/view/viewOverlays.ts` | `lib/src/monaco/editor/browser/view/viewOverlays.dart` | pending |
+| 74 | editor | `editor/browser/view/viewOverlays.ts` | `lib/src/monaco/editor/browser/view/viewOverlays.dart` | tested |
 | 75 | editor | `editor/browser/view/viewPart.ts` | `lib/src/monaco/editor/browser/view/viewPart.dart` | tested |
 | 76 | editor | `editor/browser/view/viewUserInputEvents.ts` | `lib/src/monaco/editor/browser/view/viewUserInputEvents.dart` | tested |
 | 77 | editor | `editor/browser/view.ts` | `lib/src/monaco/editor/browser/view.dart` | pending |
@@ -91,7 +91,7 @@
 | 82 | editor | `editor/browser/viewParts/editorScrollbar/editorScrollbar.ts` | `lib/src/monaco/editor/browser/viewParts/editorScrollbar/editorScrollbar.dart` | tested |
 | 83 | editor | `editor/browser/viewParts/glyphMargin/glyphMargin.ts` | `lib/src/monaco/editor/browser/viewParts/glyphMargin/glyphMargin.dart` | pending |
 | 84 | editor | `editor/browser/viewParts/gpuMark/gpuMark.ts` | `lib/src/monaco/editor/browser/viewParts/gpuMark/gpuMark.dart` | tested |
-| 85 | editor | `editor/browser/viewParts/indentGuides/indentGuides.ts` | `lib/src/monaco/editor/browser/viewParts/indentGuides/indentGuides.dart` | pending |
+| 85 | editor | `editor/browser/viewParts/indentGuides/indentGuides.ts` | `lib/src/monaco/editor/browser/viewParts/indentGuides/indentGuides.dart` | tested |
 | 86 | editor | `editor/browser/viewParts/lineNumbers/lineNumbers.ts` | `lib/src/monaco/editor/browser/viewParts/lineNumbers/lineNumbers.dart` | tested |
 | 87 | editor | `editor/browser/viewParts/linesDecorations/linesDecorations.ts` | `lib/src/monaco/editor/browser/viewParts/linesDecorations/linesDecorations.dart` | tested |
 | 88 | editor | `editor/browser/viewParts/margin/margin.ts` | `lib/src/monaco/editor/browser/viewParts/margin/margin.dart` | tested |
@@ -895,8 +895,8 @@
 | 886 | editor | `editor/test/common/viewLayout/viewLineRenderer.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/viewLineRenderer.test.dart` | pending |
 | 887 | editor | `editor/test/common/viewModel/glyphLanesModel.test.ts` | `lib/src/monaco/editor/test/common/viewModel/glyphLanesModel.test.dart` | tested |
 | 888 | editor | `editor/test/common/viewModel/inlineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewModel/inlineDecorations.test.dart` | pending |
-| 889 | editor | `editor/test/common/viewModel/lineBreakData.test.ts` | `lib/src/monaco/editor/test/common/viewModel/lineBreakData.test.dart` | pending |
-| 890 | editor | `editor/test/common/viewModel/monospaceLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/common/viewModel/monospaceLineBreaksComputer.test.dart` | pending |
+| 889 | editor | `editor/test/common/viewModel/lineBreakData.test.ts` | `lib/src/monaco/editor/test/common/viewModel/lineBreakData.test.dart` | tested |
+| 890 | editor | `editor/test/common/viewModel/monospaceLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/common/viewModel/monospaceLineBreaksComputer.test.dart` | tested |
 | 891 | editor | `editor/test/common/viewModel/prefixSumComputer.test.ts` | `lib/src/monaco/editor/test/common/viewModel/prefixSumComputer.test.dart` | tested |
 | 892 | editor | `editor/test/node/diffing/defaultLinesDiffComputer.test.ts` | `lib/src/monaco/editor/test/node/diffing/defaultLinesDiffComputer.test.dart` | tested |
 | 893 | editor | `editor/test/node/diffing/fixtures.test.ts` | `lib/src/monaco/editor/test/node/diffing/fixtures.test.dart` | tested |

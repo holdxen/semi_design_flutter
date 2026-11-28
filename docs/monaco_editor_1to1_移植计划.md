@@ -2415,3 +2415,27 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 884 行 `pending` → `tested`（1396 → 1397，剩余 296）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7609 个 case 全绿（较上批 +1）。
+
+### indentGuides.ts 翻译 + truth 测试（2026-11-28，累计 1398/1693 文件 tested）
+
+- [x] `editor/browser/viewParts/indentGuides/indentGuides.ts`（345 行）：缩进/括号 guide 视图层全量 1:1——配置与光标事件、`prepareRender` 的 HTML 生成、`getGuidesByLine`（缩进级数、括号 guide 队列合并、活动缩进高亮、水平 guide、宽度/位置计算与最大缩进截断）、`render` 按行取缓存。ViewContext/RenderingContext/DOM 走 dynamic carrier。
+- [x] `tool/ts2dart/_batch683_truth.cjs` 加载真实 TS（ViewContext/IndentGuide/ArrayQueue 最小 fake）生成 5 组 truth：禁用、基础缩进、活动缩进、括号 guide、换行宽度截断。`test/monaco_batch683_test.dart` 5 个测试全部回放通过。
+- [x] `PORT_PROGRESS.md` 第 85 行 `pending` → `tested`（1397 → 1398，剩余 295）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7614 个 case 全绿（较上批 +5）。
+
+### viewOverlays.ts 翻译 + truth 测试（2026-11-28，累计 1399/1693 文件 tested）
+
+- [x] `editor/browser/view/viewOverlays.ts`（268 行）：覆盖 `ViewOverlays`（动态 overlay 分发/事件/焦点 class）、`ViewOverlayLine`（按 overlay 拼接 HTML 并缓存未变化内容）、`ContentViewOverlays`/`MarginViewOverlays` 的尺寸计算。DOM/FastNode/VisibleLinesCollection/字体信息以可注入 carrier 承载以便无 DOM 回放。
+- [x] `tool/ts2dart/_batch684_truth.cjs` 加载真实 TS（FastDomNode/VisibleLinesCollection/DynamicViewOverlay 最小 fake）生成 4 组 truth：动态 overlay 调度、行缓存、内容宽度与边距尺寸。`test/monaco_batch684_test.dart` 3 个测试全部回放通过。
+- [x] `PORT_PROGRESS.md` 第 74 行 `pending` → `tested`（1398 → 1399，剩余 294）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7617 个 case 全绿（较上批 +3）。
+
+### monospaceLineBreaksComputer.test.ts 官方测试移植 + truth 回放（2026-11-28，累计 1400/1693 文件 tested）
+
+- [x] `editor/test/common/viewModel/monospaceLineBreaksComputer.test.ts`（692 行）：36 个 mocha case 全量移植为 `monospaceLineBreaksComputer.test.dart` 的顶层函数与 `runAll()`；`parseAnnotatedText`/`toAnnotatedText`/`getLineBreakData`/`assertLineBreaks`/增量断言助手逐项照搬，断言改为 `_check` 记录器。
+- [x] `tool/ts2dart/_batch686_truth.cjs` 把测试体跑在真实 `MonospaceLineBreaksComputer` 上（其余模块最小 fake），记录 36 例共数百组断言；`test/monaco_batch686_test.dart` 逐例比对 Dart 记录与 TS 观测，全部一致（JSON 数值按 double 归一）。
+- [x] `PORT_PROGRESS.md` 第 890 行 `pending` → `tested`（1399 → 1400，剩余 293）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7618 个 case 全绿（较上批 +1）。
