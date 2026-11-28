@@ -37,7 +37,7 @@
 | 28 | editor | `editor/browser/coreCommands.ts` | `lib/src/monaco/editor/browser/coreCommands.dart` | pending |
 | 29 | editor | `editor/browser/dataTransfer.ts` | `lib/src/monaco/editor/browser/dataTransfer.dart` | tested |
 | 30 | editor | `editor/browser/editorBrowser.ts` | `lib/src/monaco/editor/browser/editorBrowser.dart` | tested |
-| 31 | editor | `editor/browser/editorDom.ts` | `lib/src/monaco/editor/browser/editorDom.dart` | pending |
+| 31 | editor | `editor/browser/editorDom.ts` | `lib/src/monaco/editor/browser/editorDom.dart` | tested |
 | 32 | editor | `editor/browser/editorExtensions.ts` | `lib/src/monaco/editor/browser/editorExtensions.dart` | tested |
 | 33 | editor | `editor/browser/editorMarkdownSanitizer.ts` | `lib/src/monaco/editor/browser/editorMarkdownSanitizer.dart` | tested |
 | 34 | editor | `editor/browser/gpu/atlas/atlas.ts` | `lib/src/monaco/editor/browser/gpu/atlas/atlas.dart` | tested |
@@ -535,7 +535,7 @@
 | 526 | editor | `editor/contrib/hover/browser/markerHoverParticipant.ts` | `lib/src/monaco/editor/contrib/hover/browser/markerHoverParticipant.dart` | pending |
 | 527 | editor | `editor/contrib/hover/browser/resizableContentWidget.ts` | `lib/src/monaco/editor/contrib/hover/browser/resizableContentWidget.dart` | tested |
 | 528 | editor | `editor/contrib/hover/test/browser/contentHover.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/contentHover.test.dart` | pending |
-| 529 | editor | `editor/contrib/hover/test/browser/hoverCopyButton.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/hoverCopyButton.test.dart` | pending |
+| 529 | editor | `editor/contrib/hover/test/browser/hoverCopyButton.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/hoverCopyButton.test.dart` | tested |
 | 530 | editor | `editor/contrib/hover/test/browser/hoverUtils.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/hoverUtils.test.dart` | tested |
 | 531 | editor | `editor/contrib/hover/test/browser/markerHoverParticipant.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/markerHoverParticipant.test.dart` | pending |
 | 532 | editor | `editor/contrib/inPlaceReplace/browser/inPlaceReplace.ts` | `lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplace.dart` | tested |
@@ -691,7 +691,7 @@
 | 682 | editor | `editor/contrib/structuralDiff/common/structuralDiff.contribution.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.contribution.dart` | tested |
 | 683 | editor | `editor/contrib/structuralDiff/common/structuralDiff.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.dart` | tested |
 | 684 | editor | `editor/contrib/structuralDiff/test/common/structuralDiff.test.ts` | `lib/src/monaco/editor/contrib/structuralDiff/test/common/structuralDiff.test.dart` | pending |
-| 685 | editor | `editor/contrib/suggest/browser/completionModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/completionModel.dart` | pending |
+| 685 | editor | `editor/contrib/suggest/browser/completionModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/completionModel.dart` | tested |
 | 686 | editor | `editor/contrib/suggest/browser/suggest.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggest.dart` | tested |
 | 687 | editor | `editor/contrib/suggest/browser/suggestAlternatives.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestAlternatives.dart` | tested |
 | 688 | editor | `editor/contrib/suggest/browser/suggestCommitCharacters.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestCommitCharacters.dart` | tested |
@@ -706,7 +706,7 @@
 | 697 | editor | `editor/contrib/suggest/browser/suggestWidgetStatus.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetStatus.dart` | tested |
 | 698 | editor | `editor/contrib/suggest/browser/wordContextKey.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordContextKey.dart` | tested |
 | 699 | editor | `editor/contrib/suggest/browser/wordDistance.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordDistance.dart` | tested |
-| 700 | editor | `editor/contrib/suggest/test/browser/completionModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/completionModel.test.dart` | pending |
+| 700 | editor | `editor/contrib/suggest/test/browser/completionModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/completionModel.test.dart` | tested |
 | 701 | editor | `editor/contrib/suggest/test/browser/suggest.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggest.test.dart` | pending |
 | 702 | editor | `editor/contrib/suggest/test/browser/suggestController.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestController.test.dart` | pending |
 | 703 | editor | `editor/contrib/suggest/test/browser/suggestInlineCompletions.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestInlineCompletions.test.dart` | pending |

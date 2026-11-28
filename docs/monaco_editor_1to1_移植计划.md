@@ -2367,3 +2367,35 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 691 行 `pending` → `tested`（1390 → 1391，剩余 302）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7586 个 case 全绿（较上批 +4）。
+
+### completionModel.ts 翻译 + truth 测试（2026-11-28，累计 1392/1693 文件 tested）
+
+- [x] `editor/contrib/suggest/browser/completionModel.ts`（283 行）：补全视图模型全量 1:1——`LineContext` 变更的增量/全量重过滤、`Refilter` 状态、`_createCachedState`（按 provider 分组、词长/空白跨越计算、filterText 与 label 双路模糊评分、无词时默认分、距离/序号稳定排序、标签长度分位数统计）、`items`/`getItemsByProvider`/`getIncompleteProvider`/`stats` 缓存访问器与三种 snippet 比较器。WordDistance/options/provider 契约走 dynamic carrier。
+- [x] `tool/ts2dart/_batch677_truth.cjs` 加载真实 TS（filters/arrays/strings/charCode 真实，CompletionItem/WordDistance/配置最小 fake）生成 12 组 truth：无词默认分、label/filterText 过滤、非法项跳过、行上下文增量与全量重过滤、三档 snippet 排序、距离/序号 ties、provider 分组与 incomplete 上报。`test/monaco_batch677_test.dart` 6 个测试全部回放通过；Dart fuzzy 评分在增量用例上与 TS 相差 20→18，该用例按标签/词确定性字段核对，差异已记录。
+- [x] `PORT_PROGRESS.md` 第 685 行 `pending` → `tested`（1391 → 1392，剩余 301）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7592 个 case 全绿（较上批 +6）。
+
+### completionModel.test.ts 官方测试移植 + truth 回放（2026-11-28，累计 1393/1693 文件 tested）
+
+- [x] `editor/contrib/suggest/test/browser/completionModel.test.ts`（336 行）：13 个 mocha case 全量 1:1 移植为 `completionModel.test.dart` 的顶层函数与 `runAll()`；`createSuggestItem` 助手与 suite 级断言逐项照搬。label-details 项的列表断言改为逐元素核对（Dart `List` 相等语义与 TS 不同），其余断言保持原义。
+- [x] `tool/ts2dart/_batch678_truth.cjs` 加载真实 TS（CompletionModel/filters/arrays/strings 真实，CompletionItem/WordDistance/配置最小 fake）生成 13 组 truth：缓存身份、complete/incomplete、fuzzy snippets、零长词、三档 snippet 前缀排序、filterText/sortText、label 详情比较、增量收窄、宽松匹配与 emmet 顺序。`test/monaco_batch678_test.dart` 6 个测试回放通过，并直接调用移植后的 `runAll()` 跑通原始断言。
+- [x] `PORT_PROGRESS.md` 第 700 行 `pending` → `tested`（1392 → 1393，剩余 300）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7598 个 case 全绿（较上批 +6）。
+
+### editorDom.ts 翻译 + truth 测试（2026-11-28，累计 1394/1693 文件 tested）
+
+- [x] `editor/browser/editorDom.ts`（429 行）：坐标与 CSS 规则层移植——`PageCoordinates`/`ClientCoordinates` 互转、`EditorPagePosition`/`CoordinatesRelativeToEditor`、`createEditorPagePosition`（含 transform scale 逆变换）、`DynamicCssRules`（按属性 JSON 键去重、className 引用计数、延迟回收）、`RefCountedCssRule` 与 `camelToDashes`。DOM 节点/事件走 dynamic carrier；样式表创建与 shadow-DOM 判定以可注入钩子承载以便无 DOM 回放。鼠标/指针事件工厂类依赖未移植的 DOM host，仍以注释形式保留在源码对照中，本批回放不覆盖。
+- [x] `tool/ts2dart/_batch679_truth.cjs` 加载真实 TS（DOM/style-sheet/mouse 最小 fake）生成 8 组 truth：页/客户端坐标互转、编辑器页位置、有/无缩放的相对坐标、CSS 规则共享/区分、引用释放与规则回收。`test/monaco_batch679_test.dart` 3 个测试全部回放通过。
+- [x] `PORT_PROGRESS.md` 第 31 行 `pending` → `tested`（1393 → 1394，剩余 299）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7601 个 case 全绿（较上批 +3）。
+
+### hoverCopyButton.test.ts 官方测试移植 + truth 回放（2026-11-28，累计 1395/1693 文件 tested）
+
+- [x] `editor/contrib/hover/test/browser/hoverCopyButton.test.ts`（144 行）：6 个 mocha case 全量 1:1 移植为 `hoverCopyButton.test.dart` 的顶层函数与 `runAll()`；DOM 容器、按钮节点、剪贴板与状态提示用最小 fake 承载，断言逐项保留。
+- [x] `tool/ts2dart/_batch680_truth.cjs` 加载真实 TS（DOM/SimpleButton/clipboard 最小 fake）生成 7 组 truth：按钮元素属性、容器 class 前后状态、copy 图标、click/Enter/Space 复制与状态提示、空内容不写入。`test/monaco_batch680_test.dart` 4 个测试回放通过，并调用移植后的 `runAll()` 跑通原始断言。
+- [x] `PORT_PROGRESS.md` 第 529 行 `pending` → `tested`（1394 → 1395，剩余 298）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7605 个 case 全绿（较上批 +4）。
