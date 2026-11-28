@@ -2665,3 +2665,147 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 552 行 `pending` → `tested`（1424 → 1425，剩余 268）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4652 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### findState.ts 翻译 + truth 测试（2026-11-29，累计 1426/1693 文件 tested）
+
+- [x] `editor/contrib/find/browser/findState.ts`（333 行）：`FindReplaceState` 的默认值、`changeMatchInfo` 钳位与事件、`change` 的字段/override/searchScope/filters 更新、导航判定全量移植；`MATCHES_LIMIT` 本地常量（findModel.ts 待移植）。
+- [x] `tool/ts2dart/_batch712_truth.cjs` 加载真实 TS + real Range 生成 6 组 truth；`test/monaco_batch712_test.dart` 6 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 471 行 `pending` → `tested`（1425 → 1426，剩余 267）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4658 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### listPaging.ts 翻译 + truth 测试（2026-11-29，累计 1427/1693 文件 tested）
+
+- [x] `base/browser/ui/list/listPaging.ts`（304 行）：`PagedList` 的构造、model setter、分页 splice、事件/焦点/选择/布局等全部转发方法，以及内嵌 `PagedRenderer` / accessibility provider 逻辑全量移植；待移植的 `List` 以可注入 carrier 承载。
+- [x] `tool/ts2dart/_batch713_truth.cjs` 加载真实 TS + fake List/model/renderer 生成 4 组 truth；`test/monaco_batch713_test.dart` 4 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 956 行 `pending` → `tested`（1426 → 1427，剩余 266）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4662 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### findDecorations.ts 翻译 + truth 测试（2026-11-29，累计 1428/1693 文件 tested）
+
+- [x] `editor/contrib/find/browser/findDecorations.ts`（348 行）：`FindDecorations` 的构造/清理、匹配与 scope 装饰设置、当前匹配高亮、前后匹配导航、1000+ 匹配的 overview 近似合并全量移植；editor/model/change accessor 为 dynamic carrier。
+- [x] `tool/ts2dart/_batch714_truth.cjs` 加载真实 TS + fake editor/model 生成 5 组 truth；`test/monaco_batch714_test.dart` 5 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 468 行 `pending` → `tested`（1427 → 1428，剩余 265）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4667 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### radio.ts 翻译 + truth 测试（2026-11-29，累计 1429/1693 文件 tested）
+
+- [x] `base/browser/ui/radio/radio.ts`（306 行）：`Radio` 的 DOM 构造、segmented 行分隔与选择指示器、setItems、箭头键导航（跳过 disabled）、select/focus 模式、选择/激活事件与标签覆写全量移植；DOM 与待移植的 Button 走可注入 hooks。
+- [x] `tool/ts2dart/_batch715_truth.cjs` 加载真实 TS + fake DOM/Button 生成 4 组 truth；`test/monaco_batch715_test.dart` 4 个测试逐项回放全部一致。truth harness 的 `KeyCode` 值已对齐既有 Dart 端口。
+- [x] `PORT_PROGRESS.md` 第 966 行 `pending` → `tested`（1428 → 1429，剩余 264）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4671 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### clipboard.ts 翻译 + truth 测试（2026-11-29，累计 1430/1693 文件 tested）
+
+- [x] `editor/contrib/clipboard/browser/clipboard.ts`（352 行）：Cut/Copy/Paste 命令描述符、编辑器/通用 DOM 两类实现注册、语法高亮复制动作全量移植；命令与服务为 erased dynamic carrier，模块级注册改为惰性初始化。
+- [x] `tool/ts2dart/_batch716_truth.cjs` 加载真实 TS + fake 平台/命令生成 3 组 truth；`test/monaco_batch716_test.dart` 3 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 400 行 `pending` → `tested`（1429 → 1430，剩余 263）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4674 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### hoverAccessibleViews.ts 翻译 + truth 测试（2026-11-29，累计 1431/1693 文件 tested）
+
+- [x] `editor/contrib/hover/browser/hoverAccessibleViews.ts`（256 行）：`HoverAccessibleView` / `HoverAccessibilityHelp` / `ExtHoverAccessibleView` 三个实现与 base provider 的 onOpen/onClose/provideContent 全量移植；服务、hover controller 与 provider 为 dynamic carrier。
+- [x] `tool/ts2dart/_batch717_truth.cjs` 加载真实 TS + fake hover controller/services 生成 3 组 truth；`test/monaco_batch717_test.dart` 3 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 526 行 `pending` → `tested`（1430 → 1431，剩余 262）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4677 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### contextmenu.ts 翻译 + truth 测试（2026-11-29，累计 1432/1693 文件 tested）
+
+- [x] `editor/contrib/contextmenu/browser/contextmenu.ts`（436 行）：`ContextMenuController` 的监听器注册、右键/键盘触发、菜单 action 递归与分隔符、锚点计算、context menu 显示与隐藏全量移植；editor/services/actions 为 dynamic carrier。
+- [x] `tool/ts2dart/_batch718_truth.cjs` 加载真实 TS + fake editor/services 生成 4 组 truth；`test/monaco_batch718_test.dart` 4 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 445 行 `pending` → `tested`（1431 → 1432，剩余 261）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4681 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### modelLineProjection.ts 翻译 + truth 测试（2026-11-29，累计 1433/1693 文件 tested）
+
+- [x] `editor/common/viewModel/modelLineProjection.ts`（438 行）：`ModelLineProjection` / `IdentityModelLineProjection` / `HiddenModelLineProjection` 与 `createModelLineProjection`，含折行内容/长度/偏移、注入文本、位置映射与隐藏/显示切换全量移植；view-line data 为 dynamic carrier。
+- [x] `tool/ts2dart/_batch719_truth.cjs` 加载真实 TS + real `ModelLineProjectionData` 生成 4 组 truth；`test/monaco_batch719_test.dart` 4 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 382 行 `pending` → `tested`（1432 → 1433，剩余 260）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4685 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### gpuActions.ts 翻译 + truth 测试（2026-11-29，累计 1434/1693 文件 tested）
+
+- [x] `editor/contrib/gpu/browser/gpuActions.ts`（146 行）：`DebugEditorGpuRendererAction` 的命令描述符与三个分支（输出 atlas 统计、保存 atlas 页面、绘制 glyph）全量移植；GPU 服务与浏览器 API 为可注入 hooks/carrier。
+- [x] `tool/ts2dart/_batch720_truth.cjs` 加载真实 TS + fake GPU/services 生成 5 组 truth；`test/monaco_batch720_test.dart` 5 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 514 行 `pending` → `tested`（1433 → 1434，剩余 259）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4690 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### floatingMenu.ts 翻译 + truth 测试（2026-11-29，累计 1435/1693 文件 tested）
+
+- [x] `editor/contrib/floatingMenu/browser/floatingMenu.ts`（152 行）：`FloatingEditorToolbar` / `FloatingEditorToolbarWidget` 的 observable 绑定、action 过滤、single-button 样式切换与 overlay widget 注册全量移植；observable / DOM / 服务走可注入 hooks。
+- [x] `tool/ts2dart/_batch721_truth.cjs` 加载真实 TS + fake observable/services 生成 3 组 truth；`test/monaco_batch721_test.dart` 3 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 482 行 `pending` → `tested`（1434 → 1435，剩余 258）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4693 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### gotoError.ts 翻译 + truth 测试（2026-11-29，累计 1436/1693 文件 tested）
+
+- [x] `editor/contrib/gotoError/browser/gotoError.ts`（491 行）：`MarkerNavigationAction` 与四个 marker 导航 action（`NextMarkerAction` / `PrevMarkerAction` / `NextMarkerInFilesAction` / `PrevMarkerInFilesAction`）的描述符、键位/菜单选项与 `run` 导航语义全量移植；marker controller 与注册走可注入 hooks。
+- [x] `tool/ts2dart/_batch722_truth.cjs` 加载真实 TS + fake editor/controller/services 生成 2 组 truth；`test/monaco_batch722_test.dart` 2 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 500 行 `pending` → `tested`（1435 → 1436，剩余 257）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4695 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### gotoErrorWidget.ts 翻译 + truth 测试（2026-11-29，累计 1437/1693 文件 tested）
+
+- [x] `editor/contrib/gotoError/browser/gotoErrorWidget.ts`（413 行）：`MessageWidget` 的 aria/severity 标签、源码与 code link、related information、滚动尺寸、高度上限，以及 `MarkerNavigationWidget` 的主题配色、title/icon/show 位置、stale 状态全量移植；DOM / 服务 / 颜色走 headless carrier 与可注入 hooks。
+- [x] `tool/ts2dart/_batch723_truth.cjs` 加载真实 TS + fake DOM/services 生成 8 组 truth；`test/monaco_batch723_test.dart` 8 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 501 行 `pending` → `tested`（1436 → 1437，剩余 256）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4703 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### goToCommands.ts 翻译 + truth 测试（2026-11-29，累计 1438/1693 文件 tested）
+
+- [x] `editor/contrib/gotoSymbol/browser/goToCommands.ts`（861 行）：`SymbolNavigationAnchor`、11 个导航 action 的配置/标题/前置条件/菜单、无结果提示、goto 偏好与无 model 早退全量移植；完整编辑命令执行链走可注入 hook。
+- [x] `tool/ts2dart/_batch724_truth.cjs` 加载真实 TS + fake actions/services 生成 6 组 truth；`test/monaco_batch724_test.dart` 6 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 504 行 `pending` → `tested`（1437 → 1438，剩余 255）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4710 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### goToDefinitionAtPosition.ts 翻译 + truth 测试（2026-11-29，累计 1439/1693 文件 tested）
+
+- [x] `editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts`（323 行）：contribution 的链接启用条件、定义查找与多/单结果 decoration、预览缩进裁剪、goto/peek 动作配置全量移植；editor / 模型 / 服务走可注入 hooks。
+- [x] `tool/ts2dart/_batch725_truth.cjs` 加载真实 TS + fake gesture/editor/services 生成 6 组 truth；`test/monaco_batch725_test.dart` 6 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 507 行 `pending` → `tested`（1438 → 1439，剩余 254）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4717 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### pointerHandler.ts 翻译 + truth 测试（2026-11-29，累计 1440/1693 文件 tested）
+
+- [x] `editor/browser/controller/pointerHandler.ts`（157 行）：`PointerHandler` 的平台分支、`PointerEventHandler` 的 pointer 类型跟踪/tap/change 手势分发、`TouchHandler` 的 tap 与文本域合成事件全量移植；DOM / 平台 / 手势注册走可注入 hooks。
+- [x] `tool/ts2dart/_batch726_truth.cjs` 加载真实 TS + fake gesture/editor 生成 6 组 truth；`test/monaco_batch726_test.dart` 6 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 36 行 `pending` → `tested`（1439 → 1440，剩余 253）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4724 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### screenReaderContentSimple.ts 翻译 + truth 测试（2026-11-29，累计 1441/1693 文件 tested）
+
+- [x] `editor/browser/controller/editContext/native/screenReaderContentSimple.ts`（215 行）：焦点检查、optimized/非 optimized 内容更新、scrollTop、selectionchange 节流、CRLF 偏移换算与配置变更全量移植；DOM / accessibility / strategy 走可注入 hooks。
+- [x] `tool/ts2dart/_batch727_truth.cjs` 加载真实 TS + fake DOM/services 生成 8 组 truth；`test/monaco_batch727_test.dart` 8 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 26 行 `pending` → `tested`（1440 → 1441，剩余 252）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4733 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。

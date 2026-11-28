@@ -1,0 +1,260 @@
+// ---------------------------------------------------------------------------
+// Port of vscode/src/vs/editor/common/viewModel/modelLineProjection.ts
+// (438 lines). Translated 1:1. Do not refactor.
+// Adaptations: `ISimpleModel` and view-line data are dynamic carriers.
+// ---------------------------------------------------------------------------
+
+import '../core/position.dart' show Position;
+import '../model.dart' show PositionAffinity;
+import '../modelLineProjectionData.dart'
+    show InjectedText, ModelLineProjectionData, OutputPosition;
+import '../textModelEvents.dart' show LineInjectedText;
+
+String _spaces(num count) => ' ' * count.toInt();
+
+/// 1:1: `IModelLineProjection`.
+abstract class IModelLineProjection {
+  bool isVisible();
+  IModelLineProjection setVisible(bool isVisible);
+  ModelLineProjectionData? getProjectionData();
+  int getViewLineCount();
+  String getViewLineContent(Object model, int modelLineNumber, int outputLineIndex);
+  int getViewLineLength(Object model, int modelLineNumber, int outputLineIndex);
+  int getViewLineMinColumn(Object model, int modelLineNumber, int outputLineIndex);
+  int getViewLineMaxColumn(Object model, int modelLineNumber, int outputLineIndex);
+  bool getViewLineContinuesWithWrappedLine(int outputLineIndex);
+  int getModelColumnOfViewPosition(int outputLineIndex, int outputColumn);
+  Position getViewPositionOfModelPosition(int deltaLineNumber, int inputColumn,
+      [int affinity = PositionAffinity.None]);
+  int getViewLineNumberOfModelPosition(int deltaLineNumber, int inputColumn);
+  Position normalizePosition(
+      int outputLineIndex, Position outputPosition, int affinity);
+  InjectedText? getInjectedTextAt(int outputLineIndex, int outputColumn);
+}
+
+/// 1:1: `createModelLineProjection`.
+IModelLineProjection createModelLineProjection(
+        ModelLineProjectionData? lineBreakData, bool isVisible) =>
+    lineBreakData == null
+        ? (isVisible
+            ? IdentityModelLineProjection.INSTANCE
+            : HiddenModelLineProjection.INSTANCE)
+        : ModelLineProjection(lineBreakData, isVisible);
+
+/// 1:1: `ModelLineProjection`.
+class ModelLineProjection implements IModelLineProjection {
+  ModelLineProjection(this._projectionData, this._isVisible);
+
+  final ModelLineProjectionData _projectionData;
+  bool _isVisible;
+
+  void _assertVisible() {
+    if (!_isVisible) throw StateError('Not supported');
+  }
+
+  @override
+  bool isVisible() => _isVisible;
+
+  @override
+  IModelLineProjection setVisible(bool isVisible) {
+    _isVisible = isVisible;
+    return this;
+  }
+
+  @override
+  ModelLineProjectionData? getProjectionData() => _projectionData;
+
+  @override
+  int getViewLineCount() => _isVisible ? _projectionData.getOutputLineCount() : 0;
+
+  @override
+  String getViewLineContent(
+      Object model, int modelLineNumber, int outputLineIndex) {
+    _assertVisible();
+    final int start = outputLineIndex > 0
+        ? _projectionData.breakOffsets[outputLineIndex - 1]
+        : 0;
+    final int end = _projectionData.breakOffsets[outputLineIndex];
+    late String r;
+    final List<int>? offsets = _projectionData.injectionOffsets;
+    if (offsets != null) {
+      final List<Map<String, dynamic>> options =
+          _projectionData.injectionOptions!;
+      final List<LineInjectedText> injectedTexts = <LineInjectedText>[
+        for (int i = 0; i < offsets.length; i++)
+          LineInjectedText(0, 0, offsets[i] + 1, options[i], 0),
+      ];
+      final String lineWithInjections = LineInjectedText.applyInjectedText(
+          (model as dynamic).getLineContent(modelLineNumber) as String,
+          injectedTexts);
+      r = lineWithInjections.substring(start, end);
+    } else {
+      r = (model as dynamic).getValueInRange(<String, Object?>{
+        'startLineNumber': modelLineNumber,
+        'startColumn': start + 1,
+        'endLineNumber': modelLineNumber,
+        'endColumn': end + 1,
+      }) as String;
+    }
+    if (outputLineIndex > 0) {
+      r = _spaces(_projectionData.wrappedTextIndentLength) + r;
+    }
+    return r;
+  }
+
+  @override
+  int getViewLineLength(
+      Object model, int modelLineNumber, int outputLineIndex) {
+    _assertVisible();
+    return _projectionData.getLineLength(outputLineIndex);
+  }
+
+  @override
+  int getViewLineMinColumn(
+      Object model, int modelLineNumber, int outputLineIndex) {
+    _assertVisible();
+    return _projectionData.getMinOutputOffset(outputLineIndex) + 1;
+  }
+
+  @override
+  int getViewLineMaxColumn(
+      Object model, int modelLineNumber, int outputLineIndex) {
+    _assertVisible();
+    return _projectionData.getMaxOutputOffset(outputLineIndex) + 1;
+  }
+
+  @override
+  bool getViewLineContinuesWithWrappedLine(int outputLineIndex) =>
+      outputLineIndex + 1 < getViewLineCount();
+
+  @override
+  int getModelColumnOfViewPosition(int outputLineIndex, int outputColumn) {
+    _assertVisible();
+    return _projectionData.translateToInputOffset(
+            outputLineIndex, outputColumn - 1) +
+        1;
+  }
+
+  @override
+  Position getViewPositionOfModelPosition(int deltaLineNumber, int inputColumn,
+      [int affinity = PositionAffinity.None]) {
+    _assertVisible();
+    final OutputPosition r = _projectionData.translateToOutputPosition(
+        inputColumn - 1, affinity);
+    return r.toPosition(deltaLineNumber);
+  }
+
+  @override
+  int getViewLineNumberOfModelPosition(int deltaLineNumber, int inputColumn) {
+    _assertVisible();
+    final OutputPosition r =
+        _projectionData.translateToOutputPosition(inputColumn - 1);
+    return deltaLineNumber + r.outputLineIndex;
+  }
+
+  @override
+  Position normalizePosition(
+      int outputLineIndex, Position outputPosition, int affinity) {
+    final int baseViewLineNumber = outputPosition.lineNumber - outputLineIndex;
+    final OutputPosition r = _projectionData.normalizeOutputPosition(
+        outputLineIndex, outputPosition.column - 1, affinity);
+    return r.toPosition(baseViewLineNumber);
+  }
+
+  @override
+  InjectedText? getInjectedTextAt(int outputLineIndex, int outputColumn) =>
+      _projectionData.getInjectedText(outputLineIndex, outputColumn - 1);
+}
+
+/// 1:1: `IdentityModelLineProjection`.
+class IdentityModelLineProjection implements IModelLineProjection {
+  static final IdentityModelLineProjection INSTANCE =
+      IdentityModelLineProjection._();
+  IdentityModelLineProjection._();
+
+  @override
+  bool isVisible() => true;
+  @override
+  IModelLineProjection setVisible(bool isVisible) => isVisible
+      ? this
+      : HiddenModelLineProjection.INSTANCE;
+  @override
+  ModelLineProjectionData? getProjectionData() => null;
+  @override
+  int getViewLineCount() => 1;
+  @override
+  String getViewLineContent(Object model, int modelLineNumber, int i) =>
+      (model as dynamic).getLineContent(modelLineNumber) as String;
+  @override
+  int getViewLineLength(Object model, int modelLineNumber, int i) =>
+      (model as dynamic).getLineLength(modelLineNumber) as int;
+  @override
+  int getViewLineMinColumn(Object model, int modelLineNumber, int i) =>
+      (model as dynamic).getLineMinColumn(modelLineNumber) as int;
+  @override
+  int getViewLineMaxColumn(Object model, int modelLineNumber, int i) =>
+      (model as dynamic).getLineMaxColumn(modelLineNumber) as int;
+  @override
+  bool getViewLineContinuesWithWrappedLine(int i) => false;
+  @override
+  int getModelColumnOfViewPosition(int i, int outputColumn) => outputColumn;
+  @override
+  Position getViewPositionOfModelPosition(int delta, int inputColumn,
+          [int affinity = PositionAffinity.None]) =>
+      Position(delta, inputColumn);
+  @override
+  int getViewLineNumberOfModelPosition(int delta, int inputColumn) => delta;
+  @override
+  Position normalizePosition(int i, Position p, int affinity) => p;
+  @override
+  InjectedText? getInjectedTextAt(int i, int column) => null;
+}
+
+/// 1:1: `HiddenModelLineProjection`.
+class HiddenModelLineProjection implements IModelLineProjection {
+  static final HiddenModelLineProjection INSTANCE =
+      HiddenModelLineProjection._();
+  HiddenModelLineProjection._();
+
+  @override
+  bool isVisible() => false;
+  @override
+  IModelLineProjection setVisible(bool isVisible) => isVisible
+      ? IdentityModelLineProjection.INSTANCE
+      : this;
+  @override
+  ModelLineProjectionData? getProjectionData() => null;
+  @override
+  int getViewLineCount() => 0;
+  @override
+  String getViewLineContent(Object model, int n, int i) =>
+      throw StateError('Not supported');
+  @override
+  int getViewLineLength(Object model, int n, int i) =>
+      throw StateError('Not supported');
+  @override
+  int getViewLineMinColumn(Object model, int n, int i) =>
+      throw StateError('Not supported');
+  @override
+  int getViewLineMaxColumn(Object model, int n, int i) =>
+      throw StateError('Not supported');
+  @override
+  bool getViewLineContinuesWithWrappedLine(int i) =>
+      throw StateError('Not supported');
+  @override
+  int getModelColumnOfViewPosition(int i, int c) =>
+      throw StateError('Not supported');
+  @override
+  Position getViewPositionOfModelPosition(int d, int c,
+          [int affinity = PositionAffinity.None]) =>
+      throw StateError('Not supported');
+  @override
+  int getViewLineNumberOfModelPosition(int d, int c) =>
+      throw StateError('Not supported');
+  @override
+  Position normalizePosition(int i, Position p, int a) =>
+      throw StateError('Not supported');
+  @override
+  InjectedText? getInjectedTextAt(int i, int c) =>
+      throw StateError('Not supported');
+}
