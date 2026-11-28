@@ -17,28 +17,9 @@ import '../../../../common/languages/supports/languageBracketsConfiguration.dart
 import '../../../../common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart'
     show Length, toLength;
 import '../../../../common/model/bracketPairsTextModelPart/bracketPairsTree/smallImmutableSet.dart'
-    show
-        DenseKeyProvider,
-        IDenseKeyProvider,
-        SmallImmutableSet;
+    show DenseKeyProvider, SmallImmutableSet, identityKeyProvider;
 import '../../../common/modes/testLanguageConfigurationService.dart'
     show TestLanguageConfigurationService;
-
-/// Bridges the dense id provider to the `IDenseKeyProvider<String>` expected
-/// by a `SmallImmutableSet<String>` (TS structural typing is implicit here).
-class _BracketIdKeyProvider implements IDenseKeyProvider<String> {
-  const _BracketIdKeyProvider();
-
-  @override
-  int getKey(String value) => _provider!.getKey(value);
-
-  static DenseKeyProvider<String>? _provider;
-
-  static void configure(DenseKeyProvider<String> provider) => _provider = provider;
-}
-
-String _idKey(BracketKind kind) =>
-    '${(kind as dynamic).languageId}:::${(kind as dynamic).bracketText}';
 
 /// 1:1: `const enum TokenKind` (tokenizer.ts).
 class TokenKind {
@@ -55,14 +36,15 @@ class BracketToken {
   final Length length;
   final int kind;
   final int bracketId;
-  final SmallImmutableSet<String> bracketIds;
+  final SmallImmutableSet<int> bracketIds;
   final Object? astNode;
 }
 
-/// 1:1: `BracketAstNode.create` carrier (ast.ts pending).
+/// 1:1: `BracketAstNode.create` carrier (the test token keeps its own
+/// `Object? astNode` carrier; the production file now uses ast.dart).
 class _BracketAstNode {
   static Object create(Length length, BracketKind kind,
-          SmallImmutableSet<String> bracketIds) =>
+          SmallImmutableSet<int> bracketIds) =>
       Object();
 }
 
@@ -87,14 +69,14 @@ class BracketTokens {
       final Length length = toLength(
           0, (openingBracket as dynamic).bracketText.length);
       final int openingTextId = getId(openingBracket as BracketKind);
-      SmallImmutableSet<String> bracketIds =
-          SmallImmutableSet.getEmpty<String>().add(_idKey(openingBracket as BracketKind), const _BracketIdKeyProvider());
+      SmallImmutableSet<int> bracketIds =
+          SmallImmutableSet.getEmpty<int>().add(openingTextId, identityKeyProvider);
       map[(openingBracket as dynamic).bracketText] = BracketToken(
         length,
         TokenKind.OpeningBracket,
         openingTextId,
         bracketIds,
-        _BracketAstNode.create(length, openingBracket as BracketKind, bracketIds),
+        _BracketAstNode.create(length, openingBracket, bracketIds),
       );
     }
 
@@ -102,13 +84,13 @@ class BracketTokens {
         in configuration.bracketsNew.closingBrackets) {
       final Length length = toLength(
           0, (closingBracket as dynamic).bracketText.length as int);
-      SmallImmutableSet<String> bracketIds = SmallImmutableSet.getEmpty<String>();
+      SmallImmutableSet<int> bracketIds = SmallImmutableSet.getEmpty<int>();
       final List<Object> closingBrackets = ((closingBracket as dynamic)
               .getOpeningBrackets() as Iterable)
           .cast<Object>()
           .toList();
       for (final Object bracket in closingBrackets) {
-        bracketIds = bracketIds.add(_idKey(bracket as BracketKind), const _BracketIdKeyProvider());
+        bracketIds = bracketIds.add(getId(bracket as BracketKind), identityKeyProvider);
       }
       map[(closingBracket as dynamic).bracketText] = BracketToken(
         length,
@@ -142,7 +124,7 @@ class BracketTokens {
 
   BracketToken? getToken(String value) => _map[value.toLowerCase()];
 
-  String? findClosingTokenText(SmallImmutableSet<String> openingBracketIds) {
+  String? findClosingTokenText(SmallImmutableSet<int> openingBracketIds) {
     for (final MapEntry<String, BracketToken> entry in _map.entries) {
       if (entry.value.kind == TokenKind.ClosingBracket &&
           entry.value.bracketIds.intersects(openingBracketIds)) {
@@ -207,7 +189,7 @@ const List<List<String>> _brackets = <List<String>>[
 
 /// 1:1: the single `Basic` case's expectation table.
 List<List<Object?>> _expected(DenseKeyProvider<String> denseKeyProvider,
-    SmallImmutableSet<String> Function(List<String>) getImmutableSet) {
+    SmallImmutableSet<int> Function(List<String>) getImmutableSet) {
   int getKey(String value) => denseKeyProvider.getKey('$_languageId:::$value');
   return <List<Object?>>[
     <Object?>['{', 'OpeningBracket', getKey('{'), getImmutableSet(<String>['{'])],
@@ -253,11 +235,11 @@ Map<String, Object?> tokenToObject(BracketToken? token, String text,
 /// table (both projections use the same dense key provider).
 Map<String, Object?> testBasic() {
   final DenseKeyProvider<String> denseKeyProvider = DenseKeyProvider<String>();
-  _BracketIdKeyProvider.configure(denseKeyProvider);
-  SmallImmutableSet<String> getImmutableSet(List<String> elements) {
-    SmallImmutableSet<String> set = SmallImmutableSet.getEmpty<String>();
+  SmallImmutableSet<int> getImmutableSet(List<String> elements) {
+    SmallImmutableSet<int> set = SmallImmutableSet.getEmpty<int>();
     for (final String x in elements) {
-      set = set.add('$_languageId:::$x', const _BracketIdKeyProvider());
+      set = set.add(
+          denseKeyProvider.getKey('$_languageId:::$x'), identityKeyProvider);
     }
     return set;
   }
@@ -284,7 +266,7 @@ Map<String, Object?> testBasic() {
             'text': x[0],
             'length': x[0].toString().length,
             'bracketId': x[2],
-            'bracketIds': denseKeyProvider.reverseLookupSet(x[3] as SmallImmutableSet<String>)
+            'bracketIds': denseKeyProvider.reverseLookupSet(x[3] as SmallImmutableSet<int>)
                 ..sort(),
             'kind': x[1],
           })

@@ -4,7 +4,7 @@
 // `AstNode` is a union type in the source; every member extends [BaseAstNode]
 // here and `AstNode` is a typedef alias of it. `ITextModel` is narrowed to
 // [ITextModelForAst]; `BracketKind` carries its members via [BracketKindBase].
-// `OpeningBracketId` comes from brackets.dart (source imports the type from
+// `OpeningBracketId` comes from tokenizer.dart (source imports the type from
 // tokenizer.js, which defines `type OpeningBracketId = number`).
 // ---------------------------------------------------------------------------
 
@@ -13,7 +13,7 @@ import '../../../core/cursorColumns.dart' show CursorColumns;
 import '../../../core/text/textLength.dart' show TextLength;
 import '../../../languages/supports/languageBracketsConfiguration.dart'
     show BracketKindBase;
-import './brackets.dart' show OpeningBracketId;
+import './tokenizer.dart' show OpeningBracketId;
 import './length.dart'
     show Length, lengthAdd, lengthGetLineCount, lengthToObj, lengthZero;
 import './smallImmutableSet.dart' show SmallImmutableSet;

@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
     show LanguageConfiguration;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/brackets.dart'
-    show LanguageAgnosticBracketTokens, TokenKind;
+    show LanguageAgnosticBracketTokens;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/smallImmutableSet.dart'
     show DenseKeyProvider;
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/tokenizer.dart'
+    show TokenKind;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/testLanguageConfigurationService.dart'
     show TestLanguageConfigurationService;
 
@@ -63,8 +65,7 @@ void main() {
               }[(token as dynamic).kind as int]!;
         final List<String> ids = token == null
             ? <String>[]
-            : provider.reverseLookupSet((token as dynamic).bracketIds)
-                as List<String>;
+            : provider.reverseLookupSet((token as dynamic).bracketIds);
         final Object? actual = <Object?>[
           c[0],
           kind,

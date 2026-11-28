@@ -188,11 +188,13 @@ class DenseKeyProvider<T> implements IDenseKeyProvider<T> {
     return null;
   }
 
-  /// 1:1: `reverseLookupSet(set): T[]`
-  List<T> reverseLookupSet(SmallImmutableSet<T> set) {
+  /// 1:1: `reverseLookupSet(set): T[]` — the source takes a set of dense
+  /// numeric keys (`SmallImmutableSet<number>`) and returns the original
+  /// values of this provider whose dense key is in the set.
+  List<T> reverseLookupSet(SmallImmutableSet<int> set) {
     final List<T> result = <T>[];
     for (final T key in _items.keys) {
-      if (set.has(key, this)) {
+      if (set.has(_items[key]!, identityKeyProvider)) {
         result.add(key);
       }
     }
