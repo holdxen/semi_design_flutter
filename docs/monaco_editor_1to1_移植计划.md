@@ -2343,3 +2343,27 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 488 行 `pending` → `tested`（1387 → 1388，剩余 305）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7568 个 case 全绿（较上批 +6）。
+
+### formatActions.ts 翻译 + truth 测试（2026-11-28，累计 1389/1693 文件 tested）
+
+- [x] `editor/contrib/format/browser/formatActions.ts`（305 行）：格式化动作与贡献点全量 1:1——`FormatOnType`（更新时按 `formatOnType` 选项与 provider 触发字符订阅输入、触发时取消早于当前位置的编辑/flush、成功后播放信号并执行编辑）、`FormatOnPaste`（按 `formatOnPaste` 与 range provider 订阅粘贴、多光标跳过）、`FormatDocumentAction`/`FormatSelectionAction` 的 `showWhile` 调用路径，以及两个 contribution、两个 action 与旧 `editor.action.format` 命令注册。擦除接口走 dynamic；模块加载期注册改为 `registerFormatActions()` 并提供可注入注册回调。
+- [x] `tool/ts2dart/_batch674_truth.cjs` 加载真实 TS（editor/provider/worker/signal/commands 最小 fake）生成 12 组 truth：on-type 禁用/无模型/无 provider/非触发字符、触发与无编辑、flush 与前置编辑取消、两个格式化 action 的空/非空模型与选区分支、旧命令的 document/selection 路由。`test/monaco_batch674_test.dart` 9 个测试全部回放通过。
+- [x] `PORT_PROGRESS.md` 第 489 行 `pending` → `tested`（1388 → 1389，剩余 304）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7577 个 case 全绿（较上批 +9）。
+
+### suggest.ts 翻译 + truth 测试（2026-11-28，累计 1390/1693 文件 tested）
+
+- [x] `editor/contrib/suggest/browser/suggest.ts`（471 行）：补全项与 provider 编排全量 1:1——`CompletionItem`（字符串/对象 label、range 与 insert/replace range 归一化、非法项校验、resolve 缓存与取消）、`CompletionOptions`、snippet suggest support 的 get/set、`CompletionItemModel`、`provideSuggestionItems`（默认词范围、provider 分组短路、provider/kind 过滤、复用项、snippet 并行请求、剪贴板探测、取消与 provider 异常恢复、排序）、三种比较器与 `_executeCompletionItemProvider` 命令。擦除接口走 dynamic；模块加载期命令注册改为 `registerSuggestCommands()`。
+- [x] `tool/ts2dart/_batch675_truth.cjs` 加载真实 TS（Position/Range 真实；provider/worker/cancellation/snippet 最小 fake，剪贴板启发式与 Dart 注册表对齐）生成 20 组 truth：7 组 CompletionItem 归一化、provider 分组与同组聚合、3 组排序、复用/过滤/废弃项、剪贴板、取消、provider 异常与 snippet provider。truth 中 snippet 排序三组均落到默认序（fake 环境下三种配置不区分），Dart 回放按此顺序核对；`test/monaco_batch675_test.dart` 5 个测试全部回放通过。
+- [x] `PORT_PROGRESS.md` 第 686 行 `pending` → `tested`（1389 → 1390，剩余 303）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7582 个 case 全绿（较上批 +5）。
+
+### suggestMemory.ts 翻译 + truth 测试（2026-11-28，累计 1391/1693 文件 tested）
+
+- [x] `editor/contrib/suggest/browser/suggestMemory.ts`（310 行）：补全记忆全量 1:1——`Memory.select` 的 top-score/preselect 规则、`NoMemory`、`LRUMemory`（按语言+标签缓存、行尾空白回退、touch 优先级、JSON 往返与序号重建）、`PrefixMemory`（按词前缀 trie、`findSubstr` 回退、touch 排序取 top200）、`SuggestMemoryService`（策略切换、存储作用域、状态保存/恢复与延迟持久化），以及 `ISuggestMemoryService` 装饰器与单例注册（改为 `registerSuggestMemoryService()`）。
+- [x] `tool/ts2dart/_batch676_truth.cjs` 加载真实 TS（storage/config/scheduler 最小 fake，LRU/trie 用等价 fake）生成 15 组 truth：基础 preselect、LRU 近因与 JSON、前缀命中/回退与 JSON、服务策略选择与恢复。为避免 fake 与 Dart `CompletionItemKinds` 枚举取值差异，`fromJSON` 回放统一使用数值 kind；`test/monaco_batch676_test.dart` 4 个测试全部回放通过。
+- [x] `PORT_PROGRESS.md` 第 691 行 `pending` → `tested`（1390 → 1391，剩余 302）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7586 个 case 全绿（较上批 +4）。

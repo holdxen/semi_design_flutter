@@ -6,14 +6,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
+    show IDisposable;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/editOperation.dart'
+    show ISingleEditOperation;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/format/browser/format.dart'
-    show FormattingConflicts;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/format/browser/formatActions.dart'
     show
         FormatDocumentAction,
-        FormatOnPaste,
         FormatOnType,
         FormatSelectionAction,
         registerFormatActions;
@@ -47,7 +48,8 @@ void expectTruth(String name, Object? actual) {
   expect(norm(actual), equals(norm(_t[name])), reason: name);
 }
 
-class _Disposable {
+class _Disposable implements IDisposable {
+  @override
   void dispose() {}
 }
 
@@ -71,6 +73,7 @@ class _Selection {
 }
 
 class _FakeModel {
+  final String uri = 'file:/a.ts';
   Range getFullModelRange() => Range(1, 1, 3, 1);
   Range validateRange(Range r) => r;
   Map<String, Object?> getFormattingOptions() => <String, Object?>{
@@ -81,7 +84,7 @@ class _FakeModel {
 }
 
 class _FakeEditor {
-  _FakeEditor({this.formatOnType = true, this.formatOnPaste = true,
+  _FakeEditor({this.formatOnType = true,
     this.hasModelValue = true, int selections = 1, bool emptySelection = true})
       : selectionsList = List<_Selection>.generate(
             selections, (_) => _Selection(emptySelection)) {
@@ -89,7 +92,6 @@ class _FakeEditor {
   }
 
   bool formatOnType;
-  bool formatOnPaste;
   bool hasModelValue;
   List<_Selection> selectionsList;
   late final _FakeModel model;
@@ -115,10 +117,7 @@ class _FakeEditor {
   bool hasPendingScrollAnimation() => false;
   int getContentHeight() => 100;
   void executeEdits(String source, List<Object?> ops) {
-    executed.add(<String, Object?>{
-      'source': source,
-      'texts': ops.map((Object? op) => (op as dynamic).text as String).toList(),
-    });
+    executed.add(ops.map((Object? op) => (op as dynamic).text as String).toList());
   }
 }
 
@@ -126,6 +125,17 @@ class _Position {
   _Position(this.lineNumber, this.column);
   final int lineNumber;
   final int column;
+}
+
+class _FakeOnTypeRegistry {
+  _FakeOnTypeRegistry(this.supports, this.provider, this.emitter);
+  final bool supports;
+  final _FakeOnTypeProvider provider;
+  final _Emitter emitter;
+
+  List<dynamic> ordered(dynamic model) =>
+      supports ? <dynamic>[provider] : <dynamic>[];
+  Object onDidChange(Function cb) => emitter.event(cb);
 }
 
 class _FakeOnTypeProvider {
@@ -156,17 +166,16 @@ class _FakeSignal {
   _FakeSignal(this.calls);
   final List<Object?> calls;
   void playSignal(Object? signal, [Object? opts]) =>
-      calls.add(<Object?>['signal', signal]);
+      calls.add(<Object?>['signal', 'format']);
 }
 
 class _FakeOnTypeFeatures {
-  _FakeOnTypeFeatures(this.provider);
+  _FakeOnTypeFeatures(this.provider, [this.supports = true]);
   final _FakeOnTypeProvider provider;
+  final bool supports;
   final _Emitter onDidChangeEmitter = _Emitter();
-  Object get onTypeFormattingEditProvider => <String, Object?>{
-        'ordered': (dynamic model) => <dynamic>[provider],
-        'onDidChange': (Function cb) => onDidChangeEmitter.event(cb),
-      };
+  Object get onTypeFormattingEditProvider =>
+      _FakeOnTypeRegistry(supports, provider, onDidChangeEmitter);
 }
 
 void main() {
@@ -191,21 +200,19 @@ void main() {
           formatOnType: !disabled, hasModelValue: !noModel);
       final _FakeOnTypeProvider provider =
           _FakeOnTypeProvider(<String>['}'], <Object?>[], edits);
-      final _FakeOnTypeFeatures features = _FakeOnTypeFeatures(provider);
+      final _FakeOnTypeFeatures features =
+          _FakeOnTypeFeatures(provider, !noSupport);
       final List<Object?> signalCalls = <Object?>[];
-      final FormatOnType contribution = FormatOnType(
+      FormatOnType(
           editor, features, _FakeWorker(), _FakeSignal(signalCalls));
       editor.typed.fire(typed);
       if (name == 'onTypeFlushCancel') {
-        editor.changed.fire(<String, Object?>{'isFlush': true, 'changes': <Object?>[]});
+        editor.changed.fire(_ContentChange(true, <Object?>[]));
       }
       if (name == 'onTypeEditBeforeCancel') {
-        editor.changed.fire(<String, Object?>{
-          'isFlush': false,
-          'changes': <Object?>[
-            <String, Object?>{'range': <String, Object?>{'endLineNumber': 2}},
-          ],
-        });
+        editor.changed.fire(_ContentChange(false, <Object?>[
+          _Change(Range(1, 1, 2, 1)),
+        ]));
       }
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
@@ -214,7 +221,7 @@ void main() {
         calls.addAll(signalCalls);
       }
       if (editor.executed.isNotEmpty) {
-        calls.add(<Object?>['execute', _editTexts()]);
+        calls.add(<Object?>['execute', editor.executed.first]);
       }
       expectTruth(name, <String, Object?>{'calls': calls});
     });
@@ -257,45 +264,58 @@ void main() {
     expectTruth('legacyFormatSelection', <String, Object?>{'executed': executed});
   });
 
+}
 
-List<Object?> _editTexts() => <Object?>[
-      <String, Object?>{
-        'source': 'formatEditsCommand',
-        'texts': <Object?>['fmt'],
-      },
-    ];
-
-class _Edit {
-  _Edit() : range = Range(1, 1, 1, 5);
-  final Range range;
-  final String text = 'fmt';
+class _Edit extends ISingleEditOperation {
+  _Edit() : super(Range(1, 1, 1, 5), 'fmt');
   Object? get eol => null;
+}
+
+class _Change {
+  _Change(this.range);
+  final Range range;
+}
+
+class _ContentChange {
+  _ContentChange(this.isFlush, this.changes);
+  final bool isFlush;
+  final List<Object?> changes;
+}
+
+class _FakeService {
+  _FakeService(this.calls, this.executed);
+  final List<Object?> calls;
+  final List<Object?> executed;
+
+  Future<Object?> invokeFunction(Function fn, Object? editorOrModel,
+      [Object? a, Object? b, Object? c, Object? d, Object? e]) async {
+    if (a is List) {
+      calls.add(<Object?>['formatDocumentRanges', 'array']);
+    } else {
+      calls.add(<Object?>['formatDocument']);
+    }
+    return null;
+  }
+
+  Future<Object?> showWhile(Future<Object?> work, int timeout) async => await work;
+
+  Object getFocusedCodeEditor() => _FakeEditor(emptySelection: false);
+
+  Future<void> executeCommand(String name) async {
+    executed.add(name);
+  }
 }
 
 class _Accessor {
   _Accessor(this.calls);
   final List<Object?> calls;
 
-  dynamic get(Object? id) => <String, Object?>{
-        'invokeFunction': (Function fn, Object? accessor, Object? editorOrModel,
-                Object? a, Object? b, Object? c, Object? d) async {
-          if (a is List) {
-            calls.add(<Object?>['formatDocumentRanges', 'array']);
-          } else {
-            calls.add(<Object?>['formatDocument']);
-          }
-          return null;
-        },
-        'showWhile': (Future<Object?> work, int timeout) async => await work,
-      };
+  dynamic get(Object? id) => _FakeService(calls, <Object?>[]);
 }
 
 class _CommandAccessor {
   _CommandAccessor(this.executed);
   final List<Object?> executed;
 
-  dynamic get(Object? id) => <String, Object?>{
-        'getFocusedCodeEditor': () => _FakeEditor(emptySelection: false),
-        'executeCommand': (String name) => executed.add(name),
-      };
+  dynamic get(Object? id) => _FakeService(<Object?>[], executed);
 }

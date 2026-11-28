@@ -20,7 +20,7 @@ import '../../../../platform/accessibilitySignal/browser/accessibilitySignalServ
 import '../../../../platform/commands/common/commands.dart'
     show CommandsRegistry, ICommandService;
 import '../../../../platform/instantiation/common/instantiation.dart'
-    show IInstantiationService, ServicesAccessor;
+    show IInstantiationService;
 import '../../../../platform/progress/common/progress.dart'
     show IEditorProgressService, Progress;
 import '../../../browser/editorExtensions.dart'
@@ -152,7 +152,7 @@ class FormatOnType {
       _workerService,
       _languageFeaturesService,
       model,
-      position as dynamic,
+      position,
       ch,
       model.getFormattingOptions(),
       cts.token,
@@ -248,7 +248,7 @@ class FormatOnPaste {
 /// 1:1: `class FormatDocumentAction extends EditorAction`.
 class FormatDocumentAction {
   /// 1:1: `async run(accessor, editor)`.
-  Future<void> run(ServicesAccessor accessor, dynamic editor) async {
+  Future<void> run(dynamic accessor, dynamic editor) async {
     if (editor.hasModel() as bool) {
       final dynamic instaService = accessor.get(IInstantiationService);
       final dynamic progressService = accessor.get(IEditorProgressService);
@@ -270,7 +270,7 @@ class FormatDocumentAction {
 /// 1:1: `class FormatSelectionAction extends EditorAction`.
 class FormatSelectionAction {
   /// 1:1: `async run(accessor, editor)`.
-  Future<void> run(ServicesAccessor accessor, dynamic editor) async {
+  Future<void> run(dynamic accessor, dynamic editor) async {
     if (!(editor.hasModel() as bool)) {
       return;
     }

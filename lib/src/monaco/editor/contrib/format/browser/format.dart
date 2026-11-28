@@ -561,7 +561,7 @@ Future<List<dynamic>?> getOnTypeFormattingEdits(
   dynamic workerService,
   dynamic languageFeaturesService,
   dynamic model,
-  Position position,
+  dynamic position,
   String ch,
   dynamic options,
   CancellationToken token,

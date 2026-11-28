@@ -495,7 +495,7 @@
 | 486 | editor | `editor/contrib/folding/test/browser/syntaxFold.test.ts` | `lib/src/monaco/editor/contrib/folding/test/browser/syntaxFold.test.dart` | tested |
 | 487 | editor | `editor/contrib/fontZoom/browser/fontZoom.ts` | `lib/src/monaco/editor/contrib/fontZoom/browser/fontZoom.dart` | tested |
 | 488 | editor | `editor/contrib/format/browser/format.ts` | `lib/src/monaco/editor/contrib/format/browser/format.dart` | tested |
-| 489 | editor | `editor/contrib/format/browser/formatActions.ts` | `lib/src/monaco/editor/contrib/format/browser/formatActions.dart` | pending |
+| 489 | editor | `editor/contrib/format/browser/formatActions.ts` | `lib/src/monaco/editor/contrib/format/browser/formatActions.dart` | tested |
 | 490 | editor | `editor/contrib/format/browser/formattingEdit.ts` | `lib/src/monaco/editor/contrib/format/browser/formattingEdit.dart` | tested |
 | 491 | editor | `editor/contrib/gotoError/browser/gotoError.ts` | `lib/src/monaco/editor/contrib/gotoError/browser/gotoError.dart` | pending |
 | 492 | editor | `editor/contrib/gotoError/browser/gotoErrorWidget.ts` | `lib/src/monaco/editor/contrib/gotoError/browser/gotoErrorWidget.dart` | pending |
@@ -692,12 +692,12 @@
 | 683 | editor | `editor/contrib/structuralDiff/common/structuralDiff.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.dart` | tested |
 | 684 | editor | `editor/contrib/structuralDiff/test/common/structuralDiff.test.ts` | `lib/src/monaco/editor/contrib/structuralDiff/test/common/structuralDiff.test.dart` | pending |
 | 685 | editor | `editor/contrib/suggest/browser/completionModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/completionModel.dart` | pending |
-| 686 | editor | `editor/contrib/suggest/browser/suggest.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggest.dart` | pending |
+| 686 | editor | `editor/contrib/suggest/browser/suggest.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggest.dart` | tested |
 | 687 | editor | `editor/contrib/suggest/browser/suggestAlternatives.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestAlternatives.dart` | tested |
 | 688 | editor | `editor/contrib/suggest/browser/suggestCommitCharacters.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestCommitCharacters.dart` | tested |
 | 689 | editor | `editor/contrib/suggest/browser/suggestController.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestController.dart` | pending |
 | 690 | editor | `editor/contrib/suggest/browser/suggestInlineCompletions.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestInlineCompletions.dart` | pending |
-| 691 | editor | `editor/contrib/suggest/browser/suggestMemory.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestMemory.dart` | pending |
+| 691 | editor | `editor/contrib/suggest/browser/suggestMemory.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestMemory.dart` | tested |
 | 692 | editor | `editor/contrib/suggest/browser/suggestModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestModel.dart` | pending |
 | 693 | editor | `editor/contrib/suggest/browser/suggestOvertypingCapturer.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestOvertypingCapturer.dart` | tested |
 | 694 | editor | `editor/contrib/suggest/browser/suggestWidget.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidget.dart` | pending |
