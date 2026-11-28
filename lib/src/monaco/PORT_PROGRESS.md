@@ -273,7 +273,7 @@
 | 264 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsImpl.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsImpl.dart` | pending |
 | 265 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.dart` | tested |
 | 266 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/beforeEditPositionMapper.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/beforeEditPositionMapper.dart` | tested |
-| 267 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracketPairsTree.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracketPairsTree.dart` | pending |
+| 267 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracketPairsTree.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracketPairsTree.dart` | tested |
 | 268 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/brackets.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/brackets.dart` | tested |
 | 269 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/combineTextEditInfos.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/combineTextEditInfos.dart` | tested |
 | 270 | editor | `editor/common/model/bracketPairsTextModelPart/bracketPairsTree/concat23Trees.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/concat23Trees.dart` | tested |
