@@ -254,8 +254,11 @@ class ValidAnnotatedEditOperation {
   final bool isAutoWhitespaceEdit;
 
   // TS `readonly _isTracked` (internal flag kept for parity).
-  // ignore: unused_field
   final bool _isTracked;
+
+  /// 1:1: TS sibling files (pieceTreeTextBuffer.ts) read `op._isTracked`;
+  /// Dart privates are library-local, so a public getter carries the value.
+  bool get isTracked => _isTracked;
 }
 
 /// 1:1: `export class SearchData`.
