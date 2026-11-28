@@ -1664,7 +1664,7 @@
 | 1655 | monaco | `languages/features/typescript/register.ts` | `lib/src/monaco/languages/features/typescript/register.dart` | pending |
 | 1656 | monaco | `languages/features/typescript/ts.worker.ts` | `lib/src/monaco/languages/features/typescript/ts.worker.dart` | tested |
 | 1657 | monaco | `languages/features/typescript/tsMode.ts` | `lib/src/monaco/languages/features/typescript/tsMode.dart` | tested |
-| 1658 | monaco | `languages/features/typescript/tsWorker.ts` | `lib/src/monaco/languages/features/typescript/tsWorker.dart` | pending |
+| 1658 | monaco | `languages/features/typescript/tsWorker.ts` | `lib/src/monaco/languages/features/typescript/tsWorker.dart` | tested |
 | 1659 | monaco | `languages/features/typescript/workerManager.ts` | `lib/src/monaco/languages/features/typescript/workerManager.dart` | tested |
 | 1660 | monaco | `languages/register.all.ts` | `lib/src/monaco/languages/register.all.dart` | tested |
 | 1661 | lsp | `adapters/ITextModelBridge.ts` | `lib/src/monaco/lsp/adapters/ITextModelBridge.dart` | tested |

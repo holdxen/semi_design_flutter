@@ -2192,3 +2192,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch652_truth.cjs` 加载真实 TS（jsonService 打桩、vscode-uri 用真实 node_modules）生成 38 组 truth：ctor options/configure、resolveRelativePath 7 种路径（相对/./../绝对/尾斜杠/https）、schemaRequestService 行为回放（fetch 桩→body）、11 个 null 分支、hit 路径 delegation 参数与 TextDocument.create 实参；`test/monaco_batch652_test.dart` 3 个测试全部回放通过。
 
 **验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7412 个 case 全绿（较上批 +3）。
+
+### tsWorker.ts 翻译 + truth 测试（2026-11-28，累计 1367/1693 文件 tested）
+
+- [x] `languages/features/typescript/tsWorker.ts`（525 行）：`TypeScriptWorker` 全量 1:1——`fileNameIsLib`（string 走 `file:///` 正则、Uri 走 `/lib.` 前缀）、构造时 `ts.createLanguageService(this)` host 自举、host 方法族（getScriptFileNames 过滤 lib 模型 + extraLibs 键、getScriptVersion 4 分支、`_getScriptText` 模型>lib>libized>extraLibs 优先级、getScriptSnapshot、getScriptKind 后缀分派、getDefaultLibFileName 的 99 fallthrough + `|| 99` 兜底矩阵）、20 个 language feature 方法全部带 lib 守卫（diagnostics/quickInfo/rename/format/emitOutput/inlayHints…）、`clearFiles` 深拷贝剥 file 只留 fileName、getEmitOutput 的 diagnostics 剥离、getCodeFixes/provideInlayHints 的 try-catch 兜底、`updateExtraLibs`、`create()` 的 customWorkerPath 装配（无 importScripts 警告、缺 factory 抛错、工厂单次调用换类）。外部 `./lib/typescriptServices` 用 `TsServicesEnvironment` 注入 seam（createLanguageService + ScriptKind 常量 + console.warn seam），`libFileMap` 复用已移植 lib.dart，`worker.IWorkerContext`/mirror model 复用 cssWorker.dart，`Uri` 行为经已移植 URI 承载；TS `globalThis.ts = ts.typescript` 无 Dart 等价物已注记。
+- [x] `tool/ts2dart/_batch653_truth.cjs` 加载真实 TS（typescriptServices 打桩、lib/lib.ts 与 vscode-uri 用真实 node_modules）生成 102 组 truth：host 装配、scriptFileNames、5 个 version 分支、`toString(true)` skipEncoding 匹配、文本优先级四级、snapshot、scriptKind 6 分支、默认 lib 矩阵（99/2/7/1/0/undefined + extraLibs 覆盖）、真实 libFileMap 100 键对齐、clearFiles 深拷贝 + 原对象不被改写、19 个 lib 守卫、13 个 hit 委派实参、emitOutput diagnostics 剥离与 no-diag 键存在性、codeFixes try-catch、inlay span/preferences、updateExtraLibs、create() 四路径（含 `self.importScripts`/`customTSWorkerFactory` 全局模拟）；`test/monaco_batch653_test.dart` 9 个测试全部回放通过。
+
+**验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7421 个 case 全绿（较上批 +9）。
