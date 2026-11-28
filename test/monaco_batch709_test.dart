@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/tree/objectTreeModel.dart'
     as om;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/tree/tree.dart'
-    show ObjectTreeElementCollapseState, ITreeSorter, ITreeNode;
+    show ObjectTreeElementCollapseState, ITreeSorter, ITreeNode, TreeError;
 
 final Map<String, Object?> _truth =
     jsonDecode(File('tool/ts2dart/batch709_truth.json').readAsStringSync())
@@ -235,9 +235,9 @@ void main() {
     String? name, message;
     try {
       model.getNode('missing');
-    } on om.TreeError catch (e) {
+    } on TreeError catch (e) {
       name = e.runtimeType.toString();
-      message = e.message;
+      message = e.message.replaceFirst('TreeError [user] ', '');
     }
     expect(
       <Object?>[

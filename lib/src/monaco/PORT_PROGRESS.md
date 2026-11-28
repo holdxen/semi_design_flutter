@@ -399,7 +399,7 @@
 | 390 | editor | `editor/contrib/caretOperations/test/browser/moveCarretCommand.test.ts` | `lib/src/monaco/editor/contrib/caretOperations/test/browser/moveCarretCommand.test.dart` | tested |
 | 391 | editor | `editor/contrib/clipboard/browser/clipboard.ts` | `lib/src/monaco/editor/contrib/clipboard/browser/clipboard.dart` | pending |
 | 392 | editor | `editor/contrib/codeAction/browser/codeAction.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeAction.dart` | tested |
-| 393 | editor | `editor/contrib/codeAction/browser/codeActionCommands.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionCommands.dart` | pending |
+| 393 | editor | `editor/contrib/codeAction/browser/codeActionCommands.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionCommands.dart` | tested |
 | 394 | editor | `editor/contrib/codeAction/browser/codeActionContributions.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionContributions.dart` | tested |
 | 395 | editor | `editor/contrib/codeAction/browser/codeActionController.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart` | pending |
 | 396 | editor | `editor/contrib/codeAction/browser/codeActionKeybindingResolver.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionKeybindingResolver.dart` | tested |
@@ -549,7 +549,7 @@
 | 540 | editor | `editor/contrib/inlayHints/browser/inlayHintsContribution.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsContribution.dart` | tested |
 | 541 | editor | `editor/contrib/inlayHints/browser/inlayHintsController.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsController.dart` | pending |
 | 542 | editor | `editor/contrib/inlayHints/browser/inlayHintsHover.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsHover.dart` | pending |
-| 543 | editor | `editor/contrib/inlayHints/browser/inlayHintsLocations.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsLocations.dart` | pending |
+| 543 | editor | `editor/contrib/inlayHints/browser/inlayHintsLocations.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsLocations.dart` | tested |
 | 544 | editor | `editor/contrib/inlineCompletions/browser/controller/commandIds.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commandIds.dart` | tested |
 | 545 | editor | `editor/contrib/inlineCompletions/browser/controller/commands.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commands.dart` | pending |
 | 546 | editor | `editor/contrib/inlineCompletions/browser/controller/common.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/common.dart` | tested |
@@ -990,7 +990,7 @@
 | 981 | base | `base/browser/ui/tree/dataTree.ts` | `lib/src/monaco/base/browser/ui/tree/dataTree.dart` | tested |
 | 982 | base | `base/browser/ui/tree/indexTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/indexTreeModel.dart` | pending |
 | 983 | base | `base/browser/ui/tree/objectTree.ts` | `lib/src/monaco/base/browser/ui/tree/objectTree.dart` | pending |
-| 984 | base | `base/browser/ui/tree/objectTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/objectTreeModel.dart` | pending |
+| 984 | base | `base/browser/ui/tree/objectTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/objectTreeModel.dart` | tested |
 | 985 | base | `base/browser/ui/tree/tree.ts` | `lib/src/monaco/base/browser/ui/tree/tree.dart` | tested |
 | 986 | base | `base/browser/ui/widget.ts` | `lib/src/monaco/base/browser/ui/widget.dart` | tested |
 | 987 | base | `base/browser/window.ts` | `lib/src/monaco/base/browser/window.dart` | tested |

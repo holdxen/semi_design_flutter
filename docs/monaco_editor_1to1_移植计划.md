@@ -2638,3 +2638,30 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 944 行 `pending` → `tested`（1421 → 1422，剩余 271）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4641 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### objectTreeModel.ts 翻译 + truth 测试（2026-11-29，累计 1423/1693 文件 tested）
+
+- [x] `base/browser/ui/tree/objectTreeModel.ts`（318 行）：`ObjectTreeModel` 的 `setChildren`、折叠状态保留、identity 去重、sorter/resort、全部模型查询与转发方法全量移植；待移植的 `IndexTreeModel` 以可注入 carrier 承载。
+- [x] `tool/ts2dart/_batch709_truth.cjs` 加载真实 TS + fake IndexTreeModel 生成 6 组 truth；`test/monaco_batch709_test.dart` 6 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 993 行 `pending` → `tested`（1422 → 1423，剩余 270）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4647 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### codeActionCommands.ts 翻译 + truth 测试（2026-11-29，累计 1424/1693 文件 tested）
+
+- [x] `editor/contrib/codeAction/browser/codeActionCommands.ts`（303 行）：7 个 code action 命令类的描述符与 `run`/`runEditorCommand` 全量移植；controller 查找为可注入 seam，action descriptor 以 erased map 承载。
+- [x] `tool/ts2dart/_batch710_truth.cjs` 加载真实 TS + fake actions/controller 生成 2 组 truth；`test/monaco_batch710_test.dart` 2 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 402 行 `pending` → `tested`（1423 → 1424，剩余 269）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4649 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### inlayHintsLocations.ts 翻译 + truth 测试（2026-11-29，累计 1425/1693 文件 tested）
+
+- [x] `editor/contrib/inlayHints/browser/inlayHintsLocations.ts`（115 行）：`showGoToContextMenu` 与 `goToDefinitionWithLocation` 全量移植；服务、菜单注册、Symbol Navigation delegate 与 action 工厂走可注入 hooks。
+- [x] `tool/ts2dart/_batch711_truth.cjs` 加载真实 TS + fake services 生成 3 组 truth；`test/monaco_batch711_test.dart` 3 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 552 行 `pending` → `tested`（1424 → 1425，剩余 268）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4652 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
