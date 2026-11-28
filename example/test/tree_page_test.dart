@@ -36,7 +36,9 @@ int eventCount(WidgetTester tester, String exact) =>
 Future<void> start(WidgetTester tester) async {
   addTearDown(() async => tester.pumpWidget(const SizedBox.shrink()));
   await tester.binding.setSurfaceSize(const Size(1200, 2000));
-  await tester.pumpWidget(const SemiApp(home: TreePage()));
+  await tester.pumpWidget(
+    const SemiApp(locale: Locale('zh'), home: TreePage()),
+  );
   await tester.pump(const Duration(milliseconds: 50));
 }
 
@@ -84,6 +86,7 @@ void main() {
       '多选与过滤',
       '异步加载 / 空态',
       '虚拟化 / 自定义渲染',
+      '水平滚动',
       '受控与 RTL',
     ]) {
       expect(find.text(title), findsOneWidget);
@@ -105,6 +108,9 @@ void main() {
       'tree-empty-custom',
       'tree-virtual',
       'tree-custom-render',
+      'tree-hscroll-row',
+      'tree-hscroll-label',
+      'tree-hscroll-virtual',
       'tree-controlled',
       'tree-rtl',
     ]) {

@@ -101,6 +101,25 @@ class _TreePageState extends State<TreePage> {
       SemiTreeNodeData(key: 'v$i', label: '虚拟行 $i', isLeaf: true),
   ];
 
+  static const List<SemiTreeNodeData> _longLabelData = [
+    SemiTreeNodeData(
+      key: 'h-root',
+      label: '这是一个非常非常长的目录节点标题，用来演示水平滚动查看超出视口的内容',
+      children: [
+        SemiTreeNodeData(
+          key: 'h-child-1',
+          label: '子节点：同样很长的路径 / 名称 / 说明文字，需要横向滚动才能看全',
+        ),
+        SemiTreeNodeData(key: 'h-child-2', label: '子节点二：short', isLeaf: true),
+      ],
+    ),
+    SemiTreeNodeData(
+      key: 'h-leaf',
+      label: '另一个很长很长的叶子节点标题，用于验证横向滚动与选中背景圆角',
+      isLeaf: true,
+    ),
+  ];
+
   Widget _section(String title, List<Widget> children) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -320,6 +339,66 @@ class _TreePageState extends State<TreePage> {
                   icon: (node) => const SemiIcon(SemiIcons.component),
                   renderLabel: (label, node, word) =>
                       SemiText('· ${label?.toString() ?? ''}'),
+                ),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 32),
+          _section('水平滚动', [
+            _demo(
+              'horizontalScroll + backgroundBorderRadius: 6 — 长标题横向滚动；'
+              '整行选中/hover 背景按视口可见区间重绘，圆角不被 offset 裁成直角',
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: 260,
+                  height: 220,
+                  child: SemiTree(
+                    key: const ValueKey('tree-hscroll-row'),
+                    treeData: _longLabelData,
+                    defaultValue: 'h-leaf',
+                    defaultExpandedKeys: const ['h-root'],
+                    horizontalScroll: const SemiTreeHorizontalScroll(
+                      backgroundBorderRadius: 6,
+                    ),
+                    onSelect: (key, selected, node) => _push('onSelect $key'),
+                  ),
+                ),
+              ),
+            ),
+            _demo(
+              'blockNode: false — 标题文字区的圆角底色同样按可见区间重绘（水平滚动）',
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: 260,
+                  height: 200,
+                  child: SemiTree(
+                    key: const ValueKey('tree-hscroll-label'),
+                    treeData: _longLabelData,
+                    defaultValue: 'h-leaf',
+                    blockNode: false,
+                    horizontalScroll: const SemiTreeHorizontalScroll(),
+                  ),
+                ),
+              ),
+            ),
+            _demo(
+              'virtualize + width — 虚拟化横向滚动（已知内容宽 480）',
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: 260,
+                  height: 200,
+                  child: SemiTree(
+                    key: const ValueKey('tree-hscroll-virtual'),
+                    treeData: _virtualData(60),
+                    virtualize: const SemiTreeVirtualize(
+                      itemSize: 30,
+                      width: 480,
+                    ),
+                    horizontalScroll: const SemiTreeHorizontalScroll(),
+                  ),
                 ),
               ),
             ),

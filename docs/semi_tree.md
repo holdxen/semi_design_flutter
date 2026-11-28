@@ -4,9 +4,9 @@
 
 ## API
 
-`SemiTree({treeData: const [], value, defaultValue, expandedKeys, defaultExpandedKeys, expandAll: false, defaultExpandAll: false, autoExpandParent: false, multiple: false, checkRelation: SemiTreeCheckRelation.related, leafOnly: false, autoMergeValue: true, onChangeWithObject: false, disabled: false, directory: false, icon, blockNode: true, expandAction: SemiTreeExpandAction.none, expandIcon, motion: true, showLine: false, labelEllipsis, filterTreeNode, treeNodeFilterProp: 'label', showFilteredOnly: false, searchPlaceholder, showClear: true, searchRender, renderLabel, loadData, loadedKeys, onLoad, virtualize, emptyContent, onChange, onSelect, onExpand, onSearch, onDoubleClick, onContextMenu, semanticsLabel})`。
+`SemiTree({treeData: const [], value, defaultValue, expandedKeys, defaultExpandedKeys, expandAll: false, defaultExpandAll: false, autoExpandParent: false, multiple: false, checkRelation: SemiTreeCheckRelation.related, leafOnly: false, autoMergeValue: true, onChangeWithObject: false, disabled: false, directory: false, icon, blockNode: true, expandAction: SemiTreeExpandAction.none, expandIcon, motion: true, showLine: false, labelEllipsis, filterTreeNode, treeNodeFilterProp: 'label', showFilteredOnly: false, searchPlaceholder, showClear: true, searchRender, renderLabel, loadData, loadedKeys, onLoad, virtualize, horizontalScroll, emptyContent, onChange, onSelect, onExpand, onSearch, onDoubleClick, onContextMenu, semanticsLabel})`。
 
-treeData `List<SemiTreeNodeData>`（引用变化触发实体重建——建议 const/稳定引用）。value/defaultValue `Object?`（单选 value 优先、key 兜底；多选 List；value 非 null 即受控——交互只回调）。expandedKeys `List<String>?`（非 null 即受控；变更按 autoExpandParent 重算）。defaultExpandedKeys `List<String>?`（★首帧强制 autoExpandParent——上游 `!prevProps` 口径）。expandAll `false`（数据变化时全展开）。defaultExpandAll `false`。autoExpandParent `false`。multiple `false`（Checkbox 模式；★行点击与 checkbox 都切换勾选）。checkRelation `related`（| `unRelated`）。leafOnly `false`（onChange 只留叶子键）。autoMergeValue `true`（related 合并父键去祖先）。onChangeWithObject `false`（载荷为数据对象而非 value ?? key）。disabled `false`（整树禁用；★箭头展开仍可用 quirk）。directory `false`（folder/folder-open/file 兜底）。icon `Object?`（Widget 或 `Widget Function(SemiTreeNodeData)`；节点 icon 优先）。blockNode `true`（整行 hover/选中底色；false 只染标题文字区）。expandAction `SemiTreeExpandAction.none`（| click | doubleClick）。expandIcon `Object?`（Widget 或 `(expanded, onExpand) => Widget`）。motion `true`。showLine `false`。labelEllipsis `bool?`（缺省跟随 virtualize——上游 `labelEllipsis ?? virtualize` quirk）。filterTreeNode `Object?`（bool 或 `SemiTreeFilter(input, nodeString, data)`；null/false 不渲染搜索框）。treeNodeFilterProp `'label'`（支持 label/value/key/icon）。showFilteredOnly `false`。searchPlaceholder `String?`（缺省 locale「搜索」）。showClear `true`。searchRender `Widget Function(SemiTreeSearchProps)?`。renderLabel `Widget Function(label, data, searchWord)?`。loadData `Future<void> Function(data)?`。loadedKeys `List<String>?`（非 null 即受控）。onLoad `void Function(Set<String> loadedKeys, data)?`。virtualize `SemiTreeVirtualize?`（`{itemSize, height, width}` → `ListView.builder`）。emptyContent `String|Widget?`（缺省「暂无数据」）。onChange `ValueChanged<Object?>?`。onSelect `void Function(String selectedKey, bool selected, data)?`（★单选恒 true quirk）。onExpand `void Function(List<String> expandedKeys, bool expanded, data)?`。onSearch `void Function(String input, List<String> filteredExpandedKeys)?`。onDoubleClick / onContextMenu `ValueChanged<SemiTreeNodeData>?`（去 DOM 事件）。semanticsLabel `String?`（aria-label）。
+treeData `List<SemiTreeNodeData>`（引用变化触发实体重建——建议 const/稳定引用）。value/defaultValue `Object?`（单选 value 优先、key 兜底；多选 List；value 非 null 即受控——交互只回调）。expandedKeys `List<String>?`（非 null 即受控；变更按 autoExpandParent 重算）。defaultExpandedKeys `List<String>?`（★首帧强制 autoExpandParent——上游 `!prevProps` 口径）。expandAll `false`（数据变化时全展开）。defaultExpandAll `false`。autoExpandParent `false`。multiple `false`（Checkbox 模式；★行点击与 checkbox 都切换勾选）。checkRelation `related`（| `unRelated`）。leafOnly `false`（onChange 只留叶子键）。autoMergeValue `true`（related 合并父键去祖先）。onChangeWithObject `false`（载荷为数据对象而非 value ?? key）。disabled `false`（整树禁用；★箭头展开仍可用 quirk）。directory `false`（folder/folder-open/file 兜底）。icon `Object?`（Widget 或 `Widget Function(SemiTreeNodeData)`；节点 icon 优先）。blockNode `true`（整行 hover/选中底色；false 只染标题文字区）。expandAction `SemiTreeExpandAction.none`（| click | doubleClick）。expandIcon `Object?`（Widget 或 `(expanded, onExpand) => Widget`）。motion `true`。showLine `false`。labelEllipsis `bool?`（缺省跟随 virtualize——上游 `labelEllipsis ?? virtualize` quirk）。filterTreeNode `Object?`（bool 或 `SemiTreeFilter(input, nodeString, data)`；null/false 不渲染搜索框）。treeNodeFilterProp `'label'`（支持 label/value/key/icon）。showFilteredOnly `false`。searchPlaceholder `String?`（缺省 locale「搜索」）。showClear `true`。searchRender `Widget Function(SemiTreeSearchProps)?`。renderLabel `Widget Function(label, data, searchWord)?`。loadData `Future<void> Function(data)?`。loadedKeys `List<String>?`（非 null 即受控）。onLoad `void Function(Set<String> loadedKeys, data)?`。virtualize `SemiTreeVirtualize?`（`{itemSize, height, width}` → `ListView.builder`）。horizontalScroll `SemiTreeHorizontalScroll?`（`{contentWidth, controller, backgroundBorderRadius}`；★本移植新增，默认 null 不横向滚动/保持上游 `overflow-x: hidden`；背景按视口可见区间重绘并重新圆角）。emptyContent `String|Widget?`（缺省「暂无数据」）。onChange `ValueChanged<Object?>?`。onSelect `void Function(String selectedKey, bool selected, data)?`（★单选恒 true quirk）。onExpand `void Function(List<String> expandedKeys, bool expanded, data)?`。onSearch `void Function(String input, List<String> filteredExpandedKeys)?`。onDoubleClick / onContextMenu `ValueChanged<SemiTreeNodeData>?`（去 DOM 事件）。semanticsLabel `String?`（aria-label）。
 
 `SemiTreeNodeData({required key, label, icon, value, disabled = false, isLeaf, children})`：key `String`（固定 `key` 域——keyMaps 未移植）、label `Object?`（String | Widget）、icon `Widget?`、value `Object?`、disabled `bool`、isLeaf `bool?`（false 强制非叶；null 按 children/loadData 推断）、children `List<SemiTreeNodeData>?`。
 
@@ -121,6 +121,7 @@ treeData `List<SemiTreeNodeData>`（引用变化触发实体重建——建议 c
 17. **Enter 键盘**：li/checkbox 无 tabindex，Enter 事件上游实际不可达（note-only）；本移植不加 tab 陷阱。
 18. **onContextMenu/onDoubleClick 事件对象裁剪**：回调只回传节点（无 DOM event）。
 19. **className/style/searchClassName/searchStyle/aria 细节裁剪**：Flutter 无 CSS 类；aria 以 Semantics 近似。
+20. **水平滚动（★本移植新增，默认关闭）**：上游 `.semi-tree-option-list` 为 `overflow-x: hidden`，本移植新增 opt-in `horizontalScroll`。开启后内容层原生横向滚动；hover/pressed/selected 背景不再作为完整圆角矩形被视口裁切，而是按「背景矩形 ∩ 视口可见区间」用 `CustomPainter` 重绘并重新圆角（整行背景等价于钉在视口；标题背景只保留可见交集）——避免圆角被 offset 裁成直角。非虚拟化默认按行 intrinsic 自动定宽（`IntrinsicWidth`，自定义 label 含 `LayoutBuilder` 时需用 `contentWidth` 兜底）；虚拟化需显式 `contentWidth`/`virtualize.width`。默认 `horizontalScroll: null` 时视觉与行为完全不变。
 
 ## 用法
 
@@ -157,6 +158,29 @@ SizedBox(
     treeData: bigData,
     virtualize: const SemiTreeVirtualize(itemSize: 34),
     labelEllipsis: true,
+  ),
+)
+
+// 水平滚动（长标题；整行选中背景带圆角且不被视口裁成直角）
+SizedBox(
+  width: 260,
+  height: 240,
+  child: SemiTree(
+    treeData: longLabelData,
+    horizontalScroll: const SemiTreeHorizontalScroll(
+      backgroundBorderRadius: 6,
+    ),
+  ),
+)
+
+// 虚拟化 + 水平滚动（需显式内容宽度）
+SizedBox(
+  width: 260,
+  height: 240,
+  child: SemiTree(
+    treeData: bigData,
+    virtualize: const SemiTreeVirtualize(itemSize: 34, width: 480),
+    horizontalScroll: const SemiTreeHorizontalScroll(),
   ),
 )
 ```

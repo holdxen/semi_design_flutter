@@ -2593,3 +2593,48 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 449 行 `pending` → `tested`（1416 → 1417，剩余 276）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4616 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### findOptionsWidget.ts 翻译 + truth 测试（2026-11-29，累计 1418/1693 文件 tested）
+
+- [x] `editor/contrib/find/browser/findOptionsWidget.ts`（183 行）：`FindOptionsWidget` 的 DOM 构造、三个 toggle 与查找状态的双向同步、overlay widget 注册/移除、临时显示与 2 秒隐藏调度全量移植；DOM/toggle/state/editor 走可注入 hooks。
+- [x] `tool/ts2dart/_batch704_truth.cjs` 加载真实 TS + fake DOM/toggles/state 生成 4 组 truth；`test/monaco_batch704_test.dart` 4 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 470 行 `pending` → `tested`（1417 → 1418，剩余 275）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4620 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### quickInputBox.ts 翻译 + truth 测试（2026-11-29，累计 1419/1693 文件 tested）
+
+- [x] `platform/quickinput/browser/quickInputBox.ts`（188 行）：`QuickInputBox` 的 DOM 容器构造、FindInput 创建参数与全部转发方法（value/selection/placeholder/password/enabled/aria/list focus mode/decoration/styles/layout/height）全量移植；DOM 与待移植的 `FindInput` 走可注入 hooks。
+- [x] `tool/ts2dart/_batch705_truth.cjs` 加载真实 TS + fake DOM/FindInput 生成 6 组 truth；`test/monaco_batch705_test.dart` 6 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 1252 行 `pending` → `tested`（1418 → 1419，剩余 274）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4626 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### contextMenuHandler.ts 翻译 + truth 测试（2026-11-29，累计 1420/1693 文件 tested）
+
+- [x] `platform/contextview/browser/contextMenuHandler.ts`（181 行）：`ContextMenuHandler` 的空菜单短路、context view 渲染（block 层/menu/listener）、自动聚焦、action 遥测与错误通知、hide 时焦点恢复全量移植；DOM/Menu/ActionRunner/服务走可注入 hooks。
+- [x] `tool/ts2dart/_batch706_truth.cjs` 加载真实 TS + fake DOM/services 生成 5 组 truth；`test/monaco_batch706_test.dart` 5 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 1180 行 `pending` → `tested`（1419 → 1420，剩余 273）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4631 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### defaultStyles.ts 翻译 + truth 测试（2026-11-29，累计 1421/1693 文件 tested）
+
+- [x] `platform/theme/browser/defaultStyles.ts`（259 行）：14 组默认样式常量与 11 个 `get*Styles` 覆写函数、`overrideStyles` 全量移植；CSS 变量解析器为可注入 hook。
+- [x] `tool/ts2dart/_batch707_truth.cjs` 加载真实 TS 并载入真实颜色定义生成 3 组 truth；`test/monaco_batch707_test.dart` 3 个测试逐项回放全部一致（按 JS `JSON.stringify` 语义忽略 `undefined` 键）。
+- [x] `PORT_PROGRESS.md` 第 1274 行 `pending` → `tested`（1420 → 1421，剩余 272）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4634 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### replaceInput.ts 翻译 + truth 测试（2026-11-29，累计 1422/1693 文件 tested）
+
+- [x] `base/browser/ui/findinput/replaceInput.ts`（258 行）：`ReplaceInput` 的 DOM/输入盒/Preserve Case toggle 构造、选项按钮、启用禁用、值访问、高亮切换、校验消息、宽度与所有事件转发全量移植；DOM / `HistoryInputBox` / toggle 走可注入 hooks。
+- [x] `tool/ts2dart/_batch708_truth.cjs` 加载真实 TS + fake DOM/InputBox/Toggle 生成 7 组 truth；`test/monaco_batch708_test.dart` 7 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 944 行 `pending` → `tested`（1421 → 1422，剩余 271）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；Monaco 测试全量 4641 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。

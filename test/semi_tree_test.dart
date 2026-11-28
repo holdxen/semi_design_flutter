@@ -3,9 +3,11 @@
 // live in the widget's `_TreeMetrics` / call sites. ★0 死变量；draggable 未移植
 // → 5 条拖拽专用字段 widget 侧不消费（assertNotIn，docs 已标注）。
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
@@ -964,6 +966,270 @@ void main() {
           .where((icon) => icon.data == SemiIcons.treeTriangleDown);
       expect(icons, isNotEmpty);
       expect(icons.first.rotate, 90);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('horizontal scroll', () {
+    Color pixel(ByteData data, int width, int x, int y) {
+      final o = (y * width + x) * 4;
+      return Color.fromARGB(
+        data.getUint8(o + 3),
+        data.getUint8(o),
+        data.getUint8(o + 1),
+        data.getUint8(o + 2),
+      );
+    }
+
+    Future<ByteData> snapshot(WidgetTester tester, Key key) async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(key),
+      );
+      late ByteData data;
+      await tester.runAsync(() async {
+        final ui.Image image = await boundary.toImage();
+        data = (await image.toByteData())!;
+      });
+      return data;
+    }
+
+    List<SemiTreeNodeData> longData([int length = 200]) => <SemiTreeNodeData>[
+      SemiTreeNodeData(key: 'x', label: 'L' * length, isLeaf: true),
+    ];
+
+    // host 的 SizedBox(400x600) 是 tight 约束，内层 SizedBox 必须经 Align
+    // 放松约束才能生效。
+    Widget narrow(double width, double height, Widget child) => Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: width, height: height, child: child),
+    );
+
+    testWidgets('default rendering has no horizontal scroll', (tester) async {
+      await pumpHost(tester, const SemiTree(treeData: data));
+      await tester.pump();
+      expect(find.byKey(SemiTree.horizontalScrollKey), findsNothing);
+      expect(find.byKey(SemiTree.listKey), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('long labels scroll horizontally', (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await pumpHost(
+        tester,
+        narrow(
+          200,
+          120,
+          SemiTree(
+            treeData: longData(),
+            horizontalScroll: SemiTreeHorizontalScroll(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(SemiTree.horizontalScrollKey), findsOneWidget);
+      expect(controller.position.maxScrollExtent, greaterThan(0));
+      controller.jumpTo(120);
+      await tester.pump();
+      expect(controller.offset, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'row background keeps rounded corners after horizontal scroll',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        const boundaryKey = ValueKey('hscroll-boundary');
+        await pumpHost(
+          tester,
+          narrow(
+            160,
+            120,
+            RepaintBoundary(
+              key: boundaryKey,
+              child: SemiTree(
+                treeData: longData(),
+                defaultValue: 'x',
+                horizontalScroll: SemiTreeHorizontalScroll(
+                  controller: controller,
+                  backgroundBorderRadius: 8,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        controller.jumpTo(80);
+        await tester.pump();
+
+        final data = await snapshot(tester, boundaryKey);
+        // 行 top = 列表 paddingY(8)；视口左上角应保持圆角（透明），
+        // 顶部 padding 区（无文字）中心应是选中底色。
+        final center = pixel(data, 160, 120, 10);
+        final corner = pixel(data, 160, 1, 9);
+        expect(center.a, greaterThan(0));
+        expect(corner.a, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('label background path works under horizontal scroll', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await pumpHost(
+        tester,
+        narrow(
+          160,
+          120,
+          SemiTree(
+            treeData: longData(120),
+            defaultValue: 'x',
+            blockNode: false,
+            horizontalScroll: SemiTreeHorizontalScroll(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump();
+      controller.jumpTo(60);
+      await tester.pump();
+      final painters = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((p) => p.painter.runtimeType.toString())
+          .where((name) => name.contains('TreeRowBackgroundPainter'));
+      expect(painters, isNotEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('multiple checkbox is intrinsic-safe under horizontal scroll', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await pumpHost(
+        tester,
+        narrow(
+          180,
+          120,
+          SemiTree(
+            treeData: longData(120),
+            multiple: true,
+            horizontalScroll: SemiTreeHorizontalScroll(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      controller.jumpTo(40);
+      await tester.pump();
+      expect(controller.offset, greaterThan(0));
+    });
+
+    testWidgets('virtualized horizontal scroll honors explicit width', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final treeData = List<SemiTreeNodeData>.generate(
+        30,
+        (i) => SemiTreeNodeData(
+          key: 'n$i',
+          label: 'Node $i ${'L' * 40}',
+          isLeaf: true,
+        ),
+      );
+      await pumpHost(
+        tester,
+        narrow(
+          160,
+          160,
+          SemiTree(
+            treeData: treeData,
+            virtualize: const SemiTreeVirtualize(itemSize: 30, width: 400),
+            horizontalScroll: SemiTreeHorizontalScroll(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump();
+      final list = tester.widget<ListView>(find.byKey(SemiTree.listKey));
+      expect(list.itemExtent, 30);
+      controller.jumpTo(60);
+      await tester.pump();
+      expect(controller.offset, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('horizontal drag scrolls without selecting the row', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final selects = <String>[];
+      await pumpHost(
+        tester,
+        narrow(
+          180,
+          120,
+          SemiTree(
+            treeData: longData(),
+            horizontalScroll: SemiTreeHorizontalScroll(controller: controller),
+            onSelect: (key, selected, node) => selects.add('$key/$selected'),
+          ),
+        ),
+      );
+      await tester.pump();
+      final scrollRect = tester.getRect(
+        find.byKey(SemiTree.horizontalScrollKey),
+      );
+      // 行位于列表顶部 paddingY(8) 起的首行，点/拖都落在行内。
+      final rowPoint = Offset(scrollRect.left + 90, scrollRect.top + 20);
+      await tester.dragFrom(rowPoint, const Offset(-90, 0));
+      await tester.pump();
+      expect(selects, isEmpty);
+      expect(controller.offset, greaterThan(0));
+      // 原地点击仍应选中。
+      await tester.tapAt(rowPoint);
+      await tester.pump();
+      expect(selects, isNotEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('horizontal scroll works in RTL', (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await pumpHost(
+        tester,
+        narrow(
+          180,
+          120,
+          SemiTree(
+            treeData: longData(),
+            horizontalScroll: SemiTreeHorizontalScroll(controller: controller),
+          ),
+        ),
+        direction: TextDirection.rtl,
+      );
+      await tester.pump();
+      controller.jumpTo(80);
+      await tester.pump();
+      expect(controller.offset, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('empty state renders under horizontal scroll', (tester) async {
+      await pumpHost(
+        tester,
+        narrow(
+          160,
+          100,
+          const SemiTree(horizontalScroll: SemiTreeHorizontalScroll()),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('暂无数据'), findsOneWidget);
+      expect(find.byKey(SemiTree.horizontalScrollKey), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

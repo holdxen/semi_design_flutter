@@ -4,11 +4,11 @@
     "userID": "hw_008613025669512_01",
     "domainID": "hw_008613025669512_01",
     "type": "Language preference",
-    "content": "Prefers interacting in Chinese for technical discussions and task instructions.",
+    "content": "prefers Chinese for interaction, using English technical terms such as SemiTree, listview, offset, and painter where appropriate",
     "remark": "new",
     "namespace": "DevMate",
     "createTime": "2026-11-24T09:57:34.271Z",
-    "updateTime": "2026-11-24T09:57:34.271Z",
+    "updateTime": "2026-11-28T18:07:44.083Z",
     "isDeleted": false
   },
   {

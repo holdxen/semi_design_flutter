@@ -467,7 +467,7 @@
 | 458 | editor | `editor/contrib/find/browser/findController.ts` | `lib/src/monaco/editor/contrib/find/browser/findController.dart` | pending |
 | 459 | editor | `editor/contrib/find/browser/findDecorations.ts` | `lib/src/monaco/editor/contrib/find/browser/findDecorations.dart` | pending |
 | 460 | editor | `editor/contrib/find/browser/findModel.ts` | `lib/src/monaco/editor/contrib/find/browser/findModel.dart` | pending |
-| 461 | editor | `editor/contrib/find/browser/findOptionsWidget.ts` | `lib/src/monaco/editor/contrib/find/browser/findOptionsWidget.dart` | pending |
+| 461 | editor | `editor/contrib/find/browser/findOptionsWidget.ts` | `lib/src/monaco/editor/contrib/find/browser/findOptionsWidget.dart` | tested |
 | 462 | editor | `editor/contrib/find/browser/findState.ts` | `lib/src/monaco/editor/contrib/find/browser/findState.dart` | pending |
 | 463 | editor | `editor/contrib/find/browser/findWidget.ts` | `lib/src/monaco/editor/contrib/find/browser/findWidget.dart` | pending |
 | 464 | editor | `editor/contrib/find/browser/findWidgetSearchHistory.ts` | `lib/src/monaco/editor/contrib/find/browser/findWidgetSearchHistory.dart` | tested |
@@ -941,7 +941,7 @@
 | 932 | base | `base/browser/ui/dropdown/dropdownActionViewItem.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdownActionViewItem.dart` | pending |
 | 933 | base | `base/browser/ui/findinput/findInput.ts` | `lib/src/monaco/base/browser/ui/findinput/findInput.dart` | pending |
 | 934 | base | `base/browser/ui/findinput/findInputToggles.ts` | `lib/src/monaco/base/browser/ui/findinput/findInputToggles.dart` | tested |
-| 935 | base | `base/browser/ui/findinput/replaceInput.ts` | `lib/src/monaco/base/browser/ui/findinput/replaceInput.dart` | pending |
+| 935 | base | `base/browser/ui/findinput/replaceInput.ts` | `lib/src/monaco/base/browser/ui/findinput/replaceInput.dart` | tested |
 | 936 | base | `base/browser/ui/highlightedlabel/highlightedLabel.ts` | `lib/src/monaco/base/browser/ui/highlightedlabel/highlightedLabel.dart` | tested |
 | 937 | base | `base/browser/ui/hover/hover.ts` | `lib/src/monaco/base/browser/ui/hover/hover.dart` | tested |
 | 938 | base | `base/browser/ui/hover/hoverDelegate.ts` | `lib/src/monaco/base/browser/ui/hover/hoverDelegate.dart` | tested |
@@ -1177,7 +1177,7 @@
 | 1168 | platform | `platform/contextkey/common/contextkey.ts` | `lib/src/monaco/platform/contextkey/common/contextkey.dart` | tested |
 | 1169 | platform | `platform/contextkey/common/contextkeys.ts` | `lib/src/monaco/platform/contextkey/common/contextkeys.dart` | tested |
 | 1170 | platform | `platform/contextkey/common/scanner.ts` | `lib/src/monaco/platform/contextkey/common/scanner.dart` | tested |
-| 1171 | platform | `platform/contextview/browser/contextMenuHandler.ts` | `lib/src/monaco/platform/contextview/browser/contextMenuHandler.dart` | pending |
+| 1171 | platform | `platform/contextview/browser/contextMenuHandler.ts` | `lib/src/monaco/platform/contextview/browser/contextMenuHandler.dart` | tested |
 | 1172 | platform | `platform/contextview/browser/contextMenuService.ts` | `lib/src/monaco/platform/contextview/browser/contextMenuService.dart` | tested |
 | 1173 | platform | `platform/contextview/browser/contextView.ts` | `lib/src/monaco/platform/contextview/browser/contextView.dart` | tested |
 | 1174 | platform | `platform/contextview/browser/contextViewService.ts` | `lib/src/monaco/platform/contextview/browser/contextViewService.dart` | tested |
@@ -1249,7 +1249,7 @@
 | 1240 | platform | `platform/quickinput/browser/pickerQuickAccess.ts` | `lib/src/monaco/platform/quickinput/browser/pickerQuickAccess.dart` | tested |
 | 1241 | platform | `platform/quickinput/browser/quickAccess.ts` | `lib/src/monaco/platform/quickinput/browser/quickAccess.dart` | tested |
 | 1242 | platform | `platform/quickinput/browser/quickInput.ts` | `lib/src/monaco/platform/quickinput/browser/quickInput.dart` | pending |
-| 1243 | platform | `platform/quickinput/browser/quickInputBox.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputBox.dart` | pending |
+| 1243 | platform | `platform/quickinput/browser/quickInputBox.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputBox.dart` | tested |
 | 1244 | platform | `platform/quickinput/browser/quickInputController.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputController.dart` | pending |
 | 1245 | platform | `platform/quickinput/browser/quickInputList.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputList.dart` | pending |
 | 1246 | platform | `platform/quickinput/browser/quickInputService.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputService.dart` | pending |
@@ -1271,7 +1271,7 @@
 | 1262 | platform | `platform/telemetry/common/gdprTypings.ts` | `lib/src/monaco/platform/telemetry/common/gdprTypings.dart` | tested |
 | 1263 | platform | `platform/telemetry/common/telemetry.ts` | `lib/src/monaco/platform/telemetry/common/telemetry.dart` | tested |
 | 1264 | platform | `platform/telemetry/common/telemetryUtils.ts` | `lib/src/monaco/platform/telemetry/common/telemetryUtils.dart` | tested |
-| 1265 | platform | `platform/theme/browser/defaultStyles.ts` | `lib/src/monaco/platform/theme/browser/defaultStyles.dart` | pending |
+| 1265 | platform | `platform/theme/browser/defaultStyles.ts` | `lib/src/monaco/platform/theme/browser/defaultStyles.dart` | tested |
 | 1266 | platform | `platform/theme/browser/iconsStyleSheet.ts` | `lib/src/monaco/platform/theme/browser/iconsStyleSheet.dart` | tested |
 | 1267 | platform | `platform/theme/common/colorRegistry.ts` | `lib/src/monaco/platform/theme/common/colorRegistry.dart` | tested |
 | 1268 | platform | `platform/theme/common/colorUtils.ts` | `lib/src/monaco/platform/theme/common/colorUtils.dart` | tested |

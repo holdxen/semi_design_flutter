@@ -12,11 +12,14 @@
 //
 // HARDCODES（另列）上游片段以注释逐字留档在 `_TreeMetrics` / 调用点，
 // 生成器 HARDCODES 锚点断言这些片段出现在本文件。
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../localization/semi_localizations.dart';
 
+import '../theme/semi_checkbox_theme.dart';
 import '../theme/semi_icon_theme.dart';
 import '../theme/semi_spin_theme.dart';
 import '../theme/semi_spin_theme_data.dart';
@@ -55,6 +58,32 @@ class SemiTreeVirtualize {
 
   /// 列表宽度（上游 AutoSizer 的 `defaultWidth`；Flutter 横向铺满父宽）。
   final double? width;
+}
+
+/// 水平滚动配置（★本移植新增；上游 `tree.scss` option-list 为
+/// `overflow-x: hidden`，默认不横向滚动）。
+///
+/// 开启后内容层正常横向滚动，状态背景（hover/pressed/selected）不再作为完整
+/// 圆角矩形被视口裁切，而是按「背景矩形 ∩ 视口可见区间」重绘并重新圆角
+/// （详见 `_TreeRowBackgroundPainter`）——避免圆角被 offset 裁成直角。
+class SemiTreeHorizontalScroll {
+  const SemiTreeHorizontalScroll({
+    this.contentWidth,
+    this.controller,
+    this.backgroundBorderRadius,
+  });
+
+  /// 内容宽度（横向可滚动范围 = max(视口宽, contentWidth)）。
+  /// null：非虚拟化按所有行的 intrinsic 自动；虚拟化回退
+  /// `virtualize.width ?? 视口宽`（即无横向溢出）。
+  final double? contentWidth;
+
+  /// 水平滚动控制器（省略时内部自建，随 State 释放）。
+  final ScrollController? controller;
+
+  /// 整行 hover/选中背景的圆角半径（默认 null = 0，保持现有直角整行底色）。
+  /// 标题背景固定使用主题 `radiusTreeCheckboxAddon`。
+  final double? backgroundBorderRadius;
 }
 
 /// 树节点（上游 `TreeNodeData`；key 收敛 String——上游 `key?: string`）。
@@ -164,7 +193,8 @@ class SemiTreeController {
 /// 展开/收起插入块 200ms 高度+fade（`duration={200}`；虚拟化模式上游不播动画）。
 /// ★未移植：draggable 拖拽、renderFullLabel、treeDataSimpleJson、keyMaps、
 /// disableStrictly、scrollTo/preventScroll、searchRender 样式类、className/style
-/// （见 docs/semi_tree.md 差异清单）。
+/// （见 docs/semi_tree.md 差异清单）。★本移植新增：可选 [horizontalScroll]
+/// （默认 null 不横向滚动，保持上游 `overflow-x: hidden`；背景按可见区间重绘）。
 class SemiTree extends StatefulWidget {
   const SemiTree({
     super.key,
@@ -203,6 +233,7 @@ class SemiTree extends StatefulWidget {
     this.controller,
     this.showSearch = true,
     this.virtualize,
+    this.horizontalScroll,
     this.emptyContent,
     this.onChange,
     this.onSelect,
@@ -221,6 +252,9 @@ class SemiTree extends StatefulWidget {
 
   /// Key of the empty row.
   static const Key emptyKey = Key('SemiTree.empty');
+
+  /// Key of the horizontal scroll view (仅 `horizontalScroll` 开启时存在).
+  static const Key horizontalScrollKey = Key('SemiTree.horizontalScroll');
 
   /// 树数据（`List<SemiTreeNodeData>`；引用变化触发实体重建，建议 const/稳定引用）。
   final List<SemiTreeNodeData> treeData;
@@ -327,6 +361,9 @@ class SemiTree extends StatefulWidget {
   /// 虚拟化参数（非 null 走 `ListView.builder`；运动不播）。
   final SemiTreeVirtualize? virtualize;
 
+  /// 水平滚动配置（null = 不横向滚动，保持上游 `overflow-x: hidden`）。
+  final SemiTreeHorizontalScroll? horizontalScroll;
+
   /// 空状态内容（缺省 locale「暂无数据」）。
   final Object? emptyContent;
 
@@ -430,6 +467,14 @@ class _SemiTreeState extends State<SemiTree> {
   List<_FlatNode>? _cachedFlatten;
   late List<_FlatNode> _flattenNodes = <_FlatNode>[];
   Object? _lastTreeData;
+  ScrollController? _internalHorizontalController;
+
+  ScrollController? get _horizontalController {
+    final cfg = widget.horizontalScroll;
+    if (cfg == null) return null;
+    return cfg.controller ??
+        (_internalHorizontalController ??= ScrollController());
+  }
 
   bool get _searching => _inputValue.isNotEmpty;
 
@@ -510,6 +555,7 @@ class _SemiTreeState extends State<SemiTree> {
   @override
   void dispose() {
     widget.controller?._detach(this);
+    _internalHorizontalController?.dispose();
     super.dispose();
   }
 
@@ -1237,9 +1283,12 @@ class _SemiTreeState extends State<SemiTree> {
       padding: EdgeInsets.symmetric(
         horizontal: t.spacingTreeOptionListPaddingX,
       ),
-      child: widget.virtualize != null
-          ? _buildVirtualList(context, t, global, rtl, noData)
-          : _buildPlainList(context, t, global, rtl, noData),
+      child: _withHorizontalScroll(
+        context,
+        (horizontal) => widget.virtualize != null
+            ? _buildVirtualList(context, t, global, rtl, noData, horizontal)
+            : _buildPlainList(context, t, global, rtl, noData, horizontal),
+      ),
     );
 
     return Semantics(
@@ -1252,6 +1301,55 @@ class _SemiTreeState extends State<SemiTree> {
           Expanded(child: list),
         ],
       ),
+    );
+  }
+
+  /// 按需给列表套一层原生横向滚动。`horizontalScroll == null` 时完全返回
+  /// 现有列表（默认零改动）；否则用 [LayoutBuilder] 拿到视口宽后决定内容宽：
+  /// 非虚拟化且未指定宽度 → `IntrinsicWidth` 自动撑开；其余 → 定宽
+  /// `max(viewport, contentWidth ?? virtualize.width ?? viewport)`。
+  Widget _withHorizontalScroll(
+    BuildContext context,
+    Widget Function(_TreeHorizontalLayout? horizontal) buildList,
+  ) {
+    final cfg = widget.horizontalScroll;
+    if (cfg == null) return buildList(null);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportWidth = constraints.maxWidth;
+        final controller = _horizontalController!;
+        final horizontal = _TreeHorizontalLayout(
+          viewportWidth: viewportWidth,
+          controller: controller,
+          backgroundBorderRadius: cfg.backgroundBorderRadius,
+        );
+        final content = buildList(horizontal);
+
+        final double? fixedWidth = cfg.contentWidth ?? widget.virtualize?.width;
+        final Widget sized;
+        if (fixedWidth != null) {
+          sized = SizedBox(
+            width: math.max(viewportWidth, fixedWidth),
+            child: content,
+          );
+        } else if (widget.virtualize != null) {
+          // 虚拟化必须有界宽；未给宽度时退化为视口宽（无横向溢出）。
+          sized = SizedBox(width: viewportWidth, child: content);
+        } else {
+          sized = ConstrainedBox(
+            constraints: BoxConstraints(minWidth: viewportWidth),
+            child: IntrinsicWidth(child: content),
+          );
+        }
+
+        return SingleChildScrollView(
+          key: SemiTree.horizontalScrollKey,
+          scrollDirection: Axis.horizontal,
+          controller: controller,
+          child: sized,
+        );
+      },
     );
   }
 
@@ -1293,6 +1391,7 @@ class _SemiTreeState extends State<SemiTree> {
     SemiThemeData global,
     bool rtl,
     bool noData,
+    _TreeHorizontalLayout? horizontal,
   ) {
     final virtualize = widget.virtualize!;
     final count = noData ? 1 : _rows.length;
@@ -1303,7 +1402,7 @@ class _SemiTreeState extends State<SemiTree> {
       itemCount: count,
       itemBuilder: (context, index) => noData
           ? _buildEmpty(t, global, rtl)
-          : _buildRow(context, t, global, rtl, _rows[index]),
+          : _buildRow(context, t, global, rtl, _rows[index], horizontal),
     );
     if (virtualize.height != null) {
       return SizedBox(height: virtualize.height, child: list);
@@ -1317,6 +1416,7 @@ class _SemiTreeState extends State<SemiTree> {
     SemiThemeData global,
     bool rtl,
     bool noData,
+    _TreeHorizontalLayout? horizontal,
   ) {
     // 收起动画期继续渲染缓存行（NodeList 口径）。
     final rows = _motionType == 'hide' && _cachedFlatten != null
@@ -1333,7 +1433,9 @@ class _SemiTreeState extends State<SemiTree> {
           final group = <Widget>[];
           while (index < rows.length &&
               _motionKeys.contains(rows[index].entity.key)) {
-            group.add(_buildRow(context, t, global, rtl, rows[index]));
+            group.add(
+              _buildRow(context, t, global, rtl, rows[index], horizontal),
+            );
             index++;
           }
           children.add(
@@ -1353,7 +1455,7 @@ class _SemiTreeState extends State<SemiTree> {
             ),
           );
         } else {
-          children.add(_buildRow(context, t, global, rtl, row));
+          children.add(_buildRow(context, t, global, rtl, row, horizontal));
           index++;
         }
       }
@@ -1408,6 +1510,7 @@ class _SemiTreeState extends State<SemiTree> {
     SemiThemeData global,
     bool rtl,
     _FlatNode flat,
+    _TreeHorizontalLayout? horizontal,
   ) {
     final entity = flat.entity;
     final props = _nodeProps(entity);
@@ -1434,6 +1537,7 @@ class _SemiTreeState extends State<SemiTree> {
       keyword: _inputValue,
       expandAction: widget.expandAction,
       hasDoubleClick: widget.onDoubleClick != null,
+      horizontal: horizontal,
       onTap: () => _handleTap(entity),
       onDoubleTap: () => _handleDoubleTap(entity),
       onToggleExpand: () => _toggleExpand(entity),
@@ -1503,6 +1607,127 @@ class _TreeMotionBlockState extends State<_TreeMotionBlock>
   }
 }
 
+/// 水平滚动布局参数（视口宽 / 共享控制器 / 整行背景圆角）。
+class _TreeHorizontalLayout {
+  const _TreeHorizontalLayout({
+    required this.viewportWidth,
+    required this.controller,
+    required this.backgroundBorderRadius,
+  });
+
+  final double viewportWidth;
+  final ScrollController controller;
+  final double? backgroundBorderRadius;
+}
+
+/// 行状态背景 painter（水平滚动专用）。
+///
+/// 不复用 `AnimatedContainer` 的整块圆角矩形，而是每帧按「背景矩形 ∩ 视口
+/// 可见区间」重绘，并对交集端点重新圆角：
+/// - 整行背景 `rect = [0, C]` → 交集恰为视口区间 → 等价于背景钉在视口上；
+/// - 标题背景 `rect = label RenderBox` → 完全可见时保持原圆角，滚出视口时只
+///   绘可见部分并重新圆角，避免被 offset 裁成直角。
+///
+/// `super(repaint: controller)` 让滚动只触发 repaint，不重建 widget。
+class _TreeRowBackgroundPainter extends CustomPainter {
+  _TreeRowBackgroundPainter({
+    required this.controller,
+    required this.viewportWidth,
+    required this.rowKey,
+    required this.labelKey,
+    required this.rowColor,
+    required this.labelColor,
+    required this.rowRadius,
+    required this.labelRadius,
+  }) : super(repaint: controller);
+
+  final ScrollController controller;
+  final double viewportWidth;
+  final GlobalKey rowKey;
+  final GlobalKey labelKey;
+  final Color rowColor;
+  final Color labelColor;
+  final double rowRadius;
+  final double labelRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 内容宽 C = 行宽；可见区间按 axisDirection 换算到内容坐标。
+    double vStart = 0;
+    if (controller.hasClients) {
+      final pos = controller.position;
+      vStart = pos.axisDirection == AxisDirection.left
+          ? size.width - viewportWidth - pos.pixels
+          : pos.pixels;
+    }
+    final vEnd = vStart + viewportWidth;
+
+    _paintRect(
+      canvas,
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      rowColor,
+      rowRadius,
+      vStart,
+      vEnd,
+    );
+
+    if (labelColor.a > 0) {
+      final rowBox = rowKey.currentContext?.findRenderObject() as RenderBox?;
+      final labelBox =
+          labelKey.currentContext?.findRenderObject() as RenderBox?;
+      if (rowBox != null &&
+          labelBox != null &&
+          rowBox.attached &&
+          labelBox.attached) {
+        final topLeft = labelBox.localToGlobal(Offset.zero, ancestor: rowBox);
+        _paintRect(
+          canvas,
+          Rect.fromLTWH(
+            topLeft.dx,
+            topLeft.dy,
+            labelBox.size.width,
+            labelBox.size.height,
+          ),
+          labelColor,
+          labelRadius,
+          vStart,
+          vEnd,
+        );
+      }
+    }
+  }
+
+  void _paintRect(
+    Canvas canvas,
+    Rect rect,
+    Color color,
+    double radius,
+    double vStart,
+    double vEnd,
+  ) {
+    if (color.a == 0) return;
+    final left = math.max(rect.left, vStart);
+    final right = math.min(rect.right, vEnd);
+    if (right <= left) return;
+    final visible = Rect.fromLTRB(left, rect.top, right, rect.bottom);
+    final r = math.min(radius, math.min(visible.width, visible.height) / 2);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(visible, Radius.circular(r)),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TreeRowBackgroundPainter oldDelegate) {
+    return oldDelegate.rowColor != rowColor ||
+        oldDelegate.labelColor != labelColor ||
+        oldDelegate.rowRadius != rowRadius ||
+        oldDelegate.labelRadius != labelRadius ||
+        oldDelegate.viewportWidth != viewportWidth ||
+        oldDelegate.controller != controller;
+  }
+}
+
 /// 单行（treeNode.tsx + indent.tsx）。
 class _TreeRow extends StatefulWidget {
   const _TreeRow({
@@ -1528,6 +1753,7 @@ class _TreeRow extends StatefulWidget {
     required this.keyword,
     required this.expandAction,
     required this.hasDoubleClick,
+    required this.horizontal,
     required this.onTap,
     required this.onDoubleTap,
     required this.onToggleExpand,
@@ -1556,6 +1782,7 @@ class _TreeRow extends StatefulWidget {
   final String keyword;
   final SemiTreeExpandAction expandAction;
   final bool hasDoubleClick;
+  final _TreeHorizontalLayout? horizontal;
   final VoidCallback onTap;
   final VoidCallback onDoubleTap;
   final VoidCallback onToggleExpand;
@@ -1576,6 +1803,11 @@ class _TreeRowState extends State<_TreeRow> {
   bool _childClaimed = false;
   bool _rowCandidate = false;
   Duration? _lastTapAt;
+  Offset? _downPosition;
+
+  /// 水平滚动背景 painter 需要行/标题的 RenderBox 矩形（标题可自定义 widget）。
+  final GlobalKey _rowKey = GlobalKey();
+  final GlobalKey _labelKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -1695,6 +1927,7 @@ class _TreeRowState extends State<_TreeRow> {
           // `_childClaimed` 置 true 后，行不再把这次按下当作行点击。
           _rowCandidate = !_childClaimed;
           _childClaimed = false;
+          _downPosition = _rowCandidate ? event.position : null;
           if (_rowCandidate && event.buttons & kSecondaryMouseButton != 0) {
             _rowCandidate = false;
             widget.onContextMenu();
@@ -1704,11 +1937,25 @@ class _TreeRowState extends State<_TreeRow> {
             setState(() => _pressed = true);
           }
         },
+        onPointerMove: (event) {
+          // 拖动（横向/纵向滚动）超过阈值即取消这次行点击，避免松手误选。
+          final down = _downPosition;
+          if (_rowCandidate &&
+              down != null &&
+              (event.position - down).distance > kTouchSlop) {
+            _rowCandidate = false;
+            _downPosition = null;
+            if (_pressed) {
+              setState(() => _pressed = false);
+            }
+          }
+        },
         onPointerUp: (event) {
           if (!_rowCandidate) {
             return;
           }
           _rowCandidate = false;
+          _downPosition = null;
           setState(() => _pressed = false);
           if (event.buttons == 0) {
             _handleRowTap(event.timeStamp);
@@ -1716,20 +1963,23 @@ class _TreeRowState extends State<_TreeRow> {
         },
         onPointerCancel: (_) {
           _rowCandidate = false;
+          _downPosition = null;
           setState(() => _pressed = false);
         },
-        child: AnimatedContainer(
-          duration: t.transitionDurationTreeOptionBg,
-          curve: t.transitionFunctionTreeOptionBg,
-          decoration: BoxDecoration(
-            color: widget.blockNode ? rowBg : const Color(0x00000000),
-            // tree.scss:59 `transform: scale(...)`（token = scale(1,1) 恒等；
-            // ★上游编译产物 transform: scale(scale(1,1)) 无效 CSS bug 留档）。
-            // transitionDelayTreeOptionBg：tree.scss:57 delay 槽 AnimatedContainer
-            // 无对应——注释引用（0ms 恒等）。
-          ),
-          child: rowContent,
-        ),
+        child: widget.horizontal == null
+            ? AnimatedContainer(
+                duration: t.transitionDurationTreeOptionBg,
+                curve: t.transitionFunctionTreeOptionBg,
+                decoration: BoxDecoration(
+                  color: widget.blockNode ? rowBg : const Color(0x00000000),
+                  // tree.scss:59 `transform: scale(...)`（token = scale(1,1) 恒等；
+                  // ★上游编译产物 transform: scale(scale(1,1)) 无效 CSS bug 留档）。
+                  // transitionDelayTreeOptionBg：tree.scss:57 delay 槽
+                  // AnimatedContainer 无对应——注释引用（0ms 恒等）。
+                ),
+                child: rowContent,
+              )
+            : _buildHorizontalBackground(t, rowBg, labelBg, rowContent),
       ),
     );
     body = Transform.scale(
@@ -1761,19 +2011,63 @@ class _TreeRowState extends State<_TreeRow> {
     _childClaimed = true;
   }
 
-  Widget _buildCheckbox(SemiResolvedTreeThemeData t) {
-    final props = widget.props;
-    return Listener(
-      onPointerDown: (_) => _claimChild(),
-      child: SemiCheckbox(
-        key: ValueKey('tree-checkbox-${widget.eventKey}'),
-        checked: props.checked,
-        indeterminate: props.halfChecked,
-        disabled: widget.disabled,
-        // treeNode.tsx:249-267：勾选走 onCheck（关联模式级联）。
-        onChanged: (_) => widget.onCheck(),
+  /// 水平滚动模式的状态背景：用 [_TreeRowBackgroundPainter] 按可见区间重绘，
+  /// 颜色过渡用 [TweenAnimationBuilder] 保留 transition 观感（滚动时只 repaint）。
+  Widget _buildHorizontalBackground(
+    SemiResolvedTreeThemeData t,
+    Color rowBg,
+    Color labelBg,
+    Widget child,
+  ) {
+    final horizontal = widget.horizontal!;
+    return TweenAnimationBuilder<Color?>(
+      duration: t.transitionDurationTreeOptionBg,
+      curve: t.transitionFunctionTreeOptionBg,
+      tween: ColorTween(end: rowBg),
+      builder: (context, rowColor, _) => TweenAnimationBuilder<Color?>(
+        duration: t.transitionDurationTreeOptionBg,
+        curve: t.transitionFunctionTreeOptionBg,
+        tween: ColorTween(end: labelBg),
+        builder: (context, labelColor, _) => CustomPaint(
+          key: _rowKey,
+          painter: _TreeRowBackgroundPainter(
+            controller: horizontal.controller,
+            viewportWidth: horizontal.viewportWidth,
+            rowKey: _rowKey,
+            labelKey: _labelKey,
+            rowColor: rowColor ?? rowBg,
+            labelColor: labelColor ?? labelBg,
+            rowRadius: horizontal.backgroundBorderRadius ?? 0,
+            labelRadius: t.radiusTreeCheckboxAddon,
+          ),
+          child: child,
+        ),
       ),
     );
+  }
+
+  Widget _buildCheckbox(SemiResolvedTreeThemeData t) {
+    final props = widget.props;
+    Widget checkbox = SemiCheckbox(
+      key: ValueKey('tree-checkbox-${widget.eventKey}'),
+      checked: props.checked,
+      indeterminate: props.halfChecked,
+      disabled: widget.disabled,
+      // treeNode.tsx:249-267：勾选走 onCheck（关联模式级联）。
+      onChanged: (_) => widget.onCheck(),
+    );
+    if (widget.horizontal != null) {
+      // SemiCheckbox 内部 LayoutBuilder 无法回答 intrinsics；用实际盒宽高
+      // （checkbox theme width/heightCheckboxInner，默认 16×20）做 tight
+      // 尺寸屏蔽，同时把勾选槽计入内容宽度。
+      final checkboxTheme = SemiCheckboxTheme.resolve(context);
+      checkbox = SizedBox(
+        width: checkboxTheme.widthCheckboxInner,
+        height: checkboxTheme.heightCheckboxInner,
+        child: checkbox,
+      );
+    }
+    return Listener(onPointerDown: (_) => _claimChild(), child: checkbox);
   }
 
   Widget _buildLabelText(
@@ -1814,12 +2108,14 @@ class _TreeRowState extends State<_TreeRow> {
       }
     }
     return AnimatedContainer(
+      key: _labelKey,
       // tree.scss:92-103 `-label-text` / `checkbox-addon`：圆角 checkbox addon
       // + hover fill-0 / active fill-1（block 模式被覆盖为透明）。
+      // 水平滚动模式底色由 _TreeRowBackgroundPainter 绘制（此处置透明）。
       duration: t.transitionDurationTreeOptionBg,
       curve: t.transitionFunctionTreeOptionBg,
       decoration: BoxDecoration(
-        color: labelBg,
+        color: widget.horizontal == null ? labelBg : const Color(0x00000000),
         borderRadius: BorderRadius.circular(t.radiusTreeCheckboxAddon),
       ),
       child: DefaultTextStyle.merge(
