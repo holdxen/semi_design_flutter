@@ -4,7 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../common/core/selection.dart' show Selection;
-import '../../../common/model/editStack.dart' show SingleModelEditStackData, TextChange;
+import '../../../common/core/textChange.dart' show TextChange;
+import '../../../common/model/editStack.dart' show SingleModelEditStackData;
 
 Map<String, dynamic> _truth() =>
     (jsonDecode(File('tool/ts2dart/batch619_truth.json').readAsStringSync())

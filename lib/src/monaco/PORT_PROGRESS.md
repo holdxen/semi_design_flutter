@@ -285,7 +285,7 @@
 | 276 | editor | `editor/common/model/bracketPairsTextModelPart/colorizedBracketPairsDecorationProvider.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/colorizedBracketPairsDecorationProvider.dart` | tested |
 | 277 | editor | `editor/common/model/bracketPairsTextModelPart/fixBrackets.ts` | `lib/src/monaco/editor/common/model/bracketPairsTextModelPart/fixBrackets.dart` | tested |
 | 278 | editor | `editor/common/model/decorationProvider.ts` | `lib/src/monaco/editor/common/model/decorationProvider.dart` | tested |
-| 279 | editor | `editor/common/model/editStack.ts` | `lib/src/monaco/editor/common/model/editStack.dart` | pending |
+| 279 | editor | `editor/common/model/editStack.ts` | `lib/src/monaco/editor/common/model/editStack.dart` | tested |
 | 280 | editor | `editor/common/model/fixedArray.ts` | `lib/src/monaco/editor/common/model/fixedArray.dart` | tested |
 | 281 | editor | `editor/common/model/guidesTextModelPart.ts` | `lib/src/monaco/editor/common/model/guidesTextModelPart.dart` | pending |
 | 282 | editor | `editor/common/model/indentationGuesser.ts` | `lib/src/monaco/editor/common/model/indentationGuesser.dart` | tested |

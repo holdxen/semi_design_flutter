@@ -6,8 +6,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
+import '../lib/src/monaco/editor/common/core/textChange.dart' show TextChange;
 import '../lib/src/monaco/editor/common/model/editStack.dart'
-    show SingleModelEditStackData, TextChange;
+    show SingleModelEditStackData;
 
 Map<String, dynamic> _truth() =>
     (jsonDecode(File('tool/ts2dart/batch619_truth.json').readAsStringSync())
