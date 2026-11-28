@@ -332,7 +332,7 @@
 | 323 | editor | `editor/common/services/languagesAssociations.ts` | `lib/src/monaco/editor/common/services/languagesAssociations.dart` | tested |
 | 324 | editor | `editor/common/services/languagesRegistry.ts` | `lib/src/monaco/editor/common/services/languagesRegistry.dart` | tested |
 | 325 | editor | `editor/common/services/markerDecorations.ts` | `lib/src/monaco/editor/common/services/markerDecorations.dart` | tested |
-| 326 | editor | `editor/common/services/markerDecorationsService.ts` | `lib/src/monaco/editor/common/services/markerDecorationsService.dart` | pending |
+| 326 | editor | `editor/common/services/markerDecorationsService.ts` | `lib/src/monaco/editor/common/services/markerDecorationsService.dart` | tested |
 | 327 | editor | `editor/common/services/model.ts` | `lib/src/monaco/editor/common/services/model.dart` | tested |
 | 328 | editor | `editor/common/services/modelService.ts` | `lib/src/monaco/editor/common/services/modelService.dart` | pending |
 | 329 | editor | `editor/common/services/modelUndoRedoParticipant.ts` | `lib/src/monaco/editor/common/services/modelUndoRedoParticipant.dart` | tested |
@@ -494,7 +494,7 @@
 | 485 | editor | `editor/contrib/folding/test/browser/indentRangeProvider.test.ts` | `lib/src/monaco/editor/contrib/folding/test/browser/indentRangeProvider.test.dart` | tested |
 | 486 | editor | `editor/contrib/folding/test/browser/syntaxFold.test.ts` | `lib/src/monaco/editor/contrib/folding/test/browser/syntaxFold.test.dart` | tested |
 | 487 | editor | `editor/contrib/fontZoom/browser/fontZoom.ts` | `lib/src/monaco/editor/contrib/fontZoom/browser/fontZoom.dart` | tested |
-| 488 | editor | `editor/contrib/format/browser/format.ts` | `lib/src/monaco/editor/contrib/format/browser/format.dart` | pending |
+| 488 | editor | `editor/contrib/format/browser/format.ts` | `lib/src/monaco/editor/contrib/format/browser/format.dart` | tested |
 | 489 | editor | `editor/contrib/format/browser/formatActions.ts` | `lib/src/monaco/editor/contrib/format/browser/formatActions.dart` | pending |
 | 490 | editor | `editor/contrib/format/browser/formattingEdit.ts` | `lib/src/monaco/editor/contrib/format/browser/formattingEdit.dart` | tested |
 | 491 | editor | `editor/contrib/gotoError/browser/gotoError.ts` | `lib/src/monaco/editor/contrib/gotoError/browser/gotoError.dart` | pending |

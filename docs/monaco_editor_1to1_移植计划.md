@@ -2327,3 +2327,19 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 826 行 `pending` → `tested`（1385 → 1386，剩余 307）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 issue；全量回归 7554 个 case 全绿（较上批 +5）。
+
+### markerDecorationsService.ts 翻译 + truth 测试（2026-11-28，累计 1387/1693 文件 tested）
+
+- [x] `editor/common/services/markerDecorationsService.ts`（343 行）：marker 装饰服务全量 1:1——`MarkerDecorationsService`（模型增删转接、marker 变更重算、抑制区间 `ResourceMap<Set<Range>>` 与释放、5000 条装饰上限截断、源截断事件、瞬态 scheme 清理）、`MarkerDecorations`（`BidirectionalMap` 引用身份差集、deltaDecorations 增删、`updateMarkerLimit` 变化检测、`getMarker`/`getMarkers`）、`_createDecorationRange`（hint 扩两列、空 range 单词回填、`Number.MAX_VALUE` 首非空列收敛）与 `_createDecorationOption`（四档 severity 的 className/color/zIndex/minimap、Unnecessary/Deprecated inline class）。擦除接口 ITextModel/IMarkerService/IModelService 走 dynamic carrier；`IMarkerLimit` 用文件内实现承载。
+- [x] `tool/ts2dart/_batch672_truth.cjs` 加载真实 TS（Range/Position 真实；model/marker/theme/intervalTree/collections/map/iterator 最小 fake，颜色 id 与 Dart 注册表对齐）生成 20 组 truth：空服务、无 marker、双 marker 初始装饰、引用身份增量、抑制区间过滤与恢复、5001 条上限、源截断、瞬态/普通模型删除清理、4 组装饰范围启发式、7 组 severity/tag 装饰选项。`test/monaco_batch672_test.dart` 8 个测试回放通过；truth 与回放均对可变 calls/events 做快照，避免共享引用污染多阶段断言。
+- [x] `PORT_PROGRESS.md` 第 326 行 `pending` → `tested`（1386 → 1387，剩余 306）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7562 个 case 全绿（较上批 +8）。
+
+### format.ts 翻译 + truth 测试（2026-11-28，累计 1388/1693 文件 tested）
+
+- [x] `editor/contrib/format/browser/format.ts`（530 行）：格式化命令全量 1:1——`getRealAndSyntheticDocumentFormattersOrdered`（文档格式化器优先、range 格式化器按扩展 id 去重后包装成文档格式化器）、`FormattingConflicts` 选择器栈、`formatDocumentRangesWithProvider`（range 合并、交叉 edit 重组、`computeMoreMinimalEdits`、editor/model 两条应用路径）、`formatDocumentWithProvider`、`getDocumentRangeFormattingEditsUntilResult`、`getDocumentFormattingEditsUntilResult`、`getOnTypeFormattingEdits`、`isFormattingOptions`/`ensureFormattingOptions` 与三个 `_executeFormat*Provider` 命令注册。擦除服务走 dynamic accessor；TS 模块加载期命令注册改为 `registerFormatCommands()`；range→document 包装器用 `SyntheticDocumentFormatter` 窄载体保留方法语义。
+- [x] `tool/ts2dart/_batch673_truth.cjs` 加载真实 TS（Position/Range 真实；registry/provider/worker/cancellation/commands 最小 fake）生成 15 组 truth：格式化器排序与去重、6 组冲突选择器状态、range/document 编辑流水线（含外部错误恢复）、3 组 on-type 分支、4 个枚举常量。`test/monaco_batch673_test.dart` 6 个测试全部回放通过；测试捕获 `onUnexpectedExternalError` 的同步 rethrow 以对齐 TS 异步上报。
+- [x] `PORT_PROGRESS.md` 第 488 行 `pending` → `tested`（1387 → 1388，剩余 305）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7568 个 case 全绿（较上批 +6）。
