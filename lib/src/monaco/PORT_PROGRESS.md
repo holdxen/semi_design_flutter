@@ -89,7 +89,7 @@
 | 80 | editor | `editor/browser/viewParts/currentLineHighlight/currentLineHighlight.ts` | `lib/src/monaco/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.dart` | tested |
 | 81 | editor | `editor/browser/viewParts/decorations/decorations.ts` | `lib/src/monaco/editor/browser/viewParts/decorations/decorations.dart` | tested |
 | 82 | editor | `editor/browser/viewParts/editorScrollbar/editorScrollbar.ts` | `lib/src/monaco/editor/browser/viewParts/editorScrollbar/editorScrollbar.dart` | tested |
-| 83 | editor | `editor/browser/viewParts/glyphMargin/glyphMargin.ts` | `lib/src/monaco/editor/browser/viewParts/glyphMargin/glyphMargin.dart` | pending |
+| 83 | editor | `editor/browser/viewParts/glyphMargin/glyphMargin.ts` | `lib/src/monaco/editor/browser/viewParts/glyphMargin/glyphMargin.dart` | tested |
 | 84 | editor | `editor/browser/viewParts/gpuMark/gpuMark.ts` | `lib/src/monaco/editor/browser/viewParts/gpuMark/gpuMark.dart` | tested |
 | 85 | editor | `editor/browser/viewParts/indentGuides/indentGuides.ts` | `lib/src/monaco/editor/browser/viewParts/indentGuides/indentGuides.dart` | tested |
 | 86 | editor | `editor/browser/viewParts/lineNumbers/lineNumbers.ts` | `lib/src/monaco/editor/browser/viewParts/lineNumbers/lineNumbers.dart` | tested |
@@ -103,7 +103,7 @@
 | 94 | editor | `editor/browser/viewParts/minimap/minimapDirtyRows.ts` | `lib/src/monaco/editor/browser/viewParts/minimap/minimapDirtyRows.dart` | tested |
 | 95 | editor | `editor/browser/viewParts/minimap/minimapPreBaked.ts` | `lib/src/monaco/editor/browser/viewParts/minimap/minimapPreBaked.dart` | tested |
 | 96 | editor | `editor/browser/viewParts/overlayWidgets/overlayWidgets.ts` | `lib/src/monaco/editor/browser/viewParts/overlayWidgets/overlayWidgets.dart` | tested |
-| 97 | editor | `editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.dart` | pending |
+| 97 | editor | `editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.dart` | tested |
 | 98 | editor | `editor/browser/viewParts/overviewRuler/overviewRuler.ts` | `lib/src/monaco/editor/browser/viewParts/overviewRuler/overviewRuler.dart` | tested |
 | 99 | editor | `editor/browser/viewParts/rulers/rulers.ts` | `lib/src/monaco/editor/browser/viewParts/rulers/rulers.dart` | tested |
 | 100 | editor | `editor/browser/viewParts/rulersGpu/rulersGpu.ts` | `lib/src/monaco/editor/browser/viewParts/rulersGpu/rulersGpu.dart` | tested |
@@ -404,7 +404,7 @@
 | 395 | editor | `editor/contrib/codeAction/browser/codeActionController.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart` | pending |
 | 396 | editor | `editor/contrib/codeAction/browser/codeActionKeybindingResolver.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionKeybindingResolver.dart` | tested |
 | 397 | editor | `editor/contrib/codeAction/browser/codeActionMenu.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionMenu.dart` | tested |
-| 398 | editor | `editor/contrib/codeAction/browser/codeActionModel.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionModel.dart` | pending |
+| 398 | editor | `editor/contrib/codeAction/browser/codeActionModel.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionModel.dart` | tested |
 | 399 | editor | `editor/contrib/codeAction/browser/lightBulbWidget.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/lightBulbWidget.dart` | pending |
 | 400 | editor | `editor/contrib/codeAction/common/types.ts` | `lib/src/monaco/editor/contrib/codeAction/common/types.dart` | tested |
 | 401 | editor | `editor/contrib/codeAction/test/browser/codeAction.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeAction.test.dart` | pending |

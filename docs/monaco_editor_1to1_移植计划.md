@@ -2439,3 +2439,35 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 890 行 `pending` → `tested`（1399 → 1400，剩余 293）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7618 个 case 全绿（较上批 +1）。
+
+### lineBreakData.test.ts 官方测试移植 + truth 回放（2026-11-28，累计 1401/1693 文件 tested）
+
+- [x] `editor/test/common/viewModel/lineBreakData.test.ts`（232 行）：9 个 case（含 3 个重名的注入文本子套件）全量移植为 `lineBreakData.test.dart`；`sequence`/`testInverse`/`getInputOffsets`/`getOutputOffsets`/注入选项助手逐项照搬，断言改为 `_check` 记录器，suite 级 `data` 初始化注入各用例。
+- [x] `tool/ts2dart/_batch687_truth.cjs` 把测试体跑在真实 `ModelLineProjectionData` 上生成 9 组 truth；`test/monaco_batch687_test.dart` 逐例比对 Dart 记录与 TS 观测，全部一致（JSON 数值按 double 归一）。
+- [x] `PORT_PROGRESS.md` 第 889 行 `pending` → `tested`（1400 → 1401，剩余 292）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7619 个 case 全绿（较上批 +1）。
+
+### glyphMargin.ts 翻译 + truth 测试（2026-11-28，累计 1402/1693 文件 tested）
+
+- [x] `editor/browser/viewParts/glyphMargin/glyphMargin.ts`（515 行）：覆盖 `DecorationToRender`/`LineDecorationToRender`/`VisibleLineDecorationsToRender`、`DedupOverlay._render`（同类名去重、排序、跨行裁剪）、`GlyphMarginWidgets`（widget 增/改/删、配置变更、glyph 请求排序与 winner 选取、渲染几何）。DOM/上下文/服务以可注入 carrier 承载。
+- [x] `tool/ts2dart/_batch688_truth.cjs` 加载真实 TS（fake DOM/ViewContext）生成 7 组 truth：空/同类/排序/裁剪渲染与 widget 增改删；`test/monaco_batch688_test.dart` 2 个测试回放通过。
+- [x] `PORT_PROGRESS.md` 第 83 行 `pending` → `tested`（1401 → 1402，剩余 291）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7621 个 case 全绿（较上批 +2）。
+
+### decorationsOverviewRuler.ts 翻译 + truth 测试（2026-11-28，累计 1403/1693 文件 tested）
+
+- [x] `editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts`（522 行）：`Settings`（主题色/选项/Canvas 尺寸、1/2/3 lane 的 x/w 布局、`equals`）与 `DecorationsOverviewRuler`（配置更新、Canvas 清屏与装饰条绘制）全量移植；DOM/Canvas/主题/配置走 dynamic carrier。
+- [x] `tool/ts2dart/_batch689_truth.cjs` 从真实 TS 提取 `Settings` 并加载真实 `DecorationsOverviewRuler`（fake DOM/Canvas）生成 5 组 truth：3/2/0 lane 布局、Settings 相等性、空装饰渲染；`test/monaco_batch689_test.dart` 2 个测试回放通过。
+- [x] `PORT_PROGRESS.md` 第 97 行 `pending` → `tested`（1402 → 1403，剩余 290）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7623 个 case 全绿（较上批 +2）。
+
+### codeActionModel.ts 翻译 + truth 测试（2026-11-29，累计 1404/1693 文件 tested）
+
+- [x] `editor/contrib/codeAction/browser/codeActionModel.ts`（445 行）：`CodeActionOracle`（Invoke/Auto/lightbulb 模式与空白包围判定、marker 变化自动触发）、`CodeActionsState`（Empty/Triggered 与取消）、`CodeActionModel`（状态更新、provider 注册、take/trigger/状态通知）全量移植；服务/编辑器/provider 走 dynamic carrier，`getCodeActions` 以可注入 seam 承载。
+- [x] `tool/ts2dart/_batch690_truth.cjs` 加载真实 TS（fake editor/registry/marker）生成 3 组 truth：常量、空状态、Invoke 触发的状态与位置；`test/monaco_batch690_test.dart` 2 个测试回放通过。
+- [x] `PORT_PROGRESS.md` 第 398 行 `pending` → `tested`（1403 → 1404，剩余 289）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7625 个 case 全绿（较上批 +2）。
