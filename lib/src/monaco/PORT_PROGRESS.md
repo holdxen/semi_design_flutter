@@ -1645,7 +1645,7 @@
 | 1636 | monaco | `languages/features/css/workerManager.ts` | `lib/src/monaco/languages/features/css/workerManager.dart` | tested |
 | 1637 | monaco | `languages/features/html/html.worker.ts` | `lib/src/monaco/languages/features/html/html.worker.dart` | tested |
 | 1638 | monaco | `languages/features/html/htmlMode.ts` | `lib/src/monaco/languages/features/html/htmlMode.dart` | tested |
-| 1639 | monaco | `languages/features/html/htmlWorker.ts` | `lib/src/monaco/languages/features/html/htmlWorker.dart` | pending |
+| 1639 | monaco | `languages/features/html/htmlWorker.ts` | `lib/src/monaco/languages/features/html/htmlWorker.dart` | tested |
 | 1640 | monaco | `languages/features/html/register.ts` | `lib/src/monaco/languages/features/html/register.dart` | tested |
 | 1641 | monaco | `languages/features/html/workerManager.ts` | `lib/src/monaco/languages/features/html/workerManager.dart` | tested |
 | 1642 | monaco | `languages/features/json/json.worker.ts` | `lib/src/monaco/languages/features/json/json.worker.dart` | tested |

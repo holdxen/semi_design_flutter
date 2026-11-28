@@ -2178,3 +2178,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch650_truth.cjs` 加载真实 TS（cssService 打桩）生成 24 组 truth：三种 languageId 分派 + 无效 id、URI 命中/未命中、14 个 null 分支、format settings 合并；`test/monaco_batch650_test.dart` 4 个测试全部回放通过。
 
 **验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7405 个 case 全绿（较上批 +4）。
+
+### htmlWorker.ts 翻译 + truth 测试（2026-11-28，累计 1365/1693 文件 tested）
+
+- [x] `languages/features/html/htmlWorker.ts`（165 行）：`HTMLWorker` 全量 1:1——构造时 dataProviders 循环 + getLanguageService、9 个 language service 方法的 null-document 分支、`_getTextDocument` URI 匹配、`format` 的 settings 合并顺序、`ICreateData` 与 `create`。外部 `vscode-html-languageservice` 用 `HtmlLanguageServiceEnvironment` 注入 seam，`IWorkerContext`/`MirrorModel` 复用 cssWorker.dart。
+- [x] `tool/ts2dart/_batch651_truth.cjs` 加载真实 TS（htmlService 打桩）生成 14 组 truth：dataProviders 构造、URI 命中/未命中、9 个 null 分支、format settings 合并；`test/monaco_batch651_test.dart` 4 个测试全部回放通过。
+
+**验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7409 个 case 全绿（较上批 +4）。
