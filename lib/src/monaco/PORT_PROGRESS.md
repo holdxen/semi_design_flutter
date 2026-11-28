@@ -294,7 +294,7 @@
 | 285 | editor | `editor/common/model/pieceTreeTextBuffer/pieceTreeBase.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeBase.dart` | pending |
 | 286 | editor | `editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.dart` | pending |
 | 287 | editor | `editor/common/model/pieceTreeTextBuffer/pieceTreeTextBufferBuilder.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBufferBuilder.dart` | pending |
-| 288 | editor | `editor/common/model/pieceTreeTextBuffer/rbTreeBase.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/rbTreeBase.dart` | pending |
+| 288 | editor | `editor/common/model/pieceTreeTextBuffer/rbTreeBase.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/rbTreeBase.dart` | tested |
 | 289 | editor | `editor/common/model/prefixSumComputer.ts` | `lib/src/monaco/editor/common/model/prefixSumComputer.dart` | tested |
 | 290 | editor | `editor/common/model/textModel.ts` | `lib/src/monaco/editor/common/model/textModel.dart` | pending |
 | 291 | editor | `editor/common/model/textModelPart.ts` | `lib/src/monaco/editor/common/model/textModelPart.dart` | tested |

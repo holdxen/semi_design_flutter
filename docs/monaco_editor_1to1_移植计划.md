@@ -2213,3 +2213,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch655_truth.cjs` 加载真实 TS（editor/languages/window 打桩、register.ts 与 lib.index.ts 真实、vscode-uri 真实）生成 71 组 truth：诊断链扁平化、span→range、LibFiles 全路径（isLibFile 3 态/fetch 跳过与单次/模型创建三级）、suggest provide+resolve+11 种 kind+文档串、triggerReason 5 分支、signature 拼接、hover、highlight kind、definition/reference lib 模型创建、outline 递归（含 unknown-kind 回落）、format options 全字段与 edits、codeActions 过滤与装配实参、rename 四路径、inlay hint 展开、diagnostics 严重级映射与转换链；`test/monaco_batch655_test.dart` 14 个测试全部回放通过。
 
 **验证**：目标目录与测试文件 `flutter analyze` 零 error/warning；全量回归 7444 个 case 全绿（较上批 +14）。
+
+### rbTreeBase.ts 翻译 + truth 测试（2026-11-28，累计 1370/1693 文件 tested）
+
+- [x] `editor/common/model/pieceTreeTextBuffer/rbTreeBase.ts`（425 行）：piece table 红黑树引擎全量 1:1——`TreeNode`（parent/left/right/size_left/lf_left + `next`/`prev` 中序后继/前驱）、`NodeColor`、全局 `SENTINEL`、`leftest`/`righttest`、私有 `calculateSize`/`calculateLF`/`resetSentinel`、`leftRotate`/`rightRotate`（size_left/lf_left 旋转传播）、`rbDelete`（三分支继任者选择 + y 顶替 z 的元数据搬移 + RB-DELETE-FIXUP 双对称分支）、`fixInsert`（叔节点红黑双分支 + 双旋）、`updateTreeMetadata`（delta 左祖先链传播）、`recomputeTreeMetadata`（右子链爬升 + 左子实长重算 + 向上传播）。循环依赖按窄化 seam 处理：`PieceTreeBase` 仅暴露 `root`（pieceTreeBase.dart 将 extends）、`Piece` 仅暴露 `length`/`lineFeedCnt`（将 implements）；`detach()` 的 TS `null!` 快速失败改为 SENTINEL 接线；`next()`/`prev()` 转 getter（`TreeNode name()` 会被解析为命名构造器）；构造体赋值的非空字段加 `late`。
+- [x] `tool/ts2dart/_batch656_truth.cjs` 加载真实 TS（PieceTreeBase/Piece 打桩）生成 26 组 truth：7 节点顺序插入的每步快照（inorder/树高/根色/size_left 一致性/无红红）、size_left 与 lf_left 传播链、next/prev 全链遍历、6 节点逐个删除（红/黑/叶/内/根）每步快照直至空树、手工三节点链的双向旋转元数据、updateTreeMetadata delta 传播、corrupt root.size_left 后 recomputeTreeMetadata 修复；`test/monaco_batch656_test.dart` 7 个测试全部回放通过（不变量函数 Dart 侧独立重算，与 TS 断言逐位一致）。
+
+**验证**：目标目录与测试文件 `flutter analyze` 零 error/warning；全量回归 7451 个 case 全绿（较上批 +7）。
