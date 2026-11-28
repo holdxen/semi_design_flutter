@@ -619,7 +619,7 @@
 | 610 | editor | `editor/contrib/inlineCompletions/test/browser/scrollToReveal.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/scrollToReveal.test.dart` | tested |
 | 611 | editor | `editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.dart` | pending |
 | 612 | editor | `editor/contrib/inlineCompletions/test/browser/utils.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/utils.dart` | pending |
-| 613 | editor | `editor/contrib/inlineProgress/browser/inlineProgress.ts` | `lib/src/monaco/editor/contrib/inlineProgress/browser/inlineProgress.dart` | pending |
+| 613 | editor | `editor/contrib/inlineProgress/browser/inlineProgress.ts` | `lib/src/monaco/editor/contrib/inlineProgress/browser/inlineProgress.dart` | tested |
 | 614 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.dart` | tested |
 | 615 | editor | `editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.ts` | `lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.dart` | tested |
 | 616 | editor | `editor/contrib/lineSelection/browser/lineSelection.ts` | `lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dart` | tested |

@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
+    show IDisposable;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineProgress/browser/inlineProgress.dart'
@@ -50,7 +52,8 @@ class _Editor {
   Object createDecorationsCollection() => decorations;
 }
 
-class DisposableStub {
+class DisposableStub implements IDisposable {
+  @override
   void dispose() {}
 }
 

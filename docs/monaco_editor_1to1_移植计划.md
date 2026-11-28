@@ -2518,3 +2518,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 713 行 `pending` → `tested`（1408 → 1409，剩余 284）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7631 个 case 全绿（较上批 +1）。
+
+
+### inlineProgress.ts 翻译 + truth 测试（2026-11-29，累计 1410/1693 文件 tested）
+
+- [x] `editor/contrib/inlineProgress/browser/inlineProgress.ts`（171 行）：`InlineProgressWidget`（DOM 创建、图标/尺寸、内容 widget 注册与点击取消）与 `InlineProgressManager`（延迟显示、operationId 竞态、decoration/widget 生命周期）全量移植；DOM 创建与点击监听走可注入 hook，editor/service 为 dynamic carrier。
+- [x] `tool/ts2dart/_batch696_truth.cjs` 加载真实 TS（fake DOM/editor/timer）生成 4 组 truth；`test/monaco_batch696_test.dart` 4 个异步测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 622 行 `pending` → `tested`（1409 → 1410，剩余 283）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7635 个 case 全绿（较上批 +4）。
