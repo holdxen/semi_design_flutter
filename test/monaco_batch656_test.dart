@@ -6,8 +6,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeBase.dart'
+    show BufferCursor, Piece, PieceTreeBase, StringBuffer;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/rbTreeBase.dart'
     show
+        DETACHED,
         fixInsert,
         leftRotate,
         leftest,
@@ -19,9 +22,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeText
         resetSentinel,
         SENTINEL,
         TreeNode,
-        updateTreeMetadata,
-        Piece,
-        PieceTreeBase;
+        updateTreeMetadata;
 
 final Map<String, Object?> _truth =
     jsonDecode(File('tool/ts2dart/batch656_truth.json').readAsStringSync())
@@ -31,21 +32,17 @@ final Map<String, Object?> _t = <String, Object?>{
     (raw as List)[0] as String: (raw as List)[1],
 };
 
-class _Piece implements Piece {
-  _Piece(this.length, this.lineFeedCnt);
-  @override
-  final int length;
-  @override
-  final int lineFeedCnt;
-}
+Piece _mkPiece(int length, int lineFeedCnt) =>
+    // 1:1: a real Piece with a zero-window content of the requested shape.
+    Piece(0, BufferCursor(0, 0), BufferCursor(0, 0), lineFeedCnt, length);
 
-class _Host implements PieceTreeBase {
-  @override
-  TreeNode root = SENTINEL;
+PieceTreeBase _mkHost() {
+  // 1:1: the TS harness stub was `{ root: SENTINEL }`; an empty tree matches.
+  return PieceTreeBase(<StringBuffer>[], '\n', true);
 }
 
 /// mirrors pieceTreeBase.ts's right-append insert.
-void _bstAppend(_Host tree, TreeNode node) {
+void _bstAppend(PieceTreeBase tree, TreeNode node) {
   if (identical(tree.root, SENTINEL)) {
     tree.root = node;
     node.parent = SENTINEL;
@@ -125,7 +122,7 @@ bool _noRedRed(TreeNode node, int parentColor) {
       _noRedRed(node.right, node.color);
 }
 
-String _snapshot(_Host tree) {
+String _snapshot(PieceTreeBase tree) {
   return jsonEncode(<Object?>[
     _inorder(tree.root, <int>[]),
     _height(tree.root),
@@ -138,10 +135,10 @@ String _snapshot(_Host tree) {
 void main() {
   group('rbTreeBase.ts (1:1 truth replay)', () {
     test('sequential append + fixInsert keeps RB invariants', () {
-      final _Host tree = _Host();
+      final PieceTreeBase tree = _mkHost();
       final List<TreeNode> nodes = <TreeNode>[];
       for (int i = 0; i < 7; i++) {
-        final TreeNode node = TreeNode(_Piece(10 + i, i % 3), NodeColor.Red);
+        final TreeNode node = TreeNode(_mkPiece(10 + i, i % 3), NodeColor.Red);
         nodes.add(node);
         _bstAppend(tree, node);
         expect(_snapshot(tree), _t['insert:$i'], reason: 'insert step $i');
@@ -153,9 +150,9 @@ void main() {
     });
 
     test('next/prev chain covers the whole tree', () {
-      final _Host tree = _Host();
+      final PieceTreeBase tree = _mkHost();
       for (int i = 0; i < 7; i++) {
-        _bstAppend(tree, TreeNode(_Piece(10 + i, i % 3), NodeColor.Red));
+        _bstAppend(tree, TreeNode(_mkPiece(10 + i, i % 3), NodeColor.Red));
       }
       final List<int> nextChain = <int>[];
       TreeNode cur = leftest(tree.root);
@@ -174,10 +171,10 @@ void main() {
     });
 
     test('rbDelete handles every position until empty', () {
-      final _Host t2 = _Host();
+      final PieceTreeBase t2 = _mkHost();
       final List<TreeNode> n2 = <TreeNode>[];
       for (int i = 0; i < 6; i++) {
-        final TreeNode node = TreeNode(_Piece(5 + i, i), NodeColor.Red);
+        final TreeNode node = TreeNode(_mkPiece(5 + i, i), NodeColor.Red);
         n2.add(node);
         _bstAppend(t2, node);
       }
@@ -190,10 +187,10 @@ void main() {
     });
 
     test('manual rotations propagate size_left/lf_left', () {
-      final _Host t3 = _Host();
-      final TreeNode a = TreeNode(_Piece(10, 1), NodeColor.Black);
-      final TreeNode b = TreeNode(_Piece(20, 2), NodeColor.Black);
-      final TreeNode c = TreeNode(_Piece(30, 3), NodeColor.Black);
+      final PieceTreeBase t3 = _mkHost();
+      final TreeNode a = TreeNode(_mkPiece(10, 1), NodeColor.Black);
+      final TreeNode b = TreeNode(_mkPiece(20, 2), NodeColor.Black);
+      final TreeNode c = TreeNode(_mkPiece(30, 3), NodeColor.Black);
       t3.root = a;
       a.parent = SENTINEL;
       a.left = SENTINEL;
@@ -225,10 +222,10 @@ void main() {
     });
 
     test('updateTreeMetadata propagates delta to left ancestors', () {
-      final _Host t5 = _Host();
+      final PieceTreeBase t5 = _mkHost();
       final List<TreeNode> n5 = <TreeNode>[];
       for (int i = 0; i < 5; i++) {
-        final TreeNode node = TreeNode(_Piece(10, 1), NodeColor.Red);
+        final TreeNode node = TreeNode(_mkPiece(10, 1), NodeColor.Red);
         n5.add(node);
         _bstAppend(t5, node);
       }
@@ -241,10 +238,10 @@ void main() {
     });
 
     test('recomputeTreeMetadata restores corrupted ancestor metadata', () {
-      final _Host t6 = _Host();
+      final PieceTreeBase t6 = _mkHost();
       final List<TreeNode> n6 = <TreeNode>[];
       for (int i = 0; i < 7; i++) {
-        final TreeNode node = TreeNode(_Piece(10, 1), NodeColor.Red);
+        final TreeNode node = TreeNode(_mkPiece(10, 1), NodeColor.Red);
         n6.add(node);
         _bstAppend(t6, node);
       }
@@ -256,13 +253,15 @@ void main() {
       expect(_sizeLeftOk(t6.root), _t['recompute:invariant']);
     });
 
-    test('detach wires the sentinel (TS null! adaptation)', () {
-      final TreeNode z = TreeNode(_Piece(1, 0), NodeColor.Red);
+    test('detach wires the DETACHED marker (TS null! adaptation)', () {
+      final TreeNode z = TreeNode(_mkPiece(1, 0), NodeColor.Red);
       z.detach();
       resetSentinel();
-      expect(identical(z.parent, SENTINEL) &&
-          identical(z.left, SENTINEL) &&
-          identical(z.right, SENTINEL), isTrue);
+      // 1:1: TS sets `null!`; Dart wires a dedicated DETACHED sentinel so
+      // sibling files can distinguish a detached node from a root.
+      expect(identical(z.parent, DETACHED) &&
+          identical(z.left, DETACHED) &&
+          identical(z.right, DETACHED), isTrue);
     });
   });
 }

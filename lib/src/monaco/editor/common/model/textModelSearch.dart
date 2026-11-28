@@ -580,6 +580,11 @@ class Searcher {
 
   final WordCharacterClassifier? _wordSeparators;
   final RegExp _searchRegex;
+
+  /// 1:1: TS reads `searcher._wordSeparators` from sibling files
+  /// (pieceTreeBase.ts); Dart privates are library-local, so a public getter
+  /// carries the same value.
+  WordCharacterClassifier? get wordSeparators => _wordSeparators;
   int _prevMatchStartIndex;
   int _prevMatchLength;
   int _lastIndex; // mirrors JS regex.lastIndex

@@ -291,7 +291,7 @@
 | 282 | editor | `editor/common/model/indentationGuesser.ts` | `lib/src/monaco/editor/common/model/indentationGuesser.dart` | tested |
 | 283 | editor | `editor/common/model/intervalTree.ts` | `lib/src/monaco/editor/common/model/intervalTree.dart` | pending |
 | 284 | editor | `editor/common/model/mirrorTextModel.ts` | `lib/src/monaco/editor/common/model/mirrorTextModel.dart` | tested |
-| 285 | editor | `editor/common/model/pieceTreeTextBuffer/pieceTreeBase.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeBase.dart` | pending |
+| 285 | editor | `editor/common/model/pieceTreeTextBuffer/pieceTreeBase.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeBase.dart` | tested |
 | 286 | editor | `editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.dart` | pending |
 | 287 | editor | `editor/common/model/pieceTreeTextBuffer/pieceTreeTextBufferBuilder.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBufferBuilder.dart` | pending |
 | 288 | editor | `editor/common/model/pieceTreeTextBuffer/rbTreeBase.ts` | `lib/src/monaco/editor/common/model/pieceTreeTextBuffer/rbTreeBase.dart` | tested |

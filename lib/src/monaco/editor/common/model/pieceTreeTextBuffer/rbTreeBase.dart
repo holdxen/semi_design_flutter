@@ -12,17 +12,9 @@
 // named constructor `TreeNode.name` in Dart.
 // ---------------------------------------------------------------------------
 
-/// 1:1: narrowed `Piece` — rbTreeBase only reads `length`/`lineFeedCnt`.
-abstract class Piece {
-  int get length;
-  int get lineFeedCnt;
-}
-
-/// 1:1: narrowed `PieceTreeBase` — rbTreeBase only touches `tree.root`.
-abstract class PieceTreeBase {
-  // pieceTreeBase.dart's PieceTreeBase assigns this in its constructor.
-  late TreeNode root;
-}
+// 1:1: TS imports Piece/PieceTreeBase from pieceTreeBase.ts; Dart supports
+// the same circular import, so the real classes are used directly.
+import 'pieceTreeBase.dart' show Piece, PieceTreeBase;
 
 /// 1:1: `export class TreeNode`.
 class TreeNode {
@@ -95,10 +87,11 @@ class TreeNode {
 
   void detach() {
     // 1:1: TS assigns `null!` for a fast-fail; Dart fields are non-nullable so
-    // the sentinel is wired instead (detached nodes are never read afterwards).
-    parent = SENTINEL;
-    left = SENTINEL;
-    right = SENTINEL;
+    // a dedicated [DETACHED] sentinel is wired instead — sibling files can
+    // still tell a detached node from a root (parent === SENTINEL).
+    parent = DETACHED;
+    left = DETACHED;
+    right = DETACHED;
   }
 }
 
@@ -109,6 +102,10 @@ abstract class NodeColor {
 }
 
 final TreeNode SENTINEL = TreeNode(null, NodeColor.Black);
+
+/// 1:1: TS `null!` after `detach()` — a marker node so callers can test
+/// `node.parent === DETACHED` the way TS tests `=== null`.
+final TreeNode DETACHED = TreeNode(null, NodeColor.Black);
 // ignore: unnecessary_statements
 final TreeNode _sentinelWiring = _wireSentinel();
 TreeNode _wireSentinel() {
