@@ -2127,3 +2127,54 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch643_truth.cjs` 从真实 TS 提取函数并转译生成 11 组 truth，`test/monaco_batch643_test.dart` 全部回放通过。
 
 **验证**：相关文件 `flutter analyze` 零 error；全量回归 7367 个 case 全绿。
+
+### snippetVariables.ts 翻译 + truth 测试（2026-11-28，累计 1358/1693 文件 tested）
+
+- [x] `editor/contrib/snippet/browser/snippetVariables.ts`（393 行）：`KnownSnippetVariableNames`（39 项）与 7 个 resolver 全量 1:1——Composite / SelectionBased / ModelBased / ClipboardBased / CommentBased / TimeBased / WorkspaceBased / RandomBased。擦除接口（ITextModel / ILabelService / ILanguageConfigurationService / OvertypingCapturer）用文件内窄 carrier 承载；`nls.localize` 默认英文串内联；`TimeBasedVariableResolver` 增加可选 `date` 注入以固定时钟回放。
+- [x] `tool/ts2dart/_batch644_truth.cjs` 加载真实 TS（依赖打桩 + `nls.localize` 默认串）生成 30 组 truth：Known 键、`Composite` 委托链、`Clipboard` 展开/空值/多光标、固定时间 `2021-01-15 13:45:30.123` 的 15 个时间变量（含时区偏移/Unix 时间戳）；`test/monaco_batch644_test.dart` 全部回放通过。
+
+**验证**：目标文件 `flutter analyze` 零 error；全量回归 7376 个 case 全绿（较上批 +9）。
+
+### inspectTokens.ts 翻译 + truth 测试（2026-11-28，累计 1359/1693 文件 tested）
+
+- [x] `editor/standalone/browser/inspectTokens/inspectTokens.ts`（331 行）：`InspectTokensController` / `InspectTokens` / `InspectTokensWidget` 与 4 个纯逻辑助手（`renderTokenText` / `_decodeMetadata` / `_tokenTypeToString` / `_fontStyleToString`）全量 1:1；擦除接口（ICodeEditor / ITextModel / ILanguageService / ILanguageIdCodec / ITokenizationSupport / IState）用文件内窄 carrier，DOM 构建走已译 `DomElement` / `$` / `reset` / `appendNode`，CSS import 空操作。4 个纯函数提升为顶层可回放函数。
+- [x] `tool/ts2dart/_batch645_truth.cjs` 从真实 TS 提取纯函数源码转译（打桩 `TokenMetadata` / `StandardTokenType` / `FontStyle` / `colorMap`）生成 24 组 truth：renderTokenText 6 组（tab/space/unicode/mixed）、tokenTypeToString 5 组、fontStyleToString 7 组、`_decodeMetadata` 位解码 5 项；`test/monaco_batch645_test.dart` 4 个测试全部回放通过。
+- 注：已译 `ColorFormatCSS.formatHex` 输出小写 hex，真实 TS 输出大写，回放统一大小写比对（不改 1:1 位解码语义）。
+
+**验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7380 个 case 全绿（较上批 +4）。
+
+### codeAction.ts 翻译 + truth 测试（2026-11-28，累计 1360/1693 文件 tested）
+
+- [x] `editor/contrib/codeAction/browser/codeAction.ts`（389 行）：8 个命令 id 常量、`ApplyCodeActionReason`、`ManagedCodeActionSet`（comparator 排序 / validActions 过滤 / hasAutoFix / hasAIFix / allAIFixes）、`getCodeActions` / `applyCodeAction` 与纯助手（`asMessage` / `getDocumentationFromProvider` / `getCodeActionProviders`）。擦除服务接口经 dynamic accessor 承载；comparator / asMessage / doc resolver 提升为顶层可回放函数。
+- [x] `tool/ts2dart/_batch646_truth.cjs` 从真实 TS 提取常量/枚举/comparator/asMessage/doc resolver 源码转译（打桩 HierarchicalKind）生成 31 组 truth；`test/monaco_batch646_test.dart` 6 个测试全部回放通过。
+- 注：Dart `Error` 无 `.message` getter，`asMessage` 改为结构化读取 message 字段（TS `instanceof Error` 语义）；dynamic 调用的大事 spread 参数改由 `Function.apply` 承载。
+
+**验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7386 个 case 全绿（较上批 +6）。
+
+### html/register.ts 完整翻译 + truth 测试（2026-11-28，累计 1361/1693 文件 tested）
+
+- [x] `languages/features/html/register.ts`（310 行）：把 4 行占位 carrier 升级为完整 1:1——接口、`LanguageServiceDefaultsImpl`（setOptions/setModeConfiguration + onDidChange fire）、`formatDefaults`（12 项）/`optionsDefault`、`getConfigurationDefault(languageId)`（html 与 handlebars/razor 的 diagnostics/format 开关差异）、`registerHTMLLanguageService` 与 HTML 数据接口族；保留 `HtmlLanguageFeatures` 兼容别名。未译的 `languages.onLanguage` / 动态 import 用 `HtmlRegistrationEnvironment` 注入 seam。
+- [x] `tool/ts2dart/_batch647_truth.cjs` 加载真实 TS（Emitter/languages 打桩）生成 25 组 truth：formatDefaults 全字段、optionsDefault、`getConfigurationDefault` 4 种 languageId、defaults 构造与 setOptions/setMode 的 fire 计数；`test/monaco_batch647_test.dart` 4 个测试全部回放通过。
+
+**验证**：目标文件与 html/ 目录 `flutter analyze` 零 error/warning；全量回归 7390 个 case 全绿（较上批 +4）。
+
+### json/register.ts 完整翻译 + truth 测试（2026-11-28，累计 1362/1693 文件 tested）
+
+- [x] `languages/features/json/register.ts`（361 行）：把 4 行占位 carrier 升级为完整 1:1——AST 接口族（Object/Property/Array/String/Number/Boolean/Null）、`LanguageServiceDefaultsImpl`（setDiagnosticsOptions / setModeConfiguration + onDidChange fire，桥接 jsonMode.dart 的 `id`）、`diagnosticDefault`（8 项）/`modeConfigurationDefault`（10 项）、`jsonDefaults`、`IJSONWorker`/`getWorker` 与 `languages.register`（id/extensions/aliases/mimetypes）+ `onLanguage` 装配；保留 `JsonLanguageFeatures` 兼容别名。未译的 `languages.register/onLanguage` / 动态 import 用 `JsonRegistrationEnvironment` 注入 seam。
+- [x] `tool/ts2dart/_batch648_truth.cjs` 加载真实 TS（Emitter/languages 打桩）生成 29 组 truth：两组 default 全字段、defaults fire 计数、`languages.register` 注册数据；`test/monaco_batch648_test.dart` 4 个测试全部回放通过。
+
+**验证**：目标文件与 json/ 目录 `flutter analyze` 零 error/warning；全量回归 7394 个 case 全绿（较上批 +4）。
+
+### css/register.ts 完整翻译 + truth 测试（2026-11-28，累计 1363/1693 文件 tested）
+
+- [x] `languages/features/css/register.ts`（351 行）：把 4 行占位 carrier 升级为完整 1:1——`LanguageServiceDefaultsImpl`（setOptions / setDiagnosticsOptions 委托 setOptions / setModeConfiguration + onDidChange fire）、`optionsDefault`（validate + 18 项 lint + data + format）、`modeConfigurationDefault`（13 项）、cssDefaults/scssDefaults/lessDefaults、CSS data 接口族与三个 `languages.onLanguage('less'|'scss'|'css')` 装配；保留 `CssLanguageFeatures` 兼容别名。未译的 `onLanguage` / 动态 import 用 `CssRegistrationEnvironment` 注入 seam。
+- [x] `tool/ts2dart/_batch649_truth.cjs` 加载真实 TS（Emitter/languages 打桩）生成 50 组 truth：optionsDefault 全字段（含 lint/format）、modeConfigurationDefault、三个 defaults 状态、`setDiagnosticsOptions` 仅 fire 一次的计数；`test/monaco_batch649_test.dart` 7 个测试全部回放通过。
+
+**验证**：目标文件与 css/ 目录 `flutter analyze` 零 error/warning；全量回归 7401 个 case 全绿（较上批 +7）。
+
+### cssWorker.ts 翻译 + truth 测试（2026-11-28，累计 1364/1693 文件 tested）
+
+- [x] `languages/features/css/cssWorker.ts`（240 行）：`CSSWorker` 全量 1:1——构造时按 languageId 分派 css/less/scss（无效 id 抛错）、`_getTextDocument` URI 匹配、14 个 language service 方法的 null-document 返回值、`format` 的 settings 合并顺序、`ICreateData` 与 `create`。外部 `vscode-css-languageservice` 用 `CssLanguageServiceEnvironment` 注入 seam，`_getTextDocument` 暴露为 public 供回放。
+- [x] `tool/ts2dart/_batch650_truth.cjs` 加载真实 TS（cssService 打桩）生成 24 组 truth：三种 languageId 分派 + 无效 id、URI 命中/未命中、14 个 null 分支、format settings 合并；`test/monaco_batch650_test.dart` 4 个测试全部回放通过。
+
+**验证**：目标文件 `flutter analyze` 零 error/warning；全量回归 7405 个 case 全绿（较上批 +4）。
