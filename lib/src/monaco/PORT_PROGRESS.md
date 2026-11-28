@@ -474,7 +474,7 @@
 | 465 | editor | `editor/contrib/find/browser/replaceAllCommand.ts` | `lib/src/monaco/editor/contrib/find/browser/replaceAllCommand.dart` | tested |
 | 466 | editor | `editor/contrib/find/browser/replacePattern.ts` | `lib/src/monaco/editor/contrib/find/browser/replacePattern.dart` | tested |
 | 467 | editor | `editor/contrib/find/browser/replaceWidgetHistory.ts` | `lib/src/monaco/editor/contrib/find/browser/replaceWidgetHistory.dart` | tested |
-| 468 | editor | `editor/contrib/find/test/browser/find.test.ts` | `lib/src/monaco/editor/contrib/find/test/browser/find.test.dart` | pending |
+| 468 | editor | `editor/contrib/find/test/browser/find.test.ts` | `lib/src/monaco/editor/contrib/find/test/browser/find.test.dart` | tested |
 | 469 | editor | `editor/contrib/find/test/browser/findController.test.ts` | `lib/src/monaco/editor/contrib/find/test/browser/findController.test.dart` | pending |
 | 470 | editor | `editor/contrib/find/test/browser/findModel.test.ts` | `lib/src/monaco/editor/contrib/find/test/browser/findModel.test.dart` | pending |
 | 471 | editor | `editor/contrib/find/test/browser/replacePattern.test.ts` | `lib/src/monaco/editor/contrib/find/test/browser/replacePattern.test.dart` | tested |

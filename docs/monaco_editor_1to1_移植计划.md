@@ -2120,3 +2120,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `tool/ts2dart/_batch642_truth.cjs` 加载真实 TS（renderingContext/TestColorTheme 打桩）生成 12 组 truth，`test/monaco_batch642_test.dart` 全部回放通过。
 
 **验证**：相关文件 `flutter analyze` 零 error/warning；全量回归 7355 个 case 全绿。
+
+### find.test.ts 官方测试移植 + truth 测试（2026-11-28，累计 1357/1693 文件 tested）
+
+- [x] `editor/contrib/find/test/browser/find.test.ts`（89 行）：3 个官方 case 1:1 移植到 `.../find/test/browser/find.test.dart`；`getSelectionSearchString` 从 pending 源文件逐字内联，`withTestCodeEditor` 用最小 headless editor/model carrier 承载。
+- [x] `tool/ts2dart/_batch643_truth.cjs` 从真实 TS 提取函数并转译生成 11 组 truth，`test/monaco_batch643_test.dart` 全部回放通过。
+
+**验证**：相关文件 `flutter analyze` 零 error；全量回归 7367 个 case 全绿。
