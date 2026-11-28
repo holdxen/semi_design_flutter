@@ -795,7 +795,7 @@
 | 786 | editor | `editor/test/browser/services/openerService.test.ts` | `lib/src/monaco/editor/test/browser/services/openerService.test.dart` | pending |
 | 787 | editor | `editor/test/browser/testCodeEditor.ts` | `lib/src/monaco/editor/test/browser/testCodeEditor.dart` | pending |
 | 788 | editor | `editor/test/browser/testCommand.ts` | `lib/src/monaco/editor/test/browser/testCommand.dart` | tested |
-| 789 | editor | `editor/test/browser/view/domLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/browser/view/domLineBreaksComputer.test.dart` | pending |
+| 789 | editor | `editor/test/browser/view/domLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/browser/view/domLineBreaksComputer.test.dart` | tested |
 | 790 | editor | `editor/test/browser/view/minimapCharRenderer.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapCharRenderer.test.dart` | tested |
 | 791 | editor | `editor/test/browser/view/minimapDirtyRows.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapDirtyRows.test.dart` | tested |
 | 792 | editor | `editor/test/browser/view/minimapLayout.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapLayout.test.dart` | pending |
@@ -890,7 +890,7 @@
 | 881 | editor | `editor/test/common/testTextModel.ts` | `lib/src/monaco/editor/test/common/testTextModel.dart` | pending |
 | 882 | editor | `editor/test/common/view/overviewZoneManager.test.ts` | `lib/src/monaco/editor/test/common/view/overviewZoneManager.test.dart` | tested |
 | 883 | editor | `editor/test/common/viewLayout/lineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart` | tested |
-| 884 | editor | `editor/test/common/viewLayout/lineHeights.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart` | pending |
+| 884 | editor | `editor/test/common/viewLayout/lineHeights.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart` | tested |
 | 885 | editor | `editor/test/common/viewLayout/linesLayout.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/linesLayout.test.dart` | pending |
 | 886 | editor | `editor/test/common/viewLayout/viewLineRenderer.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/viewLineRenderer.test.dart` | pending |
 | 887 | editor | `editor/test/common/viewModel/glyphLanesModel.test.ts` | `lib/src/monaco/editor/test/common/viewModel/glyphLanesModel.test.dart` | tested |

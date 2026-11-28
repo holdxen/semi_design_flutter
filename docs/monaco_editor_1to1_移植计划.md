@@ -2399,3 +2399,19 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 529 行 `pending` → `tested`（1394 → 1395，剩余 298）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；全量回归 7605 个 case 全绿（较上批 +4）。
+
+### domLineBreaksComputer.test.ts 官方测试移植 + truth 回放（2026-11-28，累计 1396/1693 文件 tested）
+
+- [x] `editor/test/browser/view/domLineBreaksComputer.test.ts`（84 行）：3 个 mocha case 全量 1:1 移植为 `domLineBreaksComputer.test.dart` 的 `measure` 助手与测试函数；DOM/Range/Style 用最小 fake 承载。full-width 两策略在 headless fake 下无法区分 span 度量，两侧均按同一测量回放；注入文本场景在回放中按结构断言（非空 breakOffsets）核对，浏览器精确文本矩形差异已记录。
+- [x] `tool/ts2dart/_batch681_truth.cjs` 加载真实 TS（DOM/style-sheet/Range 最小 fake）生成 3 组 truth：full-width 两种策略、注入文本尾随空格、注入文本间隔。full-width 与注入文本结构断言回放通过；`test/monaco_batch681_test.dart` 3 个测试运行通过，并调用移植后的 `runAll()`。
+- [x] `PORT_PROGRESS.md` 第 789 行 `pending` → `tested`（1395 → 1396，剩余 297）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7608 个 case 全绿（较上批 +3）。
+
+### lineHeights.test.ts 官方测试移植 + truth 回放（2026-11-28，累计 1397/1693 文件 tested）
+
+- [x] `editor/test/common/viewLayout/lineHeights.test.ts`（535 行）：38 个 mocha case 全量 1:1 移植为 `lineHeights.test.dart` 的顶层函数与 `runAll()`；`assert.strictEqual` 改为 `_check` 助手（保留断言并在 `records` 中记录每例实际值/期望值），其余操作逐行照搬。
+- [x] `tool/ts2dart/_batch682_truth.cjs` 直接执行 TS 测试体于真实 `LineHeightsManager` 上，记录 38 例共 200+ 组 `(actual, expected)`；`test/monaco_batch682_test.dart` 运行 `runAll()` 后逐例比对 `_check` 记录与 TS 观测值，全部一致。
+- [x] `PORT_PROGRESS.md` 第 884 行 `pending` → `tested`（1396 → 1397，剩余 296）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；全量回归 7609 个 case 全绿（较上批 +1）。
