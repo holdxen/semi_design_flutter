@@ -22,7 +22,7 @@ import '../encodedTokenAttributes.dart'
 import './contiguousMultilineTokens.dart' show ContiguousMultilineTokens;
 import './contiguousTokensEditing.dart'
     show ContiguousTokensEditing, EMPTY_LINE_TOKENS, toUint32Array;
-import './lineTokens.dart' show ILanguageIdCodec, ITextModel, LineTokens;
+import './lineTokens.dart' show ILanguageIdCodec, LineTokens;
 
 /// Represents contiguous tokens in a text model.
 class ContiguousTokensStore {
@@ -236,7 +236,7 @@ class ContiguousTokensStore {
   //#endregion
 
   ({List<({int fromLineNumber, int toLineNumber})> changes}) setMultilineTokens(
-      List<ContiguousMultilineTokens> tokens, ITextModel textModel) {
+      List<ContiguousMultilineTokens> tokens, dynamic textModel) {
     if (tokens.isEmpty) {
       return (changes: <({int fromLineNumber, int toLineNumber})>[]);
     }

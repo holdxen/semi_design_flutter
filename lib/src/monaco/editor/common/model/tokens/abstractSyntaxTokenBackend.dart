@@ -28,13 +28,8 @@ import '../../../../base/common/observable.dart'
 import '../../../../base/common/equals.dart'
     show arrayEqualsC, equalsIfDefinedC;
 import '../../core/ranges/lineRange.dart' show LineRange;
-import '../../encodedTokenAttributes.dart' show StandardTokenType;
 
-/// 1:1: `BackgroundTokenizationState` (tokenizationTextModelPart.ts pending).
-class BackgroundTokenizationState {
-  static const int InProgress = 0;
-  static const int Completed = 1;
-}
+import '../../tokens/lineTokens.dart' show LineTokens;
 
 /// 1:1: erased `IAttachedView` subset.
 abstract class IAttachedViewForSyntaxTokenBackend {
@@ -196,15 +191,22 @@ abstract class AbstractSyntaxTokenBackend extends Disposable {
   final Object _textModel;
   Object get textModel => _textModel;
 
-  int get backgroundTokenizationState => _backgroundTokenizationState;
-  int get _backgroundTokenizationState =>
-      BackgroundTokenizationState.Completed;
+  /// 1:1: `protected abstract _backgroundTokenizationState` + getter.
+  int get backgroundTokenizationState;
 
-  final Emitter<Object?> _onDidChangeTokens = Emitter<Object?>();
-  Event<Object?> get onDidChangeTokens => _onDidChangeTokens.event;
+  /// 1:1: `protected abstract _onDidChangeBackgroundTokenizationState`.
+  final Emitter<void> didChangeBackgroundTokenizationStateEmitter =
+      Emitter<void>();
+  Event<void> get onDidChangeBackgroundTokenizationState =>
+      didChangeBackgroundTokenizationStateEmitter.event;
 
-  final Emitter<Object?> _onDidChangeFontTokens = Emitter<Object?>();
-  Event<Object?> get onDidChangeFontTokens => _onDidChangeFontTokens.event;
+  /// 1:1: `protected readonly _onDidChangeTokens`.
+  final Emitter<Object?> didChangeTokensEmitter = Emitter<Object?>();
+  Event<Object?> get onDidChangeTokens => didChangeTokensEmitter.event;
+
+  /// 1:1: `protected readonly _onDidChangeFontTokens`.
+  final Emitter<Object?> didChangeFontTokensEmitter = Emitter<Object?>();
+  Event<Object?> get onDidChangeFontTokens => didChangeFontTokensEmitter.event;
 
   /// 1:1: `tokenizeIfCheap`.
   void tokenizeIfCheap(int lineNumber) {
@@ -213,9 +215,15 @@ abstract class AbstractSyntaxTokenBackend extends Disposable {
     }
   }
 
+  void todoResetTokenization([bool fireTokenChangeEvent = true]);
+  void handleDidChangeAttached();
+  void handleDidChangeContent(Object e);
   void forceTokenization(int lineNumber);
+  bool hasAccurateTokensForLine(int lineNumber);
   bool isCheapToTokenize(int lineNumber);
-  StandardTokenType getTokenTypeIfInsertingCharacter(
+  LineTokens getLineTokens(int lineNumber);
+  int getTokenTypeIfInsertingCharacter(
       int lineNumber, int column, String character);
+  List<LineTokens>? tokenizeLinesAt(int lineNumber, List<String> lines);
   bool get hasTokens;
 }

@@ -306,7 +306,7 @@
 | 297 | editor | `editor/common/model/tokens/annotations.ts` | `lib/src/monaco/editor/common/model/tokens/annotations.dart` | tested |
 | 298 | editor | `editor/common/model/tokens/tokenizationFontDecorationsProvider.ts` | `lib/src/monaco/editor/common/model/tokens/tokenizationFontDecorationsProvider.dart` | tested |
 | 299 | editor | `editor/common/model/tokens/tokenizationTextModelPart.ts` | `lib/src/monaco/editor/common/model/tokens/tokenizationTextModelPart.dart` | tested |
-| 300 | editor | `editor/common/model/tokens/tokenizerSyntaxTokenBackend.ts` | `lib/src/monaco/editor/common/model/tokens/tokenizerSyntaxTokenBackend.dart` | pending |
+| 300 | editor | `editor/common/model/tokens/tokenizerSyntaxTokenBackend.ts` | `lib/src/monaco/editor/common/model/tokens/tokenizerSyntaxTokenBackend.dart` | tested |
 | 301 | editor | `editor/common/model/tokens/treeSitter/cursorUtils.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/cursorUtils.dart` | tested |
 | 302 | editor | `editor/common/model/tokens/treeSitter/tokenStore.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/tokenStore.dart` | tested |
 | 303 | editor | `editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.dart` | pending |
