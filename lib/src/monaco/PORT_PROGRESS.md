@@ -55,7 +55,7 @@
 | 46 | editor | `editor/browser/gpu/objectCollectionBuffer.ts` | `lib/src/monaco/editor/browser/gpu/objectCollectionBuffer.dart` | tested |
 | 47 | editor | `editor/browser/gpu/raster/glyphRasterizer.ts` | `lib/src/monaco/editor/browser/gpu/raster/glyphRasterizer.dart` | tested |
 | 48 | editor | `editor/browser/gpu/raster/raster.ts` | `lib/src/monaco/editor/browser/gpu/raster/raster.dart` | tested |
-| 49 | editor | `editor/browser/gpu/rectangleRenderer.ts` | `lib/src/monaco/editor/browser/gpu/rectangleRenderer.dart` | pending |
+| 49 | editor | `editor/browser/gpu/rectangleRenderer.ts` | `lib/src/monaco/editor/browser/gpu/rectangleRenderer.dart` | tested |
 | 50 | editor | `editor/browser/gpu/rectangleRenderer.wgsl.ts` | `lib/src/monaco/editor/browser/gpu/rectangleRenderer.wgsl.dart` | tested |
 | 51 | editor | `editor/browser/gpu/renderStrategy/baseRenderStrategy.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/baseRenderStrategy.dart` | tested |
 | 52 | editor | `editor/browser/gpu/renderStrategy/fullFileRenderStrategy.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/fullFileRenderStrategy.dart` | pending |

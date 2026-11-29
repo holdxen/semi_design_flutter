@@ -2902,3 +2902,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### bracketMatching.ts 翻译 + truth 测试（2026-11-29，累计 1453/1693 文件 tested）
+
+
+### rectangleRenderer.ts 翻译 + truth 测试（2026-11-29，累计 1451/1693 文件 tested）
