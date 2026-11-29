@@ -1,0 +1,17 @@
+{
+  "batch": 803,
+  "source": "editor/test/common/services/markerDecorationsService.test.ts",
+  "sourceLines": 242,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 872,
+  "dart": "lib/src/monaco/editor/test/common/services/markerDecorationsService.test.dart",
+  "test": "test/monaco_batch803_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch803_truth.cjs",
+  "truth": "tool/ts2dart/batch803_truth.json",
+  "truthCases": 8,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch803_test.dart (8/8), 8 async cases (overflow>5000 / limit-only notifications / diagnostic truncation / resource filters / suppression / same-path resources / model disposal / existing models) / reference-counted marker+decoration API call sequences + official EXPECTED matched TS truth generated from the real 242-line TS test body with fake marker/decoration/model services",
+  "regressionCount": 5471,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5471/5471, 797 files)",
+  "planSection": "### markerDecorationsService.test.ts 翻译 + truth 测试（2026-11-29，累计 1517/1693 文件 tested）"
+}

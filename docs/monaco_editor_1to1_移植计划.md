@@ -3222,3 +3222,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch802_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，5 个 case 记录调用序列 + 官方 EXPECTED，1 个 keybinding case skip；`test/monaco_batch802_test.dart` 用等价 fake 回放，6/6 匹配。注：assert 只记 expected（batch790 模式），验证目标为调用序列 + 官方 EXPECTED。
 - [x] 坑：reentrant case 的 `assert.ok(pending)` 在 `await pending!` 之前执行，fake onModelAdded 不触发回调时 pending 为 null、后续语句截断——assert 顺序必须与 TS 一致才能匹配 truth 的截断记录。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5463/5463 通过。
+
+### markerDecorationsService.test.ts 翻译 + truth 测试（2026-11-29，累计 1517/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/services/markerDecorationsService.test.ts`（242 行）测试文件：8 个 async case（5000 阈值溢出 / 仅 limit 变化通知 / 诊断截断与装饰限制独立 / 资源过滤 / suppression / 同路径不同资源 / 模型 dispose 后重开 / 服务重建初始化）。
+- [x] headless fake：MarkerService（changeOne / read / installResourceFilter + Event.toPromise）、MarkerDecorationsService（getLiveMarkers / getMarkerLimits / suppression）、modelService、URI、assert；env seam 注入，5000 阈值语义与官方一致。
+- [x] truth：`tool/ts2dart/_batch803_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，顺序 await 8 个 case 记录调用序列 + 官方 EXPECTED（assert 只记 expected）；`test/monaco_batch803_test.dart` 用等价 fake 回放，8/8 匹配。
+- [x] 坑：fake Event 须区分 `event`（注册 listener）与 `fire`（触发），`Event.toPromise` 依赖 fire 才 resolve；installResourceFilter 须 fire 一次否则 `await filtered` 挂起；URI norm 统一为字符串；suppression case 的 EXPECTED lines 是 4900 个行号（101..5000）且 getLiveMarkers 调用须保留在序列中。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5471/5471 通过。
