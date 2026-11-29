@@ -2930,3 +2930,12 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### codeAction.test.ts 翻译 + truth 测试（2026-11-29，累计 1459/1693 文件 tested）
+
+
+### dropdown.ts 翻译 + truth 测试（2026-11-29，累计 1460/1693 文件 tested）
+
+- [x] `base/browser/ui/dropdown/dropdown.ts`（262 行）：`BaseDropdown` / `DropdownMenu` / `isActionProvider` 及全部选项接口 1:1 移植；DOM carrier、监听器、hover、context menu、键盘事件与平台常量均为可注入 hooks / dynamic carrier；TS 的 CSS 副作用导入改为显式 lazy `registerDropdown()`。
+- [x] `tool/ts2dart/_batch746_truth.cjs` 用真实 `ts.transpileModule` 加载 TS 实现 + fake DOM/services/action 生成 17 组 truth（每个 case 重置 fake、递归 `_norm` 归一化数值）；`test/monaco_batch746_test.dart` 17 个测试逐项回放全部一致。
+- [x] 本批不改共享 ledger / 计划文档；ledger 第 940 行（编号 931）仍为 `pending`，由集成方统一更新状态。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 2 条 info）；`flutter test test/monaco_batch746_test.dart` 17/17 全绿；`flutter test test/monaco_*_test.dart` 4818/4818 全绿。

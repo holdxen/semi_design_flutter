@@ -937,7 +937,7 @@
 | 928 | base | `base/browser/ui/countBadge/countBadge.ts` | `lib/src/monaco/base/browser/ui/countBadge/countBadge.dart` | tested |
 | 929 | base | `base/browser/ui/dialog/dialog.ts` | `lib/src/monaco/base/browser/ui/dialog/dialog.dart` | pending |
 | 930 | base | `base/browser/ui/dnd/dnd.ts` | `lib/src/monaco/base/browser/ui/dnd/dnd.dart` | tested |
-| 931 | base | `base/browser/ui/dropdown/dropdown.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdown.dart` | pending |
+| 931 | base | `base/browser/ui/dropdown/dropdown.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdown.dart` | tested |
 | 932 | base | `base/browser/ui/dropdown/dropdownActionViewItem.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdownActionViewItem.dart` | pending |
 | 933 | base | `base/browser/ui/findinput/findInput.ts` | `lib/src/monaco/base/browser/ui/findinput/findInput.dart` | pending |
 | 934 | base | `base/browser/ui/findinput/findInputToggles.ts` | `lib/src/monaco/base/browser/ui/findinput/findInputToggles.dart` | tested |
