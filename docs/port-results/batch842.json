@@ -1,0 +1,27 @@
+{
+  "batch": 842,
+  "source": "editor/contrib/comment/test/browser/lineCommentCommand.test.ts",
+  "sourceLines": 1255,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 435,
+  "dart": "lib/src/monaco/editor/contrib/comment/test/browser/lineCommentCommand.test.dart",
+  "test": "test/monaco_batch842_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch842_truth.cjs",
+  "codegen": "tool/ts2dart/_gen_batch842.py",
+  "truth": "tool/ts2dart/batch842_truth.json",
+  "truthCases": 34,
+  "truthInvocations": 45,
+  "skipped": [
+    "Editor Contrib - Line Comment Command :: _analyzeLines",
+    "Editor Contrib - Line Comment Command :: _normalizeInsertionPoint",
+    "Editor Contrib - Line Comment in mixed modes :: issue #24047 (part 1): Commenting code in JSX files",
+    "Editor Contrib - Line Comment in mixed modes :: issue #24047 (part 2): Commenting code in JSX files",
+    "Editor Contrib - Line Comment in mixed modes :: issue #36173: Commenting code in JSX tag body"
+  ],
+  "analyze": "pass: 0 errors; dart analyze (comment contrib + new test files); pre-existing style info/warnings only",
+  "replay": "pass: flutter test test/monaco_batch842_test.dart (34/34 cases, 45/45 invocations), resulting document lines + per-op edit fingerprint (range+text) matched TS truth (real-code mode)",
+  "productionFix": "lineCommentCommand._attemptRemoveBlockComment: JS String.lastIndexOf/indexOf out-of-range start clamp + charCodeAt out-of-range NaN semantics via new _jsLastIndexOf/_jsCharCodeAt (block-comment fallback no longer throws RangeError)",
+  "regressionCount": 4,
+  "regression": "pass: flutter test batch842 + batch459 + batch697 + batch499 (comment contrib) all green",
+  "planSection": "### lineCommentCommand.test.ts 翻译 + truth 测试（2026-11-29，累计 1556/1693 文件 tested）"
+}

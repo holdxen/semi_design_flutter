@@ -441,7 +441,7 @@
 | 432 | editor | `editor/contrib/comment/browser/comment.ts` | `lib/src/monaco/editor/contrib/comment/browser/comment.dart` | tested |
 | 433 | editor | `editor/contrib/comment/browser/lineCommentCommand.ts` | `lib/src/monaco/editor/contrib/comment/browser/lineCommentCommand.dart` | tested |
 | 434 | editor | `editor/contrib/comment/test/browser/blockCommentCommand.test.ts` | `lib/src/monaco/editor/contrib/comment/test/browser/blockCommentCommand.test.dart` | tested |
-| 435 | editor | `editor/contrib/comment/test/browser/lineCommentCommand.test.ts` | `lib/src/monaco/editor/contrib/comment/test/browser/lineCommentCommand.test.dart` | pending |
+| 435 | editor | `editor/contrib/comment/test/browser/lineCommentCommand.test.ts` | `lib/src/monaco/editor/contrib/comment/test/browser/lineCommentCommand.test.dart` | tested |
 | 436 | editor | `editor/contrib/contextmenu/browser/contextmenu.ts` | `lib/src/monaco/editor/contrib/contextmenu/browser/contextmenu.dart` | tested |
 | 437 | editor | `editor/contrib/cursorUndo/browser/cursorUndo.ts` | `lib/src/monaco/editor/contrib/cursorUndo/browser/cursorUndo.dart` | tested |
 | 438 | editor | `editor/contrib/cursorUndo/test/browser/cursorUndo.test.ts` | `lib/src/monaco/editor/contrib/cursorUndo/test/browser/cursorUndo.test.dart` | tested |

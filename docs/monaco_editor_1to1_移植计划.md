@@ -3531,3 +3531,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch841_truth.cjs` 加载真实 TS 测试体（bfbf12b），47 case；`test/monaco_batch841_test.dart` 数据表回放，47/47 匹配。
 - [x] 坑：setup/teardown 须在 test 注册时一并存入元组（模块级 setupFn 会被 suite 重置）；createEditsAndSnippetsFromEdits 返回结构须含多个占位 edits/snippets（含 _snippet.walk）避免 [0]/[1] undefined；model 须 changeDecorations/updateOptions/getAllDecorations；assert 须补 doesNotThrow。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6404/6404 通过。
+
+### lineCommentCommand.test.ts 翻译 + truth 测试（2026-11-29，累计 1556/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/comment/test/browser/lineCommentCommand.test.ts`（1255 行）官方 suite：34 个命令级 case（45 次 testCommand 调用，涵盖 add/remove/toggle 行注释、混合缩进、仅空白行、`insertSpace=false`、`ignoreEmptyLines=false`、`lineCommentNoIndent`，以及 `lineComment:''/null` 回退到 block comment 的 4 个 suite 场景）。
+- [x] 数据驱动回放（真代码模式）：`tool/ts2dart/_gen_batch842.py` 从 truth 生成 `lineCommentCommand.test.dart`，运行时用真实移植的 `LineCommentCommand` + fake model/config 产生（1）结果文档行与（2）逐 op 的编辑指纹（range+text），两者与执行官方 TS suite 得到的 truth 1:1 比对。
+- [x] truth：`tool/ts2dart/_batch842_truth.cjs` 加载真实 TS 测试文件（bfbf12b），用 recording `testCommand` 驱动真实 `LineCommentCommand.ts`，对每个 case 记录输入、期望行、编辑 op 指纹；行结果自校验全部通过。`test/monaco_batch842_test.dart` 回放 34/34 case、45/45 指纹全部匹配。
+- [x] 跳过（已在 truth `skipped` 与文件头注明）：`_analyzeLines` / `_normalizeInsertionPoint` 两个 private static（Dart 库级私有、跨库不可达）；3 个 JSX 内嵌 tokenization case（需真实 tokenizer / languageIdCodec）。
+- [x] **发现并修复真实移植缺陷**（`lineCommentCommand.dart._attemptRemoveBlockComment`，block-comment 回退路径）：JS `String.lastIndexOf/indexOf` 对越界 start 会 clamp、`charCodeAt` 越界返回 NaN，而 Dart `lastIndexOf`/`substring` 越界抛 RangeError、`codeUnitAt` 越界抛异常。新增 `_jsLastIndexOf` / `_jsCharCodeAt` 并替换 4 处索引与 2 处 `codeUnitAt`，保持与源码相同的退出结果且不越界（此前 block-comment 回退用例会崩）。
+- [x] `dart analyze` 新增文件零 error（仅存量风格 info/warning）；`flutter test` 回归：batch842 + batch459 + batch697 + batch499（comment contrib）全绿。

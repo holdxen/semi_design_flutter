@@ -344,50 +344,45 @@ class LineCommentCommand {
           s.startColumn,
         );
 
-    int startTokenIndex = model
-        .getLineContent(startLineNumber)
-        .lastIndexOf(startToken, startTokenAllowedBeforeColumn - 1);
+    int startTokenIndex = _jsLastIndexOf(
+        model.getLineContent(startLineNumber),
+        startToken,
+        startTokenAllowedBeforeColumn - 1);
     int endTokenIndex = _jsIndexOf(
         model.getLineContent(endLineNumber),
         endToken,
         s.endColumn - 1 - startToken.length);
 
     if (startTokenIndex != -1 && endTokenIndex == -1) {
-      endTokenIndex = model
-          .getLineContent(startLineNumber)
-          .indexOf(endToken, startTokenIndex + startToken.length);
+      endTokenIndex = _jsIndexOf(model.getLineContent(startLineNumber),
+          endToken, startTokenIndex + startToken.length);
       endLineNumber = startLineNumber;
     }
 
     if (startTokenIndex == -1 && endTokenIndex != -1) {
-      startTokenIndex = model
-          .getLineContent(endLineNumber)
-          .lastIndexOf(startToken, endTokenIndex);
+      startTokenIndex = _jsLastIndexOf(model.getLineContent(endLineNumber),
+          startToken, endTokenIndex);
       startLineNumber = endLineNumber;
     }
 
     if (s.isEmpty() && (startTokenIndex == -1 || endTokenIndex == -1)) {
       startTokenIndex = model.getLineContent(startLineNumber).indexOf(startToken);
       if (startTokenIndex != -1) {
-        endTokenIndex = model
-            .getLineContent(startLineNumber)
-            .indexOf(endToken, startTokenIndex + startToken.length);
+        endTokenIndex = _jsIndexOf(model.getLineContent(startLineNumber),
+            endToken, startTokenIndex + startToken.length);
       }
     }
 
     // We have to adjust to possible inner white space.
     if (startTokenIndex != -1 &&
-        model
-                .getLineContent(startLineNumber)
-                .codeUnitAt(startTokenIndex + startToken.length) ==
+        _jsCharCodeAt(model.getLineContent(startLineNumber),
+                startTokenIndex + startToken.length) ==
             CharCode.Space) {
       startToken += ' ';
     }
 
     if (endTokenIndex != -1 &&
-        model
-                .getLineContent(endLineNumber)
-                .codeUnitAt(endTokenIndex - 1) ==
+        _jsCharCodeAt(model.getLineContent(endLineNumber), endTokenIndex - 1) ==
             CharCode.Space) {
       endToken = ' ' + endToken;
       endTokenIndex -= 1;
@@ -651,4 +646,19 @@ int _jsIndexOf(String source, String pattern, int start) {
   if (start < 0) start = 0;
   if (start > source.length) start = source.length;
   return source.indexOf(pattern, start);
+}
+
+/// JS `String.lastIndexOf` clamps `position` to `[0, length]` and returns -1
+/// for a negative position; Dart throws for out-of-range start.
+int _jsLastIndexOf(String source, String pattern, int from) {
+  if (from < 0) return -1;
+  if (from > source.length) from = source.length;
+  return source.lastIndexOf(pattern, from);
+}
+
+/// JS `String.charCodeAt` returns NaN for out-of-range indices; Dart throws.
+/// Return a value that is never `CharCode.Space` for out-of-range indices.
+int _jsCharCodeAt(String source, int index) {
+  if (index < 0 || index >= source.length) return -1;
+  return source.codeUnitAt(index);
 }
