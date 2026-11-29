@@ -1,0 +1,17 @@
+{
+  "batch": 791,
+  "source": "editor/test/common/testTextModel.ts",
+  "sourceLines": 114,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 881,
+  "dart": "lib/src/monaco/editor/test/common/testTextModel.dart",
+  "test": "test/monaco_batch791_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch791_truth.cjs",
+  "truth": "tool/ts2dart/batch791_truth.json",
+  "truthCases": 6,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch791_test.dart (1/1), 6 cases / result+journal payloads matched TS truth generated from the real 114-line source with fake service classes / TextModel; covers resolveOptions (default/override/partial merges) and withEditorModel / createTextModel / createModelServices factory call sequences",
+  "regressionCount": 5403,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5403/5403, 785 files)",
+  "planSection": "### testTextModel.ts 翻译 + truth 测试（2026-11-29，累计 1505/1693 文件 tested）"
+}

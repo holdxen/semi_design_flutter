@@ -887,7 +887,7 @@
 | 878 | editor | `editor/test/common/services/testTreeSitterLibraryService.ts` | `lib/src/monaco/editor/test/common/services/testTreeSitterLibraryService.dart` | tested |
 | 879 | editor | `editor/test/common/services/textResourceConfigurationService.test.ts` | `lib/src/monaco/editor/test/common/services/textResourceConfigurationService.test.dart` | tested |
 | 880 | editor | `editor/test/common/services/unicodeTextModelHighlighter.test.ts` | `lib/src/monaco/editor/test/common/services/unicodeTextModelHighlighter.test.dart` | tested |
-| 881 | editor | `editor/test/common/testTextModel.ts` | `lib/src/monaco/editor/test/common/testTextModel.dart` | pending |
+| 881 | editor | `editor/test/common/testTextModel.ts` | `lib/src/monaco/editor/test/common/testTextModel.dart` | tested |
 | 882 | editor | `editor/test/common/view/overviewZoneManager.test.ts` | `lib/src/monaco/editor/test/common/view/overviewZoneManager.test.dart` | tested |
 | 883 | editor | `editor/test/common/viewLayout/lineDecorations.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart` | tested |
 | 884 | editor | `editor/test/common/viewLayout/lineHeights.test.ts` | `lib/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart` | tested |
