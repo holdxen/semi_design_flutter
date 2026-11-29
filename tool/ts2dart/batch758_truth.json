@@ -1,0 +1,290 @@
+{
+  "cases": [
+    [
+      "constructorDefaults",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "constructorNoCardsNonCompact",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:noCardsNonCompact\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"noCardsNonCompact\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "hotReloadReplacesImpl",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"],[\"ImplReloaded\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\",\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":1,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"viewModel\",null,null],[\"activeControl:impl2\",\"control:impl2\",null],[\"viewModel\",null,\"tx\"],[\"widgetImplValue\",\"impl2\",null]],\"mutable\":{\"sets\":[\"impl1\",null,\"impl2\"],\"clears\":1},\"disposals\":[\"impl1\"],\"editorCalls\":[[\"editor:impl1:original\",\"hasTextFocus\",false],[\"editor:impl1:modified\",\"hasTextFocus\",false]],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl2\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"getViewState\"],[\"dispose\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]},{\"id\":\"impl2\",\"ctorName\":\"ImplReloaded\",\"calls\":[[\"setPreserveFocusOnLoad\",true],[\"setViewState\",\"vs0\",\"tx\"],[\"setPreserveFocusOnLoad\",false]],\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl2\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "hotReloadFocusOriginal",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"],[\"ImplReloaded\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\",\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":2,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"viewModel\",\"vmA\",\"tx\"],[\"viewModel\",null,null],[\"activeControl:impl2\",\"control:impl2\",null],[\"viewModel\",\"vmA\",\"tx\"],[\"widgetImplValue\",\"impl2\",null]],\"mutable\":{\"sets\":[\"impl1\",null,\"impl2\"],\"clears\":1},\"disposals\":[\"impl1\"],\"editorCalls\":[[\"editor:impl1:original\",\"hasTextFocus\",true],[\"editor:impl2:original\",\"focus\"]],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":\"vmA\",\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl2\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"setPreserveFocusOnLoad\",false],[\"setViewState\",\"vsRestore\",\"tx\"],[\"getViewState\"],[\"dispose\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]},{\"id\":\"impl2\",\"ctorName\":\"ImplReloaded\",\"calls\":[[\"setPreserveFocusOnLoad\",true],[\"setViewState\",\"vs0\",\"tx\"],[\"setPreserveFocusOnLoad\",false]],\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl2\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "hotReloadFocusModified",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"],[\"ImplReloaded\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\",\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":1,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"viewModel\",null,null],[\"activeControl:impl2\",\"control:impl2\",null],[\"viewModel\",null,\"tx\"],[\"widgetImplValue\",\"impl2\",null]],\"mutable\":{\"sets\":[\"impl1\",null,\"impl2\"],\"clears\":1},\"disposals\":[\"impl1\"],\"editorCalls\":[[\"editor:impl1:original\",\"hasTextFocus\",false],[\"editor:impl1:modified\",\"hasTextFocus\",true],[\"editor:impl2:modified\",\"focus\"]],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl2\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"getViewState\"],[\"dispose\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]},{\"id\":\"impl2\",\"ctorName\":\"ImplReloaded\",\"calls\":[[\"setPreserveFocusOnLoad\",true],[\"setViewState\",\"vs0\",\"tx\"],[\"setPreserveFocusOnLoad\",false]],\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl2\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setVariantSame",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setVariantDifferent",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"],[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:noCards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":1,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"viewModel\",null,null],[\"activeControl:impl2\",\"control:impl2\",null],[\"viewModel\",null,\"tx\"],[\"widgetImplValue\",\"impl2\",null]],\"mutable\":{\"sets\":[\"impl1\",null,\"impl2\"],\"clears\":1},\"disposals\":[\"impl1\"],\"editorCalls\":[[\"editor:impl1:original\",\"hasTextFocus\",false],[\"editor:impl1:modified\",\"hasTextFocus\",false]],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl2\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"getViewState\"],[\"dispose\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]},{\"id\":\"impl2\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"setPreserveFocusOnLoad\",true],[\"setViewState\",\"vs0\",\"tx\"],[\"setPreserveFocusOnLoad\",false]],\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"noCards\",\"activeControl\":\"control:impl2\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl2\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "reveal",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"reveal\",\"res1\",{\"highlight\":true,\"range\":\"range1\"}]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "revealWithoutOptions",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"reveal\",\"res2\",null]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "createViewModel",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"],[\"MultiDiffEditorViewModel\",\"model1\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"},\"created\":\"vm1\"}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setViewModelWithViewState",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":1,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"viewModel\",\"vmA\",\"tx\"]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":\"vmA\",\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"setPreserveFocusOnLoad\",true],[\"setViewState\",\"vsRestore\",\"tx\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setViewModelWithoutViewState",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":1,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"viewModel\",\"vmB\",\"tx\"]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":\"vmB\",\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"setPreserveFocusOnLoad\",false],[\"clearPendingRestorationState\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setViewModelAfterDispose",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\",null],\"clears\":1},\"disposals\":[\"impl1\",\"mutableDisposable\"],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"dispose\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "layout",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"dimension\",{\"height\":200,\"width\":100},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":{\"height\":200,\"width\":100},\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setRenderSideBySideFalseThenTrue",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":false,\"useInlineViewWhenSpaceIsLimited\":false},null],[\"diffLayoutOptions\",{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setRenderSideBySideWithInlineOption",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":false,\"useInlineViewWhenSpaceIsLimited\":true},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"renderSideBySide\":false,\"useInlineViewWhenSpaceIsLimited\":true},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setViewModeSideBySide",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setViewModeInline",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":false,\"useInlineViewWhenSpaceIsLimited\":false},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"renderSideBySide\":false,\"useInlineViewWhenSpaceIsLimited\":false},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setDiffLayoutOptionsAutomatic",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":true},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":true},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"resetWidthBasedLayout\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setDiffLayoutOptionsAutomaticNoRepeatReset",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":true},null],[\"diffLayoutOptions\",{\"diffWordWrap\":\"on\",\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":true},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"diffWordWrap\":\"on\",\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":true},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"resetWidthBasedLayout\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "toggleRenderSideBySide",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":false,\"useInlineViewWhenSpaceIsLimited\":false},null],[\"diffLayoutOptions\",{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setDiffWordWrap",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"diffLayoutOptions\",{\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},null],[\"diffLayoutOptions\",{\"diffWordWrap\":\"inherit\",\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":{\"diffWordWrap\":\"inherit\",\"renderSideBySide\":true,\"useInlineViewWhenSpaceIsLimited\":false},\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "setPaddingBottom",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null],[\"paddingBottomPx\",42,null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":42,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "derivedActiveControlAndVisibleItems",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[\"vi1\",\"vi2\"]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[\"vi1\",\"vi2\"],\"debugState\":\"debug:impl1\"},\"active\":\"control:impl1\",\"visible\":[\"vi1\",\"vi2\"]}"
+          ]
+        ]
+      }
+    ],
+    [
+      "forwardingMethods",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\"],\"clears\":0},\"disposals\":[],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"focus\"],[\"getViewState\"],[\"tryGetCodeEditor\",\"resF\"],[\"getRootElement\"],[\"getContextKeyService\"],[\"getScopedInstantiationService\"],[\"findDocumentDiffItem\",\"resD\"],[\"setViewState\",\"vsSet\",null],[\"resetWidthBasedLayout\"],[\"goToNextChange\"],[\"goToPreviousChange\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"},\"results\":{\"focus\":true,\"viewState\":\"vs0\",\"debugState\":\"debug:impl1\",\"codeEditor\":{\"diffEditor\":\"diffEditor:impl1\",\"editor\":\"codeEditor:impl1\"},\"rootElement\":\"root:impl1\",\"ctxKey\":\"ctxKey:impl1\",\"scopedInst\":\"scopedInst:impl1\",\"docDiff\":\"docDiff:impl1\"}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "dispose",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"creates\":[[\"MultiDiffEditorWidgetImpl\",\"element\",\"obs:dimension\",\"obs:viewModel\",\"factory\",\"cfg:cards\",\"obs:diffLayoutOptions\",\"dopts\",\"obs:paddingBottomPx\"]],\"hotReads\":[\"DiffEditorItemTemplate\",\"MultiDiffEditorWidgetImpl\"],\"autoruns\":1,\"transactions\":0,\"sets\":[[\"activeControl:impl1\",\"control:impl1\",null]],\"mutable\":{\"sets\":[\"impl1\",null],\"clears\":1},\"disposals\":[\"impl1\",\"mutableDisposable\"],\"editorCalls\":[],\"eventRegistrations\":[\"derived1\"],\"observables\":{\"dimension\":null,\"viewModel\":null,\"diffLayoutOptions\":null,\"paddingBottomPx\":0,\"widgetImplValue\":\"impl1\"},\"impls\":[{\"id\":\"impl1\",\"ctorName\":\"MultiDiffEditorWidgetImpl\",\"calls\":[[\"dispose\"]],\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[]}],\"widget\":{\"variant\":\"cards\",\"activeControl\":\"control:impl1\",\"visibleDiffItems\":[],\"debugState\":\"debug:impl1\"}}"
+          ]
+        ]
+      }
+    ]
+  ]
+}
