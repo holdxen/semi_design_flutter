@@ -1,0 +1,42 @@
+{
+  "batch": 738,
+  "source": "editor/contrib/inlineCompletions/browser/controller/commands.ts",
+  "sourceCommit": "bfbf12b",
+  "sourceLines": 425,
+  "ledgerRow": 545,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commands.dart",
+  "test": "test/monaco_batch738_test.dart",
+  "harness": "tool/ts2dart/_batch738_truth.cjs",
+  "truth": "tool/ts2dart/batch738_truth.json",
+  "truthCases": 15,
+  "analyze": {
+    "scope": "touched files (lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commands.dart, test/monaco_batch738_test.dart)",
+    "errors": 0,
+    "warnings": 0,
+    "infos": 9,
+    "note": "Repo-wide flutter analyze still reports pre-existing warnings/infos in unrelated files; the two files added by batch 738 have zero errors and zero warnings (info only: 1:1 ID constant names, private carrier types in public API, prefer_null_aware_operators)."
+  },
+  "replay": {
+    "command": "flutter test test/monaco_batch738_test.dart",
+    "tests": 16,
+    "passed": 16,
+    "failed": 0,
+    "note": "15 truth cases replayed plus 1 keyboard-constant cross-check."
+  },
+  "regressionCount": 4671,
+  "regression": {
+    "command": "flutter test test/monaco_*_test.dart",
+    "files": 730,
+    "passed": 4671,
+    "failed": 17,
+    "note": "17 failures are pre-existing in unrelated LSP batches (batch44, batch47, and others); batch738 adds no imports into the existing tree and all 16 of its tests pass."
+  },
+  "planSection": {
+    "heading": "### commands.ts 翻译 + truth 测试（2026-11-29，累计 1452/1693 文件 tested）",
+    "items": [
+      "- [x] `editor/contrib/inlineCompletions/browser/controller/commands.ts`（425 行）：11 个 EditorAction/Action2 的 1:1 构造与 run 语义、argsValidator JSON Schema、provider matcher、3 个模块级 keybinding rule 注册。",
+      "- [x] 适配：controller/editor/services/observable 用注入 hooks 与 dynamic carrier；模块级 keybinding 注册改为显式 lazy `ensureRegistered()`。",
+      "- [x] truth：真实 TS 源码 + fake services/editor/controller，15 个 case；Dart replay 16 tests 全绿。"
+    ]
+  }
+}
