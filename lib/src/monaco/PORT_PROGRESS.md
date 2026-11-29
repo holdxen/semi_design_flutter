@@ -334,7 +334,7 @@
 | 325 | editor | `editor/common/services/markerDecorations.ts` | `lib/src/monaco/editor/common/services/markerDecorations.dart` | tested |
 | 326 | editor | `editor/common/services/markerDecorationsService.ts` | `lib/src/monaco/editor/common/services/markerDecorationsService.dart` | tested |
 | 327 | editor | `editor/common/services/model.ts` | `lib/src/monaco/editor/common/services/model.dart` | tested |
-| 328 | editor | `editor/common/services/modelService.ts` | `lib/src/monaco/editor/common/services/modelService.dart` | pending |
+| 328 | editor | `editor/common/services/modelService.ts` | `lib/src/monaco/editor/common/services/modelService.dart` | tested |
 | 329 | editor | `editor/common/services/modelUndoRedoParticipant.ts` | `lib/src/monaco/editor/common/services/modelUndoRedoParticipant.dart` | tested |
 | 330 | editor | `editor/common/services/resolverService.ts` | `lib/src/monaco/editor/common/services/resolverService.dart` | tested |
 | 331 | editor | `editor/common/services/semanticTokensDto.ts` | `lib/src/monaco/editor/common/services/semanticTokensDto.dart` | tested |

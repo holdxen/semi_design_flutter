@@ -19,6 +19,15 @@
 //  * the bracket-pairs / tokenization / font-decoration sub-parts declare narrow
 //    carriers; small adapters at the bottom of this file bridge [TextModel] to
 //    them without touching those already-ported files.
+//  * `_overwriteVersionId` / `_overwriteAlternativeVersionId` /
+//    `_overwriteInitialUndoRedoSnapshot` are public (`overwriteVersionId` /
+//    `overwriteAlternativeVersionId` / `overwriteInitialUndoRedoSnapshot`)
+//    because Dart privacy is library-scoped and `ModelService` (services/
+//    modelService.dart) must call them.
+//  * `TextModel` implements the `../services/model.dart` marker
+//    `ITextModelForModelService`, and `ITextModelCreationOptions` implements
+//    `ITextModelCreationOptionsForModelService`, so `ModelService` can
+//    implement `IModelServiceType` without casts.
 // ---------------------------------------------------------------------------
 
 import 'dart:async' show Completer;
@@ -64,6 +73,10 @@ import '../languages/languageConfigurationRegistry.dart'
         ILanguageConfigurationServiceForRegistry,
         ResolvedLanguageConfiguration;
 import '../model.dart' as model;
+import '../services/model.dart'
+    show
+        ITextModelCreationOptionsForModelService,
+        ITextModelForModelService;
 import '../textModelBracketPairs.dart' show IBracketPairsTextModelPart;
 import '../textModelEditSource.dart' show EditSources, TextModelEditSource;
 import '../textModelEvents.dart'
@@ -296,7 +309,8 @@ class StringOffsetValidationType {
 }
 
 /// 1:1: erased `model.ITextModelCreationOptions` object literal.
-class ITextModelCreationOptions {
+class ITextModelCreationOptions
+    implements ITextModelCreationOptionsForModelService {
   ITextModelCreationOptions({
     this.isForSimpleWidget = false,
     this.tabSize = 4,
@@ -585,7 +599,8 @@ class TextModel extends Disposable
         TokenizerSyntaxTextModel,
         TextModelForColorization,
         TextModelForProvider,
-        ITextModelForSearch {
+        ITextModelForSearch,
+        ITextModelForModelService {
   static int _MODEL_SYNC_LIMIT = 50 * 1024 * 1024; // 50 MB, used in tests
   static const int LARGE_FILE_SIZE_THRESHOLD = 20 * 1024 * 1024; // 20 MB
   static const int LARGE_FILE_LINE_COUNT_THRESHOLD = 300 * 1000; // 300K lines
@@ -1313,15 +1328,15 @@ class TextModel extends Disposable
     _alternativeVersionId = _versionId;
   }
 
-  void _overwriteVersionId(int versionId) {
+  void overwriteVersionId(int versionId) {
     _versionId = versionId;
   }
 
-  void _overwriteAlternativeVersionId(int newAlternativeVersionId) {
+  void overwriteAlternativeVersionId(int newAlternativeVersionId) {
     _alternativeVersionId = newAlternativeVersionId;
   }
 
-  void _overwriteInitialUndoRedoSnapshot(
+  void overwriteInitialUndoRedoSnapshot(
       ResourceEditStackSnapshot? newInitialUndoRedoSnapshot) {
     _initialUndoRedoSnapshot = newInitialUndoRedoSnapshot;
   }
@@ -2175,7 +2190,7 @@ class TextModel extends Disposable
       _doApplyEdits(operations, false, EditSources.applyEdits(),
           resultingSelection);
       setEOL(eol);
-      _overwriteAlternativeVersionId(resultingAlternativeVersionId);
+      overwriteAlternativeVersionId(resultingAlternativeVersionId);
     } finally {
       _isUndoing = false;
       _isRedoing = false;

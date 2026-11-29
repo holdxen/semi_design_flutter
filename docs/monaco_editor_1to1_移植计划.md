@@ -3579,3 +3579,10 @@ folding 收官后继续清 contrib 层小文件：
 
 - [x] 发现 `tool/ts2dart/manifest.json` 相对 `lib/src/monaco/PORT_PROGRESS.md` 有 188 条状态滞后（PORT_PROGRESS 已为 `tested`、manifest 仍为 `pending`；分布 base 18 / editor 159 / monaco 5 / platform 6）。逐条校验：目标文件均存在、`target` 路径一致，且文档中均有对应翻译 + truth 测试记录（如 `viewOverlays.ts`、`pointerHandler.ts`、`nativeEditContext.ts`）。
 - [x] 以 PORT_PROGRESS 为权威口径，用 `tool/ts2dart/sync_progress.py` 回填 manifest：`tested` 1371 → 1559、`pending` 322 → 134；复核两侧 1693 条状态零差异。
+
+### modelService.ts 翻译 + record-replay（2026-11-29，累计 1560/1693 文件 tested）
+
+- [x] 1:1 移植 `editor/common/services/modelService.ts`（591 行）→ `lib/src/monaco/editor/common/services/modelService.dart`：`ModelService`（模型创建/更新/销毁、EOL 与缩进 options 缓存与刷新、undo/redo 栈保鲜与 LRU 释放、SHA1 校验）、`ModelData`、`DisposedModelInfo`、`DefaultModelSHA1Computer`。
+- [x] **record-replay**：`tool/ts2dart/_batch846_truth.cjs` 以真实 TS `ModelService` + 真实 `TextModel` + `TestConfigurationService` + `TestTextResourcePropertiesService` + `UndoRedoService` 执行官方 suite（20 case / 117 step / 20 事件，0 skipped，重跑 md5 一致）；`_gen_batch846.py` 生成 `test/monaco_batch846_test.dart`，Dart 端用真实移植 `ModelService` + `TextModel` 回放并逐项比对结果与事件。
+- [x] 适配：构造注入改为位置参数 + `ModelServiceTextModelFactory`（Dart `IInstantiationServiceType` 无 `get`、`TextModel` 用命名参数）；`getValue$1`/`getValue$3` + 本地 `_Overrides`；静态 `_computeEdits` 公有化为 `computeEdits`；`TextModel` 的 `_overwrite*` 公有化；`TextModel`/`ITextModelCreationOptions` 实现 `services/model.dart` 的标记接口。
+- [x] `dart analyze lib/src/monaco` 与测试文件均 0 error；`flutter test test/monaco_batch846_test.dart` 全绿；回归 `batch844/845/843/837` 共 105 项全绿。
