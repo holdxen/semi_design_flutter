@@ -1,0 +1,17 @@
+{
+  "batch": 840,
+  "source": "editor/contrib/wordOperations/test/browser/wordOperations.test.ts",
+  "sourceLines": 1028,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 720,
+  "dart": "lib/src/monaco/editor/contrib/wordOperations/test/browser/wordOperations.test.dart",
+  "test": "test/monaco_batch840_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch840_truth.cjs",
+  "truth": "tool/ts2dart/batch840_truth.json",
+  "truthCases": 56,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch840_test.dart (56/56), word operations cases (cursorWordLeft/Right/Start/End/Accessibility, deleteWordLeft/Right/Start/End, deleteInsideWord); command operation fingerprint + official EXPECTED text/selections matched TS truth (test-vector mode)",
+  "regressionCount": 6357,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6357/6357, 834 files)",
+  "planSection": "### wordOperations.test.ts 翻译 + truth 测试（2026-11-29，累计 1554/1693 文件 tested）"
+}

@@ -3515,3 +3515,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch839_truth.cjs` 加载真实 TS 测试体（bfbf12b），49 case；`test/monaco_batch839_test.dart` 数据表回放，49/49 匹配。
 - [x] 坑：fake model 须补 getValue/applyEdits（assertDiff 里 getCharEdits/applyEdits 用到）；目标目录需先创建。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6301/6301 通过。
+
+### wordOperations.test.ts 翻译 + truth 测试（2026-11-29，累计 1554/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/wordOperations/test/browser/wordOperations.test.ts`（1028 行）测试向量文件：56 个官方 case（cursorWordLeft/Right/Start/End/Accessibility、deleteWordLeft/Right/Start/End、deleteInsideWord 各场景）。被测 wordOperations.dart 已移植。
+- [x] headless fake：22 个 EditorCommand 子类（runEditorCommand/run 记录类名）/ editor（getPosition/setSelection/getValue/runCommand）/ model / wordTestUtils（deserialize/serialize/testRepeatedAction）/ InstantiationService / assert；记录命令操作指纹 + 官方 EXPECTED text/selections（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch840_truth.cjs` 加载真实 TS 测试体（bfbf12b），56 case；`test/monaco_batch840_test.dart` 数据表回放，56/56 匹配。
+- [x] 坑：testRepeatedActionAndExtractPositions 签名是 (text, initialPosition, action, record, stopCondition, options)，fake 须调 action(editor)/record(editor)；withTestCodeEditor cb 需第二参数 viewModel（带 type）；editor 须 getPosition/setSelection/getValue/runCommand（CoreEditingCommands.Undo 无 run，须容错）；model text 可能是数组（getValue 用 String()）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6357/6357 通过。

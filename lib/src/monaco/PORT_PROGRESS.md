@@ -726,7 +726,7 @@
 | 717 | editor | `editor/contrib/wordHighlighter/browser/wordHighlighter.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/browser/wordHighlighter.dart` | pending |
 | 718 | editor | `editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.ts` | `lib/src/monaco/editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.dart` | pending |
 | 719 | editor | `editor/contrib/wordOperations/browser/wordOperations.ts` | `lib/src/monaco/editor/contrib/wordOperations/browser/wordOperations.dart` | tested |
-| 720 | editor | `editor/contrib/wordOperations/test/browser/wordOperations.test.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordOperations.test.dart` | pending |
+| 720 | editor | `editor/contrib/wordOperations/test/browser/wordOperations.test.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordOperations.test.dart` | tested |
 | 721 | editor | `editor/contrib/wordOperations/test/browser/wordTestUtils.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordTestUtils.dart` | tested |
 | 722 | editor | `editor/contrib/wordPartOperations/browser/wordPartOperations.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/browser/wordPartOperations.dart` | tested |
 | 723 | editor | `editor/contrib/wordPartOperations/test/browser/utils.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/utils.dart` | tested |

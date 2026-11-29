@@ -1,0 +1,229 @@
+{
+  "source": "wordOperations.test.ts",
+  "cases": [
+    [
+      "cursorWordLeft - simple",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|    \\t|My |First |Line\\t \\n|\\t|My |Second |Line\\n|    |Third |Line🐶\\n|\\n|1\",null]],\"calls\":[[\"deserializePipePositions\",\"|    \\t|My |First |Line\\t \\n|\\t|My |Second |Line\\n|    |Third |Line🐶\\n|\\n|1\"],[\"testRepeatedActionAndExtractPositions\",\"    \\tMy First Line\\t \\n\\tMy Second Line\\n    Third Line🐶\\n\\n1\",[1000,1000],null],[\"createModel\",\"    \\tMy First Line\\t \\n\\tMy Second Line\\n    Third Line🐶\\n\\n1\"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordLeft\",null],[\"serializePipePositions\",\"    \\tMy First Line\\t \\n\\tMy Second Line\\n    Third Line🐶\\n\\n1\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordLeft - with selection",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[5,2,5,1],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[5,2]],[\"runEditorCommand\",\"CursorWordLeftSelect\",null]]}"
+    ],
+    [
+      "cursorWordLeft - issue #832",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|   |/* |Just |some   |more   |text |a|+= |3 |+|5-|3 |+ |7 |*/  \",null]],\"calls\":[[\"deserializePipePositions\",\"|   |/* |Just |some   |more   |text |a|+= |3 |+|5-|3 |+ |7 |*/  \"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1000,1000],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordLeft\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordLeft - issue #48046: Word selection doesn't work as usual",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|deep.|object.|property\",null]],\"calls\":[[\"deserializePipePositions\",\"|deep.|object.|property\"],[\"testRepeatedActionAndExtractPositions\",\"deep.object.property\",[1,21],null],[\"createModel\",\"deep.object.property\"],[\"setPosition\",[1,21]],[\"runEditorCommand\",\"CursorWordLeft\",null],[\"serializePipePositions\",\"deep.object.property\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordLeft - Recognize words",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|/* |これ|は|テスト|です |/*\",null]],\"calls\":[[\"deserializePipePositions\",\"|/* |これ|は|テスト|です |/*\"],[\"testRepeatedActionAndExtractPositions\",\"/* これはテストです /*\",[1000,1000],{\"wordSegmenterLocales\":\"ja\"}],[\"createModel\",\"/* これはテストです /*\"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordLeftSelect\",null],[\"serializePipePositions\",\"/* これはテストです /*\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordLeft - Does not recognize words",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|/* |これはテストです |/*\",null]],\"calls\":[[\"deserializePipePositions\",\"|/* |これはテストです |/*\"],[\"testRepeatedActionAndExtractPositions\",\"/* これはテストです /*\",[1000,1000],{\"wordSegmenterLocales\":\"\"}],[\"createModel\",\"/* これはテストです /*\"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordLeftSelect\",null],[\"serializePipePositions\",\"/* これはテストです /*\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordLeft - issue #169904: cursors out of sync",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[[5,43,5,43],[6,31,6,31],[12,43,12,43],[12,71,12,71]],null]],\"calls\":[[\"createModel\",[\".grid1 {\",\"  display: grid;\",\"  grid-template-columns:\",\"    [full-start] minmax(1em, 1fr)\",\"    [main-start] minmax(0, 40em) [main-end]\",\"    minmax(1em, 1fr) [full-end];\",\"}\",\".grid2 {\",\"  display: grid;\",\"  grid-template-columns:\",\"    [full-start] minmax(1em, 1fr)\",\"    [main-start] minmax(0, 40em) [main-end] minmax(1em, 1fr) [full-end];\",\"}\"]],[\"setSelections\",[[5,44,5,44],[6,32,6,32],[12,44,12,44],[12,72,12,72]]],[\"runEditorCommand\",\"CursorWordLeft\",null]]}"
+    ],
+    [
+      "cursorWordLeftSelect - issue #74369: cursorWordLeft and cursorWordLeftSelect do not behave consistently",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|this.|is.|a.|test\",null]],\"calls\":[[\"deserializePipePositions\",\"|this.|is.|a.|test\"],[\"testRepeatedActionAndExtractPositions\",\"this.is.a.test\",[1,15],null],[\"createModel\",\"this.is.a.test\"],[\"setPosition\",[1,15]],[\"runEditorCommand\",\"CursorWordLeftSelect\",null],[\"serializePipePositions\",\"this.is.a.test\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordStartLeft",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|   |/* |Just |some   |more   |text |a|+= |3 |+|5|-|3 |+ |7 |*/  \",null]],\"calls\":[[\"deserializePipePositions\",\"|   |/* |Just |some   |more   |text |a|+= |3 |+|5|-|3 |+ |7 |*/  \"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1000,1000],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordStartLeft\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordStartLeft - issue #51119: regression makes VS compatibility impossible",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|this|.|is|.|a|.|test\",null]],\"calls\":[[\"deserializePipePositions\",\"|this|.|is|.|a|.|test\"],[\"testRepeatedActionAndExtractPositions\",\"this.is.a.test\",[1000,1000],null],[\"createModel\",\"this.is.a.test\"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordStartLeft\",null],[\"serializePipePositions\",\"this.is.a.test\",[[1,1]]]]}"
+    ],
+    [
+      "issue #51275 - cursorWordStartLeft does not push undo/redo stack element",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"foo bar baz\",null],[\"strictEqual\",\"EXPECTED\",\"foo qbar baz\",null],[\"strictEqual\",\"EXPECTED\",\"foo bar baz\",null]],\"calls\":[[\"createModel\",\"\"],[\"viewModel.type\",\"f\"],[\"viewModel.type\",\"o\"],[\"viewModel.type\",\"o\"],[\"viewModel.type\",\" \"],[\"viewModel.type\",\"b\"],[\"viewModel.type\",\"a\"],[\"viewModel.type\",\"r\"],[\"viewModel.type\",\" \"],[\"viewModel.type\",\"b\"],[\"viewModel.type\",\"a\"],[\"viewModel.type\",\"z\"],[\"getValue\"],[\"runEditorCommand\",\"CursorWordStartLeft\",null],[\"runEditorCommand\",\"CursorWordStartLeft\",null],[\"viewModel.type\",\"q\"],[\"getValue\"],[\"runCommand\",null],[\"getValue\"]]}"
+    ],
+    [
+      "cursorWordEndLeft",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|   /*| Just| some|   more|   text| a|+=| 3| +|5|-|3| +| 7| */|  \",null]],\"calls\":[[\"deserializePipePositions\",\"|   /*| Just| some|   more|   text| a|+=| 3| +|5|-|3| +| 7| */|  \"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1000,1000],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordEndLeft\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordRight - simple",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"    \\tMy| First| Line|\\t |\\n\\tMy| Second| Line|\\n    Third| Line🐶|\\n|\\n1|\",null]],\"calls\":[[\"deserializePipePositions\",\"    \\tMy| First| Line|\\t |\\n\\tMy| Second| Line|\\n    Third| Line🐶|\\n|\\n1|\"],[\"testRepeatedActionAndExtractPositions\",\"    \\tMy First Line\\t \\n\\tMy Second Line\\n    Third Line🐶\\n\\n1\",[1,1],null],[\"createModel\",\"    \\tMy First Line\\t \\n\\tMy Second Line\\n    Third Line🐶\\n\\n1\"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordRight\",null],[\"serializePipePositions\",\"    \\tMy First Line\\t \\n\\tMy Second Line\\n    Third Line🐶\\n\\n1\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordRight - selection",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[1,1,1,8],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordRightSelect\",null]]}"
+    ],
+    [
+      "cursorWordRight - issue #832",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"   /*| Just| some|   more|   text| a|+=| 3| +5|-3| +| 7| */|  |\",null]],\"calls\":[[\"deserializePipePositions\",\"   /*| Just| some|   more|   text| a|+=| 3| +5|-3| +| 7| */|  |\"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1,1],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordRight\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordRight - issue #41199",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"console|.log|(err|)|\",null]],\"calls\":[[\"deserializePipePositions\",\"console|.log|(err|)|\"],[\"testRepeatedActionAndExtractPositions\",\"console.log(err)\",[1,1],null],[\"createModel\",\"console.log(err)\"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordRight\",null],[\"serializePipePositions\",\"console.log(err)\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordRight - Recognize words",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"/*| これ|は|テスト|です|/*|\",null]],\"calls\":[[\"deserializePipePositions\",\"/*| これ|は|テスト|です|/*|\"],[\"testRepeatedActionAndExtractPositions\",\"/* これはテストです/*\",[1,1],{\"wordSegmenterLocales\":\"ja\"}],[\"createModel\",\"/* これはテストです/*\"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordRight\",null],[\"serializePipePositions\",\"/* これはテストです/*\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordRight - Does not recognize words",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"/*| これはテストです|/*|\",null]],\"calls\":[[\"deserializePipePositions\",\"/*| これはテストです|/*|\"],[\"testRepeatedActionAndExtractPositions\",\"/* これはテストです/*\",[1,1],{\"wordSegmenterLocales\":\"\"}],[\"createModel\",\"/* これはテストです/*\"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordRight\",null],[\"serializePipePositions\",\"/* これはテストです/*\",[[1,1]]]]}"
+    ],
+    [
+      "moveWordEndRight",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"   /*| Just| some|   more|   text| a|+=| 3| +5|-3| +| 7| */|  |\",null]],\"calls\":[[\"deserializePipePositions\",\"   /*| Just| some|   more|   text| a|+=| 3| +5|-3| +| 7| */|  |\"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1,1],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordEndRight\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "moveWordStartRight",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"   |/* |Just |some   |more   |text |a|+= |3 |+|5|-|3 |+ |7 |*/  |\",null]],\"calls\":[[\"deserializePipePositions\",\"   |/* |Just |some   |more   |text |a|+= |3 |+|5|-|3 |+ |7 |*/  |\"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1,1],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordStartRight\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "issue #51119: cursorWordStartRight regression makes VS compatibility impossible",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"this|.|is|.|a|.|test|\",null]],\"calls\":[[\"deserializePipePositions\",\"this|.|is|.|a|.|test|\"],[\"testRepeatedActionAndExtractPositions\",\"this.is.a.test\",[1,1],null],[\"createModel\",\"this.is.a.test\"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordStartRight\",null],[\"serializePipePositions\",\"this.is.a.test\",[[1,1]]]]}"
+    ],
+    [
+      "issue #64810: cursorWordStartRight skips first word after newline",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"Hello |World|\\n|Hei |mailman|\",null]],\"calls\":[[\"deserializePipePositions\",\"Hello |World|\\n|Hei |mailman|\"],[\"testRepeatedActionAndExtractPositions\",\"Hello World\\nHei mailman\",[1,1],null],[\"createModel\",\"Hello World\\nHei mailman\"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordStartRight\",null],[\"serializePipePositions\",\"Hello World\\nHei mailman\",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordAccessibilityLeft",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|   /* |Just |some   |more   |text |a+= |3 +|5-|3 + |7 */  \",null]],\"calls\":[[\"deserializePipePositions\",\"|   /* |Just |some   |more   |text |a+= |3 +|5-|3 + |7 */  \"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1000,1000],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1000,1000]],[\"runEditorCommand\",\"CursorWordAccessibilityLeftSelect\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "cursorWordAccessibilityRight",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"   /* |Just |some   |more   |text |a+= |3 +|5-|3 + |7 */  |\",null]],\"calls\":[[\"deserializePipePositions\",\"   /* |Just |some   |more   |text |a+= |3 +|5-|3 + |7 */  |\"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[1,1],null],[\"createModel\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"CursorWordAccessibilityRight\",null],[\"serializePipePositions\",\"   /* Just some   more   text a+= 3 +5-3 + 7 */  \",[[1,1]]]]}"
+    ],
+    [
+      "deleteWordLeft for non-empty selection",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"    Thd Line🐶\",null],[\"deepStrictEqual\",\"EXPECTED\",[3,7],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setSelection\",[3,7,3,9]],[\"runEditorCommand\",\"DeleteWordLeft\",null]]}"
+    ],
+    [
+      "deleteWordLeft for cursor at beginning of document",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"    \\tMy First Line\\t \",null],[\"deepStrictEqual\",\"EXPECTED\",[1,1],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"DeleteWordLeft\",null]]}"
+    ],
+    [
+      "deleteWordLeft for cursor at end of whitespace",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"    Line🐶\",null],[\"deepStrictEqual\",\"EXPECTED\",[3,5],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[3,11]],[\"runEditorCommand\",\"DeleteWordLeft\",null]]}"
+    ],
+    [
+      "deleteWordLeft for cursor just behind a word",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"\\tMy  Line\",null],[\"deepStrictEqual\",\"EXPECTED\",[2,5],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[2,11]],[\"runEditorCommand\",\"DeleteWordLeft\",null]]}"
+    ],
+    [
+      "deleteWordLeft for cursor inside of a word",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"    \\tMy st Line\\t \",null],[\"deepStrictEqual\",\"EXPECTED\",[1,9],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[1,12]],[\"runEditorCommand\",\"DeleteWordLeft\",null]]}"
+    ],
+    [
+      "deleteWordRight for non-empty selection",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"    Thd Line🐶\",null],[\"deepStrictEqual\",\"EXPECTED\",[3,7],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setSelection\",[3,7,3,9]],[\"runEditorCommand\",\"DeleteWordRight\",null]]}"
+    ],
+    [
+      "deleteWordRight for cursor at end of document",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"1\",null],[\"deepStrictEqual\",\"EXPECTED\",[5,2],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[5,3]],[\"runEditorCommand\",\"DeleteWordRight\",null]]}"
+    ],
+    [
+      "deleteWordRight for cursor at beggining of whitespace",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"Third Line🐶\",null],[\"deepStrictEqual\",\"EXPECTED\",[3,1],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[3,1]],[\"runEditorCommand\",\"DeleteWordRight\",null]]}"
+    ],
+    [
+      "deleteWordRight for cursor just before a word",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"\\tMy  Line\",null],[\"deepStrictEqual\",\"EXPECTED\",[2,5],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[2,5]],[\"runEditorCommand\",\"DeleteWordRight\",null]]}"
+    ],
+    [
+      "deleteWordRight for cursor inside of a word",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"    \\tMy Fi Line\\t \",null],[\"deepStrictEqual\",\"EXPECTED\",[1,11],null]],\"calls\":[[\"createModel\",[\"    \\tMy First Line\\t \",\"\\tMy Second Line\",\"    Third Line🐶\",\"\",\"1\"]],[\"setPosition\",[1,11]],[\"runEditorCommand\",\"DeleteWordRight\",null]]}"
+    ],
+    [
+      "deleteWordLeft - issue #832",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|   |/* |Just |some |text |a|+= |3 |+|5 |*/|  \",null]],\"calls\":[[\"deserializePipePositions\",\"|   |/* |Just |some |text |a|+= |3 |+|5 |*/|  \"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some text a+= 3 +5 */  \",[1000,10000],null],[\"createModel\",\"   /* Just some text a+= 3 +5 */  \"],[\"setPosition\",[1000,10000]],[\"runEditorCommand\",\"DeleteWordLeft\",null],[\"serializePipePositions\",\"   /* Just some text a+= 3 +5 */  \",[[1,1]]]]}"
+    ],
+    [
+      "deleteWordStartLeft",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|   |/* |Just |some |text |a|+= |3 |+|5 |*/  \",null]],\"calls\":[[\"deserializePipePositions\",\"|   |/* |Just |some |text |a|+= |3 |+|5 |*/  \"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some text a+= 3 +5 */  \",[1000,10000],null],[\"createModel\",\"   /* Just some text a+= 3 +5 */  \"],[\"setPosition\",[1000,10000]],[\"runEditorCommand\",\"DeleteWordStartLeft\",null],[\"serializePipePositions\",\"   /* Just some text a+= 3 +5 */  \",[[1,1]]]]}"
+    ],
+    [
+      "deleteWordEndLeft",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"|   /*| Just| some| text| a|+=| 3| +|5| */|  \",null]],\"calls\":[[\"deserializePipePositions\",\"|   /*| Just| some| text| a|+=| 3| +|5| */|  \"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some text a+= 3 +5 */  \",[1000,10000],null],[\"createModel\",\"   /* Just some text a+= 3 +5 */  \"],[\"setPosition\",[1000,10000]],[\"runEditorCommand\",\"DeleteWordEndLeft\",null],[\"serializePipePositions\",\"   /* Just some text a+= 3 +5 */  \",[[1,1]]]]}"
+    ],
+    [
+      "deleteWordLeft - issue #24947",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"{}\",null],[\"strictEqual\",\"EXPECTED\",\"{}\",null],[\"strictEqual\",\"EXPECTED\",\"{}\",null]],\"calls\":[[\"createModel\",[\"{\",\"}\"]],[\"setPosition\",[2,1]],[\"runEditorCommand\",\"DeleteWordLeft\",null],[\"createModel\",[\"{\",\"}\"]],[\"setPosition\",[2,1]],[\"runEditorCommand\",\"DeleteWordStartLeft\",null],[\"createModel\",[\"{\",\"}\"]],[\"setPosition\",[2,1]],[\"runEditorCommand\",\"DeleteWordEndLeft\",null]]}"
+    ],
+    [
+      "deleteWordRight - issue #832",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"   |/*| |Just| |some| |text| |a|+=| |3| |+|5|-|3| |*/|  |\",null]],\"calls\":[[\"deserializePipePositions\",\"   |/*| |Just| |some| |text| |a|+=| |3| |+|5|-|3| |*/|  |\"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some text a+= 3 +5-3 */  \",[1,1],null],[\"createModel\",\"   /* Just some text a+= 3 +5-3 */  \"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"DeleteWordRight\",null],[\"getValue\"],[\"serializePipePositions\",\"   /* Just some text a+= 3 +5-3 */  \",[[1,1]]]]}"
+    ],
+    [
+      "deleteWordRight - issue #3882",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"public void Add( int x,int y )\",\"001\"]],\"calls\":[[\"createModel\",[\"public void Add( int x,\",\"                 int y )\"]],[\"setPosition\",[1,24]],[\"runEditorCommand\",\"DeleteWordRight\",null]]}"
+    ],
+    [
+      "deleteWordStartRight - issue #3882",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"public void Add( int x,int y )\",\"001\"]],\"calls\":[[\"createModel\",[\"public void Add( int x,\",\"                 int y )\"]],[\"setPosition\",[1,24]],[\"runEditorCommand\",\"DeleteWordStartRight\",null]]}"
+    ],
+    [
+      "deleteWordEndRight - issue #3882",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"public void Add( int x,int y )\",\"001\"]],\"calls\":[[\"createModel\",[\"public void Add( int x,\",\"                 int y )\"]],[\"setPosition\",[1,24]],[\"runEditorCommand\",\"DeleteWordEndRight\",null]]}"
+    ],
+    [
+      "deleteWordStartRight",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"   |/* |Just |some |text |a|+= |3 |+|5|-|3 |*/  |\",null]],\"calls\":[[\"deserializePipePositions\",\"   |/* |Just |some |text |a|+= |3 |+|5|-|3 |*/  |\"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some text a+= 3 +5-3 */  \",[1,1],null],[\"createModel\",\"   /* Just some text a+= 3 +5-3 */  \"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"DeleteWordStartRight\",null],[\"getValue\"],[\"serializePipePositions\",\"   /* Just some text a+= 3 +5-3 */  \",[[1,1]]]]}"
+    ],
+    [
+      "deleteWordEndRight",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"   /*| Just| some| text| a|+=| 3| +|5|-|3| */|  |\",null]],\"calls\":[[\"deserializePipePositions\",\"   /*| Just| some| text| a|+=| 3| +|5|-|3| */|  |\"],[\"testRepeatedActionAndExtractPositions\",\"   /* Just some text a+= 3 +5-3 */  \",[1,1],null],[\"createModel\",\"   /* Just some text a+= 3 +5-3 */  \"],[\"setPosition\",[1,1]],[\"runEditorCommand\",\"DeleteWordEndRight\",null],[\"getValue\"],[\"serializePipePositions\",\"   /* Just some text a+= 3 +5-3 */  \",[[1,1]]]]}"
+    ],
+    [
+      "deleteWordRight - issue #3882 (1): Ctrl+Delete removing entire line when used at the end of line",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"A line with text.And another one\",\"001\"]],\"calls\":[[\"createModel\",[\"A line with text.\",\"   And another one\"]],[\"setPosition\",[1,18]],[\"runEditorCommand\",\"DeleteWordRight\",null]]}"
+    ],
+    [
+      "deleteWordLeft - issue #3882 (2): Ctrl+Delete removing entire line when used at the end of line",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"A line with text.   And another one\",\"001\"]],\"calls\":[[\"createModel\",[\"A line with text.\",\"   And another one\"]],[\"setPosition\",[2,1]],[\"runEditorCommand\",\"DeleteWordLeft\",null]]}"
+    ],
+    [
+      "deleteWordLeft - issue #91855: Matching (quote, bracket, paren) doesn't get deleted when hitting Ctrl+Backspace",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"a \",null]],\"calls\":[[\"createModel\",\"a \\\"\\\"\"],[\"setPosition\",[1,4]],[\"runEditorCommand\",\"DeleteWordLeft\",null]]}"
+    ],
+    [
+      "deleteInsideWord - empty line",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"Line1\\nLine2\",null]],\"calls\":[[\"createModel\",[\"Line1\",\"\",\"Line2\"]],[\"setPosition\",[2,1]],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - in whitespace 1",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"Justsome text.\",null]],\"calls\":[[\"createModel\",[\"Just  some text.\"]],[\"setPosition\",[1,6]],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - in whitespace 2",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"Justsome text.\",null]],\"calls\":[[\"createModel\",[\"Just     some text.\"]],[\"setPosition\",[1,6]],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - in whitespace 3",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"Just\\\"some text.\",null],[\"strictEqual\",\"EXPECTED\",\"\\\"some text.\",null],[\"strictEqual\",\"EXPECTED\",\"some text.\",null],[\"strictEqual\",\"EXPECTED\",\"text.\",null],[\"strictEqual\",\"EXPECTED\",\".\",null],[\"strictEqual\",\"EXPECTED\",\"\",null],[\"strictEqual\",\"EXPECTED\",\"\",null]],\"calls\":[[\"createModel\",[\"Just     \\\"some text.\"]],[\"setPosition\",[1,6]],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - in non-words",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"x=3+45+6\",null],[\"strictEqual\",\"EXPECTED\",\"x=3++6\",null],[\"strictEqual\",\"EXPECTED\",\"x=36\",null],[\"strictEqual\",\"EXPECTED\",\"x=\",null],[\"strictEqual\",\"EXPECTED\",\"x\",null],[\"strictEqual\",\"EXPECTED\",\"\",null],[\"strictEqual\",\"EXPECTED\",\"\",null]],\"calls\":[[\"createModel\",[\"x=3+4+5+6\"]],[\"setPosition\",[1,7]],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - in words 1",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"This interesting\",null],[\"strictEqual\",\"EXPECTED\",\"This\",null],[\"strictEqual\",\"EXPECTED\",\"\",null],[\"strictEqual\",\"EXPECTED\",\"\",null]],\"calls\":[[\"createModel\",[\"This is interesting\"]],[\"setPosition\",[1,7]],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - in words 2",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"This  interesting\",null],[\"strictEqual\",\"EXPECTED\",\"This\",null],[\"strictEqual\",\"EXPECTED\",\"\",null],[\"strictEqual\",\"EXPECTED\",\"\",null]],\"calls\":[[\"createModel\",[\"This  is  interesting\"]],[\"setPosition\",[1,7]],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"],[\"run\",\"DeleteInsideWord\",null],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - onlyWord: does not delete whitespace before last word",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"hello \",null]],\"calls\":[[\"createModel\",[\"hello world\"]],[\"setPosition\",[1,9]],[\"run\",\"DeleteInsideWord\",{\"onlyWord\":true}],[\"getValue\"]]}"
+    ],
+    [
+      "deleteInsideWord - onlyWord: deletes just the word (leaves double spaces)",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"This  interesting\",null]],\"calls\":[[\"createModel\",[\"This is interesting\"]],[\"setPosition\",[1,7]],[\"run\",\"DeleteInsideWord\",{\"onlyWord\":true}],[\"getValue\"]]}"
+    ]
+  ]
+}
