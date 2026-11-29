@@ -1,0 +1,17 @@
+{
+  "batch": 751,
+  "source": "base/browser/ui/dropdown/dropdownActionViewItem.ts",
+  "sourceLines": 275,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 932,
+  "dart": "lib/src/monaco/base/browser/ui/dropdown/dropdownActionViewItem.dart",
+  "test": "test/monaco_batch751_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch751_truth.cjs",
+  "truth": "tool/ts2dart/batch751_truth.json",
+  "truthCases": 20,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (9 infos: file_names, prefer_initializing_formals, prefer_function_declarations_over_variables, annotate_overrides, prefer_null_aware_operators); flutter analyze on the port and replay test",
+  "replay": "pass: flutter test test/monaco_batch751_test.dart (20/20), 20 cases replayed against TS truth generated from the real 275-line source with fake DOM/services/action modules",
+  "regressionCount": 4968,
+  "regression": "pass: flutter test test/monaco_*_test.dart (4968/4968, 745 files)",
+  "planSection": "### dropdownActionViewItem.ts 翻译 + truth 测试（2026-11-29，累计 1465/1693 文件 tested）"
+}
