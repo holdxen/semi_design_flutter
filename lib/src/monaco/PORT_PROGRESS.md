@@ -845,7 +845,7 @@
 | 836 | editor | `editor/test/common/model/linesTextBuffer/linesTextBuffer.test.ts` | `lib/src/monaco/editor/test/common/model/linesTextBuffer/linesTextBuffer.test.dart` | tested |
 | 837 | editor | `editor/test/common/model/linesTextBuffer/linesTextBufferBuilder.test.ts` | `lib/src/monaco/editor/test/common/model/linesTextBuffer/linesTextBufferBuilder.test.dart` | tested |
 | 838 | editor | `editor/test/common/model/model.line.test.ts` | `lib/src/monaco/editor/test/common/model/model.line.test.dart` | tested |
-| 839 | editor | `editor/test/common/model/model.modes.test.ts` | `lib/src/monaco/editor/test/common/model/model.modes.test.dart` | pending |
+| 839 | editor | `editor/test/common/model/model.modes.test.ts` | `lib/src/monaco/editor/test/common/model/model.modes.test.dart` | tested |
 | 840 | editor | `editor/test/common/model/model.test.ts` | `lib/src/monaco/editor/test/common/model/model.test.dart` | pending |
 | 841 | editor | `editor/test/common/model/modelDecorations.test.ts` | `lib/src/monaco/editor/test/common/model/modelDecorations.test.dart` | pending |
 | 842 | editor | `editor/test/common/model/modelEditOperation.test.ts` | `lib/src/monaco/editor/test/common/model/modelEditOperation.test.dart` | tested |

@@ -3340,3 +3340,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch817_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，6 个 case 记录调用指纹 + 官方断言；`test/monaco_batch817_test.dart` 用数据表驱动回放，6/6 匹配。
 - [x] 坑：测试体用 `import { strictEqual, throws } from 'assert'` 命名导入，transpile 成 `assert_1.strictEqual`，assert fake 须扁平而非 `{default:...}`；fake TextureAtlas.getGlyph 从 `rasterizer.nextGlyphDimensions` 读 dims（真实 rasterizeGlyph 返回 canvas 而非 dims）；`throws` 的官方 EXPECTED 是 true（测试体期望抛错），不能记 fake 的实际结果。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5785/5785 通过。
+
+### model.modes.test.ts 翻译 + truth 测试（2026-11-29，累计 1532/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/model.modes.test.ts`（269 行）测试向量文件：14 个官方 case（Model Modes 1 的 syntax highlighter 调用/状态缓存/invalidation×7，Model Modes 2 的 getTokensForInvalidLines×6）。
+- [x] headless fake：TextModel/tokenization/TokenizationRegistry/EditOperation.insert/delete/assert；env seam 注入，记录 forceTokenization/applyEdits 调用指纹 + 官方 EXPECTED tokenization 行（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch818_truth.cjs` 加载真实 TS 测试体（bfbf12b），14 case；`test/monaco_batch818_test.dart` 数据表回放，14/14 匹配。
+- [x] 坑：两个 suite 各有自己的 setup/teardown，须按 suite 收集而非全局覆盖；EditOperation.delete、assert.strictEqual、model.getLineCount 需补齐 fake。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5799/5799 通过。
