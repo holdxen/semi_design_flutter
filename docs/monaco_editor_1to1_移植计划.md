@@ -3379,3 +3379,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch822_truth.cjs` 加载真实 TS 测试体（bfbf12b），21 case；`test/monaco_batch822_test.dart` 数据表回放，21/21 匹配。
 - [x] 坑：FakeOpenerService.open 对 `command:` URI 须调 commandService.executeCommand（否则测试体 lastCommand 为 undefined 读 .id 抛错）；须补 URI.with 与 network.matchesScheme/matchesSomeScheme 及 OpenerService 全部 register* 方法 fake。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5913/5913 通过。
+
+### editorWebWorker.test.ts 翻译 + truth 测试（2026-11-29，累计 1537/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/services/editorWebWorker.test.ts`（570 行）的 3 个纯逻辑 case（ICommonModel#offsetAt 12 断言、positionAt 11 断言、validatePosition #15882 1 断言）；26 个 async/sinon/diff case 标记 skip。
+- [x] headless fake：WorkerWithModels（_getModel/$acceptNewModel）/ FakeModel（offsetAt/positionAt 占位）/ sinon / LinesDiff / 各 diff 服务 / assert；env seam 注入，记录调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch823_truth.cjs` 加载真实 TS 测试体（bfbf12b），29 case（3 active + 26 skip）；`test/monaco_batch823_test.dart` 数据表回放，29/29 匹配。
+- [x] 坑：fake EditorWorker 基类须提供 _getModel/$acceptNewModel（WorkerWithModels.addModel 依赖）；模块加载期就构造 LinesDiff（skip 的 case 也会执行顶层代码）须补类；async main 错误会被 unhandledRejection 吞掉，调试时加 catch 打印。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5942/5942 通过。

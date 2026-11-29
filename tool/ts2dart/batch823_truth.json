@@ -1,0 +1,121 @@
+{
+  "source": "editorWebWorker.test.ts",
+  "cases": [
+    [
+      "string diff metadata preserves timeout status (false)",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "string diff metadata preserves timeout status (true)",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "raw string diffs preserve unchanged inline text and timeout status (false)",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "raw string diffs preserve unchanged inline text and timeout status (true)",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "falls back when the package throws",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "falls back when a verified package diff is invalid, but only checks when verifying",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "falls back when the package fails to load",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "diffs the model state after the backend has loaded",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "never falls back for the built-in algorithms",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "ICommonModel#offsetAt",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",0,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",16,null],[\"strictEqual\",\"EXPECTED\",17,null],[\"strictEqual\",\"EXPECTED\",20,null],[\"strictEqual\",\"EXPECTED\",45,null],[\"strictEqual\",\"EXPECTED\",95,null],[\"strictEqual\",\"EXPECTED\",95,null],[\"strictEqual\",\"EXPECTED\",95,null],[\"strictEqual\",\"EXPECTED\",95,null],[\"strictEqual\",\"EXPECTED\",95,null],[\"strictEqual\",\"EXPECTED\",95,null]],\"calls\":[[\"offsetAt\",{\"column\":1,\"lineNumber\":1}],[\"offsetAt\",{\"column\":2,\"lineNumber\":1}],[\"offsetAt\",{\"column\":17,\"lineNumber\":1}],[\"offsetAt\",{\"column\":1,\"lineNumber\":2}],[\"offsetAt\",{\"column\":4,\"lineNumber\":2}],[\"offsetAt\",{\"column\":1,\"lineNumber\":3}],[\"offsetAt\",{\"column\":30,\"lineNumber\":5}],[\"offsetAt\",{\"column\":31,\"lineNumber\":5}],[\"offsetAt\",{\"column\":1.7976931348623157e+308,\"lineNumber\":5}],[\"offsetAt\",{\"column\":30,\"lineNumber\":6}],[\"offsetAt\",{\"column\":30,\"lineNumber\":1.7976931348623157e+308}],[\"offsetAt\",{\"column\":1.7976931348623157e+308,\"lineNumber\":1.7976931348623157e+308}]],\"skipped\":false}"
+    ],
+    [
+      "ICommonModel#positionAt",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",2,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",17,null],[\"strictEqual\",\"EXPECTED\",2,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",2,null],[\"strictEqual\",\"EXPECTED\",4,null],[\"strictEqual\",\"EXPECTED\",3,null],[\"strictEqual\",\"EXPECTED\",1,null],[\"strictEqual\",\"EXPECTED\",4,null],[\"strictEqual\",\"EXPECTED\",30,null],[\"strictEqual\",\"EXPECTED\",4,null],[\"strictEqual\",\"EXPECTED\",30,null],[\"strictEqual\",\"EXPECTED\",4,null],[\"strictEqual\",\"EXPECTED\",30,null],[\"strictEqual\",\"EXPECTED\",4,null],[\"strictEqual\",\"EXPECTED\",30,null]],\"calls\":[[\"positionAt\",0],[\"positionAt\",5e-324],[\"positionAt\",1],[\"positionAt\",16],[\"positionAt\",17],[\"positionAt\",20],[\"positionAt\",45],[\"positionAt\",95],[\"positionAt\",96],[\"positionAt\",99],[\"positionAt\",1.7976931348623157e+308]],\"skipped\":false}"
+    ],
+    [
+      "ICommonModel#validatePosition, issue #15882",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",1,null]],\"calls\":[[\"offsetAt\",{\"column\":2,\"lineNumber\":1}]],\"skipped\":false}"
+    ],
+    [
+      "MoreMinimal",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal, merge adjacent edits",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal, issue #15385 newline changes only",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal, issue #15385 newline changes and other",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal, issue #15385 newline changes and other 2/2",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal preserves surrogate pairs",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal falls back when a range follows an unpaired high surrogate",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal can delete an unpaired high surrogate at the end of a line",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "MoreMinimal falls back when inserting after an unpaired high surrogate at the end of a line",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "computeHumanReadableDiff 1",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "computeHumanReadableDiff 2",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "computeHumanReadableDiff 3",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "computeHumanReadableDiff 4",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "[Bug] Getting Message \"Overlapping ranges are not allowed\" and nothing happens with Inline-Chat ",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "ICommonModel#getValueInRange, issue #17424",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "textualSuggest, issue #17785",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ],
+    [
+      "get words via iterator, issue #46930",
+      "{\"asserts\":[],\"calls\":[],\"skipped\":true}"
+    ]
+  ]
+}

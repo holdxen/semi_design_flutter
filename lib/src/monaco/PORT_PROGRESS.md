@@ -873,7 +873,7 @@
 | 864 | editor | `editor/test/common/modes/testLanguageConfigurationService.ts` | `lib/src/monaco/editor/test/common/modes/testLanguageConfigurationService.dart` | tested |
 | 865 | editor | `editor/test/common/modes/textToHtmlTokenizer.test.ts` | `lib/src/monaco/editor/test/common/modes/textToHtmlTokenizer.test.dart` | tested |
 | 866 | editor | `editor/test/common/modesTestUtils.ts` | `lib/src/monaco/editor/test/common/modesTestUtils.dart` | tested |
-| 867 | editor | `editor/test/common/services/editorWebWorker.test.ts` | `lib/src/monaco/editor/test/common/services/editorWebWorker.test.dart` | pending |
+| 867 | editor | `editor/test/common/services/editorWebWorker.test.ts` | `lib/src/monaco/editor/test/common/services/editorWebWorker.test.dart` | tested |
 | 868 | editor | `editor/test/common/services/findSectionHeaders.test.ts` | `lib/src/monaco/editor/test/common/services/findSectionHeaders.test.dart` | tested |
 | 869 | editor | `editor/test/common/services/languageService.test.ts` | `lib/src/monaco/editor/test/common/services/languageService.test.dart` | tested |
 | 870 | editor | `editor/test/common/services/languagesAssociations.test.ts` | `lib/src/monaco/editor/test/common/services/languagesAssociations.test.dart` | tested |

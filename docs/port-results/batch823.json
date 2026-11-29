@@ -1,0 +1,17 @@
+{
+  "batch": 823,
+  "source": "editor/test/common/services/editorWebWorker.test.ts",
+  "sourceLines": 570,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 867,
+  "dart": "lib/src/monaco/editor/test/common/services/editorWebWorker.test.dart",
+  "test": "test/monaco_batch823_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch823_truth.cjs",
+  "truth": "tool/ts2dart/batch823_truth.json",
+  "truthCases": 29,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch823_test.dart (29/29), 3 active pure-logic cases (ICommonModel offsetAt 12 / positionAt 11 / validatePosition 1) + 26 async/sinon/diff cases skipped; test-vector mode",
+  "regressionCount": 5942,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5942/5942, 817 files)",
+  "planSection": "### editorWebWorker.test.ts 翻译 + truth 测试（2026-11-29，累计 1537/1693 文件 tested）"
+}
