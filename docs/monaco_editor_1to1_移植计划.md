@@ -3363,3 +3363,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch820_truth.cjs` 加载真实 TS 测试体（bfbf12b），78 case（8 active + 70 skip）；`test/monaco_batch820_test.dart` 数据表回放，78/78 匹配。
 - [x] 坑：多个 dep suffix 冲突/缺失需逐个补（languages/language.js、nullTokenize.js、browser/indentation.js 等）；测试体有 `test.skip` 需 fake 该成员并标记 skip。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5878/5878 通过。
+
+### moveLinesCommand.test.ts 翻译 + truth 测试（2026-11-29，累计 1535/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts`（463 行）测试向量文件：14 个官方 case（3 suites：基础 move up/down×10、indentation rules×3、onEnter rules×1）+ testMoveLines*Command 辅助。被测 moveLinesCommand.dart 已移植且 tested。
+- [x] headless fake：testCommand / MoveLinesCommand（捕获 isDown/autoIndent）/ Selection / language config / TestLanguageConfigurationService / LanguageService / Disposable；env seam 注入，记录调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch821_truth.cjs` 加载真实 TS 测试体（bfbf12b），14 case；`test/monaco_batch821_test.dart` 数据表回放，14/14 匹配。
+- [x] 坑：indentation/onEnter suite 的 IndentRulesMode/OnEnterRulesMode extends Disposable 并调 languageService.registerLanguage，须补 LanguageService.registerLanguage/dispose 与 Disposable._register 与 TestLanguageConfigurationService.dispose 的 fake。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5892/5892 通过。

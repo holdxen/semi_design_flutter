@@ -1,0 +1,17 @@
+{
+  "batch": 821,
+  "source": "editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts",
+  "sourceLines": 463,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 620,
+  "dart": "lib/src/monaco/editor/contrib/linesOperations/test/browser/moveLinesCommand.test.dart",
+  "test": "test/monaco_batch821_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch821_truth.cjs",
+  "truth": "tool/ts2dart/batch821_truth.json",
+  "truthCases": 14,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch821_test.dart (14/14), 3 suites (basic move up/down x10, indentation rules x3, onEnter rules x1); testCommand fingerprint (lines/selection/direction/strategy/langConfig -> expectedLines/expectedSelection) matched TS truth (test-vector mode)",
+  "regressionCount": 5892,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5892/5892, 815 files)",
+  "planSection": "### moveLinesCommand.test.ts 翻译 + truth 测试（2026-11-29，累计 1535/1693 文件 tested）"
+}
