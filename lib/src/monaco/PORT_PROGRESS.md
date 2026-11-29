@@ -409,7 +409,7 @@
 | 400 | editor | `editor/contrib/codeAction/common/types.ts` | `lib/src/monaco/editor/contrib/codeAction/common/types.dart` | tested |
 | 401 | editor | `editor/contrib/codeAction/test/browser/codeAction.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeAction.test.dart` | tested |
 | 402 | editor | `editor/contrib/codeAction/test/browser/codeActionKeybindingResolver.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeActionKeybindingResolver.test.dart` | tested |
-| 403 | editor | `editor/contrib/codeAction/test/browser/codeActionModel.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeActionModel.test.dart` | pending |
+| 403 | editor | `editor/contrib/codeAction/test/browser/codeActionModel.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeActionModel.test.dart` | tested |
 | 404 | editor | `editor/contrib/codelens/browser/codeLensCache.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codeLensCache.dart` | tested |
 | 405 | editor | `editor/contrib/codelens/browser/codelens.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelens.dart` | tested |
 | 406 | editor | `editor/contrib/codelens/browser/codelensController.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelensController.dart` | pending |

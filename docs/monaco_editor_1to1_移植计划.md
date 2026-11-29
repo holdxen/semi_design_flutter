@@ -2948,3 +2948,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### lightBulbWidget.ts 翻译 + truth 测试（2026-11-29，累计 1463/1693 文件 tested）
+
+
+### codeActionModel.test.ts 翻译 + truth 测试（2026-11-29，累计 1464/1693 文件 tested）

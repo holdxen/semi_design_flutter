@@ -1,0 +1,17 @@
+{
+  "batch": 750,
+  "source": "editor/contrib/codeAction/test/browser/codeActionModel.test.ts",
+  "sourceLines": 269,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 403,
+  "dart": "lib/src/monaco/editor/contrib/codeAction/test/browser/codeActionModel.test.dart",
+  "test": "test/monaco_batch750_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch750_truth.cjs",
+  "truth": "tool/ts2dart/batch750_truth.json",
+  "truthCases": 6,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (2 infos: constant_identifier_names); flutter analyze on the port and replay test",
+  "replay": "pass: flutter test test/monaco_batch750_test.dart (1/1), 6 cases / 16 assertions matched TS truth",
+  "regressionCount": 4802,
+  "regression": "pass: flutter test test/monaco_*_test.dart (4802/4802, 736 files)",
+  "planSection": "### codeActionModel.test.ts 翻译 + truth 测试（2026-11-29，累计 1464/1693 文件 tested）"
+}
