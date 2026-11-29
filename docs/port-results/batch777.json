@@ -1,0 +1,17 @@
+{
+  "batch": 777,
+  "source": "base/browser/ui/toggle/toggle.ts",
+  "sourceLines": 548,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 976,
+  "dart": "lib/src/monaco/base/browser/ui/toggle/toggle.dart",
+  "test": "test/monaco_batch777_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch777_truth.cjs",
+  "truth": "tool/ts2dart/batch777_truth.json",
+  "truthCases": 11,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch777_test.dart (1/1), 11 cases / journal+result payloads matched TS truth generated from the real 548-line source with fake DOM / Emitter / theme / hover / widget modules; every case starts from a fresh fake state",
+  "regressionCount": 5339,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5339/5339, 771 files)",
+  "planSection": "### toggle.ts 翻译 + truth 测试（2026-11-29，累计 1491/1693 文件 tested）"
+}

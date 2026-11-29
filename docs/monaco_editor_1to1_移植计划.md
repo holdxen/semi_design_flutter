@@ -3033,3 +3033,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（DOM / nls / SeverityIcon / MarkerSeverity / arrays / resources / lifecycle / async / codeAction / gotoError / menu / opener / themables），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch776_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，14 个 case 记录 journal + result；`test/monaco_batch776_test.dart` 用等价 fake 回放，14/14 匹配。
 - [x] `flutter analyze` 零 error/warning；全量回归通过。
+
+### toggle.ts 翻译 + truth 测试（2026-11-29，累计 1491/1693 文件 tested）
+
+- [x] 1:1 翻译 `base/browser/ui/toggle/toggle.ts`（548 行）：`Toggle` / `Checkbox` / `TriStateCheckbox` / `ToggleActionViewItem` / `CheckboxActionViewItem` / `createToggleActionViewItemProvider` + `unthemedToggleStyles`。核心可测逻辑：`enable()`/`disable()` 对 `tabIndex` 的处理（focusable vs notFocusable）、`checked` 切换（aria-checked / class / style）、`setTitle` / `setIcon` / `visible`。
+- [x] 环境注入 seam（DOM / Emitter / ThemeIcon / Codicon / iconLabels / markdown / hover delegate / Widget listeners），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch777_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，11 个 case 记录 journal + result；`test/monaco_batch777_test.dart` 用等价 fake 回放，11/11 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。

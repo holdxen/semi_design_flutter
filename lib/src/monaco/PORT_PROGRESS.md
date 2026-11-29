@@ -982,7 +982,7 @@
 | 973 | base | `base/browser/ui/table/table.ts` | `lib/src/monaco/base/browser/ui/table/table.dart` | tested |
 | 974 | base | `base/browser/ui/table/tableWidget.ts` | `lib/src/monaco/base/browser/ui/table/tableWidget.dart` | tested |
 | 975 | base | `base/browser/ui/toggle/switch.ts` | `lib/src/monaco/base/browser/ui/toggle/switch.dart` | tested |
-| 976 | base | `base/browser/ui/toggle/toggle.ts` | `lib/src/monaco/base/browser/ui/toggle/toggle.dart` | pending |
+| 976 | base | `base/browser/ui/toggle/toggle.ts` | `lib/src/monaco/base/browser/ui/toggle/toggle.dart` | tested |
 | 977 | base | `base/browser/ui/toolbar/toolbar.ts` | `lib/src/monaco/base/browser/ui/toolbar/toolbar.dart` | pending |
 | 978 | base | `base/browser/ui/tree/abstractTree.ts` | `lib/src/monaco/base/browser/ui/tree/abstractTree.dart` | pending |
 | 979 | base | `base/browser/ui/tree/asyncDataTree.ts` | `lib/src/monaco/base/browser/ui/tree/asyncDataTree.dart` | pending |
