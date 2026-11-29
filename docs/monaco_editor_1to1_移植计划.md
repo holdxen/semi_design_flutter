@@ -3040,3 +3040,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（DOM / Emitter / ThemeIcon / Codicon / iconLabels / markdown / hover delegate / Widget listeners），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch777_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，11 个 case 记录 journal + result；`test/monaco_batch777_test.dart` 用等价 fake 回放，11/11 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### button.ts 翻译 + truth 测试（2026-11-29，累计 1492/1693 文件 tested）
+
+- [x] 1:1 翻译 `base/browser/ui/button/button.ts`（755 行）：`Button` / `ButtonWithDropdown` / `ButtonWithDescription` / `ButtonBar` / `ButtonWithIcon` + `unthemedButtonStyles` + `ButtonBarAlignment`。核心可测逻辑：`updateStyles(hover)` 与 `enabled` setter 交互（disable 时若 `_hoverStyleApplied` 则清 hover 背景）、secondary 样式、checked、focus tracker 驱动的 hover 反馈。
+- [x] 环境注入 seam（DOM / Emitter / hover delegate / gesture / focus tracker / markdown / theme icon / keyboard / action / localize），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch778_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，9 个 case 记录 journal + result；`test/monaco_batch778_test.dart` 用等价 fake 回放，9/9 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。

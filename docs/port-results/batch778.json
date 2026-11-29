@@ -1,0 +1,17 @@
+{
+  "batch": 778,
+  "source": "base/browser/ui/button/button.ts",
+  "sourceLines": 755,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 925,
+  "dart": "lib/src/monaco/base/browser/ui/button/button.dart",
+  "test": "test/monaco_batch778_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch778_truth.cjs",
+  "truth": "tool/ts2dart/batch778_truth.json",
+  "truthCases": 9,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch778_test.dart (1/1), 9 cases / journal+result payloads matched TS truth generated from the real 755-line source with fake DOM / Emitter / hover / gesture / focus-tracker / markdown / theme modules; every case starts from a fresh fake state",
+  "regressionCount": 5340,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5340/5340, 772 files)",
+  "planSection": "### button.ts 翻译 + truth 测试（2026-11-29，累计 1492/1693 文件 tested）"
+}

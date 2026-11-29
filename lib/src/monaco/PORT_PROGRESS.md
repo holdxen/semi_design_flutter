@@ -931,7 +931,7 @@
 | 922 | base | `base/browser/ui/animations/animations.ts` | `lib/src/monaco/base/browser/ui/animations/animations.dart` | tested |
 | 923 | base | `base/browser/ui/aria/aria.ts` | `lib/src/monaco/base/browser/ui/aria/aria.dart` | tested |
 | 924 | base | `base/browser/ui/breadcrumbs/breadcrumbsWidget.ts` | `lib/src/monaco/base/browser/ui/breadcrumbs/breadcrumbsWidget.dart` | tested |
-| 925 | base | `base/browser/ui/button/button.ts` | `lib/src/monaco/base/browser/ui/button/button.dart` | pending |
+| 925 | base | `base/browser/ui/button/button.ts` | `lib/src/monaco/base/browser/ui/button/button.dart` | tested |
 | 926 | base | `base/browser/ui/contextview/contextview.ts` | `lib/src/monaco/base/browser/ui/contextview/contextview.dart` | tested |
 | 927 | base | `base/browser/ui/contextview/windowControlsOverlay.ts` | `lib/src/monaco/base/browser/ui/contextview/windowControlsOverlay.dart` | tested |
 | 928 | base | `base/browser/ui/countBadge/countBadge.ts` | `lib/src/monaco/base/browser/ui/countBadge/countBadge.dart` | tested |
