@@ -1,0 +1,17 @@
+{
+  "batch": 773,
+  "source": "editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts",
+  "sourceLines": 377,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 135,
+  "dart": "lib/src/monaco/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.dart",
+  "test": "test/monaco_batch773_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch773_truth.cjs",
+  "truth": "tool/ts2dart/batch773_truth.json",
+  "truthCases": 24,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (83 infos, mostly unnecessary_this); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch773_test.dart (24/24), 24 cases replayed against TS truth generated from the real 377-line source with fake DOM / observable / editor / diff model / view zone / action / service modules; every case starts from a fresh fake state",
+  "regressionCount": 5262,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5262/5262, 765 files)",
+  "planSection": "### movedBlocksLinesFeature.ts 翻译 + truth 测试（2026-11-29，累计 1487/1693 文件 tested）"
+}

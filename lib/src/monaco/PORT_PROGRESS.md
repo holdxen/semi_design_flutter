@@ -141,7 +141,7 @@
 | 132 | editor | `editor/browser/widget/diffEditor/embeddedDiffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/embeddedDiffEditorWidget.dart` | tested |
 | 133 | editor | `editor/browser/widget/diffEditor/features/gutterFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/gutterFeature.dart` | tested |
 | 134 | editor | `editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature.dart` | tested |
-| 135 | editor | `editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.dart` | pending |
+| 135 | editor | `editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.dart` | tested |
 | 136 | editor | `editor/browser/widget/diffEditor/features/overviewRulerFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/overviewRulerFeature.dart` | tested |
 | 137 | editor | `editor/browser/widget/diffEditor/features/revertButtonsFeature.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/features/revertButtonsFeature.dart` | tested |
 | 138 | editor | `editor/browser/widget/diffEditor/registrations.contribution.ts` | `lib/src/monaco/editor/browser/widget/diffEditor/registrations.contribution.dart` | tested |
