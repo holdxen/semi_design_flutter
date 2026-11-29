@@ -3002,3 +3002,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### inlineEditsDeletionView.ts 翻译 + truth 测试（2026-11-29，累计 1481/1693 文件 tested）
+
+
+### virtualizedItemManager.ts 翻译 + truth 测试（2026-11-29，累计 1482/1693 文件 tested）

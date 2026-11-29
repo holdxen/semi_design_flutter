@@ -159,7 +159,7 @@
 | 150 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.dart` | tested |
 | 151 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.dart` | pending |
 | 152 | editor | `editor/browser/widget/multiDiffEditor/utils.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/utils.dart` | tested |
-| 153 | editor | `editor/browser/widget/multiDiffEditor/virtualizedItemManager.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/virtualizedItemManager.dart` | pending |
+| 153 | editor | `editor/browser/widget/multiDiffEditor/virtualizedItemManager.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/virtualizedItemManager.dart` | tested |
 | 154 | editor | `editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.dart` | tested |
 | 155 | editor | `editor/common/commands/columnSelectionPasteCommand.ts` | `lib/src/monaco/editor/common/commands/columnSelectionPasteCommand.dart` | tested |
 | 156 | editor | `editor/common/commands/replaceCommand.ts` | `lib/src/monaco/editor/common/commands/replaceCommand.dart` | tested |
