@@ -3068,3 +3068,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] headless fake：`wordTestUtils`（deserializePipePositions / serializePipePositions / testRepeatedActionAndExtractPositions）+ 六个 word-part 命令 + service accessor；`ensureNoDisposablesAreLeakedInTestSuite()` 作为 suite hook 省略。
 - [x] truth：`tool/ts2dart/_batch781_truth.cjs` 加载真实 TS 测试体（bfbf12b），15 个 case 记录断言；`test/monaco_batch781_test.dart` 回放，15/15 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### parameterHintsWidget.ts 翻译 + truth 测试（2026-11-29，累计 1496/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/parameterHints/browser/parameterHintsWidget.ts`（369 行）：`ParameterHintsWidget` class + 模块级 color/icon 注册。核心可测逻辑：`show`/`hide`/`getPosition` 状态机、`render`（overloads 编号 / aria 播报 / has-docs 切换）、`getParameterLabelOffsets`（range 与正则两种 label）、`hasDocs`、`next`/`previous`、字体/maxHeight 更新。
+- [x] 环境注入 seam（DOM / scrollable / aria / context key / markdown renderer / editor / signature model / color+icon registration），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch782_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，11 个 case 记录 journal + result；`test/monaco_batch782_test.dart` 用等价 fake 回放，11/11 匹配。
+- [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。

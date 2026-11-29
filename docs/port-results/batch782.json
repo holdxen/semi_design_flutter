@@ -1,0 +1,17 @@
+{
+  "batch": 782,
+  "source": "editor/contrib/parameterHints/browser/parameterHintsWidget.ts",
+  "sourceLines": 369,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 639,
+  "dart": "lib/src/monaco/editor/contrib/parameterHints/browser/parameterHintsWidget.dart",
+  "test": "test/monaco_batch782_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch782_truth.cjs",
+  "truth": "tool/ts2dart/batch782_truth.json",
+  "truthCases": 11,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (1 info: file_names for the mandated 1:1 file name); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch782_test.dart (1/1), 11 cases / journal+result payloads matched TS truth generated from the real 369-line source with fake DOM / editor / context-key / markdown / scrollable / aria modules; every case starts from a fresh fake state",
+  "regressionCount": 5344,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5344/5344, 776 files)",
+  "planSection": "### parameterHintsWidget.ts 翻译 + truth 测试（2026-11-29，累计 1496/1693 文件 tested）"
+}

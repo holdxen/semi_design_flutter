@@ -1,0 +1,451 @@
+{
+  "cases": [
+    [
+      "show_hide_state",
+      {
+        "journal": [
+          [
+            "addContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "visible",
+            true
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxReset",
+            "visible"
+          ],
+          [
+            "layoutContentWidget"
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "addContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "visible",
+              true
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxReset",
+              "visible"
+            ],
+            [
+              "layoutContentWidget"
+            ]
+          ],
+          "result": {
+            "afterHide": false,
+            "afterShow": true,
+            "id": "editor.widget.parameterHintsWidget",
+            "initialVisible": false,
+            "positionAfterHide": null,
+            "positionAfterShow": {
+              "position": {
+                "column": 5,
+                "lineNumber": 3
+              },
+              "preference": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      }
+    ],
+    [
+      "get_position_visible",
+      {
+        "journal": [],
+        "result": {
+          "pos": {
+            "position": {
+              "column": 5,
+              "lineNumber": 3
+            },
+            "preference": [
+              1,
+              2
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "render_no_params",
+      {
+        "journal": [
+          [
+            "addContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "visible",
+            true
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "multiple",
+            false
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "scanDomNode"
+          ]
+        ],
+        "result": {
+          "announced": null,
+          "journal": [
+            [
+              "addContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "visible",
+              true
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "multiple",
+              false
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "scanDomNode"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "render_string_params",
+      {
+        "journal": [
+          [
+            "addContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "visible",
+            true
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "multiple",
+            false
+          ],
+          [
+            "alert",
+            "b, second param, function doc, hint"
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "scanDomNode"
+          ]
+        ],
+        "result": {
+          "announced": "b, second param, function doc",
+          "journal": [
+            [
+              "addContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "visible",
+              true
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "multiple",
+              false
+            ],
+            [
+              "alert",
+              "b, second param, function doc, hint"
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "scanDomNode"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "render_multiple_signatures",
+      {
+        "journal": [
+          [
+            "addContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "visible",
+            true
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "multiple",
+            true
+          ],
+          [
+            "alert",
+            "b, hint"
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "scanDomNode"
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "addContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "visible",
+              true
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "multiple",
+              true
+            ],
+            [
+              "alert",
+              "b, hint"
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "scanDomNode"
+            ]
+          ],
+          "overloads": "2/2"
+        }
+      }
+    ],
+    [
+      "announce_once",
+      {
+        "journal": [
+          [
+            "storeClear"
+          ],
+          [
+            "ctxSet",
+            "multiple",
+            false
+          ],
+          [
+            "layoutContentWidget"
+          ],
+          [
+            "scanDomNode"
+          ]
+        ],
+        "result": {
+          "announced": "a, doc",
+          "journal": [
+            [
+              "storeClear"
+            ],
+            [
+              "ctxSet",
+              "multiple",
+              false
+            ],
+            [
+              "layoutContentWidget"
+            ],
+            [
+              "scanDomNode"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "get_offsets_range_label",
+      {
+        "journal": [],
+        "result": {
+          "offsets": [
+            9,
+            12
+          ]
+        }
+      }
+    ],
+    [
+      "get_offsets_regex",
+      {
+        "journal": [],
+        "result": {
+          "offsets": [
+            [
+              4,
+              7
+            ],
+            [
+              9,
+              12
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "has_docs",
+      {
+        "journal": [],
+        "result": {
+          "sigDoc": true,
+          "withParamDoc": true,
+          "withoutDoc": false
+        }
+      }
+    ],
+    [
+      "next_previous",
+      {
+        "journal": [
+          [
+            "editorFocus"
+          ],
+          [
+            "modelNext"
+          ],
+          [
+            "editorFocus"
+          ],
+          [
+            "modelPrevious"
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "editorFocus"
+            ],
+            [
+              "modelNext"
+            ],
+            [
+              "editorFocus"
+            ],
+            [
+              "modelPrevious"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "update_font_and_maxheight",
+      {
+        "journal": [],
+        "result": {
+          "journal": [],
+          "styles": {
+            "--vscode-parameterHintsWidget-editorFontFamily": "monospace",
+            "--vscode-parameterHintsWidget-editorFontFamilyDefault": "monospace",
+            "fontSize": "14px",
+            "lineHeight": "1.3571428571428572",
+            "maxHeight": "250px",
+            "userSelect": "text"
+          }
+        }
+      }
+    ]
+  ]
+}
