@@ -1,0 +1,17 @@
+{
+  "batch": 771,
+  "source": "base/browser/ui/tree/objectTree.ts",
+  "sourceLines": 326,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 983,
+  "dart": "lib/src/monaco/base/browser/ui/tree/objectTree.dart",
+  "test": "test/monaco_batch771_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch771_truth.cjs",
+  "truth": "tool/ts2dart/batch771_truth.json",
+  "truthCases": 40,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (7 infos: file_names for the mandated 1:1 file name, use_super_parameters, prefer_conditional_assignment, prefer_function_declarations_over_variables, prefer_initializing_formals); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch771_test.dart (40/40), 40 cases / 40 journal+result payloads matched TS truth generated from the real 326-line source with fake DOM / AbstractTree / ObjectTreeModel / CompressibleObjectTreeModel / renderer / sticky-scroll / keyboard-label / service modules; every case starts from a fresh fake state",
+  "regressionCount": 5278,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5278/5278, 765 files)",
+  "planSection": "### objectTree.ts 翻译 + truth 测试（2026-11-29，累计 1485/1693 文件 tested）"
+}
