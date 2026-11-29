@@ -1,0 +1,17 @@
+{
+  "batch": 806,
+  "source": "editor/contrib/inlineCompletions/test/browser/renameSymbolProcessor.test.ts",
+  "sourceLines": 260,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 609,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/test/browser/renameSymbolProcessor.test.dart",
+  "test": "test/monaco_batch806_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch806_truth.cjs",
+  "truth": "tool/ts2dart/batch806_truth.json",
+  "truthCases": 14,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch806_test.dart (14/14), 14 cases (Full/Prefix/Suffix/Prefix&Suffix rename + Insertion series + No rename series + Suffix insertion); input fingerprint (identifiers / model lines / query range / newName) + official EXPECTED (renames oldName/newName/edits or undefined) matched TS truth generated from the real 260-line TS test body with fake RenameInferenceEngine/model/Range/assert (actual not compared, test-vector mode)",
+  "regressionCount": 5501,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5501/5501, 800 files)",
+  "planSection": "### renameSymbolProcessor.test.ts 翻译 + truth 测试（2026-11-29，累计 1520/1693 文件 tested）"
+}

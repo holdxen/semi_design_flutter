@@ -615,7 +615,7 @@
 | 606 | editor | `editor/contrib/inlineCompletions/test/browser/inlineEdits.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/inlineEdits.test.dart` | pending |
 | 607 | editor | `editor/contrib/inlineCompletions/test/browser/layout.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/layout.test.dart` | tested |
 | 608 | editor | `editor/contrib/inlineCompletions/test/browser/longDistanceWidgetPlacement.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/longDistanceWidgetPlacement.test.dart` | tested |
-| 609 | editor | `editor/contrib/inlineCompletions/test/browser/renameSymbolProcessor.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/renameSymbolProcessor.test.dart` | pending |
+| 609 | editor | `editor/contrib/inlineCompletions/test/browser/renameSymbolProcessor.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/renameSymbolProcessor.test.dart` | tested |
 | 610 | editor | `editor/contrib/inlineCompletions/test/browser/scrollToReveal.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/scrollToReveal.test.dart` | tested |
 | 611 | editor | `editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/suggestWidgetModel.test.dart` | pending |
 | 612 | editor | `editor/contrib/inlineCompletions/test/browser/utils.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/utils.dart` | pending |

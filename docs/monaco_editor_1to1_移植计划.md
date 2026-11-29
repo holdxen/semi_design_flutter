@@ -3245,3 +3245,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] headless fake：testCommand / withTestCodeEditor / CopyLinesCommand 工厂 / DuplicateSelectionAction.run / assert；env seam 注入，记录输入指纹 + 官方 EXPECTED（expectedLines / expectedSelection / duplicate result，actual 不比对，测试向量模式）。被测 CopyLinesCommand.dart 已移植且 tested；DuplicateSelectionAction 所在 linesOperations.dart 未移植，用 fake action。
 - [x] truth：`tool/ts2dart/_batch805_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，10 个 case 记录输入指纹 + 官方 EXPECTED；`test/monaco_batch805_test.dart` 等价回放，10/10 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5487/5487 通过。
+
+### renameSymbolProcessor.test.ts 翻译 + truth 测试（2026-11-29，累计 1520/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/test/browser/renameSymbolProcessor.test.ts`（260 行）测试向量文件：14 个官方 case（Full identifier rename / Prefix×2 / Suffix×2 / Prefix&Suffix×2 / Insertion 系列×4 / No rename 系列×2 / Suffix insertion）+ TestRenameInferenceEngine / assertDefined 辅助 + StandardTokenType / Range / Identifier 数据 + TypeScript wordPattern。
+- [x] headless fake：createTextModel / RenameInferenceEngine.inferRename / assert；env seam 注入，记录输入指纹 + 官方 EXPECTED（renames oldName/newName/edits 或 undefined，actual 不比对，测试向量模式）。被测 renameSymbolProcessor.dart 未移植，用 fake engine。
+- [x] truth：`tool/ts2dart/_batch806_truth.cjs` 加载真实 TS 测试体（bfbf12b），base RenameInferenceEngine 注入 recording 实现（读 `this.identifiers`），14 个 case 记录 createTextModel + inferRename 指纹 + 官方断言序列；`test/monaco_batch806_test.dart` 等价回放，14/14 匹配。
+- [x] 坑：`Suffix rename - full line` 的断言顺序是先 oldName/newName 再 edits.length（TS 源码 line 173-175 与其他 case 不同），Dart EXPECTED 序列须逐 case 按真实源码顺序，不能统一模板。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5501/5501 通过。
