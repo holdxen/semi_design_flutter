@@ -980,7 +980,7 @@
 | 971 | base | `base/browser/ui/severityIcon/severityIcon.ts` | `lib/src/monaco/base/browser/ui/severityIcon/severityIcon.dart` | tested |
 | 972 | base | `base/browser/ui/splitview/splitview.ts` | `lib/src/monaco/base/browser/ui/splitview/splitview.dart` | tested |
 | 973 | base | `base/browser/ui/table/table.ts` | `lib/src/monaco/base/browser/ui/table/table.dart` | tested |
-| 974 | base | `base/browser/ui/table/tableWidget.ts` | `lib/src/monaco/base/browser/ui/table/tableWidget.dart` | pending |
+| 974 | base | `base/browser/ui/table/tableWidget.ts` | `lib/src/monaco/base/browser/ui/table/tableWidget.dart` | tested |
 | 975 | base | `base/browser/ui/toggle/switch.ts` | `lib/src/monaco/base/browser/ui/toggle/switch.dart` | tested |
 | 976 | base | `base/browser/ui/toggle/toggle.ts` | `lib/src/monaco/base/browser/ui/toggle/toggle.dart` | pending |
 | 977 | base | `base/browser/ui/toolbar/toolbar.ts` | `lib/src/monaco/base/browser/ui/toolbar/toolbar.dart` | pending |

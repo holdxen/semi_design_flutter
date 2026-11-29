@@ -1,0 +1,17 @@
+{
+  "batch": 766,
+  "source": "base/browser/ui/table/tableWidget.ts",
+  "sourceLines": 372,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 974,
+  "dart": "lib/src/monaco/base/browser/ui/table/tableWidget.dart",
+  "test": "test/monaco_batch766_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch766_truth.cjs",
+  "truth": "tool/ts2dart/batch766_truth.json",
+  "truthCases": 18,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (3 infos: file_names, avoid_types_as_parameter_names, prefer_function_declarations_over_variables); flutter analyze on the port and replay test",
+  "replay": "pass: flutter test test/monaco_batch766_test.dart (18/18), 18 cases replayed against TS truth generated from the real 372-line source with fake DOM / splitview / list / hover / event / lifecycle modules",
+  "regressionCount": 5185,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5185/5185, 760 files)",
+  "planSection": "### tableWidget.ts 翻译 + truth 测试（2026-11-29，累计 1480/1693 文件 tested）"
+}
