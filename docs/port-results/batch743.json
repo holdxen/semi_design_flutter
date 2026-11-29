@@ -1,0 +1,29 @@
+{
+  "batch": 743,
+  "source": "editor/browser/controller/editContext/native/nativeEditContext.ts",
+  "ledgerRow": 13,
+  "dart": "lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContext.dart",
+  "test": "test/monaco_batch743_test.dart",
+  "truthHarness": "tool/ts2dart/_batch743_truth.cjs",
+  "truthJson": "tool/ts2dart/batch743_truth.json",
+  "truthCases": 26,
+  "analyze": {
+    "command": "flutter analyze lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContext.dart test/monaco_batch743_test.dart",
+    "errors": 0,
+    "warnings": 0,
+    "infos": 1,
+    "note": "仅 file_names info（目标文件名由 ledger 固定）"
+  },
+  "replay": {
+    "command": "flutter test test/monaco_batch743_test.dart",
+    "tests": 26,
+    "passed": 26,
+    "result": "all green"
+  },
+  "regressionCount": 4827,
+  "regression": {
+    "command": "flutter test test/monaco_*_test.dart",
+    "result": "all green"
+  },
+  "planSection": "### nativeEditContext.ts 翻译 + truth 测试（2026-11-29，累计 1457/1693 文件 tested）"
+}
