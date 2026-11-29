@@ -3008,3 +3008,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### hoverColorPickerParticipant.ts 翻译 + truth 测试（2026-11-29，累计 1483/1693 文件 tested）
+
+
+### suggestInlineCompletions.test.ts 翻译 + truth 测试（2026-11-29，累计 1484/1693 文件 tested）

@@ -709,7 +709,7 @@
 | 700 | editor | `editor/contrib/suggest/test/browser/completionModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/completionModel.test.dart` | tested |
 | 701 | editor | `editor/contrib/suggest/test/browser/suggest.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggest.test.dart` | pending |
 | 702 | editor | `editor/contrib/suggest/test/browser/suggestController.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestController.test.dart` | pending |
-| 703 | editor | `editor/contrib/suggest/test/browser/suggestInlineCompletions.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestInlineCompletions.test.dart` | pending |
+| 703 | editor | `editor/contrib/suggest/test/browser/suggestInlineCompletions.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestInlineCompletions.test.dart` | tested |
 | 704 | editor | `editor/contrib/suggest/test/browser/suggestMemory.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestMemory.test.dart` | tested |
 | 705 | editor | `editor/contrib/suggest/test/browser/suggestModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestModel.test.dart` | pending |
 | 706 | editor | `editor/contrib/suggest/test/browser/suggestWidget.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidget.test.dart` | tested |
