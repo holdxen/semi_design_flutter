@@ -3047,3 +3047,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（DOM / Emitter / hover delegate / gesture / focus tracker / markdown / theme icon / keyboard / action / localize），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch778_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，9 个 case 记录 journal + result；`test/monaco_batch778_test.dart` 用等价 fake 回放，9/9 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### standaloneColorPickerWidget.ts 翻译 + truth 测试（2026-11-29，累计 1493/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerWidget.ts`（230 行）：`StandaloneColorPickerWidget` + `StandaloneColorPickerResult` + `PADDING`/`CLOSE_BUTTON_WIDTH` 常量。核心可测逻辑：构造（context key set / participant 创建 / content widget 注册）、`getId` / `getDomNode` / `getPosition`（above/below preference）、`hide` / `focus`、`updateEditor`、`_computeAsync`、`_render`（found-in-editor 时设置选区）。
+- [x] 环境注入 seam（DOM / Emitter / MutableDisposable / context key / instantiation / editor events / hover statusbar / color picker participant / worker），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch779_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，9 个 case 记录 journal + result；`test/monaco_batch779_test.dart` 用等价 fake 回放，9/9 匹配。
+- [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。

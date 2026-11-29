@@ -1,0 +1,433 @@
+{
+  "cases": [
+    [
+      "construct_id_dom",
+      {
+        "journal": [
+          [
+            "ctxCreate",
+            "visible"
+          ],
+          [
+            "ctxCreate",
+            "focused"
+          ],
+          [
+            "ctxSet",
+            "visible",
+            true
+          ],
+          [
+            "colorProvider"
+          ],
+          [
+            "createColorHover",
+            {
+              "endColumn": null,
+              "endLineNumber": null,
+              "startColumn": 5,
+              "startLineNumber": 3
+            },
+            {
+              "alpha": 1,
+              "blue": 0,
+              "green": 0,
+              "red": 0
+            }
+          ],
+          [
+            "addContentWidget"
+          ],
+          [
+            "fire",
+            false
+          ],
+          [
+            "renderHoverParts",
+            1
+          ],
+          [
+            "pickerLayout"
+          ],
+          [
+            "layoutContentWidget"
+          ]
+        ],
+        "result": {
+          "allowEditorOverflow": true,
+          "domTag": "div",
+          "id": "editor.contrib.standaloneColorPickerWidget",
+          "journal": [
+            [
+              "ctxCreate",
+              "visible"
+            ],
+            [
+              "ctxCreate",
+              "focused"
+            ],
+            [
+              "ctxSet",
+              "visible",
+              true
+            ],
+            [
+              "colorProvider"
+            ],
+            [
+              "createColorHover",
+              {
+                "endColumn": null,
+                "endLineNumber": null,
+                "startColumn": 5,
+                "startLineNumber": 3
+              },
+              {
+                "alpha": 1,
+                "blue": 0,
+                "green": 0,
+                "red": 0
+              }
+            ],
+            [
+              "addContentWidget"
+            ],
+            [
+              "fire",
+              false
+            ],
+            [
+              "renderHoverParts",
+              1
+            ],
+            [
+              "pickerLayout"
+            ],
+            [
+              "layoutContentWidget"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "get_position_above",
+      {
+        "journal": [],
+        "result": {
+          "journal": [],
+          "pos": {
+            "position": {
+              "startColumn": 5,
+              "startLineNumber": 3
+            },
+            "positionAffinity": 2,
+            "preference": [
+              1,
+              2
+            ],
+            "secondaryPosition": {
+              "startColumn": 5,
+              "startLineNumber": 3
+            }
+          }
+        }
+      }
+    ],
+    [
+      "get_position_below",
+      {
+        "journal": [],
+        "result": {
+          "pos": {
+            "position": {
+              "startColumn": 5,
+              "startLineNumber": 3
+            },
+            "positionAffinity": 2,
+            "preference": [
+              2,
+              1
+            ],
+            "secondaryPosition": {
+              "startColumn": 5,
+              "startLineNumber": 3
+            }
+          }
+        }
+      }
+    ],
+    [
+      "get_position_no_position",
+      {
+        "journal": [
+          [
+            "ctxCreate",
+            "visible"
+          ],
+          [
+            "ctxCreate",
+            "focused"
+          ],
+          [
+            "ctxSet",
+            "visible",
+            true
+          ],
+          [
+            "colorProvider"
+          ],
+          [
+            "createColorHover",
+            {
+              "endColumn": 0,
+              "endLineNumber": 0,
+              "startColumn": 0,
+              "startLineNumber": 0
+            },
+            {
+              "alpha": 1,
+              "blue": 0,
+              "green": 0,
+              "red": 0
+            }
+          ],
+          [
+            "addContentWidget"
+          ],
+          [
+            "fire",
+            false
+          ],
+          [
+            "renderHoverParts",
+            1
+          ],
+          [
+            "pickerLayout"
+          ],
+          [
+            "layoutContentWidget"
+          ]
+        ],
+        "result": {
+          "pos": null
+        }
+      }
+    ],
+    [
+      "hide",
+      {
+        "journal": [
+          [
+            "ctxSet",
+            "visible",
+            false
+          ],
+          [
+            "ctxSet",
+            "focused",
+            false
+          ],
+          [
+            "removeContentWidget"
+          ],
+          [
+            "editorFocus"
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "ctxSet",
+              "visible",
+              false
+            ],
+            [
+              "ctxSet",
+              "focused",
+              false
+            ],
+            [
+              "removeContentWidget"
+            ],
+            [
+              "editorFocus"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "focus",
+      {
+        "journal": [
+          [
+            "ctxSet",
+            "focused",
+            true
+          ],
+          [
+            "bodyFocus"
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "ctxSet",
+              "focused",
+              true
+            ],
+            [
+              "bodyFocus"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "update_editor",
+      {
+        "journal": [
+          [
+            "updateEditorModel",
+            1
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "updateEditorModel",
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "compute_async_no_model",
+      {
+        "journal": [],
+        "result": {
+          "journal": [],
+          "result": null
+        }
+      }
+    ],
+    [
+      "render_found_in_editor",
+      {
+        "journal": [
+          [
+            "ctxCreate",
+            "visible"
+          ],
+          [
+            "ctxCreate",
+            "focused"
+          ],
+          [
+            "ctxSet",
+            "visible",
+            true
+          ],
+          [
+            "colorProvider"
+          ],
+          [
+            "createColorHover",
+            {
+              "endColumn": null,
+              "endLineNumber": null,
+              "startColumn": 5,
+              "startLineNumber": 3
+            },
+            {
+              "alpha": 1,
+              "blue": 0,
+              "green": 0,
+              "red": 0
+            }
+          ],
+          [
+            "addContentWidget"
+          ],
+          [
+            "fire",
+            true
+          ],
+          [
+            "renderHoverParts",
+            1
+          ],
+          [
+            "pickerLayout"
+          ],
+          [
+            "setSelection",
+            null
+          ],
+          [
+            "layoutContentWidget"
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "ctxCreate",
+              "visible"
+            ],
+            [
+              "ctxCreate",
+              "focused"
+            ],
+            [
+              "ctxSet",
+              "visible",
+              true
+            ],
+            [
+              "colorProvider"
+            ],
+            [
+              "createColorHover",
+              {
+                "endColumn": null,
+                "endLineNumber": null,
+                "startColumn": 5,
+                "startLineNumber": 3
+              },
+              {
+                "alpha": 1,
+                "blue": 0,
+                "green": 0,
+                "red": 0
+              }
+            ],
+            [
+              "addContentWidget"
+            ],
+            [
+              "fire",
+              true
+            ],
+            [
+              "renderHoverParts",
+              1
+            ],
+            [
+              "pickerLayout"
+            ],
+            [
+              "setSelection",
+              null
+            ],
+            [
+              "layoutContentWidget"
+            ]
+          ]
+        }
+      }
+    ]
+  ]
+}
