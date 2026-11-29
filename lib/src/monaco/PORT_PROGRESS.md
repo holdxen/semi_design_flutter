@@ -630,7 +630,7 @@
 | 621 | editor | `editor/contrib/linesOperations/browser/sortLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/sortLinesCommand.dart` | tested |
 | 622 | editor | `editor/contrib/linesOperations/test/browser/copyLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/copyLinesCommand.test.dart` | tested |
 | 623 | editor | `editor/contrib/linesOperations/test/browser/linesOperations.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/linesOperations.test.dart` | pending |
-| 624 | editor | `editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/moveLinesCommand.test.dart` | pending |
+| 624 | editor | `editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/moveLinesCommand.test.dart` | tested |
 | 625 | editor | `editor/contrib/linesOperations/test/browser/sortLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/sortLinesCommand.test.dart` | tested |
 | 626 | editor | `editor/contrib/linkedEditing/browser/linkedEditing.ts` | `lib/src/monaco/editor/contrib/linkedEditing/browser/linkedEditing.dart` | pending |
 | 627 | editor | `editor/contrib/linkedEditing/test/browser/linkedEditing.test.ts` | `lib/src/monaco/editor/contrib/linkedEditing/test/browser/linkedEditing.test.dart` | pending |

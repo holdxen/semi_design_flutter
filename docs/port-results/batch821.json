@@ -3,7 +3,7 @@
   "source": "editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts",
   "sourceLines": 463,
   "sourceCommit": "bfbf12b",
-  "ledgerRow": 620,
+  "ledgerRow": 624,
   "dart": "lib/src/monaco/editor/contrib/linesOperations/test/browser/moveLinesCommand.test.dart",
   "test": "test/monaco_batch821_test.dart",
   "truthGenerator": "tool/ts2dart/_batch821_truth.cjs",
