@@ -1259,7 +1259,7 @@
 | 1250 | platform | `platform/quickinput/browser/tree/quickInputTreeAccessibilityProvider.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeAccessibilityProvider.dart` | tested |
 | 1251 | platform | `platform/quickinput/browser/tree/quickInputTreeController.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeController.dart` | pending |
 | 1252 | platform | `platform/quickinput/browser/tree/quickInputTreeFilter.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeFilter.dart` | tested |
-| 1253 | platform | `platform/quickinput/browser/tree/quickInputTreeRenderer.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeRenderer.dart` | pending |
+| 1253 | platform | `platform/quickinput/browser/tree/quickInputTreeRenderer.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeRenderer.dart` | tested |
 | 1254 | platform | `platform/quickinput/browser/tree/quickInputTreeSorter.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeSorter.dart` | tested |
 | 1255 | platform | `platform/quickinput/browser/tree/quickTree.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickTree.dart` | pending |
 | 1256 | platform | `platform/quickinput/common/quickAccess.ts` | `lib/src/monaco/platform/quickinput/common/quickAccess.dart` | tested |

@@ -2981,3 +2981,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### suggestWidget.test.ts 翻译 + truth 测试（2026-11-29，累计 1474/1693 文件 tested）
+
+
+### quickInputTreeRenderer.ts 翻译 + truth 测试（2026-11-29，累计 1475/1693 文件 tested）
