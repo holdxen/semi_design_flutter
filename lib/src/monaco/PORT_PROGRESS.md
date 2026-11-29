@@ -855,7 +855,7 @@
 | 846 | editor | `editor/test/common/model/textModel.test.ts` | `lib/src/monaco/editor/test/common/model/textModel.test.dart` | pending |
 | 847 | editor | `editor/test/common/model/textModelSearch.test.ts` | `lib/src/monaco/editor/test/common/model/textModelSearch.test.dart` | tested |
 | 848 | editor | `editor/test/common/model/textModelTokens.test.ts` | `lib/src/monaco/editor/test/common/model/textModelTokens.test.dart` | tested |
-| 849 | editor | `editor/test/common/model/textModelWithTokens.test.ts` | `lib/src/monaco/editor/test/common/model/textModelWithTokens.test.dart` | pending |
+| 849 | editor | `editor/test/common/model/textModelWithTokens.test.ts` | `lib/src/monaco/editor/test/common/model/textModelWithTokens.test.dart` | tested |
 | 850 | editor | `editor/test/common/model/tokenStore.test.ts` | `lib/src/monaco/editor/test/common/model/tokenStore.test.dart` | tested |
 | 851 | editor | `editor/test/common/model/tokensStore.test.ts` | `lib/src/monaco/editor/test/common/model/tokensStore.test.dart` | tested |
 | 852 | editor | `editor/test/common/modes/languageConfiguration.test.ts` | `lib/src/monaco/editor/test/common/modes/languageConfiguration.test.dart` | tested |

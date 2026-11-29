@@ -3499,3 +3499,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch837_truth.cjs` 加载真实 TS 测试体（bfbf12b），102 case；`test/monaco_batch837_test.dart` 数据表回放，102/102 匹配。
 - [x] 坑：嵌套 suite 须用栈保存/恢复 currentSuite/setup/teardown；case 名在多层 suite 重复（before/after/edit.end<range.start），truth key 须用完整 suite 路径（在 test 注册时记录 path 而非遍历时读全局）；fake getLineDecorations 须返回 1 个占位 decoration（否则 [0].options 抛错）；changeDecorations accessor 须 deltaDecorations。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6223/6223 通过。
+
+### textModelWithTokens.test.ts 翻译 + truth 测试（2026-11-29，累计 1552/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/textModelWithTokens.test.ts`（948 行）测试向量文件：29 个官方 case（5 suites：brackets、bracket matching、regression、getLineIndentGuide、tweaks）。被测 textModel.dart 已移植。
+- [x] headless fake：TextModel（bracketPairs.matchBracket/findPrevBracket/findNextBracket、tokenization.getLineTokens、guides.getLinesIndentGuides/getActiveIndentGuide 等）/ TestLineToken / languageService.languageIdCodec / languageConfiguration / assert；记录 model 操作指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch838_truth.cjs` 加载真实 TS 测试体（bfbf12b），29 case；`test/monaco_batch838_test.dart` 数据表回放，29/29 匹配。
+- [x] 坑：fake 须补 languageConfigurationService.getLanguageConfiguration/bracketsNew.getBracketInfo、languageService.languageIdCodec.encodeLanguageId、testTextModel.createTextModel、TestLineToken.getForeground、bracketPairs.findPrevBracket/findNextBracket。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6252/6252 通过。
