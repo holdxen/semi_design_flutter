@@ -435,7 +435,11 @@ class ResolvedLanguageConfiguration {
         ?.map((IAutoClosingPair p) => cp.IAutoClosingPair(p.open, p.close))
         .toList(),
   ));
-    wordDefinition = (underlyingConfig.wordPattern ?? DEFAULT_WORD_REGEXP) as WordDefinition;
+    final Object wordPattern =
+        underlyingConfig.wordPattern ?? DEFAULT_WORD_REGEXP;
+    wordDefinition = wordPattern is WordDefinition
+        ? wordPattern
+        : WordDefinition(wordPattern as RegExp);
     indentationRules = underlyingConfig.indentationRules;
     indentRulesSupport = underlyingConfig.indentationRules != null
         ? IndentRulesSupport(underlyingConfig.indentationRules!)

@@ -97,6 +97,17 @@ typedef SignatureHelpProviderFn = Future<Object?> Function(
   Object context,
 );
 
+/// 1:1: the TS source forwards the `createCancelablePromise` cancellation token
+/// into `provideSignatureHelp` (`token => provideSignatureHelp(..., token)`).
+/// The legacy 3-arg hook above predates that forwarding; this token-carrying
+/// variant restores it without breaking existing 3-arg injections.
+typedef CancelableSignatureHelpProviderFn = Future<Object?> Function(
+  Object model,
+  Object position,
+  Object context,
+  CancellationToken token,
+);
+
 /// 1:1: read `hints.signatures` (supports the erased Map carrier).
 List<dynamic> _signaturesOf(Object hints) {
   if (hints is Map) return (hints['signatures'] as List?) ?? <dynamic>[];
@@ -132,6 +143,7 @@ class ParameterHintsModel extends Disposable {
   final IParameterHintsEditor editor;
   final IParameterHintsProviders providers;
   final SignatureHelpProviderFn provideHelp;
+  final CancelableSignatureHelpProviderFn? provideHelpWithToken;
   final Delayer<bool> Function(int delay) delayerFactory;
 
   bool triggerOnType = false;
@@ -151,6 +163,7 @@ class ParameterHintsModel extends Disposable {
     int delay = DEFAULT_DELAY,
     SignatureHelpProviderFn? provideHelp,
     Delayer<bool> Function(int delay)? delayerFactory,
+    this.provideHelpWithToken,
   ])   : provideHelp = provideHelp ?? _defaultProvideHelp,
         delayerFactory = delayerFactory ?? ((int d) => Delayer<bool>(d)) {
     onChangedHints = _onChangedHints.event;
@@ -275,7 +288,9 @@ class ParameterHintsModel extends Disposable {
 
     state = ParameterHintStatePending(
       createCancelablePromise<dynamic>(
-        (CancellationToken token) => provideHelp(model, position, triggerContext),
+        (CancellationToken token) => provideHelpWithToken != null
+            ? provideHelpWithToken!(model, position, triggerContext, token)
+            : provideHelp(model, position, triggerContext),
       ),
       activeSignatureHelp,
     );

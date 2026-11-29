@@ -13,6 +13,7 @@ import '../core/position.dart' show Position;
 import '../core/range.dart' show Range;
 import '../coordinatesConverter.dart' show ICoordinatesConverter;
 import '../viewModel.dart' show ViewModelDecoration;
+import 'viewModelDecoration.dart' show isModelDecorationVisible;
 
 /// 1:1: `InlineDecorationType`.
 class InlineDecorationType {
@@ -62,6 +63,14 @@ abstract class IInlineModelDecorationOptions {
   bool? get visible;
 }
 
+/// 1:1: `IModelDecorationOptions.textDirection` (read by
+/// `ViewModel._getTextDirection`). Kept separate from
+/// [IInlineModelDecorationOptions] so that fixtures which only model the
+/// inline-decoration fields keep compiling.
+abstract class IInlineModelDecorationTextDirection {
+  int? get textDirection;
+}
+
 /// 1:1: the model decoration surface read here (opaque carrier).
 abstract class IInlineModelDecoration {
   String get id;
@@ -92,8 +101,9 @@ class InlineModelDecorationsComputer implements IInlineDecorationsComputer {
   final dynamic model;
   final ICoordinatesConverter coordinatesConverter;
 
-  /// Visibility hook (TS `isModelDecorationVisible` lives in the un-ported
-  /// viewModelDecoration.ts). Default matches the common case.
+  /// Extra visibility hook for fixtures that carry a non-TS `visible` flag.
+  /// The authoritative TS check (`isModelDecorationVisible`, which inspects
+  /// hideInCommentTokens / hideInStringTokens) is applied in addition to it.
   final bool Function(IInlineModelDecoration decoration) isVisible;
 
   Map<String, ViewModelDecoration> _decorationsCache =
@@ -147,6 +157,7 @@ class InlineModelDecorationsComputer implements IInlineDecorationsComputer {
 
     for (final IInlineModelDecoration modelDecoration in modelDecorations) {
       final IInlineModelDecorationOptions options = modelDecoration.options;
+      if (!isModelDecorationVisible(model, modelDecoration)) continue;
       if (!isVisible(modelDecoration)) continue;
 
       final ViewModelDecoration viewModelDecoration =

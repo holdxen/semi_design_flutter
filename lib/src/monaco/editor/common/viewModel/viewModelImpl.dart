@@ -130,7 +130,8 @@ import '../viewModelEventDispatcher.dart'
         ViewZonesChangedEvent,
         WidgetFocusChangedEvent;
 import 'glyphLanesModel.dart' show GlyphMarginLanesModel, IGlyphMarginLanesModel;
-import 'inlineDecorations.dart' show InlineDecoration;
+import 'inlineDecorations.dart'
+    show IInlineModelDecorationTextDirection, InlineDecoration;
 import 'minimapTokensColorTracker.dart' show MinimapTokensColorTracker;
 import 'viewModelDecorations.dart' show ViewModelDecorations;
 import 'viewModelLines.dart'
@@ -2135,8 +2136,12 @@ bool _truthy(Object? value) {
   return true;
 }
 
-/// Reads `decoration.options.textDirection`, tolerating structural maps.
+/// Reads `decoration.options.textDirection`, tolerating the nominal options
+/// carrier used by the inline-decoration adapters and structural maps.
 int? _decorationTextDirection(Object? options) {
+  if (options is IInlineModelDecorationTextDirection) {
+    return options.textDirection;
+  }
   if (options is Map) {
     return options['textDirection'] as int?;
   }

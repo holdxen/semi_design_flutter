@@ -25,6 +25,15 @@ import '../../base/common/objects.dart' as objects show equals;
 import './core/range.dart' show Range;
 import './core/wordCharacterClassifier.dart' show WordCharacterClassifier;
 
+/// 1:1: the two `IModelDecorationOptions` flags read by
+/// `isModelDecorationVisible` (viewModelDecoration.ts). Declared here so that
+/// the model-layer options class can implement it without importing the
+/// view-model layer.
+abstract class IModelDecorationVisibilityOptions {
+  bool? get hideInCommentTokens;
+  bool? get hideInStringTokens;
+}
+
 /// 1:1: `export enum OverviewRulerLane`.
 class OverviewRulerLane {
   static const int Left = 1;
@@ -320,7 +329,13 @@ Object? _readMember(Object obj, String member) {
   if (obj is num || obj is String || obj is bool || obj is List) {
     return null;
   }
-  return (obj as dynamic).noSuchMethod(Invocation.getter(Symbol(member)));
+  try {
+    return (obj as dynamic).noSuchMethod(Invocation.getter(Symbol(member)));
+  } on NoSuchMethodError {
+    // JS property access on an object without that member yields `undefined`;
+    // Dart throws for ordinary class instances that do not forward.
+    return null;
+  }
 }
 
 /// JS `| 0` for the non-negative option values used here.

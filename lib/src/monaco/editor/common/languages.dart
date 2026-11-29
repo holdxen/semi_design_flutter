@@ -955,3 +955,27 @@ Object? _member(Object? obj, String member) {
   }
   return (obj as dynamic).noSuchMethod(Invocation.getter(Symbol(member)));
 }
+
+// ---------------------------------------------------------------------------
+// LinkedEditing (source: `LinkedEditingRangeProvider` / `LinkedEditingRanges`)
+// ---------------------------------------------------------------------------
+
+/// 1:1: `export interface LinkedEditingRangeProvider`.
+///
+/// The TS interface is erased; the Dart carrier keeps the one callable member
+/// (inputs/outputs are carriers supplied by the host editor).
+abstract class LinkedEditingRangeProvider {
+  Object? provideLinkedEditingRanges(
+      Object model, Object position, Object token);
+}
+
+/// 1:1: `export interface LinkedEditingRanges`.
+class LinkedEditingRanges {
+  LinkedEditingRanges({required this.ranges, this.wordPattern});
+
+  /// A list of ranges that can be edited together (identical length/content).
+  List<IRange> ranges;
+
+  /// Optional word pattern describing valid contents for the ranges.
+  RegExp? wordPattern;
+}

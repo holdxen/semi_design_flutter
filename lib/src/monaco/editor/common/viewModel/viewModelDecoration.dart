@@ -9,16 +9,22 @@
 
 import '../core/range.dart' show Range;
 import '../encodedTokenAttributes.dart' show StandardTokenType;
+import '../model.dart' show IModelDecorationVisibilityOptions;
 
 export '../viewModel.dart' show ViewModelDecoration;
 
 /// 1:1: `isModelDecorationVisible`.
 bool isModelDecorationVisible(Object model, Object decoration) {
   final dynamic d = decoration;
-  final Object options = d.options as Object;
-  bool flag(String name) => options is Map
-      ? options[name] == true
-      : (options as dynamic).$name == true;
+  final Object? options = d.options as Object?;
+  bool flag(String name) => options is IModelDecorationVisibilityOptions
+      ? (name == 'hideInCommentTokens'
+              ? options.hideInCommentTokens
+              : options.hideInStringTokens) ==
+          true
+      : options is Map
+          ? options[name] == true
+          : false;
   if (flag('hideInCommentTokens') &&
       isModelDecorationInComment(model, decoration)) {
     return false;

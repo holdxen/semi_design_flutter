@@ -1,7 +1,12 @@
 // ---------------------------------------------------------------------------
 // Port of vscode/src/vs/editor/contrib/find/browser/findState.ts (333 lines).
 // Translated 1:1. Do not refactor.
-// Adaptations: `MATCHES_LIMIT` is local (findModel.ts is a pending port).
+// Adaptations:
+//   - `MATCHES_LIMIT` is local (value 10000; truth regression batch712 depends
+//     on it). findModel.dart keeps its own `MATCHES_LIMIT` (19999).
+//   - `NewFindReplaceState.clearSearchScope` models TS `searchScope: null`
+//     (explicitly clear) because Dart cannot distinguish an explicit null from
+//     an omitted optional argument.
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/event.dart' show Emitter, Event;
@@ -101,6 +106,7 @@ class NewFindReplaceState<T extends Object> {
     this.preserveCase,
     this.preserveCaseOverride,
     this.searchScope,
+    this.clearSearchScope = false,
     this.loop,
     this.isSearching,
     this.filters,
@@ -119,6 +125,12 @@ class NewFindReplaceState<T extends Object> {
   final bool? preserveCase;
   final int? preserveCaseOverride;
   final List<Range>? searchScope;
+
+  /// TS distinguishes `searchScope: undefined` (leave unchanged) from
+  /// `searchScope: null` (clear the scope). Dart cannot tell an explicitly
+  /// passed `null` from an omitted argument, so callers that want to clear the
+  /// scope set this flag.
+  final bool clearSearchScope;
   final bool? loop;
   final bool? isSearching;
   final T? filters;
@@ -268,9 +280,12 @@ class FindReplaceState<T extends Object> extends Disposable {
     if (newState.wholeWord != null) _wholeWord = newState.wholeWord!;
     if (newState.matchCase != null) _matchCase = newState.matchCase!;
     if (newState.preserveCase != null) _preserveCase = newState.preserveCase!;
-    if (newState.searchScope != null) {
-      final bool every = newState.searchScope!.every((Range s) =>
-          _searchScope?.any((Range e) => !Range.equalsRangeStatic(e, s)) ?? false);
+    if (newState.searchScope != null || newState.clearSearchScope) {
+      final bool every = newState.searchScope == null
+          ? false
+          : newState.searchScope!.every((Range s) =>
+              _searchScope?.any((Range e) => !Range.equalsRangeStatic(e, s)) ??
+              false);
       if (!every) {
         _searchScope = newState.searchScope;
         changed.add('searchScope');

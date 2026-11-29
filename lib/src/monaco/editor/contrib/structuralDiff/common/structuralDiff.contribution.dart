@@ -55,7 +55,10 @@ void registerStructuralDiffContribution(
           .createModelReference(originalResource!));
       final dynamic modified = references.add(await (modelService as dynamic)
           .createModelReference(modifiedResource!));
-      return env.compute(
+      // TS async functions flatten the returned promise. Dart only flattens
+      // when the return expression is statically a Future; `env.compute`
+      // returns Object, so await it explicitly.
+      final Object result = env.compute(
         workerService,
         configurationService,
         (languageFeaturesService as dynamic).structuralDiffProvider,
@@ -63,6 +66,10 @@ void registerStructuralDiffContribution(
         modified.object.textEditorModel,
         'none',
       );
+      if (result is Future) {
+        return (await result) as Object;
+      }
+      return result;
     } finally {
       references.dispose();
     }

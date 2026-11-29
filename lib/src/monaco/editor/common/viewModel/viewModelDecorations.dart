@@ -15,6 +15,8 @@ import 'inlineDecorations.dart'
     show
         IInlineModelDecorationsComputerContext,
         IInlineModelDecoration,
+        IInlineModelDecorationOptions,
+        IInlineModelDecorationTextDirection,
         IViewDecorationsCollection,
         InlineModelDecorationsComputer;
 import 'viewModelDecoration.dart' show ViewModelDecoration;
@@ -46,14 +48,15 @@ class ViewModelDecorations implements IDisposable {
           _Context(
             (Range viewRange, bool onlyMinimapDecorations,
                     bool onlyMarginDecorations) =>
-                _linesCollection.getDecorationsInRange(
+                _asInlineModelDecorations(
+                    _linesCollection.getDecorationsInRange(
                   viewRange,
                   editorId,
                   filterValidationDecorations((configuration as dynamic).options as dynamic),
                   filterFontDecorations((configuration as dynamic).options as dynamic),
                   onlyMinimapDecorations,
                   onlyMarginDecorations,
-                ),
+                )),
           ),
           model,
           coordinatesConverter as ICoordinatesConverter,
@@ -127,6 +130,84 @@ class ViewModelDecorations implements IDisposable {
     return _inlineDecorationsComputer.getDecorations(
         range, onlyMinimapDecorations, onlyMarginDecorations);
   }
+}
+
+/// Adapts the erased `IModelDecoration[]` returned by the model/view-model
+/// lines layer (`IntervalNode` or provider objects, carried as `Object?`) to
+/// the nominal [IInlineModelDecoration] surface read by the inline-decoration
+/// computer. TS needs no adapter because `IntervalNode` structurally is an
+/// `IModelDecoration`; Dart's nominal typing requires the explicit mapping.
+List<IInlineModelDecoration> _asInlineModelDecorations(List<Object?> raw) =>
+    raw.map<IInlineModelDecoration>(_asInlineModelDecoration).toList();
+
+IInlineModelDecoration _asInlineModelDecoration(Object? decoration) =>
+    decoration is IInlineModelDecoration
+        ? decoration
+        : _InlineModelDecorationAdapter(decoration);
+
+class _InlineModelDecorationAdapter implements IInlineModelDecoration {
+  _InlineModelDecorationAdapter(this._decoration);
+
+  final Object? _decoration;
+
+  @override
+  String get id => (_decoration as dynamic).id as String;
+
+  @override
+  Range get range => (_decoration as dynamic).range as Range;
+
+  @override
+  IInlineModelDecorationOptions get options =>
+      _InlineModelDecorationOptionsAdapter(
+          (_decoration as dynamic).options);
+}
+
+class _InlineModelDecorationOptionsAdapter
+    implements
+        IInlineModelDecorationOptions,
+        IInlineModelDecorationTextDirection {
+  _InlineModelDecorationOptionsAdapter(this._options);
+
+  final Object? _options;
+
+  T? _read<T>(T? Function() read) {
+    try {
+      return read();
+    } on NoSuchMethodError {
+      return null;
+    }
+  }
+
+  @override
+  String? get inlineClassName =>
+      _read<String>(() => (_options as dynamic).inlineClassName as String?);
+
+  @override
+  bool? get inlineClassNameAffectsLetterSpacing => _read<bool>(() =>
+      (_options as dynamic).inlineClassNameAffectsLetterSpacing as bool?);
+
+  @override
+  String? get beforeContentClassName => _read<String>(
+      () => (_options as dynamic).beforeContentClassName as String?);
+
+  @override
+  String? get afterContentClassName => _read<String>(
+      () => (_options as dynamic).afterContentClassName as String?);
+
+  @override
+  bool? get affectsFont =>
+      _read<bool>(() => (_options as dynamic).affectsFont as bool?);
+
+  @override
+  bool? get isWholeLine =>
+      _read<bool>(() => (_options as dynamic).isWholeLine as bool?);
+
+  @override
+  bool? get visible => _read<bool>(() => (_options as dynamic).visible as bool?);
+
+  @override
+  int? get textDirection =>
+      _read<int>(() => (_options as dynamic).textDirection as int?);
 }
 
 class _Context implements IInlineModelDecorationsComputerContext {

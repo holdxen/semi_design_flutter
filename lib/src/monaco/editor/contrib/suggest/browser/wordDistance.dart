@@ -5,6 +5,13 @@
 // Adaptations: `CompletionItem` is consumed structurally (label/kind), and the
 // bracket-selection provider is injectable so the async chain can be replayed
 // without a full editor model.
+//   * The real `TextModel` is not nominally an `IBracketSelectionModel` (TS
+//     typing is structural) and its `bracketPairs` part exposes the
+//     `textModelBracketPairs.dart` `IFoundBracket` carrier, while
+//     `bracketSelections.dart` declares its own narrow carriers. The default
+//     provider therefore routes non-`IBracketSelectionModel` models through a
+//     small adapter that forwards the same calls (`bracketPairs`,
+//     `getLineFirstNonWhitespaceColumn`, `getLineLastNonWhitespaceColumn`).
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/arrays.dart'
@@ -14,7 +21,12 @@ import '../../../common/core/position.dart' show IPosition, Position;
 import '../../../common/core/range.dart' show IRange, Range;
 import '../../../common/languages.dart' show CompletionItemKind;
 import '../../smartSelect/browser/bracketSelections.dart'
-    show BracketSelectionRangeProvider, IBracketSelectionModel;
+    show
+        BracketSelectionRangeProvider,
+        IBracketInfo,
+        IBracketPairs,
+        IBracketSelectionModel,
+        IFoundBracket;
 import '../../smartSelect/browser/wordSelections.dart' show SelectionRange;
 
 /// 1:1: injectable `new BracketSelectionRangeProvider().provideSelectionRanges`.
@@ -31,7 +43,10 @@ abstract class WordDistance {
   static WordDistanceSelectionRangesProvider selectionRangesProvider =
       (Object model, Position position) =>
           BracketSelectionRangeProvider().provideSelectionRanges(
-              model as IBracketSelectionModel, <Position>[position]);
+              model is IBracketSelectionModel
+                  ? model
+                  : _TextModelBracketSelectionModelAdapter(model),
+              <Position>[position]);
 
   /// 1:1: `static async create(service, editor)`.
   static Future<WordDistance> create(Object service, Object editor) async {
@@ -135,3 +150,80 @@ class _ComputedWordDistance extends WordDistance {
     return blockDistance;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Dart-only structural adapters (see file header). They forward the exact
+// members the real portered `TextModel` / bracket-pair part expose; no
+// behaviour is added.
+// ---------------------------------------------------------------------------
+
+class _TextModelBracketSelectionModelAdapter implements IBracketSelectionModel {
+  _TextModelBracketSelectionModelAdapter(this._model);
+
+  final dynamic _model;
+
+  @override
+  IBracketPairs get bracketPairs =>
+      _TextModelBracketPairsAdapter(_model.bracketPairs);
+
+  @override
+  int getLineFirstNonWhitespaceColumn(int lineNumber) =>
+      _model.getLineFirstNonWhitespaceColumn(lineNumber) as int;
+
+  @override
+  int getLineLastNonWhitespaceColumn(int lineNumber) =>
+      _model.getLineLastNonWhitespaceColumn(lineNumber) as int;
+}
+
+class _TextModelBracketPairsAdapter implements IBracketPairs {
+  _TextModelBracketPairsAdapter(this._pairs);
+
+  final dynamic _pairs;
+
+  @override
+  IFoundBracket? findNextBracket(Position pos) =>
+      _wrap(_pairs.findNextBracket(pos));
+
+  @override
+  IFoundBracket? findPrevBracket(Position pos) =>
+      _wrap(_pairs.findPrevBracket(pos));
+
+  IFoundBracket? _wrap(Object? found) {
+    if (found == null) {
+      return null;
+    }
+    final dynamic f = found;
+    return _FoundBracketAdapter(f.range as Range, f.bracketInfo);
+  }
+}
+
+class _FoundBracketAdapter implements IFoundBracket {
+  _FoundBracketAdapter(this.range, this._info);
+
+  @override
+  final Range range;
+
+  final dynamic _info;
+
+  @override
+  IBracketInfo get bracketInfo => _BracketInfoAdapter(_info);
+}
+
+class _BracketInfoAdapter implements IBracketInfo {
+  _BracketInfoAdapter(this._info);
+
+  final dynamic _info;
+
+  @override
+  bool get isOpeningBracket => _info.isOpeningBracket as bool;
+
+  @override
+  String get bracketText => _info.bracketText as String;
+
+  @override
+  List<IBracketInfo> getOpeningBrackets() => (_info.getOpeningBrackets()
+          as List)
+      .map<IBracketInfo>((Object? b) => _BracketInfoAdapter(b))
+      .toList();
+}
+

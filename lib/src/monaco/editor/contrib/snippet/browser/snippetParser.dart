@@ -250,7 +250,10 @@ class Placeholder extends TransformableMarker {
     }
   }
 
-  final int index;
+  // 1:1: TS `index` is a mutable number. snippetSession.merge() temporarily
+  // assigns fractional indices (placeholder.index + nested.index / nestingLevel)
+  // before _renormalizePlaceholderIndices() maps them back to small integers.
+  num index;
   Placeholder(this.index);
 
   bool get isFinalTabstop => index == 0;
@@ -800,8 +803,8 @@ class SnippetParser {
     }
 
     // fill in values for placeholders
-    final Map<int, List<Marker>?> placeholderDefaultValues =
-        <int, List<Marker>?>{};
+    final Map<num, List<Marker>?> placeholderDefaultValues =
+        <num, List<Marker>?>{};
     final List<Placeholder> incompletePlaceholders = <Placeholder>[];
     snippet.walkMine((Marker marker) {
       if (marker is Placeholder) {
@@ -817,7 +820,7 @@ class SnippetParser {
       return true;
     });
 
-    void fillInIncompletePlaceholder(Placeholder placeholder, Set<int> stack) {
+    void fillInIncompletePlaceholder(Placeholder placeholder, Set<num> stack) {
       final List<Marker>? defaultValues =
           placeholderDefaultValues[placeholder.index];
       if (defaultValues == null) {
@@ -841,7 +844,7 @@ class SnippetParser {
       snippet.replace(placeholder, <Marker>[clone]);
     }
 
-    final Set<int> stack = <int>{};
+    final Set<num> stack = <num>{};
     for (final Placeholder placeholder in incompletePlaceholders) {
       fillInIncompletePlaceholder(placeholder, stack);
     }

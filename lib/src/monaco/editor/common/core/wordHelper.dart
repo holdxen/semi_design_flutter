@@ -35,6 +35,28 @@ class WordDefinition {
 
   WordDefinition(this.regexp);
 
+  /// 1:1: JS `RegExp.source`.
+  String get source => regexp.pattern;
+
+  /// 1:1: JS `RegExp.flags` (`g` is always present for word definitions).
+  String get flags {
+    final StringBuffer buffer = StringBuffer();
+    if (!regexp.isCaseSensitive) {
+      buffer.write('i');
+    }
+    if (regexp.isMultiLine) {
+      buffer.write('m');
+    }
+    if (regexp.isDotAll) {
+      buffer.write('s');
+    }
+    if (regexp.isUnicode) {
+      buffer.write('u');
+    }
+    buffer.write('g');
+    return buffer.toString();
+  }
+
   /// Mirrors JS `regexp.exec(text)` with the `g` flag: find the first match
   /// whose start is >= lastIndex, advance lastIndex to the match end.
   RegExpExecResult? exec(String text) {

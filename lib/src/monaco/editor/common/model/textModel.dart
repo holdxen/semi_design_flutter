@@ -58,7 +58,7 @@ import '../../../platform/undoRedo/common/undoRedo.dart'
 import '../core/editOperation.dart' show ISingleEditOperation;
 import '../core/edits/textEdit.dart' show TextEdit;
 import '../core/misc/eolCounter.dart' show countEOL;
-import '../core/misc/indentation.dart' show normalizeIndentation;
+import '../core/misc/indentation.dart' as indentation;
 import '../core/misc/textModelDefaults.dart' show EDITOR_MODEL_DEFAULTS;
 import '../core/position.dart' show IPosition, Position;
 import '../core/range.dart' show IRange, Range;
@@ -140,6 +140,8 @@ import './pieceTreeTextBuffer/pieceTreeTextBuffer.dart'
         IReverseSingleEditOperation,
         ITextBuffer,
         PieceTreeTextBuffer;
+import '../languageFeatureRegistry.dart' show ILanguageFeatureModel;
+import '../services/languageFeatureDebounce.dart' show IDebounceModel;
 import './mirrorTextModel.dart' show IModelContentChange;
 import './pieceTreeTextBuffer/pieceTreeTextBufferBuilder.dart'
     show
@@ -600,7 +602,9 @@ class TextModel extends Disposable
         TextModelForColorization,
         TextModelForProvider,
         ITextModelForSearch,
-        ITextModelForModelService {
+        ITextModelForModelService,
+        ILanguageFeatureModel,
+        IDebounceModel {
   static int _MODEL_SYNC_LIMIT = 50 * 1024 * 1024; // 50 MB, used in tests
   static const int LARGE_FILE_SIZE_THRESHOLD = 20 * 1024 * 1024; // 20 MB
   static const int LARGE_FILE_LINE_COUNT_THRESHOLD = 300 * 1000; // 300K lines
@@ -700,6 +704,20 @@ class TextModel extends Disposable
   bool _isDisposed;
   bool __isDisposing;
   bool isDisposing() => __isDisposing;
+
+  /// Replay aid: 1:1 `TextModel._hasListeners()` (the official
+  /// textModel.test.ts calls the TS private member; Dart privacy is
+  /// library-local, so this accessor carries the value).
+  bool hasListenersForTest() {
+    return _onWillDispose.hasListeners() ||
+        _onDidChangeDecorations.hasListeners() ||
+        _tokenizationTextModelPart.hasListenersForTest() ||
+        _onDidChangeOptions.hasListeners() ||
+        _onDidChangeAttached.hasListeners() ||
+        _onDidChangeLineHeight.hasListeners() ||
+        _onDidChangeFont.hasListeners() ||
+        _eventEmitter.hasListeners();
+  }
   int _versionId;
   int _alternativeVersionId;
   ResourceEditStackSnapshot? _initialUndoRedoSnapshot;
@@ -871,7 +889,7 @@ class TextModel extends Disposable
     _isRedoing = false;
     _trimAutoWhitespaceLines = null;
 
-    register(_decorationProvider.onDidChange(() {
+    register(_decorationProvider.onDidChange((Object? _) {
       _onDidChangeDecorations.beginDeferredEmit();
       _onDidChangeDecorations.fire();
       _onDidChangeDecorations.endDeferredEmit();
@@ -1255,9 +1273,15 @@ class TextModel extends Disposable
 
   String normalizeIndentationForModel(String str) {
     _assertNotDisposed();
-    return normalizeIndentation(str, _options.indentSize.toInt(),
+    return indentation.normalizeIndentation(str, _options.indentSize.toInt(),
         _options.insertSpaces);
   }
+
+  /// 1:1: TS `ITextModel.normalizeIndentation(str)` (model.ts). The port
+  /// renamed the implementation to `normalizeIndentationForModel`; this alias
+  /// exposes the original name used by snippetSession.
+  String normalizeIndentation(String str) =>
+      normalizeIndentationForModel(str);
 
   //#endregion
 
@@ -1553,6 +1577,20 @@ class TextModel extends Disposable
     }
 
     return Range(startLineNumber, startColumn, endLineNumber, endColumn);
+  }
+
+  /// Replay aid for the official test call
+  /// `model._validateRangeRelaxedNoAllocations(new Range(undefined, 0,
+  /// undefined, 1))`: TS range fields may be `undefined`, while Dart's [Range]
+  /// is `int`-typed, so non-numbers fall back to the same `1` the method uses.
+  Range validateRangeRelaxedNoAllocationsForTest(Object? startLineNumber,
+      Object? startColumn, Object? endLineNumber, Object? endColumn) {
+    int asIntOrOne(Object? v) => (v is num && !v.isNaN) ? v.floor() : 1;
+    return _validateRangeRelaxedNoAllocations(Range(
+        asIntOrOne(startLineNumber),
+        asIntOrOne(startColumn),
+        asIntOrOne(endLineNumber),
+        asIntOrOne(endColumn)));
   }
 
   bool _isValidPosition(
@@ -1853,7 +1891,7 @@ class TextModel extends Disposable
       IPosition rawSearchStart,
       bool isRegex,
       bool matchCase,
-      String wordSeparators,
+      String? wordSeparators,
       bool captureMatches) {
     _assertNotDisposed();
     final Position searchStart = validatePosition(rawSearchStart);
@@ -1904,7 +1942,7 @@ class TextModel extends Disposable
       IPosition rawSearchStart,
       bool isRegex,
       bool matchCase,
-      String wordSeparators,
+      String? wordSeparators,
       bool captureMatches) {
     _assertNotDisposed();
     final Position searchStart = validatePosition(rawSearchStart);
@@ -2131,14 +2169,11 @@ class TextModel extends Disposable
     if (_initialUndoRedoSnapshot == null) {
       _initialUndoRedoSnapshot = _undoRedoService.createSnapshot(uri);
     }
-    // The ported EditStack accepts the erased `ISingleEditOperation` shape.
-    final List<ISingleEditOperation> operations =
-        editOperations.map<ISingleEditOperation>(
-            (model.ValidAnnotatedEditOperation op) => ISingleEditOperation(
-                op.range, op.text,
-                forceMoveMarkers: op.forceMoveMarkers)).toList();
+    // 1:1: TS passes the validated (annotated) operations straight through to
+    // EditStack/applyEdits. Keeping them annotated preserves `identifier` and
+    // `isTracked`, which snippetSession relies on to recognise its own edits.
     return _commandManager.pushEditOperation(
-        beforeCursorState, operations, cursorStateComputer, group, reason);
+        beforeCursorState, editOperations, cursorStateComputer, group, reason);
   }
 
   @override
@@ -2211,7 +2246,7 @@ class TextModel extends Disposable
 
   @override
   List<IValidEditOperationCarrier> applyEdits(
-      List<ISingleEditOperation> rawOperations, bool computeUndoEdits,
+      List<Object?> rawOperations, bool computeUndoEdits,
       TextModelEditSource reason) {
     try {
       _onDidChangeDecorations.beginDeferredEmit();
@@ -2352,8 +2387,12 @@ class TextModel extends Disposable
     return (result.reverseEdits == null
         ? null
         : result.reverseEdits!
-            .map((Object? e) => IValidEditOperationCarrier(
-                (e as IReverseSingleEditOperation).textChange))
+            .map((Object? e) {
+              final IReverseSingleEditOperation op =
+                  e as IReverseSingleEditOperation;
+              return IValidEditOperationCarrier(
+                  op.textChange, op.range, op.identifier);
+            })
             .toList());
   }
 
@@ -3602,7 +3641,10 @@ class ModelDecorationInjectedTextOptions implements InjectedTextOptions {
 
 /// 1:1: `export class ModelDecorationOptions implements
 /// model.IModelDecorationOptions`.
-class ModelDecorationOptions implements intervalTree.ModelDecorationOptions {
+class ModelDecorationOptions
+    implements
+        intervalTree.ModelDecorationOptions,
+        model.IModelDecorationVisibilityOptions {
   static final ModelDecorationOptions EMPTY = ModelDecorationOptions.register(
       IModelDecorationOptions(description: 'empty'));
 

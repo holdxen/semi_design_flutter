@@ -28,7 +28,7 @@ import '../../../platform/undoRedo/common/undoRedo.dart'
         IWorkspaceUndoRedoElement,
         UndoRedoElementType,
         UndoRedoGroup;
-import '../core/editOperation.dart' show ISingleEditOperation;
+import '../core/range.dart' show Range;
 import '../core/selection.dart' show Selection;
 import '../core/textChange.dart'
     show TextChange, compressConsecutiveTextChanges;
@@ -54,7 +54,7 @@ abstract class EditStackModelHost {
   /// 1:1: `ITextModel.pushEditOperations` returns the inverse edit operations
   /// (editStack.ts consumes their `textChange`).
   List<IValidEditOperationCarrier> applyEdits(
-      List<ISingleEditOperation> editOperations,
+      List<Object?> editOperations,
       bool computeUndoEdits,
       TextModelEditSource reason);
 }
@@ -71,7 +71,19 @@ typedef ICursorStateComputer = List<Selection>? Function(
 /// interface; textModel.dart's applyEdits will produce these).
 class IValidEditOperationCarrier {
   final TextChange textChange;
-  IValidEditOperationCarrier(this.textChange);
+
+  /// 1:1: `IValidEditOperation.range` (the range of the edit *after* it was
+  /// applied). Command cursor computation (`ReplaceCommand.computeCursorState`)
+  /// reads `inverseEditOperations[0].range`; the original carrier only kept
+  /// `textChange`, so the `range` gap is filled here (same object from
+  /// `IReverseSingleEditOperation.range`).
+  final Range? range;
+
+  /// 1:1: `IValidEditOperation.identifier` (the TS interface keeps the
+  /// originating operation identifier; snippetSession.insert/merge rely on it
+  /// to distinguish its own edits from automatic whitespace edits).
+  final Object? identifier;
+  IValidEditOperationCarrier(this.textChange, [this.range, this.identifier]);
 }
 
 /// 1:1: `export class SingleModelEditStackData`.
@@ -579,7 +591,7 @@ class EditStack {
 
   List<Selection>? pushEditOperation(
       List<Selection>? beforeCursorState,
-      List<ISingleEditOperation> editOperations,
+      List<Object?> editOperations,
       ICursorStateComputer? cursorStateComputer,
       [UndoRedoGroup? group,
       TextModelEditSource? reason]) {

@@ -2,15 +2,37 @@
 // Port of vscode/src/vs/editor/contrib/find/browser/findDecorations.ts
 // (348 lines). Translated 1:1. Do not refactor.
 // Adaptations: editor/model/change accessor are dynamic carriers; decoration
-// options are erased maps keyed by `description`.
+// options are erased maps keyed by `description`. The `ModelDecorationOptions`
+// identity comparisons of the TS source become `description` comparisons
+// because the ported model normalizes the erased maps into fresh instances.
+// `set` accepts the ported model's `FindMatch` values (duck-typed `range`) and
+// `_field` also reads the ported interval-tree node fields. `FindDecorations`
+// declares `implements IDisposable` (structural in TS) so it can be registered
+// in a `DisposableStore`. Decoration maps carry the source's `stickiness` /
+// inline / collapsed flags so decoration ranges track edits identically.
 // ---------------------------------------------------------------------------
 
+import '../../../../base/common/lifecycle.dart' show IDisposable;
 import '../../../common/core/range.dart' show Range;
+import '../../../common/model.dart' show TrackedRangeStickiness;
 
 String _themeColorFromId(String id) => 'color:$id';
 
-Object? _field(Object? obj, String key) =>
-    obj is Map ? obj[key] : obj == null ? null : (obj as dynamic).toString();
+/// Reads `obj[key]` from an erased map, or the source field for the ported
+/// model's decoration/internals objects (interval-tree nodes expose `id`,
+/// `range` and `options`). The TS source reads real fields; batch714 used
+/// map-shaped fakes, so both shapes are accepted.
+Object? _field(Object? obj, String key) {
+  if (obj is Map) return obj[key];
+  if (obj == null) return null;
+  switch (key) {
+    case 'options':
+      return (obj as dynamic).options;
+    case 'id':
+      return (obj as dynamic).id;
+  }
+  return null;
+}
 
 /// 1:1: `FindMatch` (erased carrier).
 class FindMatch {
@@ -19,7 +41,7 @@ class FindMatch {
 }
 
 /// 1:1: `FindDecorations`.
-class FindDecorations {
+class FindDecorations implements IDisposable {
   FindDecorations(this._editor) {
     _startPosition = _editor.getPosition() as dynamic;
   }
@@ -38,27 +60,39 @@ class FindDecorations {
   static final Map<String, Object?> _currentFindMatchDecoration =
       <String, Object?>{
     'description': 'current-find-match',
+    'stickiness': TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
     'zIndex': 13,
     'className': 'currentFindMatch',
+    'inlineClassName': 'currentFindMatchInline',
+    'showIfCollapsed': true,
+    'overviewRulerColor': _themeColorFromId(overviewRulerFindMatchForeground),
   };
   static final Map<String, Object?> _findMatchDecoration = <String, Object?>{
     'description': 'find-match',
+    'stickiness': TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
     'zIndex': 10,
     'className': 'findMatch',
+    'inlineClassName': 'findMatchInline',
+    'showIfCollapsed': true,
+    'overviewRulerColor': _themeColorFromId(overviewRulerFindMatchForeground),
   };
   static final Map<String, Object?> _findMatchNoOverviewDecoration =
       <String, Object?>{
     'description': 'find-match-no-overview',
+    'stickiness': TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
     'className': 'findMatch',
+    'showIfCollapsed': true,
   };
   static final Map<String, Object?> _findMatchOnlyOverviewDecoration =
       <String, Object?>{
     'description': 'find-match-only-overview',
+    'stickiness': TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
     'overviewRulerColor': _themeColorFromId(overviewRulerFindMatchForeground),
   };
   static final Map<String, Object?> _rangeHighlightDecoration =
       <String, Object?>{
     'description': 'find-range-highlight',
+    'stickiness': TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
     'className': 'rangeHighlight',
     'isWholeLine': true,
   };
@@ -121,14 +155,22 @@ class FindDecorations {
     return null;
   }
 
+  Object? _descriptionOf(Object? opts) => opts is Map
+      ? opts['description']
+      : (opts == null ? null : (opts as dynamic).description);
+
   int getCurrentMatchesPosition(Range desiredRange) {
     final List<dynamic> candidates =
         (_editor.getModel().getDecorationsInRange(desiredRange) as List<dynamic>);
     for (final dynamic candidate in candidates) {
       final Object? opts = _field(candidate as Object?, 'options');
-      if (identical(opts, _findMatchDecoration) ||
-          identical(opts, _findMatchNoOverviewDecoration) ||
-          identical(opts, _currentFindMatchDecoration)) {
+      // TS compares the registered ModelDecorationOptions instances; the
+      // ported model normalizes the erased option maps into fresh instances,
+      // so compare their stable `description` instead.
+      final Object? description = _descriptionOf(opts);
+      if (description == 'find-match' ||
+          description == 'find-match-no-overview' ||
+          description == 'current-find-match') {
         return _getDecorationIndex(_field(candidate as Object?, 'id') as String);
       }
     }
@@ -184,7 +226,7 @@ class FindDecorations {
     return matchPosition;
   }
 
-  void set(List<FindMatch> findMatches, List<Range>? findScopes) {
+  void set(List<dynamic> findMatches, List<Range>? findScopes) {
     _editor.changeDecorations((dynamic accessor) {
       Map<String, Object?> findMatchesOptions = _findMatchDecoration;
       final List<Object?> newOverviewRulerApproximateDecorations = <Object?>[];
@@ -195,10 +237,11 @@ class FindDecorations {
         final num approxPixelsPerLine = height / lineCount;
         final int mergeLinesDelta =
             <num>[2, (3 / approxPixelsPerLine).ceil()].reduce((num a, num b) => a > b ? a : b) as int;
-        int prevStartLineNumber = findMatches[0].range.startLineNumber;
-        int prevEndLineNumber = findMatches[0].range.endLineNumber;
+        final Range firstRange = findMatches[0].range as Range;
+        int prevStartLineNumber = firstRange.startLineNumber;
+        int prevEndLineNumber = firstRange.endLineNumber;
         for (int i = 1; i < findMatches.length; i++) {
-          final Range range = findMatches[i].range;
+          final Range range = findMatches[i].range as Range;
           if (prevEndLineNumber + mergeLinesDelta >= range.startLineNumber) {
             if (range.endLineNumber > prevEndLineNumber) {
               prevEndLineNumber = range.endLineNumber;
@@ -218,7 +261,7 @@ class FindDecorations {
         });
       }
       final List<Object?> newFindMatchesDecorations = findMatches
-          .map((FindMatch m) => <String, Object?>{
+          .map((dynamic m) => <String, Object?>{
                 'range': m.range,
                 'options': findMatchesOptions,
               })

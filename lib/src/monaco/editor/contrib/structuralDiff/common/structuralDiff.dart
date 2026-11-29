@@ -49,6 +49,17 @@ class StructuralDiffItem {
   dynamic selectionRange;
 }
 
+/// Sentinel for a TS `originalItem`/`modifiedItem` that is explicitly `null`.
+///
+/// The TS validator distinguishes an omitted item (`undefined`) from a present
+/// but invalid one (`null`): the former is skipped, the latter is rejected with
+/// `has an invalid <side> item`. Dart's nullable fields conflate both, so an
+/// explicit `null` is carried by this sentinel instead of `null`.
+class StructuralDiffInvalidItem extends StructuralDiffItem {
+  StructuralDiffInvalidItem()
+      : super(name: null, kind: null, range: null);
+}
+
 /// 1:1: `StructuralDiffCoverage`.
 class StructuralDiffCoverage {
   StructuralDiffCoverage({
@@ -191,9 +202,11 @@ class StructuralDiffs {
       ..add(originalModel)
       ..add(modifiedModel);
     for (final dynamic model in models) {
-      disposables.add(model.onDidChangeContent(() => source.cancel()));
-      disposables.add(model.onWillDispose(() => source.cancel()));
-      disposables.add(model.onDidChangeLanguage(() => source.cancel()));
+      // TS ignores the event argument; real Dart events are typed, so the
+      // listener takes one (dynamic) argument.
+      disposables.add(model.onDidChangeContent((dynamic _) => source.cancel()));
+      disposables.add(model.onWillDispose((dynamic _) => source.cancel()));
+      disposables.add(model.onDidChangeLanguage((dynamic _) => source.cancel()));
     }
     void checkCancellation() {
       if (source.token.isCancellationRequested ||
@@ -354,6 +367,9 @@ bool containsChangedText(IRange range, List<IRange> changedRanges) {
 /// 1:1: `validateItem`.
 void validateItem(StructuralDiffNode node, Side side, StructuralDiffItem item,
     dynamic model, StructuralDiffNode? parent) {
+  if (item is StructuralDiffInvalidItem) {
+    throw invalid(node, 'has an invalid $side item');
+  }
   if (item.name is! String ||
       !isOptionalString(item.detail) ||
       !isEnumValue(symbolKindNames, item.kind)) {

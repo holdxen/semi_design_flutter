@@ -172,6 +172,11 @@ class TokenizationTextModelPart extends TextModelPart {
         _onDidChangeTokens.hasListeners());
   }
 
+  /// Replay aid: public mirror of `_hasListeners()` (the official
+  /// textModel.test.ts calls the TS private member; Dart privacy is
+  /// library-local, so this accessor carries the value).
+  bool hasListenersForTest() => _hasListeners();
+
   void handleLanguageConfigurationServiceChange(
       LanguageConfigurationServiceChangeEvent e) {
     if (e.affects(_languageId)) {
