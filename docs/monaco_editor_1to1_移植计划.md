@@ -2899,3 +2899,6 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `editor/contrib/inlineCompletions/browser/controller/commands.ts`（425 行）：11 个 EditorAction/Action2 的 1:1 构造与 run 语义、argsValidator JSON Schema、provider matcher、3 个模块级 keybinding rule 注册。
 - [x] 适配：controller/editor/services/observable 用注入 hooks 与 dynamic carrier；模块级 keybinding 注册改为显式 lazy `ensureRegistered()`。
 - [x] truth：真实 TS 源码 + fake services/editor/controller，15 个 case；Dart replay 16 tests 全绿。
+
+
+### bracketMatching.ts 翻译 + truth 测试（2026-11-29，累计 1453/1693 文件 tested）
