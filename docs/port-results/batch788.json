@@ -1,0 +1,17 @@
+{
+  "batch": 788,
+  "source": "editor/contrib/hover/browser/markdownHoverParticipant.ts",
+  "sourceLines": 561,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 525,
+  "dart": "lib/src/monaco/editor/contrib/hover/browser/markdownHoverParticipant.dart",
+  "test": "test/monaco_batch788_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch788_truth.cjs",
+  "truth": "tool/ts2dart/batch788_truth.json",
+  "truthCases": 7,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch788_test.dart (1/1), 7 cases / result payloads matched TS truth generated from the real 561-line source with fake editor / model / config / nls / hover modules; covers computeSync branches (empty / decorations / stop-rendering warning / max-tokenization warning / no-warning), isValidForHoverAnchor, createLoadingMessage",
+  "regressionCount": 5390,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5390/5390, 782 files)",
+  "planSection": "### markdownHoverParticipant.ts 翻译 + truth 测试（2026-11-29，累计 1502/1693 文件 tested）"
+}

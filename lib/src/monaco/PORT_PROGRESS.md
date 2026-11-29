@@ -531,7 +531,7 @@
 | 522 | editor | `editor/contrib/hover/browser/hoverOperation.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverOperation.dart` | tested |
 | 523 | editor | `editor/contrib/hover/browser/hoverTypes.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverTypes.dart` | tested |
 | 524 | editor | `editor/contrib/hover/browser/hoverUtils.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverUtils.dart` | tested |
-| 525 | editor | `editor/contrib/hover/browser/markdownHoverParticipant.ts` | `lib/src/monaco/editor/contrib/hover/browser/markdownHoverParticipant.dart` | pending |
+| 525 | editor | `editor/contrib/hover/browser/markdownHoverParticipant.ts` | `lib/src/monaco/editor/contrib/hover/browser/markdownHoverParticipant.dart` | tested |
 | 526 | editor | `editor/contrib/hover/browser/markerHoverParticipant.ts` | `lib/src/monaco/editor/contrib/hover/browser/markerHoverParticipant.dart` | tested |
 | 527 | editor | `editor/contrib/hover/browser/resizableContentWidget.ts` | `lib/src/monaco/editor/contrib/hover/browser/resizableContentWidget.dart` | tested |
 | 528 | editor | `editor/contrib/hover/test/browser/contentHover.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/contentHover.test.dart` | pending |

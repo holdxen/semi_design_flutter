@@ -3110,3 +3110,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] headless fake：`testViewModel` / viewModel（getLineContent / getDecorationsInViewport / getViewportViewLineRenderingData）/ model（changeDecorations）/ Range / InlineDecoration；`ensureNoDisposablesAreLeakedInTestSuite()` 作为 suite hook 省略。
 - [x] truth：`tool/ts2dart/_batch787_truth.cjs` 加载真实 TS 测试体（bfbf12b），3 个 case 记录输入指纹（text + opts + decoration 序列 + 行内容读取 + 视口/渲染查询）；`test/monaco_batch787_test.dart` 回放，3/3 匹配。注：断言的 EXPECTED inline-decoration 数组未纳入指纹（避免巨量序列化），验证目标为测试体输入数据与查询序列的 1:1。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### markdownHoverParticipant.ts 翻译 + truth 测试（2026-11-29，累计 1502/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/hover/browser/markdownHoverParticipant.ts`（561 行）：`MarkdownHover` / `HoverSource` / `MarkdownHoverParticipant` / `RenderedMarkdownHoverPart` / `MarkdownRenderedHoverParts`。核心可测逻辑：`computeSync`（无 model/非 Range 早退、lineDecorations 提取 hover、isBeforeContent 粘性、ordinal 递增、长行 stopRendering/maxTokenization 警告、empty markdown 过滤）、`isValidForHoverAnchor`、`createLoadingMessage`、`supportsVerbosityAction`。
+- [x] 环境注入 seam（editor/model/config/nls/arrays/htmlContent/async/hover service），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch788_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖模块，7 个 case；`test/monaco_batch788_test.dart` 用等价 fake 回放，7/7 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。
