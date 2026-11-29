@@ -927,7 +927,7 @@
 | 918 | base | `base/browser/touch.ts` | `lib/src/monaco/base/browser/touch.dart` | tested |
 | 919 | base | `base/browser/trustedTypes.ts` | `lib/src/monaco/base/browser/trustedTypes.dart` | tested |
 | 920 | base | `base/browser/ui/actionbar/actionViewItems.ts` | `lib/src/monaco/base/browser/ui/actionbar/actionViewItems.dart` | tested |
-| 921 | base | `base/browser/ui/actionbar/actionbar.ts` | `lib/src/monaco/base/browser/ui/actionbar/actionbar.dart` | pending |
+| 921 | base | `base/browser/ui/actionbar/actionbar.ts` | `lib/src/monaco/base/browser/ui/actionbar/actionbar.dart` | tested |
 | 922 | base | `base/browser/ui/animations/animations.ts` | `lib/src/monaco/base/browser/ui/animations/animations.dart` | tested |
 | 923 | base | `base/browser/ui/aria/aria.ts` | `lib/src/monaco/base/browser/ui/aria/aria.dart` | tested |
 | 924 | base | `base/browser/ui/breadcrumbs/breadcrumbsWidget.ts` | `lib/src/monaco/base/browser/ui/breadcrumbs/breadcrumbsWidget.dart` | tested |
