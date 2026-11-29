@@ -407,7 +407,7 @@
 | 398 | editor | `editor/contrib/codeAction/browser/codeActionModel.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionModel.dart` | tested |
 | 399 | editor | `editor/contrib/codeAction/browser/lightBulbWidget.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/lightBulbWidget.dart` | pending |
 | 400 | editor | `editor/contrib/codeAction/common/types.ts` | `lib/src/monaco/editor/contrib/codeAction/common/types.dart` | tested |
-| 401 | editor | `editor/contrib/codeAction/test/browser/codeAction.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeAction.test.dart` | pending |
+| 401 | editor | `editor/contrib/codeAction/test/browser/codeAction.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeAction.test.dart` | tested |
 | 402 | editor | `editor/contrib/codeAction/test/browser/codeActionKeybindingResolver.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeActionKeybindingResolver.test.dart` | tested |
 | 403 | editor | `editor/contrib/codeAction/test/browser/codeActionModel.test.ts` | `lib/src/monaco/editor/contrib/codeAction/test/browser/codeActionModel.test.dart` | pending |
 | 404 | editor | `editor/contrib/codelens/browser/codeLensCache.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codeLensCache.dart` | tested |

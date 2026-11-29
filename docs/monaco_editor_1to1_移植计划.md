@@ -2927,3 +2927,6 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 404 行（ledger 编号 395）由集成方统一 `pending` → `tested`；本批不改共享 ledger / 计划文档。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；`flutter test test/monaco_batch744_test.dart` 21/21 全绿；`flutter test test/monaco_*_test.dart` 4822/4822 全绿。
+
+
+### codeAction.test.ts 翻译 + truth 测试（2026-11-29，累计 1459/1693 文件 tested）
