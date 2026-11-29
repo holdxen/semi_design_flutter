@@ -786,7 +786,7 @@
 | 777 | editor | `editor/test/browser/editorMarkdownSanitizer.test.ts` | `lib/src/monaco/editor/test/browser/editorMarkdownSanitizer.test.dart` | tested |
 | 778 | editor | `editor/test/browser/editorTestServices.ts` | `lib/src/monaco/editor/test/browser/editorTestServices.dart` | tested |
 | 779 | editor | `editor/test/browser/gpu/atlas/testUtil.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/testUtil.dart` | tested |
-| 780 | editor | `editor/test/browser/gpu/atlas/textureAtlas.test.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/textureAtlas.test.dart` | pending |
+| 780 | editor | `editor/test/browser/gpu/atlas/textureAtlas.test.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/textureAtlas.test.dart` | tested |
 | 781 | editor | `editor/test/browser/gpu/atlas/textureAtlasAllocator.test.ts` | `lib/src/monaco/editor/test/browser/gpu/atlas/textureAtlasAllocator.test.dart` | tested |
 | 782 | editor | `editor/test/browser/gpu/bufferDirtyTracker.test.ts` | `lib/src/monaco/editor/test/browser/gpu/bufferDirtyTracker.test.dart` | tested |
 | 783 | editor | `editor/test/browser/gpu/decorationCssRulerExtractor.test.ts` | `lib/src/monaco/editor/test/browser/gpu/decorationCssRulerExtractor.test.dart` | tested |

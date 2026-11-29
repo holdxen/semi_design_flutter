@@ -1,0 +1,17 @@
+{
+  "batch": 817,
+  "source": "editor/test/browser/gpu/atlas/textureAtlas.test.ts",
+  "sourceLines": 138,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 780,
+  "dart": "lib/src/monaco/editor/test/browser/gpu/atlas/textureAtlas.test.dart",
+  "test": "test/monaco_batch817_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch817_truth.cjs",
+  "truth": "tool/ts2dart/batch817_truth.json",
+  "truthCases": 6,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch817_test.dart (6/6), cases (get single glyph / get multiple glyphs / adding glyph to full page creates new page / glyph larger than atlas throws / larger than standard slab size / non-first glyph larger causing overflow); getGlyph call fingerprint + official EXPECTED (pages.length / throws) matched TS truth generated from real 138-line TS test body with fake TextureAtlas/rasterizer/canvas (actual not compared, test-vector mode)",
+  "regressionCount": 5785,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5785/5785, 811 files)",
+  "planSection": "### textureAtlas.test.ts 翻译 + truth 测试（2026-11-29，累计 1531/1693 文件 tested）"
+}
