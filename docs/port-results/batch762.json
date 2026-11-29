@@ -1,0 +1,17 @@
+{
+  "batch": 762,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.ts",
+  "sourceLines": 300,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 573,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.dart",
+  "test": "test/monaco_batch762_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch762_truth.cjs",
+  "truth": "tool/ts2dart/batch762_truth.json",
+  "truthCases": 13,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (2 infos: file_names for the mandated 1:1 file name, unnecessary_nullable_for_final_variable_declarations); flutter analyze on the port and replay test",
+  "replay": "pass: flutter test test/monaco_batch762_test.dart (13/13), 13 cases matched TS truth generated from the real 300-line source with headless DOM / editor / menu / action / service fakes",
+  "regressionCount": 5110,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5110/5110, 755 files)",
+  "planSection": "### gutterIndicatorMenu.ts 翻译 + truth 测试（2026-11-29，累计 1476/1693 文件 tested）"
+}
