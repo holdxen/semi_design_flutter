@@ -1,0 +1,17 @@
+{
+  "batch": 792,
+  "source": "editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.ts",
+  "sourceLines": 409,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 144,
+  "dart": "lib/src/monaco/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.dart",
+  "test": "test/monaco_batch792_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch792_truth.cjs",
+  "truth": "tool/ts2dart/batch792_truth.json",
+  "truthCases": 12,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files (file_names baseline info only); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch792_test.dart (12/12), journal+state payloads matched TS truth generated from the real 409-line source via Object.create(proto) + transpiled real layout.ts + fake DOM/observable/scrollable modules; covers initial layout, geometry grow/shrink with viewportTop/viewportBottom anchors, logical + item pending anchors, leading/trailing slack, itemsChanged, gap change, applied-scroll correction, arrayEquals and setLogicalScrollPosition",
+  "regressionCount": 5415,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5415/5415, 786 files)",
+  "planSection": "### compressedVirtualizedScrollView.ts 翻译 + truth 测试（2026-11-29，累计 1506/1693 文件 tested）"
+}

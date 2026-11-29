@@ -150,7 +150,7 @@
 | 141 | editor | `editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.ts` | `lib/src/monaco/editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.dart` | tested |
 | 142 | editor | `editor/browser/widget/multiDiffEditor/colors.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/colors.dart` | tested |
 | 143 | editor | `editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollLayout.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollLayout.dart` | tested |
-| 144 | editor | `editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.dart` | pending |
+| 144 | editor | `editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.dart` | tested |
 | 145 | editor | `editor/browser/widget/multiDiffEditor/diffEditorItemTemplate.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/diffEditorItemTemplate.dart` | pending |
 | 146 | editor | `editor/browser/widget/multiDiffEditor/model.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/model.dart` | tested |
 | 147 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.dart` | tested |

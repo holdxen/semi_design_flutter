@@ -3138,3 +3138,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（service 类 / TextModel 构造 / DisposableStore / createServices），默认选项由 host 注入（tabSize=4, indentSize=4, insertSpaces=true, detectIndentation=true, defaultEOL=LF, largeFileOptimizations=true, bracket colorization defaults）；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch791_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖，6 个 case（resolve×3 + createTextModel / createModelServices / withEditorModel）；`test/monaco_batch791_test.dart` 用等价 fake 回放，6/6 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### compressedVirtualizedScrollView.ts 翻译 + truth 测试（2026-11-29，累计 1506/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.ts`（409 行）：接口（ICompressedVirtualizedScrollItem / ICompressedVirtualizedScrollViewContext / ICompressedVirtualizedScrollItemContext / ICompressedVirtualizedGeometryEdit）+ `CompressedVirtualizedScrollView`。核心可测逻辑：`_update` 状态机（geometryChanged / hasStableItems / pendingAnchor 三分支、revision 递增、leading/trailing slack 计算、createAnchoredSizeEditBatch + mapLogicalPosition 锚点映射、render/hide 分发）、`_render`、`arrayEquals`、`setLogicalScrollPosition` / `runWithScrollAnchor` 校验。
+- [x] 环境注入 seam（DOM h/style、Scrollable / SmoothScrollableElement、observableValue / observableSignal / autorun / globalTransaction、RunOnceScheduler、ObservableElementSizeObserver），layout 纯函数 1:1 复用已 tested 的 `compressedVirtualizedScrollLayout.dart`；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch792_truth.cjs` 加载真实 TS 源（bfbf12b），`Object.create(proto)` 注入私有字段直接驱动 `_update`，transpile 真实 layout.ts + fake DOM/observable 模块，12 个 case（initial / geometry_grow / geometry_shrink_scroll_up / anchor_logical / anchor_item / consume_leading_slack / trailing_slack_shrink / items_changed / gap_change / applied_scroll_correction / arrayEquals / setLogical）；`test/monaco_batch792_test.dart` 用等价 fake 回放，12/12 匹配。
+- [x] `flutter analyze` 零 error/warning/info（仅 file_names 基线 info）；全量回归 5415/5415 通过。
