@@ -1,0 +1,431 @@
+{
+  "source": "viewModelDecorations.test.ts",
+  "cases": [
+    [
+      "getDecorationsViewportData",
+      {
+        "journal": [],
+        "result": {
+          "decorations": [
+            {
+              "opts": {
+                "afterContentClassName": "a-dec1",
+                "beforeContentClassName": "b-dec1",
+                "className": "dec1",
+                "description": "test",
+                "inlineClassName": "i-dec1"
+              },
+              "range": {
+                "endColumn": 3,
+                "endLineNumber": 1,
+                "startColumn": 2,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec2",
+                "beforeContentClassName": "b-dec2",
+                "className": "dec2",
+                "description": "test",
+                "inlineClassName": "i-dec2"
+              },
+              "range": {
+                "endColumn": 14,
+                "endLineNumber": 1,
+                "startColumn": 2,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec3",
+                "beforeContentClassName": "b-dec3",
+                "className": "dec3",
+                "description": "test",
+                "inlineClassName": "i-dec3"
+              },
+              "range": {
+                "endColumn": 15,
+                "endLineNumber": 1,
+                "startColumn": 2,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec4",
+                "beforeContentClassName": "b-dec4",
+                "className": "dec4",
+                "description": "test",
+                "inlineClassName": "i-dec4"
+              },
+              "range": {
+                "endColumn": 36,
+                "endLineNumber": 1,
+                "startColumn": 2,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec5",
+                "beforeContentClassName": "b-dec5",
+                "className": "dec5",
+                "description": "test",
+                "inlineClassName": "i-dec5"
+              },
+              "range": {
+                "endColumn": 51,
+                "endLineNumber": 1,
+                "startColumn": 2,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec6",
+                "beforeContentClassName": "b-dec6",
+                "className": "dec6",
+                "description": "test",
+                "inlineClassName": "i-dec6"
+              },
+              "range": {
+                "endColumn": 14,
+                "endLineNumber": 1,
+                "startColumn": 14,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec7",
+                "beforeContentClassName": "b-dec7",
+                "className": "dec7",
+                "description": "test",
+                "inlineClassName": "i-dec7"
+              },
+              "range": {
+                "endColumn": 16,
+                "endLineNumber": 1,
+                "startColumn": 14,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec8",
+                "beforeContentClassName": "b-dec8",
+                "className": "dec8",
+                "description": "test",
+                "inlineClassName": "i-dec8"
+              },
+              "range": {
+                "endColumn": 36,
+                "endLineNumber": 1,
+                "startColumn": 14,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec9",
+                "beforeContentClassName": "b-dec9",
+                "className": "dec9",
+                "description": "test",
+                "inlineClassName": "i-dec9"
+              },
+              "range": {
+                "endColumn": 51,
+                "endLineNumber": 1,
+                "startColumn": 14,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec10",
+                "beforeContentClassName": "b-dec10",
+                "className": "dec10",
+                "description": "test",
+                "inlineClassName": "i-dec10"
+              },
+              "range": {
+                "endColumn": 18,
+                "endLineNumber": 1,
+                "startColumn": 16,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec11",
+                "beforeContentClassName": "b-dec11",
+                "className": "dec11",
+                "description": "test",
+                "inlineClassName": "i-dec11"
+              },
+              "range": {
+                "endColumn": 36,
+                "endLineNumber": 1,
+                "startColumn": 16,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec12",
+                "beforeContentClassName": "b-dec12",
+                "className": "dec12",
+                "description": "test",
+                "inlineClassName": "i-dec12"
+              },
+              "range": {
+                "endColumn": 51,
+                "endLineNumber": 1,
+                "startColumn": 16,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec13",
+                "beforeContentClassName": "b-dec13",
+                "className": "dec13",
+                "description": "test",
+                "inlineClassName": "i-dec13"
+              },
+              "range": {
+                "endColumn": 36,
+                "endLineNumber": 1,
+                "startColumn": 36,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec14",
+                "beforeContentClassName": "b-dec14",
+                "className": "dec14",
+                "description": "test",
+                "inlineClassName": "i-dec14"
+              },
+              "range": {
+                "endColumn": 51,
+                "endLineNumber": 1,
+                "startColumn": 36,
+                "startLineNumber": 1
+              }
+            },
+            {
+              "opts": {
+                "afterContentClassName": "a-dec15",
+                "beforeContentClassName": "b-dec15",
+                "className": "dec15",
+                "description": "test",
+                "inlineClassName": "i-dec15"
+              },
+              "range": {
+                "endColumn": 51,
+                "endLineNumber": 1,
+                "startColumn": 40,
+                "startLineNumber": 1
+              }
+            }
+          ],
+          "lineContents": [
+            [
+              1,
+              "hello world, "
+            ],
+            [
+              2,
+              "this is a "
+            ],
+            [
+              3,
+              "buffer that "
+            ],
+            [
+              4,
+              "will be "
+            ],
+            [
+              5,
+              "wrapped"
+            ]
+          ],
+          "opts": {
+            "wordWrap": "wordWrapColumn",
+            "wordWrapColumn": 13
+          },
+          "queries": {
+            "renderLines": [
+              [
+                {
+                  "endColumn": 11,
+                  "endLineNumber": 2,
+                  "startColumn": 1,
+                  "startLineNumber": 1
+                },
+                1
+              ],
+              [
+                {
+                  "endColumn": 13,
+                  "endLineNumber": 3,
+                  "startColumn": 1,
+                  "startLineNumber": 2
+                },
+                2
+              ],
+              [
+                {
+                  "endColumn": 13,
+                  "endLineNumber": 3,
+                  "startColumn": 1,
+                  "startLineNumber": 2
+                },
+                3
+              ]
+            ],
+            "viewport": [
+              {
+                "endColumn": 13,
+                "endLineNumber": 3,
+                "startColumn": 1,
+                "startLineNumber": 2
+              }
+            ]
+          },
+          "text": [
+            "hello world, this is a buffer that will be wrapped"
+          ]
+        }
+      }
+    ],
+    [
+      "issue #17208: Problem scrolling in 1.8.0",
+      {
+        "journal": [],
+        "result": {
+          "decorations": [
+            {
+              "opts": {
+                "beforeContentClassName": "dec1",
+                "description": "test"
+              },
+              "range": {
+                "endColumn": 51,
+                "endLineNumber": 1,
+                "startColumn": 50,
+                "startLineNumber": 1
+              }
+            }
+          ],
+          "lineContents": [
+            [
+              1,
+              "hello world, "
+            ],
+            [
+              2,
+              "this is a "
+            ],
+            [
+              3,
+              "buffer that "
+            ],
+            [
+              4,
+              "will be "
+            ],
+            [
+              5,
+              "wrapped"
+            ]
+          ],
+          "opts": {
+            "wordWrap": "wordWrapColumn",
+            "wordWrapColumn": 13
+          },
+          "queries": {
+            "renderLines": [
+              [
+                {
+                  "endColumn": 13,
+                  "endLineNumber": 3,
+                  "startColumn": 1,
+                  "startLineNumber": 2
+                },
+                2
+              ],
+              [
+                {
+                  "endColumn": 13,
+                  "endLineNumber": 3,
+                  "startColumn": 1,
+                  "startLineNumber": 2
+                },
+                3
+              ]
+            ],
+            "viewport": [
+              {
+                "endColumn": 13,
+                "endLineNumber": 3,
+                "startColumn": 1,
+                "startLineNumber": 2
+              }
+            ]
+          },
+          "text": [
+            "hello world, this is a buffer that will be wrapped"
+          ]
+        }
+      }
+    ],
+    [
+      "issue #37401: Allow both before and after decorations on empty line",
+      {
+        "journal": [],
+        "result": {
+          "decorations": [
+            {
+              "opts": {
+                "afterContentClassName": "after1",
+                "beforeContentClassName": "before1",
+                "description": "test"
+              },
+              "range": {
+                "endColumn": 1,
+                "endLineNumber": 1,
+                "startColumn": 1,
+                "startLineNumber": 1
+              }
+            }
+          ],
+          "lineContents": [],
+          "opts": {},
+          "queries": {
+            "renderLines": [
+              [
+                {
+                  "endColumn": 1,
+                  "endLineNumber": 1,
+                  "startColumn": 1,
+                  "startLineNumber": 1
+                },
+                1
+              ]
+            ],
+            "viewport": []
+          },
+          "text": [
+            ""
+          ]
+        }
+      }
+    ]
+  ]
+}

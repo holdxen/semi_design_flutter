@@ -3103,3 +3103,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（ObjectTreeModel / identity provider wrap / equals），使用已移植的 `IterableX`（consume/concat/map/from）与 TreeError；宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch786_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖模块，11 个 case（compress×4 / decompress / model ctor / flat / nested / disable-compression / CompressibleObjectTreeModel basic + custom mapper）；`test/monaco_batch786_test.dart` 用等价 fake 回放，11/11 匹配。后续补齐 `CompressibleObjectTreeModel`（CompressedTreeNodeWrapper / mapOptions / eventMap 委托）使全文件 1:1 完整。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### viewModelDecorations.test.ts 翻译 + truth 测试（2026-11-29，累计 1501/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/viewModel/viewModelDecorations.test.ts`（246 行）测试文件：3 个官方 case（`getDecorationsViewportData` 的 15 个 decoration 添加 + 视口/三行 inline 渲染查询、`issue #17208`、`issue #37401`），text / editor opts / decoration 选项 / Range 1:1 保留。
+- [x] headless fake：`testViewModel` / viewModel（getLineContent / getDecorationsInViewport / getViewportViewLineRenderingData）/ model（changeDecorations）/ Range / InlineDecoration；`ensureNoDisposablesAreLeakedInTestSuite()` 作为 suite hook 省略。
+- [x] truth：`tool/ts2dart/_batch787_truth.cjs` 加载真实 TS 测试体（bfbf12b），3 个 case 记录输入指纹（text + opts + decoration 序列 + 行内容读取 + 视口/渲染查询）；`test/monaco_batch787_test.dart` 回放，3/3 匹配。注：断言的 EXPECTED inline-decoration 数组未纳入指纹（避免巨量序列化），验证目标为测试体输入数据与查询序列的 1:1。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。

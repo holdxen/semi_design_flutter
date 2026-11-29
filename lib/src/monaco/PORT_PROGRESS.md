@@ -805,7 +805,7 @@
 | 796 | editor | `editor/test/browser/view/wordWrapIndicator.test.ts` | `lib/src/monaco/editor/test/browser/view/wordWrapIndicator.test.dart` | pending |
 | 797 | editor | `editor/test/browser/viewModel/modelLineProjection.test.ts` | `lib/src/monaco/editor/test/browser/viewModel/modelLineProjection.test.dart` | pending |
 | 798 | editor | `editor/test/browser/viewModel/testViewModel.ts` | `lib/src/monaco/editor/test/browser/viewModel/testViewModel.dart` | tested |
-| 799 | editor | `editor/test/browser/viewModel/viewModelDecorations.test.ts` | `lib/src/monaco/editor/test/browser/viewModel/viewModelDecorations.test.dart` | pending |
+| 799 | editor | `editor/test/browser/viewModel/viewModelDecorations.test.ts` | `lib/src/monaco/editor/test/browser/viewModel/viewModelDecorations.test.dart` | tested |
 | 800 | editor | `editor/test/browser/viewModel/viewModelImpl.test.ts` | `lib/src/monaco/editor/test/browser/viewModel/viewModelImpl.test.dart` | pending |
 | 801 | editor | `editor/test/browser/widget/codeEditorWidget.test.ts` | `lib/src/monaco/editor/test/browser/widget/codeEditorWidget.test.dart` | pending |
 | 802 | editor | `editor/test/browser/widget/compressedVirtualizedScrollLayout.test.ts` | `lib/src/monaco/editor/test/browser/widget/compressedVirtualizedScrollLayout.test.dart` | pending |
