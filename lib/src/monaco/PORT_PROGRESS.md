@@ -450,7 +450,7 @@
 | 441 | editor | `editor/contrib/dnd/browser/dragAndDropCommand.ts` | `lib/src/monaco/editor/contrib/dnd/browser/dragAndDropCommand.dart` | tested |
 | 442 | editor | `editor/contrib/documentSymbols/browser/documentSymbols.ts` | `lib/src/monaco/editor/contrib/documentSymbols/browser/documentSymbols.dart` | tested |
 | 443 | editor | `editor/contrib/documentSymbols/browser/outlineModel.ts` | `lib/src/monaco/editor/contrib/documentSymbols/browser/outlineModel.dart` | tested |
-| 444 | editor | `editor/contrib/documentSymbols/test/browser/outlineModel.test.ts` | `lib/src/monaco/editor/contrib/documentSymbols/test/browser/outlineModel.test.dart` | pending |
+| 444 | editor | `editor/contrib/documentSymbols/test/browser/outlineModel.test.ts` | `lib/src/monaco/editor/contrib/documentSymbols/test/browser/outlineModel.test.dart` | tested |
 | 445 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.dart` | tested |
 | 446 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteController.dart` | pending |
 | 447 | editor | `editor/contrib/dropOrPasteInto/browser/defaultProviders.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/defaultProviders.dart` | tested |

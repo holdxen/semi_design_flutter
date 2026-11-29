@@ -3160,3 +3160,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch794_truth.cjs` 加载真实 TS 测试体（bfbf12b），transpile 后追加 `exports.__mapChange = mapChange`，fake TextModel 发射的 change 经**真实 mapChange** 映射；2 个 case（Basic 全序列 + mapChangeBranches 六分支直测）记录映射实际值 + 官方 EXPECTED + 操作序列 + change 队列；`test/monaco_batch794_test.dart` 用等价 fake 回放，2/2 匹配。
 - [x] 坑：TS `recordedChanges.splice(0)` 返回被移除元素再清空；Dart 不能用级联 `recordedChanges..clear()`（返回清空后的空表），改用 `_drain()` 先复制快照再清空。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5424/5424 通过。
+
+### outlineModel.test.ts 翻译 + truth 测试（2026-11-29，累计 1509/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/documentSymbols/test/browser/outlineModel.test.ts`（226 行）测试文件：3 个同步 `updateMarker` case（marker 按 range 相交分配到 OutlineElement / OutlineGroup、父子层级抢占、多 group 分配），2 个异步 service case（create cached / cached-cancel，依赖 documentSymbol provider + debounce）作为 suite-level 省略。
+- [x] 复用已 tested 的 `outlineModel.dart`（真实 OutlineElement / OutlineGroup / OutlineMarker / OutlineDocumentSymbol / Range），env seam 注入 Range / symbol / marker 工厂与 assert；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch795_truth.cjs` 加载真实 transpile 的 `outlineModel.ts` + 真实测试体（bfbf12b），fake service/URI/model/lifecycle 模块，3 个 case 记录官方断言的 marker count；`test/monaco_batch795_test.dart` 用已移植 outlineModel.dart 等价回放，5/5 匹配（含 2 个 skip case）。
+- [x] 坑：Dart `OutlineGroup.updateMarker(List<OutlineMarker?>)` 内部会把已消费的 marker 置 null；若传入 `List<OutlineMarker>.cast<OutlineMarker?>()` 的 cast view，底层仍是非 nullable 列表，置 null 抛类型错误——必须显式构造 `List<OutlineMarker?>`（nullable 元素表）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5429/5429 通过。
