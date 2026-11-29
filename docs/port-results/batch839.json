@@ -1,0 +1,17 @@
+{
+  "batch": 839,
+  "source": "editor/test/common/diff/diffComputer.test.ts",
+  "sourceLines": 1091,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 820,
+  "dart": "lib/src/monaco/editor/test/common/diff/diffComputer.test.dart",
+  "test": "test/monaco_batch839_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch839_truth.cjs",
+  "truth": "tool/ts2dart/batch839_truth.json",
+  "truthCases": 49,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch839_test.dart (49/49), diff computer cases (insertions/deletions/changes/charChanges/whitespace/edge cases); assertDiff input fingerprint + official EXPECTED ILineChange[] matched TS truth (test-vector mode)",
+  "regressionCount": 6301,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6301/6301, 833 files)",
+  "planSection": "### diffComputer.test.ts 翻译 + truth 测试（2026-11-29，累计 1553/1693 文件 tested）"
+}

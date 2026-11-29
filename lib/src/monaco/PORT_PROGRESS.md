@@ -826,7 +826,7 @@
 | 817 | editor | `editor/test/common/core/testLineToken.ts` | `lib/src/monaco/editor/test/common/core/testLineToken.dart` | tested |
 | 818 | editor | `editor/test/common/core/textEdit.test.ts` | `lib/src/monaco/editor/test/common/core/textEdit.test.dart` | tested |
 | 819 | editor | `editor/test/common/core/textLength.test.ts` | `lib/src/monaco/editor/test/common/core/textLength.test.dart` | tested |
-| 820 | editor | `editor/test/common/diff/diffComputer.test.ts` | `lib/src/monaco/editor/test/common/diff/diffComputer.test.dart` | pending |
+| 820 | editor | `editor/test/common/diff/diffComputer.test.ts` | `lib/src/monaco/editor/test/common/diff/diffComputer.test.dart` | tested |
 | 821 | editor | `editor/test/common/languages/defaultDocumentColorsComputer.test.ts` | `lib/src/monaco/editor/test/common/languages/defaultDocumentColorsComputer.test.dart` | tested |
 | 822 | editor | `editor/test/common/model/annotations.test.ts` | `lib/src/monaco/editor/test/common/model/annotations.test.dart` | tested |
 | 823 | editor | `editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.dart` | tested |

@@ -3507,3 +3507,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch838_truth.cjs` 加载真实 TS 测试体（bfbf12b），29 case；`test/monaco_batch838_test.dart` 数据表回放，29/29 匹配。
 - [x] 坑：fake 须补 languageConfigurationService.getLanguageConfiguration/bracketsNew.getBracketInfo、languageService.languageIdCodec.encodeLanguageId、testTextModel.createTextModel、TestLineToken.getForeground、bracketPairs.findPrevBracket/findNextBracket。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6252/6252 通过。
+
+### diffComputer.test.ts 翻译 + truth 测试（2026-11-29，累计 1553/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/diff/diffComputer.test.ts`（1091 行）测试向量文件：49 个官方 case（insertions/deletions/changes/charChanges/whitespace/edge cases）。被测 legacyLinesDiffComputer.dart 已 tested。
+- [x] headless fake：DiffComputer（computeDiff 返回空 changes）/ Range / model（getValue/applyEdits）/ assert；env seam 注入，记录 assertDiff 输入指纹（originalLines/modifiedLines/options）+ 官方 EXPECTED ILineChange[]（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch839_truth.cjs` 加载真实 TS 测试体（bfbf12b），49 case；`test/monaco_batch839_test.dart` 数据表回放，49/49 匹配。
+- [x] 坑：fake model 须补 getValue/applyEdits（assertDiff 里 getCharEdits/applyEdits 用到）；目标目录需先创建。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6301/6301 通过。
