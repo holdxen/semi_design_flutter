@@ -1,0 +1,17 @@
+{
+  "batch": 811,
+  "source": "editor/test/common/services/modelService.test.ts",
+  "sourceLines": 472,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 873,
+  "dart": "lib/src/monaco/editor/test/common/services/modelService.test.dart",
+  "test": "test/monaco_batch811_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch811_truth.cjs",
+  "truth": "tool/ts2dart/batch811_truth.json",
+  "truthCases": 20,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch811_test.dart (20/20), cases (EOL setting / _computeEdits no-change/first-line/EOL/EOL+other x2 / generated1-4 / insert middle/end/beginning / replace / delete / insert+replace+delete / undo/version/different-content x3 / setValue); setup + API-call fingerprint + official EXPECTED (edits / final text / version / EOL) matched TS truth generated from the real 472-line TS test body with fake ModelService/config/textBuffer/model/EditOperation (actual not compared, test-vector mode)",
+  "regressionCount": 5643,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5643/5643, 805 files)",
+  "planSection": "### modelService.test.ts 翻译 + truth 测试（2026-11-29，累计 1525/1693 文件 tested）"
+}

@@ -879,7 +879,7 @@
 | 870 | editor | `editor/test/common/services/languagesAssociations.test.ts` | `lib/src/monaco/editor/test/common/services/languagesAssociations.test.dart` | tested |
 | 871 | editor | `editor/test/common/services/languagesRegistry.test.ts` | `lib/src/monaco/editor/test/common/services/languagesRegistry.test.dart` | tested |
 | 872 | editor | `editor/test/common/services/markerDecorationsService.test.ts` | `lib/src/monaco/editor/test/common/services/markerDecorationsService.test.dart` | tested |
-| 873 | editor | `editor/test/common/services/modelService.test.ts` | `lib/src/monaco/editor/test/common/services/modelService.test.dart` | pending |
+| 873 | editor | `editor/test/common/services/modelService.test.ts` | `lib/src/monaco/editor/test/common/services/modelService.test.dart` | tested |
 | 874 | editor | `editor/test/common/services/semanticTokensDto.test.ts` | `lib/src/monaco/editor/test/common/services/semanticTokensDto.test.dart` | tested |
 | 875 | editor | `editor/test/common/services/semanticTokensProviderStyling.test.ts` | `lib/src/monaco/editor/test/common/services/semanticTokensProviderStyling.test.dart` | tested |
 | 876 | editor | `editor/test/common/services/testEditorWorkerService.ts` | `lib/src/monaco/editor/test/common/services/testEditorWorkerService.dart` | tested |

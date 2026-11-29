@@ -3285,3 +3285,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch810_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖但内联真实 `_getInverseEditRanges` 算法（从 pieceTreeTextBuffer.ts 1:1 转录），18 case 的 actual==官方 EXPECTED；`test/monaco_batch810_test.dart` 用真实移植算法回放，18/18 匹配。高质量验证（非仅输入指纹）。
 - [x] 坑：TS 源码 `editOp(..., ['', '  '])` 的字符串数组解析不可对元素 `.strip()`——空格内容 `'  '` 是 `firstLineLength`/inverse column 的关键；truth case key 用 `suite :: name`（两个 suite 有同名 'many edits'），避免按 name 查找互相覆盖。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5623/5623 通过。
+
+### modelService.test.ts 翻译 + truth 测试（2026-11-29，累计 1525/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/services/modelService.test.ts`（472 行）测试向量文件：20 个官方 case（EOL setting depending on root / _computeEdits 的 no-change、first-line、EOL、EOL+other ×2 / generated1-4 / insert middle/end/beginning / replace / delete / insert+replace+delete / undo×3 / setValue clear undo）+ assertComputeEdits 辅助；`GENERATE_TESTS=false` 的随机生成辅助为惰性死代码省略。
+- [x] headless fake：ModelService / config service / createTextModel / createTextBuffer / EditOperation.replaceMove / URI / model（pushEditOperations/undo/setValue/version）/ assert；env seam 注入，记录 setup + API 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。被测 modelService.dart 未移植（pending）。
+- [x] truth：`tool/ts2dart/_batch811_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，20 个 case 记录调用指纹 + 官方断言；`test/monaco_batch811_test.dart` 用数据表驱动回放，20/20 匹配。
+- [x] 坑：fake `instantiationService.get` 对任何 token 返回 modelService fake；undo case 需 `URI.parse`、model.undo()、modelService.destroyModel、pushEditOperations 调第三参回调；URI fake 用纯 `{scheme, path}`（避免 norm 把 toString 函数序列化成字符串导致脆弱比对）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5643/5643 通过。

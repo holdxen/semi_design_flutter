@@ -1,0 +1,85 @@
+{
+  "source": "modelService.test.ts",
+  "cases": [
+    [
+      "EOL setting respected depending on root",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",1],[\"strictEqual\",\"EXPECTED\",2],[\"strictEqual\",\"EXPECTED\",1]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createModel\",\"farboo\",null],[\"createModel\",\"farboo\",{\"path\":\"/myroot/myfile.txt\",\"scheme\":\"file\"}],[\"createModel\",\"farboo\",{\"path\":\"/other/myfile.txt\",\"scheme\":\"file\"}],[\"modelDispose\",null],[\"modelDispose\",{\"path\":\"/myroot/myfile.txt\",\"scheme\":\"file\"}],[\"modelDispose\",{\"path\":\"/other/myfile.txt\",\"scheme\":\"file\"}]]}"
+    ],
+    [
+      "_computeEdits no change",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[]]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\"],[\"createTextBuffer\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\",1],[\"_computeEdits\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\"]]}"
+    ],
+    [
+      "_computeEdits first line changed",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[{\"operation\":\"replaceMove\",\"range\":[1,1,2,1],\"text\":\"This is line One\\n\"}]]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\"],[\"createTextBuffer\",\"This is line One\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\",1],[\"_computeEdits\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\",\"This is line One\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\"]]}"
+    ],
+    [
+      "_computeEdits EOL changed",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[]]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\"],[\"createTextBuffer\",\"This is line one\\r\\nand this is line number two\\r\\nit is followed by #3\\r\\nand finished with the fourth.\",1],[\"_computeEdits\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\",\"This is line one\\r\\nand this is line number two\\r\\nit is followed by #3\\r\\nand finished with the fourth.\"]]}"
+    ],
+    [
+      "_computeEdits EOL and other change 1",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[{\"operation\":\"replaceMove\",\"range\":[1,1,4,1],\"text\":\"This is line One\\r\\nand this is line number two\\r\\nIt is followed by #3\\r\\n\"}]]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\"],[\"createTextBuffer\",\"This is line One\\r\\nand this is line number two\\r\\nIt is followed by #3\\r\\nand finished with the fourth.\",1],[\"_computeEdits\",\"This is line one\\nand this is line number two\\nit is followed by #3\\nand finished with the fourth.\",\"This is line One\\r\\nand this is line number two\\r\\nIt is followed by #3\\r\\nand finished with the fourth.\"]]}"
+    ],
+    [
+      "_computeEdits EOL and other change 2",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[{\"operation\":\"replaceMove\",\"range\":[3,2,3,2],\"text\":\"\\r\\n\"}]]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"package main\\nfunc foo() {\\n}\"],[\"createTextBuffer\",\"package main\\r\\nfunc foo() {\\r\\n}\\r\\n\",1],[\"_computeEdits\",\"package main\\nfunc foo() {\\n}\",\"package main\\r\\nfunc foo() {\\r\\n}\\r\\n\"]]}"
+    ],
+    [
+      "generated1",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"tcnr\\nrxwlicro\\nvnzy\\n\\n\\npjzcogzur\\nptmxyp\\ndfyshia\\npee\\nygg\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"pram\\nokctibad\\npjuwtemued\\nknnnm\\nu\\n\"],[\"createTextBuffer\",\"tcnr\\nrxwlicro\\nvnzy\\n\\n\\npjzcogzur\\nptmxyp\\ndfyshia\\npee\\nygg\",1],[\"_computeEdits\",\"pram\\nokctibad\\npjuwtemued\\nknnnm\\nu\\n\",\"tcnr\\nrxwlicro\\nvnzy\\n\\n\\npjzcogzur\\nptmxyp\\ndfyshia\\npee\\nygg\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "generated2",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"vdl\\n\\ntchgz\\nbhx\\nnyl\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"\\nitls\\nhrilyhesv\\n\"],[\"createTextBuffer\",\"vdl\\n\\ntchgz\\nbhx\\nnyl\",1],[\"_computeEdits\",\"\\nitls\\nhrilyhesv\\n\",\"vdl\\n\\ntchgz\\nbhx\\nnyl\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "generated3",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"s\\nqj\\ntu\\nur\\nqerhjjhyvx\\nt\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"ubrbrcv\\nwv\\nxodspybszt\\ns\\nwednjxm\\nfklajt\\nfyfc\\nlvejgge\\nrtpjlodmmk\\narivtgmjdm\"],[\"createTextBuffer\",\"s\\nqj\\ntu\\nur\\nqerhjjhyvx\\nt\",1],[\"_computeEdits\",\"ubrbrcv\\nwv\\nxodspybszt\\ns\\nwednjxm\\nfklajt\\nfyfc\\nlvejgge\\nrtpjlodmmk\\narivtgmjdm\",\"s\\nqj\\ntu\\nur\\nqerhjjhyvx\\nt\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "generated4",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"yk\\n\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"ig\\nkh\\nhxegci\\nsmvker\\npkdmjjdqnv\\nvgkkqqx\\n\\njrzeb\"],[\"createTextBuffer\",\"yk\\n\",1],[\"_computeEdits\",\"ig\\nkh\\nhxegci\\nsmvker\\npkdmjjdqnv\\nvgkkqqx\\n\\njrzeb\",\"yk\\n\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "does insertions in the middle of the document",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"line 1\\nline 2\\nline 5\\nline 3\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"line 1\\nline 2\\nline 3\"],[\"createTextBuffer\",\"line 1\\nline 2\\nline 5\\nline 3\",1],[\"_computeEdits\",\"line 1\\nline 2\\nline 3\",\"line 1\\nline 2\\nline 5\\nline 3\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "does insertions at the end of the document",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"line 1\\nline 2\\nline 3\\nline 4\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"line 1\\nline 2\\nline 3\"],[\"createTextBuffer\",\"line 1\\nline 2\\nline 3\\nline 4\",1],[\"_computeEdits\",\"line 1\\nline 2\\nline 3\",\"line 1\\nline 2\\nline 3\\nline 4\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "does insertions at the beginning of the document",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"line 0\\nline 1\\nline 2\\nline 3\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"line 1\\nline 2\\nline 3\"],[\"createTextBuffer\",\"line 0\\nline 1\\nline 2\\nline 3\",1],[\"_computeEdits\",\"line 1\\nline 2\\nline 3\",\"line 0\\nline 1\\nline 2\\nline 3\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "does replacements",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"line 1\\nline 7\\nline 3\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"line 1\\nline 2\\nline 3\"],[\"createTextBuffer\",\"line 1\\nline 7\\nline 3\",1],[\"_computeEdits\",\"line 1\\nline 2\\nline 3\",\"line 1\\nline 7\\nline 3\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "does deletions",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"line 1\\nline 3\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"line 1\\nline 2\\nline 3\"],[\"createTextBuffer\",\"line 1\\nline 3\",1],[\"_computeEdits\",\"line 1\\nline 2\\nline 3\",\"line 1\\nline 3\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "does insert, replace, and delete",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"line 0\\nline 1\\nreplace line 2\\nline 3\\nline 5\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createTextModel\",\"line 1\\nline 2\\nline 3\\nline 4\\nline 5\"],[\"createTextBuffer\",\"line 0\\nline 1\\nreplace line 2\\nline 3\\nline 5\",1],[\"_computeEdits\",\"line 1\\nline 2\\nline 3\\nline 4\\nline 5\",\"line 0\\nline 1\\nreplace line 2\\nline 3\\nline 5\"],[\"pushEditOperations\",[]],[\"modelDispose\",null]]}"
+    ],
+    [
+      "maintains undo for same resource and same content",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"text1\"],[\"strictEqual\",\"EXPECTED\",\"text\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createModel\",\"text\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"pushEditOperations\",[{\"range\":[1,5,1,5],\"text\":\"1\"}]],[\"destroyModel\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"createModel\",\"text1\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"undo\"],[\"destroyModel\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}]]}"
+    ],
+    [
+      "maintains version id and alternative version id for same resource and same content",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"text1\"],[\"strictEqual\",\"EXPECTED\",2],[\"strictEqual\",\"EXPECTED\",2]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createModel\",\"text\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"pushEditOperations\",[{\"range\":[1,5,1,5],\"text\":\"1\"}]],[\"destroyModel\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"createModel\",\"text1\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"destroyModel\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}]]}"
+    ],
+    [
+      "does not maintain undo for same resource and different content",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"text1\"],[\"strictEqual\",\"EXPECTED\",\"text2\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createModel\",\"text\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"pushEditOperations\",[{\"range\":[1,5,1,5],\"text\":\"1\"}]],[\"destroyModel\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"createModel\",\"text2\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"undo\"],[\"destroyModel\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}]]}"
+    ],
+    [
+      "setValue should clear undo stack",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"text1\"],[\"strictEqual\",\"EXPECTED\",\"text2\"]],\"calls\":[[\"setUserConfiguration\",\"files\",{\"eol\":\"\\n\"},null],[\"setUserConfiguration\",\"files\",{\"eol\":\"\\r\\n\"},{\"path\":\"/myroot\",\"scheme\":\"file\"}],[\"createModelServices\",1],[\"serviceGet\",\"undefined\"],[\"createModel\",\"text\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}],[\"pushEditOperations\",[{\"range\":[1,5,1,5],\"text\":\"1\"}]],[\"setValue\",\"text2\"],[\"undo\"],[\"destroyModel\",{\"path\":\"file://test.txt\",\"scheme\":\"file\"}]]}"
+    ]
+  ]
+}
