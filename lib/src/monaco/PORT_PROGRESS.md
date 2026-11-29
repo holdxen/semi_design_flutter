@@ -1158,7 +1158,7 @@
 | 1149 | platform | `platform/actionWidget/browser/actionWidgetMotion.ts` | `lib/src/monaco/platform/actionWidget/browser/actionWidgetMotion.dart` | tested |
 | 1150 | platform | `platform/actionWidget/common/actionWidget.ts` | `lib/src/monaco/platform/actionWidget/common/actionWidget.dart` | tested |
 | 1151 | platform | `platform/actions/browser/actionViewItemService.ts` | `lib/src/monaco/platform/actions/browser/actionViewItemService.dart` | tested |
-| 1152 | platform | `platform/actions/browser/menuEntryActionViewItem.ts` | `lib/src/monaco/platform/actions/browser/menuEntryActionViewItem.dart` | pending |
+| 1152 | platform | `platform/actions/browser/menuEntryActionViewItem.ts` | `lib/src/monaco/platform/actions/browser/menuEntryActionViewItem.dart` | tested |
 | 1153 | platform | `platform/actions/browser/toolbar.ts` | `lib/src/monaco/platform/actions/browser/toolbar.dart` | pending |
 | 1154 | platform | `platform/actions/common/actions.ts` | `lib/src/monaco/platform/actions/common/actions.dart` | tested |
 | 1155 | platform | `platform/actions/common/menuService.ts` | `lib/src/monaco/platform/actions/common/menuService.dart` | tested |

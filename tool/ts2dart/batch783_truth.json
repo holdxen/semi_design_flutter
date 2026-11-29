@@ -1,0 +1,158 @@
+{
+  "source": "menuEntryActionViewItem.ts",
+  "cases": [
+    [
+      "flat_context_navigation_primary",
+      {
+        "journal": [],
+        "result": {
+          "ids": [
+            "nav1",
+            "nav2",
+            "separator",
+            "edit1"
+          ]
+        }
+      }
+    ],
+    [
+      "context_primary_secondary",
+      {
+        "journal": [],
+        "result": {
+          "primary": [
+            "nav"
+          ],
+          "secondary": [
+            "edit",
+            "separator",
+            "other"
+          ]
+        }
+      }
+    ],
+    [
+      "flat_context_custom_primary_group",
+      {
+        "journal": [],
+        "result": {
+          "ids": [
+            "nav",
+            "foo1"
+          ]
+        }
+      }
+    ],
+    [
+      "actionbar_primary_separators",
+      {
+        "journal": [],
+        "result": {
+          "primary": [
+            "a",
+            "b"
+          ],
+          "secondary": [
+            "c"
+          ]
+        }
+      }
+    ],
+    [
+      "flat_actionbar_inline_submenu",
+      {
+        "journal": [],
+        "result": {
+          "ids": [
+            "s1",
+            "s2",
+            "a"
+          ]
+        }
+      }
+    ],
+    [
+      "fill_actionbar_no_inline",
+      {
+        "journal": [],
+        "result": {
+          "primary": [
+            "[submenu]",
+            "a"
+          ],
+          "secondary": []
+        }
+      }
+    ],
+    [
+      "dropdown_default_first_action",
+      {
+        "journal": [
+          [
+            "onWillRun"
+          ]
+        ],
+        "result": {
+          "defaultActionId": "first"
+        }
+      }
+    ],
+    [
+      "dropdown_persisted_known_action",
+      {
+        "journal": [
+          [
+            "onWillRun"
+          ]
+        ],
+        "result": {
+          "defaultActionId": "second"
+        }
+      }
+    ],
+    [
+      "dropdown_persisted_unknown_falls_back",
+      {
+        "journal": [
+          [
+            "onWillRun"
+          ]
+        ],
+        "result": {
+          "defaultActionId": "first"
+        }
+      }
+    ],
+    [
+      "dropdown_no_toggle_ignores_persisted",
+      {
+        "journal": [],
+        "result": {
+          "defaultActionId": "first"
+        }
+      }
+    ],
+    [
+      "dropdown_exclude_primary_ids",
+      {
+        "journal": [
+          [
+            "onWillRun"
+          ],
+          [
+            "separatorClean",
+            [
+              "second"
+            ]
+          ]
+        ],
+        "result": {
+          "defaultActionId": "first",
+          "dropdownIds": [
+            "second"
+          ]
+        }
+      }
+    ]
+  ]
+}

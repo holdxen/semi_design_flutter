@@ -3075,3 +3075,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（DOM / scrollable / aria / context key / markdown renderer / editor / signature model / color+icon registration），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch782_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，11 个 case 记录 journal + result；`test/monaco_batch782_test.dart` 用等价 fake 回放，11/11 匹配。
 - [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。
+
+### menuEntryActionViewItem.ts 翻译 + truth 测试（2026-11-29，累计 1497/1693 文件 tested）
+
+- [x] 1:1 翻译 `platform/actions/browser/menuEntryActionViewItem.ts`（691 行）：`getContextMenuActions` / `getFlatContextMenuActions` / `getActionBarActions` / `getFlatActionBarActions` / `fillInActionBarActions`（`fillInActions` 的 primary/secondary 分组、separator 插入、submenu inline）、`MenuEntryActionViewItem` / `TextOnlyMenuEntryActionViewItem` / `SubmenuEntryActionViewItem` / `DropdownWithDefaultActionViewItem` / `createActionViewItem`。核心可测逻辑：action 分组与 submenu inline、dropdown 的 default action 选择（持久化 id / 首次 / 回退 / no-toggle）、exclude-primary 过滤、primary-checked 切换、alt 命令选择。
+- [x] 环境注入 seam（DOM / lifecycle / action / storage / instantiation / command / keybinding / theme / accessibility / hover / localize / icon / modifier emitter），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch783_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，11 个 case 记录 journal + result；`test/monaco_batch783_test.dart` 用等价 fake 回放，11/11 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。
