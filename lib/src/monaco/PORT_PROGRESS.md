@@ -583,7 +583,7 @@
 | 574 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.dart` | pending |
 | 575 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.dart` | tested |
 | 576 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.dart` | tested |
-| 577 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.dart` | pending |
+| 577 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.dart` | tested |
 | 578 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsView.dart` | pending |
 | 579 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewInterface.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewInterface.dart` | tested |
 | 580 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewProducer.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewProducer.dart` | tested |

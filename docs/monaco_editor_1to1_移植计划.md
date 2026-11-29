@@ -3014,3 +3014,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### objectTree.ts 翻译 + truth 测试（2026-11-29，累计 1485/1693 文件 tested）
+
+
+### inlineEditsNewUsers.ts 翻译 + truth 测试（2026-11-29，累计 1486/1693 文件 tested）

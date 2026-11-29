@@ -1,0 +1,1231 @@
+{
+  "batch": 772,
+  "source": "/Users/zhouguiqing/Documents/Code/Html/vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.ts",
+  "cases": [
+    {
+      "name": "activeUserSkipsSetup",
+      "setup": {
+        "initialUserKind": "active",
+        "configValue": false,
+        "modelId": "a1",
+        "indicatorId": "ind1",
+        "indicatorVisible": true
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "a2"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "active"
+        ]
+      ],
+      "snapshot": {
+        "storage": "active",
+        "setupDone": true,
+        "activeId": "a2"
+      }
+    },
+    {
+      "name": "firstTimeNoModel",
+      "setup": {
+        "initialUserKind": "firstTime",
+        "configValue": false
+      },
+      "steps": [
+        {
+          "op": "setCollapsedVisible",
+          "value": true
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "collapsedAnimation"
+        ]
+      ],
+      "snapshot": {
+        "storage": "firstTime",
+        "setupDone": true,
+        "activeId": null
+      }
+    },
+    {
+      "name": "firstTimeSixAnimationsPromoteToSecondTime",
+      "setup": {
+        "initialUserKind": "firstTime",
+        "configValue": false
+      },
+      "steps": [
+        {
+          "op": "setIndicator",
+          "indicator": "ind1"
+        },
+        {
+          "op": "setModel",
+          "model": "c1"
+        },
+        {
+          "op": "setIndicatorVisible",
+          "value": true
+        },
+        {
+          "op": "setModel",
+          "model": "c2"
+        },
+        {
+          "op": "setModel",
+          "model": "c3"
+        },
+        {
+          "op": "setModel",
+          "model": "c4"
+        },
+        {
+          "op": "setModel",
+          "model": "c5"
+        },
+        {
+          "op": "setModel",
+          "model": "c6"
+        },
+        {
+          "op": "setModel",
+          "model": "c7"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageStore",
+          "inlineEditsGutterIndicatorUserKind",
+          "secondTime",
+          -1,
+          0
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ]
+      ],
+      "snapshot": {
+        "storage": "secondTime",
+        "setupDone": true,
+        "activeId": "c7"
+      }
+    },
+    {
+      "name": "hoverPromotesImmediately",
+      "setup": {
+        "initialUserKind": "firstTime",
+        "configValue": false,
+        "indicatorId": "ind1"
+      },
+      "steps": [
+        {
+          "op": "setHovered",
+          "value": true
+        },
+        {
+          "op": "setIndicatorVisible",
+          "value": true
+        },
+        {
+          "op": "setModel",
+          "model": "h1"
+        },
+        {
+          "op": "setModel",
+          "model": "h2"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageStore",
+          "inlineEditsGutterIndicatorUserKind",
+          "secondTime",
+          -1,
+          0
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ]
+      ],
+      "snapshot": {
+        "storage": "secondTime",
+        "setupDone": true,
+        "activeId": "h2"
+      }
+    },
+    {
+      "name": "secondTimeNeedsFourAnimationsAndAccept",
+      "setup": {
+        "initialUserKind": "secondTime",
+        "configValue": false,
+        "indicatorId": "ind1",
+        "indicatorVisible": true,
+        "modelId": "s0"
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "s1"
+        },
+        {
+          "op": "setModel",
+          "model": "s2"
+        },
+        {
+          "op": "setModel",
+          "model": "s3"
+        },
+        {
+          "op": "accept"
+        },
+        {
+          "op": "setModel",
+          "model": "s4"
+        },
+        {
+          "op": "setModel",
+          "model": "s5"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "storageStore",
+          "inlineEditsGutterIndicatorUserKind",
+          "active",
+          -1,
+          0
+        ]
+      ],
+      "snapshot": {
+        "storage": "active",
+        "setupDone": true,
+        "activeId": "s5"
+      }
+    },
+    {
+      "name": "secondTimeWithoutAcceptStaysSecondTime",
+      "setup": {
+        "initialUserKind": "secondTime",
+        "configValue": false,
+        "indicatorId": "ind1",
+        "indicatorVisible": true
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "t1"
+        },
+        {
+          "op": "setModel",
+          "model": "t2"
+        },
+        {
+          "op": "setModel",
+          "model": "t3"
+        },
+        {
+          "op": "setModel",
+          "model": "t4"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ]
+      ],
+      "snapshot": {
+        "storage": "secondTime",
+        "setupDone": true,
+        "activeId": "t4"
+      }
+    },
+    {
+      "name": "collapsedViewAnimatesForNonActive",
+      "setup": {
+        "initialUserKind": "firstTime",
+        "configValue": false,
+        "collapsedVisible": true
+      },
+      "steps": [
+        {
+          "op": "setCollapsedVisible",
+          "value": false
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "collapsedAnimation"
+        ]
+      ],
+      "snapshot": {
+        "storage": "firstTime",
+        "setupDone": true,
+        "activeId": null
+      }
+    },
+    {
+      "name": "collapsedViewQuietForActive",
+      "setup": {
+        "initialUserKind": "active",
+        "configValue": false,
+        "collapsedVisible": true
+      },
+      "steps": [
+        {
+          "op": "setCollapsedVisible",
+          "value": false
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "active"
+        ]
+      ],
+      "snapshot": {
+        "storage": "active",
+        "setupDone": true,
+        "activeId": null
+      }
+    },
+    {
+      "name": "debugResetOnStartup",
+      "setup": {
+        "initialUserKind": "secondTime",
+        "configValue": true,
+        "indicatorId": "ind1",
+        "indicatorVisible": true
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "d1"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          true
+        ],
+        [
+          "storageRemove",
+          "inlineEditsGutterIndicatorUserKind",
+          -1
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ]
+      ],
+      "snapshot": {
+        "storage": null,
+        "setupDone": true,
+        "activeId": "d1"
+      }
+    },
+    {
+      "name": "debugResetOnConfigChange",
+      "setup": {
+        "initialUserKind": "active",
+        "configValue": false,
+        "indicatorId": "ind1",
+        "indicatorVisible": true,
+        "collapsedVisible": true
+      },
+      "steps": [
+        {
+          "op": "fireConfig",
+          "setting": "editor.inlineSuggest.edits.resetNewUserExperience",
+          "value": true
+        },
+        {
+          "op": "setModel",
+          "model": "r1"
+        },
+        {
+          "op": "setModel",
+          "model": "r2"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "active"
+        ],
+        [
+          "configFire",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          true
+        ],
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          true
+        ],
+        [
+          "storageRemove",
+          "inlineEditsGutterIndicatorUserKind",
+          -1
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "collapsedAnimation"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ]
+      ],
+      "snapshot": {
+        "storage": null,
+        "setupDone": true,
+        "activeId": "r2"
+      }
+    },
+    {
+      "name": "unrelatedConfigChangeIgnored",
+      "setup": {
+        "initialUserKind": "active",
+        "configValue": false,
+        "indicatorId": "ind1",
+        "indicatorVisible": true
+      },
+      "steps": [
+        {
+          "op": "fireConfig",
+          "setting": "editor.other",
+          "value": true
+        },
+        {
+          "op": "setModel",
+          "model": "x1"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "active"
+        ],
+        [
+          "configFire",
+          "editor.other",
+          true
+        ]
+      ],
+      "snapshot": {
+        "storage": "active",
+        "setupDone": true,
+        "activeId": "x1"
+      }
+    },
+    {
+      "name": "indicatorHiddenProducesNoAnimation",
+      "setup": {
+        "initialUserKind": "firstTime",
+        "configValue": false,
+        "indicatorId": "ind1",
+        "indicatorVisible": false
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "v1"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ]
+      ],
+      "snapshot": {
+        "storage": "firstTime",
+        "setupDone": true,
+        "activeId": null
+      }
+    },
+    {
+      "name": "indicatorAbsentProducesNoAnimation",
+      "setup": {
+        "initialUserKind": "firstTime",
+        "configValue": false
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "v2"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ]
+      ],
+      "snapshot": {
+        "storage": "firstTime",
+        "setupDone": true,
+        "activeId": null
+      }
+    },
+    {
+      "name": "disposeStopsReactions",
+      "setup": {
+        "initialUserKind": "firstTime",
+        "configValue": false,
+        "indicatorId": "ind1",
+        "indicatorVisible": true
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "z1"
+        },
+        {
+          "op": "dispose"
+        },
+        {
+          "op": "setModel",
+          "model": "z2"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "dispose"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "firstTime"
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ],
+        [
+          "animation",
+          "ind1"
+        ],
+        [
+          "timeout",
+          500
+        ]
+      ],
+      "snapshot": {
+        "storage": "firstTime",
+        "setupDone": true,
+        "activeId": "z2"
+      }
+    },
+    {
+      "name": "setFirstTimeThrows",
+      "setup": {
+        "initialUserKind": "secondTime",
+        "configValue": false
+      },
+      "steps": [
+        {
+          "op": "setFirstTime"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "secondTime"
+        ],
+        [
+          "bugIndicatingError",
+          "UserKind should not be set to first time"
+        ]
+      ],
+      "snapshot": {
+        "storage": "secondTime",
+        "setupDone": true,
+        "activeId": null
+      }
+    },
+    {
+      "name": "unknownUserKindTreatedAsNew",
+      "setup": {
+        "initialUserKind": "unknown",
+        "configValue": false,
+        "indicatorId": "ind1",
+        "indicatorVisible": true
+      },
+      "steps": [
+        {
+          "op": "setModel",
+          "model": "u1"
+        }
+      ],
+      "journal": [
+        [
+          "configGetValue",
+          "editor.inlineSuggest.edits.resetNewUserExperience",
+          false
+        ],
+        [
+          "configOnDidChangeConfiguration"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "unknown"
+        ],
+        [
+          "storageGet",
+          "inlineEditsGutterIndicatorUserKind",
+          -1,
+          "firstTime",
+          "unknown"
+        ]
+      ],
+      "snapshot": {
+        "storage": "unknown",
+        "setupDone": true,
+        "activeId": "u1"
+      }
+    }
+  ]
+}

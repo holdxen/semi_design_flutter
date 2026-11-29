@@ -1,0 +1,17 @@
+{
+  "batch": 772,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.ts",
+  "sourceLines": 173,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 577,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsNewUsers.dart",
+  "test": "test/monaco_batch772_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch772_truth.cjs",
+  "truth": "tool/ts2dart/batch772_truth.json",
+  "truthCases": 16,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (2 infos: file_names for the mandated 1:1 file name; unnecessary_nullable_for_final_variable_declarations in the replay fake); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch772_test.dart (16/16), 16 cases / 16 journal+snapshot payloads matched TS truth generated from the real 173-line source with fake storage / configuration / observable / lifecycle / gutter-indicator / collapsed-view modules; every case starts from a fresh fake state",
+  "regressionCount": 5254,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5254/5254, 765 files)",
+  "planSection": "### inlineEditsNewUsers.ts 翻译 + truth 测试（2026-11-29，累计 1486/1693 文件 tested）"
+}
