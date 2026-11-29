@@ -3230,3 +3230,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch803_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，顺序 await 8 个 case 记录调用序列 + 官方 EXPECTED（assert 只记 expected）；`test/monaco_batch803_test.dart` 用等价 fake 回放，8/8 匹配。
 - [x] 坑：fake Event 须区分 `event`（注册 listener）与 `fire`（触发），`Event.toPromise` 依赖 fire 才 resolve；installResourceFilter 须 fire 一次否则 `await filtered` 挂起；URI norm 统一为字符串；suppression case 的 EXPECTED lines 是 4900 个行号（101..5000）且 getLiveMarkers 调用须保留在序列中。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5471/5471 通过。
+
+### indentationLineProcessor.test.ts 翻译 + truth 测试（2026-11-29，累计 1518/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts`（241 行）测试文件：6 个官方 case（brackets inside of string / comment / regex，验证 IndentationContextProcessor 的 processed token context；ProcessedIndentRulesSupport 的 shouldIncrease / shouldDecrease / shouldIndentNextLine）+ StandardTokenType 数据、model lines、token 边界、range 查询。
+- [x] headless fake：withTestCodeEditor / createTextModel / registerLanguage(Configuration) / registerTokenizationSupport / instantiationService / IndentationContextProcessor / ProcessedIndentRulesSupport；env seam 注入，记录 API 调用指纹 + 官方 EXPECTED（actual 不比对，batch790 测试文件模式）。被测模块 indentationLineProcessor.dart 已移植，本批验证测试体本身 1:1。
+- [x] truth：`tool/ts2dart/_batch804_truth.cjs` 加载真实 TS 测试体（bfbf12b，transpile + fake 依赖），6 个 case 记录调用指纹 + 官方 EXPECTED（字符串 processed line / bool）；`test/monaco_batch804_test.dart` 用等价 fake 回放，6/6 匹配。
+- [x] 坑：env 注入必须在每个 `test()` 回调内部执行，不能在外层循环预设——否则全局 `_environment` 被最后一个 case 覆盖，所有 case 记录到同一 env；改为 `makeEnv(env)` 工厂在回调内 configure。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5477/5477 通过。
