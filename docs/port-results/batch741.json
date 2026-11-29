@@ -1,0 +1,34 @@
+{
+  "batch": 741,
+  "source": "base/browser/ui/actionbar/actionbar.ts",
+  "sourceLines": 672,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 921,
+  "dart": "lib/src/monaco/base/browser/ui/actionbar/actionbar.dart",
+  "test": "test/monaco_batch741_test.dart",
+  "truthHarness": "tool/ts2dart/_batch741_truth.cjs",
+  "truth": "tool/ts2dart/batch741_truth.json",
+  "truthCases": 18,
+  "analyze": {
+    "status": "pass",
+    "command": "flutter analyze lib/src/monaco/base/browser/ui/actionbar/actionbar.dart test/monaco_batch741_test.dart",
+    "errors": 0,
+    "warnings": 0,
+    "infos": 7,
+    "scope": "the two files added by batch741 have zero errors and zero warnings (info only: constant_identifier_names, prefer_conditional_assignment, prefer_is_empty, unnecessary_nullable_for_final_variable_declarations, annotate_overrides, prefer_final_fields)"
+  },
+  "replay": {
+    "status": "pass",
+    "command": "flutter test test/monaco_batch741_test.dart",
+    "tests": 18,
+    "passed": 18,
+    "failed": 0
+  },
+  "regressionCount": 4819,
+  "regression": {
+    "status": "pass",
+    "command": "flutter test test/monaco_*_test.dart",
+    "result": "all green"
+  },
+  "planSection": "### actionbar.ts 翻译 + truth 测试（2026-11-29，累计 1455/1693 文件 tested）\n\n- [x] `base/browser/ui/actionbar/actionbar.ts`（672 行）：`ActionBar` 全类（构造、焦点导航、trigger keys、push/pull/clear、context/runner、dispose）与 `prepareActions` 及 `ActionsOrientation` 1:1 移植。\n- [x] DOM/服务/observable 用 dynamic carrier 与可注入 hooks；`instanceof BaseActionViewItem`、`document.createElement`、`trackFocus`、`getActiveElement`、`isAncestor`、`clearNode`、`EventHelper.stop`、`createInstantHoverDelegate`、`ActionRunner`、`actionViewItemProvider` 均可注入；TS 的 CSS 副作用导入改为显式 lazy `registerActionBar()`。\n- [x] `tool/ts2dart/_batch741_truth.cjs` 用真实 `ts.transpileModule` 加载 TS 实现 + fake DOM/服务生成 18 组 truth（每 case 重置 fake 状态、递归 `_norm` 归一化数值）；`test/monaco_batch741_test.dart` 18 个测试逐项回放全部一致。"
+}
