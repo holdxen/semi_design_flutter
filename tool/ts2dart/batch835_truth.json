@@ -1,0 +1,9 @@
+{
+  "source": "viewportSemanticTokens.test.ts",
+  "cases": [
+    [
+      "DocumentRangeSemanticTokens provider onDidChange event should trigger refresh",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",1,\"Initial request should have been made\"],[\"strictEqual\",\"EXPECTED\",1,\"No additional requests should have been made\"],[\"strictEqual\",\"EXPECTED\",2,\"Provider onDidChange should trigger a refresh of viewport semantic tokens\"]],\"calls\":[[\"registerProvider\",\"testMode\"],[\"newViewportSemanticTokensContribution\"],[\"barrier.open\"],[\"onBeforeAttached\"],[\"barrier.wait\"],[\"timeout\",1000],[\"emitter.fire\"],[\"barrier.open\"],[\"barrier.wait\"]]}"
+    ]
+  ]
+}

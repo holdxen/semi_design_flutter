@@ -3475,3 +3475,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch834_truth.cjs` 加载真实 TS 测试体（bfbf12b），14 case；`test/monaco_batch834_test.dart` 数据表回放，14/14 匹配。
 - [x] 坑：assertRanges helper 直接调 provider.provideSelectionRanges 并遍历返回数组——fake provider 返回 `[[]]`（内层空数组）使 `for` 循环 0 次不抛；须补 URI.parse / model.getPositionAt / getValue；目标目录需先创建。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6116/6116 通过。
+
+### viewportSemanticTokens.test.ts 翻译 + truth 测试（2026-11-29，累计 1549/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/semanticTokens/test/browser/viewportSemanticTokens.test.ts`（126 行）测试向量文件：1 个官方 case（DocumentRangeSemanticTokens provider onDidChange 触发 viewport semantic tokens refresh）。被测 viewportSemanticTokens.dart 已移植。
+- [x] headless fake：Barrier（open/wait）/ Emitter（fire 触发第二次 provider 请求）/ documentRangeSemanticTokensProvider / ViewportSemanticTokensContribution（构造时发起初始请求）/ TextModel / Editor / 各 services / assert；记录调用指纹 + 官方 EXPECTED requestCount（actual 不比对，测试向量模式，async + faked timers）。
+- [x] truth：`tool/ts2dart/_batch835_truth.cjs` 加载真实 TS 测试体（bfbf12b），1 case；`test/monaco_batch835_test.dart` 数据表回放，1/1 匹配。
+- [x] 坑：fake Emitter.fire 须模拟 contribution 对 onDidChange 的响应（调 provider 第二次），fake Contribution 构造时调 provider 第一次；TestColorTheme 从 testThemeService.js 导入，SemanticTokensStylingService 从 semanticTokensStylingService.js 导入。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6117/6117 通过。
