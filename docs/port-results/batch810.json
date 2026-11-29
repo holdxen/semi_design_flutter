@@ -1,0 +1,17 @@
+{
+  "batch": 810,
+  "source": "editor/test/common/model/linesTextBuffer/linesTextBuffer.test.ts",
+  "sourceLines": 525,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 836,
+  "dart": "lib/src/monaco/editor/test/common/model/linesTextBuffer/linesTextBuffer.test.dart",
+  "test": "test/monaco_batch810_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch810_truth.cjs",
+  "truth": "tool/ts2dart/batch810_truth.json",
+  "truthCases": 29,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch810_test.dart (18/18 active cases), _getInverseEditRanges suite: 18 cases of editOp -> inverse ranges (single/two/multiple insert/delete/replace, overlap, EOF) computed by the REAL ported PieceTreeTextBuffer.getInverseEditRanges and matched official EXPECTED (actual==EXPECTED); the 11 _toSingleEditOperation cases (need a live piece-tree instance) are marked skipped in the truth harness",
+  "regressionCount": 5623,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5623/5623, 804 files)",
+  "planSection": "### linesTextBuffer.test.ts 翻译 + truth 测试（2026-11-29，累计 1524/1693 文件 tested）"
+}

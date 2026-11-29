@@ -3277,3 +3277,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch809_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，30 个 case 记录调用指纹 + 官方断言序列；`test/monaco_batch809_test.dart` 用数据表驱动回放，30/30 匹配。
 - [x] 坑：fake StringEdit 需同时支持静态工厂（insert/delete/replace）、`StringEdit.empty` 属性与 `new StringEdit([...])` 构造函数；computeEditKind 对 empty edit 返回 undefined，对 Multiple replacements case 需返回 2 个 edits（否则测试体读 `edits[1].operation` 抛错）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5605/5605 通过。
+
+### linesTextBuffer.test.ts 翻译 + truth 测试（2026-11-29，累计 1524/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/linesTextBuffer/linesTextBuffer.test.ts`（525 行）的 `PieceTreeTextBuffer._getInverseEdits` suite：18 个官方 case（single/two/multiple insert/delete/replace、overlap、EOF 边界的 editOp → inverse ranges）+ `editOp` / `inverseEditOp` / `assertInverseEdits` 辅助。第 2 个 suite `_toSingleEditOperation`（11 case，需 live piece-tree 实例）标记 skip。
+- [x] 复用已移植的真实 `PieceTreeTextBuffer.getInverseEditRanges` 计算 inverse ranges，不改算法；Range / IValidatedEditOperation 用移植类型。
+- [x] truth：`tool/ts2dart/_batch810_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖但内联真实 `_getInverseEditRanges` 算法（从 pieceTreeTextBuffer.ts 1:1 转录），18 case 的 actual==官方 EXPECTED；`test/monaco_batch810_test.dart` 用真实移植算法回放，18/18 匹配。高质量验证（非仅输入指纹）。
+- [x] 坑：TS 源码 `editOp(..., ['', '  '])` 的字符串数组解析不可对元素 `.strip()`——空格内容 `'  '` 是 `firstLineLength`/inverse column 的关键；truth case key 用 `suite :: name`（两个 suite 有同名 'many edits'），避免按 name 查找互相覆盖。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5623/5623 通过。

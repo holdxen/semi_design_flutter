@@ -1,0 +1,121 @@
+{
+  "source": "linesTextBuffer.test.ts",
+  "cases": [
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: single insert",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,6]],[[1,1,1,6]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: Bug 19872: Undo is funky",
+      "{\"asserts\":[[\"deepStrictEqual\",[[2,1,2,1],[3,1,3,1]],[[2,1,2,1],[3,1,3,1]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two single unrelated inserts",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,6],[2,1,2,6]],[[1,1,1,6],[2,1,2,6]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two single inserts 1",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,6],[1,7,1,12]],[[1,1,1,6],[1,7,1,12]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two single inserts 2",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,6],[1,9,1,14]],[[1,1,1,6],[1,9,1,14]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: multiline insert",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,2,6]],[[1,1,2,6]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two unrelated multiline inserts",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,2,6],[3,1,5,5]],[[1,1,2,6],[3,1,5,5]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two multiline inserts 1",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,2,6],[2,7,4,5]],[[1,1,2,6],[2,7,4,5]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: single delete",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,1]],[[1,1,1,1]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two single unrelated deletes",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,1],[2,1,2,1]],[[1,1,1,1],[2,1,2,1]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two single deletes 1",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,1],[1,2,1,2]],[[1,1,1,1],[1,2,1,2]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two single deletes 2",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,1],[1,4,1,4]],[[1,1,1,1],[1,4,1,4]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: multiline delete",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,1]],[[1,1,1,1]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two unrelated multiline deletes",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,1],[2,1,2,1]],[[1,1,1,1],[2,1,2,1]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two multiline deletes 1",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,1],[1,2,1,2]],[[1,1,1,1],[1,2,1,2]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: single replace",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,12]],[[1,1,1,12]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: two replaces",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,1,1,12],[1,13,1,25]],[[1,1,1,12],[1,13,1,25]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._getInverseEdits :: many edits",
+      "{\"asserts\":[[\"deepStrictEqual\",[[1,2,2,3],[2,6,2,6],[2,9,3,1]],[[1,2,2,3],[2,6,2,6],[2,9,3,1]],true]],\"skipped\":false}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: one edit op is unchanged",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: two edits on one line",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: insert multiple newlines",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: delete empty text",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: two unrelated edits",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: many edits",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: many edits reversed",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: replacing newlines 1",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: replacing newlines 2",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: advanced",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "PieceTreeTextBuffer._toSingleEditOperation :: advanced simplified",
+      "{\"asserts\":[],\"skipped\":true}"
+    ]
+  ]
+}
