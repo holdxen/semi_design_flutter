@@ -781,7 +781,7 @@
 | 772 | editor | `editor/test/browser/controller/imeRecordedTypes.ts` | `lib/src/monaco/editor/test/browser/controller/imeRecordedTypes.dart` | tested |
 | 773 | editor | `editor/test/browser/controller/nativeEditContextUtils.test.ts` | `lib/src/monaco/editor/test/browser/controller/nativeEditContextUtils.test.dart` | tested |
 | 774 | editor | `editor/test/browser/controller/textAreaInput.test.ts` | `lib/src/monaco/editor/test/browser/controller/textAreaInput.test.dart` | pending |
-| 775 | editor | `editor/test/browser/controller/textAreaState.test.ts` | `lib/src/monaco/editor/test/browser/controller/textAreaState.test.dart` | pending |
+| 775 | editor | `editor/test/browser/controller/textAreaState.test.ts` | `lib/src/monaco/editor/test/browser/controller/textAreaState.test.dart` | tested |
 | 776 | editor | `editor/test/browser/diff/testDiffProviderFactoryService.ts` | `lib/src/monaco/editor/test/browser/diff/testDiffProviderFactoryService.dart` | tested |
 | 777 | editor | `editor/test/browser/editorMarkdownSanitizer.test.ts` | `lib/src/monaco/editor/test/browser/editorMarkdownSanitizer.test.dart` | tested |
 | 778 | editor | `editor/test/browser/editorTestServices.ts` | `lib/src/monaco/editor/test/browser/editorTestServices.dart` | tested |

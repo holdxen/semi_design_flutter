@@ -3293,3 +3293,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch811_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，20 个 case 记录调用指纹 + 官方断言；`test/monaco_batch811_test.dart` 用数据表驱动回放，20/20 匹配。
 - [x] 坑：fake `instantiationService.get` 对任何 token 返回 modelService fake；undo case 需 `URI.parse`、model.undo()、modelService.destroyModel、pushEditOperations 调第三参回调；URI fake 用纯 `{scheme, path}`（避免 norm 把 toString 函数序列化成字符串导致脆弱比对）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5643/5643 通过。
+
+### textAreaState.test.ts 翻译 + truth 测试（2026-11-29，累计 1526/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/controller/textAreaState.test.ts`（456 行）主 suite 23 个 case（fromTextArea / applyToTextArea / testDeduceInput×17 / Android composition×4）+ `MockTextAreaWrapper` / ITypeData 指纹辅助；3 个 SimplePagedScreenReaderStrategy case（依赖重的 screenReaderUtils）标记 skip。
+- [x] 复用已移植的真实 `TextAreaState`（readFromTextArea / collapseSelection / writeToTextArea / deduceInput / deduceAndroidCompositionInput），不改算法；数据表 1:1 从 TS 测试体提取输入与官方 EXPECTED。
+- [x] truth：`tool/ts2dart/_batch812_truth.cjs` 加载真实 TS 测试体 + 真实 transpile 的 `textAreaEditContextState.ts`（fake strings/Range 等少量依赖），23 case 记录真实 TextAreaState/ITypeData 结果（actual==EXPECTED）；`test/monaco_batch812_test.dart` 用已移植真实算法回放，26/26 匹配。高质量验证。
+- [x] 坑：TS 测试体 `testDeduceInput` 里 `prevState = prevState || TextAreaState.EMPTY`，Dart 侧也须 `prev ?? TextAreaState.EMPTY`，否则 null prev 走 deduceInput 的 null 分支返回空 text 与官方 EXPECTED 不符；FakeRange.equalsRange(null,null) 须返回 true（对齐 TS）否则 assert.ok 记录 falsy。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5669/5669 通过。
