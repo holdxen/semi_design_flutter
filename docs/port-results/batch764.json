@@ -1,0 +1,17 @@
+{
+  "batch": 764,
+  "source": "editor/contrib/colorPicker/browser/colorDetector.ts",
+  "sourceLines": 322,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 409,
+  "dart": "lib/src/monaco/editor/contrib/colorPicker/browser/colorDetector.dart",
+  "test": "test/monaco_batch764_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch764_truth.cjs",
+  "truth": "tool/ts2dart/batch764_truth.json",
+  "truthCases": 22,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (6 infos: file_names; non_constant_identifier_names; constant_identifier_names; unnecessary_nullable_for_final_variable_declarations); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch764_test.dart (22/22), 22 cases / 22 JSON payloads matched TS truth",
+  "regressionCount": 5119,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5119/5119, 755 files)",
+  "planSection": "### colorDetector.ts 翻译 + truth 测试（2026-11-29，累计 1478/1693 文件 tested）"
+}
