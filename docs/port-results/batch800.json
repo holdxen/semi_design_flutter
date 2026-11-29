@@ -1,0 +1,17 @@
+{
+  "batch": 800,
+  "source": "editor/standalone/test/browser/standaloneLanguages.test.ts",
+  "sourceLines": 209,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 758,
+  "dart": "lib/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart",
+  "test": "test/monaco_batch800_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch800_truth.cjs",
+  "truth": "tool/ts2dart/batch800_truth.json",
+  "truthCases": 3,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch800_test.dart (3/3), 3 official cases (LanguageSelector score / tokenization bad-provider start-at-0 / start-after-each-other) / score selector fingerprints + adapter provider-token sequences + official EXPECTED token streams matched TS truth generated from the real 209-line TS test body with fake score/TokenizationSupportAdapter/TokenTheme/LanguageService",
+  "regressionCount": 5449,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5449/5449, 794 files)",
+  "planSection": "### standaloneLanguages.test.ts 翻译 + truth 测试（2026-11-29，累计 1514/1693 文件 tested）"
+}

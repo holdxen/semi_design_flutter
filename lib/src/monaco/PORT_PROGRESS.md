@@ -764,7 +764,7 @@
 | 755 | editor | `editor/standalone/common/themes.ts` | `lib/src/monaco/editor/standalone/common/themes.dart` | tested |
 | 756 | editor | `editor/standalone/test/browser/monarch.test.ts` | `lib/src/monaco/editor/standalone/test/browser/monarch.test.dart` | pending |
 | 757 | editor | `editor/standalone/test/browser/standaloneCodeEditor.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneCodeEditor.test.dart` | tested |
-| 758 | editor | `editor/standalone/test/browser/standaloneLanguages.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart` | pending |
+| 758 | editor | `editor/standalone/test/browser/standaloneLanguages.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart` | tested |
 | 759 | editor | `editor/standalone/test/browser/standaloneServices.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneServices.test.dart` | pending |
 | 760 | editor | `editor/test/browser/commands/shiftCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/shiftCommand.test.dart` | tested |
 | 761 | editor | `editor/test/browser/commands/sideEditing.test.ts` | `lib/src/monaco/editor/test/browser/commands/sideEditing.test.dart` | pending |

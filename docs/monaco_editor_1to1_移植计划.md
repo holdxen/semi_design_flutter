@@ -3199,3 +3199,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch799_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，3 个 case 记录 newLinesLayout / insertWhitespace / viewport / create / getZoneFree / getScrollTopFrom 调用序列 + 官方 EXPECTED；`test/monaco_batch799_test.dart` 用等价 fake 回放，3/3 匹配。
 - [x] 坑：JS 对象字面量 assert 参数按 key 顺序求值——plain0/plain30 在 compare(...) 内联创建，调用序列与 sliderTops 循环交错；Dart 须显式按该顺序构造。CustomLineHeightData 的 lineHeight 为 num（0.2px 不可 toInt）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5446/5446 通过。
+
+### standaloneLanguages.test.ts 翻译 + truth 测试（2026-11-29，累计 1514/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/standalone/test/browser/standaloneLanguages.test.ts`（209 行）测试文件：3 个官方 case（LanguageSelector score 匹配打分 / TokenizationSupport2Adapter 坏 provider 的 start-at-0 与 start-after-each-other token 边界修正）+ MockTokenTheme/MockThemeService/MockState/BadTokensProvider/testBadTokensProvider 辅助结构。
+- [x] headless fake：score（记录 selector/uri/language 指纹）、TokenizationSupportAdapter（记录 provider tokens）、TokenTheme、LanguageService、URI、assert；env seam 注入，不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch800_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，3 个 case 记录调用指纹 + 官方 EXPECTED（score `[10,10,0]`、classic/modern token 流）；`test/monaco_batch800_test.dart` 用等价 fake 回放，3/3 匹配。注：fake adapter 的 token 修正实际值不参与比对（batch790 测试文件模式），验证目标为调用序列 + 官方 EXPECTED。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5449/5449 通过。

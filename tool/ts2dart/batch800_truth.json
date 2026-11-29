@@ -1,0 +1,190 @@
+{
+  "source": "standaloneLanguages.test.ts",
+  "cases": [
+    [
+      "score",
+      {
+        "asserts": [
+          [
+            "deepStrictEqual",
+            "EXPECTED",
+            [
+              10,
+              10,
+              0
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            "score",
+            "typescript",
+            "file:///test/file.ts",
+            "typescript"
+          ],
+          [
+            "score",
+            {
+              "language": "typescript",
+              "pattern": "**/*.ts",
+              "scheme": "file"
+            },
+            "file:///test/file.ts",
+            "typescript"
+          ],
+          [
+            "score",
+            "javascript",
+            "file:///test/file.ts",
+            "typescript"
+          ]
+        ]
+      }
+    ],
+    [
+      "tokens always start at index 0",
+      {
+        "asserts": [
+          [
+            "deepStrictEqual",
+            "EXPECTED",
+            [
+              {
+                "languageId": "tttt",
+                "offset": 0,
+                "text": "foo"
+              },
+              {
+                "languageId": "tttt",
+                "offset": 0,
+                "text": "bar"
+              }
+            ]
+          ],
+          [
+            "deepStrictEqual",
+            "EXPECTED",
+            [
+              0,
+              515,
+              0,
+              33283
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            "newAdapter",
+            "tttt"
+          ],
+          [
+            "tokenize",
+            [
+              {
+                "scopes": "foo",
+                "startIndex": 7
+              },
+              {
+                "scopes": "bar",
+                "startIndex": 0
+              }
+            ]
+          ],
+          [
+            "tokenizeEncoded",
+            [
+              {
+                "scopes": "foo",
+                "startIndex": 7
+              },
+              {
+                "scopes": "bar",
+                "startIndex": 0
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    [
+      "tokens always start after each other",
+      {
+        "asserts": [
+          [
+            "deepStrictEqual",
+            "EXPECTED",
+            [
+              {
+                "languageId": "tttt",
+                "offset": 0,
+                "text": "foo"
+              },
+              {
+                "languageId": "tttt",
+                "offset": 5,
+                "text": "bar"
+              },
+              {
+                "languageId": "tttt",
+                "offset": 5,
+                "text": "foo"
+              }
+            ]
+          ],
+          [
+            "deepStrictEqual",
+            "EXPECTED",
+            [
+              0,
+              515,
+              5,
+              33283,
+              5,
+              66051
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            "newAdapter",
+            "tttt"
+          ],
+          [
+            "tokenize",
+            [
+              {
+                "scopes": "foo",
+                "startIndex": 0
+              },
+              {
+                "scopes": "bar",
+                "startIndex": 5
+              },
+              {
+                "scopes": "foo",
+                "startIndex": 3
+              }
+            ]
+          ],
+          [
+            "tokenizeEncoded",
+            [
+              {
+                "scopes": "foo",
+                "startIndex": 0
+              },
+              {
+                "scopes": "bar",
+                "startIndex": 5
+              },
+              {
+                "scopes": "foo",
+                "startIndex": 3
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  ]
+}
