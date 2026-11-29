@@ -3371,3 +3371,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch821_truth.cjs` 加载真实 TS 测试体（bfbf12b），14 case；`test/monaco_batch821_test.dart` 数据表回放，14/14 匹配。
 - [x] 坑：indentation/onEnter suite 的 IndentRulesMode/OnEnterRulesMode extends Disposable 并调 languageService.registerLanguage，须补 LanguageService.registerLanguage/dispose 与 Disposable._register 与 TestLanguageConfigurationService.dispose 的 fake。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5892/5892 通过。
+
+### openerService.test.ts 翻译 + truth 测试（2026-11-29，累计 1536/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/services/openerService.test.ts`（583 行）测试向量文件：21 个官方 case（delegate to editorService URI/fragment/line selection、delegate to commandsService、validators、external URI openers×8、matchesScheme/matchesSomeScheme、resolveExternalUri、vscode.open hash）。被测 openerService.dart 已移植。
+- [x] headless fake：OpenerService（open/registerValidator/registerExternalUriResolver/registerExternalOpener/setDefaultExternalOpener/resolveExternalUri）/ URI（parse/with）/ editorService / commandService / platform opener services / assert；env seam 注入，记录调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch822_truth.cjs` 加载真实 TS 测试体（bfbf12b），21 case；`test/monaco_batch822_test.dart` 数据表回放，21/21 匹配。
+- [x] 坑：FakeOpenerService.open 对 `command:` URI 须调 commandService.executeCommand（否则测试体 lastCommand 为 undefined 读 .id 抛错）；须补 URI.with 与 network.matchesScheme/matchesSomeScheme 及 OpenerService 全部 register* 方法 fake。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5913/5913 通过。

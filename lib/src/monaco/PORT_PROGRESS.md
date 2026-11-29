@@ -792,7 +792,7 @@
 | 783 | editor | `editor/test/browser/gpu/decorationCssRulerExtractor.test.ts` | `lib/src/monaco/editor/test/browser/gpu/decorationCssRulerExtractor.test.dart` | tested |
 | 784 | editor | `editor/test/browser/gpu/objectCollectionBuffer.test.ts` | `lib/src/monaco/editor/test/browser/gpu/objectCollectionBuffer.test.dart` | tested |
 | 785 | editor | `editor/test/browser/services/decorationRenderOptions.test.ts` | `lib/src/monaco/editor/test/browser/services/decorationRenderOptions.test.dart` | tested |
-| 786 | editor | `editor/test/browser/services/openerService.test.ts` | `lib/src/monaco/editor/test/browser/services/openerService.test.dart` | pending |
+| 786 | editor | `editor/test/browser/services/openerService.test.ts` | `lib/src/monaco/editor/test/browser/services/openerService.test.dart` | tested |
 | 787 | editor | `editor/test/browser/testCodeEditor.ts` | `lib/src/monaco/editor/test/browser/testCodeEditor.dart` | pending |
 | 788 | editor | `editor/test/browser/testCommand.ts` | `lib/src/monaco/editor/test/browser/testCommand.dart` | tested |
 | 789 | editor | `editor/test/browser/view/domLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/browser/view/domLineBreaksComputer.test.dart` | tested |

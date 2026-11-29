@@ -1,0 +1,17 @@
+{
+  "batch": 822,
+  "source": "editor/test/browser/services/openerService.test.ts",
+  "sourceLines": 583,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 786,
+  "dart": "lib/src/monaco/editor/test/browser/services/openerService.test.dart",
+  "test": "test/monaco_batch822_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch822_truth.cjs",
+  "truth": "tool/ts2dart/batch822_truth.json",
+  "truthCases": 21,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch822_test.dart (21/21), cases (delegate to editorService URI/fragment/line selection, delegate to commandsService, validators, external URI openers x8, matchesScheme/matchesSomeScheme, resolveExternalUri, vscode.open hash); API-call fingerprint + official EXPECTED matched TS truth (test-vector mode)",
+  "regressionCount": 5913,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5913/5913, 816 files)",
+  "planSection": "### openerService.test.ts 翻译 + truth 测试（2026-11-29，累计 1536/1693 文件 tested）"
+}
