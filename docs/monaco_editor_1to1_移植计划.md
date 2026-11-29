@@ -2881,3 +2881,6 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 611 行 `pending` → `tested`（1448 → 1449，剩余 244）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4755 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### bracketMatching.test.ts 翻译 + truth 测试（2026-11-29，累计 1454/1693 文件 tested）

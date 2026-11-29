@@ -392,7 +392,7 @@
 | 383 | editor | `editor/common/viewModelEventDispatcher.ts` | `lib/src/monaco/editor/common/viewModelEventDispatcher.dart` | tested |
 | 384 | editor | `editor/contrib/anchorSelect/browser/anchorSelect.ts` | `lib/src/monaco/editor/contrib/anchorSelect/browser/anchorSelect.dart` | tested |
 | 385 | editor | `editor/contrib/bracketMatching/browser/bracketMatching.ts` | `lib/src/monaco/editor/contrib/bracketMatching/browser/bracketMatching.dart` | pending |
-| 386 | editor | `editor/contrib/bracketMatching/test/browser/bracketMatching.test.ts` | `lib/src/monaco/editor/contrib/bracketMatching/test/browser/bracketMatching.test.dart` | pending |
+| 386 | editor | `editor/contrib/bracketMatching/test/browser/bracketMatching.test.ts` | `lib/src/monaco/editor/contrib/bracketMatching/test/browser/bracketMatching.test.dart` | tested |
 | 387 | editor | `editor/contrib/caretOperations/browser/caretOperations.ts` | `lib/src/monaco/editor/contrib/caretOperations/browser/caretOperations.dart` | tested |
 | 388 | editor | `editor/contrib/caretOperations/browser/moveCaretCommand.ts` | `lib/src/monaco/editor/contrib/caretOperations/browser/moveCaretCommand.dart` | tested |
 | 389 | editor | `editor/contrib/caretOperations/browser/transpose.ts` | `lib/src/monaco/editor/contrib/caretOperations/browser/transpose.dart` | tested |

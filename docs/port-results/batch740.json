@@ -1,0 +1,13 @@
+{
+  "batch": 740,
+  "source": "editor/contrib/bracketMatching/test/browser/bracketMatching.test.ts",
+  "ledgerRow": 395,
+  "dart": "lib/src/monaco/editor/contrib/bracketMatching/test/browser/bracketMatching.test.dart",
+  "test": "test/monaco_batch740_test.dart",
+  "truthCases": 7,
+  "analyze": "pass: 0 errors / 0 warnings in added files (info only); flutter analyze overall 0 errors",
+  "replay": "pass: flutter test test/monaco_batch740_test.dart (1/1), 7 cases / 32 assertions matched TS truth",
+  "regressionCount": 4756,
+  "regression": "pass: flutter test test/monaco_*_test.dart (4756/4756)",
+  "planSection": "### bracketMatching.test.ts 翻译 + truth 测试（2026-11-29，累计 1454/1693 文件 tested）"
+}
