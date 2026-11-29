@@ -3483,3 +3483,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch835_truth.cjs` 加载真实 TS 测试体（bfbf12b），1 case；`test/monaco_batch835_test.dart` 数据表回放，1/1 匹配。
 - [x] 坑：fake Emitter.fire 须模拟 contribution 对 onDidChange 的响应（调 provider 第二次），fake Contribution 构造时调 provider 第一次；TestColorTheme 从 testThemeService.js 导入，SemanticTokensStylingService 从 semanticTokensStylingService.js 导入。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6117/6117 通过。
+
+### ghostTextView.test.ts 翻译 + truth 测试（2026-11-29，累计 1550/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/test/browser/ghostTextView.test.ts`（202 行）的 2 个纯逻辑 font-family case（sanitizes initial font family、preserves valid font lists + config updates）；2 个 async viewport case 标记 skip。
+- [x] headless fake：全局 document / CodeEditorWidget / InlineSuggestionsView / observable / services / assert；env seam 注入，记录 createView/updateOptions 调用指纹 + 官方 EXPECTED sanitized 样式字符串（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch836_truth.cjs` 加载真实 TS 测试体（bfbf12b），4 case（2 active + 2 skip）；`test/monaco_batch836_test.dart` 数据表回放，4/4 匹配。
+- [x] 坑：测试体直接用全局 `document`（非 getWindow().document）须设 global.document；fake document.head.querySelectorAll 每次返回新 style 对象（否则 existingStyles.has 为 true 导致 find 返回 undefined）；createCodeEditorServices 须 createInstance；CodeEditorWidget fake 须 setModel/updateOptions。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6121/6121 通过。

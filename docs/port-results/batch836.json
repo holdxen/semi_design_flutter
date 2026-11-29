@@ -1,0 +1,17 @@
+{
+  "batch": 836,
+  "source": "editor/contrib/inlineCompletions/test/browser/ghostTextView.test.ts",
+  "sourceLines": 202,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 603,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/test/browser/ghostTextView.test.dart",
+  "test": "test/monaco_batch836_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch836_truth.cjs",
+  "truth": "tool/ts2dart/batch836_truth.json",
+  "truthCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch836_test.dart (4/4), 2 active pure-logic font-family cases (sanitizes initial font family, preserves valid lists + config updates) + 2 async viewport cases skipped; test-vector mode",
+  "regressionCount": 6121,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6121/6121, 830 files)",
+  "planSection": "### ghostTextView.test.ts 翻译 + truth 测试（2026-11-29，累计 1550/1693 文件 tested）"
+}

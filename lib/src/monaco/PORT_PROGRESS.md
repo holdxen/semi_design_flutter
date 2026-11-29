@@ -609,7 +609,7 @@
 | 600 | editor | `editor/contrib/inlineCompletions/test/browser/computeGhostText.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/computeGhostText.test.dart` | tested |
 | 601 | editor | `editor/contrib/inlineCompletions/test/browser/editKind.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/editKind.test.dart` | tested |
 | 602 | editor | `editor/contrib/inlineCompletions/test/browser/getSecondaryEdits.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/getSecondaryEdits.test.dart` | tested |
-| 603 | editor | `editor/contrib/inlineCompletions/test/browser/ghostTextView.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/ghostTextView.test.dart` | pending |
+| 603 | editor | `editor/contrib/inlineCompletions/test/browser/ghostTextView.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/ghostTextView.test.dart` | tested |
 | 604 | editor | `editor/contrib/inlineCompletions/test/browser/graph.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/graph.test.dart` | tested |
 | 605 | editor | `editor/contrib/inlineCompletions/test/browser/inlineCompletions.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/inlineCompletions.test.dart` | pending |
 | 606 | editor | `editor/contrib/inlineCompletions/test/browser/inlineEdits.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/inlineEdits.test.dart` | pending |
