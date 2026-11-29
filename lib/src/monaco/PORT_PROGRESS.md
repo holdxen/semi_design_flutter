@@ -62,7 +62,7 @@
 | 53 | editor | `editor/browser/gpu/renderStrategy/fullFileRenderStrategy.wgsl.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/fullFileRenderStrategy.wgsl.dart` | tested |
 | 54 | editor | `editor/browser/gpu/renderStrategy/viewportRenderStrategy.ts` | `lib/src/monaco/editor/browser/gpu/renderStrategy/viewportRenderStrategy.dart` | pending |
 | 55 | editor | `editor/browser/gpu/taskQueue.ts` | `lib/src/monaco/editor/browser/gpu/taskQueue.dart` | tested |
-| 56 | editor | `editor/browser/gpu/viewGpuContext.ts` | `lib/src/monaco/editor/browser/gpu/viewGpuContext.dart` | pending |
+| 56 | editor | `editor/browser/gpu/viewGpuContext.ts` | `lib/src/monaco/editor/browser/gpu/viewGpuContext.dart` | tested |
 | 57 | editor | `editor/browser/observableCodeEditor.ts` | `lib/src/monaco/editor/browser/observableCodeEditor.dart` | pending |
 | 58 | editor | `editor/browser/services/abstractCodeEditorService.ts` | `lib/src/monaco/editor/browser/services/abstractCodeEditorService.dart` | pending |
 | 59 | editor | `editor/browser/services/bulkEditService.ts` | `lib/src/monaco/editor/browser/services/bulkEditService.dart` | tested |
