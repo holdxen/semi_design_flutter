@@ -1,0 +1,45 @@
+{
+  "source": "copyLinesCommand.test.ts",
+  "cases": [
+    [
+      "copy first line down",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[2,3,2,1]]],\"calls\":[[\"newCopyLinesCommand\",[1,3,1,1],true],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[1,3,1,1]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "copy first line up",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[1,3,1,1]]],\"calls\":[[\"newCopyLinesCommand\",[1,3,1,1],false],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[1,3,1,1]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "copy last line down",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[6,3,6,1]]],\"calls\":[[\"newCopyLinesCommand\",[5,3,5,1],true],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[5,3,5,1]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "copy last line up",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[5,3,5,1]]],\"calls\":[[\"newCopyLinesCommand\",[5,3,5,1],false],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[5,3,5,1]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "issue #1322: copy line up",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"second line\",\"third line\",\"third line\",\"fourth line\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[3,11,3,11]]],\"calls\":[[\"newCopyLinesCommand\",[3,11,3,11],false],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[3,11,3,11]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "issue #1322: copy last line up",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[5,6,5,6]]],\"calls\":[[\"newCopyLinesCommand\",[5,6,5,6],false],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[5,6,5,6]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "copy many lines up",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"second line\",\"third line\",\"fourth line\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[4,3,2,1]]],\"calls\":[[\"newCopyLinesCommand\",[4,3,2,1],false],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[4,3,2,1]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "ignore empty selection",
+      "{\"asserts\":[[\"expectedLines\",\"EXPECTED\",[\"first\",\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"]],[\"expectedSelection\",\"EXPECTED\",[2,1,1,1]]],\"calls\":[[\"newCopyLinesCommand\",[2,1,1,1],false],[\"testCommand\",[\"first\",\"second line\",\"third line\",\"fourth line\",\"fifth\"],null,[2,1,1,1]]],\"suite\":\"Editor Contrib - Copy Lines Command\"}"
+    ],
+    [
+      "empty selection",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"first\\nsecond line\\nsecond line\\nthird line\\nthird line\\nfourth line\\nfifth\"],[\"deepStrictEqual\",\"EXPECTED\",[\"[3,2 -> 3,2]\",\"[5,2 -> 5,2]\"]]],\"calls\":[[\"withTestCodeEditor\",\"first\\nsecond line\\nthird line\\nfourth line\\nfifth\",{}],[\"setSelections\",[[2,2,2,2],[3,2,3,2]]],[\"duplicateSelectionRun\"]],\"suite\":\"Editor Contrib - Duplicate Selection\"}"
+    ],
+    [
+      "with selection",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",\"first\\nsecsecond line\\nthithird line\\nfourth line\\nfifth\"],[\"deepStrictEqual\",\"EXPECTED\",[\"[2,4 -> 2,7]\",\"[3,4 -> 3,7]\"]]],\"calls\":[[\"withTestCodeEditor\",\"first\\nsecond line\\nthird line\\nfourth line\\nfifth\",{}],[\"setSelections\",[[2,1,2,4],[3,1,3,4]]],[\"duplicateSelectionRun\"]],\"suite\":\"Editor Contrib - Duplicate Selection\"}"
+    ]
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "batch": 805,
+  "source": "editor/contrib/linesOperations/test/browser/copyLinesCommand.test.ts",
+  "sourceLines": 263,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 622,
+  "dart": "lib/src/monaco/editor/contrib/linesOperations/test/browser/copyLinesCommand.test.dart",
+  "test": "test/monaco_batch805_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch805_truth.cjs",
+  "truth": "tool/ts2dart/batch805_truth.json",
+  "truthCases": 10,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch805_test.dart (10/10), 10 cases (8 CopyLinesCommand copy first/last line down/up + issue #1322 x2 + copy many lines up + ignore empty selection; 2 DuplicateSelectionAction empty/with selection); input fingerprint (Selection / lines / command factory) + official EXPECTED (expectedLines / expectedSelection / duplicate result) matched TS truth generated from the real 263-line TS test body with fake testCommand/withTestCodeEditor/CopyLinesCommand/DuplicateSelectionAction (actual not compared, test-vector mode)",
+  "regressionCount": 5487,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5487/5487, 799 files)",
+  "planSection": "### copyLinesCommand.test.ts 翻译 + truth 测试（2026-11-29，累计 1519/1693 文件 tested）"
+}

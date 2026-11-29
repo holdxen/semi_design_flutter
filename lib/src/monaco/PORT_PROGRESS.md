@@ -628,7 +628,7 @@
 | 619 | editor | `editor/contrib/linesOperations/browser/linesOperations.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/linesOperations.dart` | pending |
 | 620 | editor | `editor/contrib/linesOperations/browser/moveLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/moveLinesCommand.dart` | tested |
 | 621 | editor | `editor/contrib/linesOperations/browser/sortLinesCommand.ts` | `lib/src/monaco/editor/contrib/linesOperations/browser/sortLinesCommand.dart` | tested |
-| 622 | editor | `editor/contrib/linesOperations/test/browser/copyLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/copyLinesCommand.test.dart` | pending |
+| 622 | editor | `editor/contrib/linesOperations/test/browser/copyLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/copyLinesCommand.test.dart` | tested |
 | 623 | editor | `editor/contrib/linesOperations/test/browser/linesOperations.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/linesOperations.test.dart` | pending |
 | 624 | editor | `editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/moveLinesCommand.test.dart` | pending |
 | 625 | editor | `editor/contrib/linesOperations/test/browser/sortLinesCommand.test.ts` | `lib/src/monaco/editor/contrib/linesOperations/test/browser/sortLinesCommand.test.dart` | tested |

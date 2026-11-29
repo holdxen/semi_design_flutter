@@ -3238,3 +3238,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch804_truth.cjs` 加载真实 TS 测试体（bfbf12b，transpile + fake 依赖），6 个 case 记录调用指纹 + 官方 EXPECTED（字符串 processed line / bool）；`test/monaco_batch804_test.dart` 用等价 fake 回放，6/6 匹配。
 - [x] 坑：env 注入必须在每个 `test()` 回调内部执行，不能在外层循环预设——否则全局 `_environment` 被最后一个 case 覆盖，所有 case 记录到同一 env；改为 `makeEnv(env)` 工厂在回调内 configure。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5477/5477 通过。
+
+### copyLinesCommand.test.ts 翻译 + truth 测试（2026-11-29，累计 1519/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/linesOperations/test/browser/copyLinesCommand.test.ts`（263 行）测试向量文件：10 个官方 case（CopyLinesCommand 的 copy first/last line down/up、issue #1322×2、copy many lines up、ignore empty selection；DuplicateSelectionAction 的 empty/with selection）+ `testCopyLinesDownCommand` / `testCopyLinesUpCommand` / `testDuplicateSelectionAction` 辅助 + Selection 数据。
+- [x] headless fake：testCommand / withTestCodeEditor / CopyLinesCommand 工厂 / DuplicateSelectionAction.run / assert；env seam 注入，记录输入指纹 + 官方 EXPECTED（expectedLines / expectedSelection / duplicate result，actual 不比对，测试向量模式）。被测 CopyLinesCommand.dart 已移植且 tested；DuplicateSelectionAction 所在 linesOperations.dart 未移植，用 fake action。
+- [x] truth：`tool/ts2dart/_batch805_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，10 个 case 记录输入指纹 + 官方 EXPECTED；`test/monaco_batch805_test.dart` 等价回放，10/10 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5487/5487 通过。
