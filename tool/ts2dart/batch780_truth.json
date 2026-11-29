@@ -1,0 +1,317 @@
+{
+  "cases": [
+    [
+      "selected_suggestion_info",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ]
+        ],
+        "result": {
+          "result": "undefined"
+        }
+      }
+    ],
+    [
+      "no_editor",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ]
+        ],
+        "result": {
+          "result": "undefined"
+        }
+      }
+    ],
+    [
+      "quick_suggestions_off",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ]
+        ],
+        "result": {
+          "result": "undefined"
+        }
+      }
+    ],
+    [
+      "token_type_not_inline",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ]
+        ],
+        "result": {
+          "result": "undefined"
+        }
+      }
+    ],
+    [
+      "inside_word",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ],
+          [
+            "tokenizeIfCheap",
+            1
+          ],
+          [
+            "findTokenIndexAtOffset",
+            0
+          ],
+          [
+            "getWordAtPosition",
+            1,
+            2
+          ]
+        ],
+        "result": {
+          "result": "undefined"
+        }
+      }
+    ],
+    [
+      "valid_three_items",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ],
+          [
+            "tokenizeIfCheap",
+            1
+          ],
+          [
+            "findTokenIndexAtOffset",
+            1
+          ],
+          [
+            "getWordAtPosition",
+            1,
+            3
+          ],
+          [
+            "getValueInRange",
+            1,
+            1,
+            1,
+            3
+          ],
+          [
+            "provideSuggestionItems",
+            null
+          ],
+          [
+            "select",
+            3
+          ],
+          [
+            "resolve",
+            0
+          ],
+          [
+            "resolve",
+            1
+          ],
+          [
+            "resolve",
+            2
+          ]
+        ],
+        "result": {
+          "count": 3,
+          "journal": [
+            [
+              "registerProvider"
+            ],
+            [
+              "tokenizeIfCheap",
+              1
+            ],
+            [
+              "findTokenIndexAtOffset",
+              1
+            ],
+            [
+              "getWordAtPosition",
+              1,
+              3
+            ],
+            [
+              "getValueInRange",
+              1,
+              1,
+              1,
+              3
+            ],
+            [
+              "provideSuggestionItems",
+              null
+            ],
+            [
+              "select",
+              3
+            ],
+            [
+              "resolve",
+              0
+            ],
+            [
+              "resolve",
+              1
+            ],
+            [
+              "resolve",
+              2
+            ]
+          ],
+          "labels": [
+            "hello",
+            "hell",
+            "hey"
+          ]
+        }
+      }
+    ],
+    [
+      "zero_score_skipped",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ],
+          [
+            "tokenizeIfCheap",
+            1
+          ],
+          [
+            "findTokenIndexAtOffset",
+            1
+          ],
+          [
+            "getWordAtPosition",
+            1,
+            3
+          ],
+          [
+            "getValueInRange",
+            1,
+            1,
+            1,
+            3
+          ],
+          [
+            "provideSuggestionItems",
+            null
+          ],
+          [
+            "select",
+            2
+          ],
+          [
+            "resolve",
+            0
+          ]
+        ],
+        "result": {
+          "count": 1,
+          "labels": [
+            "hello"
+          ]
+        }
+      }
+    ],
+    [
+      "insert_as_snippet",
+      {
+        "journal": [
+          [
+            "registerProvider"
+          ],
+          [
+            "tokenizeIfCheap",
+            1
+          ],
+          [
+            "findTokenIndexAtOffset",
+            1
+          ],
+          [
+            "getWordAtPosition",
+            1,
+            3
+          ],
+          [
+            "getValueInRange",
+            1,
+            1,
+            1,
+            3
+          ],
+          [
+            "provideSuggestionItems",
+            null
+          ],
+          [
+            "select",
+            1
+          ],
+          [
+            "resolve",
+            0
+          ]
+        ],
+        "result": {
+          "count": 1,
+          "insertText": {
+            "snippet": "hello(${1})"
+          }
+        }
+      }
+    ],
+    [
+      "dispose_inline_completions",
+      {
+        "journal": [
+          [
+            "release"
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "release"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "handle_item_did_show",
+      {
+        "journal": [
+          [
+            "resolve",
+            0
+          ]
+        ],
+        "result": {
+          "journal": [
+            [
+              "resolve",
+              0
+            ]
+          ]
+        }
+      }
+    ]
+  ]
+}

@@ -3054,3 +3054,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（DOM / Emitter / MutableDisposable / context key / instantiation / editor events / hover statusbar / color picker participant / worker），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch779_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，9 个 case 记录 journal + result；`test/monaco_batch779_test.dart` 用等价 fake 回放，9/9 匹配。
 - [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。
+
+### suggestInlineCompletions.ts 翻译 + truth 测试（2026-11-29，累计 1494/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/suggest/browser/suggestInlineCompletions.ts`（247 行）：`SuggestInlineCompletion` / `InlineCompletionResults` / `SuggestInlineCompletions`。核心可测逻辑：`provideInlineCompletions` 的 early-return 分支链（selectedSuggestionInfo / 无 editor / quickSuggestions 全关 / token 类型 / 词中 / 触发字符）、结果构建（`buildItems` 的 memory 选中顺序 / FuzzyScore.Default 跳过 / insertAsSnippet）、`handleItemDidShow` / `disposeInlineCompletions`。
+- [x] 环境注入 seam（QuickSuggestionsOptions / SuggestModel.createSuggestFilter / tokenization / completion provider / provideSuggestionItems / CompletionModel / memory / clipboard），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch780_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，10 个 case 记录 journal + result；`test/monaco_batch780_test.dart` 用等价 fake 回放，10/10 匹配。
+- [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。

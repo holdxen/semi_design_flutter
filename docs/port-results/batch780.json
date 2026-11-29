@@ -1,0 +1,17 @@
+{
+  "batch": 780,
+  "source": "editor/contrib/suggest/browser/suggestInlineCompletions.ts",
+  "sourceLines": 247,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 690,
+  "dart": "lib/src/monaco/editor/contrib/suggest/browser/suggestInlineCompletions.dart",
+  "test": "test/monaco_batch780_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch780_truth.cjs",
+  "truth": "tool/ts2dart/batch780_truth.json",
+  "truthCases": 10,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (1 info: file_names for the mandated 1:1 file name); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch780_test.dart (1/1), 10 cases / journal+result payloads matched TS truth generated from the real 247-line source with fake editor / model / tokenization / suggest / completion / memory services; every case starts from a fresh fake state",
+  "regressionCount": 5342,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5342/5342, 774 files)",
+  "planSection": "### suggestInlineCompletions.ts 翻译 + truth 测试（2026-11-29，累计 1494/1693 文件 tested）"
+}
