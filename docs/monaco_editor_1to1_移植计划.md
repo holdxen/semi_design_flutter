@@ -2915,3 +2915,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### inlineCompletionsController.ts 翻译 + truth 测试（2026-11-29，累计 1456/1693 文件 tested）
+
+
+### nativeEditContext.ts 翻译 + truth 测试（2026-11-29，累计 1457/1693 文件 tested）

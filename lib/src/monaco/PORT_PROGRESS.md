@@ -19,7 +19,7 @@
 | 10 | editor | `editor/browser/controller/editContext/editContext.ts` | `lib/src/monaco/editor/browser/controller/editContext/editContext.dart` | tested |
 | 11 | editor | `editor/browser/controller/editContext/native/debugEditContext.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/debugEditContext.dart` | tested |
 | 12 | editor | `editor/browser/controller/editContext/native/editContextFactory.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/editContextFactory.dart` | tested |
-| 13 | editor | `editor/browser/controller/editContext/native/nativeEditContext.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContext.dart` | pending |
+| 13 | editor | `editor/browser/controller/editContext/native/nativeEditContext.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContext.dart` | tested |
 | 14 | editor | `editor/browser/controller/editContext/native/nativeEditContextRegistry.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContextRegistry.dart` | tested |
 | 15 | editor | `editor/browser/controller/editContext/native/nativeEditContextUtils.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContextUtils.dart` | tested |
 | 16 | editor | `editor/browser/controller/editContext/native/screenReaderContentRich.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/screenReaderContentRich.dart` | tested |
