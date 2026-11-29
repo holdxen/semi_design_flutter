@@ -429,7 +429,7 @@
 | 420 | editor | `editor/contrib/colorPicker/browser/defaultDocumentColorProvider.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/defaultDocumentColorProvider.dart` | tested |
 | 421 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.dart` | tested |
 | 422 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.dart` | tested |
-| 423 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.dart` | pending |
+| 423 | editor | `editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.dart` | tested |
 | 424 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerActions.dart` | tested |
 | 425 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.dart` | tested |
 | 426 | editor | `editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerParticipant.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerParticipant.dart` | pending |
