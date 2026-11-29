@@ -670,7 +670,7 @@
 | 661 | editor | `editor/contrib/smartSelect/browser/bracketSelections.ts` | `lib/src/monaco/editor/contrib/smartSelect/browser/bracketSelections.dart` | tested |
 | 662 | editor | `editor/contrib/smartSelect/browser/smartSelect.ts` | `lib/src/monaco/editor/contrib/smartSelect/browser/smartSelect.dart` | tested |
 | 663 | editor | `editor/contrib/smartSelect/browser/wordSelections.ts` | `lib/src/monaco/editor/contrib/smartSelect/browser/wordSelections.dart` | tested |
-| 664 | editor | `editor/contrib/smartSelect/test/browser/smartSelect.test.ts` | `lib/src/monaco/editor/contrib/smartSelect/test/browser/smartSelect.test.dart` | pending |
+| 664 | editor | `editor/contrib/smartSelect/test/browser/smartSelect.test.ts` | `lib/src/monaco/editor/contrib/smartSelect/test/browser/smartSelect.test.dart` | tested |
 | 665 | editor | `editor/contrib/snippet/browser/snippetController2.ts` | `lib/src/monaco/editor/contrib/snippet/browser/snippetController2.dart` | pending |
 | 666 | editor | `editor/contrib/snippet/browser/snippetParser.ts` | `lib/src/monaco/editor/contrib/snippet/browser/snippetParser.dart` | tested |
 | 667 | editor | `editor/contrib/snippet/browser/snippetSession.ts` | `lib/src/monaco/editor/contrib/snippet/browser/snippetSession.dart` | pending |

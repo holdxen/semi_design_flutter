@@ -1,0 +1,17 @@
+{
+  "batch": 834,
+  "source": "editor/contrib/smartSelect/test/browser/smartSelect.test.ts",
+  "sourceLines": 422,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 664,
+  "dart": "lib/src/monaco/editor/contrib/smartSelect/test/browser/smartSelect.test.dart",
+  "test": "test/monaco_batch834_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch834_truth.cjs",
+  "truth": "tool/ts2dart/batch834_truth.json",
+  "truthCases": 14,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch834_test.dart (14/14), smart select cases (getRangesToPosition x7, config whitespace, bracket selection, in-word ranges, camelCase, containment #73850, underscores #90589); model/provider fingerprint + official EXPECTED range strings matched TS truth (test-vector mode)",
+  "regressionCount": 6116,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6116/6116, 828 files)",
+  "planSection": "### smartSelect.test.ts 翻译 + truth 测试（2026-11-29，累计 1548/1693 文件 tested）"
+}
