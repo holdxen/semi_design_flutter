@@ -2966,3 +2966,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### colorDetector.test.ts 翻译 + truth 测试（2026-11-29，累计 1469/1693 文件 tested）
+
+
+### quickInputService.ts 翻译 + truth 测试（2026-11-29，累计 1470/1693 文件 tested）

@@ -1252,7 +1252,7 @@
 | 1243 | platform | `platform/quickinput/browser/quickInputBox.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputBox.dart` | tested |
 | 1244 | platform | `platform/quickinput/browser/quickInputController.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputController.dart` | pending |
 | 1245 | platform | `platform/quickinput/browser/quickInputList.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputList.dart` | pending |
-| 1246 | platform | `platform/quickinput/browser/quickInputService.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputService.dart` | pending |
+| 1246 | platform | `platform/quickinput/browser/quickInputService.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputService.dart` | tested |
 | 1247 | platform | `platform/quickinput/browser/quickInputUtils.ts` | `lib/src/monaco/platform/quickinput/browser/quickInputUtils.dart` | tested |
 | 1248 | platform | `platform/quickinput/browser/tree/quickInputDelegate.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputDelegate.dart` | tested |
 | 1249 | platform | `platform/quickinput/browser/tree/quickInputTree.ts` | `lib/src/monaco/platform/quickinput/browser/tree/quickInputTree.dart` | tested |
