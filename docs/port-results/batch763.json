@@ -1,0 +1,17 @@
+{
+  "batch": 763,
+  "source": "editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.ts",
+  "sourceLines": 197,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 303,
+  "dart": "lib/src/monaco/editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.dart",
+  "test": "test/monaco_batch763_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch763_truth.cjs",
+  "truth": "tool/ts2dart/batch763_truth.json",
+  "truthCases": 17,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (3 infos: file_names for the mandated 1:1 file name, unnecessary_this for 1:1 `this.` qualifiers); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch763_test.dart (17/17), 17 cases / 17 JSON payloads matched TS truth generated from the real 197-line source with fake model / tokens / treeSitter / service / observable modules",
+  "regressionCount": 5114,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5114/5114, 755 files)",
+  "planSection": "### treeSitterSyntaxTokenBackend.ts 翻译 + truth 测试（2026-11-29，累计 1477/1693 文件 tested）"
+}
