@@ -556,7 +556,7 @@
 | 547 | editor | `editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.dart` | tested |
 | 548 | editor | `editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.dart` | tested |
 | 549 | editor | `editor/contrib/inlineCompletions/browser/hintsWidget/hoverParticipant.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/hoverParticipant.dart` | tested |
-| 550 | editor | `editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.dart` | pending |
+| 550 | editor | `editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.dart` | tested |
 | 551 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.dart` | tested |
 | 552 | editor | `editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.dart` | tested |
 | 553 | editor | `editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.dart` | tested |

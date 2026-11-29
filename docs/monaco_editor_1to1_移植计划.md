@@ -2954,3 +2954,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### dropdownActionViewItem.ts 翻译 + truth 测试（2026-11-29，累计 1465/1693 文件 tested）
+
+
+### inlineCompletionsHintsWidget.ts 翻译 + truth 测试（2026-11-29，累计 1466/1693 文件 tested）
