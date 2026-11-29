@@ -8,7 +8,11 @@ import '../core/position.dart' show Position;
 import '../model.dart' show PositionAffinity;
 import '../modelLineProjectionData.dart'
     show InjectedText, ModelLineProjectionData, OutputPosition;
+import '../model/textModel.dart' show getLineTokensWithInjections;
 import '../textModelEvents.dart' show LineInjectedText;
+import '../tokens/lineTokens.dart' show LineTokens;
+import '../viewModel.dart' show ViewLineData;
+import 'inlineDecorations.dart' as inlineDecorations;
 
 String _spaces(num count) => ' ' * count.toInt();
 
@@ -30,6 +34,18 @@ abstract class IModelLineProjection {
   Position normalizePosition(
       int outputLineIndex, Position outputPosition, int affinity);
   InjectedText? getInjectedTextAt(int outputLineIndex, int outputColumn);
+  ViewLineData getViewLineData(
+      Object model, int modelLineNumber, int outputLineIndex,
+      int baseViewLineNumber);
+  void getViewLinesData(
+      Object model,
+      int modelLineNumber,
+      int outputLineIdx,
+      int lineCount,
+      int baseViewLineNumber,
+      int globalStartIndex,
+      List<bool> needed,
+      List<ViewLineData?> result);
 }
 
 /// 1:1: `createModelLineProjection`.
@@ -128,6 +144,106 @@ class ModelLineProjection implements IModelLineProjection {
       outputLineIndex + 1 < getViewLineCount();
 
   @override
+  ViewLineData getViewLineData(Object model, int modelLineNumber,
+      int outputLineIndex, int baseViewLineNumber) {
+    final List<ViewLineData?> arr = <ViewLineData?>[];
+    getViewLinesData(model, modelLineNumber, outputLineIndex, 1,
+        baseViewLineNumber, 0, <bool>[true], arr);
+    return arr[0]!;
+  }
+
+  @override
+  void getViewLinesData(
+      Object model,
+      int modelLineNumber,
+      int outputLineIdx,
+      int lineCount,
+      int baseViewLineNumber,
+      int globalStartIndex,
+      List<bool> needed,
+      List<ViewLineData?> result) {
+    _assertVisible();
+
+    final ModelLineProjectionData lineBreakData = _projectionData;
+
+    final List<int>? injectionOffsets = lineBreakData.injectionOffsets;
+    final List<Map<String, dynamic>>? injectionOptions =
+        lineBreakData.injectionOptions;
+
+    final inlineDecorations.IInjectedTextContext context =
+        _InjectedTextContextView(
+        injectionOptions,
+        injectionOffsets,
+        lineBreakData.breakOffsets,
+        lineBreakData.wrappedTextIndentLength.toInt(),
+        baseViewLineNumber);
+    final inlineDecorations.InjectedTextInlineDecorationsComputer computer =
+        inlineDecorations.InjectedTextInlineDecorationsComputer(context);
+    final List<List<inlineDecorations.InlineDecoration>> lineInlineDecorations =
+        computer.getInlineDecorations(modelLineNumber);
+    final LineTokens lineTokens =
+        (model as dynamic).tokenization.getLineTokens(modelLineNumber)
+            as LineTokens;
+    final LineTokens lineWithInjections = getLineTokensWithInjections(
+        lineTokens, injectionOptions, injectionOffsets);
+
+    for (int outputLineIndex = outputLineIdx;
+        outputLineIndex < outputLineIdx + lineCount;
+        outputLineIndex++) {
+      final int globalIndex = globalStartIndex + outputLineIndex - outputLineIdx;
+      if (!needed[globalIndex]) {
+        result[globalIndex] = null;
+        continue;
+      }
+      result[globalIndex] = _getViewLineData(
+          lineWithInjections,
+          outputLineIndex < lineInlineDecorations.length
+              ? lineInlineDecorations[outputLineIndex]
+              : null,
+          outputLineIndex);
+    }
+  }
+
+  ViewLineData _getViewLineData(LineTokens lineWithInjections,
+      List<inlineDecorations.InlineDecoration>? inlineDecorations,
+      int outputLineIndex) {
+    _assertVisible();
+    final ModelLineProjectionData lineBreakData = _projectionData;
+    final int deltaStartIndex =
+        (outputLineIndex > 0 ? lineBreakData.wrappedTextIndentLength.toInt() : 0);
+
+    final int lineStartOffsetInInputWithInjections = outputLineIndex > 0
+        ? lineBreakData.breakOffsets[outputLineIndex - 1].toInt()
+        : 0;
+    final int lineEndOffsetInInputWithInjections =
+        lineBreakData.breakOffsets[outputLineIndex].toInt();
+    final tokens = lineWithInjections.sliceAndInflate(
+        lineStartOffsetInInputWithInjections,
+        lineEndOffsetInInputWithInjections,
+        deltaStartIndex);
+
+    String lineContent = tokens.getLineContent();
+    if (outputLineIndex > 0) {
+      lineContent =
+          _spaces(lineBreakData.wrappedTextIndentLength) + lineContent;
+    }
+
+    final int minColumn =
+        _projectionData.getMinOutputOffset(outputLineIndex) + 1;
+    final int maxColumn = lineContent.length + 1;
+    final bool continuesWithWrappedLine =
+        getViewLineContinuesWithWrappedLine(outputLineIndex);
+    final int startVisibleColumn = (outputLineIndex == 0
+        ? 0
+        : lineBreakData
+            .breakOffsetsVisibleColumn[outputLineIndex - 1]
+            .toInt());
+
+    return ViewLineData(lineContent, continuesWithWrappedLine, minColumn,
+        maxColumn, startVisibleColumn, tokens, inlineDecorations);
+  }
+
+  @override
   int getModelColumnOfViewPosition(int outputLineIndex, int outputColumn) {
     _assertVisible();
     return _projectionData.translateToInputOffset(
@@ -197,6 +313,35 @@ class IdentityModelLineProjection implements IModelLineProjection {
   @override
   bool getViewLineContinuesWithWrappedLine(int i) => false;
   @override
+  ViewLineData getViewLineData(Object model, int modelLineNumber,
+      int outputLineIndex, int baseViewLineNumber) {
+    final LineTokens lineTokens =
+        (model as dynamic).tokenization.getLineTokens(modelLineNumber)
+            as LineTokens;
+    final String lineContent = lineTokens.getLineContent();
+    return ViewLineData(lineContent, false, 1, lineContent.length + 1, 0,
+        lineTokens.inflate(), null);
+  }
+
+  @override
+  void getViewLinesData(
+      Object model,
+      int modelLineNumber,
+      int fromOutputLineIndex,
+      int toOutputLineIndex,
+      int baseViewLineNumber,
+      int globalStartIndex,
+      List<bool> needed,
+      List<ViewLineData?> result) {
+    if (!needed[globalStartIndex]) {
+      result[globalStartIndex] = null;
+      return;
+    }
+    result[globalStartIndex] =
+        getViewLineData(model, modelLineNumber, 0, baseViewLineNumber);
+  }
+
+  @override
   int getModelColumnOfViewPosition(int i, int outputColumn) => outputColumn;
   @override
   Position getViewPositionOfModelPosition(int delta, int inputColumn,
@@ -208,6 +353,63 @@ class IdentityModelLineProjection implements IModelLineProjection {
   Position normalizePosition(int i, Position p, int affinity) => p;
   @override
   InjectedText? getInjectedTextAt(int i, int column) => null;
+}
+
+/// Adaptation: `IInjectedTextInlineDecorationsComputerContext` over the
+/// structurally-carried projection data.
+class _InjectedTextContextView implements inlineDecorations.IInjectedTextContext {
+  _InjectedTextContextView(this._injectionOptions, this._injectionOffsets,
+      this._breakOffsets, this._wrappedTextIndentLength,
+      this._baseViewLineNumber);
+
+  final List<Map<String, dynamic>>? _injectionOptions;
+  final List<int>? _injectionOffsets;
+  final List<int> _breakOffsets;
+  final int _wrappedTextIndentLength;
+  final int _baseViewLineNumber;
+
+  @override
+  List<inlineDecorations.InjectedTextOptions>? getInjectionOptions(
+      int modelLineNumber) {
+    final List<Map<String, dynamic>>? options = _injectionOptions;
+    if (options == null) return null;
+    return options
+        .map<inlineDecorations.InjectedTextOptions>(
+            (Map<String, dynamic> m) => _MappedInjectedTextOptions(m))
+        .toList();
+  }
+
+  @override
+  List<int>? getInjectionOffsets(int modelLineNumber) => _injectionOffsets;
+
+  @override
+  List<int> getBreakOffsets(int modelLineNumber) => _breakOffsets;
+
+  @override
+  int getWrappedTextIndentLength(int modelLineNumber) =>
+      _wrappedTextIndentLength;
+
+  @override
+  int getBaseViewLineNumber(int modelLineNumber) => _baseViewLineNumber;
+}
+
+class _MappedInjectedTextOptions
+    implements inlineDecorations.InjectedTextOptions {
+  _MappedInjectedTextOptions(this._map);
+  final Map<String, dynamic> _map;
+
+  @override
+  String get content => _map['content'] as String? ?? '';
+
+  @override
+  num? get widthInEm => _map['widthInEm'] as num?;
+
+  @override
+  String? get inlineClassName => _map['inlineClassName'] as String?;
+
+  @override
+  bool? get inlineClassNameAffectsLetterSpacing =>
+      _map['inlineClassNameAffectsLetterSpacing'] as bool?;
 }
 
 /// 1:1: `HiddenModelLineProjection`.
@@ -237,6 +439,21 @@ class HiddenModelLineProjection implements IModelLineProjection {
       throw StateError('Not supported');
   @override
   int getViewLineMaxColumn(Object model, int n, int i) =>
+      throw StateError('Not supported');
+  @override
+  ViewLineData getViewLineData(Object model, int modelLineNumber,
+          int outputLineIndex, int baseViewLineNumber) =>
+      throw StateError('Not supported');
+  @override
+  void getViewLinesData(
+          Object model,
+          int modelLineNumber,
+          int fromOutputLineIndex,
+          int toOutputLineIndex,
+          int baseViewLineNumber,
+          int globalStartIndex,
+          List<bool> needed,
+          List<ViewLineData?> result) =>
       throw StateError('Not supported');
   @override
   bool getViewLineContinuesWithWrappedLine(int i) =>

@@ -3548,3 +3548,13 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 覆盖方法：`insert` / `delete` / `getLinesRawContent` / `getLineRawContent` / `getPositionAt` / `getOffsetAt` / `getLineCount` / `getLineContent` / `getLinesContent` / `getLineCharCode` / `getValueInRange` / `getNearestChunk` / `getEOL`。Position/Range 归一为 `['P',...]`/`['R',...]` 后比对。
 - [x] 跳过（已在 truth `skipped` 与文件头注明，共 16 case）：`random is unsupervised`（依赖 `Math.random`）、`snapshot`（`TextModel.createSnapshot`，textModel 未移植）、`chunk based search` / `search offset cache`（Searcher/search 内部）。
 - [x] `dart analyze` 新增文件零 issue；`flutter test test/monaco_batch843_test.dart`：71 case / 1545 event 全部匹配（mismatches 为空）。
+
+### textModel / viewModelLines / viewModelImpl 实现移植（2026-11-29，翻译完成、测试待补）
+
+- [x] 1:1 移植 `editor/common/model/textModel.ts`（2747 行）→ `lib/src/monaco/editor/common/model/textModel.dart`：事件与 options、读取/校验、编辑与 undo/redo、DecorationsTrees、tokenization、injected text、bracket-pairs/guides/font 装饰桥接。依赖闭包（pieceTree、language、configuration、tokenization、editStack、search）全部已移植。
+- [x] 补齐 `editor/common/viewModel/modelLineProjection.ts` 缺失的 `getViewLineData` / `getViewLinesData` 与 `_getViewLineData`；补齐 `textModel.ts` 导出的 `getLineTokensWithInjections`。
+- [x] 1:1 移植 `viewModelLines.ts`（1287 行）→ `viewModelLines.dart`：`ViewModelLinesFromProjectedModel`、`ViewModelLinesFromModelAsIs`、`CoordinatesConverter`、隐藏区规范化、indent/bracket guides、injected text。
+- [x] 1:1 移植 `viewModelImpl.ts`（1479 行）→ `viewModelImpl.dart`：`ViewModel`、`ViewportStart`、`StableViewport`、`HiddenAreasModel`、`OverviewRulerDecorations` 及本文件内辅助类。
+- [x] `dart analyze lib/src/monaco`：0 error；`dart analyze test`：0 error。回归 `monaco_batch258/259/719/837/843/477/726` 共 226 项全绿。
+- [x] 适配记录：擦除接口用 `dynamic`/本地 carrier；`TextModel._getTrackedRange/_setTrackedRange` 按 `ITextModel` 公有语义暴露为 `getTrackedRange/setTrackedRange`；`AbstractSyntaxTokenBackend` 补 `implements TokenBackendHost`；`ModelDecorationOptions` 通过前缀导入实现 `intervalTree.ModelDecorationOptions`；`ViewModelDecorations` 内另有同名 `IViewModelLines`，传递时按 `dynamic` 适配。
+- [ ] 待补：`textModel.test.ts`、`viewModelLines.test.ts`、`viewModelImpl.test.ts` 测试移植与行为断言；在上述测试落地前，PORT_PROGRESS 中这三个文件仍保持 `pending`，不计入 tested 统计。

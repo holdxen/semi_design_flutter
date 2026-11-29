@@ -13,6 +13,7 @@ import '../../../../base/common/errors.dart' show onUnexpectedError;
 import '../../../../base/common/lifecycle.dart' show DisposableMap;
 import '../../core/misc/eolCounter.dart' show countEOL;
 import '../../core/position.dart' show IPosition, Position;
+import '../../core/range.dart' show IRange;
 import '../../core/ranges/lineRange.dart' show LineRange;
 import '../../encodedTokenAttributes.dart' show StandardTokenType;
 import '../../languages.dart' show TokenizationRegistry;
@@ -83,6 +84,44 @@ abstract class IModelContentChangedEventForSyntaxTokenBackend {
   bool get isEolChange;
 
   List<IModelContentChange> get changes;
+}
+
+/// Adapts the repo-wide Map-based content change carrier (what `TextModel`
+/// emits and `TokenizationTextModelPart` forwards) to the narrowed event read
+/// by this backend. Forwarding the raw Map would fail the typed cast below.
+class _ModelContentChangedEventFromMap
+    implements IModelContentChangedEventForSyntaxTokenBackend {
+  _ModelContentChangedEventFromMap(Map<String, dynamic> e)
+      : isFlush = e['isFlush'] as bool,
+        isEolChange = e['isEolChange'] as bool,
+        changes = ((e['changes'] as List?) ?? <Object?>[])
+            .map<IModelContentChange>((Object? raw) =>
+                _ModelContentChangeFromMap((raw as Map).cast<String, dynamic>()))
+            .toList();
+
+  @override
+  final bool isFlush;
+  @override
+  final bool isEolChange;
+  @override
+  final List<IModelContentChange> changes;
+}
+
+class _ModelContentChangeFromMap implements IModelContentChange {
+  _ModelContentChangeFromMap(Map<String, dynamic> m)
+      : range = m['range'] as IRange,
+        rangeOffset = (m['rangeOffset'] as num).toInt(),
+        rangeLength = (m['rangeLength'] as num).toInt(),
+        text = m['text'] as String;
+
+  @override
+  final IRange range;
+  @override
+  final int rangeOffset;
+  @override
+  final int rangeLength;
+  @override
+  final String text;
 }
 
 /// 1:1: background tokenization store passed to a created background tokenizer.
@@ -295,7 +334,9 @@ class TokenizerSyntaxTokenBackend extends AbstractSyntaxTokenBackend {
   @override
   void handleDidChangeContent(Object e) {
     final IModelContentChangedEventForSyntaxTokenBackend event =
-        e as IModelContentChangedEventForSyntaxTokenBackend;
+        e is IModelContentChangedEventForSyntaxTokenBackend
+            ? e
+            : _ModelContentChangedEventFromMap((e as Map).cast<String, dynamic>());
     if (event.isFlush) {
       // Don't fire the event, as the view might not have got the text change
       // event yet

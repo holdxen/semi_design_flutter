@@ -30,6 +30,7 @@ import '../../../../base/common/equals.dart'
 import '../../core/ranges/lineRange.dart' show LineRange;
 
 import '../../tokens/lineTokens.dart' show LineTokens;
+import 'tokenizationTextModelPart.dart' show TokenBackendHost;
 
 /// 1:1: erased `IAttachedView` subset.
 abstract class IAttachedViewForSyntaxTokenBackend {
@@ -183,7 +184,8 @@ class AttachedViewHandler extends Disposable {
 }
 
 /// 1:1: `export abstract class AbstractSyntaxTokenBackend`.
-abstract class AbstractSyntaxTokenBackend extends Disposable {
+abstract class AbstractSyntaxTokenBackend extends Disposable
+    implements TokenBackendHost {
   AbstractSyntaxTokenBackend(this._languageIdCodec, this._textModel) : super();
 
   final Object _languageIdCodec;
