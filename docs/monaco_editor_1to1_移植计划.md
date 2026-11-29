@@ -3435,3 +3435,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch829_truth.cjs` 加载真实 TS 测试体（bfbf12b），6 case（2 active + 4 skip）；`test/monaco_batch829_test.dart` 数据表回放，6/6 匹配。
 - [x] 坑：测试体顶层 `class RecordingClipboardService extends TestClipboardService`，fake 须提供 TestClipboardService 基类（即便 async case 被 skip，顶层类定义仍执行）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6033/6033 通过。
+
+### observableCodeEditor.test.ts 翻译 + truth 测试（2026-11-29，累计 1544/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/widget/observableCodeEditor.test.ts`（230 行）测试向量文件：5 个官方 case（setPosition、keyboard.type、keyboard.type and set position、listener interaction unforced/forced）。被测 observableCodeEditor.dart 未移植，用 fake。
+- [x] headless fake：withTestCodeEditor / FakeEditor / observableCodeEditor / derivedHandleChanges / fake derived / Position / Range / assert；env seam 注入，记录编辑器操作指纹 + 官方 EXPECTED 日志数组（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch830_truth.cjs` 加载真实 TS 测试体（bfbf12b），5 case；`test/monaco_batch830_test.dart` 数据表回放，5/5 匹配。
+- [x] 坑：测试体用 `import * as assert from 'assert'`，transpile 成 `assert.deepStrictEqual`（直接访问 module.exports），assert fake 须扁平而非 `{default:...}`。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6038/6038 通过。

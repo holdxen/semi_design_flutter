@@ -1,0 +1,17 @@
+{
+  "batch": 830,
+  "source": "editor/test/browser/widget/observableCodeEditor.test.ts",
+  "sourceLines": 230,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 805,
+  "dart": "lib/src/monaco/editor/test/browser/widget/observableCodeEditor.test.dart",
+  "test": "test/monaco_batch830_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch830_truth.cjs",
+  "truth": "tool/ts2dart/batch830_truth.json",
+  "truthCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch830_test.dart (5/5), cases (setPosition, keyboard.type, keyboard.type+setPosition, listener interaction unforced/forced); editor operation fingerprint + official EXPECTED log entries matched TS truth (test-vector mode)",
+  "regressionCount": 6038,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6038/6038, 824 files)",
+  "planSection": "### observableCodeEditor.test.ts 翻译 + truth 测试（2026-11-29，累计 1544/1693 文件 tested）"
+}

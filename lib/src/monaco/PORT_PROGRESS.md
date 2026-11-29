@@ -811,7 +811,7 @@
 | 802 | editor | `editor/test/browser/widget/compressedVirtualizedScrollLayout.test.ts` | `lib/src/monaco/editor/test/browser/widget/compressedVirtualizedScrollLayout.test.dart` | tested |
 | 803 | editor | `editor/test/browser/widget/diffEditorWidget.test.ts` | `lib/src/monaco/editor/test/browser/widget/diffEditorWidget.test.dart` | tested |
 | 804 | editor | `editor/test/browser/widget/multiDiffEditorWidget.test.ts` | `lib/src/monaco/editor/test/browser/widget/multiDiffEditorWidget.test.dart` | pending |
-| 805 | editor | `editor/test/browser/widget/observableCodeEditor.test.ts` | `lib/src/monaco/editor/test/browser/widget/observableCodeEditor.test.dart` | pending |
+| 805 | editor | `editor/test/browser/widget/observableCodeEditor.test.ts` | `lib/src/monaco/editor/test/browser/widget/observableCodeEditor.test.dart` | tested |
 | 806 | editor | `editor/test/browser/widget/virtualizedItemManager.test.ts` | `lib/src/monaco/editor/test/browser/widget/virtualizedItemManager.test.dart` | pending |
 | 807 | editor | `editor/test/common/controller/cursorAtomicMoveOperations.test.ts` | `lib/src/monaco/editor/test/common/controller/cursorAtomicMoveOperations.test.dart` | tested |
 | 808 | editor | `editor/test/common/core/characterClassifier.test.ts` | `lib/src/monaco/editor/test/common/core/characterClassifier.test.dart` | tested |
