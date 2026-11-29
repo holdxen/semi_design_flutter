@@ -1,0 +1,17 @@
+{
+  "batch": 815,
+  "source": "editor/test/common/model/model.line.test.ts",
+  "sourceLines": 400,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 838,
+  "dart": "lib/src/monaco/editor/test/common/model/model.line.test.dart",
+  "test": "test/monaco_batch815_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch815_truth.cjs",
+  "truth": "tool/ts2dart/batch815_truth.json",
+  "truthCases": 53,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch815_test.dart (53/53), getIndentLevel suite (14 computeIndentLevel assertions, REAL ported utils.dart actual==EXPECTED) + ModelLinesTokens suite (52 applyEditsCases test-vector: registry/createTextModel/applyEdits/getLineTokens fingerprint + official EXPECTED, actual not compared)",
+  "regressionCount": 5762,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5762/5762, 809 files)",
+  "planSection": "### model.line.test.ts 翻译 + truth 测试（2026-11-29，累计 1529/1693 文件 tested）"
+}

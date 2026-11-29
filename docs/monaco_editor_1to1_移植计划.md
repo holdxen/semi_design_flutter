@@ -3317,3 +3317,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch814_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，25 个 case 记录调用指纹 + 官方断言；`test/monaco_batch814_test.dart` 用数据表驱动回放，25/25 匹配。
 - [x] 坑：fake TokenStore 需提供 delete(offset,length) 方法（3 个 case 用到）；FakeNode.children 用 Proxy 支持任意 `children[i]` 深度访问（deep tree case 访问到嵌套 3 层）而不抛错。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5709/5709 通过。
+
+### model.line.test.ts 翻译 + truth 测试（2026-11-29，累计 1529/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/model.line.test.ts`（400 行）两个 suite：getIndentLevel（14 个 computeIndentLevel 断言，用已移植真实 utils.dart，actual==EXPECTED）+ ModelLinesTokens（52 个 applyEditsCases 测试向量，含 TestToken / ManualTokenizationSupport / LineState / TestLineTokenFactory 辅助）。
+- [x] truth：`tool/ts2dart/_batch815_truth.cjs` 加载真实 TS 测试体（bfbf12b），getIndentLevel 用真实转录 computeIndentLevel 算法，ModelLinesTokens fake TextModel/tokenization 记录 API 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）；`test/monaco_batch815_test.dart` 回放，53/53 匹配。
+- [x] 坑：resolver 有 `utils.js`（test util）与 `model/utils.js`（computeIndentLevel）两个 suffix 冲突——须把更具体的 `model/utils.js` 判断置顶，否则 computeIndentLevel 返回错误模块；assert.strictEqual 的 msg 参数须一并记录（truth 断言是 4 元素 `[type,actual,expected,msg]`），否则 replay 序列长度不匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5762/5762 通过。
