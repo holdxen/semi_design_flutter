@@ -833,7 +833,7 @@
 | 824 | editor | `editor/test/common/model/bracketPairColorizer/brackets.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/brackets.test.dart` | tested |
 | 825 | editor | `editor/test/common/model/bracketPairColorizer/combineTextEditInfos.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/combineTextEditInfos.test.dart` | tested |
 | 826 | editor | `editor/test/common/model/bracketPairColorizer/concat23Trees.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/concat23Trees.test.dart` | tested |
-| 827 | editor | `editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.dart` | pending |
+| 827 | editor | `editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.dart` | tested |
 | 828 | editor | `editor/test/common/model/bracketPairColorizer/length.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/length.test.dart` | tested |
 | 829 | editor | `editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.dart` | tested |
 | 830 | editor | `editor/test/common/model/bracketPairColorizer/tokenizer.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/tokenizer.test.dart` | tested |

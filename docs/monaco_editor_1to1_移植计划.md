@@ -3411,3 +3411,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch826_truth.cjs` 加载真实 TS 测试体（bfbf12b），17 case；`test/monaco_batch826_test.dart` 数据表回放，17/17 匹配。
 - [x] 坑：createCodeEditorServices 在 testCodeEditor.js 而非 testTextModel.js；补 NavigationCommandRevealType.Minimal、languageIdCodec.encodeLanguageId、TokenizationRegistry.register、FakeModel.tokenization.forceTokenization、MetadataConsts.TOKEN_TYPE_OFFSET。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6008/6008 通过。
+
+### getBracketPairsInRange.test.ts 翻译 + truth 测试（2026-11-29，累计 1541/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.ts`（593 行）测试向量文件：10 个官方 case（Basic 1/2/Empty、unmatched closing brackets×3、Basic All、getBracketsInRange、error brackets、colorizedBracketsVSBrackets）。
+- [x] headless fake：AnnotatedDocument / TokenizedDocument / TokenInfo / model.bracketPairs / tokenization / languageConfiguration / assert；env seam 注入，记录 API 调用指纹 + 官方 EXPECTED bracket-pair JSON（actual 不比对，测试向量模式）。被测 bracketPairsTree/bracketPairsImpl 已移植。
+- [x] truth：`tool/ts2dart/_batch827_truth.cjs` 加载真实 TS 测试体（bfbf12b），10 case；`test/monaco_batch827_test.dart` 数据表回放，10/10 匹配。
+- [x] 坑：fake 需补 Range.fromPositions、bracketPairs.hasUnmatchedClosingBracketAfter/getBracketsInRange.toArray、TokenizedDocument.getText、model.getFullModelRange/getLineCount/forceTokenization/setValue。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6018/6018 通过。
