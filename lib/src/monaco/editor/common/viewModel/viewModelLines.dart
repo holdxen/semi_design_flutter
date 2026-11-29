@@ -125,7 +125,7 @@ class ViewModelLinesFromProjectedModel implements IViewModelLines {
   /// Reflects the sum of the line counts of all projected model lines.
   late ConstantTimePrefixSumComputer projectedModelLineLineCounts;
 
-  late List<String> hiddenAreasDecorationIds;
+  List<String> hiddenAreasDecorationIds = <String>[];
 
   ViewModelLinesFromProjectedModel(
     this._editorId,
@@ -206,7 +206,7 @@ class ViewModelLinesFromProjectedModel implements IViewModelLines {
       final IModelLineProjection line =
           createModelLineProjection(linesBreaks[i], !isInHiddenArea);
       values[i] = line.getViewLineCount();
-      modelLineProjections[i] = line;
+      modelLineProjections.add(line);
     }
 
     _validModelVersionId = model.getVersionId() as int;
@@ -439,8 +439,9 @@ class ViewModelLinesFromProjectedModel implements IViewModelLines {
     final int outputToLineNumber =
         projectedModelLineLineCounts.getPrefixSum(toLineNumber);
 
-    modelLineProjections.removeRange(
-        fromLineNumber - 1, toLineNumber - fromLineNumber + 1);
+    // TS `splice(fromLineNumber - 1, deleteCount)`; Dart `removeRange` takes
+    // an exclusive END index instead of the delete count.
+    modelLineProjections.removeRange(fromLineNumber - 1, toLineNumber);
     projectedModelLineLineCounts.removeValues(
         fromLineNumber - 1, toLineNumber - fromLineNumber + 1);
 

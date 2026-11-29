@@ -48,14 +48,14 @@ class Cursor {
 
   void _updateTrackedRange(CursorContext context) {
     if (!_trackSelection) return;
-    _selTrackedRange = (context.model as dynamic)._setTrackedRange(
+    _selTrackedRange = (context.model as dynamic).setTrackedRange(
         _selTrackedRange,
         modelState.selection,
         TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges) as String?;
   }
 
   void _removeTrackedRange(CursorContext context) {
-    _selTrackedRange = (context.model as dynamic)._setTrackedRange(
+    _selTrackedRange = (context.model as dynamic).setTrackedRange(
         _selTrackedRange,
         null,
         TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges) as String?;
@@ -65,7 +65,7 @@ class Cursor {
 
   Selection readSelectionFromMarkers(CursorContext context) {
     final Range range =
-        (context.model as dynamic)._getTrackedRange(_selTrackedRange) as Range;
+        (context.model as dynamic).getTrackedRange(_selTrackedRange) as Range;
     if (modelState.selection.isEmpty() && !range.isEmpty()) {
       // Avoid selecting text when recovering from markers
       return Selection.fromRange(

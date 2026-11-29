@@ -3578,7 +3578,8 @@ class ModelDecorationInjectedTextOptions implements InjectedTextOptions {
 /// 1:1: `export class ModelDecorationOptions implements
 /// model.IModelDecorationOptions`.
 class ModelDecorationOptions implements intervalTree.ModelDecorationOptions {
-  static late final ModelDecorationOptions EMPTY;
+  static final ModelDecorationOptions EMPTY = ModelDecorationOptions.register(
+      IModelDecorationOptions(description: 'empty'));
 
   static ModelDecorationOptions register(IModelDecorationOptions options) {
     return ModelDecorationOptions.from(options);

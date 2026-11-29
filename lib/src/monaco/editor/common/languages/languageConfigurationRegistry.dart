@@ -31,11 +31,18 @@ import 'languageConfiguration.dart'
         ExplicitLanguageConfiguration,
         FoldingRules,
         IAutoClosingPair,
+        IAutoClosingPairConditional,
+        StandardAutoClosingPairConditional,
         IndentationRule,
         LanguageConfiguration,
         OnEnterRule;
 import 'supports/characterPair.dart' show CharacterPairSupport;
-import 'supports/characterPair.dart' as cp show LanguageConfiguration;
+import 'supports/characterPair.dart' as cp
+    show
+        IAutoClosingPair,
+        IAutoClosingPairConditional,
+        LanguageConfiguration,
+        StandardAutoClosingPairConditional;
 import 'supports/electricCharacter.dart' show BracketElectricCharacterSupport;
 import 'supports/indentRules.dart' show IndentRulesSupport;
 import 'supports/languageBracketsConfiguration.dart'
@@ -413,10 +420,20 @@ class ResolvedLanguageConfiguration {
             : null;
     comments = _handleComments(underlyingConfig);
     characterPair = CharacterPairSupport(cp.LanguageConfiguration(
-    autoClosingPairs: underlyingConfig.autoClosingPairs as dynamic,
+    autoClosingPairs: underlyingConfig.autoClosingPairs
+        ?.map((IAutoClosingPair p) => cp.IAutoClosingPairConditional(
+              open: p.open,
+              close: p.close,
+              notIn: p is IAutoClosingPairConditional ? p.notIn : null,
+              beforeText:
+                  p is IAutoClosingPairConditional ? p.beforeText : null,
+            ))
+        .toList(),
     brackets: underlyingConfig.brackets,
     autoCloseBefore: underlyingConfig.autoCloseBefore,
-    surroundingPairs: underlyingConfig.surroundingPairs as dynamic,
+    surroundingPairs: underlyingConfig.surroundingPairs
+        ?.map((IAutoClosingPair p) => cp.IAutoClosingPair(p.open, p.close))
+        .toList(),
   ));
     wordDefinition = (underlyingConfig.wordPattern ?? DEFAULT_WORD_REGEXP) as WordDefinition;
     indentationRules = underlyingConfig.indentationRules;
@@ -465,8 +482,17 @@ class ResolvedLanguageConfiguration {
         autoIndent, previousLineText, beforeEnterText, afterEnterText);
   }
 
-  AutoClosingPairs getAutoClosingPairs() =>
-      AutoClosingPairs(characterPair.getAutoClosingPairs() as dynamic);
+  AutoClosingPairs getAutoClosingPairs() => AutoClosingPairs(
+      characterPair
+          .getAutoClosingPairs()
+          .map((cp.StandardAutoClosingPairConditional p) =>
+              StandardAutoClosingPairConditional(IAutoClosingPairConditional(
+                open: p.open,
+                close: p.close,
+                notIn: p.notIn,
+                beforeText: p.beforeText as RegExp?,
+              )))
+          .toList());
 
   String getAutoCloseBeforeSet(bool forQuotes) =>
       characterPair.getAutoCloseBeforeSet(forQuotes);

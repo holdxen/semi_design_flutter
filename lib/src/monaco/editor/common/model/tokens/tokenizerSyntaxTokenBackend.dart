@@ -95,8 +95,9 @@ class _ModelContentChangedEventFromMap
       : isFlush = e['isFlush'] as bool,
         isEolChange = e['isEolChange'] as bool,
         changes = ((e['changes'] as List?) ?? <Object?>[])
-            .map<IModelContentChange>((Object? raw) =>
-                _ModelContentChangeFromMap((raw as Map).cast<String, dynamic>()))
+            .map<IModelContentChange>((Object? raw) => raw is Map
+                ? _ModelContentChangeFromMap(raw.cast<String, dynamic>())
+                : _ModelContentChangeFromMap.fromInternal(raw))
             .toList();
 
   @override
@@ -113,6 +114,13 @@ class _ModelContentChangeFromMap implements IModelContentChange {
         rangeOffset = (m['rangeOffset'] as num).toInt(),
         rangeLength = (m['rangeLength'] as num).toInt(),
         text = m['text'] as String;
+
+  /// TextModel emits `IInternalModelContentChange` instances.
+  _ModelContentChangeFromMap.fromInternal(Object? m)
+      : range = (m as dynamic).range as IRange,
+        rangeOffset = ((m as dynamic).rangeOffset as num).toInt(),
+        rangeLength = ((m as dynamic).rangeLength as num).toInt(),
+        text = (m as dynamic).text as String;
 
   @override
   final IRange range;

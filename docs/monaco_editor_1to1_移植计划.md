@@ -3549,7 +3549,7 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 跳过（已在 truth `skipped` 与文件头注明，共 16 case）：`random is unsupervised`（依赖 `Math.random`）、`snapshot`（`TextModel.createSnapshot`，textModel 未移植）、`chunk based search` / `search offset cache`（Searcher/search 内部）。
 - [x] `dart analyze` 新增文件零 issue；`flutter test test/monaco_batch843_test.dart`：71 case / 1545 event 全部匹配（mismatches 为空）。
 
-### textModel / viewModelLines / viewModelImpl 实现移植（2026-11-29，翻译完成、测试待补）
+### textModel / viewModelLines / viewModelImpl 实现移植 + 测试（2026-11-29，累计 1559/1693 文件 tested）
 
 - [x] 1:1 移植 `editor/common/model/textModel.ts`（2747 行）→ `lib/src/monaco/editor/common/model/textModel.dart`：事件与 options、读取/校验、编辑与 undo/redo、DecorationsTrees、tokenization、injected text、bracket-pairs/guides/font 装饰桥接。依赖闭包（pieceTree、language、configuration、tokenization、editStack、search）全部已移植。
 - [x] 补齐 `editor/common/viewModel/modelLineProjection.ts` 缺失的 `getViewLineData` / `getViewLinesData` 与 `_getViewLineData`；补齐 `textModel.ts` 导出的 `getLineTokensWithInjections`。
@@ -3557,4 +3557,25 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 1:1 移植 `viewModelImpl.ts`（1479 行）→ `viewModelImpl.dart`：`ViewModel`、`ViewportStart`、`StableViewport`、`HiddenAreasModel`、`OverviewRulerDecorations` 及本文件内辅助类。
 - [x] `dart analyze lib/src/monaco`：0 error；`dart analyze test`：0 error。回归 `monaco_batch258/259/719/837/843/477/726` 共 226 项全绿。
 - [x] 适配记录：擦除接口用 `dynamic`/本地 carrier；`TextModel._getTrackedRange/_setTrackedRange` 按 `ITextModel` 公有语义暴露为 `getTrackedRange/setTrackedRange`；`AbstractSyntaxTokenBackend` 补 `implements TokenBackendHost`；`ModelDecorationOptions` 通过前缀导入实现 `intervalTree.ModelDecorationOptions`；`ViewModelDecorations` 内另有同名 `IViewModelLines`，传递时按 `dynamic` 适配。
-- [ ] 待补：`textModel.test.ts`、`viewModelLines.test.ts`、`viewModelImpl.test.ts` 测试移植与行为断言；在上述测试落地前，PORT_PROGRESS 中这三个文件仍保持 `pending`，不计入 tested 统计。
+- [x] 测试：`textModel.test.ts` → batch844（38 case / 572 event）；`viewModelImpl.test.ts` → batch845（28 case / 102 step / 117 event）；`viewModelLines.ts` 上游没有独立测试文件，状态保持 `pending`，其行为由 batch845（隐藏区/换行/坐标映射）间接覆盖。PORT_PROGRESS 中 `textModel.ts`、`viewModelImpl.ts` 已翻为 `tested`。
+
+### textModel.test.ts record-replay（2026-11-29，累计 1558/1693 文件 tested）
+
+- [x] 1:1 覆盖 `editor/test/common/model/textModel.test.ts` 的可录制部分：4 suites / 38 case / 572 次 test 可见调用。
+- [x] **record-replay 方法**：`tool/ts2dart/_batch844_truth.cjs` 执行真实 TS test body，驱动真实 `TextModel` + 最小 fake 服务（languageService / languageConfigurationService / undoRedoService 等），逐调用记录 `{owner, method, args, result, obs}` 与事件；`_gen_batch844.py` 生成 `test/monaco_batch844_test.dart`，Dart 端使用真实移植 `TextModel` 按同序回放并逐项归一化比对。
+- [x] 跳过 2 项（truth `skipped` 与文件头注明）：`TextModel does not use events internally`（依赖私有 `_hasListeners` 与 DI `createModelServices`）、`issue #119632: invalid range`（调用私有 `_validateRangeRelaxedNoAllocations`，且 Range 含 undefined）。
+- [x] 坑：内容变更事件 `changes` 元素是 `IInternalModelContentChange` 实体（非 Map），tokenization 侧需同时兼容两种形状；`editorConfiguration.validateOptions` 对缺省键须取 `defaultValue`、`_never_` 取 computed 默认值，否则 `lineNumbers` 等默认值失真。
+- [x] `dart analyze` 新增文件零 error；`flutter test test/monaco_batch844_test.dart`：38 case / 572 event 全部匹配。
+
+### viewModelImpl.test.ts record-replay（2026-11-29，累计 1559/1693 文件 tested）
+
+- [x] 1:1 覆盖 `editor/test/browser/viewModel/viewModelImpl.test.ts`：28 case / 102 步 / 117 个 ViewModel 事件 / 3 个 ViewEventHandler 回调。
+- [x] **record-replay 方法**：`tool/ts2dart/_batch845_truth.cjs` 以真实 TS `ViewModel` + 真实 `TextModel`（TestConfiguration、MonospaceLineBreaksComputerFactory、TestLanguageConfigurationService、TestThemeService、UndoRedoService）执行官方 test body，记录每个 test 可见调用、事件与 handler 日志；`_gen_batch845.py` 生成 `test/monaco_batch845_test.dart`，Dart 端用真实移植 `ViewModel` 回放并逐项比对结果、事件序列与 handler 日志。
+- [x] 跳过 1 项：`view models react first to model changes`（需要 `editor/test/browser/testCodeEditor.dart`，尚未移植）。
+- [x] **batch845 暴露并修复的实现缺陷**：`cursorCommon.dart` lineHeight 数值取整；`cursor.dart`/`oneCursor.dart` 改用公有 `getTrackedRange/setTrackedRange`、清理重复 `_autoClosedActions` 初始化与被重赋值 `late final`；`languageConfigurationRegistry.dart` 自动闭合对载体显式转换；`editorConfiguration.dart` raw options 的 null/缺省语义修正；`viewModelLines.dart` 隐藏区 id 初始化、`modelLineProjections.add`、`removeRange` 结束下标；`viewModelImpl.dart` 实现 `ICursorSimpleModel`；`textModel.dart` 初始化 `ModelDecorationOptions.EMPTY`；tokenization 相关 Map/实体双兼容。
+- [x] `dart analyze lib/src/monaco` 与 `dart analyze test` 均 0 error；`flutter test test/monaco_batch845_test.dart` 全绿；回归 `batch844/843/258/259/719/837/477/726` 共 227 项全绿。
+
+### 进度账本对账（2026-11-29，累计 1559/1693 文件 tested）
+
+- [x] 发现 `tool/ts2dart/manifest.json` 相对 `lib/src/monaco/PORT_PROGRESS.md` 有 188 条状态滞后（PORT_PROGRESS 已为 `tested`、manifest 仍为 `pending`；分布 base 18 / editor 159 / monaco 5 / platform 6）。逐条校验：目标文件均存在、`target` 路径一致，且文档中均有对应翻译 + truth 测试记录（如 `viewOverlays.ts`、`pointerHandler.ts`、`nativeEditContext.ts`）。
+- [x] 以 PORT_PROGRESS 为权威口径，用 `tool/ts2dart/sync_progress.py` 回填 manifest：`tested` 1371 → 1559、`pending` 322 → 134；复核两侧 1693 条状态零差异。

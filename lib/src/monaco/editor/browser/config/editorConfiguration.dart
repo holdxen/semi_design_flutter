@@ -1197,7 +1197,10 @@ class EditorConfiguration extends Disposable implements IEditorConfiguration {
     final Map<String, Object?> result = <String, Object?>{};
     for (final IEditorOption<Object?>? option in editorOptionsRegistry) {
       if (option == null || option.name == '_never_') continue;
-      result[option.name] = options.read(option.name);
+      final Object? value = options.read(option.name);
+      // Only explicitly provided options belong to the raw options (TS keeps
+      // the absent keys out of the object, so `undefined` stays `undefined`).
+      if (value != null) result[option.name] = value;
     }
     return result;
   }
@@ -1318,10 +1321,24 @@ class EditorOptionsUtil {
     final ValidatedEditorOptions result = ValidatedEditorOptions();
     for (final IEditorOption<Object?>? editorOption in editorOptionsRegistry) {
       if (editorOption == null) continue;
-      final Object? value = editorOption.name == '_never_'
-          ? null
-          : options[editorOption.name];
-      result._write(editorOption.id, editorOption.validate(value));
+      if (editorOption.name == '_never_') {
+        // Computed options (`name === '_never_'`) are never validated from raw
+        // options; their `defaultValue` is only a placeholder for `compute`.
+        result._write(editorOption.id, editorOption.defaultValue);
+        continue;
+      }
+      // TS `validateOptions` reads `rawOptions[option.name]`, i.e. `undefined`
+      // for options the caller did not pass, and every option's `validate`
+      // maps `undefined` to its default. The Dart raw-options map cannot carry
+      // `undefined`, so an absent key is handled here as the default value.
+      if (!options.containsKey(editorOption.name)) {
+        result._write(editorOption.id, editorOption.defaultValue);
+        continue;
+      }
+      result._write(
+        editorOption.id,
+        editorOption.validate(options[editorOption.name]),
+      );
     }
     return result;
   }

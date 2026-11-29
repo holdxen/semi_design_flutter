@@ -86,7 +86,10 @@ abstract class IInlineTextModel {
 /// 1:1: `InlineModelDecorationsComputer`.
 class InlineModelDecorationsComputer implements IInlineDecorationsComputer {
   final IInlineModelDecorationsComputerContext context;
-  final IInlineTextModel model;
+
+  /// Opaque carrier (TS `ITextModel`): only `getLineMaxColumn` is read, and the
+  /// ported `TextModel` does not nominally implement [IInlineTextModel].
+  final dynamic model;
   final ICoordinatesConverter coordinatesConverter;
 
   /// Visibility hook (TS `isModelDecorationVisible` lives in the un-ported

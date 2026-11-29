@@ -15,7 +15,6 @@ import 'inlineDecorations.dart'
     show
         IInlineModelDecorationsComputerContext,
         IInlineModelDecoration,
-        IInlineTextModel,
         IViewDecorationsCollection,
         InlineModelDecorationsComputer;
 import 'viewModelDecoration.dart' show ViewModelDecoration;
@@ -56,7 +55,7 @@ class ViewModelDecorations implements IDisposable {
                   onlyMarginDecorations,
                 ),
           ),
-          model as IInlineTextModel,
+          model,
           coordinatesConverter as ICoordinatesConverter,
         ) {
     _cachedModelDecorationsResolver = null;
@@ -65,7 +64,9 @@ class ViewModelDecorations implements IDisposable {
 
   final int editorId;
   final Object configuration;
-  final IViewModelLines _linesCollection;
+  /// Opaque carrier: `viewModelLines.dart` declares its own `IViewModelLines`
+  /// (distinct nominal type), so the collection is dispatched dynamically.
+  final dynamic _linesCollection;
   final dynamic _inlineDecorationsComputer;
 
   IViewDecorationsCollection? _cachedModelDecorationsResolver;

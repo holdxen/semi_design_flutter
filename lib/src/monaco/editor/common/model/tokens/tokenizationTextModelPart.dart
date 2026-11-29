@@ -185,17 +185,22 @@ class TokenizationTextModelPart extends TextModelPart {
     } else if (e['isEolChange'] != true) {
       // We don't have to do anything on an EOL change
       for (final dynamic c in (e['changes'] as List)) {
+        // `changes` is emitted by TextModel as `IInternalModelContentChange`
+        // instances (the TS structural `IModelContentChange`); older callers
+        // still pass Map carriers, so both shapes are accepted.
+        final String text =
+            (c is Map ? c['text'] : c.text) as String;
+        final Range range =
+            (c is Map ? c['range'] : c.range) as Range;
         final (int eolCount, int firstLineLength, int lastLineLength, int _) =
-            countEOL(c['text'] as String);
+            countEOL(text);
 
         _semanticTokens.acceptEdit(
-            c['range'] as Range,
+            range,
             eolCount,
             firstLineLength,
             lastLineLength,
-            (c['text'] as String).isNotEmpty
-                ? (c['text'] as String).codeUnitAt(0)
-                : CharCode.Null);
+            text.isNotEmpty ? text.codeUnitAt(0) : CharCode.Null);
       }
     }
 

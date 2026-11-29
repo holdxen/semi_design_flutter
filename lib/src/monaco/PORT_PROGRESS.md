@@ -386,7 +386,7 @@
 | 377 | editor | `editor/common/viewModel/viewContext.ts` | `lib/src/monaco/editor/common/viewModel/viewContext.dart` | tested |
 | 378 | editor | `editor/common/viewModel/viewModelDecoration.ts` | `lib/src/monaco/editor/common/viewModel/viewModelDecoration.dart` | tested |
 | 379 | editor | `editor/common/viewModel/viewModelDecorations.ts` | `lib/src/monaco/editor/common/viewModel/viewModelDecorations.dart` | tested |
-| 380 | editor | `editor/common/viewModel/viewModelImpl.ts` | `lib/src/monaco/editor/common/viewModel/viewModelImpl.dart` | pending |
+| 380 | editor | `editor/common/viewModel/viewModelImpl.ts` | `lib/src/monaco/editor/common/viewModel/viewModelImpl.dart` | tested |
 | 381 | editor | `editor/common/viewModel/viewModelLines.ts` | `lib/src/monaco/editor/common/viewModel/viewModelLines.dart` | pending |
 | 382 | editor | `editor/common/viewModel.ts` | `lib/src/monaco/editor/common/viewModel.dart` | tested |
 | 383 | editor | `editor/common/viewModelEventDispatcher.ts` | `lib/src/monaco/editor/common/viewModelEventDispatcher.dart` | tested |

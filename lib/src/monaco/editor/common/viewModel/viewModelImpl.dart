@@ -65,6 +65,7 @@ import '../cursorCommon.dart'
     show
         CursorConfiguration,
         CursorState,
+        ICursorSimpleModel,
         IColumnSelectData,
         PartialCursorState;
 import '../cursorEvents.dart' show CursorChangeReason;
@@ -142,7 +143,8 @@ import 'viewModelLines.dart'
 const bool USE_IDENTITY_LINES_COLLECTION = true;
 
 /// 1:1: `export class ViewModel extends Disposable implements IViewModel`.
-class ViewModel extends Disposable implements IViewModelForTextModel {
+class ViewModel extends Disposable
+    implements IViewModelForTextModel, ICursorSimpleModel {
   late final int _editorId;
   late final IEditorConfiguration _configuration;
   late final dynamic model;

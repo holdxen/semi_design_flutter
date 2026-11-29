@@ -85,18 +85,18 @@ class ICommandData {
 /// 1:1: `export class CursorsController`
 class CursorsController extends Disposable {
   late final Object _model;
-  late final int _knownModelVersionId;
+  late int _knownModelVersionId;
   late final Object _viewModel;
   late final ICoordinatesConverter _coordinatesConverter;
-  late final CursorContext context;
+  late CursorContext context;
   late final CursorCollection _cursors;
 
-  late final bool _hasFocus;
-  late final bool _isHandling;
-  late final CompositionState? _compositionState;
-  late final IColumnSelectData? _columnSelectData;
-  late final List<AutoClosedAction> _autoClosedActions;
-  late final int _prevEditOperationType;
+  late bool _hasFocus;
+  late bool _isHandling;
+  late CompositionState? _compositionState;
+  late IColumnSelectData? _columnSelectData;
+  List<AutoClosedAction> _autoClosedActions = <AutoClosedAction>[];
+  late int _prevEditOperationType;
 
   CursorsController(Object model, Object viewModel,
       ICoordinatesConverter coordinatesConverter,
@@ -113,7 +113,6 @@ class CursorsController extends Disposable {
     _isHandling = false;
     _compositionState = null;
     _columnSelectData = null;
-    _autoClosedActions = <AutoClosedAction>[];
     _prevEditOperationType = EditOperationType.Other;
   }
 
@@ -969,7 +968,7 @@ class CommandExecutor {
         _innerExecuteCommands(ctx, commands, editReason);
 
     for (final String trackedRange in ctx.trackedRanges) {
-      (ctx.model as dynamic)._setTrackedRange(
+      (ctx.model as dynamic).setTrackedRange(
           trackedRange, null, TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges);
     }
 
@@ -1139,7 +1138,7 @@ class CommandExecutor {
       }
 
       final int l = ctx.trackedRanges.length;
-      final String id = (ctx.model as dynamic)._setTrackedRange(
+      final String id = (ctx.model as dynamic).setTrackedRange(
           null, selection, stickiness) as String;
       ctx.trackedRanges[l] = id;
       ctx.trackedRangesDirection[l] = selection.getDirection();
@@ -1259,7 +1258,7 @@ class _CursorStateComputerDataBridge {
   Selection getTrackedSelection(String id) {
     final int idx = int.parse(id);
     final Range range =
-        (ctx.model as dynamic)._getTrackedRange(ctx.trackedRanges[idx]) as Range;
+        (ctx.model as dynamic).getTrackedRange(ctx.trackedRanges[idx]) as Range;
     if (ctx.trackedRangesDirection[idx] == SelectionDirection.LTR) {
       return Selection(
           range.startLineNumber,

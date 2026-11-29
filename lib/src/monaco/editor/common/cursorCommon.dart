@@ -87,7 +87,7 @@ class CursorConfiguration {
     indentSize = modelOptions.indentSize;
     insertSpaces = modelOptions.insertSpaces;
     stickyTabStops = _get(options, EditorOption.stickyTabStops) as bool;
-    lineHeight = (fontInfo as dynamic).lineHeight as int;
+    lineHeight = ((fontInfo as dynamic).lineHeight as num).toInt();
     typicalHalfwidthCharacterWidth =
         (fontInfo as dynamic).typicalHalfwidthCharacterWidth as num;
     pageSize = _maxI(
