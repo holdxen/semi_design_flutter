@@ -3023,3 +3023,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### standaloneColorPickerParticipant.ts 翻译 + truth 测试（2026-11-29，累计 1488/1693 文件 tested）
+
+
+### suggest.test.ts 翻译 + truth 测试（2026-11-29，累计 1489/1693 文件 tested）

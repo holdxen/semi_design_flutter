@@ -707,7 +707,7 @@
 | 698 | editor | `editor/contrib/suggest/browser/wordContextKey.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordContextKey.dart` | tested |
 | 699 | editor | `editor/contrib/suggest/browser/wordDistance.ts` | `lib/src/monaco/editor/contrib/suggest/browser/wordDistance.dart` | tested |
 | 700 | editor | `editor/contrib/suggest/test/browser/completionModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/completionModel.test.dart` | tested |
-| 701 | editor | `editor/contrib/suggest/test/browser/suggest.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggest.test.dart` | pending |
+| 701 | editor | `editor/contrib/suggest/test/browser/suggest.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggest.test.dart` | tested |
 | 702 | editor | `editor/contrib/suggest/test/browser/suggestController.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestController.test.dart` | pending |
 | 703 | editor | `editor/contrib/suggest/test/browser/suggestInlineCompletions.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestInlineCompletions.test.dart` | tested |
 | 704 | editor | `editor/contrib/suggest/test/browser/suggestMemory.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestMemory.test.dart` | tested |
