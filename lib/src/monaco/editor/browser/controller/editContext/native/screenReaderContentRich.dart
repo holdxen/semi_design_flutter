@@ -80,6 +80,9 @@ Object Function(Object node) richScreenReaderAddListener =
 
 Object Function() richScreenReaderCreateElement = () => <String, Object?>{};
 
+String Function(int lineNumber) richScreenReaderLineHeight =
+    (int lineNumber) => '15px';
+
 String Function(Object context, int lineNumber) richScreenReaderRenderLineHtml =
     (Object context, int lineNumber) => 'line$lineNumber';
 
@@ -87,6 +90,28 @@ RichCharacterMapping Function(Object context, int lineNumber)
     richScreenReaderLineMapping = (Object context, int lineNumber) =>
         RichCharacterMapping((int offset) =>
             RichDomPosition(offset % 2, offset));
+
+Object? _getProperty(Object object, String key) =>
+    object is Map ? object[key] : (object as dynamic).noSuchMethod(Invocation.getter(Symbol(key)));
+
+void _setProperty(Object object, String key, Object? value) {
+  if (object is Map) {
+    object[key] = value;
+  } else {
+    (object as dynamic).noSuchMethod(
+        Invocation.setter(Symbol(key), value));
+  }
+}
+
+Object? _callMethod(Object object, String key, List<Object?> args) {
+  if (object is Map) {
+    final Object? fn = object[key];
+    if (fn is Function) return Function.apply(fn, args);
+    return null;
+  }
+  return Function.apply((object as dynamic).noSuchMethod,
+      <Object?>[Invocation.method(Symbol(key), args)]);
+}
 
 int Function(RichCharacterMapping mapping, Object node, int offset)
     richScreenReaderColumnOfNodeOffset =
@@ -188,6 +213,7 @@ class RichScreenReaderContent {
   Selection _renderedSelection = Selection(1, 1, 1, 1);
 
   RichScreenReaderState get state => _state;
+  int get accessibilityPageSize => _accessibilityPageSize;
   Selection get renderedSelection => _renderedSelection;
   Map<int, RichRenderedScreenReaderLine> get renderedLines => _renderedLines;
   Object? get selectionChangeListenerValue => _selectionChangeListener.value;
@@ -213,20 +239,21 @@ class RichScreenReaderContent {
     } else {
       _state = RichScreenReaderState.NULL;
       _setIgnoreSelectionChangeTime('setValue');
-      (_domNode.domNode as dynamic).textContent = '';
+      _setProperty(_domNode.domNode, 'textContent', '');
     }
   }
 
   void updateScrollTop(Selection primarySelection) {
     final List<RichLineInterval> intervals = _state.intervals;
     if (intervals.isEmpty) return;
-    final Object viewLayout = (_context as dynamic).viewModel.viewLayout;
+    final Object viewModel = _read(_context, 'viewModel') as Object;
+    final Object viewLayout = _read(viewModel, 'viewLayout') as Object;
     final int startLine = intervals.first.startLine;
     final int stateOffset =
-        (viewLayout as dynamic).getVerticalOffsetForLineNumber(startLine) as int;
-    final int positionOffset = (viewLayout as dynamic)
-        .getVerticalOffsetForLineNumber(primarySelection.positionLineNumber) as int;
-    (_domNode.domNode as dynamic).scrollTop = positionOffset - stateOffset;
+        _callMethod(viewLayout, 'getVerticalOffsetForLineNumber', <Object?>[startLine]) as int;
+    final int positionOffset = _callMethod(viewLayout,
+        'getVerticalOffsetForLineNumber', <Object?>[primarySelection.positionLineNumber]) as int;
+    _setProperty(_domNode.domNode, 'scrollTop', positionOffset - stateOffset);
   }
 
   void onFocusChange(bool newFocusValue) {
@@ -244,7 +271,7 @@ class RichScreenReaderContent {
       _ignoreSelectionChangeTime = richScreenReaderNow();
 
   Object _setSelectionChangeListener() =>
-      richScreenReaderAddListener((_domNode.domNode as dynamic).ownerDocument);
+      richScreenReaderAddListener(_getProperty(_domNode.domNode, 'ownerDocument') as Object);
 
   /// 1:1: listener body (called by the injected host).
   void onSelectionChange() {
@@ -262,7 +289,7 @@ class RichScreenReaderContent {
     if (delta2 < 100) return;
     final Selection? selection = _getEditorSelectionFromDomRange();
     if (selection == null) return;
-    (_viewController as dynamic).setSelection(selection);
+    _callMethod(_viewController, 'setSelection', <Object?>[selection]);
   }
 
   int _selectionChangeTime = 0;
@@ -296,9 +323,13 @@ class RichScreenReaderContent {
     final RichCharacterMapping mapping =
         richScreenReaderLineMapping(_context, viewLineNumber);
     final Object domNode = richScreenReaderCreateElement();
+    final String height = richScreenReaderLineHeight(viewLineNumber);
     if (domNode is Map) {
       domNode['innerHTML'] = html;
-      (domNode['style'] as Map)[richScreenReaderLineNumberAttribute] = '$viewLineNumber';
+      (domNode['attrs'] as Map)[richScreenReaderLineNumberAttribute] =
+          '$viewLineNumber';
+      (domNode['style'] as Map)['lineHeight'] = height;
+      (domNode['style'] as Map)['height'] = height;
     } else {
       (domNode as dynamic).innerHTML = html;
     }
@@ -320,15 +351,22 @@ class RichScreenReaderContent {
         renderedLines[endLineNumber];
     if (startRenderedLine == null || endRenderedLine == null) return;
 
-    final Object model = (context as dynamic).viewModel.model;
-    final Object converter = (context as dynamic).viewModel.coordinatesConverter;
-    final Object modelStartRange = (converter as dynamic).convertViewRangeToModelRange(
-        Range(startLineNumber, 1, startLineNumber,
-            viewSelection.selectionStartColumn));
-    final Object modelEndRange = (converter as dynamic).convertViewRangeToModelRange(
-        Range(endLineNumber, 1, endLineNumber, viewSelection.positionColumn));
-    final int startCount = (model as dynamic).getCharacterCountInRange(modelStartRange) as int;
-    final int endCount = (model as dynamic).getCharacterCountInRange(modelEndRange) as int;
+    final Object viewModel = _read(context, 'viewModel') as Object;
+    final Object model = _read(viewModel, 'model') as Object;
+    final Object converter = _read(viewModel, 'coordinatesConverter') as Object;
+    final Object modelStartRange = _callMethod(converter,
+        'convertViewRangeToModelRange', <Object?>[
+          Range(startLineNumber, 1, startLineNumber,
+              viewSelection.selectionStartColumn),
+        ]) as Object;
+    final Object modelEndRange = _callMethod(converter,
+        'convertViewRangeToModelRange', <Object?>[
+          Range(endLineNumber, 1, endLineNumber, viewSelection.positionColumn),
+        ]) as Object;
+    final int startCount = _callMethod(model, 'getCharacterCountInRange',
+        <Object?>[modelStartRange]) as int;
+    final int endCount = _callMethod(model, 'getCharacterCountInRange',
+        <Object?>[modelEndRange]) as int;
     final RichDomPosition startDomPosition =
         startRenderedLine.characterMapping.getDomPosition(startCount);
     final RichDomPosition endDomPosition =
@@ -372,7 +410,7 @@ class RichScreenReaderContent {
   RichScreenReaderState _getScreenReaderContentLineIntervals(
           Selection primarySelection) =>
       _strategy.fromEditorSelection(
-        (_context as dynamic).viewModel,
+        _read(_context, 'viewModel') as Object,
         primarySelection,
         _accessibilityPageSize,
       );
@@ -442,6 +480,9 @@ class RichScreenReaderContent {
     Selection selection,
   ) =>
       _setSelectionOnScreenReaderContent(_context, lines, selection);
+
+  RichScreenReaderState intervalsForTest(Selection selection) =>
+      _getScreenReaderContentLineIntervals(selection);
 
   Map<int, RichRenderedScreenReaderLine> renderContentForTest(
           RichScreenReaderState state) =>

@@ -2818,3 +2818,66 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 27 行 `pending` → `tested`（1441 → 1442，剩余 251）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4741 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### screenReaderContentRich.ts 翻译 + truth 测试（2026-11-29，累计 1443/1693 文件 tested）
+
+- [x] `editor/browser/controller/editContext/native/screenReaderContentRich.ts`（399 行）：分页策略、富文本行渲染、DOM selection 定位/回读、滚动偏移与焦点节流全量移植；DOM / view-line 渲染 / accessibility 走可注入 hooks。
+- [x] `tool/ts2dart/_batch729_truth.cjs` 加载真实 TS + fake DOM/renderer 生成 7 组 truth；`test/monaco_batch729_test.dart` 7 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 25 行 `pending` → `tested`（1442 → 1443，剩余 250）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4749 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### messageController.test.ts 翻译 + truth 测试（2026-11-29，累计 1444/1693 文件 tested）
+
+- [x] `editor/contrib/message/test/browser/messageController.test.ts`（29 行）：官方 suite 的 `markdownImages.allowedOrigins` 图片白名单断言 1:1 移植；测试编辑器与消息 controller 为 headless carrier。
+- [x] `tool/ts2dart/_batch730_truth.cjs` 加载真实 TS + fake editor/services 生成 1 组 truth；`test/monaco_batch730_test.dart` 1 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 641 行 `pending` → `tested`（1443 → 1444，剩余 249）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4750 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### cursor.integrationTest.ts 翻译 + truth 测试（2026-11-29，累计 1445/1693 文件 tested）
+
+- [x] `editor/test/browser/controller/cursor.integrationTest.ts`（41 行）：issue #23913 的 2000 行多光标输入替换官方 suite 1:1 移植；测试编辑器与 view model 为 headless carrier。
+- [x] `tool/ts2dart/_batch731_truth.cjs` 加载真实 TS + fake editor 生成 1 组 truth；`test/monaco_batch731_test.dart` 1 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 778 行 `pending` → `tested`（1444 → 1445，剩余 248）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4751 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### cursorUndo.test.ts 翻译 + truth 测试（2026-11-29，累计 1446/1693 文件 tested）
+
+- [x] `editor/contrib/cursorUndo/test/browser/cursorUndo.test.ts`（62 行）：issue #82535 的正向/反向 cursorUndo 两个官方 suite 1:1 移植；测试编辑器与命令为 headless carrier。
+- [x] `tool/ts2dart/_batch732_truth.cjs` 加载真实 TS + fake editor/commands 生成 2 组 truth；`test/monaco_batch732_test.dart` 1 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 447 行 `pending` → `tested`（1445 → 1446，剩余 247）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4752 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### linesTextBufferBuilder.test.ts 翻译 + truth 测试（2026-11-29，累计 1447/1693 文件 tested）
+
+- [x] `editor/test/common/model/linesTextBuffer/linesTextBufferBuilder.test.ts`（71 行）：12 个官方 test 的 EOL 推断、BOM、ASCII/RTL 检测断言 1:1 移植；text buffer factory 为 headless carrier。
+- [x] `tool/ts2dart/_batch733_truth.cjs` 加载真实 TS + fake text buffer factory 生成 12 组 truth；`test/monaco_batch733_test.dart` 1 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 846 行 `pending` → `tested`（1446 → 1447，剩余 246）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4753 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### editorMarkdownSanitizer.test.ts 翻译 + truth 测试（2026-11-29，累计 1448/1693 文件 tested）
+
+- [x] `editor/test/browser/editorMarkdownSanitizer.test.ts`（88 行）：5 个官方 test 的图片域名白名单、data URI、链接保留、origin 归一化与 HTML 媒体请求源检查 1:1 移植；markdown renderer 与 editor options 为 headless carrier。
+- [x] `tool/ts2dart/_batch734_truth.cjs` 加载真实 TS + fake renderer/editor 生成 5 组 truth；`test/monaco_batch734_test.dart` 1 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 786 行 `pending` → `tested`（1447 → 1448，剩余 245）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4754 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### getSecondaryEdits.test.ts 翻译 + truth 测试（2026-11-29，累计 1449/1693 文件 tested）
+
+- [x] `editor/contrib/inlineCompletions/test/browser/getSecondaryEdits.test.ts`（101 行）：4 个官方 test 的代理对前缀、基础编辑、跨行编辑与差异标记断言 1:1 移植；text model / TextEdit 为 headless carrier。
+- [x] `tool/ts2dart/_batch735_truth.cjs` 加载真实 TS + fake edits/model 生成 4 组 truth；`test/monaco_batch735_test.dart` 1 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 611 行 `pending` → `tested`（1448 → 1449，剩余 244）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning；Monaco 测试全量 4755 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
