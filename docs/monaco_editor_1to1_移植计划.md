@@ -2942,3 +2942,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### hoverParticipant.ts 翻译 + truth 测试（2026-11-29，累计 1461/1693 文件 tested）
+
+
+### multiDiffEditorViewModel.ts 翻译 + truth 测试（2026-11-29，累计 1462/1693 文件 tested）

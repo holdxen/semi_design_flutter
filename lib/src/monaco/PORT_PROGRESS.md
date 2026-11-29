@@ -155,7 +155,7 @@
 | 146 | editor | `editor/browser/widget/multiDiffEditor/model.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/model.dart` | tested |
 | 147 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.dart` | tested |
 | 148 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.dart` | tested |
-| 149 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.dart` | pending |
+| 149 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.dart` | tested |
 | 150 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.dart` | pending |
 | 151 | editor | `editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.dart` | pending |
 | 152 | editor | `editor/browser/widget/multiDiffEditor/utils.ts` | `lib/src/monaco/editor/browser/widget/multiDiffEditor/utils.dart` | tested |

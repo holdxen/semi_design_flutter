@@ -1,0 +1,158 @@
+{
+  "cases": [
+    [
+      "initial",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"details\":[{\"id\":\"a\",\"key\":\"[\\\"original:/a\\\",\\\"modified:/a\\\"]\",\"originalUri\":\"original:/a\",\"modifiedUri\":\"modified:/a\",\"isBinary\":false,\"isActive\":false,\"isFirst\":true,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}},{\"id\":\"b\",\"key\":\"[\\\"original:/b\\\",\\\"modified:/b\\\"]\",\"originalUri\":\"original:/b\",\"modifiedUri\":\"modified:/b\",\"isBinary\":false,\"isActive\":false,\"isFirst\":false,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}}],\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "collapseAll",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\",\"c\"],\"collapsed\":[true,true,true],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:c\",\"modified\":\"mod:c\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"],[\"c\",\"orig:c\",\"mod:c\"]],\"waitsForState\":0,\"timeouts\":3}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "expandAll",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "collapseOneExpandOther",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\",\"c\"],\"collapsed\":[false,true,true],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:c\",\"modified\":\"mod:c\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"],[\"c\",\"orig:c\",\"mod:c\"]],\"waitsForState\":0,\"timeouts\":3}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "focusFirst",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":\"a\",\"active\":\"a\",\"contextKeys\":{\"k\":1},\"details\":[{\"id\":\"a\",\"key\":\"[\\\"original:/a\\\",\\\"modified:/a\\\"]\",\"originalUri\":\"original:/a\",\"modifiedUri\":\"modified:/a\",\"isBinary\":false,\"isActive\":true,\"isFirst\":true,\"isAlive\":true,\"isFocused\":true,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}},{\"id\":\"b\",\"key\":\"[\\\"original:/b\\\",\\\"modified:/b\\\"]\",\"originalUri\":\"original:/b\",\"modifiedUri\":\"modified:/b\",\"isBinary\":false,\"isActive\":false,\"isFirst\":false,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}}],\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "focusSecond",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":\"b\",\"active\":\"b\",\"contextKeys\":{\"k\":1},\"details\":[{\"id\":\"a\",\"key\":\"[\\\"original:/a\\\",\\\"modified:/a\\\"]\",\"originalUri\":\"original:/a\",\"modifiedUri\":\"modified:/a\",\"isBinary\":false,\"isActive\":false,\"isFirst\":true,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}},{\"id\":\"b\",\"key\":\"[\\\"original:/b\\\",\\\"modified:/b\\\"]\",\"originalUri\":\"original:/b\",\"modifiedUri\":\"modified:/b\",\"isBinary\":false,\"isActive\":true,\"isFirst\":false,\"isAlive\":true,\"isFocused\":true,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}}],\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "activeCacheFallback",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":null,\"active\":\"b\",\"contextKeys\":{\"k\":1},\"details\":[{\"id\":\"a\",\"key\":\"[\\\"original:/a\\\",\\\"modified:/a\\\"]\",\"originalUri\":\"original:/a\",\"modifiedUri\":\"modified:/a\",\"isBinary\":false,\"isActive\":false,\"isFirst\":true,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}},{\"id\":\"b\",\"key\":\"[\\\"original:/b\\\",\\\"modified:/b\\\"]\",\"originalUri\":\"original:/b\",\"modifiedUri\":\"modified:/b\",\"isBinary\":false,\"isActive\":true,\"isFirst\":false,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}}],\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "binaryAndSynthetic",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"binary\",\"noOriginal\",\"plain\"],\"collapsed\":[false,false,false],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"details\":[{\"id\":\"binary\",\"key\":\"[\\\"original:/binary\\\",\\\"modified:/binary\\\"]\",\"originalUri\":\"original:/binary\",\"modifiedUri\":\"modified:/binary\",\"isBinary\":true,\"isActive\":false,\"isFirst\":true,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}},{\"id\":\"noOriginal\",\"key\":\"[null,\\\"modified:/noOriginal\\\"]\",\"originalUri\":null,\"modifiedUri\":\"modified:/noOriginal\",\"isBinary\":false,\"isActive\":false,\"isFirst\":false,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}},{\"id\":\"plain\",\"key\":\"[\\\"original:/plain\\\",\\\"modified:/plain\\\"]\",\"originalUri\":\"original:/plain\",\"modifiedUri\":\"modified:/plain\",\"isBinary\":false,\"isActive\":false,\"isFirst\":false,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}}],\"env\":{\"synthetic\":[[\"\",null,\"synthetic:1\"],[\"\",null,\"synthetic:2\"]],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:plain\",\"modified\":\"mod:plain\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"synthetic:1\",\"modified\":\"mod:binary\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"synthetic:2\",\"modified\":\"mod:noOriginal\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"plain\",\"orig:plain\",\"mod:plain\"],[\"binary\",\"synthetic:1\",\"mod:binary\"],[\"noOriginal\",\"synthetic:2\",\"mod:noOriginal\"]],\"waitsForState\":0,\"timeouts\":3}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "loading",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":true,\"items\":[],\"collapsed\":[],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"details\":[],\"env\":{\"synthetic\":[],\"optionCreates\":[],\"optionUpdates\":[],\"diffVMCreates\":[],\"itemCreates\":[],\"waitsForState\":0,\"timeouts\":0}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "waitForDiffOr1s",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"awaited\":true,\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "waitForDiffOr1sLoading",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":true,\"items\":[],\"collapsed\":[],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"awaited\":true,\"env\":{\"synthetic\":[],\"optionCreates\":[],\"optionUpdates\":[],\"diffVMCreates\":[],\"itemCreates\":[],\"waitsForState\":1,\"timeouts\":0}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "dispose",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"aliveAfterDispose\":[false,false],\"details\":[{\"id\":\"a\",\"key\":\"[\\\"original:/a\\\",\\\"modified:/a\\\"]\",\"originalUri\":\"original:/a\",\"modifiedUri\":\"modified:/a\",\"isBinary\":false,\"isActive\":false,\"isFirst\":true,\"isAlive\":false,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}},{\"id\":\"b\",\"key\":\"[\\\"original:/b\\\",\\\"modified:/b\\\"]\",\"originalUri\":\"original:/b\",\"modifiedUri\":\"modified:/b\",\"isBinary\":false,\"isActive\":false,\"isFirst\":false,\"isAlive\":false,\"isFocused\":false,\"expandedHeight\":500,\"selections\":null,\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}}],\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "optionsDidChange",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\",\"b\"],\"collapsed\":[false,false],\"focused\":null,\"active\":null,\"contextKeys\":{\"k\":1},\"fired\":true,\"env\":{\"synthetic\":[],\"optionCreates\":[{\"lineDecorationsWidth\":7,\"hideUnchangedRegions\":{\"enabled\":true}},{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[{\"lineDecorationsWidth\":7,\"hideUnchangedRegions\":{\"enabled\":true}}],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"lineDecorationsWidth\":7,\"hideUnchangedRegions\":{\"enabled\":true}}],[{\"original\":\"orig:b\",\"modified\":\"mod:b\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"],[\"b\",\"orig:b\",\"mod:b\"]],\"waitsForState\":0,\"timeouts\":2}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "lastTemplateDataAndContextKeys",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"isLoading\":false,\"items\":[\"a\"],\"collapsed\":[false],\"focused\":null,\"active\":null,\"contextKeys\":{\"k1\":\"v1\",\"k2\":2},\"details\":[{\"id\":\"a\",\"key\":\"[\\\"original:/a\\\",\\\"modified:/a\\\"]\",\"originalUri\":\"original:/a\",\"modifiedUri\":\"modified:/a\",\"isBinary\":false,\"isActive\":false,\"isFirst\":true,\"isAlive\":true,\"isFocused\":false,\"expandedHeight\":720,\"selections\":[{\"startLine\":1,\"startColumn\":2}],\"documentOptions\":null,\"diffOptions\":{\"hideUnchangedRegions\":{\"enabled\":true}}}],\"env\":{\"synthetic\":[],\"optionCreates\":[{\"hideUnchangedRegions\":{\"enabled\":true}}],\"optionUpdates\":[],\"diffVMCreates\":[[{\"original\":\"orig:a\",\"modified\":\"mod:a\"},{\"hideUnchangedRegions\":{\"enabled\":true}}]],\"itemCreates\":[[\"a\",\"orig:a\",\"mod:a\"]],\"waitsForState\":0,\"timeouts\":1}}"
+          ]
+        ]
+      }
+    ]
+  ]
+}
