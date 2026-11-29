@@ -3491,3 +3491,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch836_truth.cjs` 加载真实 TS 测试体（bfbf12b），4 case（2 active + 2 skip）；`test/monaco_batch836_test.dart` 数据表回放，4/4 匹配。
 - [x] 坑：测试体直接用全局 `document`（非 getWindow().document）须设 global.document；fake document.head.querySelectorAll 每次返回新 style 对象（否则 existingStyles.has 为 true 导致 find 返回 undefined）；createCodeEditorServices 须 createInstance；CodeEditorWidget fake 须 setModel/updateOptions。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6121/6121 通过。
+
+### modelDecorations.test.ts 翻译 + truth 测试（2026-11-29，累计 1551/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/modelDecorations.test.ts`（954 行）测试向量文件：102 个官方 case（decoration add/change/remove、stickiness、events、deltaDecorations，含多层嵌套 suite）。被测 textModel.dart 已移植。
+- [x] headless fake：TextModel（getAllDecorations/changeDecorations/getLineDecorations/deltaDecorations/applyEdits/setValue 等）/ editOperation / Range / Position / assert；env seam 注入，记录 model 操作指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch837_truth.cjs` 加载真实 TS 测试体（bfbf12b），102 case；`test/monaco_batch837_test.dart` 数据表回放，102/102 匹配。
+- [x] 坑：嵌套 suite 须用栈保存/恢复 currentSuite/setup/teardown；case 名在多层 suite 重复（before/after/edit.end<range.start），truth key 须用完整 suite 路径（在 test 注册时记录 path 而非遍历时读全局）；fake getLineDecorations 须返回 1 个占位 decoration（否则 [0].options 抛错）；changeDecorations accessor 须 deltaDecorations。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6223/6223 通过。

@@ -847,7 +847,7 @@
 | 838 | editor | `editor/test/common/model/model.line.test.ts` | `lib/src/monaco/editor/test/common/model/model.line.test.dart` | tested |
 | 839 | editor | `editor/test/common/model/model.modes.test.ts` | `lib/src/monaco/editor/test/common/model/model.modes.test.dart` | tested |
 | 840 | editor | `editor/test/common/model/model.test.ts` | `lib/src/monaco/editor/test/common/model/model.test.dart` | tested |
-| 841 | editor | `editor/test/common/model/modelDecorations.test.ts` | `lib/src/monaco/editor/test/common/model/modelDecorations.test.dart` | pending |
+| 841 | editor | `editor/test/common/model/modelDecorations.test.ts` | `lib/src/monaco/editor/test/common/model/modelDecorations.test.dart` | tested |
 | 842 | editor | `editor/test/common/model/modelEditOperation.test.ts` | `lib/src/monaco/editor/test/common/model/modelEditOperation.test.dart` | tested |
 | 843 | editor | `editor/test/common/model/modelInjectedText.test.ts` | `lib/src/monaco/editor/test/common/model/modelInjectedText.test.dart` | tested |
 | 844 | editor | `editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.ts` | `lib/src/monaco/editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.dart` | pending |

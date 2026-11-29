@@ -1,0 +1,17 @@
+{
+  "batch": 837,
+  "source": "editor/test/common/model/modelDecorations.test.ts",
+  "sourceLines": 954,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 841,
+  "dart": "lib/src/monaco/editor/test/common/model/modelDecorations.test.dart",
+  "test": "test/monaco_batch837_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch837_truth.cjs",
+  "truth": "tool/ts2dart/batch837_truth.json",
+  "truthCases": 102,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch837_test.dart (102/102), decoration add/change/remove/stickiness/events/deltaDecorations incl. nested suites; model operation fingerprint + official EXPECTED matched TS truth (test-vector mode)",
+  "regressionCount": 6223,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6223/6223, 831 files)",
+  "planSection": "### modelDecorations.test.ts 翻译 + truth 测试（2026-11-29，累计 1551/1693 文件 tested）"
+}
