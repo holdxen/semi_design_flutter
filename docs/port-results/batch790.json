@@ -1,0 +1,17 @@
+{
+  "batch": 790,
+  "source": "editor/test/common/model/bracketPairColorizer/tokenizer.test.ts",
+  "sourceLines": 216,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 830,
+  "dart": "lib/src/monaco/editor/test/common/model/bracketPairColorizer/tokenizer.test.dart",
+  "test": "test/monaco_batch790_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch790_truth.cjs",
+  "truth": "tool/ts2dart/batch790_truth.json",
+  "truthCases": 1,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch790_test.dart (1/1), 1 official case (Basic) / input+expected fingerprint matched TS truth generated from the real 216-line TS test body; verifies TokenizedDocument line-splitting/getText and the 10-token official EXPECTED stream",
+  "regressionCount": 5397,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5397/5397, 784 files)",
+  "planSection": "### tokenizer.test.ts 翻译 + truth 测试（2026-11-29，累计 1504/1693 文件 tested）"
+}

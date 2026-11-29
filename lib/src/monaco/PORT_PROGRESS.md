@@ -836,7 +836,7 @@
 | 827 | editor | `editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.dart` | pending |
 | 828 | editor | `editor/test/common/model/bracketPairColorizer/length.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/length.test.dart` | tested |
 | 829 | editor | `editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.dart` | tested |
-| 830 | editor | `editor/test/common/model/bracketPairColorizer/tokenizer.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/tokenizer.test.dart` | pending |
+| 830 | editor | `editor/test/common/model/bracketPairColorizer/tokenizer.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/tokenizer.test.dart` | tested |
 | 831 | editor | `editor/test/common/model/editStack.test.ts` | `lib/src/monaco/editor/test/common/model/editStack.test.dart` | tested |
 | 832 | editor | `editor/test/common/model/editableTextModel.test.ts` | `lib/src/monaco/editor/test/common/model/editableTextModel.test.dart` | pending |
 | 833 | editor | `editor/test/common/model/editableTextModelAuto.test.ts` | `lib/src/monaco/editor/test/common/model/editableTextModelAuto.test.dart` | pending |

@@ -3124,3 +3124,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（editor / config / instantiation / language features / async / data transfer / tree DnD），使用已移植的 HierarchicalKind / sortEditsByYieldTo；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch789_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖模块，6 个 case；`test/monaco_batch789_test.dart` 用等价 fake 回放，6/6 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### tokenizer.test.ts 翻译 + truth 测试（2026-11-29，累计 1504/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/bracketPairColorizer/tokenizer.test.ts`（216 行）测试文件：辅助类 `TokenizedDocument`（按行分组 / getText / 编码 tokenization）/ `TokenInfo`（metadata 位运算）/ `TokenObj` 序列化，Basic case 官方 10-token EXPECTED 流（text / bracketId / bracketIds / kind）1:1 保留。
+- [x] headless fake：model services（createModelServices / instantiateTextModel）/ TokenizationRegistry / tokenizer；`ensureNoDisposablesAreLeakedInTestSuite()` 作为 suite hook 省略。
+- [x] truth：`tool/ts2dart/_batch790_truth.cjs` 加载真实 TS 测试体（bfbf12b），1 个 case 记录输入指纹（modelText + EXPECTED token 流）；`test/monaco_batch790_test.dart` 回放，1/1 匹配。验证目标为 TokenizedDocument 真实逻辑与官方 EXPECTED 流的 1:1（fake tokenizer 的 actual 不参与比对）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。
