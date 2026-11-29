@@ -1,0 +1,25 @@
+{
+  "source": "outlineModel.test.ts",
+  "cases": [
+    [
+      "OutlineModel#create, cached",
+      "{\"skipped\":true,\"asserts\":[]}"
+    ],
+    [
+      "OutlineModel#create, cached/cancel",
+      "{\"skipped\":true,\"asserts\":[]}"
+    ],
+    [
+      "OutlineElement - updateMarker",
+      "{\"asserts\":[[\"strictEqual\",0,0],[\"strictEqual\",1,1],[\"strictEqual\",null,null],[\"strictEqual\",2,2],[\"strictEqual\",null,null],[\"strictEqual\",null,null],[\"strictEqual\",null,null]]}"
+    ],
+    [
+      "OutlineElement - updateMarker, 2",
+      "{\"asserts\":[[\"strictEqual\",0,0],[\"strictEqual\",1,1],[\"strictEqual\",null,null],[\"strictEqual\",0,0],[\"strictEqual\",2,2],[\"strictEqual\",1,1],[\"strictEqual\",1,1],[\"strictEqual\",null,null],[\"strictEqual\",1,1]]}"
+    ],
+    [
+      "OutlineElement - updateMarker/multiple groups",
+      "{\"asserts\":[[\"strictEqual\",2,2],[\"strictEqual\",1,1],[\"strictEqual\",1,1]]}"
+    ]
+  ]
+}
