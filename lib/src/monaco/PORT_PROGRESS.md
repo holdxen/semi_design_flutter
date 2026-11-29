@@ -712,7 +712,7 @@
 | 703 | editor | `editor/contrib/suggest/test/browser/suggestInlineCompletions.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestInlineCompletions.test.dart` | pending |
 | 704 | editor | `editor/contrib/suggest/test/browser/suggestMemory.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestMemory.test.dart` | tested |
 | 705 | editor | `editor/contrib/suggest/test/browser/suggestModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestModel.test.dart` | pending |
-| 706 | editor | `editor/contrib/suggest/test/browser/suggestWidget.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidget.test.dart` | pending |
+| 706 | editor | `editor/contrib/suggest/test/browser/suggestWidget.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidget.test.dart` | tested |
 | 707 | editor | `editor/contrib/suggest/test/browser/suggestWidgetColors.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidgetColors.test.dart` | tested |
 | 708 | editor | `editor/contrib/suggest/test/browser/wordDistance.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/wordDistance.test.dart` | pending |
 | 709 | editor | `editor/contrib/symbolIcons/browser/symbolIcons.ts` | `lib/src/monaco/editor/contrib/symbolIcons/browser/symbolIcons.dart` | tested |

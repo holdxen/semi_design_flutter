@@ -2978,3 +2978,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### codelensWidget.ts 翻译 + truth 测试（2026-11-29，累计 1473/1693 文件 tested）
+
+
+### suggestWidget.test.ts 翻译 + truth 测试（2026-11-29，累计 1474/1693 文件 tested）
