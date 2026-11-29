@@ -1,0 +1,17 @@
+{
+  "batch": 801,
+  "source": "editor/test/browser/widget/diffEditorWidget.test.ts",
+  "sourceLines": 222,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 803,
+  "dart": "lib/src/monaco/editor/test/browser/widget/diffEditorWidget.test.dart",
+  "test": "test/monaco_batch801_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch801_truth.cjs",
+  "truth": "tool/ts2dart/batch801_truth.json",
+  "truthCases": 8,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch801_test.dart (8/8), 4 UnchangedRegion cases (Everything/Nothing changed, Change in middle/end) run against real ported UnchangedRegion.fromDiffs with genuine serialized region results; 3 browser-widget suites skipped; matched TS truth generated from real source with real DetailedLineRangeMapping.inverse + LineRange",
+  "regressionCount": 5457,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5457/5457, 795 files)",
+  "planSection": "### diffEditorWidget.test.ts 翻译 + truth 测试（2026-11-29，累计 1515/1693 文件 tested）"
+}

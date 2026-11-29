@@ -3206,3 +3206,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] headless fake：score（记录 selector/uri/language 指纹）、TokenizationSupportAdapter（记录 provider tokens）、TokenTheme、LanguageService、URI、assert；env seam 注入，不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch800_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，3 个 case 记录调用指纹 + 官方 EXPECTED（score `[10,10,0]`、classic/modern token 流）；`test/monaco_batch800_test.dart` 用等价 fake 回放，3/3 匹配。注：fake adapter 的 token 修正实际值不参与比对（batch790 测试文件模式），验证目标为调用序列 + 官方 EXPECTED。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5449/5449 通过。
+
+### diffEditorWidget.test.ts 翻译 + truth 测试（2026-11-29，累计 1515/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/widget/diffEditorWidget.test.ts` 的 UnchangedRegion suite（4 个纯逻辑 case：Everything changed / Nothing changed / Change in the middle / Change at the end）+ serialize 辅助；3 个浏览器 widget suite（compact disclosures / width based layout）依赖 DOM 生命周期，省略。
+- [x] 复用已移植的真实 `UnchangedRegion.fromDiffs`（diffEditorViewModel.dart）+ file-local LineRange / DetailedLineRangeMapping，真实计算未变更区域；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch801_truth.cjs` 加载真实 transpile 的 rangeMapping.ts 的 `DetailedLineRangeMapping.inverse` + lineRange.ts + 真实测试体，4 个 case 记录真实序列化的 unchanged regions（actual==EXPECTED），3 个 widget case skip；`test/monaco_batch801_test.dart` 用已移植真实算法回放，8/8 匹配。
+- [x] 坑：`diffEditorViewModel.dart` 里的 LineRange / DetailedLineRangeMapping 是 file-local 载体（与 common/diff 的同名类不同），须从该文件导入；其 LineRange 无 toString override，serialize 须显式格式化 `[start,endExclusive)` 以对齐 TS。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5457/5457 通过。

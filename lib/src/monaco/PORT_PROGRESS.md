@@ -809,7 +809,7 @@
 | 800 | editor | `editor/test/browser/viewModel/viewModelImpl.test.ts` | `lib/src/monaco/editor/test/browser/viewModel/viewModelImpl.test.dart` | pending |
 | 801 | editor | `editor/test/browser/widget/codeEditorWidget.test.ts` | `lib/src/monaco/editor/test/browser/widget/codeEditorWidget.test.dart` | pending |
 | 802 | editor | `editor/test/browser/widget/compressedVirtualizedScrollLayout.test.ts` | `lib/src/monaco/editor/test/browser/widget/compressedVirtualizedScrollLayout.test.dart` | pending |
-| 803 | editor | `editor/test/browser/widget/diffEditorWidget.test.ts` | `lib/src/monaco/editor/test/browser/widget/diffEditorWidget.test.dart` | pending |
+| 803 | editor | `editor/test/browser/widget/diffEditorWidget.test.ts` | `lib/src/monaco/editor/test/browser/widget/diffEditorWidget.test.dart` | tested |
 | 804 | editor | `editor/test/browser/widget/multiDiffEditorWidget.test.ts` | `lib/src/monaco/editor/test/browser/widget/multiDiffEditorWidget.test.dart` | pending |
 | 805 | editor | `editor/test/browser/widget/observableCodeEditor.test.ts` | `lib/src/monaco/editor/test/browser/widget/observableCodeEditor.test.dart` | pending |
 | 806 | editor | `editor/test/browser/widget/virtualizedItemManager.test.ts` | `lib/src/monaco/editor/test/browser/widget/virtualizedItemManager.test.dart` | pending |
