@@ -3026,3 +3026,10 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### suggest.test.ts 翻译 + truth 测试（2026-11-29，累计 1489/1693 文件 tested）
+
+### markerHoverParticipant.ts 翻译 + truth 测试（2026-11-29，累计 1490/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/hover/browser/markerHoverParticipant.ts`（352 行）：`MarkerHover` / `MarkerHoverParticipant`，含 `computeSync`、`renderHoverParts`（按 `MarkerSeverity.compare` 稳定排序 + DOM 渲染）、`getAccessibleContent`（含 related information）、`_renderMarkerHover`、`_renderMarkerStatusbar`、`getCodeActions`。
+- [x] 环境注入 seam（DOM / nls / SeverityIcon / MarkerSeverity / arrays / resources / lifecycle / async / codeAction / gotoError / menu / opener / themables），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch776_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，14 个 case 记录 journal + result；`test/monaco_batch776_test.dart` 用等价 fake 回放，14/14 匹配。
+- [x] `flutter analyze` 零 error/warning；全量回归通过。
