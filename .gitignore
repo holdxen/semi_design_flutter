@@ -12,6 +12,11 @@ migrate_working_dir/
 .zcode
 tool
 .workbuddy
+.trae
+.mimocode
+.kernel
+.opencode
+.screenshots
 
 # IntelliJ related
 *.iml

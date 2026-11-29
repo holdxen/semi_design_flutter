@@ -1,1 +1,0 @@
-Implement the approved SemiTree horizontal scroll plan (visible-interval background repaint + row-level CustomPainter) in semi_tree.dart, plus tests, example, and docs.
