@@ -3191,3 +3191,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch798_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake TextModel/Range/createTextModel/assert，8 个 case 记录断言序列 + applyEdits 信息；`test/monaco_batch798_test.dart` 用等价 fake 回放，8/8 匹配。注：部分 case 的 inverseInverse range 因 normalize 与原始反序 range 不同（deepStrictEqual 的 actual vs EXPECTED 各自记录）。
 - [x] 坑：`simplifyEdit` / applyEdits 记录里 range 须输出 `{startLineNumber, startColumn, endLineNumber, endColumn}` map（TS Range 对象 norm 结果），不可用 `[sl,sc,el,ec]` list；fake TextModel 的 edit range 需 normalize min/max offset。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5443/5443 通过。
+
+### minimapLayout.test.ts 翻译 + truth 测试（2026-11-29，累计 1513/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/view/minimapLayout.test.ts`（195 行）测试文件：3 个官方 case（slider 单调前向 / fit-fill slider 跟随 lines 而非 view zone / round-trip 不落到 zone 内或末行之后）+ scrollDown / createFitLayout / compare / roundTrip 辅助函数 + createLinesLayout（paddingTop / customLineHeights / viewZones 配置）。
+- [x] MinimapLayout 未移植到 Dart，fake LinesLayout / MinimapLayout / CustomLineHeightData（有界确定性返回值使 scrollDown 循环可控）；env seam 注入，记录配置调用序列 + 断言官方 EXPECTED，不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch799_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，3 个 case 记录 newLinesLayout / insertWhitespace / viewport / create / getZoneFree / getScrollTopFrom 调用序列 + 官方 EXPECTED；`test/monaco_batch799_test.dart` 用等价 fake 回放，3/3 匹配。
+- [x] 坑：JS 对象字面量 assert 参数按 key 顺序求值——plain0/plain30 在 compare(...) 内联创建，调用序列与 sliderTops 循环交错；Dart 须显式按该顺序构造。CustomLineHeightData 的 lineHeight 为 num（0.2px 不可 toInt）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5446/5446 通过。

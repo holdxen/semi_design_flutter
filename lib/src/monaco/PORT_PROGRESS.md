@@ -798,7 +798,7 @@
 | 789 | editor | `editor/test/browser/view/domLineBreaksComputer.test.ts` | `lib/src/monaco/editor/test/browser/view/domLineBreaksComputer.test.dart` | tested |
 | 790 | editor | `editor/test/browser/view/minimapCharRenderer.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapCharRenderer.test.dart` | tested |
 | 791 | editor | `editor/test/browser/view/minimapDirtyRows.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapDirtyRows.test.dart` | tested |
-| 792 | editor | `editor/test/browser/view/minimapLayout.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapLayout.test.dart` | pending |
+| 792 | editor | `editor/test/browser/view/minimapLayout.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapLayout.test.dart` | tested |
 | 793 | editor | `editor/test/browser/view/viewController.test.ts` | `lib/src/monaco/editor/test/browser/view/viewController.test.dart` | pending |
 | 794 | editor | `editor/test/browser/view/viewLayer.test.ts` | `lib/src/monaco/editor/test/browser/view/viewLayer.test.dart` | tested |
 | 795 | editor | `editor/test/browser/view/whitespace.test.ts` | `lib/src/monaco/editor/test/browser/view/whitespace.test.dart` | tested |
