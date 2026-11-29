@@ -3011,3 +3011,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### suggestInlineCompletions.test.ts 翻译 + truth 测试（2026-11-29，累计 1484/1693 文件 tested）
+
+
+### objectTree.ts 翻译 + truth 测试（2026-11-29，累计 1485/1693 文件 tested）
