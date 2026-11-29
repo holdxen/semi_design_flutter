@@ -1377,6 +1377,16 @@ class TextModel extends Disposable
   @override
   String getValueInRange(dynamic rawRange, [int? eol]) {
     _assertNotDisposed();
+    // `ModelLineProjection` passes the `IRange`-shaped object literal used by
+    // the TS source (carried as a Map by the port); normalize it to `Range`.
+    if (rawRange is Map) {
+      rawRange = Range(
+        (rawRange['startLineNumber'] as num).toInt(),
+        (rawRange['startColumn'] as num).toInt(),
+        (rawRange['endLineNumber'] as num).toInt(),
+        (rawRange['endColumn'] as num).toInt(),
+      );
+    }
     return _buffer.getValueInRange(validateRange(rawRange),
         eol ?? model.EndOfLinePreference.TextDefined);
   }

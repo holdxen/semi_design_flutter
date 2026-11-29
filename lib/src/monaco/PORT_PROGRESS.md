@@ -318,7 +318,7 @@
 | 309 | editor | `editor/common/multiDiffEditor.ts` | `lib/src/monaco/editor/common/multiDiffEditor.dart` | tested |
 | 310 | editor | `editor/common/services/completionsEnablement.ts` | `lib/src/monaco/editor/common/services/completionsEnablement.dart` | tested |
 | 311 | editor | `editor/common/services/editorBaseApi.ts` | `lib/src/monaco/editor/common/services/editorBaseApi.dart` | tested |
-| 312 | editor | `editor/common/services/editorWebWorker.ts` | `lib/src/monaco/editor/common/services/editorWebWorker.dart` | pending |
+| 312 | editor | `editor/common/services/editorWebWorker.ts` | `lib/src/monaco/editor/common/services/editorWebWorker.dart` | tested |
 | 313 | editor | `editor/common/services/editorWebWorkerMain.ts` | `lib/src/monaco/editor/common/services/editorWebWorkerMain.dart` | tested |
 | 314 | editor | `editor/common/services/editorWorker.ts` | `lib/src/monaco/editor/common/services/editorWorker.dart` | tested |
 | 315 | editor | `editor/common/services/editorWorkerHost.ts` | `lib/src/monaco/editor/common/services/editorWorkerHost.dart` | tested |
@@ -341,7 +341,7 @@
 | 332 | editor | `editor/common/services/semanticTokensProviderStyling.ts` | `lib/src/monaco/editor/common/services/semanticTokensProviderStyling.dart` | tested |
 | 333 | editor | `editor/common/services/semanticTokensStyling.ts` | `lib/src/monaco/editor/common/services/semanticTokensStyling.dart` | tested |
 | 334 | editor | `editor/common/services/semanticTokensStylingService.ts` | `lib/src/monaco/editor/common/services/semanticTokensStylingService.dart` | tested |
-| 335 | editor | `editor/common/services/textModelSync/textModelSync.impl.ts` | `lib/src/monaco/editor/common/services/textModelSync/textModelSync.impl.dart` | pending |
+| 335 | editor | `editor/common/services/textModelSync/textModelSync.impl.ts` | `lib/src/monaco/editor/common/services/textModelSync/textModelSync.impl.dart` | tested |
 | 336 | editor | `editor/common/services/textModelSync/textModelSync.protocol.ts` | `lib/src/monaco/editor/common/services/textModelSync/textModelSync.protocol.dart` | tested |
 | 337 | editor | `editor/common/services/textResourceConfiguration.ts` | `lib/src/monaco/editor/common/services/textResourceConfiguration.dart` | tested |
 | 338 | editor | `editor/common/services/textResourceConfigurationService.ts` | `lib/src/monaco/editor/common/services/textResourceConfigurationService.dart` | tested |
@@ -387,7 +387,7 @@
 | 378 | editor | `editor/common/viewModel/viewModelDecoration.ts` | `lib/src/monaco/editor/common/viewModel/viewModelDecoration.dart` | tested |
 | 379 | editor | `editor/common/viewModel/viewModelDecorations.ts` | `lib/src/monaco/editor/common/viewModel/viewModelDecorations.dart` | tested |
 | 380 | editor | `editor/common/viewModel/viewModelImpl.ts` | `lib/src/monaco/editor/common/viewModel/viewModelImpl.dart` | tested |
-| 381 | editor | `editor/common/viewModel/viewModelLines.ts` | `lib/src/monaco/editor/common/viewModel/viewModelLines.dart` | pending |
+| 381 | editor | `editor/common/viewModel/viewModelLines.ts` | `lib/src/monaco/editor/common/viewModel/viewModelLines.dart` | tested |
 | 382 | editor | `editor/common/viewModel.ts` | `lib/src/monaco/editor/common/viewModel.dart` | tested |
 | 383 | editor | `editor/common/viewModelEventDispatcher.ts` | `lib/src/monaco/editor/common/viewModelEventDispatcher.dart` | tested |
 | 384 | editor | `editor/contrib/anchorSelect/browser/anchorSelect.ts` | `lib/src/monaco/editor/contrib/anchorSelect/browser/anchorSelect.dart` | tested |

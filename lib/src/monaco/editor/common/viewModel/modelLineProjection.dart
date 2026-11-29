@@ -2,6 +2,8 @@
 // Port of vscode/src/vs/editor/common/viewModel/modelLineProjection.ts
 // (438 lines). Translated 1:1. Do not refactor.
 // Adaptations: `ISimpleModel` and view-line data are dynamic carriers.
+//  * `getViewLineData` pre-sizes its result list (JS arrays grow, Dart lists do
+//    not).
 // ---------------------------------------------------------------------------
 
 import '../core/position.dart' show Position;
@@ -146,7 +148,7 @@ class ModelLineProjection implements IModelLineProjection {
   @override
   ViewLineData getViewLineData(Object model, int modelLineNumber,
       int outputLineIndex, int baseViewLineNumber) {
-    final List<ViewLineData?> arr = <ViewLineData?>[];
+    final List<ViewLineData?> arr = List<ViewLineData?>.filled(1, null);
     getViewLinesData(model, modelLineNumber, outputLineIndex, 1,
         baseViewLineNumber, 0, <bool>[true], arr);
     return arr[0]!;

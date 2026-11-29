@@ -194,4 +194,16 @@ class MirrorTextModel implements IMirrorTextModel {
       _lineStarts!.insertValues(position.lineNumber, newLengths);
     }
   }
+
+  // --- Dart-only subclass accessors -----------------------------------------
+  // In TypeScript the ported `MirrorModel` (editor/common/services/
+  // textModelSync/textModelSync.impl.ts) extends this class and reads the
+  // `protected` fields `_uri` / `_lines` / `_eol` / `_lineStarts` directly.
+  // Dart privacy is library-wide, so those fields are exposed through the
+  // accessors below for that subclass only. No runtime behaviour changes.
+  List<String> get mirrorLines => _lines;
+  String get mirrorEol => _eol;
+  URI get mirrorUri => _uri;
+  void ensureLineStarts() => _ensureLineStarts();
+  PrefixSumComputer? get mirrorLineStarts => _lineStarts;
 }
