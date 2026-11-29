@@ -1,0 +1,17 @@
+{
+  "batch": 829,
+  "source": "editor/contrib/hover/test/browser/contentHover.test.ts",
+  "sourceLines": 219,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 528,
+  "dart": "lib/src/monaco/editor/contrib/hover/test/browser/contentHover.test.dart",
+  "test": "test/monaco_batch829_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch829_truth.cjs",
+  "truth": "tool/ts2dart/batch829_truth.json",
+  "truthCases": 6,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch829_test.dart (6/6), 2 active pure-logic cases (computeHoverPositions: Gitlens placement, word-wrap placement) + 4 DOM/clipboard async cases skipped; test-vector mode",
+  "regressionCount": 6033,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6033/6033, 823 files)",
+  "planSection": "### contentHover.test.ts 翻译 + truth 测试（2026-11-29，累计 1543/1693 文件 tested）"
+}

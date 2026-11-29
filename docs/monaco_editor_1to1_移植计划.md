@@ -3427,3 +3427,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch828_truth.cjs` 加载真实 TS 测试体（bfbf12b），9 case（含 1 async）；`test/monaco_batch828_test.dart` 数据表回放，9/9 匹配。
 - [x] 坑：fake RegExp 需序列化为 {regex, flags}（compile 配置里含正则）；StandaloneConfigurationService 需 updateValue（maxTokenizationLineLength case）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6027/6027 通过。
+
+### contentHover.test.ts 翻译 + truth 测试（2026-11-29，累计 1543/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/hover/test/browser/contentHover.test.ts`（219 行）的 2 个纯逻辑 case（issue #151235 Gitlens hover placement、issue #95328 word-wrap placement）；4 个 DOM/clipboard async case 标记 skip。被测 contentHoverRendered.dart 已移植。
+- [x] headless fake：RenderedContentHover.computeHoverPositions / withTestCodeEditor / Range / Position / 各 hover & clipboard 服务 / assert；env seam 注入，记录调用指纹 + 官方 EXPECTED positions（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch829_truth.cjs` 加载真实 TS 测试体（bfbf12b），6 case（2 active + 4 skip）；`test/monaco_batch829_test.dart` 数据表回放，6/6 匹配。
+- [x] 坑：测试体顶层 `class RecordingClipboardService extends TestClipboardService`，fake 须提供 TestClipboardService 基类（即便 async case 被 skip，顶层类定义仍执行）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6033/6033 通过。
