@@ -1,0 +1,9 @@
+{
+  "source": "wordDistance.test.ts",
+  "cases": [
+    [
+      "Suggest locality bonus can boost current word #90515",
+      "{\"asserts\":[[\"ok\",\"EXPECTED\",true,null],[\"ok\",\"EXPECTED\",true,null]],\"calls\":[[\"WordDistance.create\"],[\"distance\",\"a\"],[\"distance\",\"aa\"],[\"distance\",\"ab\"]]}"
+    ]
+  ]
+}

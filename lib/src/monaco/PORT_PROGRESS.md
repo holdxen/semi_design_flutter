@@ -714,7 +714,7 @@
 | 705 | editor | `editor/contrib/suggest/test/browser/suggestModel.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestModel.test.dart` | pending |
 | 706 | editor | `editor/contrib/suggest/test/browser/suggestWidget.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidget.test.dart` | tested |
 | 707 | editor | `editor/contrib/suggest/test/browser/suggestWidgetColors.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/suggestWidgetColors.test.dart` | tested |
-| 708 | editor | `editor/contrib/suggest/test/browser/wordDistance.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/wordDistance.test.dart` | pending |
+| 708 | editor | `editor/contrib/suggest/test/browser/wordDistance.test.ts` | `lib/src/monaco/editor/contrib/suggest/test/browser/wordDistance.test.dart` | tested |
 | 709 | editor | `editor/contrib/symbolIcons/browser/symbolIcons.ts` | `lib/src/monaco/editor/contrib/symbolIcons/browser/symbolIcons.dart` | tested |
 | 710 | editor | `editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts` | `lib/src/monaco/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.dart` | tested |
 | 711 | editor | `editor/contrib/tokenization/browser/tokenization.ts` | `lib/src/monaco/editor/contrib/tokenization/browser/tokenization.dart` | tested |

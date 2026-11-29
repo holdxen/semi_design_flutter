@@ -3348,3 +3348,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch818_truth.cjs` 加载真实 TS 测试体（bfbf12b），14 case；`test/monaco_batch818_test.dart` 数据表回放，14/14 匹配。
 - [x] 坑：两个 suite 各有自己的 setup/teardown，须按 suite 收集而非全局覆盖；EditOperation.delete、assert.strictEqual、model.getLineCount 需补齐 fake。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5799/5799 通过。
+
+### wordDistance.test.ts 翻译 + truth 测试（2026-11-29，累计 1533/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/suggest/test/browser/wordDistance.test.ts`（122 行）测试向量文件：1 个官方 case（Suggest locality bonus #90515，3 个 distance 比较断言）+ createSuggestItem 辅助。
+- [x] headless fake：WordDistance.create（async）/ distance（占位值满足 d1>d2===d3）/ CompletionItem / EditorWorker / 各 services / model / editor / assert；env seam 注入，记录调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。被测 wordDistance.dart 已移植。
+- [x] truth：`tool/ts2dart/_batch819_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，1 个 case；`test/monaco_batch819_test.dart` 数据表回放，1/1 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5800/5800 通过。
