@@ -986,7 +986,7 @@
 | 977 | base | `base/browser/ui/toolbar/toolbar.ts` | `lib/src/monaco/base/browser/ui/toolbar/toolbar.dart` | pending |
 | 978 | base | `base/browser/ui/tree/abstractTree.ts` | `lib/src/monaco/base/browser/ui/tree/abstractTree.dart` | pending |
 | 979 | base | `base/browser/ui/tree/asyncDataTree.ts` | `lib/src/monaco/base/browser/ui/tree/asyncDataTree.dart` | pending |
-| 980 | base | `base/browser/ui/tree/compressedObjectTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/compressedObjectTreeModel.dart` | pending |
+| 980 | base | `base/browser/ui/tree/compressedObjectTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/compressedObjectTreeModel.dart` | tested |
 | 981 | base | `base/browser/ui/tree/dataTree.ts` | `lib/src/monaco/base/browser/ui/tree/dataTree.dart` | tested |
 | 982 | base | `base/browser/ui/tree/indexTreeModel.ts` | `lib/src/monaco/base/browser/ui/tree/indexTreeModel.dart` | tested |
 | 983 | base | `base/browser/ui/tree/objectTree.ts` | `lib/src/monaco/base/browser/ui/tree/objectTree.dart` | tested |

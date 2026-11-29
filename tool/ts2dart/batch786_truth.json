@@ -1,0 +1,332 @@
+{
+  "source": "compressedObjectTreeModel.ts",
+  "cases": [
+    [
+      "compress_small",
+      {
+        "journal": [],
+        "result": {
+          "children": [
+            {
+              "children": [],
+              "collapsed": null,
+              "collapsible": null,
+              "element": {
+                "elements": [
+                  2
+                ],
+                "incompressible": false
+              }
+            },
+            {
+              "children": [],
+              "collapsed": null,
+              "collapsible": null,
+              "element": {
+                "elements": [
+                  3
+                ],
+                "incompressible": false
+              }
+            }
+          ],
+          "collapsed": null,
+          "collapsible": null,
+          "element": {
+            "elements": [
+              1
+            ],
+            "incompressible": false
+          }
+        }
+      }
+    ],
+    [
+      "compress_no_compression",
+      {
+        "journal": [],
+        "result": {
+          "children": [
+            {
+              "children": [],
+              "collapsed": null,
+              "collapsible": null,
+              "element": {
+                "elements": [
+                  2,
+                  4
+                ],
+                "incompressible": false
+              }
+            },
+            {
+              "children": [],
+              "collapsed": null,
+              "collapsible": null,
+              "element": {
+                "elements": [
+                  3
+                ],
+                "incompressible": false
+              }
+            }
+          ],
+          "collapsed": null,
+          "collapsible": null,
+          "element": {
+            "elements": [
+              1
+            ],
+            "incompressible": false
+          }
+        }
+      }
+    ],
+    [
+      "compress_deep",
+      {
+        "journal": [],
+        "result": {
+          "children": [],
+          "collapsed": null,
+          "collapsible": null,
+          "element": {
+            "elements": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "incompressible": false
+          }
+        }
+      }
+    ],
+    [
+      "compress_incompressible",
+      {
+        "journal": [],
+        "result": {
+          "children": [
+            {
+              "children": [],
+              "collapsed": null,
+              "collapsible": null,
+              "element": {
+                "elements": [
+                  2,
+                  3
+                ],
+                "incompressible": true
+              }
+            }
+          ],
+          "collapsed": null,
+          "collapsible": null,
+          "element": {
+            "elements": [
+              1
+            ],
+            "incompressible": false
+          }
+        }
+      }
+    ],
+    [
+      "decompress_deep",
+      {
+        "journal": [],
+        "result": {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [],
+                      "collapsed": null,
+                      "collapsible": null,
+                      "element": 4
+                    }
+                  ],
+                  "collapsed": null,
+                  "collapsible": null,
+                  "element": 3
+                }
+              ],
+              "collapsed": null,
+              "collapsible": null,
+              "element": 2
+            }
+          ],
+          "collapsed": null,
+          "collapsible": null,
+          "element": 1
+        }
+      }
+    ],
+    [
+      "model_ctor",
+      {
+        "journal": [],
+        "result": {
+          "enabled": true,
+          "size": 0
+        }
+      }
+    ],
+    [
+      "model_flat",
+      {
+        "journal": [
+          [
+            "setChildren",
+            "root",
+            [
+              {
+                "children": [],
+                "collapsed": null,
+                "collapsible": null,
+                "element": {
+                  "elements": [
+                    1
+                  ],
+                  "incompressible": false
+                }
+              },
+              {
+                "children": [],
+                "collapsed": null,
+                "collapsible": null,
+                "element": {
+                  "elements": [
+                    2
+                  ],
+                  "incompressible": false
+                }
+              }
+            ]
+          ]
+        ],
+        "result": {
+          "has1": true,
+          "has2": true,
+          "has3": false,
+          "size": 2
+        }
+      }
+    ],
+    [
+      "model_nested",
+      {
+        "journal": [
+          [
+            "setChildren",
+            "root",
+            [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "collapsed": null,
+                    "collapsible": null,
+                    "element": {
+                      "elements": [
+                        11
+                      ],
+                      "incompressible": false
+                    }
+                  },
+                  {
+                    "children": [],
+                    "collapsed": null,
+                    "collapsible": null,
+                    "element": {
+                      "elements": [
+                        12
+                      ],
+                      "incompressible": false
+                    }
+                  }
+                ],
+                "collapsed": null,
+                "collapsible": null,
+                "element": {
+                  "elements": [
+                    1
+                  ],
+                  "incompressible": false
+                }
+              }
+            ]
+          ]
+        ],
+        "result": {
+          "has1": true,
+          "has11": false,
+          "has12": false,
+          "size": 1
+        }
+      }
+    ],
+    [
+      "model_disable_compression",
+      {
+        "journal": [
+          [
+            "setChildren",
+            "root",
+            [
+              {
+                "children": [],
+                "collapsed": null,
+                "collapsible": null,
+                "element": {
+                  "elements": [
+                    1,
+                    2
+                  ],
+                  "incompressible": false
+                }
+              }
+            ]
+          ],
+          [
+            "setChildren",
+            "root",
+            [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "collapsed": null,
+                    "collapsible": null,
+                    "element": {
+                      "elements": [
+                        2
+                      ],
+                      "incompressible": false
+                    }
+                  }
+                ],
+                "collapsed": null,
+                "collapsible": null,
+                "element": {
+                  "elements": [
+                    1
+                  ],
+                  "incompressible": false
+                }
+              }
+            ]
+          ]
+        ],
+        "result": {
+          "enabled": false,
+          "has2": true,
+          "size": 2
+        }
+      }
+    ]
+  ]
+}
