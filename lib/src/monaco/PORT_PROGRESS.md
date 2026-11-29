@@ -579,7 +579,7 @@
 | 570 | editor | `editor/contrib/inlineCompletions/browser/telemetry.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/telemetry.dart` | tested |
 | 571 | editor | `editor/contrib/inlineCompletions/browser/utils.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/utils.dart` | tested |
 | 572 | editor | `editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.dart` | pending |
-| 573 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.dart` | pending |
+| 573 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.dart` | tested |
 | 574 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.dart` | pending |
 | 575 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.dart` | tested |
 | 576 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.dart` | tested |
