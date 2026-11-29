@@ -3061,3 +3061,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（QuickSuggestionsOptions / SuggestModel.createSuggestFilter / tokenization / completion provider / provideSuggestionItems / CompletionModel / memory / clipboard），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch780_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，10 个 case 记录 journal + result；`test/monaco_batch780_test.dart` 用等价 fake 回放，10/10 匹配。
 - [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。
+
+### wordPartOperations.test.ts 翻译 + truth 测试（2026-11-29，累计 1495/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.ts`（287 行）测试文件：15 个官方 case（`cursorWordPartLeft/Right` basic / whitespace / underscores / 第二场景 / issue #93239 / `deleteWordPartLeft/Right` basic / issue #158667 四个 kebab-case 场景），EXPECTED 字符串、初始位置、word-separator 选项、断言组织 1:1 保留。
+- [x] headless fake：`wordTestUtils`（deserializePipePositions / serializePipePositions / testRepeatedActionAndExtractPositions）+ 六个 word-part 命令 + service accessor；`ensureNoDisposablesAreLeakedInTestSuite()` 作为 suite hook 省略。
+- [x] truth：`tool/ts2dart/_batch781_truth.cjs` 加载真实 TS 测试体（bfbf12b），15 个 case 记录断言；`test/monaco_batch781_test.dart` 回放，15/15 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。

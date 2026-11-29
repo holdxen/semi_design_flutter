@@ -730,7 +730,7 @@
 | 721 | editor | `editor/contrib/wordOperations/test/browser/wordTestUtils.ts` | `lib/src/monaco/editor/contrib/wordOperations/test/browser/wordTestUtils.dart` | tested |
 | 722 | editor | `editor/contrib/wordPartOperations/browser/wordPartOperations.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/browser/wordPartOperations.dart` | tested |
 | 723 | editor | `editor/contrib/wordPartOperations/test/browser/utils.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/utils.dart` | tested |
-| 724 | editor | `editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.dart` | pending |
+| 724 | editor | `editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.ts` | `lib/src/monaco/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.dart` | tested |
 | 725 | editor | `editor/contrib/zoneWidget/browser/zoneWidget.ts` | `lib/src/monaco/editor/contrib/zoneWidget/browser/zoneWidget.dart` | pending |
 | 726 | editor | `editor/editor.all.ts` | `lib/src/monaco/editor/editor.all.dart` | tested |
 | 727 | editor | `editor/editor.api.ts` | `lib/src/monaco/editor/editor.api.dart` | tested |
