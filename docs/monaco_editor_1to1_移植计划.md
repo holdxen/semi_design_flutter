@@ -2884,3 +2884,12 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### bracketMatching.test.ts 翻译 + truth 测试（2026-11-29，累计 1454/1693 文件 tested）
+
+
+### actionViewItems.ts 翻译 + truth 测试（2026-11-29，累计 1451/1693 文件 tested）
+
+- [x] `base/browser/ui/actionbar/actionViewItems.ts`（519 行）：`BaseActionViewItem` / `ActionViewItem` / `SelectActionViewItem` 三个类及全部选项接口 1:1 移植；DOM、监听器、hover、SelectBox、平台标志与 nls 均为可注入 hooks / dynamic carrier；TS 的 CSS 副作用导入改为显式 lazy `registerActionViewItems()`。
+- [x] `tool/ts2dart/_batch736_truth.cjs` 用真实 `ts.transpileModule` 加载 TS 实现 + fake DOM/服务生成 13 组 truth（每个 case 重置 fake 状态、递归 `_norm` 归一化数值）；`test/monaco_batch736_test.dart` 13 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 929 行（ledger 编号 920）由集成方统一 `pending` → `tested`（1449 → 1450，剩余 243）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 file_names info）；Monaco 测试全量 4768 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。

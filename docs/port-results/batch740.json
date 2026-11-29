@@ -1,7 +1,7 @@
 {
   "batch": 740,
   "source": "editor/contrib/bracketMatching/test/browser/bracketMatching.test.ts",
-  "ledgerRow": 395,
+  "ledgerRow": 386,
   "dart": "lib/src/monaco/editor/contrib/bracketMatching/test/browser/bracketMatching.test.dart",
   "test": "test/monaco_batch740_test.dart",
   "truthCases": 7,

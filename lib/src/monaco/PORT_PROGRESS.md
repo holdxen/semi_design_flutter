@@ -926,7 +926,7 @@
 | 917 | base | `base/browser/pixelRatio.ts` | `lib/src/monaco/base/browser/pixelRatio.dart` | tested |
 | 918 | base | `base/browser/touch.ts` | `lib/src/monaco/base/browser/touch.dart` | tested |
 | 919 | base | `base/browser/trustedTypes.ts` | `lib/src/monaco/base/browser/trustedTypes.dart` | tested |
-| 920 | base | `base/browser/ui/actionbar/actionViewItems.ts` | `lib/src/monaco/base/browser/ui/actionbar/actionViewItems.dart` | pending |
+| 920 | base | `base/browser/ui/actionbar/actionViewItems.ts` | `lib/src/monaco/base/browser/ui/actionbar/actionViewItems.dart` | tested |
 | 921 | base | `base/browser/ui/actionbar/actionbar.ts` | `lib/src/monaco/base/browser/ui/actionbar/actionbar.dart` | pending |
 | 922 | base | `base/browser/ui/animations/animations.ts` | `lib/src/monaco/base/browser/ui/animations/animations.dart` | tested |
 | 923 | base | `base/browser/ui/aria/aria.ts` | `lib/src/monaco/base/browser/ui/aria/aria.dart` | tested |
