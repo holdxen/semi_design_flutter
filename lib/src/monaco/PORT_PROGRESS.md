@@ -685,7 +685,7 @@
 | 676 | editor | `editor/contrib/stickyScroll/browser/stickyScrollController.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollController.dart` | pending |
 | 677 | editor | `editor/contrib/stickyScroll/browser/stickyScrollElement.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollElement.dart` | tested |
 | 678 | editor | `editor/contrib/stickyScroll/browser/stickyScrollModelProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollModelProvider.dart` | pending |
-| 679 | editor | `editor/contrib/stickyScroll/browser/stickyScrollProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollProvider.dart` | pending |
+| 679 | editor | `editor/contrib/stickyScroll/browser/stickyScrollProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollProvider.dart` | tested |
 | 680 | editor | `editor/contrib/stickyScroll/browser/stickyScrollWidget.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollWidget.dart` | pending |
 | 681 | editor | `editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts` | `lib/src/monaco/editor/contrib/stickyScroll/test/browser/stickyScroll.test.dart` | pending |
 | 682 | editor | `editor/contrib/structuralDiff/common/structuralDiff.contribution.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.contribution.dart` | tested |

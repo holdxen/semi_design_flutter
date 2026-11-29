@@ -3082,3 +3082,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（DOM / lifecycle / action / storage / instantiation / command / keybinding / theme / accessibility / hover / localize / icon / modifier emitter），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch783_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，11 个 case 记录 journal + result；`test/monaco_batch783_test.dart` 用等价 fake 回放，11/11 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### stickyScrollProvider.ts 翻译 + truth 测试（2026-11-29，累计 1498/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/stickyScroll/browser/stickyScrollProvider.ts`（252 行）：`StickyLineCandidate` / `StickyLineCandidateProvider`。核心可测逻辑：`getCandidateStickyLinesIntersecting` 的递归（`binarySearch` 定位上下界 + `endLineNumber > startLineNumber + 1` 跨度判断 + 深度/top 累进）、`filterHiddenRanges`、`updateIndex` 边界、`readConfiguration` / `update` / `getVersionId`。
+- [x] 环境注入 seam（editor / lifecycle / scheduler / event / emitter / cancellation / model provider / position / range / language services / hidden areas），宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch784_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，用官方测试的 document-symbol 树构造 StickyModel，6 个 case（官方三 range + 空 range + hidden 过滤 + updateIndex）；`test/monaco_batch784_test.dart` 用等价 fake 回放，6/6 匹配，结果与官方断言一致。
+- [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。
