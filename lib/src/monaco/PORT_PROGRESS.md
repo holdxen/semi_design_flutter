@@ -799,7 +799,7 @@
 | 790 | editor | `editor/test/browser/view/minimapCharRenderer.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapCharRenderer.test.dart` | tested |
 | 791 | editor | `editor/test/browser/view/minimapDirtyRows.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapDirtyRows.test.dart` | tested |
 | 792 | editor | `editor/test/browser/view/minimapLayout.test.ts` | `lib/src/monaco/editor/test/browser/view/minimapLayout.test.dart` | tested |
-| 793 | editor | `editor/test/browser/view/viewController.test.ts` | `lib/src/monaco/editor/test/browser/view/viewController.test.dart` | pending |
+| 793 | editor | `editor/test/browser/view/viewController.test.ts` | `lib/src/monaco/editor/test/browser/view/viewController.test.dart` | tested |
 | 794 | editor | `editor/test/browser/view/viewLayer.test.ts` | `lib/src/monaco/editor/test/browser/view/viewLayer.test.dart` | tested |
 | 795 | editor | `editor/test/browser/view/whitespace.test.ts` | `lib/src/monaco/editor/test/browser/view/whitespace.test.dart` | tested |
 | 796 | editor | `editor/test/browser/view/wordWrapIndicator.test.ts` | `lib/src/monaco/editor/test/browser/view/wordWrapIndicator.test.dart` | pending |

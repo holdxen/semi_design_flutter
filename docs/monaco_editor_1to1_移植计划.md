@@ -3403,3 +3403,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch825_truth.cjs` 加载真实 TS 测试体（bfbf12b），17 case；`test/monaco_batch825_test.dart` 数据表回放，17/17 匹配。
 - [x] 坑：fake LineTokens 需 withInserted/getLineContent；SparseMultilineTokens 实例需 isEmpty/getRange；createModelServices 需 instantiateTextModel；测试体 parseTokensState 把 `|token|` 标记解析成 token 数组，fake 只需让断言跑完。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5991/5991 通过。
+
+### viewController.test.ts 翻译 + truth 测试（2026-11-29，累计 1540/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/view/viewController.test.ts`（395 行）测试向量文件：17 个官方 case（Bracket content selection×8、String content selection×9）。
+- [x] headless fake：ViewController / ViewModel / dispatchMouse / TestConfiguration / MonospaceLineBreaksComputerFactory / TokenizationRegistry / languageIdCodec / assert；env seam 注入，记录 API 调用指纹 + 官方 EXPECTED selected text（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch826_truth.cjs` 加载真实 TS 测试体（bfbf12b），17 case；`test/monaco_batch826_test.dart` 数据表回放，17/17 匹配。
+- [x] 坑：createCodeEditorServices 在 testCodeEditor.js 而非 testTextModel.js；补 NavigationCommandRevealType.Minimal、languageIdCodec.encodeLanguageId、TokenizationRegistry.register、FakeModel.tokenization.forceTokenization、MetadataConsts.TOKEN_TYPE_OFFSET。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6008/6008 通过。

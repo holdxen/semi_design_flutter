@@ -1,0 +1,73 @@
+{
+  "source": "viewController.test.ts",
+  "cases": [
+    [
+      "ViewController - Bracket content selection :: Select content after opening curly brace",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\" hello \",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - Bracket content selection :: Select content before closing curly brace",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\" hello \",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,17],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - Bracket content selection :: Select content after opening parenthesis",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"arg1, arg2\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,14],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - Bracket content selection :: Select content before closing parenthesis",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"arg1, arg2\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,24],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - Bracket content selection :: Select content after opening square bracket",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\" 1, 2, 3 \",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,14],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - Bracket content selection :: Select content before closing square bracket",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\" 1, 2, 3 \",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,23],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - Bracket content selection :: Select innermost bracket content with nested brackets",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\" b: 123 \",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,15],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - Bracket content selection :: Empty brackets create empty selection",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: Select string content clicking right after opening double quote",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"hello\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: Select string content clicking at closing double quote",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"hello\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,15],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: Select string content with single quotes",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"hello\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: Select string content with backtick quotes",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"hello\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: Select string content containing escape characters",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"hello\\\\\\\"world\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: Click in middle of string does not select whole string",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"world\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,16],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: Separate quote tokens fall back to word select",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"hello\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: RTL content in string falls back to word select",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"שלום\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ],
+    [
+      "ViewController - String content selection :: String token without matching closing quote falls back to word select",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"a\",null]],\"calls\":[[\"newViewModel\",1,{\"options\":{}}],[\"dispatchMouse\",[1,10],2],[\"getValueInRange\",{\"endColumn\":1,\"endLineNumber\":1,\"startColumn\":1,\"startLineNumber\":1}]]}"
+    ]
+  ]
+}
