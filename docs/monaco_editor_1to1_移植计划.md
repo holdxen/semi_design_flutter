@@ -2999,3 +2999,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### tableWidget.ts 翻译 + truth 测试（2026-11-29，累计 1480/1693 文件 tested）
+
+
+### inlineEditsDeletionView.ts 翻译 + truth 测试（2026-11-29，累计 1481/1693 文件 tested）
