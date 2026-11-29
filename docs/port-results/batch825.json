@@ -1,0 +1,17 @@
+{
+  "batch": 825,
+  "source": "editor/test/common/model/tokensStore.test.ts",
+  "sourceLines": 636,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 851,
+  "dart": "lib/src/monaco/editor/test/common/model/tokensStore.test.dart",
+  "test": "test/monaco_batch825_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch825_truth.cjs",
+  "truth": "tool/ts2dart/batch825_truth.json",
+  "truthCases": 17,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch825_test.dart (17/17), tokens-store cases (14 testTokensAdjustment token range edits + 3 SparseTokensStore set/setPartial/addSparseTokens/acceptEdit); API-call fingerprint + official EXPECTED token-state lines matched TS truth (test-vector mode)",
+  "regressionCount": 5991,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5991/5991, 819 files)",
+  "planSection": "### tokensStore.test.ts 翻译 + truth 测试（2026-11-29，累计 1539/1693 文件 tested）"
+}

@@ -3395,3 +3395,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch824_truth.cjs` 加载真实 TS 测试体（bfbf12b），32 case；`test/monaco_batch824_test.dart` 数据表回放，32/32 匹配。
 - [x] 坑：TEXT 常量 LINE1..LINE5 本地已定义（勿 prepend 重复声明）；fake applyEdits 须返回数组（issue #46342 读 res[0]/res[1]）；textModelEvents 须补 ModelRawLineChanged/ModelRawFlush/ModelRawContentChangedEvent/ModelRawLinesInserted/ModelRawLinesDeleted；Words suite 的 OuterMode/InnerMode 用装饰器注入，createInstance 返回带 languageId 的占位即可。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5974/5974 通过。
+
+### tokensStore.test.ts 翻译 + truth 测试（2026-11-29，累计 1539/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/tokensStore.test.ts`（636 行）测试向量文件：17 个官方 case（14 个 testTokensAdjustment 的 token 范围编辑调整 + 3 个 SparseTokensStore 直接 API：set/setPartial/addSparseTokens/acceptEdit）。
+- [x] headless fake：TextModel/tokenization/SparseTokensStore/SparseMultilineTokens/LineTokens/TokenMetadata/createModelServices/assert；env seam 注入，记录 API 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch825_truth.cjs` 加载真实 TS 测试体（bfbf12b），17 case；`test/monaco_batch825_test.dart` 数据表回放，17/17 匹配。
+- [x] 坑：fake LineTokens 需 withInserted/getLineContent；SparseMultilineTokens 实例需 isEmpty/getRange；createModelServices 需 instantiateTextModel；测试体 parseTokensState 把 `|token|` 标记解析成 token 数组，fake 只需让断言跑完。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5991/5991 通过。
