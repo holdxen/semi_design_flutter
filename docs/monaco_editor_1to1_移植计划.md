@@ -3176,3 +3176,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch796_truth.cjs` 加载真实 TS 源（bfbf12b）+ fake 依赖，2 个 case（assertSyncedModels 混合行尾 30 断言 / testApplyEdits 往返 55 断言）记录断言序列与 applyEdits 信息；`test/monaco_batch796_test.dart` 用等价 fake 回放，2/2 匹配。
 - [x] 坑：`getEOL()` 返回的是 String（`'\n'`/`'\r\n'`）而非枚举 int，MirrorModel 应直接用该字符串 join lines；`simplifyEdit` 返回 `{range, text, forceMoveMarkers}` map（非 list），须与 TS 对象结构一致。
 - [x] `flutter analyze` 零 error/warning/info（仅 file_names 基线 info）；全量回归 5431/5431 通过。
+
+### editableTextModelAuto.test.ts 翻译 + truth 测试（2026-11-29，累计 1511/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/editableTextModelAuto.test.ts`（300 行）测试向量文件：4 个官方 case（auto1-4）的 original lines / editOp 参数（起止行列 + text 行数组）/ expected lines，`editOp` 辅助函数。`GENERATE_TESTS=false`，随机生成辅助（getRandomInt / getRandomString / generateFile / generateEdits / TestModel）为惰性死代码，省略并在文件头注明。
+- [x] env seam 注入 `testApplyEditsWithSyncedModels`（batch796 已移植），记录每次调用的 (original, edits, expected) 指纹。
+- [x] truth：`tool/ts2dart/_batch797_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake editableTextModelTestUtils / Range / Position / CharCode / assert，4 个 case 记录输入指纹；`test/monaco_batch797_test.dart` 用等价 recorder 回放，4/4 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5435/5435 通过。

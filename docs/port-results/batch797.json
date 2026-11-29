@@ -1,0 +1,17 @@
+{
+  "batch": 797,
+  "source": "editor/test/common/model/editableTextModelAuto.test.ts",
+  "sourceLines": 300,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 833,
+  "dart": "lib/src/monaco/editor/test/common/model/editableTextModelAuto.test.dart",
+  "test": "test/monaco_batch797_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch797_truth.cjs",
+  "truth": "tool/ts2dart/batch797_truth.json",
+  "truthCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch797_test.dart (4/4), 4 official test-vector cases (auto1-4) / (original, edits, expected) input fingerprints matched TS truth generated from the real 300-line TS test body with fake editableTextModelTestUtils/Range/Position; GENERATE_TESTS=false random generator helpers omitted as inert dead code",
+  "regressionCount": 5435,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5435/5435, 791 files)",
+  "planSection": "### editableTextModelAuto.test.ts 翻译 + truth 测试（2026-11-29，累计 1511/1693 文件 tested）"
+}

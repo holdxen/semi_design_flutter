@@ -839,7 +839,7 @@
 | 830 | editor | `editor/test/common/model/bracketPairColorizer/tokenizer.test.ts` | `lib/src/monaco/editor/test/common/model/bracketPairColorizer/tokenizer.test.dart` | tested |
 | 831 | editor | `editor/test/common/model/editStack.test.ts` | `lib/src/monaco/editor/test/common/model/editStack.test.dart` | tested |
 | 832 | editor | `editor/test/common/model/editableTextModel.test.ts` | `lib/src/monaco/editor/test/common/model/editableTextModel.test.dart` | pending |
-| 833 | editor | `editor/test/common/model/editableTextModelAuto.test.ts` | `lib/src/monaco/editor/test/common/model/editableTextModelAuto.test.dart` | pending |
+| 833 | editor | `editor/test/common/model/editableTextModelAuto.test.ts` | `lib/src/monaco/editor/test/common/model/editableTextModelAuto.test.dart` | tested |
 | 834 | editor | `editor/test/common/model/editableTextModelTestUtils.ts` | `lib/src/monaco/editor/test/common/model/editableTextModelTestUtils.dart` | tested |
 | 835 | editor | `editor/test/common/model/intervalTree.test.ts` | `lib/src/monaco/editor/test/common/model/intervalTree.test.dart` | tested |
 | 836 | editor | `editor/test/common/model/linesTextBuffer/linesTextBuffer.test.ts` | `lib/src/monaco/editor/test/common/model/linesTextBuffer/linesTextBuffer.test.dart` | pending |

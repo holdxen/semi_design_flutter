@@ -1,0 +1,206 @@
+{
+  "source": "editableTextModelAuto.test.ts",
+  "cases": [
+    [
+      "auto1",
+      [
+        {
+          "edits": [
+            {
+              "endColumn": 2,
+              "endLineNumber": 1,
+              "forceMoveMarkers": false,
+              "startColumn": 2,
+              "startLineNumber": 1,
+              "text": "b\nr\nfq"
+            },
+            {
+              "endColumn": 1,
+              "endLineNumber": 2,
+              "forceMoveMarkers": false,
+              "startColumn": 4,
+              "startLineNumber": 1,
+              "text": "\n"
+            }
+          ],
+          "expected": [
+            "ib",
+            "r",
+            "fqoe",
+            "",
+            "yjct",
+            "",
+            ""
+          ],
+          "inputEditsAreInvalid": false,
+          "original": [
+            "ioe",
+            "",
+            "yjct",
+            "",
+            ""
+          ]
+        }
+      ]
+    ],
+    [
+      "auto2",
+      [
+        {
+          "edits": [
+            {
+              "endColumn": 2,
+              "endLineNumber": 1,
+              "forceMoveMarkers": false,
+              "startColumn": 2,
+              "startLineNumber": 1,
+              "text": "\no"
+            },
+            {
+              "endColumn": 4,
+              "endLineNumber": 2,
+              "forceMoveMarkers": false,
+              "startColumn": 4,
+              "startLineNumber": 2,
+              "text": "zaq\navb"
+            },
+            {
+              "endColumn": 2,
+              "endLineNumber": 6,
+              "forceMoveMarkers": false,
+              "startColumn": 5,
+              "startLineNumber": 2,
+              "text": "jlr\nzl\nj"
+            }
+          ],
+          "expected": [
+            "f",
+            "o",
+            "litzaq",
+            "avbtjlr",
+            "zl",
+            "jmm"
+          ],
+          "inputEditsAreInvalid": false,
+          "original": [
+            "f",
+            "littnhskrq",
+            "utxvsizqnk",
+            "lslqz",
+            "jxn",
+            "gmm"
+          ]
+        }
+      ]
+    ],
+    [
+      "auto3",
+      [
+        {
+          "edits": [
+            {
+              "endColumn": 3,
+              "endLineNumber": 4,
+              "forceMoveMarkers": false,
+              "startColumn": 3,
+              "startLineNumber": 4,
+              "text": ""
+            }
+          ],
+          "expected": [
+            "ofw",
+            "qsxmziuvzw",
+            "rp",
+            "qsnymek",
+            "elth",
+            "wmgzbwudxz",
+            "iwsdkndh",
+            "bujlbwb",
+            "asuouxfv",
+            "xuccnb"
+          ],
+          "inputEditsAreInvalid": false,
+          "original": [
+            "ofw",
+            "qsxmziuvzw",
+            "rp",
+            "qsnymek",
+            "elth",
+            "wmgzbwudxz",
+            "iwsdkndh",
+            "bujlbwb",
+            "asuouxfv",
+            "xuccnb"
+          ]
+        }
+      ]
+    ],
+    [
+      "auto4",
+      [
+        {
+          "edits": [
+            {
+              "endColumn": 5,
+              "endLineNumber": 1,
+              "forceMoveMarkers": false,
+              "startColumn": 3,
+              "startLineNumber": 1,
+              "text": "hp"
+            },
+            {
+              "endColumn": 1,
+              "endLineNumber": 2,
+              "forceMoveMarkers": false,
+              "startColumn": 7,
+              "startLineNumber": 1,
+              "text": "kcg\n\nmpx"
+            },
+            {
+              "endColumn": 2,
+              "endLineNumber": 2,
+              "forceMoveMarkers": false,
+              "startColumn": 2,
+              "startLineNumber": 2,
+              "text": "\naw\n"
+            },
+            {
+              "endColumn": 2,
+              "endLineNumber": 2,
+              "forceMoveMarkers": false,
+              "startColumn": 2,
+              "startLineNumber": 2,
+              "text": "vqr\nmo"
+            },
+            {
+              "endColumn": 3,
+              "endLineNumber": 5,
+              "forceMoveMarkers": false,
+              "startColumn": 2,
+              "startLineNumber": 4,
+              "text": "xyc"
+            }
+          ],
+          "expected": [
+            "fehpmjkcg",
+            "",
+            "mpxq",
+            "aw",
+            "vqr",
+            "moum",
+            "vmiwxxaiqq",
+            "dxycqdgorosf"
+          ],
+          "inputEditsAreInvalid": false,
+          "original": [
+            "fefymj",
+            "qum",
+            "vmiwxxaiqq",
+            "dz",
+            "lnqdgorosf"
+          ]
+        }
+      ]
+    ]
+  ]
+}
