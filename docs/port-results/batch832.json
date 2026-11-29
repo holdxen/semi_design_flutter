@@ -1,0 +1,17 @@
+{
+  "batch": 832,
+  "source": "editor/contrib/snippet/test/browser/snippetController2.test.ts",
+  "sourceLines": 784,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 670,
+  "dart": "lib/src/monaco/editor/contrib/snippet/test/browser/snippetController2.test.dart",
+  "test": "test/monaco_batch832_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch832_truth.cjs",
+  "truth": "tool/ts2dart/batch832_truth.json",
+  "truthCases": 42,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch832_test.dart (42/42), snippet controller cases (insert/tabstop/next/prev/cancel/apply/nested/variables/EOL/undo); controller operation fingerprint + official EXPECTED matched TS truth (test-vector mode)",
+  "regressionCount": 6098,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6098/6098, 826 files)",
+  "planSection": "### snippetController2.test.ts 翻译 + truth 测试（2026-11-29，累计 1546/1693 文件 tested）"
+}

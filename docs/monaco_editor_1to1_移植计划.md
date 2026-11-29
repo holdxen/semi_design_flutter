@@ -3451,3 +3451,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch831_truth.cjs` 加载真实 TS 测试体（bfbf12b），18 case；`test/monaco_batch831_test.dart` 数据表回放，18/18 匹配。
 - [x] 坑：fake 需补 viewModel.viewLayout.setMaxLineWidth/setScrollPosition、model.getLineMaxColumn/deltaDecorations、overlay.onDidRender/shouldRender（作为方法）；sinon 须同时支持 namespace/default（import * as sinon）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6056/6056 通过。
+
+### snippetController2.test.ts 翻译 + truth 测试（2026-11-29，累计 1546/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/snippet/test/browser/snippetController2.test.ts`（784 行）测试向量文件：42 个官方 case（snippet insert/tabstop/next/prev/cancel/apply/nested/variables/EOL/undo 等）+ assertSelections/assertContextKeys 辅助。被测 snippetController2.dart 未移植，用 fake。
+- [x] headless fake：SnippetController2（含静态 context keys InSnippetMode/HasPrevTabstop/HasNextTabstop + insert/next/prev/cancel/apply）/ editor（getSelections 返回空数组使 assertSelections 循环 0 次不抛）/ model / MockContextKeyService / InstantiationService / services / assert；env seam 注入，记录调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch832_truth.cjs` 加载真实 TS 测试体（bfbf12b），42 case；`test/monaco_batch832_test.dart` 数据表回放，42/42 匹配。
+- [x] 坑：MockContextKeyService 从 mockKeybindingService.js 导入（非 contextkey.js）；须补 editor.setSelection/runCommand、model.setValue/updateOptions/applyEdits/setEOL/getFullModelRange/getValue、Handler.Cut/Tab/Undo、EndOfLineSequence.CRLF（从 model.js）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6098/6098 通过。

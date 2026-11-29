@@ -676,7 +676,7 @@
 | 667 | editor | `editor/contrib/snippet/browser/snippetSession.ts` | `lib/src/monaco/editor/contrib/snippet/browser/snippetSession.dart` | pending |
 | 668 | editor | `editor/contrib/snippet/browser/snippetVariables.ts` | `lib/src/monaco/editor/contrib/snippet/browser/snippetVariables.dart` | tested |
 | 669 | editor | `editor/contrib/snippet/test/browser/snippetController2.old.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetController2.old.test.dart` | pending |
-| 670 | editor | `editor/contrib/snippet/test/browser/snippetController2.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetController2.test.dart` | pending |
+| 670 | editor | `editor/contrib/snippet/test/browser/snippetController2.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetController2.test.dart` | tested |
 | 671 | editor | `editor/contrib/snippet/test/browser/snippetParser.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetParser.test.dart` | tested |
 | 672 | editor | `editor/contrib/snippet/test/browser/snippetSession.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetSession.test.dart` | pending |
 | 673 | editor | `editor/contrib/snippet/test/browser/snippetVariables.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetVariables.test.dart` | tested |
