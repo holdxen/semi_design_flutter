@@ -1,0 +1,17 @@
+{
+  "batch": 758,
+  "source": "editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.ts",
+  "sourceLines": 285,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 150,
+  "dart": "lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.dart",
+  "test": "test/monaco_batch758_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch758_truth.cjs",
+  "truth": "tool/ts2dart/batch758_truth.json",
+  "truthCases": 26,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (7 infos: file_names; library_prefixes; non_constant_identifier_names; prefer_null_aware_operators); flutter analyze on the port and replay test",
+  "replay": "pass: flutter test test/monaco_batch758_test.dart (26/26), 26 cases / 26 assertions matched TS truth",
+  "regressionCount": 5036,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5036/5036, 750 files)",
+  "planSection": "### multiDiffEditorWidget.ts 翻译 + truth 测试（2026-11-29，累计 1472/1693 文件 tested）"
+}
