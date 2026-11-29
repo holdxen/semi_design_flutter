@@ -1,0 +1,17 @@
+{
+  "batch": 809,
+  "source": "editor/contrib/inlineCompletions/test/browser/editKind.test.ts",
+  "sourceLines": 484,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 601,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/test/browser/editKind.test.dart",
+  "test": "test/monaco_batch809_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch809_truth.cjs",
+  "truth": "tool/ts2dart/batch809_truth.json",
+  "truthCases": 30,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch809_test.dart (30/30), 30 cases across 5 suites (Insert/Delete/Replace/Empty/Multiple replacements); model text + StringEdit operations + official EXPECTED computeEditKind result assertions (operation / characters inserted-deleted / lines inserted-deleted / properties textShape/locationShape/relativeToCursor) matched TS truth generated from the real 484-line TS test body with fake computeEditKind/StringEdit/model (actual not compared, test-vector mode)",
+  "regressionCount": 5605,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5605/5605, 803 files)",
+  "planSection": "### editKind.test.ts 翻译 + truth 测试（2026-11-29，累计 1523/1693 文件 tested）"
+}

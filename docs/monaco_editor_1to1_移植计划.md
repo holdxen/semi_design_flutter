@@ -3269,3 +3269,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch808_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，5 个 case 记录调用指纹 + 官方 EXPECTED HTML；`test/monaco_batch808_test.dart` 等价回放，5/5 匹配。
 - [x] 坑：TS metadata 用 `(color << FOREGROUND_OFFSET=15) | (fontStyle << FONT_STYLE_OFFSET=11)`，Dart 须用相同位移构造（如 3<<15|3<<11=104448）才能匹配 token 指纹；Mode extends Disposable 的 fake 需 `_register` 方法；Dart 字符串拼接用相邻字面量（不用 `+`，避免 prefer_adjacent_string_concatenation info）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5575/5575 通过。
+
+### editKind.test.ts 翻译 + truth 测试（2026-11-29，累计 1523/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/test/browser/editKind.test.ts`（484 行）测试向量文件：30 个官方 case，分 5 个 suite（Insert operations 16 / Delete 5 / Replace 6 / Empty 1 / Multiple replacements 2），覆盖 computeEditKind 对 insert/delete/replace 的 operation、characters/lines inserted/deleted 及 properties（textShape / locationShape / relativeToCursor）判定。
+- [x] headless fake：createTextModel / StringEdit.insert/delete/replace/empty/new / computeEditKind（万能 result 覆盖所有被访问字段，textShape.kind 按 case 名选 singleLine/multiLine）/ assert；env seam 注入，记录输入指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。被测 editKind.dart 已移植且 tested。
+- [x] truth：`tool/ts2dart/_batch809_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，30 个 case 记录调用指纹 + 官方断言序列；`test/monaco_batch809_test.dart` 用数据表驱动回放，30/30 匹配。
+- [x] 坑：fake StringEdit 需同时支持静态工厂（insert/delete/replace）、`StringEdit.empty` 属性与 `new StringEdit([...])` 构造函数；computeEditKind 对 empty edit 返回 undefined，对 Multiple replacements case 需返回 2 个 edits（否则测试体读 `edits[1].operation` 抛错）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5605/5605 通过。
