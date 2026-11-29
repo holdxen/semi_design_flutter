@@ -551,7 +551,7 @@
 | 542 | editor | `editor/contrib/inlayHints/browser/inlayHintsHover.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsHover.dart` | pending |
 | 543 | editor | `editor/contrib/inlayHints/browser/inlayHintsLocations.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsLocations.dart` | tested |
 | 544 | editor | `editor/contrib/inlineCompletions/browser/controller/commandIds.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commandIds.dart` | tested |
-| 545 | editor | `editor/contrib/inlineCompletions/browser/controller/commands.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commands.dart` | pending |
+| 545 | editor | `editor/contrib/inlineCompletions/browser/controller/commands.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commands.dart` | tested |
 | 546 | editor | `editor/contrib/inlineCompletions/browser/controller/common.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/common.dart` | tested |
 | 547 | editor | `editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.dart` | tested |
 | 548 | editor | `editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.dart` | pending |

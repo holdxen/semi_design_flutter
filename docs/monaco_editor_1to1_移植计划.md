@@ -2893,3 +2893,9 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 929 行（ledger 编号 920）由集成方统一 `pending` → `tested`（1449 → 1450，剩余 243）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 file_names info）；Monaco 测试全量 4768 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### commands.ts 翻译 + truth 测试（2026-11-29，累计 1452/1693 文件 tested）
+- [x] `editor/contrib/inlineCompletions/browser/controller/commands.ts`（425 行）：11 个 EditorAction/Action2 的 1:1 构造与 run 语义、argsValidator JSON Schema、provider matcher、3 个模块级 keybinding rule 注册。
+- [x] 适配：controller/editor/services/observable 用注入 hooks 与 dynamic carrier；模块级 keybinding 注册改为显式 lazy `ensureRegistered()`。
+- [x] truth：真实 TS 源码 + fake services/editor/controller，15 个 case；Dart replay 16 tests 全绿。
