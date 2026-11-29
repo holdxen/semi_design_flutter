@@ -3261,3 +3261,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch807_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，按数组顺序记录 69 case（避免嵌套 suite 内 case 名重复）；`test/monaco_batch807_test.dart` 用数据表驱动回放，69/69 匹配。
 - [x] 坑：TS `expected: Selection[][]` 是 `[[noForce-regular, noForce-inverse], [force-regular, force-inverse]]`，`runTest` 取值顺序为 `e[0][0], e[1][0], e[0][1], e[1][1]`，Dart 数据表须按 `e00,e10,e01,e11` 重排；expected 用 Selection（有 `.toString()` → `[a,b -> c,d]`）而非 Range；第二 suite 的内联 edit 无 `kind` 键（与第一 suite 的 EditOperation.replace 不同）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5570/5570 通过。
+
+### textToHtmlTokenizer.test.ts 翻译 + truth 测试（2026-11-29，累计 1522/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/modes/textToHtmlTokenizer.test.ts`（400 行）测试向量文件：5 个官方 case（TextToHtmlTokenizer 1/2 的 `_tokenizeToString`；`tokenizeLineToHTML` 的 8 个 offset 断言；handle spaces #35954 的 3 个断言；tabs + non-zero startOffset #263387 的 2 个断言）+ Mode / TestLineTokens / colorMap / toStr / metadata 辅助。
+- [x] headless fake：createModelServices / Mode / TokenizationRegistry / `_tokenizeToString` / `tokenizeLineToHTML` / assert；env seam 注入，记录输入指纹 + 官方 EXPECTED HTML（actual 不比对，测试向量模式）。被测 textToHtmlTokenizer.dart 已移植且 tested，本批验证测试体本身。
+- [x] truth：`tool/ts2dart/_batch808_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，5 个 case 记录调用指纹 + 官方 EXPECTED HTML；`test/monaco_batch808_test.dart` 等价回放，5/5 匹配。
+- [x] 坑：TS metadata 用 `(color << FOREGROUND_OFFSET=15) | (fontStyle << FONT_STYLE_OFFSET=11)`，Dart 须用相同位移构造（如 3<<15|3<<11=104448）才能匹配 token 指纹；Mode extends Disposable 的 fake 需 `_register` 方法；Dart 字符串拼接用相邻字面量（不用 `+`，避免 prefer_adjacent_string_concatenation info）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5575/5575 通过。

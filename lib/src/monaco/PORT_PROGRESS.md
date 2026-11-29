@@ -871,7 +871,7 @@
 | 862 | editor | `editor/test/common/modes/supports/richEditBrackets.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/richEditBrackets.test.dart` | tested |
 | 863 | editor | `editor/test/common/modes/supports/tokenization.test.ts` | `lib/src/monaco/editor/test/common/modes/supports/tokenization.test.dart` | tested |
 | 864 | editor | `editor/test/common/modes/testLanguageConfigurationService.ts` | `lib/src/monaco/editor/test/common/modes/testLanguageConfigurationService.dart` | tested |
-| 865 | editor | `editor/test/common/modes/textToHtmlTokenizer.test.ts` | `lib/src/monaco/editor/test/common/modes/textToHtmlTokenizer.test.dart` | pending |
+| 865 | editor | `editor/test/common/modes/textToHtmlTokenizer.test.ts` | `lib/src/monaco/editor/test/common/modes/textToHtmlTokenizer.test.dart` | tested |
 | 866 | editor | `editor/test/common/modesTestUtils.ts` | `lib/src/monaco/editor/test/common/modesTestUtils.dart` | tested |
 | 867 | editor | `editor/test/common/services/editorWebWorker.test.ts` | `lib/src/monaco/editor/test/common/services/editorWebWorker.test.dart` | pending |
 | 868 | editor | `editor/test/common/services/findSectionHeaders.test.ts` | `lib/src/monaco/editor/test/common/services/findSectionHeaders.test.dart` | tested |
