@@ -3214,3 +3214,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch801_truth.cjs` 加载真实 transpile 的 rangeMapping.ts 的 `DetailedLineRangeMapping.inverse` + lineRange.ts + 真实测试体，4 个 case 记录真实序列化的 unchanged regions（actual==EXPECTED），3 个 widget case skip；`test/monaco_batch801_test.dart` 用已移植真实算法回放，8/8 匹配。
 - [x] 坑：`diffEditorViewModel.dart` 里的 LineRange / DetailedLineRangeMapping 是 file-local 载体（与 common/diff 的同名类不同），须从该文件导入；其 LineRange 无 toString override，serialize 须显式格式化 `[start,endExclusive)` 以对齐 TS。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5457/5457 通过。
+
+### standaloneServices.test.ts 翻译 + truth 测试（2026-11-29，累计 1516/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/standalone/test/browser/standaloneServices.test.ts`（125 行）测试文件：InMemoryTextModelService suite 的 5 个 case（合成文档引用计数所有权 ×2 / onModelAdded 重入打开共享 creator 引用 / 外部创建模型不接管 / 失败获取后释放以便后续打开）；StandaloneKeybindingService 的 DOM case 省略。
+- [x] headless fake：resolver / model service（引用计数生命周期：createSyntheticDocument / createModelReference / refDispose / modelDispose / createModel）、URI、assert；env seam 注入。
+- [x] truth：`tool/ts2dart/_batch802_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，5 个 case 记录调用序列 + 官方 EXPECTED，1 个 keybinding case skip；`test/monaco_batch802_test.dart` 用等价 fake 回放，6/6 匹配。注：assert 只记 expected（batch790 模式），验证目标为调用序列 + 官方 EXPECTED。
+- [x] 坑：reentrant case 的 `assert.ok(pending)` 在 `await pending!` 之前执行，fake onModelAdded 不触发回调时 pending 为 null、后续语句截断——assert 顺序必须与 TS 一致才能匹配 truth 的截断记录。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5463/5463 通过。

@@ -1,0 +1,29 @@
+{
+  "source": "standaloneServices.test.ts",
+  "cases": [
+    [
+      "owns synthetic documents until the last reference releases (creator first: false)",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"shared\"],[\"strictEqual\",\"EXPECTED\",true]],\"calls\":[[\"createSyntheticDocument\",\"shared\"],[\"createModelReference\",\"inmemory:/synthetic/0\"],[\"refDispose\",\"inmemory:/synthetic/0\",1],[\"refDispose\",\"inmemory:/synthetic/0\",0],[\"modelDispose\",\"inmemory:/synthetic/0\"]]}"
+    ],
+    [
+      "owns synthetic documents until the last reference releases (creator first: true)",
+      "{\"asserts\":[[\"strictEqual\",\"EXPECTED\",\"shared\"],[\"strictEqual\",\"EXPECTED\",true]],\"calls\":[[\"createSyntheticDocument\",\"shared\"],[\"createModelReference\",\"inmemory:/synthetic/0\"],[\"refDispose\",\"inmemory:/synthetic/0\",1],[\"refDispose\",\"inmemory:/synthetic/0\",0],[\"modelDispose\",\"inmemory:/synthetic/0\"]]}"
+    ],
+    [
+      "reentrant opens from onModelAdded share the creator reference",
+      "{\"asserts\":[[\"ok\"]],\"calls\":[[\"createSyntheticDocument\",\"\"]]}"
+    ],
+    [
+      "does not take ownership of externally created models",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",{\"content\":\"external\",\"disposed\":false}]],\"calls\":[[\"createModel\",\"external\"],[\"createModelReference\",\"inmemory:/external\"],[\"refDispose\",\"inmemory:/external\",0],[\"modelDispose\",\"inmemory:/external\"]]}"
+    ],
+    [
+      "releases failed acquisitions so a later open can succeed",
+      "{\"asserts\":[[\"rejects\",\"EXPECTED\",true],[\"strictEqual\",\"EXPECTED\",\"model:later\"]],\"calls\":[[\"createModelReference\",\"inmemory:/later\"],[\"createModel\",\"later\"],[\"createModelReference\",\"inmemory:/later\"]]}"
+    ],
+    [
+      "issue microsoft/monaco-editor#167",
+      "{\"skipped\":true,\"asserts\":[]}"
+    ]
+  ]
+}
