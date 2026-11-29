@@ -2912,3 +2912,6 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `base/browser/ui/actionbar/actionbar.ts`（672 行）：`ActionBar` 全类（构造、焦点导航、trigger keys、push/pull/clear、context/runner、dispose）与 `prepareActions` 及 `ActionsOrientation` 1:1 移植。
 - [x] DOM/服务/observable 用 dynamic carrier 与可注入 hooks；`instanceof BaseActionViewItem`、`document.createElement`、`trackFocus`、`getActiveElement`、`isAncestor`、`clearNode`、`EventHelper.stop`、`createInstantHoverDelegate`、`ActionRunner`、`actionViewItemProvider` 均可注入；TS 的 CSS 副作用导入改为显式 lazy `registerActionBar()`。
 - [x] `tool/ts2dart/_batch741_truth.cjs` 用真实 `ts.transpileModule` 加载 TS 实现 + fake DOM/服务生成 18 组 truth（每 case 重置 fake 状态、递归 `_norm` 归一化数值）；`test/monaco_batch741_test.dart` 18 个测试逐项回放全部一致。
+
+
+### inlineCompletionsController.ts 翻译 + truth 测试（2026-11-29，累计 1456/1693 文件 tested）
