@@ -3355,3 +3355,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] headless fake：WordDistance.create（async）/ distance（占位值满足 d1>d2===d3）/ CompletionItem / EditorWorker / 各 services / model / editor / assert；env seam 注入，记录调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。被测 wordDistance.dart 已移植。
 - [x] truth：`tool/ts2dart/_batch819_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，1 个 case；`test/monaco_batch819_test.dart` 数据表回放，1/1 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5800/5800 通过。
+
+### indentation.test.ts 翻译 + truth 测试（2026-11-29，累计 1534/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/indentation/test/browser/indentation.test.ts`（2287 行）的前两个纯数据 suite（Change Indentation to Spaces/Tabs，8 个 active testIndentationToSpaces/TabsCommand case：lines/selection/tabSize → expectedLines/expectedSelection）；70 个 withTestCodeEditor 交互 case 与 2 个上游 test.skip 标记 skip。
+- [x] headless fake：testCommand / commandFactory（捕获 kind/tabSize）/ Selection / 各 services / assert；env seam 注入，记录调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。被测 indentation/browser 未移植，故用 fake command。
+- [x] truth：`tool/ts2dart/_batch820_truth.cjs` 加载真实 TS 测试体（bfbf12b），78 case（8 active + 70 skip）；`test/monaco_batch820_test.dart` 数据表回放，78/78 匹配。
+- [x] 坑：多个 dep suffix 冲突/缺失需逐个补（languages/language.js、nullTokenize.js、browser/indentation.js 等）；测试体有 `test.skip` 需 fake 该成员并标记 skip。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5878/5878 通过。

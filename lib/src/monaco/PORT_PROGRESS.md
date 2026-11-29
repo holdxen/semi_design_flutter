@@ -543,7 +543,7 @@
 | 534 | editor | `editor/contrib/indentation/browser/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/browser/indentation.dart` | pending |
 | 535 | editor | `editor/contrib/indentation/common/indentUtils.ts` | `lib/src/monaco/editor/contrib/indentation/common/indentUtils.dart` | tested |
 | 536 | editor | `editor/contrib/indentation/common/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/common/indentation.dart` | tested |
-| 537 | editor | `editor/contrib/indentation/test/browser/indentation.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentation.test.dart` | pending |
+| 537 | editor | `editor/contrib/indentation/test/browser/indentation.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentation.test.dart` | tested |
 | 538 | editor | `editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentationLineProcessor.test.dart` | tested |
 | 539 | editor | `editor/contrib/inlayHints/browser/inlayHints.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHints.dart` | tested |
 | 540 | editor | `editor/contrib/inlayHints/browser/inlayHintsContribution.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsContribution.dart` | tested |

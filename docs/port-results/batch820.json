@@ -1,0 +1,17 @@
+{
+  "batch": 820,
+  "source": "editor/contrib/indentation/test/browser/indentation.test.ts",
+  "sourceLines": 2287,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 537,
+  "dart": "lib/src/monaco/editor/contrib/indentation/test/browser/indentation.test.dart",
+  "test": "test/monaco_batch820_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch820_truth.cjs",
+  "truth": "tool/ts2dart/batch820_truth.json",
+  "truthCases": 78,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch820_test.dart (78/78), 8 active pure-data cases (Change Indentation to Spaces/Tabs command: lines/selection/tabSize -> expectedLines/expectedSelection) + 70 withTestCodeEditor interactive cases skipped + 2 upstream test.skip; test-vector mode",
+  "regressionCount": 5878,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5878/5878, 814 files)",
+  "planSection": "### indentation.test.ts 翻译 + truth 测试（2026-11-29，累计 1534/1693 文件 tested）"
+}
