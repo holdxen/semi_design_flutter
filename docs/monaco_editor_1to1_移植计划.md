@@ -2939,3 +2939,6 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 本批不改共享 ledger / 计划文档；ledger 第 940 行（编号 931）仍为 `pending`，由集成方统一更新状态。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 2 条 info）；`flutter test test/monaco_batch746_test.dart` 17/17 全绿；`flutter test test/monaco_*_test.dart` 4818/4818 全绿。
+
+
+### hoverParticipant.ts 翻译 + truth 测试（2026-11-29，累计 1461/1693 文件 tested）
