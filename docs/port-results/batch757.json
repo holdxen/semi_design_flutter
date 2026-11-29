@@ -1,0 +1,17 @@
+{
+  "batch": 757,
+  "source": "editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.ts",
+  "sourceLines": 279,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 566,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.dart",
+  "test": "test/monaco_batch757_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch757_truth.cjs",
+  "truth": "tool/ts2dart/batch757_truth.json",
+  "truthCases": 22,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (3 infos: file_names, library_private_types_in_public_api, prefer_function_declarations_over_variables); flutter analyze on the port and replay test",
+  "replay": "pass: flutter test test/monaco_batch757_test.dart (22/22), 22 cases replayed against TS truth generated from the real 279-line source with fake editor/suggest-widget/services/observable modules; every case resets its fake environment",
+  "regressionCount": 5032,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5032/5032, 750 files)",
+  "planSection": "### suggestWidgetAdapter.ts 翻译 + truth 测试（2026-11-29，累计 1471/1693 文件 tested）"
+}

@@ -2969,3 +2969,6 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### quickInputService.ts 翻译 + truth 测试（2026-11-29，累计 1470/1693 文件 tested）
+
+
+### suggestWidgetAdapter.ts 翻译 + truth 测试（2026-11-29，累计 1471/1693 文件 tested）

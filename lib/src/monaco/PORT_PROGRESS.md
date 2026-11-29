@@ -572,7 +572,7 @@
 | 563 | editor | `editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.dart` | pending |
 | 564 | editor | `editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.dart` | pending |
 | 565 | editor | `editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.dart` | tested |
-| 566 | editor | `editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.dart` | pending |
+| 566 | editor | `editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.dart` | tested |
 | 567 | editor | `editor/contrib/inlineCompletions/browser/model/textModelValueReference.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/textModelValueReference.dart` | tested |
 | 568 | editor | `editor/contrib/inlineCompletions/browser/model/typingSpeed.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/typingSpeed.dart` | tested |
 | 569 | editor | `editor/contrib/inlineCompletions/browser/structuredLogger.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/structuredLogger.dart` | tested |
