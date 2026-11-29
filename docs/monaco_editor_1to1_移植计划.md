@@ -2809,3 +2809,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `PORT_PROGRESS.md` 第 26 行 `pending` → `tested`（1440 → 1441，剩余 252）。
 
 **验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4733 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。
+
+
+### screenReaderSupport.ts 翻译 + truth 测试（2026-11-29，累计 1442/1693 文件 tested）
+
+- [x] `editor/browser/controller/editContext/native/screenReaderSupport.ts`（194 行）：simple/rich 内容实例化、DOM aria 属性、配置变更、光标状态、prepareRender/render 三种分支与 aria options 全量移植；DOM / 服务 / 内容实现走可注入 hooks。
+- [x] `tool/ts2dart/_batch728_truth.cjs` 加载真实 TS + fake DOM/services 生成 7 组 truth；`test/monaco_batch728_test.dart` 7 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 27 行 `pending` → `tested`（1441 → 1442，剩余 251）。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅命名/info lint）；Monaco 测试全量 4741 个 case 全绿。全量 `flutter test` 仍被外部并行改动引入的 `Calculator not found` 阻断，与本批无关。

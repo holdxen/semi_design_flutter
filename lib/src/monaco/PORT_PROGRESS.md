@@ -24,7 +24,7 @@
 | 15 | editor | `editor/browser/controller/editContext/native/nativeEditContextUtils.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContextUtils.dart` | tested |
 | 16 | editor | `editor/browser/controller/editContext/native/screenReaderContentRich.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/screenReaderContentRich.dart` | pending |
 | 17 | editor | `editor/browser/controller/editContext/native/screenReaderContentSimple.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/screenReaderContentSimple.dart` | tested |
-| 18 | editor | `editor/browser/controller/editContext/native/screenReaderSupport.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/screenReaderSupport.dart` | pending |
+| 18 | editor | `editor/browser/controller/editContext/native/screenReaderSupport.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/screenReaderSupport.dart` | tested |
 | 19 | editor | `editor/browser/controller/editContext/native/screenReaderUtils.ts` | `lib/src/monaco/editor/browser/controller/editContext/native/screenReaderUtils.dart` | tested |
 | 20 | editor | `editor/browser/controller/editContext/screenReaderUtils.ts` | `lib/src/monaco/editor/browser/controller/editContext/screenReaderUtils.dart` | tested |
 | 21 | editor | `editor/browser/controller/editContext/textArea/textAreaEditContext.ts` | `lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContext.dart` | pending |
