@@ -1,0 +1,30 @@
+{
+  "batch": 749,
+  "source": "editor/contrib/codeAction/browser/lightBulbWidget.ts",
+  "ledgerRow": 399,
+  "dart": "lib/src/monaco/editor/contrib/codeAction/browser/lightBulbWidget.dart",
+  "test": "test/monaco_batch749_test.dart",
+  "truthHarness": "tool/ts2dart/_batch749_truth.cjs",
+  "truthJson": "tool/ts2dart/batch749_truth.json",
+  "truthCases": 18,
+  "analyze": {
+    "command": "flutter analyze lib/src/monaco/editor/contrib/codeAction/browser/lightBulbWidget.dart test/monaco_batch749_test.dart",
+    "errors": 0,
+    "warnings": 0,
+    "infos": 8,
+    "note": "仅 file_names / prefer_is_empty / prefer_interpolation_to_compose_strings info（目标文件名由 ledger 固定）；无 error/warning"
+  },
+  "replay": {
+    "command": "flutter test test/monaco_batch749_test.dart",
+    "tests": 18,
+    "passed": 18,
+    "result": "all green"
+  },
+  "regressionCount": 4819,
+  "regression": {
+    "command": "flutter test test/monaco_*_test.dart",
+    "result": "all green",
+    "note": "4819/4819 全绿（含本批 18 例）；未运行全量 flutter test"
+  },
+  "planSection": "### lightBulbWidget.ts 翻译 + truth 测试（2026-11-29，累计 1463/1693 文件 tested）"
+}
