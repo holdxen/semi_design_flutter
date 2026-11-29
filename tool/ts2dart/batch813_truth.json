@@ -1,0 +1,65 @@
+{
+  "source": "compressedVirtualizedScrollLayout.test.ts",
+  "cases": [
+    [
+      "describes mixed-height content in complete and rendered coordinates",
+      "{\"asserts\":[[\"deepStrictEqual\",{\"hiddenContentHeightAboveViewport\":290,\"items\":[{\"content\":\"[0, 200)\",\"maxScrollOffset\":0,\"rendered\":\"[0, 200)\",\"scrollOffset\":0,\"visibility\":\"before\"},{\"content\":\"[210, 1110)\",\"maxScrollOffset\":500,\"rendered\":\"[210, 610)\",\"scrollOffset\":290,\"visibility\":\"visible\"},{\"content\":\"[1120, 1420)\",\"maxScrollOffset\":0,\"rendered\":\"[620, 920)\",\"scrollOffset\":0,\"visibility\":\"after\"}],\"renderedHeight\":920,\"renderedScrollTop\":210,\"scrollHeight\":1420,\"scrollTop\":500},{\"hiddenContentHeightAboveViewport\":290,\"items\":[{\"content\":\"[0, 200)\",\"maxScrollOffset\":0,\"rendered\":\"[0, 200)\",\"scrollOffset\":0,\"visibility\":\"before\"},{\"content\":\"[210, 1110)\",\"maxScrollOffset\":500,\"rendered\":\"[210, 610)\",\"scrollOffset\":290,\"visibility\":\"visible\"},{\"content\":\"[1120, 1420)\",\"maxScrollOffset\":0,\"rendered\":\"[620, 920)\",\"scrollOffset\":0,\"visibility\":\"after\"}],\"renderedHeight\":920,\"renderedScrollTop\":210,\"scrollHeight\":1420,\"scrollTop\":500}]],\"skipped\":false}"
+    ],
+    [
+      "conserves vertical displacement",
+      "{\"asserts\":[[\"deepStrictEqual\",[],[]]],\"skipped\":false}"
+    ],
+    [
+      "keeps transient scroll slack outside logical item ranges",
+      "{\"asserts\":[[\"deepStrictEqual\",{\"contentViewport\":\"[-100, 300)\",\"itemRanges\":[\"[0, 200)\",\"[210, 510)\"],\"logicalScrollHeight\":510,\"renderedHeight\":760,\"renderedRanges\":[\"[100, 300)\",\"[310, 610)\"],\"revision\":7,\"scrollHeight\":760},{\"contentViewport\":\"[-100, 300)\",\"itemRanges\":[\"[0, 200)\",\"[210, 510)\"],\"logicalScrollHeight\":510,\"renderedHeight\":760,\"renderedRanges\":[\"[100, 300)\",\"[310, 610)\"],\"revision\":7,\"scrollHeight\":760}]],\"skipped\":false}"
+    ],
+    [
+      "maps a revisioned viewport anchor through simultaneous size edits",
+      "{\"asserts\":[[\"deepStrictEqual\",{\"anchor\":{\"offset\":750,\"revision\":3},\"edits\":[{\"newRange\":\"[0, 300)\",\"oldRange\":\"[0, 200)\"},{\"newRange\":\"[310, 350)\",\"oldRange\":\"[210, 1110)\"},{\"newRange\":\"[360, 860)\",\"oldRange\":\"[1120, 1420)\"}],\"mappedAnchor\":{\"offset\":310,\"revision\":4},\"mappedAnchorWithItemEndAffinity\":{\"offset\":350,\"revision\":4},\"positionAfterAllItems\":{\"offset\":860,\"revision\":4}},{\"anchor\":{\"offset\":750,\"revision\":3},\"edits\":[{\"newRange\":\"[0, 300)\",\"oldRange\":\"[0, 200)\"},{\"newRange\":\"[310, 350)\",\"oldRange\":\"[210, 1110)\"},{\"newRange\":\"[360, 860)\",\"oldRange\":\"[1120, 1420)\"}],\"mappedAnchor\":{\"offset\":310,\"revision\":4},\"mappedAnchorWithItemEndAffinity\":{\"offset\":350,\"revision\":4},\"positionAfterAllItems\":{\"offset\":860,\"revision\":4}}]],\"skipped\":false}"
+    ],
+    [
+      "keeps the rendered anchor stable when content grows above it",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "does not treat item-local scrolling as anchor movement",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "moves native scrolling of the content into the virtual scroll position",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "preserves geometry compensation during outer scrolling",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "uses trailing slack to preserve a near-bottom anchor and consumes it when scrolling up",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "uses leading slack for an operation anchor and consumes it when scrolling down",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "resets transient scroll state when equal-height items are replaced",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "converts logical reveal positions after leading slack",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "keeps an item-local semantic anchor stable when its offset and item size change",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "anchors geometry edits based on recent scroll direction",
+      "{\"asserts\":[],\"skipped\":true}"
+    ],
+    [
+      "keeps a shrunk item in view when it removes the content at a viewport-bottom anchor",
+      "{\"asserts\":[],\"skipped\":true}"
+    ]
+  ]
+}

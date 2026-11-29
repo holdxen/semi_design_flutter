@@ -3301,3 +3301,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch812_truth.cjs` 加载真实 TS 测试体 + 真实 transpile 的 `textAreaEditContextState.ts`（fake strings/Range 等少量依赖），23 case 记录真实 TextAreaState/ITypeData 结果（actual==EXPECTED）；`test/monaco_batch812_test.dart` 用已移植真实算法回放，26/26 匹配。高质量验证。
 - [x] 坑：TS 测试体 `testDeduceInput` 里 `prevState = prevState || TextAreaState.EMPTY`，Dart 侧也须 `prev ?? TextAreaState.EMPTY`，否则 null prev 走 deduceInput 的 null 分支返回空 text 与官方 EXPECTED 不符；FakeRange.equalsRange(null,null) 须返回 true（对齐 TS）否则 assert.ok 记录 falsy。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5669/5669 通过。
+
+### compressedVirtualizedScrollLayout.test.ts 翻译 + truth 测试（2026-11-29，累计 1527/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/widget/compressedVirtualizedScrollLayout.test.ts`（688 行）的 4 个纯布局函数 case（mixed-height 完整/渲染坐标描述、2000 次随机 vertical displacement 守恒、transient scroll slack 在逻辑 item range 外、revisioned viewport anchor 经 size edits 映射）；11 个 CompressedVirtualizedScrollView DOM case 标记 skip。
+- [x] 复用已移植的真实 `compressedVirtualizedScrollLayout.dart`（computeCompressedVirtualizedScrollLayout / asLayoutRevision / createAnchoredSizeEditBatch / mapLogicalPosition），不改算法；OffsetRange.toString() 两边一致。
+- [x] truth：`tool/ts2dart/_batch813_truth.cjs` transpile 真实 TS layout.ts + offsetRange.ts（fake BugIndicatingError/少量依赖），加载真实测试体，4 个 case 记录真实布局结果（actual==EXPECTED）；`test/monaco_batch813_test.dart` 用已移植真实算法回放，15/15 匹配（4 真实 + 11 skip）。高质量验证。
+- [x] 坑：2000 次随机 case 用确定性 LCG（seed 873245，LCG `s=(s*1664525+1013904223)>>>0`）替代原 MersenneTwister，truth/Dart 两侧同一 LCG 生成相同输入序列；resolver 遍历 deps 时 random.js 被歧义匹配，改为显式 `id.endsWith('random.js')` return 修正。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5684/5684 通过。
