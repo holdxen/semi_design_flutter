@@ -3168,3 +3168,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch795_truth.cjs` 加载真实 transpile 的 `outlineModel.ts` + 真实测试体（bfbf12b），fake service/URI/model/lifecycle 模块，3 个 case 记录官方断言的 marker count；`test/monaco_batch795_test.dart` 用已移植 outlineModel.dart 等价回放，5/5 匹配（含 2 个 skip case）。
 - [x] 坑：Dart `OutlineGroup.updateMarker(List<OutlineMarker?>)` 内部会把已消费的 marker 置 null；若传入 `List<OutlineMarker>.cast<OutlineMarker?>()` 的 cast view，底层仍是非 nullable 列表，置 null 抛类型错误——必须显式构造 `List<OutlineMarker?>`（nullable 元素表）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5429/5429 通过。
+
+### editableTextModelTestUtils.ts 翻译 + truth 测试（2026-11-29，累计 1510/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/editableTextModelTestUtils.ts`（123 行）测试辅助文件：`testApplyEditsWithSyncedModels`（edit → inverse → inverseInverse 往返校验）、`assertOneDirectionLineMapping`（offset↔position 双向映射，含 `\r\n` 的 `previousIsCarriageReturn` -1 修正）、`assertLineMapping`、`assertSyncedModels`（MirrorTextModel 同步校验）。
+- [x] headless fake：TextModel（标准 `\r\n` 感知的 getPositionAt/getOffsetAt、applyEdits 返回逆编辑）、MirrorTextModel、createTextModel、assert；env seam 注入，不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch796_truth.cjs` 加载真实 TS 源（bfbf12b）+ fake 依赖，2 个 case（assertSyncedModels 混合行尾 30 断言 / testApplyEdits 往返 55 断言）记录断言序列与 applyEdits 信息；`test/monaco_batch796_test.dart` 用等价 fake 回放，2/2 匹配。
+- [x] 坑：`getEOL()` 返回的是 String（`'\n'`/`'\r\n'`）而非枚举 int，MirrorModel 应直接用该字符串 join lines；`simplifyEdit` 返回 `{range, text, forceMoveMarkers}` map（非 list），须与 TS 对象结构一致。
+- [x] `flutter analyze` 零 error/warning/info（仅 file_names 基线 info）；全量回归 5431/5431 通过。
