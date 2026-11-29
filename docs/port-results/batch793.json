@@ -1,0 +1,17 @@
+{
+  "batch": 793,
+  "source": "editor/test/common/services/languageService.test.ts",
+  "sourceLines": 157,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 869,
+  "dart": "lib/src/monaco/editor/test/common/services/languageService.test.dart",
+  "test": "test/monaco_batch793_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch793_truth.cjs",
+  "truth": "tool/ts2dart/batch793_truth.json",
+  "truthCases": 7,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch793_test.dart (7/7), 7 official cases (no-leak / 60-model shared registry listener / 4 parameterized selections-update / notifications-tolerate) / API call-sequence + asserted EXPECTED payloads matched TS truth generated from the real 157-line TS test body with fake LanguageService/URI/createModelServices/lifecycle; fake-produced counts/events values not compared (batch790 test-file pattern)",
+  "regressionCount": 5422,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5422/5422, 787 files)",
+  "planSection": "### languageService.test.ts 翻译 + truth 测试（2026-11-29，累计 1507/1693 文件 tested）"
+}

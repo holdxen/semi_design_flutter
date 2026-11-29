@@ -3145,3 +3145,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（DOM h/style、Scrollable / SmoothScrollableElement、observableValue / observableSignal / autorun / globalTransaction、RunOnceScheduler、ObservableElementSizeObserver），layout 纯函数 1:1 复用已 tested 的 `compressedVirtualizedScrollLayout.dart`；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch792_truth.cjs` 加载真实 TS 源（bfbf12b），`Object.create(proto)` 注入私有字段直接驱动 `_update`，transpile 真实 layout.ts + fake DOM/observable 模块，12 个 case（initial / geometry_grow / geometry_shrink_scroll_up / anchor_logical / anchor_item / consume_leading_slack / trailing_slack_shrink / items_changed / gap_change / applied_scroll_correction / arrayEquals / setLogical）；`test/monaco_batch792_test.dart` 用等价 fake 回放，12/12 匹配。
 - [x] `flutter analyze` 零 error/warning/info（仅 file_names 基线 info）；全量回归 5415/5415 通过。
+
+### languageService.test.ts 翻译 + truth 测试（2026-11-29，累计 1507/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/services/languageService.test.ts`（157 行）测试文件：7 个官方 case（LanguageSelection 不泄漏 disposable / 60 模型共享 registry listener 并在 dispose 后释放 / ID·MIME·file path·first line 四种 selection 在初次读取与重订阅后更新 / 通知容忍移除与添加被观察的 selection）。完整保留 EXPECTED 常量（counts `[0,1,1,0,1,1,0]`、参数化 `counts [0,1,0,0]` 与 events）。
+- [x] headless fake：`LanguageService`（emitter + selection 注册 + `setDynamicLanguages` 触发 listener）、`URI.parse`、`createModelServices`、`DisposableStore` / `MutableDisposable`、assert；`ensureNoDisposablesAreLeakedInTestSuite` / setup / teardown 作为 suite hook 省略。
+- [x] truth：`tool/ts2dart/_batch793_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 被测模块，7 个 case 记录 API 调用序列（createById/MimeType/Filepath、sub、mutableSet/Clear、setLanguages、createModel/disposeModel、lsDispose）+ 官方 EXPECTED；`test/monaco_batch793_test.dart` 用等价 fake 回放，7/7 匹配。fake 产生的 counts/events actual 不参与比对（batch790 测试文件模式），验证目标为测试体的调用序列与官方 EXPECTED 的 1:1。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5422/5422 通过。

@@ -875,7 +875,7 @@
 | 866 | editor | `editor/test/common/modesTestUtils.ts` | `lib/src/monaco/editor/test/common/modesTestUtils.dart` | tested |
 | 867 | editor | `editor/test/common/services/editorWebWorker.test.ts` | `lib/src/monaco/editor/test/common/services/editorWebWorker.test.dart` | pending |
 | 868 | editor | `editor/test/common/services/findSectionHeaders.test.ts` | `lib/src/monaco/editor/test/common/services/findSectionHeaders.test.dart` | tested |
-| 869 | editor | `editor/test/common/services/languageService.test.ts` | `lib/src/monaco/editor/test/common/services/languageService.test.dart` | pending |
+| 869 | editor | `editor/test/common/services/languageService.test.ts` | `lib/src/monaco/editor/test/common/services/languageService.test.dart` | tested |
 | 870 | editor | `editor/test/common/services/languagesAssociations.test.ts` | `lib/src/monaco/editor/test/common/services/languagesAssociations.test.dart` | tested |
 | 871 | editor | `editor/test/common/services/languagesRegistry.test.ts` | `lib/src/monaco/editor/test/common/services/languagesRegistry.test.dart` | tested |
 | 872 | editor | `editor/test/common/services/markerDecorationsService.test.ts` | `lib/src/monaco/editor/test/common/services/markerDecorationsService.test.dart` | pending |
