@@ -1,0 +1,34 @@
+{
+  "batch": 754,
+  "source": "editor/contrib/codelens/browser/codelensController.ts",
+  "sourceLines": 541,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 406,
+  "dart": "lib/src/monaco/editor/contrib/codelens/browser/codelensController.dart",
+  "test": "test/monaco_batch754_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch754_truth.cjs",
+  "truth": "tool/ts2dart/batch754_truth.json",
+  "truthCases": 13,
+  "analyze": {
+    "command": "flutter analyze lib/src/monaco/editor/contrib/codelens/browser/codelensController.dart test/monaco_batch754_test.dart",
+    "errors": 0,
+    "warnings": 0,
+    "infos": 5,
+    "note": "新文件仅 file_names / constant_identifier_names / curly_braces_in_flow_control_structures info；无 error/warning"
+  },
+  "replay": {
+    "command": "flutter test test/monaco_batch754_test.dart",
+    "tests": 1,
+    "passed": 1,
+    "result": "all green",
+    "cases": 13
+  },
+  "regressionCount": 4949,
+  "regression": {
+    "command": "flutter test test/monaco_*_test.dart",
+    "result": "all green",
+    "tests": 4949,
+    "failed": 0
+  },
+  "planSection": "### codelensController.ts 翻译 + truth 测试（2026-11-29，累计 1468/1693 文件 tested）"
+}
