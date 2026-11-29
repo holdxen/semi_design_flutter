@@ -3152,3 +3152,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] headless fake：`LanguageService`（emitter + selection 注册 + `setDynamicLanguages` 触发 listener）、`URI.parse`、`createModelServices`、`DisposableStore` / `MutableDisposable`、assert；`ensureNoDisposablesAreLeakedInTestSuite` / setup / teardown 作为 suite hook 省略。
 - [x] truth：`tool/ts2dart/_batch793_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 被测模块，7 个 case 记录 API 调用序列（createById/MimeType/Filepath、sub、mutableSet/Clear、setLanguages、createModel/disposeModel、lsDispose）+ 官方 EXPECTED；`test/monaco_batch793_test.dart` 用等价 fake 回放，7/7 匹配。fake 产生的 counts/events actual 不参与比对（batch790 测试文件模式），验证目标为测试体的调用序列与官方 EXPECTED 的 1:1。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5422/5422 通过。
+
+### modelInjectedText.test.ts 翻译 + truth 测试（2026-11-29，累计 1508/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/modelInjectedText.test.ts`（183 行）测试文件：`mapChange` 辅助函数（6 种 RawContentChangedType 分支：lineChanged / linesInserted / linesDeleted / eolChanged / flush / unknown）+ 单个 'Basic' 官方 case 的完整注入文本事件序列（初次 decoration → decoration 变更 → 简单插入 → 多行插入 → 多行替换 → undo → 注销 viewModel）。
+- [x] headless fake：TextModel（按官方序列发射 ModelRawChange 队列、deltaDecorations/applyEdits/pushEditOperations/undo/getAllDecorations）、EditOperation.replace、Range、mock<IViewModel>、assert；`ensureNoDisposablesAreLeakedInTestSuite` 作为 suite hook 省略。
+- [x] truth：`tool/ts2dart/_batch794_truth.cjs` 加载真实 TS 测试体（bfbf12b），transpile 后追加 `exports.__mapChange = mapChange`，fake TextModel 发射的 change 经**真实 mapChange** 映射；2 个 case（Basic 全序列 + mapChangeBranches 六分支直测）记录映射实际值 + 官方 EXPECTED + 操作序列 + change 队列；`test/monaco_batch794_test.dart` 用等价 fake 回放，2/2 匹配。
+- [x] 坑：TS `recordedChanges.splice(0)` 返回被移除元素再清空；Dart 不能用级联 `recordedChanges..clear()`（返回清空后的空表），改用 `_drain()` 先复制快照再清空。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5424/5424 通过。

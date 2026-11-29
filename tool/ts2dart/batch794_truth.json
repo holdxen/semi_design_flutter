@@ -1,0 +1,320 @@
+{
+  "source": "modelInjectedText.test.ts",
+  "cases": [
+    [
+      "Basic",
+      {
+        "asserts": [
+          [
+            "deepStrictEqual",
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 1,
+                "lineNumberPostEdit": 1
+              }
+            ],
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 1,
+                "lineNumberPostEdit": 1
+              }
+            ]
+          ],
+          [
+            "deepStrictEqual",
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 1,
+                "lineNumberPostEdit": 1
+              },
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              }
+            ],
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 1,
+                "lineNumberPostEdit": 1
+              },
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              }
+            ]
+          ],
+          [
+            "deepStrictEqual",
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              }
+            ],
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              }
+            ]
+          ],
+          [
+            "deepStrictEqual",
+            [
+              {
+                "description": "test1",
+                "range": "[2,1 -> 2,1]"
+              },
+              {
+                "description": "test2",
+                "range": "[2,2 -> 5,6]"
+              }
+            ],
+            [
+              {
+                "description": "test1",
+                "range": "[2,1 -> 2,1]"
+              },
+              {
+                "description": "test2",
+                "range": "[2,2 -> 5,6]"
+              }
+            ]
+          ],
+          [
+            "deepStrictEqual",
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              },
+              {
+                "count": 3,
+                "fromLineNumber": 3,
+                "kind": "linesInserted"
+              }
+            ],
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              },
+              {
+                "count": 3,
+                "fromLineNumber": 3,
+                "kind": "linesInserted"
+              }
+            ]
+          ],
+          [
+            "deepStrictEqual",
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 5,
+                "lineNumberPostEdit": 5
+              },
+              {
+                "kind": "lineChanged",
+                "lineNumber": 4,
+                "lineNumberPostEdit": 4
+              },
+              {
+                "kind": "lineChanged",
+                "lineNumber": 3,
+                "lineNumberPostEdit": 3
+              },
+              {
+                "count": 11,
+                "fromLineNumber": 6,
+                "kind": "linesInserted"
+              }
+            ],
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 5,
+                "lineNumberPostEdit": 5
+              },
+              {
+                "kind": "lineChanged",
+                "lineNumber": 4,
+                "lineNumberPostEdit": 4
+              },
+              {
+                "kind": "lineChanged",
+                "lineNumber": 3,
+                "lineNumberPostEdit": 3
+              },
+              {
+                "count": 11,
+                "fromLineNumber": 6,
+                "kind": "linesInserted"
+              }
+            ]
+          ],
+          [
+            "strictEqual",
+            null,
+            null
+          ],
+          [
+            "deepStrictEqual",
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              },
+              {
+                "kind": "linesDeleted"
+              }
+            ],
+            [
+              {
+                "kind": "lineChanged",
+                "lineNumber": 2,
+                "lineNumberPostEdit": 2
+              },
+              {
+                "kind": "linesDeleted"
+              }
+            ]
+          ]
+        ],
+        "changeQueues": [
+          [
+            {
+              "changeType": 2,
+              "lineNumber": 1,
+              "lineNumberPostEdit": 1
+            }
+          ],
+          [
+            {
+              "changeType": 2,
+              "lineNumber": 1,
+              "lineNumberPostEdit": 1
+            },
+            {
+              "changeType": 2,
+              "lineNumber": 2,
+              "lineNumberPostEdit": 2
+            }
+          ],
+          [
+            {
+              "changeType": 2,
+              "lineNumber": 2,
+              "lineNumberPostEdit": 2
+            }
+          ],
+          [
+            {
+              "changeType": 2,
+              "lineNumber": 2,
+              "lineNumberPostEdit": 2
+            },
+            {
+              "changeType": 4,
+              "count": 3,
+              "fromLineNumber": 3
+            }
+          ],
+          [
+            {
+              "changeType": 2,
+              "lineNumber": 5,
+              "lineNumberPostEdit": 5
+            },
+            {
+              "changeType": 2,
+              "lineNumber": 4,
+              "lineNumberPostEdit": 4
+            },
+            {
+              "changeType": 2,
+              "lineNumber": 3,
+              "lineNumberPostEdit": 3
+            },
+            {
+              "changeType": 4,
+              "count": 11,
+              "fromLineNumber": 6
+            }
+          ],
+          [
+            {
+              "changeType": 2,
+              "lineNumber": 2,
+              "lineNumberPostEdit": 2
+            },
+            {
+              "changeType": 3
+            }
+          ]
+        ],
+        "steps": [
+          [
+            "applyEdits",
+            [
+              "Hello"
+            ]
+          ],
+          [
+            "pushEditOperations",
+            [
+              "\n\n\n"
+            ]
+          ],
+          [
+            "pushEditOperations",
+            [
+              "\n\n\n\n\n\n\n\n\n\n\n\n\n"
+            ]
+          ],
+          [
+            "undo"
+          ]
+        ]
+      }
+    ],
+    [
+      "mapChangeBranches",
+      [
+        {
+          "kind": "lineChanged",
+          "lineNumber": 7,
+          "lineNumberPostEdit": 9
+        },
+        {
+          "kind": "linesInserted",
+          "fromLineNumber": 4,
+          "count": 6
+        },
+        {
+          "kind": "linesDeleted"
+        },
+        {
+          "kind": "eolChanged"
+        },
+        {
+          "kind": "flush"
+        },
+        {
+          "kind": "unknown"
+        }
+      ]
+    ]
+  ]
+}

@@ -849,7 +849,7 @@
 | 840 | editor | `editor/test/common/model/model.test.ts` | `lib/src/monaco/editor/test/common/model/model.test.dart` | pending |
 | 841 | editor | `editor/test/common/model/modelDecorations.test.ts` | `lib/src/monaco/editor/test/common/model/modelDecorations.test.dart` | pending |
 | 842 | editor | `editor/test/common/model/modelEditOperation.test.ts` | `lib/src/monaco/editor/test/common/model/modelEditOperation.test.dart` | pending |
-| 843 | editor | `editor/test/common/model/modelInjectedText.test.ts` | `lib/src/monaco/editor/test/common/model/modelInjectedText.test.dart` | pending |
+| 843 | editor | `editor/test/common/model/modelInjectedText.test.ts` | `lib/src/monaco/editor/test/common/model/modelInjectedText.test.dart` | tested |
 | 844 | editor | `editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.ts` | `lib/src/monaco/editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.dart` | pending |
 | 845 | editor | `editor/test/common/model/textChange.test.ts` | `lib/src/monaco/editor/test/common/model/textChange.test.dart` | tested |
 | 846 | editor | `editor/test/common/model/textModel.test.ts` | `lib/src/monaco/editor/test/common/model/textModel.test.dart` | pending |

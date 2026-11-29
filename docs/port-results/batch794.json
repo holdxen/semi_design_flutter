@@ -1,0 +1,17 @@
+{
+  "batch": 794,
+  "source": "editor/test/common/model/modelInjectedText.test.ts",
+  "sourceLines": 183,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 843,
+  "dart": "lib/src/monaco/editor/test/common/model/modelInjectedText.test.dart",
+  "test": "test/monaco_batch794_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch794_truth.cjs",
+  "truth": "tool/ts2dart/batch794_truth.json",
+  "truthCases": 2,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch794_test.dart (2/2), 1 official case (Basic: initial decoration / decoration change / simple insert / multi-line insert / multi-line replace / undo / unregister) + direct mapChangeBranches case; mapped actuals + official EXPECTED + operation steps + change queues matched TS truth generated from the real 183-line TS test body with fake TextModel/EditOperation/Range/mock",
+  "regressionCount": 5424,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5424/5424, 788 files)",
+  "planSection": "### modelInjectedText.test.ts 翻译 + truth 测试（2026-11-29，累计 1508/1693 文件 tested）"
+}
