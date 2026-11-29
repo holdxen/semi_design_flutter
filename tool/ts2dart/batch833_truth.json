@@ -1,0 +1,21 @@
+{
+  "source": "stickyScroll.test.ts",
+  "cases": [
+    [
+      "Testing the function getCandidateStickyLinesIntersecting",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[[1,2,0,19]],null],[\"deepStrictEqual\",\"EXPECTED\",[[7,11,0,19],[9,11,19,19]],null],[\"deepStrictEqual\",\"EXPECTED\",[[7,11,0,19],[9,11,19,19]],null]],\"calls\":[[\"newStickyLineCandidateProvider\"],[\"provider.update\"],[\"getCandidateStickyLinesIntersecting\",{\"endLineNumber\":4,\"startLineNumber\":1}],[\"getCandidateStickyLinesIntersecting\",{\"endLineNumber\":10,\"startLineNumber\":8}],[\"getCandidateStickyLinesIntersecting\",{\"endLineNumber\":13,\"startLineNumber\":10}],[\"providerDispose\"]]}"
+    ],
+    [
+      "issue #157180: Render the correct line corresponding to the scope definition",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[1],null],[\"deepStrictEqual\",\"EXPECTED\",[1],null],[\"deepStrictEqual\",\"EXPECTED\",[],null],[\"deepStrictEqual\",\"EXPECTED\",[7,9],null],[\"deepStrictEqual\",\"EXPECTED\",[7,9],null],[\"deepStrictEqual\",\"EXPECTED\",[7],null]],\"calls\":[[\"registerContribution\",\"stickyScroll\"],[\"newStickyLineCandidateProvider\"],[\"provider.update\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"controllerDispose\"],[\"providerDispose\"]]}"
+    ],
+    [
+      "issue #156268 : Do not reveal sticky lines when they are in a folded region ",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[1],null],[\"deepStrictEqual\",\"EXPECTED\",[],null],[\"deepStrictEqual\",\"EXPECTED\",[7,9],null],[\"deepStrictEqual\",\"EXPECTED\",[7],null],[\"deepStrictEqual\",\"EXPECTED\",[],null]],\"calls\":[[\"registerContribution\",\"stickyScroll\"],[\"newStickyLineCandidateProvider\"],[\"provider.update\"],[\"setHiddenAreas\",[{\"endColumn\":1,\"endLineNumber\":2,\"startColumn\":1,\"startLineNumber\":2},{\"endColumn\":1,\"endLineNumber\":11,\"startColumn\":1,\"startLineNumber\":10}]],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"controllerDispose\"],[\"providerDispose\"]]}"
+    ],
+    [
+      "issue #159271 : render the correct widget state when the child scope starts on the same line as the parent scope",
+      "{\"asserts\":[[\"deepStrictEqual\",\"EXPECTED\",[1,2],null],[\"deepStrictEqual\",\"EXPECTED\",[1,2],null],[\"deepStrictEqual\",\"EXPECTED\",[1],null],[\"deepStrictEqual\",\"EXPECTED\",[1],null],[\"deepStrictEqual\",\"EXPECTED\",[],null]],\"calls\":[[\"registerContribution\",\"stickyScroll\"],[\"newStickyLineCandidateProvider\"],[\"provider.update\"],[\"provider.update\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"setScrollTop\",1],[\"findScrollWidgetState\"],[\"controllerDispose\"],[\"providerDispose\"]]}"
+    ]
+  ]
+}

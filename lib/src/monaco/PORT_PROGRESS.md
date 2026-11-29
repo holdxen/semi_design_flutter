@@ -687,7 +687,7 @@
 | 678 | editor | `editor/contrib/stickyScroll/browser/stickyScrollModelProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollModelProvider.dart` | pending |
 | 679 | editor | `editor/contrib/stickyScroll/browser/stickyScrollProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollProvider.dart` | tested |
 | 680 | editor | `editor/contrib/stickyScroll/browser/stickyScrollWidget.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollWidget.dart` | pending |
-| 681 | editor | `editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts` | `lib/src/monaco/editor/contrib/stickyScroll/test/browser/stickyScroll.test.dart` | pending |
+| 681 | editor | `editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts` | `lib/src/monaco/editor/contrib/stickyScroll/test/browser/stickyScroll.test.dart` | tested |
 | 682 | editor | `editor/contrib/structuralDiff/common/structuralDiff.contribution.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.contribution.dart` | tested |
 | 683 | editor | `editor/contrib/structuralDiff/common/structuralDiff.ts` | `lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.dart` | tested |
 | 684 | editor | `editor/contrib/structuralDiff/test/common/structuralDiff.test.ts` | `lib/src/monaco/editor/contrib/structuralDiff/test/common/structuralDiff.test.dart` | pending |

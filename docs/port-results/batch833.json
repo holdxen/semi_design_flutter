@@ -1,0 +1,17 @@
+{
+  "batch": 833,
+  "source": "editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts",
+  "sourceLines": 362,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 681,
+  "dart": "lib/src/monaco/editor/contrib/stickyScroll/test/browser/stickyScroll.test.dart",
+  "test": "test/monaco_batch833_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch833_truth.cjs",
+  "truth": "tool/ts2dart/batch833_truth.json",
+  "truthCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch833_test.dart (4/4), sticky scroll cases (getCandidateStickyLinesIntersecting, issue #157180 scope line, #156268 folded region, #159271 child scope same line); provider operation fingerprint + official EXPECTED candidates/startLineNumbers matched TS truth (test-vector mode, async cases)",
+  "regressionCount": 6102,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6102/6102, 827 files)",
+  "planSection": "### stickyScroll.test.ts 翻译 + truth 测试（2026-11-29，累计 1547/1693 文件 tested）"
+}

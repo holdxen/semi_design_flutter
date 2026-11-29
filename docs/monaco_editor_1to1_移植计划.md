@@ -3459,3 +3459,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch832_truth.cjs` 加载真实 TS 测试体（bfbf12b），42 case；`test/monaco_batch832_test.dart` 数据表回放，42/42 匹配。
 - [x] 坑：MockContextKeyService 从 mockKeybindingService.js 导入（非 contextkey.js）；须补 editor.setSelection/runCommand、model.setValue/updateOptions/applyEdits/setEOL/getFullModelRange/getValue、Handler.Cut/Tab/Undo、EndOfLineSequence.CRLF（从 model.js）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6098/6098 通过。
+
+### stickyScroll.test.ts 翻译 + truth 测试（2026-11-29，累计 1547/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts`（362 行）测试向量文件：4 个官方 case（getCandidateStickyLinesIntersecting、issue #157180 正确 scope 行、#156268 folded region、#159271 child scope 同行）。被测 stickyScrollProvider.dart 已移植。
+- [x] headless fake：StickyScrollController（含 ID + registerAndInstantiateContribution）/ StickyLineCandidateProvider / StickyLineCandidate / editor（setScrollTop/setHiddenAreas）/ services / fakedTimers / assert；env seam 注入，记录 provider 操作指纹 + 官方 EXPECTED candidates/startLineNumbers（actual 不比对，测试向量模式，4 case 全 async）。
+- [x] truth：`tool/ts2dart/_batch833_truth.cjs` 加载真实 TS 测试体（bfbf12b），4 case；`test/monaco_batch833_test.dart` 数据表回放，4/4 匹配。
+- [x] 坑：fake 需补 StickyScrollController.ID / editor.registerAndInstantiateContribution / setScrollTop / setHiddenAreas / controller.findScrollWidgetState（返回 {startLineNumbers: []}）/ stickyScrollCandidateProvider / EditorOption.lineHeight；目标目录需先创建。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6102/6102 通过。
