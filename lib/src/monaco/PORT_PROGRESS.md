@@ -401,7 +401,7 @@
 | 392 | editor | `editor/contrib/codeAction/browser/codeAction.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeAction.dart` | tested |
 | 393 | editor | `editor/contrib/codeAction/browser/codeActionCommands.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionCommands.dart` | tested |
 | 394 | editor | `editor/contrib/codeAction/browser/codeActionContributions.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionContributions.dart` | tested |
-| 395 | editor | `editor/contrib/codeAction/browser/codeActionController.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart` | pending |
+| 395 | editor | `editor/contrib/codeAction/browser/codeActionController.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart` | tested |
 | 396 | editor | `editor/contrib/codeAction/browser/codeActionKeybindingResolver.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionKeybindingResolver.dart` | tested |
 | 397 | editor | `editor/contrib/codeAction/browser/codeActionMenu.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionMenu.dart` | tested |
 | 398 | editor | `editor/contrib/codeAction/browser/codeActionModel.ts` | `lib/src/monaco/editor/contrib/codeAction/browser/codeActionModel.dart` | tested |

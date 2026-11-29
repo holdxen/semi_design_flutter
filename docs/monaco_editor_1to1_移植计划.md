@@ -2918,3 +2918,12 @@ folding 收官后继续清 contrib 层小文件：
 
 
 ### nativeEditContext.ts 翻译 + truth 测试（2026-11-29，累计 1457/1693 文件 tested）
+
+
+### codeActionController.ts 翻译 + truth 测试（2026-11-29，累计 1458/1693 文件 tested）
+
+- [x] `editor/contrib/codeAction/browser/codeActionController.ts`（484 行）：`CodeActionController` 全类（静态 get/DECORATION、onlyLightBulbWithEmptySelection、derived/observable 灯泡状态、manualTrigger、applyCodeAction、update 状态机、showCodeActionList delegate、坐标换算、action bar 与主题注册）1:1 移植；services / editor-DOM / actions / menu / observable 为 dynamic carrier 与可注入 hooks，模块副作用改为 lazy `registerCodeActionController()`。
+- [x] `tool/ts2dart/_batch744_truth.cjs` 以真实 `ts.transpileModule` 加载 TS 源码 + fake editor/services/actions/menu/observable 生成 21 组 truth（每 case 重置 fake，JSON 递归 `_norm` 归一化数值）；`test/monaco_batch744_test.dart` 21 个测试逐项回放全部一致。
+- [x] `PORT_PROGRESS.md` 第 404 行（ledger 编号 395）由集成方统一 `pending` → `tested`；本批不改共享 ledger / 计划文档。
+
+**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；`flutter test test/monaco_batch744_test.dart` 21/21 全绿；`flutter test test/monaco_*_test.dart` 4822/4822 全绿。
