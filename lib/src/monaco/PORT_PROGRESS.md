@@ -802,7 +802,7 @@
 | 793 | editor | `editor/test/browser/view/viewController.test.ts` | `lib/src/monaco/editor/test/browser/view/viewController.test.dart` | tested |
 | 794 | editor | `editor/test/browser/view/viewLayer.test.ts` | `lib/src/monaco/editor/test/browser/view/viewLayer.test.dart` | tested |
 | 795 | editor | `editor/test/browser/view/whitespace.test.ts` | `lib/src/monaco/editor/test/browser/view/whitespace.test.dart` | tested |
-| 796 | editor | `editor/test/browser/view/wordWrapIndicator.test.ts` | `lib/src/monaco/editor/test/browser/view/wordWrapIndicator.test.dart` | pending |
+| 796 | editor | `editor/test/browser/view/wordWrapIndicator.test.ts` | `lib/src/monaco/editor/test/browser/view/wordWrapIndicator.test.dart` | tested |
 | 797 | editor | `editor/test/browser/viewModel/modelLineProjection.test.ts` | `lib/src/monaco/editor/test/browser/viewModel/modelLineProjection.test.dart` | pending |
 | 798 | editor | `editor/test/browser/viewModel/testViewModel.ts` | `lib/src/monaco/editor/test/browser/viewModel/testViewModel.dart` | tested |
 | 799 | editor | `editor/test/browser/viewModel/viewModelDecorations.test.ts` | `lib/src/monaco/editor/test/browser/viewModel/viewModelDecorations.test.dart` | tested |

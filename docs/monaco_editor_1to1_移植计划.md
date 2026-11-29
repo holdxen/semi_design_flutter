@@ -3443,3 +3443,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch830_truth.cjs` 加载真实 TS 测试体（bfbf12b），5 case；`test/monaco_batch830_test.dart` 数据表回放，5/5 匹配。
 - [x] 坑：测试体用 `import * as assert from 'assert'`，transpile 成 `assert.deepStrictEqual`（直接访问 module.exports），assert fake 须扁平而非 `{default:...}`。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6038/6038 通过。
+
+### wordWrapIndicator.test.ts 翻译 + truth 测试（2026-11-29，累计 1545/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/view/wordWrapIndicator.test.ts`（442 行）测试向量文件：18 个官方 case（renderIndicators 各场景、viewport、水平滚动、configuration changes、rerender events）。被测 wordWrapIndicator.dart 已移植。
+- [x] headless fake：testViewModel / WordWrapIndicatorOverlay / ViewContext / ViewportData / viewEvents / sinon / assert；env seam 注入，记录 API 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch831_truth.cjs` 加载真实 TS 测试体（bfbf12b），18 case；`test/monaco_batch831_test.dart` 数据表回放，18/18 匹配。
+- [x] 坑：fake 需补 viewModel.viewLayout.setMaxLineWidth/setScrollPosition、model.getLineMaxColumn/deltaDecorations、overlay.onDidRender/shouldRender（作为方法）；sinon 须同时支持 namespace/default（import * as sinon）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6056/6056 通过。
