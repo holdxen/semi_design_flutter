@@ -3419,3 +3419,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch827_truth.cjs` 加载真实 TS 测试体（bfbf12b），10 case；`test/monaco_batch827_test.dart` 数据表回放，10/10 匹配。
 - [x] 坑：fake 需补 Range.fromPositions、bracketPairs.hasUnmatchedClosingBracketAfter/getBracketsInRange.toArray、TokenizedDocument.getText、model.getFullModelRange/getLineCount/forceTokenization/setValue。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6018/6018 通过。
+
+### monarch.test.ts 翻译 + truth 测试（2026-11-29，累计 1542/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/standalone/test/browser/monarch.test.ts`（519 行）测试向量文件：9 个官方 case（@rematch/nextEmbedded、@pop in cases、Empty Line Handling、Exit state at EOL、option replacement、target @@、maxTokenizationLineLength async、state access within rules、raw strings C++）。被测 monarchCompile.dart 已移植。
+- [x] headless fake：compile（捕获 language 配置）/ MonarchTokenizer / Token / TokenizationRegistry / LanguageService / StandaloneConfigurationService / assert；env seam 注入，记录 compile config + tokenize lines 指纹 + 官方 EXPECTED Token[][]（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch828_truth.cjs` 加载真实 TS 测试体（bfbf12b），9 case（含 1 async）；`test/monaco_batch828_test.dart` 数据表回放，9/9 匹配。
+- [x] 坑：fake RegExp 需序列化为 {regex, flags}（compile 配置里含正则）；StandaloneConfigurationService 需 updateValue（maxTokenizationLineLength case）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6027/6027 通过。

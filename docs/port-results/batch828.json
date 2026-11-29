@@ -1,0 +1,17 @@
+{
+  "batch": 828,
+  "source": "editor/standalone/test/browser/monarch.test.ts",
+  "sourceLines": 519,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 756,
+  "dart": "lib/src/monaco/editor/standalone/test/browser/monarch.test.dart",
+  "test": "test/monaco_batch828_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch828_truth.cjs",
+  "truth": "tool/ts2dart/batch828_truth.json",
+  "truthCases": 9,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch828_test.dart (9/9), Monarch tokenizer cases (@rematch/nextEmbedded, @pop in cases, empty line handling, exit state at EOL, option replacement, target @@, maxTokenizationLineLength async, state access in rules, raw strings C++); compile config + tokenize fingerprint + official EXPECTED Token[][] matched TS truth (test-vector mode)",
+  "regressionCount": 6027,
+  "regression": "pass: flutter test test/monaco_*_test.dart (6027/6027, 822 files)",
+  "planSection": "### monarch.test.ts 翻译 + truth 测试（2026-11-29，累计 1542/1693 文件 tested）"
+}

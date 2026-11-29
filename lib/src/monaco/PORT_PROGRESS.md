@@ -762,7 +762,7 @@
 | 753 | editor | `editor/standalone/common/monarch/monarchTypes.ts` | `lib/src/monaco/editor/standalone/common/monarch/monarchTypes.dart` | tested |
 | 754 | editor | `editor/standalone/common/standaloneTheme.ts` | `lib/src/monaco/editor/standalone/common/standaloneTheme.dart` | tested |
 | 755 | editor | `editor/standalone/common/themes.ts` | `lib/src/monaco/editor/standalone/common/themes.dart` | tested |
-| 756 | editor | `editor/standalone/test/browser/monarch.test.ts` | `lib/src/monaco/editor/standalone/test/browser/monarch.test.dart` | pending |
+| 756 | editor | `editor/standalone/test/browser/monarch.test.ts` | `lib/src/monaco/editor/standalone/test/browser/monarch.test.dart` | tested |
 | 757 | editor | `editor/standalone/test/browser/standaloneCodeEditor.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneCodeEditor.test.dart` | tested |
 | 758 | editor | `editor/standalone/test/browser/standaloneLanguages.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart` | tested |
 | 759 | editor | `editor/standalone/test/browser/standaloneServices.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneServices.test.dart` | tested |
