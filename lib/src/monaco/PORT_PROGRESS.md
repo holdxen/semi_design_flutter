@@ -413,7 +413,7 @@
 | 404 | editor | `editor/contrib/codelens/browser/codeLensCache.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codeLensCache.dart` | tested |
 | 405 | editor | `editor/contrib/codelens/browser/codelens.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelens.dart` | tested |
 | 406 | editor | `editor/contrib/codelens/browser/codelensController.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelensController.dart` | tested |
-| 407 | editor | `editor/contrib/codelens/browser/codelensWidget.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelensWidget.dart` | pending |
+| 407 | editor | `editor/contrib/codelens/browser/codelensWidget.ts` | `lib/src/monaco/editor/contrib/codelens/browser/codelensWidget.dart` | tested |
 | 408 | editor | `editor/contrib/colorPicker/browser/color.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/color.dart` | tested |
 | 409 | editor | `editor/contrib/colorPicker/browser/colorDetector.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorDetector.dart` | pending |
 | 410 | editor | `editor/contrib/colorPicker/browser/colorPickerContribution.ts` | `lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerContribution.dart` | tested |

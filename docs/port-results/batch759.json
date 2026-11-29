@@ -1,0 +1,17 @@
+{
+  "batch": 759,
+  "source": "editor/contrib/codelens/browser/codelensWidget.ts",
+  "sourceLines": 357,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 407,
+  "dart": "lib/src/monaco/editor/contrib/codelens/browser/codelensWidget.dart",
+  "test": "test/monaco_batch759_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch759_truth.cjs",
+  "truth": "tool/ts2dart/batch759_truth.json",
+  "truthCases": 17,
+  "analyze": "pass: 0 errors / 0 warnings in added Dart files (1 info: file_names for the mandated 1:1 file name); flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch759_test.dart (17/17), 17 cases / 17 JSON payloads matched TS truth",
+  "regressionCount": 5027,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5027/5027, 750 files)",
+  "planSection": "### codelensWidget.ts 翻译 + truth 测试（2026-11-29，累计 1473/1693 文件 tested）"
+}

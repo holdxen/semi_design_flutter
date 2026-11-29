@@ -1,0 +1,191 @@
+{
+  "cases": [
+    [
+      "constructorWithCommands",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"],[\"e4\",\"span\",\"dollar\"],[\"e5\",\"span\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"Run all tests\"]],[[\"text\",\"Run All\"]]],[\"e4\",\"span\",[],[[\"text\",\" | \"]]],[\"e5\",\"span\",[[\"title\",\"null\"]],[[\"text\",\"Debug\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"],[\"el\",\"e4\"],[\"el\",\"e5\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":4,\"afterColumn\":1073741824,\"heightInPx\":22,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[5,3,5,7],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[5,12,5,16],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[6,1,6,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\",\"dec2\",\"dec3\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"Run All\",\"Debug\"]},\"state\":{\"zone\":{\"afterLineNumber\":4,\"afterColumn\":1073741824,\"heightInPx\":22,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"],[\"el\",\"e4\"],[\"el\",\"e5\"]],\"position\":{\"lineNumber\":5,\"column\":3,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"a1\",\"title\":\"Run All\",\"tooltip\":\"Run all tests\"}]]},\"helper\":{\"addDecorations\":[[5,3,5,7],[5,12,5,16],[6,1,6,5]],\"addCallbackCount\":3,\"removeDecorations\":[]},\"data\":[{\"range\":[5,3,5,7],\"command\":{\"id\":\"a1\",\"title\":\"Run All\",\"tooltip\":\"Run all tests\"},\"label\":null},{\"range\":[5,12,5,16],\"command\":{\"id\":null,\"title\":\"Debug\",\"tooltip\":null},\"label\":null},{\"range\":[6,1,6,5],\"command\":null,\"label\":null}],\"disposed\":false,\"visible\":false,\"position\":{\"lineNumber\":5,\"column\":3,\"preference\":[1]}}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "constructorNoCommands",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"]],\"dollarCreates\":[],\"resets\":[],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":2,\"afterColumn\":1073741824,\"heightInPx\":18,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[],\"deltaDecorations\":[[[],[{\"range\":[3,1,3,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[]},\"state\":{\"zone\":{\"afterLineNumber\":2,\"afterColumn\":1073741824,\"heightInPx\":18,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":null,\"helper\":{\"addDecorations\":[[3,1,3,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[3,1,3,5],\"command\":null,\"label\":null}],\"disposed\":false,\"visible\":false}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "updateCommandsAnimated",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"Fix it\"]],[[\"icon\",\"gear\"],[\"text\",\"  Fix\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[[\"e2\",\"fadein\"]],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":7,\"afterColumn\":1073741824,\"heightInPx\":20,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[8,1,8,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"$(gear)  Fix\"]},\"state\":{\"zone\":{\"afterLineNumber\":7,\"afterColumn\":1073741824,\"heightInPx\":20,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[\"fadein\"],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":8,\"column\":5,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"cmd1\",\"title\":\" $(gear)  Fix  \",\"tooltip\":\"Fix it\"}]]},\"helper\":{\"addDecorations\":[[8,1,8,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[8,1,8,5],\"command\":{\"id\":\"cmd1\",\"title\":\" $(gear)  Fix  \",\"tooltip\":\"Fix it\"},\"label\":null}],\"disposed\":false,\"isEmptyAfter\":false,\"classes\":[\"fadein\"]}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "getCommandParentCheck",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"],[\"e4\",\"a\",\"createElement\"],[\"e5\",\"a\",\"createElement\"],[\"e6\",\"a\",\"createElement\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"tip\"]],[[\"text\",\"Key\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":1,\"afterColumn\":1073741824,\"heightInPx\":15,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[2,1,2,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"Key\"]},\"state\":{\"zone\":{\"afterLineNumber\":1,\"afterColumn\":1073741824,\"heightInPx\":15,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":2,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"k1\",\"title\":\"Key\",\"tooltip\":\"tip\"}]]},\"helper\":{\"addDecorations\":[[2,1,2,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[2,1,2,5],\"command\":{\"id\":\"k1\",\"title\":\"Key\",\"tooltip\":\"tip\"},\"label\":null}],\"disposed\":false,\"getCommands\":[null,null,null]}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "viewZoneHeights",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"Z\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":16,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[4,1,4,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":2,\"labelRenders\":[\"Z\"]},\"state\":{\"zone\":{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":16,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[[\"monaco-visible-view-zone\",\"1\"]],\"lastHeight\":0},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":4,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"z\",\"title\":\"Z\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[4,1,4,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[4,1,4,5],\"command\":{\"id\":\"z\",\"title\":\"Z\",\"tooltip\":null},\"label\":null}],\"disposed\":false,\"visibleBefore\":false,\"visibleWithAttr\":true,\"visibleAfterZero\":false}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "disposeWithAccessor",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"Dispose\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":6,\"afterColumn\":1073741824,\"heightInPx\":19,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}],[\"remove\",\"zone1\"]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"],[\"removeContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[7,3,7,7],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"Dispose\"]},\"state\":{\"zone\":{\"afterLineNumber\":6,\"afterColumn\":1073741824,\"heightInPx\":19,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":null,\"helper\":{\"addDecorations\":[[7,3,7,7]],\"addCallbackCount\":1,\"removeDecorations\":[\"dec1\"]},\"data\":[{\"range\":[7,3,7,7],\"command\":{\"id\":\"d\",\"title\":\"Dispose\",\"tooltip\":null},\"label\":null}],\"disposed\":true,\"isDisposed\":true,\"dataAfter\":[{\"range\":[7,3,7,7],\"command\":{\"id\":\"d\",\"title\":\"Dispose\",\"tooltip\":null},\"label\":null}]}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "disposeWithoutAccessor",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"Dispose\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":6,\"afterColumn\":1073741824,\"heightInPx\":19,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"],[\"removeContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[7,3,7,7],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[8,1,8,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\",\"dec2\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"Dispose\"]},\"state\":{\"zone\":{\"afterLineNumber\":6,\"afterColumn\":1073741824,\"heightInPx\":19,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":null,\"helper\":{\"addDecorations\":[[7,3,7,7],[8,1,8,5]],\"addCallbackCount\":2,\"removeDecorations\":[\"dec1\",\"dec2\"]},\"data\":[{\"range\":[7,3,7,7],\"command\":{\"id\":\"d\",\"title\":\"Dispose\",\"tooltip\":null},\"label\":null},{\"range\":[8,1,8,5],\"command\":null,\"label\":null}],\"disposed\":true,\"isDisposed\":true}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "isValidMatching",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"A\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":4,\"afterColumn\":1073741824,\"heightInPx\":21,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[5,3,5,7],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[6,1,6,1],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\",\"dec2\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"A\"]},\"state\":{\"zone\":{\"afterLineNumber\":4,\"afterColumn\":1073741824,\"heightInPx\":21,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":5,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"a\",\"title\":\"A\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[5,3,5,7],[6,1,6,1]],\"addCallbackCount\":2,\"removeDecorations\":[]},\"data\":[{\"range\":[5,3,5,7],\"command\":{\"id\":\"a\",\"title\":\"A\",\"tooltip\":null},\"label\":null},{\"range\":[6,1,6,1],\"command\":null,\"label\":null}],\"disposed\":false,\"valid\":true,\"validAfterMismatch\":true,\"validAfterMissing\":true,\"validAfterAllMismatch\":false}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "updateCodeLensSymbols",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"],[\"e4\",\"span\",\"dollar\"],[\"e5\",\"a\",\"dollar\"],[\"e6\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"A\"]]],[\"e4\",\"span\",[],[[\"text\",\" | \"]]],[\"e5\",\"a\",[[\"id\",\"c2\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"B\"]]],[\"e6\",\"a\",[[\"id\",\"c3\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"A\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"],[\"el\",\"e4\"],[\"el\",\"e5\"]]],[\"e2\",[[\"el\",\"e6\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":1,\"afterColumn\":1073741824,\"heightInPx\":17,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[2,1,2,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[3,1,3,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\",\"dec2\"]],[[\"dec1\",\"dec2\"],[{\"range\":[2,1,2,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[3,1,3,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[9,2,9,6],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[10,1,10,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec3\",\"dec4\",\"dec5\",\"dec6\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"A\",\"B\",\"A\"]},\"state\":{\"zone\":{\"afterLineNumber\":1,\"afterColumn\":1073741824,\"heightInPx\":17,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e6\"]],\"position\":{\"lineNumber\":2,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c3\",{\"id\":\"a\",\"title\":\"A\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[2,1,2,5],[3,1,3,5],[9,2,9,6],[10,1,10,5]],\"addCallbackCount\":4,\"removeDecorations\":[\"dec1\",\"dec2\"]},\"data\":[{\"range\":[9,2,9,6],\"command\":{\"id\":\"c\",\"title\":\"C\",\"tooltip\":\"new tip\"},\"label\":null},{\"range\":[10,1,10,5],\"command\":null,\"label\":null}],\"disposed\":false,\"beforeCommit\":{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"],[\"e4\",\"span\",\"dollar\"],[\"e5\",\"a\",\"dollar\"],[\"e6\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"A\"]]],[\"e4\",\"span\",[],[[\"text\",\" | \"]]],[\"e5\",\"a\",[[\"id\",\"c2\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"B\"]]],[\"e6\",\"a\",[[\"id\",\"c3\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"A\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"],[\"el\",\"e4\"],[\"el\",\"e5\"]]],[\"e2\",[[\"el\",\"e6\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":1,\"afterColumn\":1073741824,\"heightInPx\":17,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[2,1,2,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[3,1,3,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\",\"dec2\"]],[[\"dec1\",\"dec2\"],[{\"range\":[2,1,2,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[3,1,3,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[9,2,9,6],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[10,1,10,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec3\",\"dec4\",\"dec5\",\"dec6\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"A\",\"B\",\"A\"]},\"state\":{\"zone\":{\"afterLineNumber\":1,\"afterColumn\":1073741824,\"heightInPx\":17,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e6\"]],\"position\":{\"lineNumber\":2,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c3\",{\"id\":\"a\",\"title\":\"A\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[2,1,2,5],[3,1,3,5],[9,2,9,6],[10,1,10,5]],\"addCallbackCount\":4,\"removeDecorations\":[\"dec1\",\"dec2\"]},\"data\":[{\"range\":[9,2,9,6],\"command\":{\"id\":\"c\",\"title\":\"C\",\"tooltip\":\"new tip\"},\"label\":null},{\"range\":[10,1,10,5],\"command\":null,\"label\":null}],\"disposed\":false}}}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "updateHeightWithWidget",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"H\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":12,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}],[\"layout\",\"zone1\"]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"],[\"layoutContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[4,1,4,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"H\"]},\"state\":{\"zone\":{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":33,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":4,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"h\",\"title\":\"H\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[4,1,4,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[4,1,4,5],\"command\":{\"id\":\"h\",\"title\":\"H\",\"tooltip\":null},\"label\":null}],\"disposed\":false}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "updateHeightNoWidget",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"]],\"dollarCreates\":[],\"resets\":[],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":12,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}],[\"layout\",\"zone1\"]],\"editorEvents\":[],\"deltaDecorations\":[[[],[{\"range\":[4,1,4,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[]},\"state\":{\"zone\":{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":27,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":null,\"helper\":{\"addDecorations\":[[4,1,4,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[4,1,4,5],\"command\":null,\"label\":null}],\"disposed\":false}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "computeIfNecessaryInvisible",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"C\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[4,1,4,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"C\"]},\"state\":{\"zone\":{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":4,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"c\",\"title\":\"C\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[4,1,4,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[4,1,4,5],\"command\":{\"id\":\"c\",\"title\":\"C\",\"tooltip\":null},\"label\":null}],\"disposed\":false,\"computed\":null}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "computeIfNecessaryVisible",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"],[\"e4\",\"span\",\"dollar\"],[\"e5\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"C1\"]]],[\"e4\",\"span\",[],[[\"text\",\" | \"]]],[\"e5\",\"a\",[[\"id\",\"c2\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"C2\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"],[\"el\",\"e4\"],[\"el\",\"e5\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[4,1,4,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}},{\"range\":[5,3,5,7],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\",\"dec2\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"C1\",\"C2\"]},\"state\":{\"zone\":{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[[\"monaco-visible-view-zone\",\"1\"]],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"],[\"el\",\"e4\"],[\"el\",\"e5\"]],\"position\":{\"lineNumber\":4,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"c1\",\"title\":\"C1\",\"tooltip\":null}],[\"c2\",{\"id\":\"c2\",\"title\":\"C2\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[4,1,4,5],[5,3,5,7]],\"addCallbackCount\":2,\"removeDecorations\":[]},\"data\":[{\"range\":[11,2,11,9],\"command\":{\"id\":\"c1\",\"title\":\"C1\",\"tooltip\":null},\"label\":null},{\"range\":[5,3,5,7],\"command\":{\"id\":\"c2\",\"title\":\"C2\",\"tooltip\":null},\"label\":null}],\"disposed\":false,\"computed\":[{\"range\":[11,2,11,9],\"command\":{\"id\":\"c1\",\"title\":\"C1\",\"tooltip\":null},\"label\":null},{\"range\":[5,3,5,7],\"command\":{\"id\":\"c2\",\"title\":\"C2\",\"tooltip\":null},\"label\":null}]}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "getLineNumber",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"G\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[4,1,4,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"G\"]},\"state\":{\"zone\":{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":4,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"g\",\"title\":\"G\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[4,1,4,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[4,1,4,5],\"command\":{\"id\":\"g\",\"title\":\"G\",\"tooltip\":null},\"label\":null}],\"disposed\":false,\"lineNumber\":7,\"lineNumberMissing\":-1}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "updateValid",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"U\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":2,\"afterColumn\":1073741824,\"heightInPx\":20,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}],[\"layout\",\"zone1\"]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"],[\"layoutContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[3,1,3,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"U\"]},\"state\":{\"zone\":{\"afterLineNumber\":9,\"afterColumn\":1073741824,\"heightInPx\":20,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":10,\"column\":4,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"u\",\"title\":\"U\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[3,1,3,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[3,1,3,5],\"command\":{\"id\":\"u\",\"title\":\"U\",\"tooltip\":null},\"label\":null}],\"disposed\":false,\"valid\":true}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "updateInvalid",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"U\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":2,\"afterColumn\":1073741824,\"heightInPx\":20,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[],[{\"range\":[3,1,3,5],\"options\":{\"collapseOnReplaceEdit\":true,\"description\":\"codelens\",\"tag\":\"ModelDecorationOptions\"}}],[\"dec1\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"U\"]},\"state\":{\"zone\":{\"afterLineNumber\":2,\"afterColumn\":1073741824,\"heightInPx\":20,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":3,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"u\",\"title\":\"U\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[3,1,3,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[3,1,3,5],\"command\":{\"id\":\"u\",\"title\":\"U\",\"tooltip\":null},\"label\":null}],\"disposed\":false,\"valid\":false}}"
+          ]
+        ]
+      }
+    ],
+    [
+      "codeLensHelperCommit",
+      {
+        "asserts": [
+          [
+            "json",
+            "{\"env\":{\"elementCreates\":[[\"e1\",\"div\",\"createElement\"],[\"e2\",\"span\",\"createElement\"],[\"e3\",\"a\",\"dollar\"]],\"dollarCreates\":[[\"e3\",\"a\",[[\"id\",\"c1\"],[\"role\",\"button\"],[\"title\",\"null\"]],[[\"text\",\"X\"]]]],\"resets\":[[\"e2\",[[\"el\",\"e3\"]]]],\"classAdds\":[],\"zoneEvents\":[[\"add\",\"zone1\",{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null}]],\"editorEvents\":[[\"addContentWidget\",\"codelens.widget-0\"]],\"deltaDecorations\":[[[\"old1\"],[{\"range\":[1,1,1,5],\"options\":{\"tag\":\"extra\"}},{\"range\":[2,1,2,2],\"options\":{\"tag\":\"extra2\"}}],[\"dec1\",\"dec2\"]]],\"heightCallbacks\":0,\"labelRenders\":[\"X\"]},\"state\":{\"zone\":{\"afterLineNumber\":3,\"afterColumn\":1073741824,\"heightInPx\":14,\"suppressMouseDown\":true,\"domNodeId\":\"e1\",\"domClasses\":[],\"domAttrs\":[],\"lastHeight\":null},\"zoneId\":\"zone1\",\"widget\":{\"id\":\"codelens.widget-0\",\"allowEditorOverflow\":false,\"suppressMouseDown\":true,\"domNodeId\":\"e2\",\"classes\":[],\"domChildren\":[[\"el\",\"e3\"]],\"position\":{\"lineNumber\":4,\"column\":1,\"preference\":[1]},\"isEmpty\":false,\"commands\":[[\"c1\",{\"id\":\"x\",\"title\":\"X\",\"tooltip\":null}]]},\"helper\":{\"addDecorations\":[[4,1,4,5]],\"addCallbackCount\":1,\"removeDecorations\":[]},\"data\":[{\"range\":[4,1,4,5],\"command\":{\"id\":\"x\",\"title\":\"X\",\"tooltip\":null},\"label\":null}],\"disposed\":false,\"callbackIds\":[[\"first\",\"dec1\"],[\"second\",\"dec2\"]],\"helperAdds\":[[1,1,1,5],[2,1,2,2]],\"helperRemoves\":[\"old1\"]}}"
+          ]
+        ]
+      }
+    ]
+  ]
+}
