@@ -1,0 +1,29 @@
+{
+  "batch": 744,
+  "source": "editor/contrib/codeAction/browser/codeActionController.ts",
+  "ledgerRow": 395,
+  "dart": "lib/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart",
+  "test": "test/monaco_batch744_test.dart",
+  "truthHarness": "tool/ts2dart/_batch744_truth.cjs",
+  "truthJson": "tool/ts2dart/batch744_truth.json",
+  "truthCases": 21,
+  "analyze": {
+    "command": "flutter analyze lib/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart test/monaco_batch744_test.dart",
+    "errors": 0,
+    "warnings": 0,
+    "infos": 10,
+    "note": "仅命名/私有类型等 info（文件名由 ledger 固定、TS 常量名 1:1 保留）；flutter analyze 全项目 0 errors in added files"
+  },
+  "replay": {
+    "command": "flutter test test/monaco_batch744_test.dart",
+    "tests": 21,
+    "passed": 21,
+    "result": "all green"
+  },
+  "regressionCount": 4822,
+  "regression": {
+    "command": "flutter test test/monaco_*_test.dart",
+    "result": "all green (4822/4822)"
+  },
+  "planSection": "### codeActionController.ts 翻译 + truth 测试（2026-11-29，累计 1458/1693 文件 tested）\n\n- [x] `editor/contrib/codeAction/browser/codeActionController.ts`（484 行）：`CodeActionController` 全类（静态 get/DECORATION、onlyLightBulbWithEmptySelection、derived/observable 灯泡状态、manualTrigger、applyCodeAction、update 状态机、showCodeActionList delegate、坐标换算、action bar 与主题注册）1:1 移植；services / editor-DOM / actions / menu / observable 为 dynamic carrier 与可注入 hooks，模块副作用改为 lazy `registerCodeActionController()`。\n- [x] `tool/ts2dart/_batch744_truth.cjs` 以真实 `ts.transpileModule` 加载 TS 源码 + fake editor/services/actions/menu/observable 生成 21 组 truth（每 case 重置 fake，JSON 递归 `_norm` 归一化数值）；`test/monaco_batch744_test.dart` 21 个测试逐项回放全部一致。\n- [x] `PORT_PROGRESS.md` 第 404 行（ledger 编号 395）由集成方统一 `pending` → `tested`；本批不改共享 ledger / 计划文档。\n\n**验证**：目标文件与测试文件 `flutter analyze` 零 error/warning（仅 info）；`flutter test test/monaco_batch744_test.dart` 21/21 全绿；`flutter test test/monaco_*_test.dart` 4822/4822 全绿。"
+}
