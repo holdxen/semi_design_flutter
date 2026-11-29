@@ -202,5 +202,23 @@ run('model_disable_compression', (mod) => {
   return { enabled: m.isCompressionEnabled(), size: m.size, has2: m.has(2) };
 });
 
+// CompressibleObjectTreeModel: wrapper delegations + elementMapper.
+run('compressible_basic', (mod) => {
+  const m = new mod.CompressibleObjectTreeModel('test');
+  m.setChildren(null, [{ element: 1, children: [{ element: 2 }] }], {});
+  return {
+    has1: m.has(1),
+    has2: m.has(2),
+    enabled: m.isCompressionEnabled(),
+  };
+});
+run('compressible_custom_mapper', (mod) => {
+  const m = new mod.CompressibleObjectTreeModel('test', {
+    elementMapper: (elements) => elements[0],
+  });
+  m.setChildren(null, [{ element: 'a', children: [{ element: 'b' }] }], {});
+  return { hasA: m.has('a'), hasB: m.has('b') };
+});
+
 fs.writeFileSync(OUT, JSON.stringify(truth, null, 2) + '\n');
 console.log('wrote', OUT, truth.cases.length, 'cases');

@@ -327,6 +327,65 @@
           "size": 2
         }
       }
+    ],
+    [
+      "compressible_basic",
+      {
+        "journal": [
+          [
+            "setChildren",
+            "root",
+            [
+              {
+                "children": [],
+                "collapsed": null,
+                "collapsible": null,
+                "element": {
+                  "elements": [
+                    1,
+                    2
+                  ],
+                  "incompressible": false
+                }
+              }
+            ]
+          ]
+        ],
+        "result": {
+          "enabled": true,
+          "has1": true,
+          "has2": true
+        }
+      }
+    ],
+    [
+      "compressible_custom_mapper",
+      {
+        "journal": [
+          [
+            "setChildren",
+            "root",
+            [
+              {
+                "children": [],
+                "collapsed": null,
+                "collapsible": null,
+                "element": {
+                  "elements": [
+                    "a",
+                    "b"
+                  ],
+                  "incompressible": false
+                }
+              }
+            ]
+          ]
+        ],
+        "result": {
+          "hasA": true,
+          "hasB": true
+        }
+      }
     ]
   ]
 }

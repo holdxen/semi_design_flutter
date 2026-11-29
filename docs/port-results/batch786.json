@@ -8,10 +8,10 @@
   "test": "test/monaco_batch786_test.dart",
   "truthGenerator": "tool/ts2dart/_batch786_truth.cjs",
   "truth": "tool/ts2dart/batch786_truth.json",
-  "truthCases": 9,
+  "truthCases": 11,
   "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
-  "replay": "pass: flutter test test/monaco_batch786_test.dart (1/1), 9 cases / result+journal payloads matched TS truth generated from the real 554-line source; covers compress / decompress pure functions and CompressedObjectTreeModel ctor / flat / nested / disable-compression",
-  "regressionCount": 5378,
-  "regression": "pass: flutter test test/monaco_*_test.dart (5378/5378, 780 files)",
+  "replay": "pass: flutter test test/monaco_batch786_test.dart (1/1), 11 cases / result+journal payloads matched TS truth generated from the real 554-line source; covers compress/decompress pure functions, CompressedObjectTreeModel ctor/flat/nested/disable-compression, and CompressibleObjectTreeModel wrapper delegations (basic + custom elementMapper). Includes full 1:1 CompressibleObjectTreeModel class.",
+  "regressionCount": 5380,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5380/5380, 780 files)",
   "planSection": "### compressedObjectTreeModel.ts 翻译 + truth 测试（2026-11-29，累计 1500/1693 文件 tested）"
 }

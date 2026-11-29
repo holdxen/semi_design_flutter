@@ -3101,5 +3101,5 @@ folding 收官后继续清 contrib 层小文件：
 
 - [x] 1:1 翻译 `base/browser/ui/tree/compressedObjectTreeModel.ts`（554 行）：纯函数 `compress` / `decompress` / `noCompress` / `splice` / `DefaultElementMapper` + `CompressedObjectTreeModel`。核心可测逻辑：压缩链（单继承人折叠、incompressible 阻断）、解压还原、setChildren（压缩后节点映射、diff identity、recompress 相等短路）、setCompressionEnabled。
 - [x] 环境注入 seam（ObjectTreeModel / identity provider wrap / equals），使用已移植的 `IterableX`（consume/concat/map/from）与 TreeError；宿主可替换为 headless fake；不改算法与控制流。
-- [x] truth：`tool/ts2dart/_batch786_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖模块，9 个 case（compress×4 / decompress / model ctor / flat / nested / disable-compression）；`test/monaco_batch786_test.dart` 用等价 fake 回放，9/9 匹配。
+- [x] truth：`tool/ts2dart/_batch786_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖模块，11 个 case（compress×4 / decompress / model ctor / flat / nested / disable-compression / CompressibleObjectTreeModel basic + custom mapper）；`test/monaco_batch786_test.dart` 用等价 fake 回放，11/11 匹配。后续补齐 `CompressibleObjectTreeModel`（CompressedTreeNodeWrapper / mapOptions / eventMap 委托）使全文件 1:1 完整。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。

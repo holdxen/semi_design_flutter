@@ -33,6 +33,11 @@ class _FakeNode {
   _FakeNode(this.element, this.children);
   final Object? element;
   final List<Object> children;
+  int get depth => 1;
+  int get visibleChildrenCount => 0;
+  int get visibleChildIndex => 0;
+  int get collapsible => 1;
+  bool get collapsed => false;
 }
 
 class _FakeModel {
@@ -276,5 +281,39 @@ void main() {
       };
       expect(payload(result, e.journal), expected['model_disable_compression']);
     });
+    test('compressible_basic', () {
+      final _Env e = _Env();
+      sut.compressedObjectTreeModelEnvironment = e.build();
+      final sut.CompressibleObjectTreeModel<Object?, Object?> m =
+          sut.CompressibleObjectTreeModel<Object?, Object?>('test');
+      m.setChildren(null, <sut.CompressedTreeElement<Object?>>[
+        el(1, <sut.CompressedTreeElement<Object?>>[el(2)]),
+      ], <String, Object?>{});
+      final Object result = <String, Object?>{
+        'has1': m.has(1),
+        'has2': m.has(2),
+        'enabled': m.isCompressionEnabled(),
+      };
+      expect(payload(result, e.journal), expected['compressible_basic']);
+    });
+
+    test('compressible_custom_mapper', () {
+      final _Env e = _Env();
+      sut.compressedObjectTreeModelEnvironment = e.build();
+      final sut.CompressibleObjectTreeModel<Object?, Object?> m =
+          sut.CompressibleObjectTreeModel<Object?, Object?>('test',
+              sut.CompressibleObjectTreeModelOptions<Object?, Object?>(
+                elementMapper: (List<Object?> elements) => elements.first as Object,
+              ));
+      m.setChildren(null, <sut.CompressedTreeElement<Object?>>[
+        el('a', <sut.CompressedTreeElement<Object?>>[el('b')]),
+      ], <String, Object?>{});
+      final Object result = <String, Object?>{
+        'hasA': m.has('a'),
+        'hasB': m.has('b'),
+      };
+      expect(payload(result, e.journal), expected['compressible_custom_mapper']);
+    });
+
   });
 }
