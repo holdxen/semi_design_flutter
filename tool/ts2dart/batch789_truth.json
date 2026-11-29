@@ -1,0 +1,40 @@
+{
+  "source": "dropIntoEditorController.ts",
+  "cases": [
+    [
+      "index_no_preference",
+      0
+    ],
+    [
+      "index_exact_match",
+      0
+    ],
+    [
+      "index_prefix_match",
+      1
+    ],
+    [
+      "index_multi_preference_first_wins",
+      1
+    ],
+    [
+      "index_no_match_falls_back",
+      0
+    ],
+    [
+      "get_drop_edits",
+      {
+        "edits": [
+          {
+            "kind": "a.b",
+            "providerId": "p1"
+          },
+          {
+            "kind": "x",
+            "providerId": "p2"
+          }
+        ]
+      }
+    ]
+  ]
+}

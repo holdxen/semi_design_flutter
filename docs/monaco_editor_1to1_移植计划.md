@@ -3117,3 +3117,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（editor/model/config/nls/arrays/htmlContent/async/hover service），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch788_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖模块，7 个 case；`test/monaco_batch788_test.dart` 用等价 fake 回放，7/7 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归通过。
+
+### dropIntoEditorController.ts 翻译 + truth 测试（2026-11-29，累计 1503/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.ts`（213 行）：常量（dropAsPreferenceConfig / changeDropTypeCommandId）+ `DropIntoEditorController`。核心可测逻辑：`getInitialActiveEditIndex`（HierarchicalKind exact/prefix/multi-preference 匹配、无匹配回退 0）、`getDropEdits`（provider 聚合 + providerId 注入 + sortEditsByYieldTo）、`onDropIntoEditor` / `extractDataTransferData` 流程（env seam）。
+- [x] 环境注入 seam（editor / config / instantiation / language features / async / data transfer / tree DnD），使用已移植的 HierarchicalKind / sortEditsByYieldTo；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch789_truth.cjs` 加载真实 TS 源（bfbf12b），fake 依赖模块，6 个 case；`test/monaco_batch789_test.dart` 用等价 fake 回放，6/6 匹配。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。

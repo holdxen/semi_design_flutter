@@ -455,7 +455,7 @@
 | 446 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteController.dart` | pending |
 | 447 | editor | `editor/contrib/dropOrPasteInto/browser/defaultProviders.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/defaultProviders.dart` | tested |
 | 448 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.dart` | tested |
-| 449 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.dart` | pending |
+| 449 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.dart` | tested |
 | 450 | editor | `editor/contrib/dropOrPasteInto/browser/edit.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/edit.dart` | tested |
 | 451 | editor | `editor/contrib/dropOrPasteInto/browser/pasteEditSession.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/pasteEditSession.dart` | tested |
 | 452 | editor | `editor/contrib/dropOrPasteInto/browser/postEditWidget.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/postEditWidget.dart` | pending |
