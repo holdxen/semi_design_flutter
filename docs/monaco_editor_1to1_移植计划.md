@@ -3089,3 +3089,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 环境注入 seam（editor / lifecycle / scheduler / event / emitter / cancellation / model provider / position / range / language services / hidden areas），宿主可替换为 headless fake；不改算法与控制流。
 - [x] truth：`tool/ts2dart/_batch784_truth.cjs` 加载真实 TS 源（bfbf12b），fake 全部依赖模块，用官方测试的 document-symbol 树构造 StickyModel，6 个 case（官方三 range + 空 range + hidden 过滤 + updateIndex）；`test/monaco_batch784_test.dart` 用等价 fake 回放，6/6 匹配，结果与官方断言一致。
 - [x] `flutter analyze` 零 error/warning（仅强制的 1:1 文件名 info）；全量回归通过。
+
+### indexTreeModel.ts 翻译 + truth 测试（2026-11-29，累计 1499/1693 文件 tested）
+
+- [x] 1:1 翻译 `base/browser/ui/tree/indexTreeModel.ts`（796 行，约 30 个方法）：`IndexTreeModel` + `IIndexTreeNode` / `ITreeElement` / splice options / filter / `isFilterResult` / `getVisibleState`。核心可测逻辑：`splice` / `spliceSmart`（LCS diff 优化）/ `spliceSimple`（visible/render count 调整、separator、事件）、`setCollapsed` / `setCollapsible` / `expandTo`（事件缓冲）、`refilter` / `createTreeNode` / `updateNodeAfterCollapseChange` / `updateNodeAfterFilterChange`、树定位辅助（`getTreeNode` / `getParentNodeWithListIndex` / `getNodeLocation` 等）。
+- [x] 环境注入 seam（Emitter / EventBufferer / Delayer / LCS diff），使用已移植的 `arrays.splice` / `tail`；宿主可替换为 headless fake；不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch785_truth.cjs` 加载真实 TS 源（bfbf12b），fake 事件/事件缓冲/延迟/LCS diff/arrays/iterate 模块，8 个 case（ctor / insert / smart insert / deep insert / delete / collapse / expand / filter）；`test/monaco_batch785_test.dart` 用等价 fake 回放，8/8 匹配，树结构/可见列表与官方断言一致。
+- [x] `flutter analyze` 零 error/warning/info；全量回归通过。

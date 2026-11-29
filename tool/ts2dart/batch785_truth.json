@@ -1,0 +1,197 @@
+{
+  "source": "indexTreeModel.ts",
+  "cases": [
+    [
+      "ctor",
+      {
+        "journal": [],
+        "result": {
+          "list": [],
+          "tree": -1
+        }
+      }
+    ],
+    [
+      "insert",
+      {
+        "journal": [],
+        "result": {
+          "list": [
+            0,
+            1,
+            2
+          ],
+          "tree": {
+            "children": [
+              0,
+              1,
+              2
+            ],
+            "e": -1
+          }
+        }
+      }
+    ],
+    [
+      "insert_smart",
+      {
+        "journal": [],
+        "result": {
+          "list": [
+            0,
+            1,
+            2
+          ],
+          "tree": {
+            "children": [
+              0,
+              1,
+              2
+            ],
+            "e": -1
+          }
+        }
+      }
+    ],
+    [
+      "deep_insert",
+      {
+        "journal": [],
+        "result": {
+          "list": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "tree": {
+            "children": [
+              {
+                "children": [
+                  1,
+                  {
+                    "children": [
+                      3
+                    ],
+                    "e": 2
+                  }
+                ],
+                "e": 0
+              }
+            ],
+            "e": -1
+          }
+        }
+      }
+    ],
+    [
+      "delete",
+      {
+        "journal": [],
+        "result": {
+          "list": [
+            0,
+            3
+          ],
+          "tree": {
+            "children": [
+              0,
+              3
+            ],
+            "e": -1
+          }
+        }
+      }
+    ],
+    [
+      "collapse",
+      {
+        "journal": [],
+        "result": {
+          "after": [
+            0
+          ],
+          "before": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "tree": {
+            "children": [
+              {
+                "children": [
+                  1,
+                  {
+                    "children": [
+                      3
+                    ],
+                    "e": 2
+                  }
+                ],
+                "e": 0
+              }
+            ],
+            "e": -1
+          }
+        }
+      }
+    ],
+    [
+      "expand",
+      {
+        "journal": [],
+        "result": {
+          "after": [
+            0,
+            1,
+            2
+          ],
+          "before": [
+            0,
+            1
+          ],
+          "tree": {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      2
+                    ],
+                    "e": 1
+                  }
+                ],
+                "e": 0
+              }
+            ],
+            "e": -1
+          }
+        }
+      }
+    ],
+    [
+      "simple_filter",
+      {
+        "journal": [],
+        "result": {
+          "list": [
+            0,
+            2,
+            4
+          ],
+          "tree": {
+            "children": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "e": -1
+          }
+        }
+      }
+    ]
+  ]
+}
