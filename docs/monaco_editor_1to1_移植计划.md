@@ -3523,3 +3523,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch840_truth.cjs` 加载真实 TS 测试体（bfbf12b），56 case；`test/monaco_batch840_test.dart` 数据表回放，56/56 匹配。
 - [x] 坑：testRepeatedActionAndExtractPositions 签名是 (text, initialPosition, action, record, stopCondition, options)，fake 须调 action(editor)/record(editor)；withTestCodeEditor cb 需第二参数 viewModel（带 type）；editor 须 getPosition/setSelection/getValue/runCommand（CoreEditingCommands.Undo 无 run，须容错）；model text 可能是数组（getValue 用 String()）。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 6357/6357 通过。
+
+### snippetSession.test.ts 翻译 + truth 测试（2026-11-29，累计 1555/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/snippet/test/browser/snippetSession.test.ts`（970 行）测试向量文件：47 个官方 case（snippet insert/next/prev/tabstops、whitespace adjust、adjustSelection、createEditsAndSnippetsFromEdits 及 per-edit 变量解析）。被测 snippetSession.dart 未移植。
+- [x] headless fake：SnippetSession（静态 adjustWhitespace/adjustSelection/createEditsAndSnippetsFromEdits + 实例 insert/next/prev/isAtLastPlaceholder/merge）/ editor（getSelections 空数组技巧）/ model（setValue/changeDecorations/updateOptions/getAllDecorations）/ SnippetParser / services / assert；记录操作指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch841_truth.cjs` 加载真实 TS 测试体（bfbf12b），47 case；`test/monaco_batch841_test.dart` 数据表回放，47/47 匹配。
+- [x] 坑：setup/teardown 须在 test 注册时一并存入元组（模块级 setupFn 会被 suite 重置）；createEditsAndSnippetsFromEdits 返回结构须含多个占位 edits/snippets（含 _snippet.walk）避免 [0]/[1] undefined；model 须 changeDecorations/updateOptions/getAllDecorations；assert 须补 doesNotThrow。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 6404/6404 通过。
