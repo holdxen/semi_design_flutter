@@ -1,0 +1,17 @@
+{
+  "batch": 816,
+  "source": "editor/contrib/snippet/test/browser/snippetVariables.test.ts",
+  "sourceLines": 472,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 673,
+  "dart": "lib/src/monaco/editor/contrib/snippet/test/browser/snippetVariables.test.dart",
+  "test": "test/monaco_batch816_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch816_truth.cjs",
+  "truth": "tool/ts2dart/batch816_truth.json",
+  "truthCases": 17,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch816_test.dart (17/17), cases (editor variables basics/file-dir/selection, resolve variable/default, env variables, variable transform, regex alternatives #36089, clipboard x2, time variables x3, format-condition, workspace/relative filepath); setup/resolve-call fingerprint + official EXPECTED (expected values + assert messages) matched TS truth generated from the real 472-line TS test body with fake SnippetParser/Variable/resolvers/sinon/services (actual not compared, test-vector mode)",
+  "regressionCount": 5779,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5779/5779, 810 files)",
+  "planSection": "### snippetVariables.test.ts 翻译 + truth 测试（2026-11-29，累计 1530/1693 文件 tested）"
+}

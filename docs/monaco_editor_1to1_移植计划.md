@@ -3324,3 +3324,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch815_truth.cjs` 加载真实 TS 测试体（bfbf12b），getIndentLevel 用真实转录 computeIndentLevel 算法，ModelLinesTokens fake TextModel/tokenization 记录 API 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）；`test/monaco_batch815_test.dart` 回放，53/53 匹配。
 - [x] 坑：resolver 有 `utils.js`（test util）与 `model/utils.js`（computeIndentLevel）两个 suffix 冲突——须把更具体的 `model/utils.js` 判断置顶，否则 computeIndentLevel 返回错误模块；assert.strictEqual 的 msg 参数须一并记录（truth 断言是 4 元素 `[type,actual,expected,msg]`），否则 replay 序列长度不匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5762/5762 通过。
+
+### snippetVariables.test.ts 翻译 + truth 测试（2026-11-29，累计 1530/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/snippet/test/browser/snippetVariables.test.ts`（472 行）测试向量文件：17 个官方 case（editor variables basics/file-dir/selection、resolve variable/default、env variables、variable transform、regex alternatives #36089、clipboard×2、time variables×3、format-condition、workspace/relative filepath）+ assertVariableResolve×3 辅助。被测 snippetVariables.dart 已移植且 tested，本批验证测试体本身。
+- [x] headless fake：SnippetParser / Variable / 各 resolver（标记 kind）/ labelService / URI / sinon（useFakeTimers/stub）/ workspace / model / assert；env seam 注入，记录 setup + resolve 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch816_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，17 个 case 记录调用指纹 + 官方断言；`test/monaco_batch816_test.dart` 用数据表驱动回放，17/17 匹配。
+- [x] 坑：测试体用 `import * as sinon`，transpile 成 `sinon.useFakeTimers`（直接访问 module.exports），sinon fake 须扁平而非 `{default:...}`；Workspace/toWorkspaceFolder/toWorkspaceFolders 在 workspace.js 与 workspaces.js 两处都被引用，须都补 fake；Dart 字符串字面量中 `$VAR` 会被插值，生成数据表时 `$` 须转义为 `\$`。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5779/5779 通过。

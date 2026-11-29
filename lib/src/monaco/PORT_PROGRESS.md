@@ -679,7 +679,7 @@
 | 670 | editor | `editor/contrib/snippet/test/browser/snippetController2.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetController2.test.dart` | pending |
 | 671 | editor | `editor/contrib/snippet/test/browser/snippetParser.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetParser.test.dart` | tested |
 | 672 | editor | `editor/contrib/snippet/test/browser/snippetSession.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetSession.test.dart` | pending |
-| 673 | editor | `editor/contrib/snippet/test/browser/snippetVariables.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetVariables.test.dart` | pending |
+| 673 | editor | `editor/contrib/snippet/test/browser/snippetVariables.test.ts` | `lib/src/monaco/editor/contrib/snippet/test/browser/snippetVariables.test.dart` | tested |
 | 674 | editor | `editor/contrib/stickyScroll/browser/stickyScrollActions.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollActions.dart` | tested |
 | 675 | editor | `editor/contrib/stickyScroll/browser/stickyScrollContribution.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollContribution.dart` | tested |
 | 676 | editor | `editor/contrib/stickyScroll/browser/stickyScrollController.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollController.dart` | pending |
