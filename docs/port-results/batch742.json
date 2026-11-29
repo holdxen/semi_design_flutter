@@ -1,0 +1,30 @@
+{
+  "batch": 742,
+  "source": "editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.ts",
+  "ledgerRow": 548,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.dart",
+  "test": "test/monaco_batch742_test.dart",
+  "truthHarness": "tool/ts2dart/_batch742_truth.cjs",
+  "truthJson": "tool/ts2dart/batch742_truth.json",
+  "truthCases": 16,
+  "analyze": {
+    "command": "flutter analyze lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.dart test/monaco_batch742_test.dart",
+    "errors": 0,
+    "warnings": 0,
+    "infos": 23,
+    "note": "file_names / constant_identifier_names / prefer_* / avoid_relative_lib_imports infos only; 0 errors and 0 warnings in added files"
+  },
+  "replay": {
+    "command": "flutter test test/monaco_batch742_test.dart",
+    "tests": 16,
+    "passed": 16,
+    "result": "all green"
+  },
+  "regressionCount": 4817,
+  "regression": {
+    "command": "flutter test test/monaco_*_test.dart",
+    "result": "all green",
+    "tests": 4817
+  },
+  "planSection": "### inlineCompletionsController.ts 翻译 + truth 测试（2026-11-29，累计 1456/1693 文件 tested）"
+}
