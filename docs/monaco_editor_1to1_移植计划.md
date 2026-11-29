@@ -3387,3 +3387,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch823_truth.cjs` 加载真实 TS 测试体（bfbf12b），29 case（3 active + 26 skip）；`test/monaco_batch823_test.dart` 数据表回放，29/29 匹配。
 - [x] 坑：fake EditorWorker 基类须提供 _getModel/$acceptNewModel（WorkerWithModels.addModel 依赖）；模块加载期就构造 LinesDiff（skip 的 case 也会执行顶层代码）须补类；async main 错误会被 unhandledRejection 吞掉，调试时加 catch 打印。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5942/5942 通过。
+
+### model.test.ts 翻译 + truth 测试（2026-11-29，累计 1538/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/model.test.ts`（501 行）测试向量文件：32 个官方 case（Editor Model - Model 的 getValue/insert/delete/EOL/eventing 27 个、Model Line Separators 2 个、Words 3 个）。被测 textModel.dart 已移植。
+- [x] headless fake：TextModel（applyEdits/getValue/getLineCount/getLineContent/getValueInRange/getValueLengthInRange/getWordAtPosition/setValue/registerViewModel 等）/ EditOperation / Position / Range / tokenization / textModelEvents / createModelServices / assert；env seam 注入，记录 API 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch824_truth.cjs` 加载真实 TS 测试体（bfbf12b），32 case；`test/monaco_batch824_test.dart` 数据表回放，32/32 匹配。
+- [x] 坑：TEXT 常量 LINE1..LINE5 本地已定义（勿 prepend 重复声明）；fake applyEdits 须返回数组（issue #46342 读 res[0]/res[1]）；textModelEvents 须补 ModelRawLineChanged/ModelRawFlush/ModelRawContentChangedEvent/ModelRawLinesInserted/ModelRawLinesDeleted；Words suite 的 OuterMode/InnerMode 用装饰器注入，createInstance 返回带 languageId 的占位即可。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5974/5974 通过。
