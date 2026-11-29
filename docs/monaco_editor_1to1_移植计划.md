@@ -3540,3 +3540,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 跳过（已在 truth `skipped` 与文件头注明）：`_analyzeLines` / `_normalizeInsertionPoint` 两个 private static（Dart 库级私有、跨库不可达）；3 个 JSX 内嵌 tokenization case（需真实 tokenizer / languageIdCodec）。
 - [x] **发现并修复真实移植缺陷**（`lineCommentCommand.dart._attemptRemoveBlockComment`，block-comment 回退路径）：JS `String.lastIndexOf/indexOf` 对越界 start 会 clamp、`charCodeAt` 越界返回 NaN，而 Dart `lastIndexOf`/`substring` 越界抛 RangeError、`codeUnitAt` 越界抛异常。新增 `_jsLastIndexOf` / `_jsCharCodeAt` 并替换 4 处索引与 2 处 `codeUnitAt`，保持与源码相同的退出结果且不越界（此前 block-comment 回退用例会崩）。
 - [x] `dart analyze` 新增文件零 error（仅存量风格 info/warning）；`flutter test` 回归：batch842 + batch459 + batch697 + batch499（comment contrib）全绿。
+
+### pieceTreeTextBuffer.test.ts 翻译 + trace 回放（2026-11-29，累计 1557/1693 文件 tested）
+
+- [x] 1:1 覆盖 `editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.ts`（2125 行）的确定性 buffer 套件：`inserts and deletes`、`prefix sum for line feed`、`offset 2 position`、`get text in range`、`CRLF`、`centralized lineStarts with CRLF`、`buffer api`，共 **71 case / 1545 次方法调用**。
+- [x] **record-replay 方法**：`tool/ts2dart/_batch843_truth.cjs` 以真实 TS `PieceTreeTextBuffer` 执行官方 test body（`model.ts`/`textModelSearch.ts`/`textChange.ts` 仅 stub 少量运行时符号），用 depth-guard 记录每个 test 可见的 buffer/tree 方法调用 `[target, method, args, result]`，并记录每个 buffer 的构造 chunks / normalizeEOL / defaultEOL / EOL。`_gen_batch843.py` 把 trace 嵌入 `pieceTreeTextBuffer.test.dart`，`runAll()` 用同样的 chunks 重建 Dart buffer、按同序回放调用并逐返回值比对。
+- [x] 覆盖方法：`insert` / `delete` / `getLinesRawContent` / `getLineRawContent` / `getPositionAt` / `getOffsetAt` / `getLineCount` / `getLineContent` / `getLinesContent` / `getLineCharCode` / `getValueInRange` / `getNearestChunk` / `getEOL`。Position/Range 归一为 `['P',...]`/`['R',...]` 后比对。
+- [x] 跳过（已在 truth `skipped` 与文件头注明，共 16 case）：`random is unsupervised`（依赖 `Math.random`）、`snapshot`（`TextModel.createSnapshot`，textModel 未移植）、`chunk based search` / `search offset cache`（Searcher/search 内部）。
+- [x] `dart analyze` 新增文件零 issue；`flutter test test/monaco_batch843_test.dart`：71 case / 1545 event 全部匹配（mismatches 为空）。

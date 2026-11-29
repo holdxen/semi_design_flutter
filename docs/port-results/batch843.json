@@ -1,0 +1,25 @@
+{
+  "batch": 843,
+  "source": "editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.ts",
+  "sourceLines": 2125,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 844,
+  "dart": "lib/src/monaco/editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.dart",
+  "test": "test/monaco_batch843_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch843_truth.cjs",
+  "codegen": "tool/ts2dart/_gen_batch843.py",
+  "truth": "tool/ts2dart/batch843_truth.json",
+  "truthCases": 71,
+  "truthEvents": 1545,
+  "skipped": 16,
+  "skippedSuites": [
+    "random is unsupervised",
+    "snapshot",
+    "chunk based search",
+    "search offset cache"
+  ],
+  "analyze": "pass: 0 issues; dart analyze (new dart + wrapper)",
+  "replay": "pass: flutter test test/monaco_batch843_test.dart (71 cases / 1545 events), record-replay of buffer/tree method calls vs real TS PieceTreeTextBuffer",
+  "method": "record-replay: real TS buffer executed with depth-guarded method tracing; Dart rebuilds each buffer from recorded chunks and replays identical calls, comparing every return value",
+  "planSection": "### pieceTreeTextBuffer.test.ts 翻译 + trace 回放（2026-11-29，累计 1557/1693 文件 tested）"
+}
