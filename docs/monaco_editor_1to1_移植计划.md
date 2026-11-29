@@ -3183,3 +3183,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] env seam 注入 `testApplyEditsWithSyncedModels`（batch796 已移植），记录每次调用的 (original, edits, expected) 指纹。
 - [x] truth：`tool/ts2dart/_batch797_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake editableTextModelTestUtils / Range / Position / CharCode / assert，4 个 case 记录输入指纹；`test/monaco_batch797_test.dart` 用等价 recorder 回放，4/4 匹配。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5435/5435 通过。
+
+### modelEditOperation.test.ts 翻译 + truth 测试（2026-11-29，累计 1512/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/modelEditOperation.test.ts`（182 行）测试文件：8 个官方 case（Insert inline / Replace inline×3 / Replace inline-multi line×3 / Replace multi line-multi line）+ `createSingleEditOp` + `assertSingleEditOp`（edit → inverse → inverseInverse 往返校验 + 行内容断言）。
+- [x] headless fake：TextModel（基于行的单编辑应用 + inverse 计算，range 起止 normalize）、createTextModel、Range、assert；env seam 注入，不改算法与控制流。
+- [x] truth：`tool/ts2dart/_batch798_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake TextModel/Range/createTextModel/assert，8 个 case 记录断言序列 + applyEdits 信息；`test/monaco_batch798_test.dart` 用等价 fake 回放，8/8 匹配。注：部分 case 的 inverseInverse range 因 normalize 与原始反序 range 不同（deepStrictEqual 的 actual vs EXPECTED 各自记录）。
+- [x] 坑：`simplifyEdit` / applyEdits 记录里 range 须输出 `{startLineNumber, startColumn, endLineNumber, endColumn}` map（TS Range 对象 norm 结果），不可用 `[sl,sc,el,ec]` list；fake TextModel 的 edit range 需 normalize min/max offset。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5443/5443 通过。
