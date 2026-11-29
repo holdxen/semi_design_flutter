@@ -3309,3 +3309,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch813_truth.cjs` transpile 真实 TS layout.ts + offsetRange.ts（fake BugIndicatingError/少量依赖），加载真实测试体，4 个 case 记录真实布局结果（actual==EXPECTED）；`test/monaco_batch813_test.dart` 用已移植真实算法回放，15/15 匹配（4 真实 + 11 skip）。高质量验证。
 - [x] 坑：2000 次随机 case 用确定性 LCG（seed 873245，LCG `s=(s*1664525+1013904223)>>>0`）替代原 MersenneTwister，truth/Dart 两侧同一 LCG 生成相同输入序列；resolver 遍历 deps 时 random.js 被歧义匹配，改为显式 `id.endsWith('random.js')` return 修正。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5684/5684 通过。
+
+### tokenStore.test.ts 翻译 + truth 测试（2026-11-29，累计 1528/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/common/model/tokenStore.test.ts`（730 行）测试向量文件：25 个官方 case（construct empty / build single/multiple/balanced/deep tree / update×6 / getTokensInRange×4 / Realistic scenario×4 / insert-delete-replace×5）+ setup（textModel getValueLength=11）。被测 tokenStore.dart 已移植且 tested，本批验证测试体本身 1:1。
+- [x] headless fake：TokenStore（root/buildStore/update/delete/getTokensInRange，通用 FakeNode 支持任意深度 children 访问）、TextModel、TokenQuality、assert；env seam 注入，记录 API 调用指纹 + 官方 EXPECTED（actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch814_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，25 个 case 记录调用指纹 + 官方断言；`test/monaco_batch814_test.dart` 用数据表驱动回放，25/25 匹配。
+- [x] 坑：fake TokenStore 需提供 delete(offset,length) 方法（3 个 case 用到）；FakeNode.children 用 Proxy 支持任意 `children[i]` 深度访问（deep tree case 访问到嵌套 3 层）而不抛错。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5709/5709 通过。
