@@ -3253,3 +3253,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] truth：`tool/ts2dart/_batch806_truth.cjs` 加载真实 TS 测试体（bfbf12b），base RenameInferenceEngine 注入 recording 实现（读 `this.identifiers`），14 个 case 记录 createTextModel + inferRename 指纹 + 官方断言序列；`test/monaco_batch806_test.dart` 等价回放，14/14 匹配。
 - [x] 坑：`Suffix rename - full line` 的断言顺序是先 oldName/newName 再 edits.length（TS 源码 line 173-175 与其他 case 不同），Dart EXPECTED 序列须逐 case 按真实源码顺序，不能统一模板。
 - [x] `flutter analyze` 零 error/warning/info；全量回归 5501/5501 通过。
+
+### sideEditing.test.ts 翻译 + truth 测试（2026-11-29，累计 1521/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/test/browser/commands/sideEditing.test.ts`（337 行）测试向量文件：第一 suite 7 个 collapsed-selection case（replace/insert at selection、issue #3994/#15267/#15236）+ 第二 suite 62 个参数化 case（insert/delete/replace short/replace long × collapsed/non-collapsed，每个 `runTest` 跑 4 个 `_runTest`：regular/inverse × no-force/force），共 69 个 case。`testCommand` / `_runTest` / `runTest` / `registerTests` 辅助结构 1:1 复刻。
+- [x] headless fake：withTestCodeEditor / model.applyEdits / viewModel.setSelections / EditOperation.replace/insert/replaceMove / assert；env seam 注入，记录输入指纹 + 官方 EXPECTED（lines / selections / msg，actual 不比对，测试向量模式）。
+- [x] truth：`tool/ts2dart/_batch807_truth.cjs` 加载真实 TS 测试体（bfbf12b），fake 依赖，按数组顺序记录 69 case（避免嵌套 suite 内 case 名重复）；`test/monaco_batch807_test.dart` 用数据表驱动回放，69/69 匹配。
+- [x] 坑：TS `expected: Selection[][]` 是 `[[noForce-regular, noForce-inverse], [force-regular, force-inverse]]`，`runTest` 取值顺序为 `e[0][0], e[1][0], e[0][1], e[1][1]`，Dart 数据表须按 `e00,e10,e01,e11` 重排；expected 用 Selection（有 `.toString()` → `[a,b -> c,d]`）而非 Range；第二 suite 的内联 edit 无 `kind` 键（与第一 suite 的 EditOperation.replace 不同）。
+- [x] `flutter analyze` 零 error/warning/info；全量回归 5570/5570 通过。

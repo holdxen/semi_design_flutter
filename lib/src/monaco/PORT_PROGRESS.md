@@ -767,7 +767,7 @@
 | 758 | editor | `editor/standalone/test/browser/standaloneLanguages.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart` | tested |
 | 759 | editor | `editor/standalone/test/browser/standaloneServices.test.ts` | `lib/src/monaco/editor/standalone/test/browser/standaloneServices.test.dart` | tested |
 | 760 | editor | `editor/test/browser/commands/shiftCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/shiftCommand.test.dart` | tested |
-| 761 | editor | `editor/test/browser/commands/sideEditing.test.ts` | `lib/src/monaco/editor/test/browser/commands/sideEditing.test.dart` | pending |
+| 761 | editor | `editor/test/browser/commands/sideEditing.test.ts` | `lib/src/monaco/editor/test/browser/commands/sideEditing.test.dart` | tested |
 | 762 | editor | `editor/test/browser/commands/trimTrailingWhitespaceCommand.test.ts` | `lib/src/monaco/editor/test/browser/commands/trimTrailingWhitespaceCommand.test.dart` | tested |
 | 763 | editor | `editor/test/browser/config/editorConfiguration.test.ts` | `lib/src/monaco/editor/test/browser/config/editorConfiguration.test.dart` | tested |
 | 764 | editor | `editor/test/browser/config/editorLayoutProvider.test.ts` | `lib/src/monaco/editor/test/browser/config/editorLayoutProvider.test.dart` | tested |

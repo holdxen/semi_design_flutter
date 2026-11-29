@@ -1,0 +1,17 @@
+{
+  "batch": 807,
+  "source": "editor/test/browser/commands/sideEditing.test.ts",
+  "sourceLines": 337,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 761,
+  "dart": "lib/src/monaco/editor/test/browser/commands/sideEditing.test.dart",
+  "test": "test/monaco_batch807_test.dart",
+  "truthGenerator": "tool/ts2dart/_batch807_truth.cjs",
+  "truth": "tool/ts2dart/batch807_truth.json",
+  "truthCases": 69,
+  "analyze": "pass: 0 errors / 0 warnings / 0 infos in added Dart files; flutter analyze",
+  "replay": "pass: flutter test test/monaco_batch807_test.dart (69/69), 7 collapsed-selection testCommand cases + 62 parameterized SideEditing cases (insert/delete/replace-short/replace-long x collapsed/non-collapsed, each running 4 sub-runs regular/inverse x no-force/force); input fingerprint (withTestCodeEditor / setSelections / applyEdits) + official EXPECTED (lines / selections / msg) matched TS truth generated from the real 337-line TS test body with fake editor/model/viewModel/EditOperation (actual not compared, test-vector mode)",
+  "regressionCount": 5570,
+  "regression": "pass: flutter test test/monaco_*_test.dart (5570/5570, 801 files)",
+  "planSection": "### sideEditing.test.ts 翻译 + truth 测试（2026-11-29，累计 1521/1693 文件 tested）"
+}
