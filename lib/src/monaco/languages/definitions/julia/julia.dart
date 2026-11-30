@@ -877,4 +877,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'KeyError',
       ],
     },
+  start: 'root',
 );

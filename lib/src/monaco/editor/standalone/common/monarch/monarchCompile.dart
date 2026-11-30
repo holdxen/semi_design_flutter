@@ -700,6 +700,10 @@ FuzzyAction compileAction(
   } else if (fields.containsKey('cases')) {
     // build an array of test cases
     final List<IBranch> cases = <IBranch>[];
+    // JS object keys keep insertion order and definitions always list
+    // `@default` last; the generated Dart map literals are sorted, so hoist
+    // defaults to the end to preserve upstream first-match semantics.
+    final List<IBranch> defaultCases = <IBranch>[];
     bool hasEmbeddedEndInCases = false;
     final Object? casesRaw = fields['cases'];
     final Map casesMap = casesRaw is Map ? casesRaw : <Object?, Object?>{};
@@ -711,7 +715,7 @@ FuzzyAction compileAction(
 
       // what kind of case
       if (tkey == '@default' || tkey == '@' || tkey.isEmpty) {
-        cases.add(_Branch(test: null, value: val, name: tkey));
+        defaultCases.add(_Branch(test: null, value: val, name: tkey));
       } else if (tkey == '@eos') {
         cases.add(_Branch(
           name: tkey,
@@ -731,6 +735,8 @@ FuzzyAction compileAction(
                 nextEmbedded == '@popall');
       }
     }
+
+    cases.addAll(defaultCases);
 
     // create a matching function
     final String def = lexer.defaultToken;
@@ -858,6 +864,12 @@ ILexer compile(String languageId, IMonarchLanguage json) {
             if (part1 is String) {
               newrule.setAction(lexerMin, <String, Object?>{
                 'token': part1,
+                'next': arrayParts[2],
+              });
+            } else if (part1 is IShortActionCarrier) {
+              // Typed carrier for the TS short (string) action form.
+              newrule.setAction(lexerMin, <String, Object?>{
+                'token': part1.value,
                 'next': arrayParts[2],
               });
             } else if (part1 is IExpandedMonarchLanguageAction ||

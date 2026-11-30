@@ -916,4 +916,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         '\$argv',
       ],
     },
+  start: 'root',
 );

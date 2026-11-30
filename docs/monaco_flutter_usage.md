@@ -31,8 +31,33 @@ MonacoEditor(controller: controller)
 | 查找 | `controller.toggleFind()`（⌘/Ctrl+F） |
 | 装饰 | `controller.setDecorations([MonacoDecoration(...)])` |
 | 折叠 | `setFoldingRegions([FoldingRegion(startLine:2,endLine:10)])`, `toggleFold(2)` |
-| 语法高亮 | `controller.setHighlighter(const SimpleRegexHighlighter())` |
+| 语法高亮 | `controller.setHighlighter(MonarchHighlighter(languageId: 'python'))` |
 | 提示 | `setInlayHints`, `setHover`, `showSuggestions`, `setGhostText` |
+
+### 多语言高亮（移植的 Monarch 定义）
+
+`MonarchHighlighter` 直接使用 `lib/src/monaco/languages/definitions/*` 里
+**从 Monaco 1:1 移植的 Monarch 语言定义**（真实 tokenizer 规则 / 嵌入语言 /
+关键字表），不是简化的正则近似：
+
+```dart
+controller.setLanguageId('python');
+controller.setHighlighter(MonarchHighlighter(languageId: 'python'));
+// 别名可用：py / js / ts / tsx / c++ / yml / md ...
+```
+
+已接入：Dart、JavaScript、TypeScript、Python、Java、Kotlin、Scala、Go、Rust、
+C/C++、C#、Swift、Ruby、PHP、Lua、Perl、R、Julia、Shell、PowerShell、Bat、
+SQL、GraphQL、Markdown、HTML、CSS、SCSS、LESS、YAML、XML、INI、Dockerfile、
+Clojure、Elixir、F#、VB、Solidity（完整列表见
+`MonarchLanguageRegistry.supportedIds`）。
+
+- 词法结果按 Monaco scope 输出（`keyword.control`、`type.identifier`、
+  `string.quoted`…），`TextLayer` 用「精确 scope → 逐级去掉 `.xxx`」的方式查找
+  主题 token 颜色，因此真实 Monaco 主题的复合 scope 规则也能命中。
+- `identifier` 归一为组件层的 `variable` scope；`white` / `source` 不产生 token。
+- 编译后的 lexer 按语言缓存（`MonarchLanguageRegistry.lexerFor`），切换文件不重复编译。
+- `plaintext` / 未知语言不抛错：前者不产出 token，后者回退到内置精简定义。
 
 ## 3. 主题与选项
 

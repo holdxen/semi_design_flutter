@@ -457,4 +457,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'simpleRefName': RegExp('(?:`@phrase`|@simpleRefNameWithoutBq)'),
       'simpleRefNameWithoutBq': RegExp('(?:@alphanumerics[-_+:.]*@alphanumerics)+|(?:@alphanumerics+)'),
     },
+  start: 'root',
 );

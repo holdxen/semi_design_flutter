@@ -257,4 +257,5 @@ final IMonarchLanguage language = IMonarchLanguage(
   extra: <String, Object?>{
       'qualifiedName': RegExp('(?:[\\w\\.\\-]+:)?[\\w\\.\\-]+'),
     },
+  start: 'root',
 );

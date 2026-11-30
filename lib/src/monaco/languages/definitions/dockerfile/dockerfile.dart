@@ -285,4 +285,5 @@ final IMonarchLanguage language = IMonarchLanguage(
   extra: <String, Object?>{
       'variable': RegExp('\\\${?[\\w]+}?'),
     },
+  start: 'root',
 );

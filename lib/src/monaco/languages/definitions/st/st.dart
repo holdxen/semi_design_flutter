@@ -872,4 +872,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'lword',
       ],
     },
+  start: 'root',
 );

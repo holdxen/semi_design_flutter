@@ -151,4 +151,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'symbols': RegExp('[=><!~?:&|+\\-*\\/\\^%]+'),
       'typeKeywords': <Object?>[],
     },
+  start: 'root',
 );

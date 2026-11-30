@@ -845,4 +845,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'systemcall': RegExp('[\$][a-zA-Z0-9_]+'),
       'timeunits': RegExp('s|ms|us|ns|ps|fs'),
     },
+  start: 'root',
 );

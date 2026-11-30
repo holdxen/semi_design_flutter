@@ -176,5 +176,15 @@ abstract class IMonacoHost {
   之前“把全文拉伸/压缩到 minimap 高度 + 按全文最长行缩放字符宽”的算法错误（短文件变稀疏小点、长行整体缩成细线），已移除
 - [x] **V5 suggest/hover 用 SemiPopover**：受控 `visible` + `trigger: custom`，锚定光标处（1x1 anchor）；suggest 列表项点击接受，键盘 ↑/↓/Enter/Esc 导航；移除 Canvas 自绘弹层
 - [x] **V6 JS/TS Monarch 定义**：`MonarchHighlighter(languageId: 'javascript' / 'typescript')` 复用移植 lexer，产出 keyword/type/string/number/comment/variable/operator/delimiter scope
-- [ ] V 剩余：Python 等更多语言定义、光标平滑移动、peek 视图等
+- [x] **V7 多语言（移植定义直连）**：新增 `render/monarch_language_registry.dart`，
+  接入 37 门语言的**真实 Monaco Monarch 定义**（Python/Java/Kotlin/Scala/Go/Rust/
+  C/C++/C#/Swift/Ruby/PHP/Lua/Perl/R/Julia/Shell/PowerShell/Bat/SQL/GraphQL/
+  Markdown/HTML/CSS/SCSS/LESS/YAML/XML/INI/Dockerfile/Clojure/Elixir/F#/VB/Solidity
+  + Dart/JS/TS），支持别名与 lexer 缓存；`TextLayer` 支持复合 scope 的逐级回退
+  取色。修复了移植定义实际跑起来暴露的两处引擎缺陷：
+  ① 三元素短规则 `[regex, 'token', '@next']` 的 `IShortActionCarrier` 未处理；
+  ② 翻译后的 map 字面量按 key 排序，导致 `@default` 抢在 `@keywords` 前命中，
+  以及 `start` 落到非 `root` 状态（定义补 `start: 'root'`，cases 中 default 后置）。
+  测试：`monaco_flutter_languages_test.dart`(8)。
+- [ ] V 剩余：光标平滑移动、peek 视图等
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

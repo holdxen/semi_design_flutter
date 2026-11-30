@@ -502,4 +502,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         '__import__',
       ],
     },
+  start: 'root',
 );

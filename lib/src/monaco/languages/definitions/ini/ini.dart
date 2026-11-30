@@ -155,4 +155,5 @@ final IMonarchLanguage language = IMonarchLanguage(
   extra: <String, Object?>{
       'escapes': RegExp('\\\\(?:[abfnrtv\\\\"\']|x[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})'),
     },
+  start: 'root',
 );

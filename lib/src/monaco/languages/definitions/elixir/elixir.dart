@@ -972,4 +972,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'specialAtomName': RegExp('\\.\\.\\.|<<>>|%\\{\\}|%|\\{\\}'),
       'variableName': RegExp('[a-z_][a-zA-Z0-9_]*[?!]?'),
     },
+  start: 'root',
 );

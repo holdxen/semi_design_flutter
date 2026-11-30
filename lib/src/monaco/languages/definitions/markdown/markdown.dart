@@ -457,4 +457,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'jsescapes': RegExp('\\\\(?:[btnfr\\\\"\']|[0-7][0-7]?|[0-3][0-7]{2})'),
       'noncontrol': RegExp('[^\\\\`*_\\[\\]{}()#+\\-\\.!]'),
     },
+  start: 'root',
 );

@@ -539,4 +539,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'identifier': '-?-?([a-zA-Z]|(\\\\(([0-9a-fA-F]{1,6}\\s?)|[^[0-9a-fA-F])))([\\w\\-]|(\\\\(([0-9a-fA-F]{1,6}\\s?)|[^[0-9a-fA-F])))*',
       'ws': '[ \t\n\r\f]*',
     },
+  start: 'root',
 );

@@ -72,8 +72,17 @@ class TextLayer extends MonacoLayer {
   Color _colorFor(MonacoPaintContext ctx, MonacoTokenType type,
       {String? scope}) {
     final String s = scope ?? _scopeOf(type);
-    final Color? themed = ctx.theme.tokenColors[s];
-    if (themed != null) return themed;
+    // Monaco themes register compound scopes (`keyword.control`,
+    // `entity.name.function`); walk the dot segments so a real Monarch scope
+    // resolves to the most specific available colour.
+    String probe = s;
+    while (true) {
+      final Color? themed = ctx.theme.tokenColors[probe];
+      if (themed != null) return themed;
+      final int dot = probe.lastIndexOf('.');
+      if (dot < 0) break;
+      probe = probe.substring(0, dot);
+    }
     switch (type) {
       case MonacoTokenType.keyword:
         return ctx.theme.tokenKeyword;

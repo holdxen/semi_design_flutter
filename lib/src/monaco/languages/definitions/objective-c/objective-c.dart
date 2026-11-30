@@ -320,4 +320,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'while',
       ],
     },
+  start: 'root',
 );

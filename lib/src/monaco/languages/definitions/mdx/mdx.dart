@@ -1255,4 +1255,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'control': RegExp('[!#()*+.[\\\\\\]_`{}\\-]'),
       'escapes': RegExp('\\\\@control'),
     },
+  start: 'root',
 );

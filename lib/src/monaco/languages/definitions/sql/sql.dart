@@ -1027,4 +1027,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         '\$PARTITION',
       ],
     },
+  start: 'root',
 );

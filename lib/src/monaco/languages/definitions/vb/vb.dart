@@ -519,4 +519,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'SyncLock',
       ],
     },
+  start: 'root',
 );

@@ -483,4 +483,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'regEx': RegExp('\\/(?!\\/\\/)(?:[^\\/\\\\]|\\\\.)*\\/[igm]*'),
       'symbols': RegExp('[=><!~?&%|+\\-*\\/\\^\\.,\\:]+'),
     },
+  start: 'root',
 );

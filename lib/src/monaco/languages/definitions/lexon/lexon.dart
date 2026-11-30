@@ -304,4 +304,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'text',
       ],
     },
+  start: 'root',
 );

@@ -403,4 +403,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'startingWithDash': RegExp('\\-+\\w+'),
       'symbols': RegExp('[=><!~?&|+\\-*\\/\\^;\\.,]+'),
     },
+  start: 'root',
 );

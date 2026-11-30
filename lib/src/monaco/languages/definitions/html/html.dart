@@ -553,4 +553,5 @@ final IMonarchLanguage language = IMonarchLanguage(
   ignoreCase: true,
   defaultToken: '',
   tokenPostfix: '.html',
+  start: 'root',
 );

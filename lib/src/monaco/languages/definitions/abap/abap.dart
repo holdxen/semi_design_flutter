@@ -1410,4 +1410,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         '*sys*',
       ],
     },
+  start: 'root',
 );

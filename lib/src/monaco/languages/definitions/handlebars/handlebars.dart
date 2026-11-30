@@ -705,4 +705,5 @@ final IMonarchLanguage language = IMonarchLanguage(
   },
   defaultToken: '',
   tokenPostfix: '',
+  start: 'root',
 );

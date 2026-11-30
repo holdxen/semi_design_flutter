@@ -948,4 +948,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       ],
       'pseudoColumns': <Object?>[],
     },
+  start: 'root',
 );

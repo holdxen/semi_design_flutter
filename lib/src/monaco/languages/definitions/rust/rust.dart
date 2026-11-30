@@ -513,4 +513,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'ssize_t',
       ],
     },
+  start: 'root',
 );

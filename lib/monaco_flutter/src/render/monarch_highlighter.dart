@@ -17,6 +17,7 @@ import '../../../src/monaco/editor/standalone/common/monarch/monarchTypes.dart'
         IMonarchLanguageRule,
         IShortActionCarrier,
         IShortMonarchLanguageRule1;
+import 'monarch_language_registry.dart';
 import 'tokens.dart';
 
 class _LangService implements ILanguageServiceForMonarch {
@@ -52,22 +53,31 @@ class _Config implements IConfigurationForMonarch {
   int getMaxTokenizationLineLength(String languageId) => 1 << 20;
 }
 
-/// A [SyntaxHighlighter] backed by the **ported Monarch lexer** with a built-in
-/// Dart language definition. Produces real token scopes (keyword/type/…).
+/// A [SyntaxHighlighter] backed by the **ported Monarch lexer**.
+///
+/// Any language registered in [MonarchLanguageRegistry] (Dart, JS/TS, Python,
+/// Java, Go, Rust, C/C++, C#, SQL, Markdown, HTML/CSS/SCSS/LESS, YAML, XML, …)
+/// uses the real Monarch definition ported from `monaco-editor`. Unknown ids
+/// fall back to the compact built-in definition, and `plaintext` emits no
+/// tokens at all.
 class MonarchHighlighter implements SyntaxHighlighter {
   MonarchHighlighter({this.languageId = 'dart'});
 
   final String languageId;
   MonarchTokenizer? _tokenizer;
+  bool _isPlaintext = false;
 
   MonarchTokenizer _ensureTokenizer() {
     final MonarchTokenizer? existing = _tokenizer;
     if (existing != null) return existing;
-    final ILexer lexer = compile(languageId, _languageFor(languageId));
+    final ILexer? ported = MonarchLanguageRegistry.lexerFor(languageId);
+    final String canonical =
+        MonarchLanguageRegistry.resolve(languageId) ?? languageId;
+    final ILexer lexer = ported ?? compile(canonical, _languageFor(canonical));
     final MonarchTokenizer tokenizer = MonarchTokenizer(
-      _LangService(languageId),
+      _LangService(canonical),
       const _Theme(),
-      languageId,
+      canonical,
       lexer,
       const _Config(),
     );
@@ -77,9 +87,19 @@ class MonarchHighlighter implements SyntaxHighlighter {
 
   @override
   List<MonacoToken> tokenizeLine(String line) {
+    if (MonarchLanguageRegistry.resolve(languageId) == null &&
+        (languageId == 'plaintext' ||
+            languageId == 'text' ||
+            languageId == 'txt')) {
+      _isPlaintext = true;
+    }
+    if (_isPlaintext) return const <MonacoToken>[];
     final MonarchTokenizer t = _ensureTokenizer();
-    final TokenizationResult result =
-        t.tokenize(line, true, t.getInitialState());
+    final TokenizationResult result = t.tokenize(
+      line,
+      true,
+      t.getInitialState(),
+    );
     final List<Token> toks = result.tokens;
     final List<MonacoToken> out = <MonacoToken>[];
     for (int i = 0; i < toks.length; i++) {
@@ -87,22 +107,33 @@ class MonarchHighlighter implements SyntaxHighlighter {
       final int end = i + 1 < toks.length ? toks[i + 1].offset : line.length;
       final String rawScope = toks[i].type;
       if (rawScope.isEmpty || end <= start) continue;
-      final String scope = rawScope.split('.').first;
+      String scope = rawScope.split('.').first;
+      // Whitespace / unmatched text carries no theme colour.
+      if (scope == 'white' || scope == 'source') continue;
+      // Monaco's `identifier` is the widget layer's `variable` scope (the
+      // theme bridge exposes `variable` / `variable.predefined` colours).
+      if (scope == 'identifier') scope = 'variable';
       out.add(MonacoToken(start, end, _typeFor(scope), scope: scope));
     }
     return out;
   }
 
   static MonacoTokenType _typeFor(String scope) => switch (scope) {
-        'comment' => MonacoTokenType.comment,
-        'string' => MonacoTokenType.string,
-        'number' => MonacoTokenType.number,
-        _ => MonacoTokenType.keyword,
-      };
+    'comment' => MonacoTokenType.comment,
+    'string' => MonacoTokenType.string,
+    'number' || 'constant' || 'regexp' => MonacoTokenType.number,
+    'variable' ||
+    'plain' ||
+    'operator' ||
+    'delimiter' ||
+    'white' => MonacoTokenType.plain,
+    _ => MonacoTokenType.keyword,
+  };
 
   static IMonarchLanguageRule _rule(String regex, String token) =>
       IShortMonarchLanguageRule1(regex, IShortActionCarrier(token));
 
+  /// Compact fallback used only when the id has no ported definition.
   static IMonarchLanguage _languageFor(String id) {
     switch (id) {
       case 'javascript':
@@ -125,13 +156,17 @@ class MonarchHighlighter implements SyntaxHighlighter {
       _rule(r'`(?:\\.|[^`\\])*`', 'string'),
       _rule(r'(true|false|null|undefined)\b', 'constant'),
       _rule(
-          r'(var|let|const|function|return|if|else|for|while|do|switch|case|break|continue|new|typeof|instanceof|this|class|extends|super|import|export|from|async|await|yield|throw|try|catch|finally|delete|in|of|default|interface|type|enum|implements|namespace|declare|public|private|protected|readonly|abstract|as|keyof)\b',
-          'keyword'),
+        r'(var|let|const|function|return|if|else|for|while|do|switch|case|break|continue|new|typeof|instanceof|this|class|extends|super|import|export|from|async|await|yield|throw|try|catch|finally|delete|in|of|default|interface|type|enum|implements|namespace|declare|public|private|protected|readonly|abstract|as|keyof)\b',
+        'keyword',
+      ),
     ];
     if (ts) {
-      rules.add(_rule(
+      rules.add(
+        _rule(
           r'(string|number|boolean|symbol|bigint|any|unknown|never|void|object)\b',
-          'type'));
+          'type',
+        ),
+      );
     }
     rules.addAll(<IMonarchLanguageRule>[
       _rule(r'\d+(?:\.\d+)?', 'number'),
@@ -155,11 +190,13 @@ class MonarchHighlighter implements SyntaxHighlighter {
       _rule(r'"(?:\\.|[^"\\])*"', 'string'),
       _rule(r"'(?:\\.|[^'\\])*'", 'string'),
       _rule(
-          r'(if|else|for|while|do|switch|case|break|continue|return|class|enum|extends|implements|with|new|static|final|const|late|async|await|yield|import|export|library|part|try|catch|finally|throw|in|is|as|get|set|factory|mixin|required)\b',
-          'keyword'),
+        r'(if|else|for|while|do|switch|case|break|continue|return|class|enum|extends|implements|with|new|static|final|const|late|async|await|yield|import|export|library|part|try|catch|finally|throw|in|is|as|get|set|factory|mixin|required)\b',
+        'keyword',
+      ),
       _rule(
-          r'(int|double|num|String|bool|dynamic|void|Object|List|Map|Set|Future|Stream|var|Function|Never)\b',
-          'type'),
+        r'(int|double|num|String|bool|dynamic|void|Object|List|Map|Set|Future|Stream|var|Function|Never)\b',
+        'type',
+      ),
       _rule(r'(true|false|null|this|super)\b', 'constant'),
       _rule(r'\d+(\.\d+)?', 'number'),
       _rule(r'[A-Za-z_]\w*', 'variable'),
@@ -167,8 +204,9 @@ class MonarchHighlighter implements SyntaxHighlighter {
       _rule(r'[()\[\]{},.;]', 'delimiter'),
       _rule(r'\s+', ''),
     ];
-    return IMonarchLanguage(tokenizer: <String, List<IMonarchLanguageRule>>{
-      'root': root,
-    }, start: 'root');
+    return IMonarchLanguage(
+      tokenizer: <String, List<IMonarchLanguageRule>>{'root': root},
+      start: 'root',
+    );
   }
 }

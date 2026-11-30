@@ -573,4 +573,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       ],
       'typesone': 'ascii|big_endian|boolean|data|decimal|ebcdic|grouped|integer|linkcounted|pattern|qstring|real|record|rule|set of|streamed|string|token|udecimal|unicode|unsigned|utf8|varstring|varunicode',
     },
+  start: 'root',
 );

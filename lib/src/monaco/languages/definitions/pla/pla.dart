@@ -215,4 +215,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       ],
       'plaContent': RegExp('[01\\-~\\|]+'),
     },
+  start: 'root',
 );

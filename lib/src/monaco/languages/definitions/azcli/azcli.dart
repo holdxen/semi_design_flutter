@@ -100,4 +100,5 @@ final IMonarchLanguage language = IMonarchLanguage(
   extra: <String, Object?>{
       'str': RegExp('[^#\\s]'),
     },
+  start: 'root',
 );

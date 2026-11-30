@@ -1017,4 +1017,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'function',
       ],
     },
+  start: 'root',
 );

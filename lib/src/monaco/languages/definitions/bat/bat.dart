@@ -211,4 +211,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'keywords': RegExp('call|defined|echo|errorlevel|exist|for|goto|if|pause|set|shift|start|title|not|pushd|popd'),
       'symbols': RegExp('[=><!~?&|+\\-*\\/\\^;\\.,]+'),
     },
+  start: 'root',
 );

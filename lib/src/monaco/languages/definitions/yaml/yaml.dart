@@ -420,4 +420,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       'numberNaN': RegExp('\\.(?:nan|Nan|NAN)'),
       'numberOctal': RegExp('0o[0-7]+'),
     },
+  start: 'root',
 );

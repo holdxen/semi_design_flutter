@@ -742,4 +742,5 @@ final IMonarchLanguage language = IMonarchLanguage(
       ],
       'symbols': RegExp('[=><!~?:&|+\\-*\\/\\^%]+'),
     },
+  start: 'root',
 );

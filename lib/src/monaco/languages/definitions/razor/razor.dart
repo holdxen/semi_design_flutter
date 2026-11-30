@@ -958,4 +958,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'inject',
       ],
     },
+  start: 'root',
 );

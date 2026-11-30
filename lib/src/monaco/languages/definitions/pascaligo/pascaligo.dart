@@ -275,4 +275,5 @@ final IMonarchLanguage language = IMonarchLanguage(
         'xtz',
       ],
     },
+  start: 'root',
 );
