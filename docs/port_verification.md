@@ -63,6 +63,18 @@ result             : OK (with warnings)
 3. `--update-lock` 更新哈希锁（提交该文件）；
 4. `--strict` 全绿后再合并。
 
+## 全量结构对比（已落地）
+
+`tool/ts2dart/port_compare.cjs` 逐文件对比上游 TS 与 Dart 移植体的声明/成员/签名/
+常量值（Dart 侧用 `tool/ts2dart/dart_decls.dart` + `package:analyzer` AST），详情见
+[`docs/port_compare.md`](port_compare.md)。
+
+- 报告：`docs/port-results/port_compare.json`
+- `--strict`：仅在 `const-value`（常量值漂移）或解析异常时失败；
+- `--fail-on-new`：相对已提交报告出现**新增**发现即失败（增量回归闸门）。
+- 本轮已修复：`SEARCH_STRING_MAX_LENGTH` 512→524288、`charCode.dart` 补齐 187
+  个 Unicode combining 常量。
+
 ## JS 语义对拍（已落地）
 
 - 生成器：`tool/ts2dart/_js_semantics_truth.cjs`（Node 直接计算真实 JS 行为）

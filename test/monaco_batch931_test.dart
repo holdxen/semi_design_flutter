@@ -126,8 +126,10 @@ void main() {
             selection: Selection(3, 4, 3, 4), word: 'hello'),
         'empty-selection-word-disallowed': _FakeEditor(
             selection: Selection(3, 4, 3, 4), word: 'hello'),
+        'at-limit-selection': _FakeEditor(
+            selection: Selection(1, 1, 1, 5), value: 'long', valueLength: 524287),
         'too-long-selection': _FakeEditor(
-            selection: Selection(1, 1, 1, 5), value: 'long', valueLength: 513),
+            selection: Selection(1, 1, 1, 5), value: 'long', valueLength: 524288),
         'seed-none': _FakeEditor(
             selection: Selection(1, 1, 1, 5), value: 'abcd', valueLength: 4),
       };
@@ -138,6 +140,7 @@ void main() {
         'multi-line-selection-multiple-seed': ('multiple', false),
         'empty-selection-word': ('single', false),
         'empty-selection-word-disallowed': ('single', true),
+        'at-limit-selection': ('single', false),
         'too-long-selection': ('single', false),
         'seed-none': ('none', false),
       };

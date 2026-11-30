@@ -25,7 +25,7 @@ import 'findState.dart'
     show FindReplaceState, FindReplaceStateChangedEvent, NewFindReplaceState;
 
 /// 1:1: `SEARCH_STRING_MAX_LENGTH`.
-const int SEARCH_STRING_MAX_LENGTH = 512;
+const int SEARCH_STRING_MAX_LENGTH = 524288;
 
 /// 1:1: `getSelectionSearchString(editor, seedSearchStringFromSelection, seedSearchStringFromNonEmptySelection)`.
 String? getSelectionSearchString(

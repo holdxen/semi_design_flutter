@@ -1,0 +1,72 @@
+{
+  "selection": [
+    {
+      "name": "no-model",
+      "value": null
+    },
+    {
+      "name": "single-line-selection",
+      "value": "abcd"
+    },
+    {
+      "name": "multi-line-selection-single-seed",
+      "value": null
+    },
+    {
+      "name": "multi-line-selection-multiple-seed",
+      "value": "xy"
+    },
+    {
+      "name": "empty-selection-word",
+      "value": "hello"
+    },
+    {
+      "name": "empty-selection-word-disallowed",
+      "value": null
+    },
+    {
+      "name": "at-limit-selection",
+      "value": "long"
+    },
+    {
+      "name": "too-long-selection",
+      "value": null
+    },
+    {
+      "name": "seed-none",
+      "value": null
+    }
+  ],
+  "toggles": [
+    {
+      "step": "initial",
+      "matchCase": false,
+      "wholeWord": false,
+      "isRegex": false,
+      "preserveCase": false
+    },
+    {
+      "step": "all-toggled",
+      "matchCase": true,
+      "wholeWord": true,
+      "isRegex": true,
+      "preserveCase": true,
+      "highlighted": 4
+    },
+    {
+      "step": "case-back",
+      "matchCase": false,
+      "highlighted": 5
+    }
+  ],
+  "escapeRegExp": [
+    {
+      "isRegex": false,
+      "searchString": "a.b*c"
+    },
+    {
+      "isRegex": true,
+      "searchString": "a\\.b\\*c"
+    }
+  ]
+}
