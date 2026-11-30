@@ -1,0 +1,16 @@
+{
+  "batch": 918,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.ts",
+  "sourceLines": 589,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 591,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.dart",
+  "test": "test/monaco_batch918_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch918_truth.cjs -> tool/ts2dart/_batch918_truth.json (lengthsToOffsetRanges/stackSizesDown/scrollToReveal)",
+  "replay": "pass: flutter test test/monaco_batch918_test.dart (5/5)",
+  "note": "Layout pipeline ported via WidgetPlacementContext + distributeFlexBoxLayout + scrollToReveal; DOM/widget styling and preview editor are host hooks.",
+  "next": ["gutterIndicatorView.ts", "inlineEditsView.ts", "ghostTextView.ts"],
+  "planSection": "### inlineEditsLongDistanceHint.ts 翻译 + 单元验证（2026-11-30，累计 1605/1693 文件 tested）"
+}

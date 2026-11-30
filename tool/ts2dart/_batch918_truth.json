@@ -1,0 +1,97 @@
+{
+  "lengths": [
+    {
+      "lengths": [
+        10,
+        20,
+        5
+      ],
+      "offset": 0,
+      "result": [
+        {
+          "start": 0,
+          "endExclusive": 10
+        },
+        {
+          "start": 10,
+          "endExclusive": 30
+        },
+        {
+          "start": 30,
+          "endExclusive": 35
+        }
+      ]
+    },
+    {
+      "lengths": [
+        1,
+        1
+      ],
+      "offset": 100,
+      "result": [
+        {
+          "start": 100,
+          "endExclusive": 101
+        },
+        {
+          "start": 101,
+          "endExclusive": 102
+        }
+      ]
+    }
+  ],
+  "stack": [
+    {
+      "name": "left",
+      "result": [
+        {
+          "left": 10,
+          "top": 20,
+          "width": 5,
+          "height": 10
+        },
+        {
+          "left": 10,
+          "top": 30,
+          "width": 8,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "name": "right",
+      "result": [
+        {
+          "left": 5,
+          "top": 20,
+          "width": 5,
+          "height": 10
+        },
+        {
+          "left": 2,
+          "top": 30,
+          "width": 8,
+          "height": 20
+        }
+      ]
+    }
+  ],
+  "scrollToReveal": [
+    {
+      "name": "visible contains",
+      "result": 0
+    },
+    {
+      "name": "wider than window",
+      "result": 10
+    },
+    {
+      "name": "beyond right",
+      "result": 50
+    },
+    {
+      "name": "before left",
+      "result": 20
+    }
+  ]
+}

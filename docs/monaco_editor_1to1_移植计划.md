@@ -3952,3 +3952,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch917_truth.cjs`：真实 `countPrefixRepeats`（4 组）与 `getGhostTextTopOffset`（3 组）。
 - [x] 测试 `test/monaco_batch917_test.dart`（4 case 全绿）。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**。
+
+### inlineEditsLongDistanceHint.ts 翻译 + 单元验证（2026-11-30，累计 1605/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.ts`（589 行）→ `inlineEditsLongDistanceHint.dart`：`ILongDistanceHint`/`ILongDistanceViewState`、`InlineEditsLongDistanceHint`（styles / hintTextPosition / lineSizesAroundHintPosition / isVisibleDelayed / previewEditorLayoutInfo（放置上下文 + flexbox 分配 + preview editor rect + scrollToReveal）/ DOM view / overlay widget / preview editor layout autorun）、`lengthsToOffsetRanges`、`stackSizesDown`、`scrollToReveal`、`drawEditorWidths`。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor`/主题与服务动态句柄；`LongDistancePreviewEditor` 注入；`n` DOM → `LongDistanceHintDom`（默认 noop）；widget 内容样式 → `widgetContentFactory` 宿主钩子；`debouncedObservable2` → `debounced` 钩子（默认恒等）；debug 覆盖层 no-op。
+- [x] 真值 `tool/ts2dart/_batch918_truth.cjs`：真实 `lengthsToOffsetRanges`（2 组）、`stackSizesDown`（left/right）、`scrollToReveal`（4 组）运行录制。
+- [x] 测试 `test/monaco_batch918_test.dart`（5 case 全绿）。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**。
