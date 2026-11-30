@@ -3798,3 +3798,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 既有 `InlineCompletionTriggerKind` / `InlineCompletionHintStyle` / `PartialAcceptTriggerKind` / `InlineCompletionEndOfLifeReasonKind` / `ProviderId` / `SelectedSuggestionInfo` 直接复用。
 - [x] `dart analyze lib/src/monaco/editor/common/languages.dart`：**0 error / 0 warning**（仅存量命名风格 info）。
 - [ ] 下一步（model 层逐文件）：`provideInlineCompletions.ts`（外部依赖已全部 tested）→ `inlineSuggestionItem.ts` → `renameSymbolProcessor.ts` → `inlineCompletionsSource.ts` → `inlineCompletionsModel.ts`。
+
+### provideInlineCompletions.ts 翻译 + 单元验证（2026-11-30，累计 1588/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.ts`（694 行）→ `provideInlineCompletions.dart`：`provideInlineCompletions`（provider group / yields-to 无环图、`CachedFunction` 递归查询、可见性过滤、`InlineSuggestionList` 引用计数、`runWhenCancelled`、`cancelAndDispose`）、`runWhenCancelled`、`toInlineSuggestData`（edit/jumpTo/hint 三分支 + 括号补全）、`InlineSuggestData`（reportInlineEditShown / reportPartialAccept / reportEndOfLife / setIsPreceeded / setNotShownReason / setEndOfLifeReason / withAction / performance markers）、`InlineSuggestionList`、`getDefaultRange`、`closeBrackets`、`InlineSuggestionsPerformance` 及全部 request/acceptance/view-data 值类。
+- [x] 适配：`ITextModel`/tokenization 以 `dynamic` 消费（`getWordAtPosition`/`getLineMaxColumn`/`getLineContent`/`tokenization.tokenizeLinesAt`），符合既有 erased-interface 约定；`provider.handleX?.()` → 可空回调 `?.call`；`string | {snippet}` 由 `InlineCompletionSnippet` 承载；`removeCycles()` 返回的 `foundCycles` 从 Map 取出。
+- [x] 测试 `test/monaco_batch845_test.dart`（8 case 全绿）：`runWhenCancelled`（已取消立即回调 / dispose 后不回调）、`InlineSuggestionList` 引用计数到 0 才 dispose 且 reason=other、`getDefaultRange`、`toInlineSuggestData` 的 string-insert / jumpTo / hint-only / 无输入→`ErrorResult` 四个分支。
+- [x] `dart analyze` 新增文件 **0 error / 0 warning**（仅存量风格 info）。
