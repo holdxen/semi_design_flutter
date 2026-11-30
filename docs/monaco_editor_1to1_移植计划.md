@@ -3805,3 +3805,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：`ITextModel`/tokenization 以 `dynamic` 消费（`getWordAtPosition`/`getLineMaxColumn`/`getLineContent`/`tokenization.tokenizeLinesAt`），符合既有 erased-interface 约定；`provider.handleX?.()` → 可空回调 `?.call`；`string | {snippet}` 由 `InlineCompletionSnippet` 承载；`removeCycles()` 返回的 `foundCycles` 从 Map 取出。
 - [x] 测试 `test/monaco_batch845_test.dart`（8 case 全绿）：`runWhenCancelled`（已取消立即回调 / dispose 后不回调）、`InlineSuggestionList` 引用计数到 0 才 dispose 且 reason=other、`getDefaultRange`、`toInlineSuggestData` 的 string-insert / jumpTo / hint-only / 无输入→`ErrorResult` 四个分支。
 - [x] `dart analyze` 新增文件 **0 error / 0 warning**（仅存量风格 info）。
+
+### inlineSuggestionItem.ts 翻译 + 单元验证（2026-11-30，累计 1589/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/model/inlineSuggestionItem.ts`（849 行）→ `inlineSuggestionItem.dart`：`InlineSuggestionItem`（抽象基类 + `static create` 路由）、`InlineSuggestionIdentity`（observable signal/value 引用计数）、`InlineSuggestHint`（withEdit）、`InlineCompletionItem`（reshape/trim/TextReplacement、withEdit、canBeReused、isVisible、computeEditKind）、`InlineEditItem`（getDiffedStringEdit / getStringEdit、SingleUpdatedNextEdit.applyTextModelChanges、jumpTo offset 变换）、`SingleUpdatedNextEdit`、`reshapeInlineCompletion/reshapeInlineEdit/reshapeMultiLineInsertion`、`hashInlineSuggestionAction`。
+- [x] 适配：`InlineSuggestionAction` union → 抽象类 + Edit/JumpTo 子类；observable 调用改为 Dart 版 `trigger(tx, change)` / `set(v, tx, change)`；`ITextModel` 以 `dynamic` 消费并按需 cast 到 `ITextModelForInlineCompletionIsVisible`/`IEditKindTextModel`；`StringEdit` 缺失的 `applyToOffsetOrUndefined` 以本地 `_applyToOffsetOrUndefined` 复刻；`InlineCompletionItem.hash` 用稳定文本指纹替代 `JSON.stringify(toJson())`。
+- [x] 测试 `test/monaco_batch901_test.dart`（6 case 全绿）：`create` 路由（InlineCompletionItem / InlineEditItem）、`InlineCompletionItem` 的 insertText/editRange/action/targetRange、`InlineSuggestHint.create`、`SingleUpdatedNextEdit.create`、`reshapeInlineCompletion`（多行插入位置）。
+- [x] `dart analyze`：新增生产文件 **0 error / 0 warning**（仅风格 info）；测试文件零 issue。

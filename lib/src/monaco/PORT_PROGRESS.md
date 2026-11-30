@@ -568,7 +568,7 @@
 | 559 | editor | `editor/contrib/inlineCompletions/browser/model/inlineCompletionIsVisible.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineCompletionIsVisible.dart` | tested |
 | 560 | editor | `editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.dart` | pending |
 | 561 | editor | `editor/contrib/inlineCompletions/browser/model/inlineCompletionsSource.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineCompletionsSource.dart` | pending |
-| 562 | editor | `editor/contrib/inlineCompletions/browser/model/inlineSuggestionItem.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineSuggestionItem.dart` | pending |
+| 562 | editor | `editor/contrib/inlineCompletions/browser/model/inlineSuggestionItem.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineSuggestionItem.dart` | tested |
 | 563 | editor | `editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.dart` | tested |
 | 564 | editor | `editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.dart` | pending |
 | 565 | editor | `editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.dart` | tested |
