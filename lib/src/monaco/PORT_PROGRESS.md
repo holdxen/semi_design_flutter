@@ -311,7 +311,7 @@
 | 302 | editor | `editor/common/model/tokens/treeSitter/tokenStore.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/tokenStore.dart` | tested |
 | 303 | editor | `editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.dart` | tested |
 | 304 | editor | `editor/common/model/tokens/treeSitter/treeSitterTokenizationImpl.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/treeSitterTokenizationImpl.dart` | pending |
-| 305 | editor | `editor/common/model/tokens/treeSitter/treeSitterTree.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/treeSitterTree.dart` | pending |
+| 305 | editor | `editor/common/model/tokens/treeSitter/treeSitterTree.ts` | `lib/src/monaco/editor/common/model/tokens/treeSitter/treeSitterTree.dart` | tested |
 | 306 | editor | `editor/common/model/utils.ts` | `lib/src/monaco/editor/common/model/utils.dart` | tested |
 | 307 | editor | `editor/common/model.ts` | `lib/src/monaco/editor/common/model.dart` | tested |
 | 308 | editor | `editor/common/modelLineProjectionData.ts` | `lib/src/monaco/editor/common/modelLineProjectionData.dart` | tested |
@@ -514,7 +514,7 @@
 | 505 | editor | `editor/contrib/gpu/browser/gpuActions.ts` | `lib/src/monaco/editor/contrib/gpu/browser/gpuActions.dart` | tested |
 | 506 | editor | `editor/contrib/hover/browser/contentHoverComputer.ts` | `lib/src/monaco/editor/contrib/hover/browser/contentHoverComputer.dart` | tested |
 | 507 | editor | `editor/contrib/hover/browser/contentHoverController.ts` | `lib/src/monaco/editor/contrib/hover/browser/contentHoverController.dart` | pending |
-| 508 | editor | `editor/contrib/hover/browser/contentHoverRendered.ts` | `lib/src/monaco/editor/contrib/hover/browser/contentHoverRendered.dart` | pending |
+| 508 | editor | `editor/contrib/hover/browser/contentHoverRendered.ts` | `lib/src/monaco/editor/contrib/hover/browser/contentHoverRendered.dart` | tested |
 | 509 | editor | `editor/contrib/hover/browser/contentHoverStatusBar.ts` | `lib/src/monaco/editor/contrib/hover/browser/contentHoverStatusBar.dart` | tested |
 | 510 | editor | `editor/contrib/hover/browser/contentHoverTypes.ts` | `lib/src/monaco/editor/contrib/hover/browser/contentHoverTypes.dart` | tested |
 | 511 | editor | `editor/contrib/hover/browser/contentHoverWidget.ts` | `lib/src/monaco/editor/contrib/hover/browser/contentHoverWidget.dart` | pending |
@@ -547,7 +547,7 @@
 | 538 | editor | `editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentationLineProcessor.test.dart` | tested |
 | 539 | editor | `editor/contrib/inlayHints/browser/inlayHints.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHints.dart` | tested |
 | 540 | editor | `editor/contrib/inlayHints/browser/inlayHintsContribution.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsContribution.dart` | tested |
-| 541 | editor | `editor/contrib/inlayHints/browser/inlayHintsController.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsController.dart` | pending |
+| 541 | editor | `editor/contrib/inlayHints/browser/inlayHintsController.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsController.dart` | tested |
 | 542 | editor | `editor/contrib/inlayHints/browser/inlayHintsHover.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsHover.dart` | pending |
 | 543 | editor | `editor/contrib/inlayHints/browser/inlayHintsLocations.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsLocations.dart` | tested |
 | 544 | editor | `editor/contrib/inlineCompletions/browser/controller/commandIds.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commandIds.dart` | tested |
@@ -684,7 +684,7 @@
 | 675 | editor | `editor/contrib/stickyScroll/browser/stickyScrollContribution.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollContribution.dart` | tested |
 | 676 | editor | `editor/contrib/stickyScroll/browser/stickyScrollController.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollController.dart` | pending |
 | 677 | editor | `editor/contrib/stickyScroll/browser/stickyScrollElement.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollElement.dart` | tested |
-| 678 | editor | `editor/contrib/stickyScroll/browser/stickyScrollModelProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollModelProvider.dart` | pending |
+| 678 | editor | `editor/contrib/stickyScroll/browser/stickyScrollModelProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollModelProvider.dart` | tested |
 | 679 | editor | `editor/contrib/stickyScroll/browser/stickyScrollProvider.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollProvider.dart` | tested |
 | 680 | editor | `editor/contrib/stickyScroll/browser/stickyScrollWidget.ts` | `lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollWidget.dart` | pending |
 | 681 | editor | `editor/contrib/stickyScroll/test/browser/stickyScroll.test.ts` | `lib/src/monaco/editor/contrib/stickyScroll/test/browser/stickyScroll.test.dart` | tested |

@@ -522,6 +522,15 @@ class _Cursor implements cu.TreeCursor {
 
   @override
   cu.TreeNode get currentNode => _Node();
+
+  @override
+  int get startIndex => 0;
+
+  @override
+  int get endIndex => 0;
+
+  @override
+  void delete() {}
 }
 
 class _Node implements cu.TreeNode {
@@ -537,6 +546,33 @@ class _Node implements cu.TreeNode {
   int get startIndex => 0;
   @override
   Object? get id => null;
+
+  @override
+  List<cu.TreeNode?> get children => <cu.TreeNode?>[];
+
+  @override
+  bool get hasChanges => false;
+
+  @override
+  bool get hasError => false;
+
+  @override
+  bool get isNamed => true;
+
+  @override
+  int get childCount => 0;
+
+  @override
+  int get startPositionRow => 0;
+
+  @override
+  int get startPositionColumn => 0;
+
+  @override
+  int get endPositionRow => 0;
+
+  @override
+  int get endPositionColumn => 0;
 }
 
 class _LexerMinFake implements monarch.ILexerMin {

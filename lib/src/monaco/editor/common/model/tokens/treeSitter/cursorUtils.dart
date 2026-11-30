@@ -5,7 +5,9 @@
 // objects are carried as abstract interfaces so this pure cursor-walking logic
 // can be exercised with injected fakes.
 
-/// 1:1: `TreeSitter.TreeCursor` (opaque wasm handle).
+/// 1:1: `TreeSitter.TreeCursor` (opaque wasm handle). Members beyond the
+/// traversal helpers are declared by `treeSitterTree.dart` consumers
+/// (`startIndex`/`endIndex`, sibling/child movement, `delete`).
 abstract class TreeCursor {
   bool gotoNextSibling();
   bool gotoParent();
@@ -13,6 +15,13 @@ abstract class TreeCursor {
   bool gotoPreviousSibling();
   void resetTo(TreeCursor cursor);
   TreeNode get currentNode;
+
+  /// 1:1: `cursor.startIndex` / `cursor.endIndex`.
+  int get startIndex;
+  int get endIndex;
+
+  /// 1:1: `cursor.delete()`.
+  void delete();
 }
 
 /// 1:1: `TreeSitter.Tree` (opaque wasm handle).
@@ -25,9 +34,27 @@ abstract class TreeNode {
   TreeNode? get nextSibling;
   TreeNode? get previousSibling;
   TreeNode? get parent;
+
+  /// 1:1: `node.children` (a `(Node | null)[]` in the wasm binding).
+  List<TreeNode?> get children;
+
   int get endIndex;
   int get startIndex;
   Object? get id;
+
+  /// 1:1: `node.hasChanges` / `node.hasError` / `node.isNamed`.
+  bool get hasChanges;
+  bool get hasError;
+  bool get isNamed;
+
+  /// 1:1: `node.childCount`.
+  int get childCount;
+
+  /// 1:1: `node.startPosition` / `node.endPosition` (`{ row, column }`).
+  int get startPositionRow;
+  int get startPositionColumn;
+  int get endPositionRow;
+  int get endPositionColumn;
 }
 
 /// 1:1: `export function gotoNextSibling(newCursor, oldCursor)`

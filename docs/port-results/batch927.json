@@ -1,0 +1,14 @@
+{
+  "batch": 927,
+  "source": "editor/common/model/tokens/treeSitter/treeSitterTree.ts",
+  "sourceLines": 460,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/common/model/tokens/treeSitter/treeSitterTree.dart",
+  "test": "test/monaco_batch927_test.dart",
+  "testCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch927_truth.cjs -> tool/ts2dart/_batch927_truth.json (real rangesEqual/rangesIntersect/_setRanges/_constrainRanges)",
+  "replay": "pass: flutter test test/monaco_batch927_test.dart (4/4)",
+  "sideFixes": ["cursorUtils.dart: TreeCursor += startIndex/endIndex/delete; TreeNode += children/hasChanges/hasError/isNamed/childCount/start|endPosition(Row|Column)"],
+  "next": ["treeSitterTokenizationImpl.ts", "stickyScroll/stickyScrollModelProvider.ts", "inlayHints/inlayHintsController.ts"]
+}

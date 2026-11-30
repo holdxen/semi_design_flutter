@@ -4045,3 +4045,42 @@ folding 收官后继续清 contrib 层小文件：
 - [x] `toggle.dart`：`Toggle` 构造原先无条件读取模块级 `toggleEnvironment`，未注入时抛 `StateError`。batch926 把 `FindInputToggle` 改为真正 `extends Toggle` 后，batch588 的 `toggle labels match real TS truth`（只读 `title`）随之失败——这是本轮引入的回归。
 - [x] 修复：新增 `_maybeToggleEnvironment()` / `toggleEnvironmentInstalled`；无环境时只装配值字段（`title`/`checked`/`icon`）后返回，DOM 装配仍要求宿主注入（读取 `domNode` 会显式失败）。
 - [x] 回归确认：`batch588`（2）+ `batch925`（6）+ `batch926`（3）= 11 项全绿。
+
+### treeSitterTree.ts 翻译 + 单元验证（2026-11-30，累计 1614/1693 文件 tested；纯逻辑优先第 1 个）
+
+- [x] 1:1 翻译 `editor/common/model/tokens/treeSitter/treeSitterTree.ts`（460 行）→ `treeSitterTree.dart`：`TreeSitterTreeModel`（`tree`/`treeLastParsedVersion` 双 observable、`handleContentChange`（`_setRanges` → `_applyEdits` → 清空 TaskQueue → 增量 parse → `_findChangedNodes`/`_findTreeChanges` 决定 ranges → 事务式提交并删除旧树）、`_applyEdits`（`TextLength` 换算 `TreeSitter.Edit` 的 start/oldEnd/newEnd 位置）、`_findChangedNodes`（cursor 双树同步遍历：单子变化下钻 / 多子或错误态差异整体刷新 / 上行到 named 节点 / `getClosestPreviousNodes` 前缀合并）、`_findTreeChanges`（容器节点收敛、与 `newRanges` 的相交合并/前置补齐、相邻 change 合并）、`_constrainRanges`（双指针裁剪到 included ranges）、`_parse`/`_parseAndYield`（版本漂移即丢弃、`newTimeOutProgressCallback` 50ms 让出）、`_parseCallback`、`_setRanges`（已有区间覆盖判定 → unknown 集合）、`_sendParseTimeTelemetry`、`createParsedTreeSync`）；模块级 `rangesEqual`、`rangesIntersect`、`newTimeOutProgressCallback`。
+- [x] **扩充 `cursorUtils.dart`**：`TreeCursor` 补 `startIndex`/`endIndex`/`delete`；`TreeNode` 补 `children`/`hasChanges`/`hasError`/`isNamed`/`childCount`/`startPositionRow|Column`/`endPositionRow|Column`（TS wasm 的 Node/Cursor 本就有这些成员，此前端口只声明了遍历所需的最小子集）。
+- [x] 适配：`@vscode/tree-sitter-wasm` 的 `Tree`/`Parser`/`Range`/`Point` 改为抽象接口（`TreeSitterTree`/`TreeSitterParser`/`TreeSitterRange`/`TreeSitterPoint`）；`ILogService`/`ITelemetryService`/`TextModel` 为 dynamic 句柄；`performance.now()` → 可注入的 `nowMs`。
+- [x] 真值 `tool/ts2dart/_batch927_truth.cjs`：逐字抽取 `rangesEqual`/`rangesIntersect` 与 `_setRanges`/`_constrainRanges` 方法体绑定 fake `this` 执行，录制 4 组相等判定、4 组相交判定、3 组 unknown-range、4 组区间裁剪。
+- [x] 测试 `test/monaco_batch927_test.dart`（4 case 全绿）：四组函数逐字段比对。
+- [x] `dart analyze`：新文件与 `cursorUtils.dart` **0 error / 0 warning**。
+
+### stickyScrollModelProvider.ts 翻译 + 单元验证（2026-11-30，累计 1615/1693 文件 tested；纯逻辑优先第 2 个）
+
+- [x] 1:1 翻译 `editor/contrib/stickyScroll/browser/stickyScrollModelProvider.ts`（417 行）→ `stickyScrollModelProvider.dart`：
+  - `StickyModelProvider`（`defaultModel` 的 outline→syntax→indent 三级 fall-through 装配、`update` 的 300ms Delayer + `_modelPromise` 竞态判定（`this._modelPromise !== modelPromise` 即丢弃）、CANCELED 清空操作、异常走 `onUnexpectedError`、`dispose` 全链清理）。
+  - `StickyModelCandidateProvider`（`computeStickyModel` 的取消/有效性前置短路、`createCancelablePromise` + 双 `then`（合法→VALID / 取消→CANCELED / 异常→CANCELED））。
+  - `StickyModelFromCandidateOutlineProvider`（多 provider 场景按 `preferredProvider` 复用或按 `_findSumOfRangesOfGroup` 取最大者、元素排序、`_stickyModelFromOutlineElement` 的递归裁剪与「同 selectionStart 下钻一层」规则、`_comparator`（start 升序 / end 降序））。
+  - `StickyModelFromCandidateFoldingProvider`（`_fromFoldingRegions`：`getParentIndex` 还原父子链、end+1 的半开区间语义）；两个子类（indent / syntax）的 provider 获取与 `isProviderValid`。
+- [x] 适配：`IActiveCodeEditor`/`ILanguageFeaturesService`/`ILanguageConfigurationService` 为 dynamic 句柄（indent/syntax provider 由宿主服务工厂提供）；`Promise<Status> | Status` → `FutureOrStickyStatus` carrier；`Iterable.first/find` 手写；`Status`/`ModelProvider` 枚举 → String/int 常量。
+- [x] 真值 `tool/ts2dart/_batch928_truth.cjs`：逐字抽取 `_comparator`、`_findSumOfRangesOfGroup`（绑定递归 `this`）、`_fromFoldingRegions` 执行，录制 4 组比较器、3 组区间求和、2 组折叠区间树（flat / 三层嵌套）。
+- [x] 测试 `test/monaco_batch928_test.dart`（3 case 全绿）：比较器四组、折叠树逐节点（含 `end+1`）、求和语义（18 / 13 / 0）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**。
+
+### inlayHintsController.ts 翻译 + 单元验证（2026-11-30，累计 1616/1693 文件 tested；纯逻辑优先第 3 个）
+
+- [x] 1:1 翻译 `editor/contrib/inlayHints/browser/inlayHintsController.ts`（819 行）→ `inlayHintsController.dart` 的可验证核心：`InlayHintsCache`（`LRUCache(50)` + `uri/versionId` 复合键）、`RenderedInlayHintLabelPart.part`（字符串 label 与数组 label 索引两条分支）、`ActiveInlayHintInfo`、`InlayHintDecorationRenderInfo`、`RenderMode`、`CancellationStore`（CancellationTokenSource + MutableDisposable\<DisposableStore\> 的 `reset()` 返回 `{store,token}`）、`fixSpace`（空格/Tab → NBSP，换行保留）、`InlayHintsController` 骨架（`ID`、会话 disposable、装饰元数据映射、`_getHintsRanges`、`_removeAllDecorations`、`_fillInColors`、`dispose`）。
+- [x] 适配：editor/DI/DOM 装饰渲染为宿主关注点（装饰选项用 `Map<String, Object?>` 产出，样式应用留给视图层）；`registerSingleton` / `_executeInlayHintProvider` 命令注册为宿主职责（源码行为已在注释中标注）；`LRUCache`/`InlayHintItem`/`InlayHintAnchor` 复用既有端口。
+- [x] 真值 `tool/ts2dart/_batch929_truth.cjs`：逐字抽取 `fixSpace`、`InlayHintsCache._key`、`RenderedInlayHintLabelPart.part` 执行，录制 5 组空格替换（含 Tab 与换行保留）、3 组缓存键、3 组 label part。
+- [x] 测试 `test/monaco_batch929_test.dart`（4 case 全绿）：`fixSpace` 五组、缓存键三组、缓存按 (uri, version) 存取隔离、label part 三组。
+- [x] **回归修复**：batch927 扩充 `TreeCursor`/`TreeNode` 接口后，`test/monaco_batch22_test.dart` 的 `_Cursor`/`_Node` 假实现缺 5 个新成员导致编译失败 → 补齐（该文件 25 项已复绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**。
+
+### contentHoverRendered.ts 翻译 + 单元验证（2026-11-30，累计 1617/1693 文件 tested；纯逻辑优先第 4 个）
+
+- [x] 1:1 翻译 `editor/contrib/hover/browser/contentHoverRendered.ts`（508 行）→ `contentHoverRendered.dart`：`computeHoverPositions`（view 坐标换算得到 `startColumnBoundary`、逐 part 取「同行 range 的最小起点列」并与边界夹取、`forceShowAtRange` 优先级覆盖主/次位置）、`RenderedContentHover`（几何与标志位：`showAtPosition`/`showAtSecondaryPosition`/`shouldAppearBeforeContent`/`shouldFocus`/`source`/`initialMousePosX|Y`/`closestMouseDistance`、`focusedHoverPartIndex`/`hoverPartsCount`/`domNodeHasChildren`、`focusHoverPartWithIndex`）。
+- [x] 适配：`DocumentFragment` 渲染、参与者管线、`IKeybindingService`/`IHoverService`/`IClipboardService` 为宿主关注点；`editor._getViewModel()` → 公开 `getViewModel()`（Dart 跨库不可见 `_` 成员）；`IHoverPart`/`HoverAnchor` 复用 `hoverTypes.dart` 端口。
+- [x] 真值 `tool/ts2dart/_batch930_truth.cjs`：逐字抽取 `computeHoverPositions` 绑定 fake editor（坐标换算 + `getLineMinColumn`）与 fake parts 执行，录制 5 组（无模型单 part / 跨行 part / forceShow / 有模型边界夹取 / 无需夹取）。
+- [x] 测试 `test/monaco_batch930_test.dart`（1 case 覆盖 5 组）：主/次位置逐字段比对。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。
+- [x] 全量回归：**7175 通过 / 27 官方 skip / 0 失败**。
