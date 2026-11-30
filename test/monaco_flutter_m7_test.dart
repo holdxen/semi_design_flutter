@@ -129,5 +129,18 @@ void main() {
       expect(identical(a, c.visibleLines), isTrue);
       c.dispose();
     });
+
+    test('ScrollInertia decays and stops', () {
+      final ScrollInertia inertia = ScrollInertia(velocity: 1000);
+      double total = 0;
+      int steps = 0;
+      while (!inertia.done && steps < 2000) {
+        total += inertia.advance(1 / 60);
+        steps++;
+      }
+      expect(total, greaterThan(0));
+      expect(inertia.done, isTrue);
+      expect(steps, lessThan(2000));
+    });
   });
 }

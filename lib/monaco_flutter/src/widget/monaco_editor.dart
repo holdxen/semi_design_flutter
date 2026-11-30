@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart'
+    show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
 
 import '../controller/monaco_editor_controller.dart';
@@ -14,6 +15,7 @@ import '../overlays/find_bar.dart';
 import '../render/monaco_editor_render_object.dart';
 import '../services/context_menu_bridge.dart';
 import '../services/scroll_bridge.dart';
+import '../services/scroll_inertia.dart';
 
 /// A Flutter code editor driven by a [MonacoEditorController].
 ///
@@ -41,7 +43,8 @@ class MonacoEditor extends StatefulWidget {
   State<MonacoEditor> createState() => _MonacoEditorState();
 }
 
-class _MonacoEditorState extends State<MonacoEditor> {
+class _MonacoEditorState extends State<MonacoEditor>
+    with SingleTickerProviderStateMixin {
   final ScrollBridge _scroll = ScrollBridge();
   final GlobalKey _editorKey = GlobalKey();
   FocusNode? _ownedFocus;
@@ -50,6 +53,9 @@ class _MonacoEditorState extends State<MonacoEditor> {
   late InputAdapter _inputAdapter;
   late ContextMenuBridge _contextMenu;
   late FindController _find;
+  Ticker? _flingTicker;
+  ScrollInertia? _inertia;
+  Duration _lastFlingElapsed = Duration.zero;
   double _charWidth = 8;
   Size _viewportSize = Size.zero;
   late _WidgetMonacoHost _host;
@@ -122,6 +128,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
 
   @override
   void dispose() {
+    _stopFling();
     _find.dispose();
     _input?.close();
     _boundFocus?.removeListener(_onFocusChanged);
@@ -169,6 +176,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
 
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
+      _stopFling();
       _scroll.scrollBy(Offset(event.scrollDelta.dx, event.scrollDelta.dy));
     }
   }
@@ -227,6 +235,35 @@ class _MonacoEditorState extends State<MonacoEditor> {
       newY = bottom - ro.size.height + _controller.options.padding;
     }
     if (newY != viewTop) _scroll.scrollToY(newY);
+  }
+
+  void _stopFling() {
+    _flingTicker?.stop();
+    _flingTicker?.dispose();
+    _flingTicker = null;
+    _inertia = null;
+    _lastFlingElapsed = Duration.zero;
+  }
+
+  void _startFling(double velocity) {
+    if (velocity.abs() < 50) return;
+    _stopFling();
+    _inertia = ScrollInertia(velocity: -velocity);
+    _flingTicker = createTicker(_onFlingTick)..start();
+  }
+
+  void _onFlingTick(Duration elapsed) {
+    final ScrollInertia? inertia = _inertia;
+    if (inertia == null) {
+      _stopFling();
+      return;
+    }
+    final double dt =
+        (elapsed - _lastFlingElapsed).inMicroseconds / Duration.microsecondsPerSecond;
+    _lastFlingElapsed = elapsed;
+    if (dt <= 0) return;
+    _scroll.scrollBy(Offset(0, inertia.advance(dt)));
+    if (inertia.done) _stopFling();
   }
 
   @override
@@ -315,6 +352,13 @@ class _MonacoEditorState extends State<MonacoEditor> {
               onVerticalDragUpdate: !editable
                   ? (DragUpdateDetails d) =>
                       _scroll.scrollBy(Offset(0, -d.delta.dy))
+                  : null,
+              onVerticalDragStart: !editable
+                  ? (DragStartDetails d) => _stopFling()
+                  : null,
+              onVerticalDragEnd: !editable
+                  ? (DragEndDetails d) =>
+                      _startFling(d.primaryVelocity ?? 0)
                   : null,
               onHorizontalDragUpdate: !editable
                   ? (DragUpdateDetails d) =>

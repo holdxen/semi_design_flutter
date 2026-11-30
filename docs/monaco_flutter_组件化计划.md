@@ -124,9 +124,10 @@ abstract class IMonacoHost {
 - [x] **M6 Multi-Diff**：`diff/multi_diff.dart`（`FileDiffEntry`/`MultiDiffModel` 汇总）+ `diff/multi_diff_editor.dart`（多文件列表，逐文件头部 +added/-removed + 双栏 diff）
 - [x] **M7 slice1**：触摸长按选词（`MouseAdapter.onLongPress`）+ 性能缓存（`widestLineLength` 按内容版本缓存、`visibleLines` 按内容/折叠版本缓存）
 - [x] **M7 slice2**：选择手柄（`layers/selection_handles_layer.dart`，`options.showSelectionHandles`）+ 性能基准回归（10 万行 viewport math / 可见行缓存）
-- [ ] M7 其余：滚动惯性、发布打包
+- [x] **M7 slice3**：滚动惯性（`services/scroll_inertia.dart` + `Ticker` 接线，只读态拖拽 fling）+ 使用文档 `docs/monaco_flutter_usage.md`
+- [ ] 发布打包（示例 App / pubspec 整理）
 - 状态：M6 单文件 + 多文件 Diff 均已落地（`monaco_flutter_m6_test.dart` 8）。
-  M7：`monaco_flutter_m7_test.dart`(6)（VM + Chrome）。
+  M7：`monaco_flutter_m7_test.dart`(7)（VM + Chrome）。
 
 ---
 
