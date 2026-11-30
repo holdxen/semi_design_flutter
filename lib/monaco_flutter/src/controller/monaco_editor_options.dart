@@ -14,6 +14,7 @@ class MonacoEditorOptions {
     this.minimapWidth = 64,
     this.showIndentGuides = true,
     this.showOverviewRuler = false,
+    this.showStickyScroll = false,
   });
 
   final bool readOnly;
@@ -41,6 +42,9 @@ class MonacoEditorOptions {
   /// Whether to draw a thin overview ruler on the right edge.
   final bool showOverviewRuler;
 
+  /// Whether to pin the enclosing scope header at the top while scrolling.
+  final bool showStickyScroll;
+
   /// Resolved line height in logical pixels.
   double get resolvedLineHeight => fontSize * lineHeight;
 
@@ -63,6 +67,7 @@ class MonacoEditorOptions {
     double? minimapWidth,
     bool? showIndentGuides,
     bool? showOverviewRuler,
+    bool? showStickyScroll,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -76,6 +81,7 @@ class MonacoEditorOptions {
       minimapWidth: minimapWidth ?? this.minimapWidth,
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
       showOverviewRuler: showOverviewRuler ?? this.showOverviewRuler,
+      showStickyScroll: showStickyScroll ?? this.showStickyScroll,
     );
   }
 }

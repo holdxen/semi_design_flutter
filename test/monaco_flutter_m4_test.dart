@@ -82,4 +82,55 @@ void main() {
       c.dispose();
     });
   });
+
+  group('M4 extra (brackets / sticky / minimap marks)', () {
+    test('matchBrackets finds the paired bracket', () {
+      const String text = 'a(b[c]d)e';
+      expect(BracketPairsLayer.matchBrackets(text, 1),
+          (open: 1, close: 7));
+      expect(BracketPairsLayer.matchBrackets(text, 4),
+          (open: 3, close: 5));
+      expect(BracketPairsLayer.matchBrackets('abc', 1), isNull);
+    });
+
+    testWidgets('sticky scroll + minimap decoration paint safely',
+        (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(
+        text: List<String>.generate(40, (int i) => 'line${i + 1}').join('\n'),
+        options: const MonacoEditorOptions(
+          fontSize: 14,
+          showStickyScroll: true,
+          showMinimap: true,
+          showOverviewRuler: true,
+        ),
+      );
+      c.setFoldingRegions(
+          const <FoldingRegion>[FoldingRegion(startLine: 1, endLine: 20)]);
+      c.setDecorations(const <MonacoDecoration>[
+        MonacoDecoration(
+          startLine: 5,
+          endLine: 5,
+          overviewRuler: Color(0xFFFF0000),
+        ),
+      ]);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 240,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      final RenderMonacoEditor ro =
+          tester.allRenderObjects.whereType<RenderMonacoEditor>().first;
+      ro.scroll.scrollBy(const Offset(0, 200)); // scroll into the scope
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      c.dispose();
+    });
+  });
 }

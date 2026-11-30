@@ -30,6 +30,7 @@ export 'src/render/line_layout_cache.dart';
 export 'src/render/decorations.dart';
 export 'src/render/layers/layer.dart';
 export 'src/render/layers/indent_guides_layer.dart';
+export 'src/render/layers/bracket_pairs_layer.dart';
 export 'src/render/monaco_editor_painter.dart';
 export 'src/render/monaco_editor_render_object.dart';
 export 'src/widget/monaco_editor.dart';

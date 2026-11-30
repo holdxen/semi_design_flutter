@@ -16,6 +16,7 @@ class MonacoTheme {
     this.findMatch = const Color(0x55FFD700),
     this.findMatchCurrent = const Color(0x99FF9632),
     this.indentGuide = const Color(0x22000000),
+    this.bracketMatch = const Color(0x5533AAFF),
   });
 
   final Color background;
@@ -34,6 +35,9 @@ class MonacoTheme {
 
   /// Colour of indentation guides.
   final Color indentGuide;
+
+  /// Background colour for matched bracket pairs.
+  final Color bracketMatch;
 
   static const MonacoTheme light = MonacoTheme(
     background: Color(0xFFFFFFFF),

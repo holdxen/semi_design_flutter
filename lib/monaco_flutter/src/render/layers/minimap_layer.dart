@@ -59,5 +59,16 @@ class MinimapLayer extends MonacoLayer {
         Paint()..color = ctx.theme.selection.withValues(alpha: 0.35),
       );
     }
+
+    // Decoration marker ticks on the right edge of the minimap.
+    for (final d in ctx.controller.decorations) {
+      final c = d.overviewRuler;
+      if (c == null) continue;
+      final double y = ((d.startLine - 1) / lineCount) * ctx.size.height;
+      ctx.canvas.drawRect(
+        Rect.fromLTWH(left + width - 3, y, 3, math.max(2.0, barHeight)),
+        Paint()..color = c,
+      );
+    }
   }
 }
