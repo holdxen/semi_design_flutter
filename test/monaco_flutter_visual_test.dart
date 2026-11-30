@@ -185,4 +185,28 @@ void main() {
       c.dispose();
     });
   });
+
+  group('Monarch JS/TS definitions', () {
+    test('JavaScript scopes', () {
+      final MonarchHighlighter h =
+          MonarchHighlighter(languageId: 'javascript');
+      final Set<String?> scopes =
+          h.tokenizeLine('const x = 1; // note').map((MonacoToken t) => t.scope).toSet();
+      expect(scopes.contains('keyword'), isTrue); // const
+      expect(scopes.contains('number'), isTrue);
+      expect(scopes.contains('comment'), isTrue);
+      expect(scopes.contains('variable'), isTrue); // x
+    });
+
+    test('TypeScript scopes include types', () {
+      final MonarchHighlighter h =
+          MonarchHighlighter(languageId: 'typescript');
+      final Set<String?> scopes = h
+          .tokenizeLine('interface A { x: string }')
+          .map((MonacoToken t) => t.scope)
+          .toSet();
+      expect(scopes.contains('keyword'), isTrue); // interface
+      expect(scopes.contains('type'), isTrue); // string
+    });
+  });
 }

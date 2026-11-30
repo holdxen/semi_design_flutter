@@ -63,7 +63,7 @@ class MonarchHighlighter implements SyntaxHighlighter {
   MonarchTokenizer _ensureTokenizer() {
     final MonarchTokenizer? existing = _tokenizer;
     if (existing != null) return existing;
-    final ILexer lexer = compile(languageId, _dartLanguage());
+    final ILexer lexer = compile(languageId, _languageFor(languageId));
     final MonarchTokenizer tokenizer = MonarchTokenizer(
       _LangService(languageId),
       const _Theme(),
@@ -102,6 +102,49 @@ class MonarchHighlighter implements SyntaxHighlighter {
 
   static IMonarchLanguageRule _rule(String regex, String token) =>
       IShortMonarchLanguageRule1(regex, IShortActionCarrier(token));
+
+  static IMonarchLanguage _languageFor(String id) {
+    switch (id) {
+      case 'javascript':
+      case 'js':
+        return _jsLanguage(ts: false);
+      case 'typescript':
+      case 'ts':
+        return _jsLanguage(ts: true);
+      default:
+        return _dartLanguage();
+    }
+  }
+
+  static IMonarchLanguage _jsLanguage({required bool ts}) {
+    final List<IMonarchLanguageRule> rules = <IMonarchLanguageRule>[
+      _rule(r'//.*$', 'comment'),
+      _rule(r'/\*.*?\*/', 'comment'),
+      _rule(r'"(?:\\.|[^"\\])*"', 'string'),
+      _rule(r"'(?:\\.|[^'\\])*'", 'string'),
+      _rule(r'`(?:\\.|[^`\\])*`', 'string'),
+      _rule(r'(true|false|null|undefined)\b', 'constant'),
+      _rule(
+          r'(var|let|const|function|return|if|else|for|while|do|switch|case|break|continue|new|typeof|instanceof|this|class|extends|super|import|export|from|async|await|yield|throw|try|catch|finally|delete|in|of|default|interface|type|enum|implements|namespace|declare|public|private|protected|readonly|abstract|as|keyof)\b',
+          'keyword'),
+    ];
+    if (ts) {
+      rules.add(_rule(
+          r'(string|number|boolean|symbol|bigint|any|unknown|never|void|object)\b',
+          'type'));
+    }
+    rules.addAll(<IMonarchLanguageRule>[
+      _rule(r'\d+(?:\.\d+)?', 'number'),
+      _rule(r'[A-Za-z_$][\w$]*', 'variable'),
+      _rule(r'[+\-*/%=<>!&|^~?:]+', 'operator'),
+      _rule(r'[()\[\]{},.;]', 'delimiter'),
+      _rule(r'\s+', ''),
+    ]);
+    return IMonarchLanguage(
+      tokenizer: <String, List<IMonarchLanguageRule>>{'root': rules},
+      start: 'root',
+    );
+  }
 
   /// A compact Dart tokenizer (comments / strings / numbers / keywords / types
   /// / constants / identifiers / operators / delimiters).
