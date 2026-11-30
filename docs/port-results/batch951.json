@@ -1,0 +1,22 @@
+{
+  "batch": 951,
+  "source": "platform/quickinput/browser/tree/quickTree.ts",
+  "sourceLines": 252,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/platform/quickinput/browser/tree/quickTree.dart",
+  "test": "test/monaco_batch951_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings (quickTree.dart + quickInput.dart)",
+  "truth": "tool/ts2dart/_batch951_truth.cjs -> tool/ts2dart/_batch951_truth.json (visibilities 162 / ariaLabel 27 / titleButtons 3)",
+  "replay": "pass: flutter test test/monaco_batch951_test.dart (5/5 over 192 truth rows)",
+  "portDefectsFixed": [
+    "!!this.step JS truthiness: step==0 must count as absent for the title visibility flag",
+    "getParentNodeState call passed [children] instead of [...children]"
+  ],
+  "regression": "7293 passed / 27 skipped / 0 failed",
+  "next": [
+    "editor/contrib/suggest/browser/suggestWidget.ts",
+    "base/browser/ui/toolbar/toolbar.ts",
+    "editor/contrib/hover/browser/contentHoverWidget.ts"
+  ]
+}

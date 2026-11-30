@@ -1,0 +1,24 @@
+{
+  "batch": 947,
+  "source": "editor/test/browser/controller/textAreaInput.test.ts",
+  "sourceLines": 1431,
+  "sourceCommit": "bfbf12b",
+  "dart": "test/monaco_batch947_test.dart (drives the existing port lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextInput.dart)",
+  "test": "test/monaco_batch947_test.dart",
+  "testCases": 19,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch947_extract.cjs -> tool/ts2dart/_batch947_truth.json (19 upstream IME recordings, 546 DOM events, upstream expected outgoing events)",
+  "replay": "pass: flutter test test/monaco_batch947_test.dart (19/19)",
+  "portDefectsFixed": [
+    "_hasFocus was late final (TS: mutable) -> LateInitializationError on _initializeFromTest",
+    "_textAreaState was late final (TS: mutable)",
+    "_currentComposition was late final (TS: mutable)",
+    "_ignoreSelectionChangeTime was late final (TS: mutable)"
+  ],
+  "regression": "7269 passed / 27 skipped / 1 pre-existing flake (monaco_batch850 wordDistance; passes individually)",
+  "next": [
+    "platform/quickinput/browser/tree/quickTree.ts",
+    "editor/contrib/suggest/browser/suggestController.ts",
+    "editor/test/browser/controller/columnSelectionPaste.test.ts"
+  ]
+}

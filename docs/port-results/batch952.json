@@ -1,0 +1,18 @@
+{
+  "batch": 952,
+  "source": "editor/contrib/zoneWidget/browser/zoneWidget.ts",
+  "sourceLines": 585,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/zoneWidget/browser/zoneWidget.dart",
+  "test": "test/monaco_batch952_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch952_truth.cjs -> tool/ts2dart/_batch952_truth.json (layout 4 / decorating 7 / maxHeight 5 / clamp 4 / rounding 6)",
+  "replay": "pass: flutter test test/monaco_batch952_test.dart (5/5 over 26 truth rows)",
+  "regression": "7298 passed / 27 skipped / 0 failed",
+  "next": [
+    "editor/contrib/peekView/browser/peekView.ts (now unblocked)",
+    "editor/contrib/gotoSymbol/browser/peek/referencesWidget.ts",
+    "editor/contrib/hover/browser/contentHoverWidget.ts"
+  ]
+}

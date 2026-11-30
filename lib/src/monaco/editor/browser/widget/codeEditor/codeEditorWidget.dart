@@ -428,7 +428,7 @@ IDisposable _scheduleAtNextAnimationFrame(
       window as CodeWindow, () => callback(window), priority);
 }
 
-Object _createConfiguration(
+Object _createConfigurationImpl(
   bool isSimpleWidget,
   Object contextMenuId,
   Map<String, Object?> options,
@@ -529,7 +529,7 @@ Object _createViewModel(
       languageConfigurationService, themeService, attachedView, options);
 }
 
-List<Object?> _createView(
+List<Object?> _createViewImpl(
   Object domElement,
   String id,
   Object commandDelegate,
@@ -1190,7 +1190,7 @@ class CodeEditorWidget extends Disposable implements ICodeEditorForCodeEditorWid
     _onBeforeExecuteEdit = register(Emitter<Object?>());
     onBeforeExecuteEdit = _onBeforeExecuteEdit.event;
 
-    _configuration = register(_createConfiguration(
+    _configuration = register(createConfiguration(
       codeEditorWidgetOptions.isSimpleWidget ?? false,
       codeEditorWidgetOptions.contextMenuId ??
           (codeEditorWidgetOptions.isSimpleWidget ?? false
@@ -1198,7 +1198,6 @@ class CodeEditorWidget extends Disposable implements ICodeEditorForCodeEditorWid
               : MenuId.EditorContext),
       opts,
       accessibilityService,
-      domElement,
     ) as IDisposable) as Object;
     _setStyleProperty(
         '--editor-font-size',
@@ -3073,7 +3072,7 @@ class CodeEditorWidget extends Disposable implements ICodeEditorForCodeEditorWid
     }) as IDisposable);
 
     final Object viewUserInputEvents = _createViewUserInputEvents(viewModel);
-    final List<Object?> viewAndHasRealView = _createView(
+    final List<Object?> viewAndHasRealView = createView(
       _domElement,
       getId(),
       _createCommandDelegate(),
@@ -3207,6 +3206,46 @@ class CodeEditorWidget extends Disposable implements ICodeEditorForCodeEditorWid
     return '[$label]($href)';
   }
 
+
+  /// 1:1: `protected _createConfiguration(isSimpleWidget, contextMenuId,
+  /// options, accessibilityService)` — overridable (TestCodeEditor swaps in
+  /// `TestConfiguration`). Falls back to the replay hook, exactly like the
+  /// module-level helper it replaces.
+  Object createConfiguration(
+    bool isSimpleWidget,
+    Object contextMenuId,
+    Map<String, Object?> options,
+    Object accessibilityService,
+  ) =>
+      _createConfigurationImpl(isSimpleWidget, contextMenuId, options,
+          accessibilityService, _domElement);
+
+  /// 1:1: `protected _createView(viewModel): [View, boolean]` — overridable
+  /// (`TestCodeEditor` never creates a view). Falls back to the replay hook.
+  List<Object?> createView(
+    Object domElement,
+    String id,
+    Object commandDelegate,
+    Object configuration,
+    Object colorTheme,
+    Object viewModel,
+    Object viewUserInputEvents,
+    Object? overflowWidgetsDomNode,
+    Object instantiationService,
+    Object userInteractionService,
+  ) =>
+      _createViewImpl(
+        domElement,
+        id,
+        commandDelegate,
+        configuration,
+        colorTheme,
+        viewModel,
+        viewUserInputEvents,
+        overflowWidgetsDomNode,
+        instantiationService,
+        userInteractionService,
+      );
 
   Object _createDomLineBreaksComputerFactory() {
     final Object Function(Object)? factory = _domLineBreaksForReplay;

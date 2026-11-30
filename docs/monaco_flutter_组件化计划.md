@@ -216,6 +216,11 @@ abstract class IMonacoHost {
   并为 `ITextModelForSearch` 写了 controller 适配器。修复适配器把
   `EndOfLinePreference` 当字符码导致多行搜索用 NUL 分隔的真实 bug。
   测试：`monaco_flutter_find_diff_port_test.dart`(8)。
-- [ ] 后续：`TextModelEngineBinding`（TextModel/PieceTree/undo/commands）、
-  实机 profiler 帧率基准、滚动条（scrollbar）与 word wrap
+- [x] **V13 数据层接入移植 `TextModel`**：新增 `TextModelEngineBinding`（移植
+  `TextModel` + `PieceTreeTextBuffer` + 最小服务桩），`EngineBinding` 增加
+  `replaceRange`，controller 的单点编辑/多光标编辑改为**增量 applyEdits**（自下而上），
+  不再每次按键 `setValue` 整篇重建；默认 binding 切换为 `TextModelEngineBinding`，
+  EOL 读取归一为 LF。测试：`monaco_flutter_text_model_binding_test.dart`(5)。
+- [ ] 后续：把 controller 的 undo/redo 委托给移植 `UndoRedoService`、接入模型
+  decorations/folding；实机 profiler 帧率基准、滚动条（scrollbar）与 word wrap
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

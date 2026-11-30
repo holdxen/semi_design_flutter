@@ -24,6 +24,14 @@ MonacoEditor(controller: controller)
 > `SizedBox(width:, height:)` 控制尺寸；不要放在无界约束里（例如未设高度的
 > `Column`/`ListView` 子项），否则无法计算视口。
 
+### 数据层（移植 `TextModel`）
+
+`MonacoEditorController` 默认使用 `TextModelEngineBinding`：文本存储、行/偏移换算、
+EOL 归一化由移植的 `TextModel` + `PieceTreeTextBuffer` 承担，编辑通过
+`TextModel.applyEdits` **增量更新**（不再每次按键重建整篇文档）。CRLF 文档读取时
+统一为 LF（与 controller 的偏移模型一致）。轻量场景可显式传
+`binding: InMemoryEngineBinding(text)`。
+
 ### 布局与文本度量（Monaco 公式）
 
 - **槽位布局**由移植的 `EditorLayoutInfoComputer.computeLayout` 计算：

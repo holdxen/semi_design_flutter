@@ -493,16 +493,21 @@ class TextAreaInput extends Disposable {
   late final RunOnceScheduler _asyncTriggerCut;
   late final MutableDisposable<RunOnceScheduler>
       _asyncFocusGainWriteScreenReaderContent;
-  late final TextAreaState _textAreaState;
+  /// 1:1: `private _textAreaState: TextAreaState` (mutable).
+  late TextAreaState _textAreaState;
 
   TextAreaState get textAreaState => _textAreaState;
 
   IDisposable? _selectionChangeListener;
-  late final bool _hasFocus;
-  late final CompositionContext? _currentComposition;
+  /// 1:1: `private _hasFocus: boolean` (mutable: set in the ctor, by
+  /// `_initializeFromTest`, and by `_setHasFocus`).
+  late bool _hasFocus;
+  late CompositionContext? _currentComposition;
   final ITextAreaInputHost _host;
   final ICompleteTextAreaWrapper _textArea;
-  final OperatingSystem _OS;
+  /// 1:1: `OperatingSystem` — held as the int constant the port defines
+  /// (`OperatingSystem.Macintosh` etc. are ints in `base/common/platform.dart`).
+  final int _OS;
   final IBrowser _browser;
   late final Object _accessibilityService;
   late final Object _logService;
@@ -653,7 +658,7 @@ class TextAreaInput extends Disposable {
   }
 
   void writeNativeTextAreaContent(String reason) {
-    if (((!(_accessibilityService as dynamic).isScreenReaderOptimized() as bool) &&
+    if (((!((_accessibilityService as dynamic).isScreenReaderOptimized() as bool)) &&
             reason == 'render') ||
         _currentComposition != null) {
       // Do not write to the text on render unless a screen reader is being
@@ -697,7 +702,7 @@ class TextAreaWrapper extends Disposable implements ICompleteTextAreaWrapper {
   }
 
   final Object _actual;
-  late final int _ignoreSelectionChangeTime;
+  late int _ignoreSelectionChangeTime;
   late final Emitter<void> _onSyntheticTap;
 
   @override

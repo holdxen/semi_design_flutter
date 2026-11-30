@@ -1,0 +1,19 @@
+{
+  "batch": 950,
+  "source": "platform/quickinput/browser/quickInput.ts (QuickInput abstract base class, lines 153-522 of 1397)",
+  "sourceLines": 1397,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/platform/quickinput/browser/quickInput.dart",
+  "test": "test/monaco_batch950_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch950_truth.cjs -> tool/ts2dart/_batch950_truth.json (title composition 27 / button partition 5 / ignoreFocusOut 8 / transitions 6)",
+  "replay": "pass: flutter test test/monaco_batch950_test.dart (5/5)",
+  "partial": "only the QuickInput base class is ported; QuickPick/InputBox/QuickWidget/QuickInputHoverDelegate remain pending (unported list/toolbar/progressbar widgets)",
+  "regression": "7288 passed / 27 skipped / 0 failed",
+  "next": [
+    "platform/quickinput/browser/tree/quickTree.ts (now unblocked)",
+    "editor/contrib/suggest/browser/suggestWidget.ts",
+    "base/browser/ui/toolbar/toolbar.ts"
+  ]
+}

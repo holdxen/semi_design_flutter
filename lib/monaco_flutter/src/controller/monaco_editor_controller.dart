@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier, VoidCallback;
 
 import '../engine/engine_binding.dart';
+import '../engine/text_model_engine_binding.dart';
 import '../find/search_match.dart';
 import '../host/i_monaco_host.dart';
 import '../input/clipboard.dart';
@@ -64,7 +65,7 @@ class MonacoEditorController extends ChangeNotifier {
     MonacoTheme? theme,
     EngineBinding? binding,
   })  : _theme = theme ?? MonacoThemeBridge.light(),
-        _binding = binding ?? InMemoryEngineBinding(text) {
+        _binding = binding ?? TextModelEngineBinding(text) {
     if (binding != null) {
       _binding.setText(text);
     }
@@ -674,6 +675,7 @@ class MonacoEditorController extends ChangeNotifier {
     final StringBuffer sb = StringBuffer();
     int cursor = 0;
     final List<int> newCarets = <int>[];
+    final List<_MultiEdit> applied = <_MultiEdit>[];
     for (final ({_MultiEdit e, MonacoSelection sel}) p in pairs) {
       if (p.e.start < cursor) {
         newCarets.add(cursor);
@@ -683,11 +685,16 @@ class MonacoEditorController extends ChangeNotifier {
       sb.write(p.e.replacement);
       cursor = p.e.end;
       newCarets.add(p.e.start + p.e.replacement.length);
+      applied.add(p.e);
     }
     sb.write(doc.substring(cursor));
     final String newText = sb.toString();
 
-    _binding.setText(newText);
+    // Incremental bindings apply ranges bottom-up so earlier offsets stay
+    // valid; the in-memory binding just rebuilds via `replaceRange`.
+    for (final _MultiEdit e in applied.reversed) {
+      _binding.replaceRange(e.start, e.end, e.replacement);
+    }
     _version++;
 
     final List<MonacoSelection> newSels = <MonacoSelection>[];
@@ -721,7 +728,7 @@ class MonacoEditorController extends ChangeNotifier {
 
     if (!_coalescing) _pushUndo();
     final String newText = text.replaceRange(s, e, replacement);
-    _binding.setText(newText);
+    _binding.replaceRange(s, e, replacement);
     _version++;
     _selection = _clampSelection(
       selection ??

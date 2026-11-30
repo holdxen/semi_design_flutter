@@ -1,0 +1,18 @@
+{
+  "batch": 948,
+  "source": "editor/contrib/hover/browser/contentHoverController.ts",
+  "sourceLines": 435,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/hover/browser/contentHoverController.dart",
+  "test": "test/monaco_batch948_test.dart",
+  "testCases": 8,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch948_truth.cjs -> tool/ts2dart/_batch948_truth.json (reschedule 13 / shortcut 12 / keepVisible 8 / scroll 8 / mouseUp 2 / mouseDown 4)",
+  "replay": "pass: flutter test test/monaco_batch948_test.dart (8/8)",
+  "regression": "7278 passed / 27 skipped / 0 failed",
+  "next": [
+    "editor/contrib/hover/browser/contentHoverWidgetWrapper.ts",
+    "editor/contrib/hover/browser/contentHoverWidget.ts",
+    "platform/quickinput/browser/tree/quickTree.ts"
+  ]
+}

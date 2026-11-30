@@ -1,0 +1,14 @@
+{
+  "batch": 946,
+  "source": "editor/browser/gpu/renderStrategy/fullFileRenderStrategy.ts",
+  "sourceLines": 589,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/browser/gpu/renderStrategy/fullFileRenderStrategy.dart",
+  "test": "test/monaco_batch946_test.dart",
+  "testCases": 7,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch946_truth.cjs -> tool/ts2dart/_batch946_truth.json (invalidation 5 steps / shift 3 / upload 4 / clear 3 / draw 3 / constants)",
+  "replay": "pass: flutter test test/monaco_batch946_test.dart (7/7)",
+  "regression": "pending",
+  "next": ["platform/quickinput/browser/tree/quickTree.ts", "editor/test/browser/testCodeEditor.ts", "editor/contrib/multicursor/test/browser/multicursor.test.ts"]
+}

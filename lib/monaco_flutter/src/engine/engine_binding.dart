@@ -23,6 +23,13 @@ abstract class EngineBinding {
   /// Length of the given 1-based line (in UTF-16 code units).
   int lineLength(int lineNumber);
 
+  /// Replaces the document range `[startOffset, endOffset)` (LF-normalized
+  /// offsets) with [text], preserving the rest of the document.
+  ///
+  /// Bindings backed by an incremental buffer (e.g. the ported `TextModel`)
+  /// override this instead of rebuilding the whole document.
+  void replaceRange(int startOffset, int endOffset, String text);
+
   /// Releases engine resources.
   void dispose();
 }
@@ -54,6 +61,15 @@ class InMemoryEngineBinding implements EngineBinding {
 
   @override
   int lineLength(int lineNumber) => lineAt(lineNumber).length;
+
+  @override
+  void replaceRange(int startOffset, int endOffset, String text) {
+    final String doc = this.text;
+    final int start = startOffset.clamp(0, doc.length);
+    final int end = endOffset.clamp(0, doc.length);
+    if (start == end && text.isEmpty) return;
+    setText(doc.replaceRange(start, end, text));
+  }
 
   @override
   void dispose() {}

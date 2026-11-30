@@ -19,24 +19,23 @@ abstract class IGpuRenderStrategy {
 abstract class BaseRenderStrategy extends ViewEventHandler
     implements IGpuRenderStrategy {
   BaseRenderStrategy(
-    this._context,
-    this._viewGpuContext,
-    this._device,
-    this._glyphRasterizer,
+    this.context,
+    this.viewGpuContext,
+    this.device,
+    this.glyphRasterizerMap,
   ) {
-    (_context as dynamic).addEventHandler(this);
+    (context as dynamic).addEventHandler(this);
   }
 
-  final Object _context;
-  // protected readonly fields kept for subclass fidelity
-  // ignore: unused_field
-  final Object _viewGpuContext;
-  // ignore: unused_field
-  final Object _device;
-  final Map<String, Object?> _glyphRasterizer;
+  // TS `protected readonly` fields have no Dart equivalent and subclasses in
+  // other libraries cannot read `_`-prefixed members, so they are public here.
+  final Object context;
+  final Object viewGpuContext;
+  final Object device;
+  final Map<String, Object?> glyphRasterizerMap;
 
   /// 1:1: `get glyphRasterizer()`.
-  Object? get glyphRasterizer => _glyphRasterizer['value'];
+  Object? get glyphRasterizer => glyphRasterizerMap['value'];
 
   @override
   String get type;

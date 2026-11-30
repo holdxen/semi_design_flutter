@@ -1,0 +1,19 @@
+{
+  "batch": 953,
+  "source": "editor/contrib/peekView/browser/peekView.ts",
+  "sourceLines": 298,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/peekView/browser/peekView.dart",
+  "test": "test/monaco_batch953_test.dart",
+  "testCases": 8,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch953_truth.cjs -> tool/ts2dart/_batch953_truth.json (doLayout 50 / setTitle 5 / setMetaTitle 3 / service 2 / counter 4 / layoutMath 5)",
+  "replay": "pass: flutter test test/monaco_batch953_test.dart (8/8)",
+  "sharedChanges": "zoneWidget.dart hooks promoted to public (applyStyles/doLayout/isShowing/fillContainer/onWidth)",
+  "regression": "7306 passed / 27 skipped / 0 failed",
+  "next": [
+    "editor/contrib/gotoSymbol/browser/peek/referencesWidget.ts",
+    "editor/contrib/hover/browser/contentHoverWidget.ts",
+    "editor/browser/viewParts/contentWidgets/contentWidgets.ts"
+  ]
+}

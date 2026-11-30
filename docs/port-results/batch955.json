@@ -1,0 +1,18 @@
+{
+  "batch": 955,
+  "source": "editor/browser/viewParts/contentWidgets/contentWidgets.ts",
+  "sourceLines": 642,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/browser/viewParts/contentWidgets/contentWidgets.dart",
+  "test": "test/monaco_batch955_test.dart",
+  "testCases": 7,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch955_truth.cjs -> tool/ts2dart/_batch955_truth.json (layoutBoxInViewport 48 / layoutHorizontalSegmentInPage 32 / reduceAnchorCoordinates 10)",
+  "replay": "pass: flutter test test/monaco_batch955_test.dart (7/7 over 90 truth rows)",
+  "regression": "pending re-run (prior: 7315 passed / 27 skipped / 0 failed)",
+  "next": [
+    "editor/browser/viewParts/minimap/minimap.ts",
+    "editor/contrib/stickyScroll/browser/stickyScrollWidget.ts",
+    "base/browser/ui/toolbar/toolbar.ts"
+  ]
+}

@@ -7,6 +7,7 @@
 export 'src/host/i_monaco_host.dart';
 export 'src/host/viewport_coordinates.dart';
 export 'src/engine/engine_binding.dart';
+export 'src/engine/text_model_engine_binding.dart';
 export 'src/controller/monaco_editor_options.dart';
 export 'src/controller/monaco_theme.dart';
 export 'src/theme/monaco_theme_bridge.dart';
