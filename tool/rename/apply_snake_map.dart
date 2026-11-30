@@ -213,24 +213,41 @@ void main(List<String> args) {
   stdout.writeln('plan: ${plan.files.length} files, ${plan.dirs.length} dirs');
 
   // ---------------------------------------------------------------- directories
+  // Walk PARENTS-FIRST (shallow -> deep) and always address children through
+  // their CURRENT (already-migrated) parent path. Renaming a parent moves all
+  // descendants with it, so the child's on-disk location differs from the key
+  // recorded in the plan.
   final List<String> dirsByDepth = plan.dirs.keys.toList()
-    ..sort((String a, String b) => b.split('/').length.compareTo(a.split('/').length));
+    ..sort((String a, String b) => a.split('/').length.compareTo(b.split('/').length));
   int dirsRenamed = 0;
   for (final String oldRel in dirsByDepth) {
-    final String newRel = plan.dirs[oldRel]!;
-    final Directory src = Directory('$monacoRoot/$oldRel');
-    final Directory dst = Directory('$monacoRoot/$newRel');
+    final String slash = oldRel.contains('/')
+        ? oldRel.substring(0, oldRel.lastIndexOf('/'))
+        : '';
+    final String baseName = oldRel.contains('/')
+        ? oldRel.substring(oldRel.lastIndexOf('/') + 1)
+        : oldRel;
+    final String currentParent = slash.isEmpty ? '' : plan.translate(slash);
+    final String currentRel =
+        currentParent.isEmpty ? baseName : '$currentParent/$baseName';
+
+    final String newBase = snakeSegment(baseName);
+    final String targetRel = currentParent.isEmpty
+        ? newBase
+        : '$currentParent/$newBase';
+
+    final Directory src = Directory('$monacoRoot/$currentRel');
+    final Directory dst = Directory('$monacoRoot/$targetRel');
     if (!src.existsSync()) {
-      stdout.writeln('  skip missing dir $oldRel');
+      stdout.writeln('  skip missing dir $currentRel');
       continue;
     }
     if (dst.existsSync()) {
-      stderr.writeln('  DIR TARGET EXISTS: $newRel');
+      stderr.writeln('  DIR TARGET EXISTS: $targetRel');
       exitCode = 1;
       continue;
     }
     if (!dryRun) {
-      // `git mv` keeps history; fall back to renameSync when untracked.
       final ProcessResult r = Process.runSync(
           'git', <String>['mv', src.path, dst.path]);
       if (r.exitCode != 0) src.renameSync(dst.path);
@@ -240,44 +257,36 @@ void main(List<String> args) {
   stdout.writeln('dirs renamed: $dirsRenamed');
 
   // --------------------------------------------------------------------- files
+  // Directories are already migrated, so resolve each file's CURRENT path and
+  // only snake-case its basename in place.
   final List<String> fileOldPaths = plan.files.keys.toList();
   int filesRenamed = 0;
   for (final String oldRel in fileOldPaths) {
-    final String newRel = plan.files[oldRel]!;
-    final File src = File('$monacoRoot/$oldRel');
-    final File dst = File('$monacoRoot/$newRel');
+    final int slash = oldRel.lastIndexOf('/');
+    final String oldDir = slash < 0 ? '' : oldRel.substring(0, slash);
+    final String baseName = slash < 0 ? oldRel : oldRel.substring(slash + 1);
+
+    final String currentDir = oldDir.isEmpty ? '' : plan.translate(oldDir);
+    final String newBase = snakeSegment(baseName);
+    final String currentRel =
+        currentDir.isEmpty ? baseName : '$currentDir/$baseName';
+    final String targetRel = currentDir.isEmpty ? newBase : '$currentDir/$newBase';
+
+    final File src = File('$monacoRoot/$currentRel');
+    final File dst = File('$monacoRoot/$targetRel');
     if (!src.existsSync()) {
-      // The parent directory already moved (dirs are renamed first), so the
-      // file now sits under the new parent path while keeping its old name.
-      final int slash = oldRel.lastIndexOf('/');
-      final String oldDir = slash < 0 ? '' : oldRel.substring(0, slash);
-      final String baseName = slash < 0 ? oldRel : oldRel.substring(slash + 1);
-      final String movedParent = plan.dirs[oldDir] ?? oldDir;
-      final File movedSource = File(
-          movedParent.isEmpty ? '$monacoRoot/$baseName' : '$monacoRoot/$movedParent/$baseName');
-      if (!movedSource.existsSync()) {
-        stdout.writeln('  skip missing file $oldRel (looked at ${movedSource.path})');
-        continue;
-      }
-      if (!dryRun) {
-        final ProcessResult r = Process.runSync(
-            'git', <String>['mv', movedSource.path, dst.path]);
-        if (r.exitCode != 0) movedSource.renameSync(dst.path);
-      }
-      filesRenamed++;
+      stdout.writeln('  skip missing file $currentRel');
       continue;
     }
     if (dst.existsSync()) {
-      stderr.writeln('  FILE TARGET EXISTS: $newRel');
+      stderr.writeln('  FILE TARGET EXISTS: $targetRel');
       exitCode = 1;
       continue;
     }
     if (!dryRun) {
-      if (src.existsSync()) {
-        final ProcessResult r =
-            Process.runSync('git', <String>['mv', src.path, dst.path]);
-        if (r.exitCode != 0) src.renameSync(dst.path);
-      }
+      final ProcessResult r =
+          Process.runSync('git', <String>['mv', src.path, dst.path]);
+      if (r.exitCode != 0) src.renameSync(dst.path);
     }
     filesRenamed++;
   }
@@ -345,15 +354,27 @@ void main(List<String> args) {
   }
 }
 
+/// Maps a POST-migration monacoRoot-relative path back to its pre-migration
+/// path, so directive rewriting can resolve relative specifiers as the source
+/// they were written against.
 String invert(RenamePlan plan, String newRel) {
-  for (final MapEntry<String, String> e in plan.files.entries) {
-    if (e.value == newRel) return e.key;
-  }
-  for (final MapEntry<String, String> e in plan.dirs.entries) {
-    if (newRel == e.value) return e.key;
-    if (newRel.startsWith('${e.value}/')) {
-      return '${e.key}${newRel.substring(e.value.length)}';
+  if (plan.files.containsValue(newRel)) {
+    for (final MapEntry<String, String> e in plan.files.entries) {
+      if (e.value == newRel) return e.key;
     }
+  }
+  // Longest matching dir prefix wins (deepest mapping is most specific).
+  MapEntry<String, String>? best;
+  for (final MapEntry<String, String> e in plan.dirs.entries) {
+    if (newRel == e.value || newRel.startsWith('${e.value}/')) {
+      if (best == null ||
+          e.value.length > best.value.length) {
+        best = e;
+      }
+    }
+  }
+  if (best != null) {
+    return '${best.key}${newRel.substring(best.value.length)}';
   }
   return newRel;
 }
