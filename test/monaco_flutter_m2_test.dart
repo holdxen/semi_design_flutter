@@ -1,0 +1,184 @@
+import 'package:flutter/services.dart'
+    show TextEditingValue, TextRange, TextSelection;
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:semi_design_flutter/monaco_flutter/monaco_flutter.dart';
+
+void main() {
+  group('MonacoEditorController editing', () {
+    test('insertText at caret and replace selection', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'ac');
+      c.setCursor(const MonacoPosition(1, 2)); // between a and c
+      c.insertText('b');
+      expect(c.text, 'abc');
+      expect(c.selection.active, const MonacoPosition(1, 3));
+
+      // Replace selection "b" with "XY".
+      c.setSelection(const MonacoSelection(
+        MonacoPosition(1, 2),
+        MonacoPosition(1, 3),
+      ));
+      c.replaceSelection('XY');
+      expect(c.text, 'aXYc');
+      c.dispose();
+    });
+
+    test('deleteBackward joins lines; deleteForward removes rune', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'ab\ncd');
+      c.setCursor(const MonacoPosition(2, 1));
+      c.deleteBackward();
+      expect(c.text, 'abcd');
+
+      c.setCursor(const MonacoPosition(1, 1));
+      c.deleteForward();
+      expect(c.text, 'bcd');
+      c.dispose();
+    });
+
+    test('readOnly ignores edits', () {
+      final MonacoEditorController c = MonacoEditorController(
+        text: 'abc',
+        options: const MonacoEditorOptions(readOnly: true),
+      );
+      c.setCursor(const MonacoPosition(1, 2));
+      c.insertText('Z');
+      c.deleteBackward();
+      expect(c.text, 'abc');
+      expect(c.canUndo, isFalse);
+      c.dispose();
+    });
+
+    test('offsetAt / positionAt round-trip across lines', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'ab\ncde');
+      expect(c.offsetAt(const MonacoPosition(1, 1)), 0);
+      expect(c.offsetAt(const MonacoPosition(2, 1)), 3);
+      expect(c.offsetAt(const MonacoPosition(2, 3)), 5);
+      expect(c.positionAt(0), const MonacoPosition(1, 1));
+      expect(c.positionAt(3), const MonacoPosition(2, 1));
+      expect(c.positionAt(5), const MonacoPosition(2, 3));
+      c.dispose();
+    });
+
+    test('selectAll selects whole document', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'ab\ncde');
+      c.selectAll();
+      expect(c.selectionOffsets.start, 0);
+      expect(c.selectionOffsets.end, 6);
+      expect(c.selectedText, 'ab\ncde');
+      c.dispose();
+    });
+  });
+
+  group('undo / redo', () {
+    test('undo restores, redo reapplies', () {
+      final MonacoEditorController c = MonacoEditorController(text: '');
+      c.insertText('abc');
+      expect(c.text, 'abc');
+      expect(c.canUndo, isTrue);
+
+      c.undo();
+      expect(c.text, '');
+      expect(c.canRedo, isTrue);
+
+      c.redo();
+      expect(c.text, 'abc');
+      c.dispose();
+    });
+
+    test('composition coalesces into a single undo step', () {
+      final MonacoEditorController c = MonacoEditorController(text: '');
+      c.beginComposition();
+      c.insertText('n');
+      c.insertText('i'); // still composing
+      c.endComposition();
+      expect(c.text, 'ni');
+
+      c.undo();
+      expect(c.text, '', reason: 'whole composition undone as one step');
+      c.dispose();
+    });
+
+    test('setText clears history', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'a');
+      c.setCursor(const MonacoPosition(1, 2));
+      c.insertText('b');
+      expect(c.canUndo, isTrue);
+      c.setText('reset');
+      expect(c.canUndo, isFalse);
+      expect(c.canRedo, isFalse);
+      c.dispose();
+    });
+  });
+
+  group('computeEditingValueDiff', () {
+    TextEditingValue value(String text, {int caret = 0, TextRange? composing}) {
+      return TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: caret),
+        composing: composing ?? TextRange.empty,
+      );
+    }
+
+    test('insertion', () {
+      final EditingValueDiff d = computeEditingValueDiff(
+        'abc',
+        value('abXc', caret: 3),
+      );
+      expect(d.start, 2);
+      expect(d.end, 2);
+      expect(d.replacement, 'X');
+      expect(d.apply('abc'), 'abXc');
+    });
+
+    test('deletion', () {
+      final EditingValueDiff d = computeEditingValueDiff('abc', value('ac'));
+      expect(d.start, 1);
+      expect(d.end, 2);
+      expect(d.replacement, '');
+      expect(d.apply('abc'), 'ac');
+    });
+
+    test('replacement + no-op', () {
+      final EditingValueDiff d =
+          computeEditingValueDiff('abc', value('aZZc', caret: 3));
+      expect(d.apply('abc'), 'aZZc');
+
+      final EditingValueDiff noop = computeEditingValueDiff('abc', value('abc'));
+      expect(noop.isEmpty, isTrue);
+    });
+
+    test('carries composing range', () {
+      final EditingValueDiff d = computeEditingValueDiff(
+        'a',
+        value('ani', caret: 3, composing: const TextRange(start: 1, end: 3)),
+      );
+      expect(d.isComposing, isTrue);
+      expect(d.composing.start, 1);
+      expect(d.composing.end, 3);
+    });
+  });
+
+  group('ImeCompositionState', () {
+    test('tracks composing range', () {
+      final ImeCompositionState s = ImeCompositionState();
+      expect(s.isComposing, isFalse);
+
+      final bool active = s.updateFrom(TextEditingValue(
+        text: 'ni',
+        selection: const TextSelection.collapsed(offset: 2),
+        composing: const TextRange(start: 0, end: 2),
+      ));
+      expect(active, isTrue);
+      expect(s.isComposing, isTrue);
+
+      s.updateFrom(const TextEditingValue(
+        text: '你',
+        selection: TextSelection.collapsed(offset: 1),
+      ));
+      expect(s.isComposing, isFalse);
+
+      s.reset();
+      expect(s.composingRange, TextRange.empty);
+    });
+  });
+}
