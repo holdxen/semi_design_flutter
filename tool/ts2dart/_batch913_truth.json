@@ -1,0 +1,74 @@
+[
+  {
+    "name": "basic",
+    "originalLine": {
+      "left": 10,
+      "top": 20,
+      "right": 50,
+      "bottom": 38,
+      "width": 40,
+      "height": 18
+    },
+    "codeLine": {
+      "left": 34,
+      "top": 42,
+      "right": 74,
+      "bottom": 60,
+      "width": 40,
+      "height": 18
+    },
+    "modifiedLine": {
+      "left": 34,
+      "top": 42,
+      "right": 74,
+      "bottom": 60,
+      "width": 40,
+      "height": 18
+    },
+    "lowerBackground": {
+      "left": 10,
+      "top": 42,
+      "right": 74,
+      "bottom": 60,
+      "width": 64,
+      "height": 18
+    },
+    "lineHeight": 18
+  },
+  {
+    "name": "scrolled",
+    "originalLine": {
+      "left": -4,
+      "top": 10,
+      "right": 16,
+      "bottom": 30,
+      "width": 20,
+      "height": 20
+    },
+    "codeLine": {
+      "left": 20,
+      "top": 34,
+      "right": 44,
+      "bottom": 54,
+      "width": 24,
+      "height": 20
+    },
+    "modifiedLine": {
+      "left": 20,
+      "top": 34,
+      "right": 44,
+      "bottom": 54,
+      "width": 24,
+      "height": 20
+    },
+    "lowerBackground": {
+      "left": -4,
+      "top": 34,
+      "right": 44,
+      "bottom": 54,
+      "width": 48,
+      "height": 20
+    },
+    "lineHeight": 20
+  }
+]

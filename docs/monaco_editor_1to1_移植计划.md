@@ -3910,3 +3910,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch912_truth.cjs`：真实 `rangesToBubbleRanges`（3 case）+ 真实 `_layout` derived 体（2 case，含高度补齐）运行录制。
 - [x] 测试 `test/monaco_batch912_test.dart`（5 case 全绿）：bubble x3、layout x2。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–912 + theme 628）**42/42**。
+
+### inlineEditsWordReplacementView.ts 翻译 + 单元验证（2026-11-30，累计 1600/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsWordReplacementView.ts`（410 行）→ `inlineEditsWordReplacementView.dart`：`WordReplacementsViewData`（equals）、`InlineEditsWordReplacementView`（观察 start/end、`_renderTextEffect`、`_layout` originalLine/codeLine/modifiedLine/lowerBackground + alternativeAction 标签/计数、`minEditorScrollHeight`、完整 DOM 树（overlay/widget/replacement/rename/svg 箭头）、`_mouseDown`、`traverseParentsUntilId`）。
+- [x] 适配：`ObservableCodeEditor`/语言/主题/键位/hover/userInteraction 服务动态句柄 + `editorObs` 注入；`n` builder（含 obsRef/ref）→ `WordReplacementDom`（默认 noop）；tokenization/renderLines 文本度量 → `renderTextEffectHook`；`observableFromPromise`/`readModifierKeyStatus` → `altCountProvider`/`altModifierActiveProvider` 宿主钩子（默认 null/false）。
+- [x] **theme.dart**：`modifiedChangedTextOverlayColor`/`originalChangedTextOverlayColor` 改为 ColorIdentifier 常量。
+- [x] 真值 `tool/ts2dart/_batch913_truth.cjs`：真实 `_layout` derived 体（无 alt 分支）2 组运行录制。
+- [x] 测试 `test/monaco_batch913_test.dart`（3 case 全绿）：layout basic/scrolled + WordReplacementsViewData.equals。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–913 + theme 628）**45/45**。

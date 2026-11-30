@@ -72,8 +72,10 @@ Object? inlineEditIndicatorSuccessfulBorder(Object? theme, [Object? arg]) => nul
 Object? inlineEditIndicatorSuccessfulForeground(Object? theme, [Object? arg]) => null;
 const String modifiedBackgroundColor = 'inlineEdit.modifiedChangedTextBackground';
 const String modifiedChangedLineBackgroundColor = 'inlineEdit.modifiedChangedLineBackground';
-Object? modifiedChangedTextOverlayColor(Object? theme, [Object? arg]) => null;
+const String modifiedChangedTextOverlayColor =
+    'inlineEdit.modifiedChangedTextBackground';
 Object? observeColor(Object? theme, [Object? arg]) => null;
 const String originalBackgroundColor = 'inlineEdit.originalBackground';
 Object? originalChangedLineBackgroundColor(Object? theme, [Object? arg]) => null;
-Object? originalChangedTextOverlayColor(Object? theme, [Object? arg]) => null;
+const String originalChangedTextOverlayColor =
+    'inlineEdit.originalChangedTextBackground';
