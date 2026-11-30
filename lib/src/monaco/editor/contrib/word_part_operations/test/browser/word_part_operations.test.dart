@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test.ts @bfbf12b (287 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/word_part_operations/test/browser/wordPartOperations.test.ts @bfbf12b (287 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the official suite body runs against headless fakes for
 // wordTestUtils (deserialize / serialize / repeated-action extraction) and the

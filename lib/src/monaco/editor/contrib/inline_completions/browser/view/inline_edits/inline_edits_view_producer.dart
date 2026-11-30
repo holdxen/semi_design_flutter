@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewProducer.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/inlineEditsViewProducer.ts
 // (97 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: observables, inline edit/model/view are injectable carriers.

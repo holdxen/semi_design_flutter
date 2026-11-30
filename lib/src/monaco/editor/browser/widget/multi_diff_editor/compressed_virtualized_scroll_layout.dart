@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollLayout.ts
+// 1:1 port of vs/editor/browser/widget/multi_diff_editor/compressedVirtualizedScrollLayout.ts
 import '../../../../base/common/errors.dart' show BugIndicatingError;
 import '../../../common/core/ranges/offset_range.dart' show OffsetRange;
 

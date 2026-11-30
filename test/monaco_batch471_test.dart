@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/cursorUndo/browser/cursorUndo.test behavior.
+// 1:1 replay of editor/contrib/cursor_undo/browser/cursorUndo.test behavior.
 // Truth: tool/ts2dart/_batch471_truth.cjs -> batch471_truth.json.
 import 'dart:convert';
 import 'dart:io';

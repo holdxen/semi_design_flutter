@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/utils/runOnChange.ts
+// Port of vscode/src/vs/base/common/observable_internal/utils/runOnChange.ts
 // Translated 1:1. TS conditional type `RemoveUndefined<T>` -> `Object?`
 // carrier; `Promise<void>` -> `Future<void>`; the inline change-tracker object
 // literal -> a private carrier implementing IChangeTracker.
@@ -7,8 +7,8 @@
 
 import '../base.dart' show IObservableWithChange, IReader;
 import '../change_tracker.dart' show IChangeContext, IChangeTracker;
-import '../commonFacade/cancellation.dart' show CancellationToken, cancelOnDispose;
-import '../commonFacade/deps.dart' show DisposableStore, IDisposable, toDisposable;
+import '../common_facade/cancellation.dart' show CancellationToken, cancelOnDispose;
+import '../common_facade/deps.dart' show DisposableStore, IDisposable, toDisposable;
 import '../reactions/autorun.dart' show AutorunHandleChangesOpts, autorunWithStoreHandleChanges;
 
 /// 1:1: `export type RemoveUndefined<T> = T extends undefined ? never : T`

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/stickyScroll/browser/stickyScrollContribution.ts.
+// 1:1 replay of editor/contrib/sticky_scroll/browser/stickyScrollContribution.ts.
 // Truth: tool/ts2dart/_batch600_truth.cjs -> batch600_truth.json.
 import 'dart:convert';
 import 'dart:io';

@@ -2,7 +2,7 @@
 // 严格 1:1 翻译，勿改类名/API。
 import './char_code.dart' show CharCode;
 import './map.dart' show LRUCache;
-import './naturalLanguage/korean.dart' show getKoreanAltChars;
+import './natural_language/korean.dart' show getKoreanAltChars;
 import './normalization.dart' show tryNormalizeToBase;
 import './strings.dart' as strings;
 

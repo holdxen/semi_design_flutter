@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/inlineEditsModel.ts
 // (57 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: InlineCompletionsModel / inline completion / view-data types

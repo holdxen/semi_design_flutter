@@ -1,5 +1,5 @@
 // batch912: focused verification of
-// editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsLineReplacementView.ts
+// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inlineEditsLineReplacementView.ts
 //
 // Truth source: tool/ts2dart/_batch912_truth.cjs, which runs the REAL
 // `rangesToBubbleRanges` and the REAL `_layout` derived body. Values below are

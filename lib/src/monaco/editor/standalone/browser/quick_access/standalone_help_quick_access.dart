@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.ts
+// vscode/src/vs/editor/standalone/browser/quick_access/standaloneHelpQuickAccess.ts
 // @bfbf12b
 //
 // Carriers: the batch197 `platform/quickinput/common/quickAccess` registry, the

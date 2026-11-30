@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/linkedEditing/test/browser/linkedEditing.test.ts
+// Port of vscode/src/vs/editor/contrib/linked_editing/test/browser/linkedEditing.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.
 //

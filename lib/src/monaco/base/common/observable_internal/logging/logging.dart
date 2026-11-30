@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/logging/logging.ts
+// Port of vscode/src/vs/base/common/observable_internal/logging/logging.ts
 // Translated 1:1. Type-only imports (AutorunObserver, Derived, TransactionImpl)
 // are `Object?` carriers; DebugLocation is the existing port.
 // ---------------------------------------------------------------------------

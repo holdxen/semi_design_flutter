@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/gotoSymbol/browser/symbolNavigation.ts
+// Port of vscode/src/vs/editor/contrib/goto_symbol/browser/symbolNavigation.ts
 // (216 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

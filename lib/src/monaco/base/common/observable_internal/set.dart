@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/set.ts (1:1).
+// Port of vscode/src/vs/base/common/observable_internal/set.ts (1:1).
 //
 // Bridge note: TS `ObservableSet<T> implements Set<T>` uses JS
 // `Set.forEach(value, value2, set)` callback order. Dart's `Set` interface

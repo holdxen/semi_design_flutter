@@ -2,7 +2,7 @@
 // Rendered into test/monaco_batch857_test.dart by tool/ts2dart/_gen_batch857.py.
 //
 // Real-port replay of the official test
-//   editor/contrib/structuralDiff/test/common/structuralDiff.test.ts
+//   editor/contrib/structural_diff/test/common/structuralDiff.test.ts
 // (36 cases). It drives the ported StructuralDiffs.compute + validator against
 // the real LanguageFeaturesService / LanguageFeatureRegistry and real
 // TextModel, and replays the test doubles (worker, configuration, structural

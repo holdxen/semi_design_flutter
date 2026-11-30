@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.ts
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/hover_color_picker/hoverColorPicker.ts
 // (15 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

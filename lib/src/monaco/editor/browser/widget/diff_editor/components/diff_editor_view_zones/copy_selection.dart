@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diffEditor/components/diffEditorViewZones/copySelection.ts
+// vscode/src/vs/editor/browser/widget/diff_editor/components/diff_editor_view_zones/copySelection.ts
 //
 // File-local carriers reproduce the DOM selection/range/copy event,
 // disposable/listener, position/range, detailed line range mapping, text model

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/utils.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/utils.ts
 // Translated 1:1. `getPositionOffsetTransformerFromTextModel` and the
 // observable context-key bridge are local adaptations of their source helpers.
 // ---------------------------------------------------------------------------

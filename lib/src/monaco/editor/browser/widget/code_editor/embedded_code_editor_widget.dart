@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/codeEditor/embeddedCodeEditorWidget.ts
+// vscode/src/vs/editor/browser/widget/code_editor/embeddedCodeEditorWidget.ts
 //
 // Adaptations:
 //   - TS interfaces erased in this port (`ICodeEditor`, `ServicesAccessor`, ...)

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.ts
+// 1:1 replay of editor/browser/widget/multi_diff_editor/multiDiffEditorViewModel.ts
 // (242 lines) against truth produced by tool/ts2dart/_batch748_truth.cjs
 // (real TS + fake lifecycle/observable/editor/model/service modules).
 import 'dart:convert';

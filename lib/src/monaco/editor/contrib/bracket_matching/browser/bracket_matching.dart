@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts @bfbf12b (429 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/bracket_matching/browser/bracketMatching.ts @bfbf12b (429 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ICodeEditor` / `ITextModel` / services / `IEditorDecorationsCollection`

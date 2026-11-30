@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Generated 1:1 from vscode/src/vs/editor/test/common/model/pieceTreeTextBuffer/
+// Generated 1:1 from vscode/src/vs/editor/test/common/model/piece_tree_text_buffer/
 //   pieceTreeTextBuffer.test.ts @bfbf12b (batch843, record-replay).
 // Do not edit by hand — regenerate with tool/ts2dart/_gen_batch843.py.
 //

@@ -2,7 +2,7 @@
 // Rendered into test/monaco_batch860_test.dart by tool/ts2dart/_gen_batch860.py.
 //
 // Real-port replay of the official
-//   editor/test/browser/viewModel/modelLineProjection.test.ts (6 cases).
+//   editor/test/browser/view_model/modelLineProjection.test.ts (6 cases).
 // It rebuilds the recorded environment (real TextModel from
 // text/languageId, the official `createModel(text)` ISimpleModel fixtures,
 // ModelLineProjectionData payloads, MonospaceLineBreaksComputerFactory settings

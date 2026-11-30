@@ -1,6 +1,6 @@
 // batch869 mirror data table (record-replay, no hand-written expectations).
 // Rendered into
-//   lib/src/monaco/editor/contrib/sectionHeaders/test/browser/sectionHeaders.test.dart
+//   lib/src/monaco/editor/contrib/section_headers/test/browser/sectionHeaders.test.dart
 // by tool/ts2dart/_gen_batch869.py.
 //
 // The official tree has no sectionHeaders.test.ts, so the truth embedded below

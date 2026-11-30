@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/widget/multiDiffEditor/virtualizedItemManager.ts
+// 1:1 replay of editor/browser/widget/multi_diff_editor/virtualizedItemManager.ts
 // (296 lines) against truth produced by tool/ts2dart/_batch768_truth.cjs
 // (real TS + fake errors / event / lifecycle / observable / offsetRange /
 // scroll-view modules + fake editor, template, binding and delegate carriers).

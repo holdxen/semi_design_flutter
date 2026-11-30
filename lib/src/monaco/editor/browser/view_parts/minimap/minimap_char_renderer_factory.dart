@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/minimap/minimapCharRendererFactory.ts
+// Port of vscode/src/vs/editor/browser/view_parts/minimap/minimapCharRendererFactory.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //   - `ImageData`/`document.createElement('canvas')` -> injectable canvas
 //     carrier (`MinimapCanvas2D`), default produces correctly-sized blank data.

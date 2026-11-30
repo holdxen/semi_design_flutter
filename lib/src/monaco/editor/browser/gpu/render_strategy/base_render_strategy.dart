@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/gpu/renderStrategy/baseRenderStrategy.ts
+// Port of vscode/src/vs/editor/browser/gpu/render_strategy/baseRenderStrategy.ts
 // (36 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/observables/observableValue.ts
+// Port of vscode/src/vs/base/common/observable_internal/observables/observableValue.ts
 // Translated 1:1.
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show ISettableObservable, ITransaction;
-import '../commonFacade/deps.dart' show EqualityComparer, strictEquals;
+import '../common_facade/deps.dart' show EqualityComparer, strictEquals;
 import '../debug_location.dart' show DebugLocation;
 import '../debug_name.dart' show DebugNameData;
 import '../../lifecycle.dart' show IDisposable;

@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.ts @bfbf12b (197 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/common/model/tokens/tree_sitter/treeSitterSyntaxTokenBackend.ts @bfbf12b (197 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ITreeSitterLibraryService`, `IInstantiationService`, `TextModel`,

@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/base/common/observableInternal/logging/debugger/rpc.ts
+// vscode/src/vs/base/common/observable_internal/logging/debugger/rpc.ts
 // Mirrors interfaces, types and SimpleTypedRpcConnection file-for-file.
 // Dart has no JS `Proxy`, so the dynamic api object is carried by noSuchMethod.
 

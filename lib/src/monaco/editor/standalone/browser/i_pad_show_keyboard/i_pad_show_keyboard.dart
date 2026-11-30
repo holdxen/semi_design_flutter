@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.ts
+// Port of vscode/src/vs/editor/standalone/browser/i_pad_show_keyboard/iPadShowKeyboard.ts
 // (103 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

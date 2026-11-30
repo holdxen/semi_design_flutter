@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/observables/derivedImpl.ts
+// Port of vscode/src/vs/base/common/observable_internal/observables/derivedImpl.ts
 // Translated 1:1. `const enum DerivedState` -> static const ints (with the
 // state-to-string helper preserved); the inline IChangeContext literal in
 // handleChange -> a private carrier implementing IChangeContext. `Derived`
@@ -16,7 +16,7 @@ import '../base.dart'
         ISettableObservable,
         ITransaction;
 import '../change_tracker.dart' show IChangeContext, IChangeTracker;
-import '../commonFacade/deps.dart'
+import '../common_facade/deps.dart'
     show
         BugIndicatingError,
         DisposableStore,

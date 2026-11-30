@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/viewModel/viewModelLines.ts (1287 lines)
+// Port of vscode/src/vs/editor/common/view_model/viewModelLines.ts (1287 lines)
 // @bfbf12b. Translated 1:1. Do not refactor.
 //
 // Adaptations:

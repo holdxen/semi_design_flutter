@@ -1,5 +1,5 @@
 // batch917: focused verification of
-// editor/contrib/inlineCompletions/browser/view/inlineSuggestionsView.ts
+// editor/contrib/inline_completions/browser/view/inlineSuggestionsView.ts
 // Truth: tool/ts2dart/_batch917_truth.cjs (countPrefixRepeats + getGhostTextTopOffset).
 import 'package:flutter_test/flutter_test.dart';
 

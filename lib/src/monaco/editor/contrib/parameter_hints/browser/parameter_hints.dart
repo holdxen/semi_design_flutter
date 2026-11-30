@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/parameterHints/browser/parameterHints.ts
+// Port of vscode/src/vs/editor/contrib/parameter_hints/browser/parameterHints.ts
 // (142 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

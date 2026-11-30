@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/browser/viewParts/decorations/decorations.ts`.
+// 1:1 replay of `editor/browser/view_parts/decorations/decorations.ts`.
 // Truth: `tool/ts2dart/_batch408_truth.cjs` -> `batch408_truth.json`.
 import 'dart:convert';
 import 'dart:io';

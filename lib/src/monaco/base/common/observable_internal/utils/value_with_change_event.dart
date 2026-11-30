@@ -1,12 +1,12 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/utils/valueWithChangeEvent.ts
+// Port of vscode/src/vs/base/common/observable_internal/utils/valueWithChangeEvent.ts
 // Translated 1:1. `Event.fromObservableLight` -> top-level
 // `eventFromObservableLight`; `instanceof` -> Dart `is`.
 // ---------------------------------------------------------------------------
 
 import '../../event.dart' show eventFromObservableLight;
 import '../base.dart' show IObservable;
-import '../commonFacade/deps.dart' show Event, IValueWithChangeEvent;
+import '../common_facade/deps.dart' show Event, IValueWithChangeEvent;
 import '../debug_name.dart' show DebugOwner;
 import '../observables/observable_from_event.dart' show observableFromEvent;
 

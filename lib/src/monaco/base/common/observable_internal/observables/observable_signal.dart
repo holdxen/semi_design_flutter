@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/observables/observableSignal.ts
+// Port of vscode/src/vs/base/common/observable_internal/observables/observableSignal.ts
 // Translated 1:1.
 // ---------------------------------------------------------------------------
 

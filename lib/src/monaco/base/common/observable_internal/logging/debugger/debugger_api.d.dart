@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/base/common/observableInternal/logging/debugger/debuggerApi.d.ts
+// vscode/src/vs/base/common/observable_internal/logging/debugger/debuggerApi.d.ts
 // This is a type-only declaration file. TS interfaces -> Dart value classes,
 // string-literal unions -> class static consts, `Record<K,V>` -> Map<K,V>,
 // structural `type` aliases -> classes mirroring every field. No runtime logic

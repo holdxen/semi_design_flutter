@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.ts
+// 1:1 replay of editor/contrib/inline_completions/browser/hints_widget/inlineCompletionsHintsWidget.ts
 // (432 lines) against truth produced by tool/ts2dart/_batch752_truth.cjs
 // (real TS + fake DOM/editor/services/controller/observable modules).
 import 'dart:convert';

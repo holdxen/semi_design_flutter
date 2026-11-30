@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towersLayout.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/utils/towersLayout.ts
 // (42 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

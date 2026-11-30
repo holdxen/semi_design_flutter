@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorMenu.ts @bfbf12b (300 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/components/gutterIndicatorMenu.ts @bfbf12b (300 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - DOM nodes (`n.div` / `n.elem` / `LiveElement`), `KeybindingLabel`,

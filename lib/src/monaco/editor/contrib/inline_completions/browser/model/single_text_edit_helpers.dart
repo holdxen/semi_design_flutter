@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.ts
+// vscode/src/vs/editor/contrib/inline_completions/browser/model/singleTextEditHelpers.ts
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c
 //
 // Adaptations:

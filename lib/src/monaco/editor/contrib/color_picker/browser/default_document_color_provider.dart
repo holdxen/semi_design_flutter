@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/defaultDocumentColorProvider.ts
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/defaultDocumentColorProvider.ts
 // @bfbf12b
 // Translated 1:1. `IColorInformation`/`IColorPresentation`/`ITextModel` are
 // erased interfaces (common/languages.ts + model.ts); carried by local value

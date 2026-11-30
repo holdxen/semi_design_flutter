@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/flexBoxLayout.ts
+// vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/utils/flexBoxLayout.ts
 
 /// 1:1: `export interface IFlexBoxPartExtensionRule`
 class IFlexBoxPartExtensionRule {

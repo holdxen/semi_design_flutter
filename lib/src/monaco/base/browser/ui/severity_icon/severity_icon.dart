@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/base/browser/ui/severityIcon/severityIcon.ts
+// 1:1 port of vscode/src/vs/base/browser/ui/severity_icon/severityIcon.ts
 
 import '../../../common/codicons.dart' show Codicon;
 import '../../../common/severity.dart' show Severity;

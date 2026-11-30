@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/tokens/treeSitter/
+// Port of vscode/src/vs/editor/common/model/tokens/tree_sitter/
 // treeSitterTokenizationImpl.ts @bfbf12b (816 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

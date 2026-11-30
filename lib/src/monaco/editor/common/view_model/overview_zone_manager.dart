@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/common/viewModel/overviewZoneManager.ts
+// 1:1 port of vs/editor/common/view_model/overviewZoneManager.ts
 
 class Constants {
   static const int MINIMUM_HEIGHT = 4;

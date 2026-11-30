@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/
-// inlineEditsViews/longDistanceHint/longDistnaceWidgetPlacement.ts (189 lines).
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/
+// inlineEditsViews/long_distance_hint/longDistnaceWidgetPlacement.ts (189 lines).
 // Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

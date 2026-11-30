@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/stickyScroll/browser/stickyScrollProvider.ts @bfbf12b (252 lines).
+// 1:1 port of vs/editor/contrib/sticky_scroll/browser/stickyScrollProvider.ts @bfbf12b (252 lines).
 // External collaborators (editor, services, model provider, scheduler, events)
 // are injected through [StickyScrollProviderEnvironment] so the candidate
 // selection algorithm can be replayed headlessly; algorithms are unchanged.

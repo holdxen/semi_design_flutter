@@ -2,7 +2,7 @@
 //   base/common/ime.ts
 //   platform/instantiation/common/descriptors.ts
 //   base/browser/history.ts
-//   editor/.../bracketPairsTree/beforeEditPositionMapper.ts
+//   editor/.../bracket_pairs_tree/beforeEditPositionMapper.ts
 // Assertions mirror the semantics of the TypeScript originals.
 
 import 'package:flutter_test/flutter_test.dart';

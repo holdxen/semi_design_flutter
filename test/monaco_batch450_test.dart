@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/browser/gpu/renderStrategy/fullFileRenderStrategy.wgsl.ts` (93 lines).
+// `editor/browser/gpu/render_strategy/fullFileRenderStrategy.wgsl.ts` (93 lines).
 // Truth: `tool/ts2dart/_batch450_truth.cjs` -> `batch450_truth.json`.
 //
 // NOTE: parked at 450; numbers 403/404 are owned by a concurrent session.

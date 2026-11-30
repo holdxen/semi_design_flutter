@@ -1,9 +1,9 @@
 // 1:1 port parity tests for batch 13:
-//   editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towersLayout.ts
-//   editor/browser/viewParts/minimap/minimapCharSheet.ts
+//   editor/contrib/inline_completions/browser/view/inline_edits/utils/towersLayout.ts
+//   editor/browser/view_parts/minimap/minimapCharSheet.ts
 //   editor/browser/config/tabFocus.ts
 //   platform/notification/common/notificationMessage.ts
-//   editor/browser/widget/multiDiffEditor/utils.ts
+//   editor/browser/widget/multi_diff_editor/utils.ts
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/utils/towers_layout.dart'
     as towers;

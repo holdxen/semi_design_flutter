@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.ts
+// 1:1 port of vscode/src/vs/editor/common/diff/default_lines_diff_computer/algorithms/diffAlgorithm.ts
 // 严格 1:1 翻译，勿改类名/API。
 import '../../../../../base/common/arrays.dart' show forEachAdjacent;
 import '../../../../../base/common/errors.dart' show BugIndicatingError;

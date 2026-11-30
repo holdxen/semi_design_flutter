@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/bracketMatching/test/browser/bracketMatching.test.ts
+// Port of vscode/src/vs/editor/contrib/bracket_matching/test/browser/bracketMatching.test.ts
 // @bfbf12b (237 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `instantiateTestCodeEditor` / `createCodeEditorServices` and the

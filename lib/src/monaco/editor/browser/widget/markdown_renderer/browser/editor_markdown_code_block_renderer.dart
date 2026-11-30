@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/markdownRenderer/browser/
+// Port of vscode/src/vs/editor/browser/widget/markdown_renderer/browser/
 // editorMarkdownCodeBlockRenderer.ts @bfbf12b (80 lines). Translated 1:1.
 //
 // Adaptations: erased services / DOM objects are read via `as dynamic`;

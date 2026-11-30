@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/dropOrPasteInto/browser/edit.ts
+// Port of vscode/src/vs/editor/contrib/drop_or_paste_into/browser/edit.ts
 // (106 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

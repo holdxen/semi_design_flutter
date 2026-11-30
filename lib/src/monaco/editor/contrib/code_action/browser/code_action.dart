@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/codeAction/browser/codeAction.ts
+// Port of vscode/src/vs/editor/contrib/code_action/browser/codeAction.ts
 // (389 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased service interfaces (ICommandService, ITelemetryService,

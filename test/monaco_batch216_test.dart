@@ -1,6 +1,6 @@
 // Truth replay for batch216:
-//   `editor/common/viewModel/screenReaderSimpleModel.ts`
-//   `editor/browser/controller/editContext/screenReaderUtils.ts`.
+//   `editor/common/view_model/screenReaderSimpleModel.ts`
+//   `editor/browser/controller/edit_context/screenReaderUtils.ts`.
 //
 // Expectations come from `tool/ts2dart/batch216_truth.json`, produced by
 // `tool/ts2dart/_batch216_truth.cjs` (real transpiled strategy + a

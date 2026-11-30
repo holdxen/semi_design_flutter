@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.ts @bfbf12b (482 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/controller/inlineCompletionsController.ts @bfbf12b (482 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (mechanical only; no refactoring of the algorithm):
 //   - `ICodeEditor`, `InlineCompletionsModel`, `ObservableSuggestWidgetAdapter`,

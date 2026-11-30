@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/stickyScroll/browser/stickyScrollWidget.ts
+// Port of vscode/src/vs/editor/contrib/sticky_scroll/browser/stickyScrollWidget.ts
 // @bfbf12b (579 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

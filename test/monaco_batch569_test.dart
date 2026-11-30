@@ -1,4 +1,4 @@
-// 1:1 replay of editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts.
+// 1:1 replay of editor/standalone/browser/quick_access/standaloneGotoSymbolQuickAccess.ts.
 // Truth: tool/ts2dart/_batch569_truth.cjs -> batch569_truth.json.
 import 'dart:convert';
 import 'dart:io';

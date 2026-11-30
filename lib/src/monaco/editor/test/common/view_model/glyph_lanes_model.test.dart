@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/viewModel/glyphLanesModel.test.ts
+// Port of vscode/src/vs/editor/test/common/view_model/glyphLanesModel.test.ts
 // @bfbf12b
 // Translated 1:1. All four cases preserved.
 // ---------------------------------------------------------------------------

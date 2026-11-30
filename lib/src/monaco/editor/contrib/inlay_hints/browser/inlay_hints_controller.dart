@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlayHints/browser/inlayHintsController.ts
+// Port of vscode/src/vs/editor/contrib/inlay_hints/browser/inlayHintsController.ts
 // @bfbf12b (819 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

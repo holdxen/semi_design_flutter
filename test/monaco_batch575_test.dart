@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts.
+// 1:1 replay of editor/contrib/inline_completions/browser/inlineCompletionsAccessibleView.ts.
 // Truth: tool/ts2dart/_batch575_truth.cjs -> batch575_truth.json.
 import 'dart:convert';
 import 'dart:io';

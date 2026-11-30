@@ -1,5 +1,5 @@
 // Truth-driven tests for batch133:
-// editor/browser/controller/editContext/native/nativeEditContextUtils.ts
+// editor/browser/controller/edit_context/native/nativeEditContextUtils.ts
 import 'dart:convert';
 import 'dart:io';
 

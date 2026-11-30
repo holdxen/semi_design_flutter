@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inPlaceReplace/browser/inPlaceReplace.ts.
+// 1:1 replay of editor/contrib/in_place_replace/browser/inPlaceReplace.ts.
 // Truth: tool/ts2dart/_batch615_truth.cjs -> batch615_truth.json.
 import 'dart:convert';
 import 'dart:io';

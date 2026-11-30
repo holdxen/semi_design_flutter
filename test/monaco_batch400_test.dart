@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/contrib/semanticTokens/common/semanticTokensConfig.ts` (22 lines).
+// `editor/contrib/semantic_tokens/common/semanticTokensConfig.ts` (22 lines).
 // Truth: `tool/ts2dart/_batch400_truth.cjs` -> `batch400_truth.json`.
 //
 // NOTE: this file bounced between numbers 331/332, both already owned by a

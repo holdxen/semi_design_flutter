@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/browser/viewParts/editorScrollbar/editorScrollbar.ts
+// 1:1 port of vscode/src/vs/editor/browser/view_parts/editor_scrollbar/editorScrollbar.ts
 // Adaptations (documented inline):
 //   - `ViewPart._context` is library-private in the Dart port, so the subclass
 //     keeps its own reference to the same ViewContext.

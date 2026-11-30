@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/
 //   inlineEdits/utils/utils.ts @bfbf12b (448 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

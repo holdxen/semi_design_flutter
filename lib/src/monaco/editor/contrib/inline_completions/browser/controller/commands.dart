@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/controller/commands.ts @bfbf12b (425 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/controller/commands.ts @bfbf12b (425 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:
 //   - The controller / editor / platform services are `dynamic` carriers

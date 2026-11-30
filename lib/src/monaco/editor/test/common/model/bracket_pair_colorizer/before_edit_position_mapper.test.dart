@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts
+// Port of vscode/src/vs/editor/test/common/model/bracket_pair_colorizer/beforeEditPositionMapper.test.ts
 // Translated 1:1. The mocha suite's active cases become Dart functions; each
 // case is a visual grid comparison produced by compute().
 //   - TextEdit (extends TextEditInfo) -> subclass with newText field.

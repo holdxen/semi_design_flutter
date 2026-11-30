@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/stickyScroll/browser/stickyScrollActions.ts
+// Port of vscode/src/vs/editor/contrib/sticky_scroll/browser/stickyScrollActions.ts
 // (149 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: action metadata and collaborators are injected as carriers.

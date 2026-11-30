@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/codeAction/browser/codeActionMenu.ts.
+// 1:1 replay of editor/contrib/code_action/browser/codeActionMenu.ts.
 // Truth: tool/ts2dart/_batch543_truth.cjs -> batch543_truth.json.
 import 'dart:convert';
 import 'dart:io';

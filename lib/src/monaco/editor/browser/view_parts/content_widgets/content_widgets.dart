@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/contentWidgets/
+// Port of vscode/src/vs/editor/browser/view_parts/content_widgets/
 // contentWidgets.ts @bfbf12b (642 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

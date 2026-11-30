@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/dropOrPasteInto/browser/
+// Port of vscode/src/vs/editor/contrib/drop_or_paste_into/browser/
 //   copyPasteController.ts @bfbf12b (677 lines, **no DOM references**).
 //   Translated 1:1.
 //

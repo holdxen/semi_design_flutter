@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/base/test/common/virtualScheduling/processor.ts
+// vscode/src/vs/base/test/common/virtual_scheduling/processor.ts
 
 import 'dart:async';
 

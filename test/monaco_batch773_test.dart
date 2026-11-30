@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts
+// 1:1 replay of editor/browser/widget/diff_editor/features/movedBlocksLinesFeature.ts
 // (377 lines) against truth produced by tool/ts2dart/_batch773_truth.cjs
 // (real TS + fake DOM / observable / editor / diff model / view zones / actions).
 // Each case starts from a fresh _State; numbers are normalized with `toDouble()`

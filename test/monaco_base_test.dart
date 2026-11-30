@@ -103,7 +103,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/view_model/overview
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbar_state.dart' as sb;
 import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/compressed_virtualized_scroll_layout.dart' as cvsl;
 import 'package:semi_design_flutter/src/monaco/base/test/common/execution_graph.dart' as eg;
-import 'package:semi_design_flutter/src/monaco/base/common/naturalLanguage/korean.dart' as korean;
+import 'package:semi_design_flutter/src/monaco/base/common/natural_language/korean.dart' as korean;
 import 'package:semi_design_flutter/src/monaco/base/common/stopwatch.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/symbols.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/types.dart';
@@ -2375,7 +2375,7 @@ void main() {
     });
   });
 
-  group('observableInternal/logging/debugger/rpc.ts', () {
+  group('observable_internal/logging/debugger/rpc.ts', () {
     test('API proxies are not thenable', () async {
       final channel = _TestChannel();
       final connection = rpc.SimpleTypedRpcConnection.createHost((_) => channel, () => _TestSide());
@@ -2431,7 +2431,7 @@ void main() {
     });
   });
 
-  group('editor/contrib/inlineCompletions/browser/model/graph.ts', () {
+  group('editor/contrib/inline_completions/browser/model/graph.ts', () {
     // Mirrors graph.test.ts (DirectedGraph) exactly.
     List<String> Function(String) outgoing(Map<String, List<String>> m) =>
         (node) => m[node] ?? <String>[];
@@ -2720,7 +2720,7 @@ void main() {
     });
   });
 
-  group('editor/browser/viewParts/minimap/minimapDirtyRows.ts', () {
+  group('editor/browser/view_parts/minimap/minimapDirtyRows.ts', () {
     // Mirrors minimapDirtyRows.test.ts RowSignatures.diff cases.
     mdr.RowSignatures rows(List<List<dynamic>> drawings, [int height = 10]) {
       final result = mdr.RowSignatures(height);
@@ -2774,7 +2774,7 @@ void main() {
     });
   });
 
-  group('editor/common/viewModel/overviewZoneManager.ts', () {
+  group('editor/common/view_model/overviewZoneManager.ts', () {
     // Mirrors overviewZoneManager.test.ts exactly.
     void expectZones(List<ozm.ColorZone> a, List<ozm.ColorZone> b) {
       expect(a.length, b.length);
@@ -2860,7 +2860,7 @@ void main() {
     });
   });
 
-  group('editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollLayout.ts', () {
+  group('editor/browser/widget/multi_diff_editor/compressedVirtualizedScrollLayout.ts', () {
     // Mirrors the 4 pure-function cases of compressedVirtualizedScrollLayout.test.ts.
     // (The other cases exercise DOM/CSS view code not in this port.)
     test('describes mixed-height content in complete and rendered coordinates', () {
@@ -3091,7 +3091,7 @@ void main() {
       expect(hist.events[1].parent, same(hist.events[0]));
       expect(hist.events[2].label, 'log: hi');
       expect(hist.events[2].time, 16);
-      expect(eg.extractCallerFrame('  at foo.ts:1\n  at /virtualScheduling/x\n  at bar.ts:2'),
+      expect(eg.extractCallerFrame('  at foo.ts:1\n  at /virtual_scheduling/x\n  at bar.ts:2'),
           'foo.ts:1\nbar.ts:2');
       expect(eg.extractCallerFrame(null), isNull);
     });

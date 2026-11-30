@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/structuralDiff/test/common/
+// Port of vscode/src/vs/editor/contrib/structural_diff/test/common/
 //   structuralDiff.test.ts
 // @bfbf12b
 //

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/theme.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/theme.ts
 // (231 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: color identifiers are strings; registration data is replayed

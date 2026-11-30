@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/codeAction/test/browser/codeAction.test.ts @bfbf12b (291 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/code_action/test/browser/codeAction.test.ts @bfbf12b (291 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `instantiateTestCodeEditor` / `createTextModel` and the language
 // feature registry are headless carriers around the real ported

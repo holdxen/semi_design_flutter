@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/structuralDiff/common/structuralDiff.contribution.ts
+// Port of vscode/src/vs/editor/contrib/structural_diff/common/structuralDiff.contribution.ts
 // (33 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: registries and structural-diff helpers are injected as narrow

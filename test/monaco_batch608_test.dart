@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inlayHints/browser/inlayHintsContribution.ts.
+// 1:1 replay of editor/contrib/inlay_hints/browser/inlayHintsContribution.ts.
 // Truth: tool/ts2dart/_batch608_truth.cjs -> batch608_truth.json.
 import 'dart:convert';
 import 'dart:io';

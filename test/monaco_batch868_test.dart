@@ -2,9 +2,9 @@
 // Rendered into test/monaco_batch868_test.dart by tool/ts2dart/_gen_batch868.py.
 //
 // Real-port replay of the official
-//   editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.ts
+//   editor/contrib/semantic_tokens/test/browser/documentSemanticTokens.test.ts
 // (574 lines, 11 tests) against the 1:1 port of
-//   editor/contrib/semanticTokens/browser/documentSemanticTokens.ts
+//   editor/contrib/semantic_tokens/browser/documentSemanticTokens.ts
 // plus the already-ported ModelService / TextModel / LanguageService /
 // LanguageFeaturesService / SemanticTokensStylingService /
 // LanguageFeatureDebounceService / getSemanticTokens.
@@ -16,7 +16,7 @@
 // value is compared with the recorded `actual` from
 // tool/ts2dart/batch868_truth.json (never against an assertion's hand-written
 // expectation). The same truth is mirrored in
-// lib/src/monaco/editor/contrib/semanticTokens/test/browser/
+// lib/src/monaco/editor/contrib/semantic_tokens/test/browser/
 // documentSemanticTokens.test.dart, whose data table is cross-checked here.
 //
 // Model ids are normalized to $model0, $model1, ... by creation order within a

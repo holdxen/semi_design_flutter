@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/codeAction/browser/codeActionCommands.ts
+// Port of vscode/src/vs/editor/contrib/code_action/browser/codeActionCommands.ts
 // (303 lines). Translated 1:1. Do not refactor.
 // Adaptations: action descriptors are erased maps; controller lookup is a seam.
 // ---------------------------------------------------------------------------

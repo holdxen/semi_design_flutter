@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // 1:1 port of
-// vscode/src/vs/editor/contrib/documentSymbols/browser/documentSymbols.ts
+// vscode/src/vs/editor/contrib/document_symbols/browser/documentSymbols.ts
 // (26 lines).
 //
 // Registers the `_executeDocumentSymbolProvider` command: resolve the resource,

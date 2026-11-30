@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/controller/editContext/textArea/textAreaEditContextState.ts
+// vscode/src/vs/editor/browser/controller/edit_context/text_area/textAreaEditContextState.ts
 //
 // The text area's shadow state: reading it back, comparing it, writing it and
 // diffing consecutive states into an input/type event.

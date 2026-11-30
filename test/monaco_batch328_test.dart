@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/contrib/dropOrPasteInto/browser/pasteEditSession.ts` (22 lines).
+// `editor/contrib/drop_or_paste_into/browser/pasteEditSession.ts` (22 lines).
 //
 // Truth: `tool/ts2dart/_batch328_truth.cjs` -> `batch328_truth.json`.
 import 'dart:convert';

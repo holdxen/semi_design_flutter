@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/model/bracketPairColorizer/
+// Port of vscode/src/vs/editor/test/common/model/bracket_pair_colorizer/
 // concat23Trees.test.ts. Translated 1:1. The six mocha cases become Dart
 // functions carrying the exact `assert.ok` checks.
 // `ensureNoDisposablesAreLeakedInTestSuite()` is a suite-level harness hook and

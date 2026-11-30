@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // 1:1 port of
-// vscode/src/vs/editor/contrib/inlineCompletions/browser/model/
+// vscode/src/vs/editor/contrib/inline_completions/browser/model/
 // InlineSuggestAlternativeAction.ts (19 lines).
 //
 // TS declares a `type` alias plus a merged namespace holding one function. The

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of vscode/src/vs/editor/test/common/modes/... (colorPicker pointer
-// monitor test): editor/contrib/colorPicker/test/browser/
+// monitor test): editor/contrib/color_picker/test/browser/
 // colorPickerPointerMonitor.test.ts (62 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

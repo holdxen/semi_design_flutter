@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/test/browser/editKind.test.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/test/browser/editKind.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.
 //

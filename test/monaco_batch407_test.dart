@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/contrib/inlineCompletions/browser/model/computeGhostText.ts`.
+//   `editor/contrib/inline_completions/browser/model/computeGhostText.ts`.
 // Truth: `tool/ts2dart/_batch407_truth.cjs` -> `batch407_truth.json`.
 import 'dart:convert';
 import 'dart:io';

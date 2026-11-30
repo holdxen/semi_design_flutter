@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/gpu/renderStrategy/baseRenderStrategy.ts.
+// 1:1 replay of editor/browser/gpu/render_strategy/baseRenderStrategy.ts.
 // Truth: tool/ts2dart/_batch552_truth.cjs -> batch552_truth.json.
 import 'dart:convert';
 import 'dart:io';

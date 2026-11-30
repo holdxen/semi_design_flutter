@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/viewModel/minimapTokensColorTracker.ts
+// Port of vscode/src/vs/editor/common/view_model/minimapTokensColorTracker.ts
 // Translated 1:1. Structure, members and semantics preserved.
 // Verified against the TypeScript transpile truth (batch422).
 // ---------------------------------------------------------------------------

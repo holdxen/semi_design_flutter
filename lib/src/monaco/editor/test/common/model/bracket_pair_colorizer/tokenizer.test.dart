@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/test/common/model/bracketPairColorizer/tokenizer.test.ts @bfbf12b (216 lines).
+// 1:1 port of vs/editor/test/common/model/bracket_pair_colorizer/tokenizer.test.ts @bfbf12b (216 lines).
 // Test-file port: the TokenizedDocument / TokenInfo helpers and the Basic case
 // are translated verbatim. Test-model services and the tokenizer are headless
 // fakes injected via [TokenizerTestEnv] so the test body's record can be

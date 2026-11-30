@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Generated 1:1 from vscode/src/vs/editor/contrib/linkedEditing/test/browser/
+// Generated 1:1 from vscode/src/vs/editor/contrib/linked_editing/test/browser/
 // linkedEditing.test.ts @bfbf12b (batch851, record-replay).
 // Do not edit by hand - regenerate with tool/ts2dart/_gen_batch851.py.
 //

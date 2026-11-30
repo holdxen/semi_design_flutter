@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.ts @bfbf12b (279 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/model/suggestWidgetAdapter.ts @bfbf12b (279 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (mechanical only; no refactoring of the source logic):
 //   - `ICodeEditor`, `ITextModel`, `CompletionItem` and `SuggestController` are

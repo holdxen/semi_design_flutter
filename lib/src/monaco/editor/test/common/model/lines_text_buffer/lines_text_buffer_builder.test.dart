@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of
-// vscode/src/vs/editor/test/common/model/linesTextBuffer/linesTextBufferBuilder.test.ts
+// vscode/src/vs/editor/test/common/model/lines_text_buffer/linesTextBufferBuilder.test.ts
 // @bfbf12b (71 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `createTextBufferFactory` is a headless carrier reproducing the

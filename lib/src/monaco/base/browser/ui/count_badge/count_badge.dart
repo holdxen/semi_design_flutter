@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/base/browser/ui/countBadge/countBadge.ts
+// 1:1 port of vscode/src/vs/base/browser/ui/count_badge/countBadge.ts
 import '../../dom.dart' as dom;
 import '../../../common/lifecycle.dart' as lifecycle;
 import '../../../common/strings.dart' as strings;

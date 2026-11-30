@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/controller/editContext/textArea/textAreaEditContextRegistry.ts
+// vscode/src/vs/editor/browser/controller/edit_context/text_area/textAreaEditContextRegistry.ts
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c
 //
 // Adaptations:

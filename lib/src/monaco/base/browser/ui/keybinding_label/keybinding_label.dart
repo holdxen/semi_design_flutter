@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/base/browser/ui/keybindingLabel/keybindingLabel.ts
+// 1:1 port of vscode/src/vs/base/browser/ui/keybinding_label/keybindingLabel.ts
 import '../../dom.dart' as dom;
 import '../../../common/keybinding_labels.dart' show UILabelProvider;
 import '../../../common/keybindings.dart' show ResolvedChord, ResolvedKeybinding;

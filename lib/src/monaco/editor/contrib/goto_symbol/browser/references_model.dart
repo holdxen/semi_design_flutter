@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/gotoSymbol/browser/referencesModel.ts
+// Port of vscode/src/vs/editor/contrib/goto_symbol/browser/referencesModel.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Carriers:

@@ -1,6 +1,6 @@
 // 1:1 replay of
-//   `editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.ts` (46 lines),
-//   `editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.ts` (48 lines).
+//   `editor/contrib/insert_final_new_line/browser/insertFinalNewLineCommand.ts` (46 lines),
+//   `editor/contrib/in_place_replace/browser/inPlaceReplaceCommand.ts` (48 lines).
 // Truth: `tool/ts2dart/_batch332_truth.cjs` -> `batch332_truth.json`.
 import 'dart:convert';
 import 'dart:io';

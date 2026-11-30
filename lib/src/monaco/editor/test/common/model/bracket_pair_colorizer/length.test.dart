@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/model/bracketPairColorizer/length.test.ts
+// Port of vscode/src/vs/editor/test/common/model/bracket_pair_colorizer/length.test.ts
 // Translated 1:1. The two mocha cases become Dart functions carrying the exact
 // `strictEqual` / `deepStrictEqual` assertions.
 // `lengthToObj(...).toString()` in TS yields `'<lineCount>,<columnCount>'`;

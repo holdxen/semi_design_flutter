@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/gpu/renderStrategy/
+// Port of vscode/src/vs/editor/browser/gpu/render_strategy/
 // viewportRenderStrategy.ts @bfbf12b (488 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/gotoSymbol/test/browser/referencesModel.test.ts
+// vscode/src/vs/editor/contrib/goto_symbol/test/browser/referencesModel.test.ts
 // (42 lines).
 //
 // The official mocha suite becomes Dart functions carrying the same

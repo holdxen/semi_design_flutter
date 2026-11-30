@@ -1,5 +1,5 @@
 // batch909: focused verification of
-// editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jumpToView.ts
+// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/jumpToView.ts
 //
 // Truth source: tool/ts2dart/_batch909_truth.cjs, which extracts the REAL
 // `_layout = derived(...)` body and runs it against fake observables. Values

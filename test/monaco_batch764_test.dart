@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/colorPicker/browser/colorDetector.ts (322 lines)
+// 1:1 replay of editor/contrib/color_picker/browser/colorDetector.ts (322 lines)
 // against truth produced by tool/ts2dart/_batch764_truth.cjs (real TS + fake
 // editor / model / color provider / configuration / debounce / timer / CSS
 // services). Each case starts from a fresh _State; numbers are normalized with

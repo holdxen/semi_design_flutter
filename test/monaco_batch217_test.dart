@@ -1,5 +1,5 @@
 // Truth replay for batch217:
-//   `editor/browser/controller/editContext/textArea/textAreaEditContextState.ts`.
+//   `editor/browser/controller/edit_context/text_area/textAreaEditContextState.ts`.
 //
 // Expectations come from `tool/ts2dart/batch217_truth.json`, produced by
 // `tool/ts2dart/_batch217_truth.cjs` (real transpiled module + real

@@ -1,4 +1,4 @@
-// 1:1 replay of bracketPairsTextModelPart/bracketPairsTree/tokenizer.ts:
+// 1:1 replay of bracketPairsTextModelPart/bracket_pairs_tree/tokenizer.ts:
 // FastTokenizer token streams (brackets + newlines + no-bracket fallback),
 // peek/skip semantics, TextBufferTokenizer over a fake ITokenizerSource
 // (plain lines, bracket metadata, multi-line text heuristics, skip,

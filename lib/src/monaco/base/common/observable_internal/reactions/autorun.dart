@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/reactions/autorun.ts
+// Port of vscode/src/vs/base/common/observable_internal/reactions/autorun.ts
 // Translated 1:1. TS `const enum`/namespaces -> static const/toplevel; object
 // literal option bags -> carrier classes; `bind(reader)` is implicit for Dart
 // method tears; `Map` uses Dart value equality (the project's standard
@@ -14,7 +14,7 @@ import '../base.dart'
         IReaderWithStore,
         ISettableObservable;
 import '../change_tracker.dart' show IChangeTracker;
-import '../commonFacade/deps.dart'
+import '../common_facade/deps.dart'
     show DisposableStore, IDisposable, toDisposable;
 import '../debug_location.dart' show DebugLocation;
 import '../debug_name.dart' show DebugNameData, DebugNameDataLike, IDebugNameData;

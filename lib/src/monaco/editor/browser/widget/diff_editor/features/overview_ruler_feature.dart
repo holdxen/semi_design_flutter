@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/diffEditor/features/overviewRulerFeature.ts
+// Port of vscode/src/vs/editor/browser/widget/diff_editor/features/overviewRulerFeature.ts
 // (175 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

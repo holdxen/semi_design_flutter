@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/editor/contrib/inlineCompletions/browser/model/graph.ts
+// vscode/src/vs/editor/contrib/inline_completions/browser/model/graph.ts
 
 /// 1:1: `class DirectedGraph<T>`
 class DirectedGraph<T> {

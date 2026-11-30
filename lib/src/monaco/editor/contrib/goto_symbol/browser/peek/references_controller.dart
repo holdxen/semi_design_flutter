@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/gotoSymbol/browser/peek/
+// Port of vscode/src/vs/editor/contrib/goto_symbol/browser/peek/
 //   referencesController.ts @bfbf12b (430 lines, **no DOM references**).
 //   Translated 1:1.
 //

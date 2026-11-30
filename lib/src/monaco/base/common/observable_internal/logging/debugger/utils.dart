@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/logging/debugger/utils.ts
+// Port of vscode/src/vs/base/common/observable_internal/logging/debugger/utils.ts
 // Translated 1:1 from TypeScript. The Node/DOM global `Timeout` + setTimeout/
 // clearTimeout -> dart:async `Timer`. Generic object indexing (`target[key]`,
 // `for (const key in source)`) -> `Map<String, Object?>`; the TS

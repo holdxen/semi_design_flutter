@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerParticipant.ts @bfbf12b (139 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/standalone_color_picker/standaloneColorPickerParticipant.ts @bfbf12b (139 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ICodeEditor`, `IActiveCodeEditor`, `IThemeService`,

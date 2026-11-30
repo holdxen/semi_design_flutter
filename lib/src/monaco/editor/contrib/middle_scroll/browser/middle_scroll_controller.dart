@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/middleScroll/browser/
+// Port of vscode/src/vs/editor/contrib/middle_scroll/browser/
 //   middleScrollController.ts @bfbf12b (159 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

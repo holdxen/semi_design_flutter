@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/glyphMargin/glyphMargin.ts
+// Port of vscode/src/vs/editor/browser/view_parts/glyph_margin/glyphMargin.ts
 // (515 lines). Translated 1:1. Do not refactor.
 // Adaptations: DOM nodes, ViewContext/RenderingContext and widget contracts
 // are dynamic carriers; view-layer base classes are mirrored with minimal

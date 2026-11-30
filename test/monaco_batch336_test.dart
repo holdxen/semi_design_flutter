@@ -1,7 +1,7 @@
 // 1:1 replay of
 //   `editor/browser/view/dynamicViewOverlay.ts` (15 lines),
 //   `editor/common/cursor/cursorContext.ts` (24 lines),
-//   `editor/contrib/inlineCompletions/browser/controller/common.ts` (17 lines).
+//   `editor/contrib/inline_completions/browser/controller/common.ts` (17 lines).
 // Truth: `tool/ts2dart/_batch336_truth.cjs` -> `batch336_truth.json`.
 import 'dart:convert';
 import 'dart:io';

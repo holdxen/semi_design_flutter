@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/model/linesTextBuffer/
+// Port of vscode/src/vs/editor/test/common/model/lines_text_buffer/
 //   linesTextBuffer.test.ts  (suite: PieceTreeTextBuffer._getInverseEdits)
 // @bfbf12b
 // Translated 1:1. Do not refactor.

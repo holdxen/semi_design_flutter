@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/viewParts/viewLines/viewLine.ts` (756 lines).
+//   `editor/browser/view_parts/view_lines/viewLine.ts` (756 lines).
 // Truth: `tool/ts2dart/_batch344_truth.cjs` -> `batch344_truth.json`.
 import 'dart:convert';
 import 'dart:io';

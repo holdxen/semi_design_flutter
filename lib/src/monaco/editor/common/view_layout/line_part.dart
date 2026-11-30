@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/viewLayout/linePart.ts
+// Port of vscode/src/vs/editor/common/view_layout/linePart.ts
 // Translated 1:1 from TypeScript. `const enum LinePartMetadata` -> class with
 // static const members (bit masks preserved verbatim, incl. 0b literals).
 // The `_linePartBrand: void` nominal field -> a private marker field.

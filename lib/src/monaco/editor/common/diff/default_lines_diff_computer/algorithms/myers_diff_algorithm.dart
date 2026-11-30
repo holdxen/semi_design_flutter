@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// 1:1 翻译自 vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/algorithms/myersDiffAlgorithm.ts
+// 1:1 翻译自 vscode/src/vs/editor/common/diff/default_lines_diff_computer/algorithms/myersDiffAlgorithm.ts
 
 import '../../../core/ranges/offset_range.dart';
 import 'diff_algorithm.dart';

@@ -1,5 +1,5 @@
 // 1:1 replay of
-// editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.ts
+// editor/contrib/inline_completions/browser/model/suggestWidgetAdapter.ts
 // (279 lines) against truth produced by
 // tool/ts2dart/_batch757_truth.cjs (real TS + fake editor / suggest widget /
 // services / observable modules). Every case resets the fake environment.

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towersLayout.ts.
+// 1:1 replay of editor/contrib/inline_completions/browser/view/inline_edits/utils/towersLayout.ts.
 // Truth: tool/ts2dart/_batch589_truth.cjs -> batch589_truth.json.
 import 'dart:convert';
 import 'dart:io';

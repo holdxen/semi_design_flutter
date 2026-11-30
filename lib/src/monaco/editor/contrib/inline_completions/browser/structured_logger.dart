@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/structuredLogger.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/structuredLogger.ts
 // Translated 1:1 from TypeScript.
 //   - `@IContextKeyService` / `@IDataChannelService` DI decorators -> explicit
 //     service-type constructor params.

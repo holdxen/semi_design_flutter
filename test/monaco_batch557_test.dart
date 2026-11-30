@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/lineSelection/test/browser/lineSelection.test.ts.
+// 1:1 replay of editor/contrib/line_selection/test/browser/lineSelection.test.ts.
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/contrib/line_selection/test/browser/line_selection.test.dart'

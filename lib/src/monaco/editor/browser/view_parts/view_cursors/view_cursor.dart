@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/browser/viewParts/viewCursors/viewCursor.ts @bfbf12b
+// 1:1 port of vscode/src/vs/editor/browser/view_parts/view_cursors/viewCursor.ts @bfbf12b
 // Adaptations (documented inline):
 //   - TS tuples/interfaces are replayed as small Dart classes (`_GraphemePosition`,
 //     `IViewCursorRenderData`) with the same field names.

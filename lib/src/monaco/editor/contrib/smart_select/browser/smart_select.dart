@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/smartSelect/browser/smartSelect.ts
+// Port of vscode/src/vs/editor/contrib/smart_select/browser/smartSelect.ts
 // (320 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased TS interfaces -> local carriers; `ICodeEditor` etc. are

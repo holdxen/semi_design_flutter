@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/base/common/observableInternal/debugName.ts
+// vscode/src/vs/base/common/observable_internal/debugName.ts
 // Mirrors DebugNameData, getDebugName/computeDebugName, findKey, formatOwner,
 // getClassName and getFunctionName file-for-file.
 // Platform adaptations: JS WeakMap -> identity HashMap (no weak refs in Dart);

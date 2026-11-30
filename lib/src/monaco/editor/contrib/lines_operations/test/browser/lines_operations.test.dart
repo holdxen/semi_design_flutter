@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/linesOperations/test/browser/
+// Port of vscode/src/vs/editor/contrib/lines_operations/test/browser/
 //   linesOperations.test.ts
 // @bfbf12b
 // Mirror data table of the official test (55 cases, 65 `withTestCodeEditor`

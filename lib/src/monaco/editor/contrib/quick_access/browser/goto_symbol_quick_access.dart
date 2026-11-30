@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/quickAccess/browser/
+// Port of vscode/src/vs/editor/contrib/quick_access/browser/
 //   gotoSymbolQuickAccess.ts @bfbf12b (488 lines, **no DOM references**).
 //   Translated 1:1.
 //

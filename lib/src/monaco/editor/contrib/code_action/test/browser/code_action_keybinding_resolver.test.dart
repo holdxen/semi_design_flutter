@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/codeAction/test/browser/
+// Port of vscode/src/vs/editor/contrib/code_action/test/browser/
 // codeActionKeybindingResolver.test.ts
 // Runtime truth: tool/ts2dart/_batch630_truth.cjs
 // Heavy DOM/keybinding carriers are replaced by local fakes that preserve the

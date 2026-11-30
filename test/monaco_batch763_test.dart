@@ -1,4 +1,4 @@
-// 1:1 replay of editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.ts
+// 1:1 replay of editor/common/model/tokens/tree_sitter/treeSitterSyntaxTokenBackend.ts
 // (197 lines) against truth produced by tool/ts2dart/_batch763_truth.cjs
 // (real TS + fake model / tokens / treeSitter / service / observable modules).
 import 'dart:convert';

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/browser/ui/selectBox/selectBox.ts (152 lines).
+// Port of vscode/src/vs/base/browser/ui/select_box/selectBox.ts (152 lines).
 // Translated 1:1. Do not refactor.
 // Adaptations: the two pending concrete delegates are supplied through an
 // injectable factory; erased style interfaces are local carriers.

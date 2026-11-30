@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/caretOperations/browser/caretOperations.ts
+// Port of vscode/src/vs/editor/contrib/caret_operations/browser/caretOperations.ts
 // (63 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

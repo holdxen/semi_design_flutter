@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diffEditor/components/diffEditorViewZones/diffEditorViewZones.ts
+// vscode/src/vs/editor/browser/widget/diff_editor/components/diff_editor_view_zones/diffEditorViewZones.ts
 //
 // File-local carriers reproduce the observable/derived/autorun, scheduler, dom,
 // codicon/theme, font, editor/model, diff view model, renderLines/margin and

@@ -2,7 +2,7 @@
 //   base/common/fuzzyScorer.ts
 //   base/common/labels.ts
 //   editor/test/common/core/random.ts
-//   base/common/observableInternal/commonFacade/cancellation.ts
+//   base/common/observable_internal/common_facade/cancellation.ts
 //   platform/actionWidget/common/actionWidget.ts
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/fuzzy_scorer.dart' as fz;
@@ -11,7 +11,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/path.dart' as path;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' as platform;
 import 'package:semi_design_flutter/src/monaco/base/common/cancellation.dart' as cancel;
 import 'package:semi_design_flutter/src/monaco/base/common/errors.dart' as err;
-import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/commonFacade/cancellation.dart' as cfacade;
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/common_facade/cancellation.dart' as cfacade;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/core/random.dart' as rnd;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart' as rng;
 import 'package:semi_design_flutter/src/monaco/platform/action_widget/common/action_widget.dart' as aw;

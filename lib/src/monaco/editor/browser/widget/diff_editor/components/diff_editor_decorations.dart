@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diffEditor/components/diffEditorDecorations.ts
+// vscode/src/vs/editor/browser/widget/diff_editor/components/diffEditorDecorations.ts
 //
 // File-local carriers reproduce the observable/disposable, line-range, mapping,
 // diff-model, option and registration boundaries; replay configurators let the

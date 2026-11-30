@@ -3,7 +3,7 @@
 //   editor/browser/gpu/css/decorationStyleCache.ts
 //   platform/jsonschemas/common/jsonContributionRegistry.ts
 //   platform/telemetry/common/gdprTypings.ts
-//   base/test/common/virtualScheduling/timeApi.ts
+//   base/test/common/virtual_scheduling/timeApi.ts
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/platform/notification/common/notification_legacy.dart'
     as legacy;

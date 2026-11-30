@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/colorDetector.ts @bfbf12b (322 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/colorDetector.ts @bfbf12b (322 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ICodeEditor`, `ITextModel`, `IConfigurationService`, `ILanguageFeaturesService`,

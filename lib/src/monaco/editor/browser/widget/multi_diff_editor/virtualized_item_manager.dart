@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/browser/widget/multiDiffEditor/virtualizedItemManager.ts @bfbf12b (296 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/virtualizedItemManager.ts @bfbf12b (296 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `errors`, `event`, `lifecycle`, `observable`, `offsetRange` and the

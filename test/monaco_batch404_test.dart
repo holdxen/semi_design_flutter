@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/browser/viewParts/whitespace/whitespace.ts`.
+// 1:1 replay of `editor/browser/view_parts/whitespace/whitespace.ts`.
 // Truth: `tool/ts2dart/_batch404_truth.cjs` -> `batch404_truth.json`.
 import 'dart:convert';
 import 'dart:io';

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/wordHighlighter/browser/wordHighlighter.ts
+// Port of vscode/src/vs/editor/contrib/word_highlighter/browser/wordHighlighter.ts
 // @bfbf12b (1027 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/fontZoom/browser/fontZoom.ts @bfbf12b
+// Port of vscode/src/vs/editor/contrib/font_zoom/browser/fontZoom.ts @bfbf12b
 // Translated 1:1. EditorAction/registration from the local
 // editorExtensionsContracts.dart carrier (editorExtensions.ts pending).
 // ---------------------------------------------------------------------------

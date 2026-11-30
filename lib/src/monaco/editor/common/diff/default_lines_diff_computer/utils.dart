@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/utils.ts
+// 1:1 port of vscode/src/vs/editor/common/diff/default_lines_diff_computer/utils.ts
 
 import '../../../../base/common/char_code.dart' show CharCode;
 import '../../core/ranges/line_range.dart' show LineRange;

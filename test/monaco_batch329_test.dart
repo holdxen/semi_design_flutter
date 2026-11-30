@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.ts`
+// `editor/contrib/inline_completions/browser/model/InlineSuggestAlternativeAction.ts`
 // (19 lines). Truth: `tool/ts2dart/_batch329_truth.cjs` -> `batch329_truth.json`.
 import 'dart:convert';
 import 'dart:io';

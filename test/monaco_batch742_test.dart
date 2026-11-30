@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.ts
+// 1:1 replay of editor/contrib/inline_completions/browser/controller/inlineCompletionsController.ts
 // (482 lines) against tool/ts2dart/batch742_truth.json, produced by
 // tool/ts2dart/_batch742_truth.cjs (real TypeScript + deterministic fakes).
 import 'dart:async';

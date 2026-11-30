@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/test/browser/graph.test.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/test/browser/graph.test.ts
 // Translated 1:1. The mocha suite's active cases become Dart functions.
 // `removeCycles()` returns a Map carrier `{foundCycles: List<T>}`; `T` is
 // instantiated to String or int per case.

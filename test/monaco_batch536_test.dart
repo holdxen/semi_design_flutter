@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/viewParts/overlayWidgets/overlayWidgets.ts.
+// 1:1 replay of editor/browser/view_parts/overlay_widgets/overlayWidgets.ts.
 // Truth: tool/ts2dart/_batch536_truth.cjs -> batch536_truth.json.
 import 'dart:convert';
 import 'dart:io';

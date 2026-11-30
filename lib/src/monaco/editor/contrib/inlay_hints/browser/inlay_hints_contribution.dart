@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlayHints/browser/inlayHintsContribution.ts
+// Port of vscode/src/vs/editor/contrib/inlay_hints/browser/inlayHintsContribution.ts
 // (12 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

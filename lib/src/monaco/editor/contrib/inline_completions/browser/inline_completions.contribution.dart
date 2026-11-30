@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/inlineCompletions.contribution.ts
 // (35 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: registries are injected as narrow callbacks for replay.

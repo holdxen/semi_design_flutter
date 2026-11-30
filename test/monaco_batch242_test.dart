@@ -1,6 +1,6 @@
 // Truth replay for batch242:
 //   `editor/common/editorAction.ts`
-//   `editor/contrib/quickAccess/browser/commandsQuickAccess.ts`.
+//   `editor/contrib/quick_access/browser/commandsQuickAccess.ts`.
 //
 // Expectations come from `tool/ts2dart/batch242_truth.json`, produced by
 // `tool/ts2dart/_batch242_truth.cjs` (real transpiled sources; the platform

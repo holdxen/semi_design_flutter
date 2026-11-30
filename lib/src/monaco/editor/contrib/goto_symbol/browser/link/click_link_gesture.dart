@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts
+// Port of vscode/src/vs/editor/contrib/goto_symbol/browser/link/clickLinkGesture.ts
 // (236 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

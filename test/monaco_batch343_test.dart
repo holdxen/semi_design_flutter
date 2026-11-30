@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/viewParts/selections/selections.ts` (409 lines).
+//   `editor/browser/view_parts/selections/selections.ts` (409 lines).
 // Truth: `tool/ts2dart/_batch343_truth.cjs` -> `batch343_truth.json`.
 import 'dart:convert';
 import 'dart:io';

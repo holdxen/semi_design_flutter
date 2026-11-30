@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/wordOperations/test/browser/wordTestUtils.ts
+// Port of vscode/src/vs/editor/contrib/word_operations/test/browser/wordTestUtils.ts
 // (78 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: test-code-editor helpers are opaque carriers and injectable

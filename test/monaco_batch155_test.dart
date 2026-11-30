@@ -1,4 +1,4 @@
-// batch155 truth tests: editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.dart.
+// batch155 truth tests: editor/contrib/toggle_tab_focus_mode/browser/toggleTabFocusMode.dart.
 import 'dart:convert';
 import 'dart:io';
 

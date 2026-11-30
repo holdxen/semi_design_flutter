@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // 1:1 port of
-// vscode/src/vs/editor/browser/gpu/renderStrategy/fullFileRenderStrategy.wgsl.ts
+// vscode/src/vs/editor/browser/gpu/render_strategy/fullFileRenderStrategy.wgsl.ts
 // (93 lines).
 //
 // The TS module is a single template literal with `${...}` interpolations of

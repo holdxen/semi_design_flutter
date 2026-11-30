@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/wordHighlighter/browser/highlightDecorations.ts
+// Port of vscode/src/vs/editor/contrib/word_highlighter/browser/highlightDecorations.ts
 // (106 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: color registry / theming / ModelDecorationOptions are local

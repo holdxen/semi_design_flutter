@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/stickyScroll/test/browser/
+// Port of vscode/src/vs/editor/contrib/sticky_scroll/test/browser/
 //   stickyScroll.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.

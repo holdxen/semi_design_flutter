@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/parameterHints/browser/provideSignatureHelp.ts
+// Port of vscode/src/vs/editor/contrib/parameter_hints/browser/provideSignatureHelp.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Carriers:

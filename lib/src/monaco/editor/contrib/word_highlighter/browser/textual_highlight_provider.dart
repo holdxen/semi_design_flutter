@@ -1,5 +1,5 @@
 // 1:1 port of
-// vs/editor/contrib/wordHighlighter/browser/textualHighlightProvider.ts
+// vs/editor/contrib/word_highlighter/browser/textualHighlightProvider.ts
 // Erased TS types (ITextModel / languages.DocumentHighlight / provider results)
 // are represented by file-local carriers. Promise-wrapped empty results are
 // returned directly as empty collections (no observable difference).

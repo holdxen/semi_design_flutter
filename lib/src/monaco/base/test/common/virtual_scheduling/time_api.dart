@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/test/common/virtualScheduling/timeApi.ts
+// Port of vscode/src/vs/base/test/common/virtual_scheduling/timeApi.ts
 // Translated 1:1 from TypeScript. The branded id types (TimeoutId/IntervalId/
 // ImmediateId/AnimationFrameId) -> wrapper carrier classes (Dart has no nominal
 // `unique symbol` brands). `TimeApi` interface -> abstract class. Host time

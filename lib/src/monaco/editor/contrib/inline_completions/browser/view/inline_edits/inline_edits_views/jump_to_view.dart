@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/
-//   inlineEdits/inlineEditsViews/jumpToView.ts @bfbf12b (219 lines).
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/
+//   inlineEdits/inline_edits_views/jumpToView.ts @bfbf12b (219 lines).
 // Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

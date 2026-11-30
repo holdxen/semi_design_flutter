@@ -1,5 +1,5 @@
 // 1:1 port of
-// vs/editor/contrib/inlineCompletions/browser/model/editKind.ts
+// vs/editor/contrib/inline_completions/browser/model/editKind.ts
 // Erased TS interfaces are carriers with `toJson()` mirroring the exact
 // object shape that JS `JSON.stringify` emits (undefined keys are omitted).
 // Runtime truth: tool/ts2dart/_batch270_truth.cjs (recursive TS transpile+vm).

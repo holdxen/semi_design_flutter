@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/gotoSymbol/browser/goToSymbol.ts
+// Port of vscode/src/vs/editor/contrib/goto_symbol/browser/goToSymbol.ts
 // @bfbf12b (159 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased `LocationLink` / provider interfaces are local carriers;

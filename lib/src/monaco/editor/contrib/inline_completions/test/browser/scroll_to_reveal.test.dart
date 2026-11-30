@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/test/browser/
+// Port of vscode/src/vs/editor/contrib/inline_completions/test/browser/
 // scrollToReveal.test.ts
 // Runtime truth: tool/ts2dart/_batch633_truth.cjs
 // `scrollToReveal` is inlined 1:1 from the pending source file
-// inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.ts.
+// inlineEditsViews/long_distance_hint/inlineEditsLongDistanceHint.ts.
 // ---------------------------------------------------------------------------
 
 import '../../../../common/core/ranges/offset_range.dart' show OffsetRange;

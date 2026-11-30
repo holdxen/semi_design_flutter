@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/bracketPairsTextModelPart/
+// Port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/
 // bracketPairsTree/brackets.ts (140 lines). Translated 1:1. Do not refactor.
 //
 // `Token` / `TokenKind` / `OpeningBracketId` come from tokenizer.dart and

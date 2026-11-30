@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/viewModel/screenReaderSimpleModel.ts
+// 1:1 port of vscode/src/vs/editor/common/view_model/screenReaderSimpleModel.ts
 //
 // A single interface over the subset of the text model the paged screen reader
 // strategy needs.

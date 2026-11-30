@@ -1,6 +1,6 @@
 // ignore_for_file: constant_identifier_names
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/test/browser/
+// Port of vscode/src/vs/editor/contrib/inline_completions/test/browser/
 //   renameSymbolProcessor.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/diffEditor/utils.ts @bfbf12b
+// Port of vscode/src/vs/editor/browser/widget/diff_editor/utils.ts @bfbf12b
 // (541 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased interfaces are local structural carriers; DOM objects

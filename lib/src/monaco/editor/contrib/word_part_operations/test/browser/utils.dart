@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/wordPartOperations/test/browser/utils.ts
+// 1:1 port of vs/editor/contrib/word_part_operations/test/browser/utils.ts
 import '../../../../../platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, ServicesAccessor;
 

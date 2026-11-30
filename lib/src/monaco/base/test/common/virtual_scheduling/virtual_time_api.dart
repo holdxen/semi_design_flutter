@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/test/common/virtualScheduling/virtualTimeApi.ts
+// 1:1 port of vs/base/test/common/virtual_scheduling/virtualTimeApi.ts
 //
 // Dart has no `new Error().stack`, so stacks come from the shared
 // [debugStackProvider] (loggingTimeApi.dart) and are carried as [CapturedStack]

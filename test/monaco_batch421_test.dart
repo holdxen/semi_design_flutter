@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/contrib/inlineCompletions/browser/model/typingSpeed.ts`.
+// 1:1 replay of `editor/contrib/inline_completions/browser/model/typingSpeed.ts`.
 // Truth: `tool/ts2dart/_batch421_truth.cjs` -> `batch421_truth.json`.
 import 'dart:convert';
 import 'dart:io';

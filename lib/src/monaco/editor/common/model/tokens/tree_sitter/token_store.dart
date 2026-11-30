@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/tokens/treeSitter/tokenStore.ts
+// Port of vscode/src/vs/editor/common/model/tokens/tree_sitter/tokenStore.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Adaptations (documented inline):

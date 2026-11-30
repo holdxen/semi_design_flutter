@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of
-// vscode/src/vs/editor/contrib/inlineCompletions/test/browser/getSecondaryEdits.test.ts
+// vscode/src/vs/editor/contrib/inline_completions/test/browser/getSecondaryEdits.test.ts
 // @bfbf12b (101 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `getSecondaryEdits` / `TextEdit` / `createTextModel` are

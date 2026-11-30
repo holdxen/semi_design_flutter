@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/semanticTokens/test/browser/getSemanticTokens.test.ts
+// Port of vscode/src/vs/editor/contrib/semantic_tokens/test/browser/getSemanticTokens.test.ts
 // @bfbf12b — the single issue #136540 case preserved.
 // ---------------------------------------------------------------------------
 

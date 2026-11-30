@@ -2,7 +2,7 @@
 // Rendered into test/monaco_batch869_test.dart by tool/ts2dart/_gen_batch869.py.
 //
 // Replays the REAL 1:1 port of
-//   editor/contrib/sectionHeaders/browser/sectionHeaders.ts (220 lines)
+//   editor/contrib/section_headers/browser/sectionHeaders.ts (220 lines)
 // against the official-tree absence of sectionHeaders.test.ts: the truth in
 // tool/ts2dart/batch869_truth.json was recorded by driving the real TypeScript
 // SectionHeaderDetector (real findSectionHeaders / TextModel / RunOnceScheduler)

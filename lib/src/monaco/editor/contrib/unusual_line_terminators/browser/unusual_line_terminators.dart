@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.ts
+// Port of vscode/src/vs/editor/contrib/unusual_line_terminators/browser/unusualLineTerminators.ts
 // (122 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased TS interfaces are read via `as dynamic`; the module-level

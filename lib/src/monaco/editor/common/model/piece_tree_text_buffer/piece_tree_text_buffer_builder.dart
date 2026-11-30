@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBufferBuilder.ts
+// Port of vscode/src/vs/editor/common/model/piece_tree_text_buffer/pieceTreeTextBufferBuilder.ts
 // (188 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `ITextBufferFactory` / `ITextBufferBuilder` (model.ts

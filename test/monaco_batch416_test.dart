@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/browser/viewParts/rulers/rulers.ts`.
+// 1:1 replay of `editor/browser/view_parts/rulers/rulers.ts`.
 // Truth: `tool/ts2dart/_batch416_truth.cjs` -> `batch416_truth.json`.
 import 'dart:convert';
 import 'dart:io';

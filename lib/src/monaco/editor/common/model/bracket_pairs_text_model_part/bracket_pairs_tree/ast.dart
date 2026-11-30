@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/bracketPairsTextModelPart/
+// Port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/
 // bracketPairsTree/ast.ts (706 lines). Translated 1:1. Do not refactor.
 // `AstNode` is a union type in the source; every member extends [BaseAstNode]
 // here and `AstNode` is a typedef alias of it. `ITextModel` is narrowed to

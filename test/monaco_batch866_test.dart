@@ -2,9 +2,9 @@
 // Rendered into test/monaco_batch866_test.dart by tool/ts2dart/_gen_batch866.py.
 //
 // Real-port replay of the official
-//   editor/contrib/linesOperations/test/browser/linesOperations.test.ts
+//   editor/contrib/lines_operations/test/browser/linesOperations.test.ts
 // (55 tests, 65 `withTestCodeEditor` blocks) against the 1:1 port of
-//   editor/contrib/linesOperations/browser/linesOperations.ts.
+//   editor/contrib/lines_operations/browser/linesOperations.ts.
 //
 // The fixture (`withTestCodeEditor(TEXT/MODEL, options, …)`) is rebuilt here
 // with the real ported TextModel + TestConfiguration +

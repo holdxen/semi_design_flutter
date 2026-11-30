@@ -1,7 +1,7 @@
 // 1:1 port parity tests for batch 11:
 //   editor/common/config/editorZoom.ts
 //   editor/common/model/fixedArray.ts
-//   editor/.../bracketPairsTree/combineTextEditInfos.ts
+//   editor/.../bracket_pairs_tree/combineTextEditInfos.ts
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_zoom.dart'
     as zoom;

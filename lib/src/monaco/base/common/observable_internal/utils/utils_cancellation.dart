@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/utils/utilsCancellation.ts
+// Port of vscode/src/vs/base/common/observable_internal/utils/utilsCancellation.ts
 // Translated 1:1. TS `new Promise((resolve, reject) => ...)` maps to a
 // Completer; the ignore-early-dispose logic (`isImmediateRun`/`shouldDispose`)
 // is preserved verbatim.
@@ -8,9 +8,9 @@
 import 'dart:async';
 
 import '../base.dart' show IObservable, IReader;
-import '../commonFacade/cancellation.dart'
+import '../common_facade/cancellation.dart'
     show CancellationError, CancellationToken, CancellationTokenSource;
-import '../commonFacade/deps.dart' show strictEquals;
+import '../common_facade/deps.dart' show strictEquals;
 import '../debug_location.dart' show DebugLocation;
 import '../debug_name.dart' show DebugNameData, DebugOwner;
 import '../observables/derived.dart' show derived, ensureDerivedOptsRegistered;

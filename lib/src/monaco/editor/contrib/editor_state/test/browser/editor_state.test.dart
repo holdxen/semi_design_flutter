@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/editorState/test/browser/editorState.test.ts
+// Port of vscode/src/vs/editor/contrib/editor_state/test/browser/editorState.test.ts
 // @bfbf12b — all six cases preserved.
 // ---------------------------------------------------------------------------
 

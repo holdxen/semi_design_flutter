@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/lineNumbers/lineNumbers.ts
+// Port of vscode/src/vs/editor/browser/view_parts/line_numbers/lineNumbers.ts
 // Translated 1:1. Structure, members and semantics preserved.
 // Verified against the TypeScript transpile truth (batch435).
 //

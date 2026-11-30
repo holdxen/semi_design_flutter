@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/viewLines/viewLine.ts
+// Port of vscode/src/vs/editor/browser/view_parts/view_lines/viewLine.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/unicodeHighlighter/browser/bannerController.ts
+// Port of vscode/src/vs/editor/contrib/unicode_highlighter/browser/bannerController.ts
 // (104 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: DOM, ActionBar/Link and renderer are injectable carriers.

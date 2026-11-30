@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/browser/ui/mouseCursor/mouseCursor.ts
+// Port of vscode/src/vs/base/browser/ui/mouse_cursor/mouseCursor.ts
 // Translated 1:1 from TypeScript. Source has a side-effect CSS import
 // (`import './mouseCursor.css'`) with no Dart equivalent; omitted.
 // ---------------------------------------------------------------------------

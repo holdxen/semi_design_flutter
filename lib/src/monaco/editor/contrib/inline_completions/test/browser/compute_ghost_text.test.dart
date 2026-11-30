@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/test/browser/
+// Port of vscode/src/vs/editor/contrib/inline_completions/test/browser/
 // computeGhostText.test.ts
 // Runtime truth: tool/ts2dart/_batch632_truth.cjs (real TS transpile+replay).
 // `createTextModel` is replaced by a minimal headless model double preserving

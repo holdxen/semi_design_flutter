@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/common/viewLayout/lineDecorations.ts`.
+// 1:1 replay of `editor/common/view_layout/lineDecorations.ts`.
 // Truth: `tool/ts2dart/_batch411_truth.cjs` -> `batch411_truth.json`.
 import 'dart:convert';
 import 'dart:io';

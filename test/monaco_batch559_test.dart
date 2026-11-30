@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/wordOperations/test/browser/wordTestUtils.ts.
+// 1:1 replay of editor/contrib/word_operations/test/browser/wordTestUtils.ts.
 // Truth: tool/ts2dart/_batch559_truth.cjs -> batch559_truth.json.
 import 'dart:convert';
 import 'dart:io';

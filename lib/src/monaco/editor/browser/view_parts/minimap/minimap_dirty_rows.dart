@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/minimap/minimapDirtyRows.ts
+// Port of vscode/src/vs/editor/browser/view_parts/minimap/minimapDirtyRows.ts
 // (89 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

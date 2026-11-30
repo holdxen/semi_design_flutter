@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/contrib/smartSelect/browser/wordSelections.ts`.
+// 1:1 replay of `editor/contrib/smart_select/browser/wordSelections.ts`.
 //
 // `tool/ts2dart/_batch252_truth.cjs` recursively transpiles and executes the
 // real TypeScript module + Range/Position/CharCode/strings/wordHelper (no

@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/controller/editContext/native/screenReaderUtils.ts
+// vscode/src/vs/editor/browser/controller/edit_context/native/screenReaderUtils.ts
 //
 // The TS file declares a single interface (`IScreenReaderContent`) and has no
 // runtime behaviour.

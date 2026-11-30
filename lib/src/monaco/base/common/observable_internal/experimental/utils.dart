@@ -1,12 +1,12 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/experimental/utils.ts
+// Port of vscode/src/vs/base/common/observable_internal/experimental/utils.ts
 // Translated 1:1. The object-literal dispose member in latestChangedValue is
 // represented by `toDisposable`; the debugName closure passes through a
 // DebugNameDataLike carrier.
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show IObservable, IReader;
-import '../commonFacade/deps.dart'
+import '../common_facade/deps.dart'
     show BugIndicatingError, DisposableStore, toDisposable;
 import '../debug_name.dart'
     show DebugNameData, DebugNameDataLike, DebugOwner, getDebugName;

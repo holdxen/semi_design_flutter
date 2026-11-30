@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/browser/viewParts/viewCursors/viewCursors.ts @bfbf12b
+// 1:1 port of vscode/src/vs/editor/browser/view_parts/view_cursors/viewCursors.ts @bfbf12b
 // Adaptations (documented inline):
 //   - `ViewPart._context` is library-private in the Dart port, so the part
 //     keeps its own reference to the same ViewContext.

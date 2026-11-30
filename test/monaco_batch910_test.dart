@@ -1,5 +1,5 @@
 // batch910: focused verification of
-// editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsCustomView.ts
+// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inlineEditsCustomView.ts
 //
 // Truth source: tool/ts2dart/_batch910_truth.cjs, which extracts the REAL
 // `getState` `rect` derived body and runs it against injected content state for

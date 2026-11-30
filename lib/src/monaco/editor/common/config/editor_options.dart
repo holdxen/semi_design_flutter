@@ -897,7 +897,7 @@ class DiffEditorViewMode {
 /// 1:1: `export interface IDiffEditorBaseOptions`. The two inline object
 /// types (`experimental`, `hideUnchangedRegions`) are carried as `Object?`
 /// (structural input; the diff-editor option classes in
-/// `browser/widget/diffEditor/diffEditorOptions.ts` read them dynamically).
+/// `browser/widget/diff_editor/diffEditorOptions.ts` read them dynamically).
 class IDiffEditorBaseOptions {
   IDiffEditorBaseOptions();
 

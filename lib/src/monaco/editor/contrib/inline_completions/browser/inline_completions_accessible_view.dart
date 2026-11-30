@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/inlineCompletionsAccessibleView.ts
 // (90 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: accessible-view interfaces and the inline-completions model are

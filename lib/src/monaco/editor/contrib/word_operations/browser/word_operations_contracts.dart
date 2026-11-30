@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Platform adaptation carrier for `contrib/wordOperations/browser/
+// Platform adaptation carrier for `contrib/word_operations/browser/
 // wordOperations.ts` (still pending as a full 1:1 port). Provides the erased
 // `DeleteWordCommand` / `MoveWordCommand` base shapes so wordPartOperations
 // can be ported 1:1 without importing an untranslated module.

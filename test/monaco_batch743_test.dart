@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/controller/editContext/native/nativeEditContext.ts
+// 1:1 replay of editor/browser/controller/edit_context/native/nativeEditContext.ts
 // (624 lines) against truth produced by tool/ts2dart/_batch743_truth.cjs
 // (real TS + browser EditContext/DOM/focusTracker/screenReader fakes).
 import 'dart:convert';

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/multiDiffEditor/utils.ts
+// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/utils.ts
 // Translated 1:1 from TypeScript. `ActionRunnerWithContext extends ActionRunner`
 // overrides the protected `runAction` to inject a context from a callback.
 // ---------------------------------------------------------------------------

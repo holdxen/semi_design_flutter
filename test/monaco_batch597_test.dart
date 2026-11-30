@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.ts.
+// 1:1 replay of editor/contrib/color_picker/browser/hover_color_picker/hoverColorPicker.ts.
 // Truth: tool/ts2dart/_batch597_truth.cjs -> batch597_truth.json.
 import 'dart:convert';
 import 'dart:io';

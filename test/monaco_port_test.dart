@@ -985,7 +985,7 @@ void main() {
     });
   });
 
-  group('bracketPairsTree/length.ts (1:1)', () {
+  group('bracket_pairs_tree/length.ts (1:1)', () {
     String toStr(bpLength.Length length) => bpLength.lengthToObj(length).toString();
 
     test('Basic', () {

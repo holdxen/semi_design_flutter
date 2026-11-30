@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/minimap/minimapCharSheet.ts
+// Port of vscode/src/vs/editor/browser/view_parts/minimap/minimapCharSheet.ts
 // Translated 1:1 from TypeScript.
 //   - `const enum Constants` -> class with static const members.
 //   - The IIFE that builds `allCharCodes` -> a top-level initializer function.

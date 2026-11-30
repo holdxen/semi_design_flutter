@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.ts
+// 1:1 port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.ts
 // 严格 1:1 翻译，勿改 API。Length 是 TS 的 number brand，运行时即 number → Dart int 承载。
 import '../../../../../base/common/strings.dart' show splitLines;
 import '../../../core/position.dart' show Position;

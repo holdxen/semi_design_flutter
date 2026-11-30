@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/linesDecorations/
+// Port of vscode/src/vs/editor/browser/view_parts/lines_decorations/
 //   linesDecorations.ts
 // Translated 1:1 from TypeScript.
 //

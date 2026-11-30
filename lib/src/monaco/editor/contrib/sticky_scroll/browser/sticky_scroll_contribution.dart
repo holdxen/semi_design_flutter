@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/stickyScroll/browser/stickyScrollContribution.ts
+// Port of vscode/src/vs/editor/contrib/sticky_scroll/browser/stickyScrollContribution.ts
 // (17 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

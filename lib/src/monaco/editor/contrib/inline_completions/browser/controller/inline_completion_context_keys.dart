@@ -1,4 +1,4 @@
-// 1:1: port of vs/editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.ts
+// 1:1: port of vs/editor/contrib/inline_completions/browser/controller/inlineCompletionContextKeys.ts
 import '../../../../../nls.dart' show localize;
 import '../../../../../platform/contextkey/common/contextkey.dart'
     show RawContextKey;

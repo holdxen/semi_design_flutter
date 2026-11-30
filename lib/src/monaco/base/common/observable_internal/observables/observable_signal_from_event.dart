@@ -1,11 +1,11 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/observables/observableSignalFromEvent.ts
+// Port of vscode/src/vs/base/common/observable_internal/observables/observableSignalFromEvent.ts
 // Translated 1:1. `Event<any>` is the callable listener-registration typedef;
 // `undefined` change is carried as Dart `null`.
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show IObservable;
-import '../commonFacade/deps.dart' show Event, IDisposable;
+import '../common_facade/deps.dart' show Event, IDisposable;
 import '../debug_location.dart' show DebugLocation;
 import '../debug_name.dart' show DebugNameData, DebugOwner;
 import '../transaction.dart' show transaction;

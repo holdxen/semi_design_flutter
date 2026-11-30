@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inPlaceReplace/browser/inPlaceReplace.ts
+// Port of vscode/src/vs/editor/contrib/in_place_replace/browser/inPlaceReplace.ts
 // (165 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: async helpers, worker, decorations and registries are injected.

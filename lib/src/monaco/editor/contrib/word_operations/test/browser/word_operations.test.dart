@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/wordOperations/test/browser/
+// Port of vscode/src/vs/editor/contrib/word_operations/test/browser/
 //   wordOperations.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.

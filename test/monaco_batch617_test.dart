@@ -1,4 +1,4 @@
-// 1:1 replay of editor/common/model/bracketPairsTextModelPart/bracketPairsTree/nodeReader.ts.
+// 1:1 replay of editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/nodeReader.ts.
 // Truth: tool/ts2dart/_batch617_truth.cjs -> batch617_truth.json.
 import 'dart:convert';
 import 'dart:io';

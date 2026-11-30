@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/multiDiffEditor/
+// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/
 // multiDiffEditorOptions.ts @bfbf12b (59 lines). Translated 1:1.
 //
 // Adaptations:

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/model/
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/model/
 //   computeGhostText.ts
 // Translated 1:1 from TypeScript.
 //

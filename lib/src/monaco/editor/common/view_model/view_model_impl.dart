@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/common/viewModel/viewModelImpl.ts (1479 lines)
+// Port of vscode/src/vs/editor/common/view_model/viewModelImpl.ts (1479 lines)
 // @bfbf12b. Translated 1:1. Do not refactor.
 //
 // Adaptations:

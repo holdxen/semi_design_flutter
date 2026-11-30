@@ -1,4 +1,4 @@
-// 1:1 replay of browser/viewParts/overviewRuler/overviewRuler.ts.
+// 1:1 replay of browser/view_parts/overview_ruler/overviewRuler.ts.
 // Truth: tool/ts2dart/_batch516_truth.cjs -> batch516_truth.json.
 import 'dart:convert';
 import 'dart:io';

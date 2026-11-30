@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/services/treeSitter/treeSitterLibraryService.ts
+// Port of vscode/src/vs/editor/common/services/tree_sitter/treeSitterLibraryService.ts
 // Translated 1:1 from TypeScript. The value/type namespace clash
 // (`ITreeSitterLibraryService` const + interface) is resolved by keeping the
 // const name and renaming the interface to `ITreeSitterLibraryServiceType`.

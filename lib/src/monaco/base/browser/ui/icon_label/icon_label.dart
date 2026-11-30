@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/base/browser/ui/iconLabel/iconLabel.ts
+// 1:1 port of vscode/src/vs/base/browser/ui/icon_label/iconLabel.ts
 //
 // DOM, URI and ThemeIcon are carried by the existing dom/common ports. The
 // file keeps the source's class structure and control flow; only JS union and

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/map.ts (1:1).
+// Port of vscode/src/vs/base/common/observable_internal/map.ts (1:1).
 //
 // Bridge note: TS `ObservableMap<K,V> implements Map<K,V>` uses the JS
 // `Map.forEach(value, key, map)` callback order. Dart's `Map.forEach` uses

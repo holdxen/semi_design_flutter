@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diffEditor/features/gutterFeature.ts
+// vscode/src/vs/editor/browser/widget/diff_editor/features/gutterFeature.ts
 //
 // File-local carriers/replay configurators mirror the truth harness seams:
 // DOM/h/listeners/EventType, mouse wheel, toolbar/menu/hover/action-runner

@@ -1,5 +1,5 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings
-// Port of vscode/src/vs/editor/contrib/parameterHints/browser/parameterHintsWidget.ts @bfbf12b (369 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/parameter_hints/browser/parameterHintsWidget.ts @bfbf12b (369 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - DOM / scrollable element / aria / context keys / markdown renderer /

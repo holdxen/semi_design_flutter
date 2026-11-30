@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.ts
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/color_picker_parts/colorPickerBody.ts
 // (99 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

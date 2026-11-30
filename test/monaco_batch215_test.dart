@@ -1,5 +1,5 @@
 // Truth replay for batch215:
-//   `editor/browser/controller/editContext/native/screenReaderUtils.ts`.
+//   `editor/browser/controller/edit_context/native/screenReaderUtils.ts`.
 //
 // The source declares only `IScreenReaderContent`, so the truth
 // (`tool/ts2dart/batch215_truth.json`, produced by

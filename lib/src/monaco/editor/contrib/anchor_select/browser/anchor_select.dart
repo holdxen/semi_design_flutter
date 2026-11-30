@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/anchorSelect/browser/anchorSelect.ts
+// Port of vscode/src/vs/editor/contrib/anchor_select/browser/anchorSelect.ts
 // (177 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

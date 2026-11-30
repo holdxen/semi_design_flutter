@@ -1,5 +1,5 @@
 // batch914: focused verification of
-// editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsSideBySideView.ts
+// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inlineEditsSideBySideView.ts
 //
 // Truth source: tool/ts2dart/_batch914_truth.cjs, which runs the REAL static
 // `fitsInsideViewport` and the REAL `_previewEditorLayoutInfo` derived body.

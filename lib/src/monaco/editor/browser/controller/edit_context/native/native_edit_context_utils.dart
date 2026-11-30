@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/controller/editContext/native/nativeEditContextUtils.ts
+// vscode/src/vs/editor/browser/controller/edit_context/native/nativeEditContextUtils.ts
 //
 // Browser DOM/log boundaries are injectable providers so that the port can be
 // driven by the real TypeScript runtime truth in tests.

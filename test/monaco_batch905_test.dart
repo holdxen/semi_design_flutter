@@ -2,7 +2,7 @@
 //
 // Truth source: tool/ts2dart/_batch905_truth.cjs, which executes the real
 // TypeScript `getSecondaryEdits` (extracted verbatim from
-// editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.ts)
+// editor/contrib/inline_completions/browser/model/inlineCompletionsModel.ts)
 // against the real TextModelText / TextEdit / StringReplacement / OffsetRange /
 // Range modules. The cases and expected results below are byte-for-byte the
 // harness output (`_batch905_truth.json`).

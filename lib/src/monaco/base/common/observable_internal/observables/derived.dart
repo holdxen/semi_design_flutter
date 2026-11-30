@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/observables/derived.ts
+// Port of vscode/src/vs/base/common/observable_internal/observables/derived.ts
 // Translated 1:1. The `_setDerivedOpts(derivedOpts)` module side effect at the
 // bottom of the TS file is preserved via a top-level final initializer that
 // registers a bridge into `setDerivedOpts`. TS overloads are unified into a
@@ -15,7 +15,7 @@ import '../base.dart'
         ISettableObservable,
         ITransaction;
 import '../change_tracker.dart' show IChangeTracker;
-import '../commonFacade/deps.dart' show EqualityComparer, strictEquals;
+import '../common_facade/deps.dart' show EqualityComparer, strictEquals;
 import '../debug_location.dart' show DebugLocation;
 import '../debug_name.dart' show DebugNameData, DebugOwner, IDebugNameData;
 import '../../lifecycle.dart' show DisposableStore, IDisposable;

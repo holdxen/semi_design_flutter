@@ -1,6 +1,6 @@
 // 1:1 replay of
-//   `editor/browser/controller/editContext/native/nativeEditContextRegistry.ts` (27 lines),
-//   `editor/browser/controller/editContext/textArea/textAreaEditContextRegistry.ts` (27 lines).
+//   `editor/browser/controller/edit_context/native/nativeEditContextRegistry.ts` (27 lines),
+//   `editor/browser/controller/edit_context/text_area/textAreaEditContextRegistry.ts` (27 lines).
 // Truth: `tool/ts2dart/_batch333_truth.cjs` -> `batch333_truth.json`.
 import 'dart:convert';
 import 'dart:io';

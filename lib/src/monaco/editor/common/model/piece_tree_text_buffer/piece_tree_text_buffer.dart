@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.ts
+// Port of vscode/src/vs/editor/common/model/piece_tree_text_buffer/pieceTreeTextBuffer.ts
 // (629 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the `ITextBuffer` interface lives in model.ts; model.dart

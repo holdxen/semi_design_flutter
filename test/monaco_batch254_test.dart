@@ -1,6 +1,6 @@
 // 1:1 replay of the batch254 color subsystem:
 //   - editor/common/languages/defaultDocumentColorsComputer.ts
-//   - editor/contrib/colorPicker/browser/colorPickerModel.ts
+//   - editor/contrib/color_picker/browser/colorPickerModel.ts
 //
 // `tool/ts2dart/_batch254_truth.cjs` recursively transpiles and executes the
 // real TypeScript modules + Color/HSLA/RGBA/Emitter/Disposable (no stubs) and

@@ -1,5 +1,5 @@
 // batch906: focused verification of
-// editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.ts
+// editor/contrib/inline_completions/browser/view/inline_edits/utils/utils.ts
 //
 // Truth source: tool/ts2dart/_batch906_truth.cjs, which loads the real
 // TypeScript module (stubbing only the browser/observable/service imports) and

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of
-// vscode/src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts
+// vscode/src/vs/editor/contrib/goto_symbol/browser/link/goToDefinitionAtPosition.ts
 // @bfbf12b (323 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

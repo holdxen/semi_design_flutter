@@ -1,4 +1,4 @@
-// 1:1 replay of contrib/structuralDiff/common/structuralDiff.ts: compute flow
+// 1:1 replay of contrib/structural_diff/common/structuralDiff.ts: compute flow
 // (no providers, pre-cancelled token, disposed model, clamped time budget,
 // null/quitEarly text diff, provider errors, innerChanges) and provider-result
 // validation (ids, items, ranges, coverage, tags, overlap, completeness).

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.ts.
+// 1:1 replay of editor/browser/widget/multi_diff_editor/workbenchUIElementFactory.ts.
 // Truth: tool/ts2dart/_batch556_truth.cjs -> batch556_truth.json.
 import 'dart:convert';
 import 'dart:io';

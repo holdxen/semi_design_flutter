@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/semanticTokens/common/getSemanticTokens.ts
+// Port of vscode/src/vs/editor/contrib/semantic_tokens/common/getSemanticTokens.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Carriers:

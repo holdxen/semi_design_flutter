@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diffEditor/components/accessibleDiffViewer.ts
+// vscode/src/vs/editor/browser/widget/diff_editor/components/accessibleDiffViewer.ts
 //
 // File-local carriers reproduce the observable/DOM/action-bar/scrollbar/theme
 // boundaries; replay configurators let the harness drive those boundaries.

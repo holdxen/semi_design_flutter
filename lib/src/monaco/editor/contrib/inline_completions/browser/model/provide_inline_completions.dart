@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/model/
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/model/
 //   provideInlineCompletions.ts @bfbf12b (694 lines). Translated 1:1.
 // Do not refactor.
 //

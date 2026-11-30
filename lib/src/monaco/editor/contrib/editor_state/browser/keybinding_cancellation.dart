@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/editorState/browser/keybindingCancellation.ts
+// Port of vscode/src/vs/editor/contrib/editor_state/browser/keybindingCancellation.ts
 // (107 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased TS interfaces -> local carriers; the WeakMap keyed by

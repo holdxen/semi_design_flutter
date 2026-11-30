@@ -1,11 +1,11 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/observables/lazyObservableValue.ts
+// Port of vscode/src/vs/base/common/observable_internal/observables/lazyObservableValue.ts
 // Translated 1:1.
 // ---------------------------------------------------------------------------
 
 import '../base.dart'
     show IObserver, ISettableObservable, ITransaction, IObservableWithChange;
-import '../commonFacade/deps.dart' show EqualityComparer;
+import '../common_facade/deps.dart' show EqualityComparer;
 import '../debug_location.dart' show DebugLocation;
 import '../debug_name.dart' show DebugNameData;
 import '../logging/logging.dart' show IChangeInformation, getLogger;

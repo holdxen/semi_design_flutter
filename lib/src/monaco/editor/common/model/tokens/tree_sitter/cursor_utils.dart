@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/editor/common/model/tokens/treeSitter/cursorUtils.ts
+// vscode/src/vs/editor/common/model/tokens/tree_sitter/cursorUtils.ts
 //
 // The source imports `@vscode/tree-sitter-wasm` types. WebAssembly tree-sitter
 // objects are carried as abstract interfaces so this pure cursor-walking logic

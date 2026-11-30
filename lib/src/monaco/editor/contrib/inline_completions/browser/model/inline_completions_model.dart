@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/model/
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/model/
 //   inlineCompletionsModel.ts @bfbf12b (1348 lines). Translated 1:1.
 //
 // Adaptations (mechanical only; the algorithm is unchanged):

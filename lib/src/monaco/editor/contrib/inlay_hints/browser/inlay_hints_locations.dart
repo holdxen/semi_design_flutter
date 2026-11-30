@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlayHints/browser/inlayHintsLocations.ts
+// Port of vscode/src/vs/editor/contrib/inlay_hints/browser/inlayHintsLocations.ts
 // (115 lines). Translated 1:1. Do not refactor.
 // Adaptations: services, menu registry and action factories are injectable.
 // ---------------------------------------------------------------------------

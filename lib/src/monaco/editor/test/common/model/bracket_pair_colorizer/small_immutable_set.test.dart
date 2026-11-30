@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.ts
+// Port of vscode/src/vs/editor/test/common/model/bracket_pair_colorizer/smallImmutableSet.test.ts
 // Translated 1:1. The two mocha cases become Dart functions carrying the exact
 // `strictEqual` assertions.
 // `ensureNoDisposablesAreLeakedInTestSuite()` is a suite-level harness hook and

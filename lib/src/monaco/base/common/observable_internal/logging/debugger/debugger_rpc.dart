@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/base/common/observableInternal/logging/debugger/debuggerRpc.ts
+// vscode/src/vs/base/common/observable_internal/logging/debugger/debuggerRpc.ts
 // Mirrors registerDebugChannel, GlobalObj, IHost and
 // createChannelFactoryFromDebugChannel file-for-file.
 // Adaptations: `globalThis` -> a top-level map; TS indexed-access types

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/gotoSymbol/browser/goToCommands.ts
+// Port of vscode/src/vs/editor/contrib/goto_symbol/browser/goToCommands.ts
 // @bfbf12b (861 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

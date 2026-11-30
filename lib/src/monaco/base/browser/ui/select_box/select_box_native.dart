@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/browser/ui/selectBox/selectBoxNative.ts (194 lines).
+// Port of vscode/src/vs/base/browser/ui/select_box/selectBoxNative.ts (194 lines).
 // Translated 1:1. Do not refactor.
 // Adaptations: DOM element creation/listeners go through injectable hooks.
 // ---------------------------------------------------------------------------

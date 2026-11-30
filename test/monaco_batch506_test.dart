@@ -9,7 +9,7 @@ import '../lib/src/monaco/base/common/event.dart' show Emitter;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import '../lib/src/monaco/editor/contrib/diffEditorBreadcrumbs/browser/contribution.dart'
+import '../lib/src/monaco/editor/contrib/diff_editor_breadcrumbs/browser/contribution.dart'
     show DiffEditorBreadcrumbsSource;
 import '../lib/src/monaco/editor/contrib/document_symbols/browser/outline_model.dart'
     show OutlineDocumentSymbol;

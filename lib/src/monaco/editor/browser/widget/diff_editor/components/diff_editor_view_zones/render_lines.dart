@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diffEditor/components/diffEditorViewZones/renderLines.ts
+// vscode/src/vs/editor/browser/widget/diff_editor/components/diff_editor_view_zones/renderLines.ts
 //
 // File-local carriers reproduce trusted types, font info, StringBuilder,
 // LineDecoration, view line renderer, view line data, Position, DOM nodes and

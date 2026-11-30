@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/pieceTreeTextBuffer/rbTreeBase.ts
+// Port of vscode/src/vs/editor/common/model/piece_tree_text_buffer/rbTreeBase.ts
 // (425 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the circular imports with pieceTreeBase.ts are narrowed —

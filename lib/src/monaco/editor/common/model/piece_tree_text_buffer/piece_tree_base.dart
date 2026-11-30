@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/pieceTreeTextBuffer/pieceTreeBase.ts
+// Port of vscode/src/vs/editor/common/model/piece_tree_text_buffer/pieceTreeBase.ts
 // (1882 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `Uint16Array`/`Uint32Array` -> `Uint16List`/`Uint32List` (both

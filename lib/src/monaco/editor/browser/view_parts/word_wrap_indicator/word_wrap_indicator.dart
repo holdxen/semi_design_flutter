@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/wordWrapIndicator/
+// Port of vscode/src/vs/editor/browser/view_parts/word_wrap_indicator/
 //   wordWrapIndicator.ts
 // Translated 1:1 from TypeScript.
 //

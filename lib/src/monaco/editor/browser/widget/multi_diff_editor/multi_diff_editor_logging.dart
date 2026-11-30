@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/multiDiffEditor/multiDiffEditorLogging.ts
+// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/multiDiffEditorLogging.ts
 // (185 lines). Translated 1:1. Do not refactor.
 // Adaptations: the pending MultiDiffEditorViewModel is erased to dynamic;
 // `undefined` maps to Dart `null` and JS numbers to `num`.

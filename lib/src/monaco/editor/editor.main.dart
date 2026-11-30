@@ -12,14 +12,14 @@ typedef EditorMainImportHook = void Function(String path);
 void initializeEditorMain(EditorMainImportHook import) {
   for (final String path in const <String>[
     'editor/editor.all.ts',
-    'editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.ts',
-    'editor/standalone/browser/inspectTokens/inspectTokens.ts',
-    'editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.ts',
-    'editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.ts',
-    'editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts',
-    'editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.ts',
-    'editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts',
-    'editor/standalone/browser/toggleHighContrast/toggleHighContrast.ts',
+    'editor/standalone/browser/i_pad_show_keyboard/iPadShowKeyboard.ts',
+    'editor/standalone/browser/inspect_tokens/inspectTokens.ts',
+    'editor/standalone/browser/quick_access/standaloneHelpQuickAccess.ts',
+    'editor/standalone/browser/quick_access/standaloneGotoLineQuickAccess.ts',
+    'editor/standalone/browser/quick_access/standaloneGotoSymbolQuickAccess.ts',
+    'editor/standalone/browser/quick_access/standaloneCommandsQuickAccess.ts',
+    'editor/standalone/browser/reference_search/standaloneReferenceSearch.ts',
+    'editor/standalone/browser/toggle_high_contrast/toggleHighContrast.ts',
     'editor/editor.api.ts',
   ]) {
     import(path);

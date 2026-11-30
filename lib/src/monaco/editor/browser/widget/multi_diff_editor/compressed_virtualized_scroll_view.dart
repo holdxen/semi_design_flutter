@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/browser/widget/multiDiffEditor/compressedVirtualizedScrollView.ts
+// 1:1 port of vs/editor/browser/widget/multi_diff_editor/compressedVirtualizedScrollView.ts
 // @bfbf12b (409 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):

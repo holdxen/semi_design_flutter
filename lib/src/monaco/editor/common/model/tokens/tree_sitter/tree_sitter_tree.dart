@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/tokens/treeSitter/treeSitterTree.ts
+// Port of vscode/src/vs/editor/common/model/tokens/tree_sitter/treeSitterTree.ts
 // @bfbf12b (460 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

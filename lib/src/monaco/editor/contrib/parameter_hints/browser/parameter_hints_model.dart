@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/parameterHints/browser/parameterHintsModel.ts
+// Port of vscode/src/vs/editor/contrib/parameter_hints/browser/parameterHintsModel.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

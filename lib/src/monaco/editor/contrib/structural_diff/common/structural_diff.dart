@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/structuralDiff/common/structuralDiff.ts
+// Port of vscode/src/vs/editor/contrib/structural_diff/common/structuralDiff.ts
 // (315 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the erased ITextModel / IEditorWorkerService /

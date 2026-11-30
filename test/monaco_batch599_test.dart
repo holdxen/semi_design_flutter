@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/placeholderText/browser/placeholderText.contribution.ts.
+// 1:1 replay of editor/contrib/placeholder_text/browser/placeholderText.contribution.ts.
 // Truth: tool/ts2dart/_batch599_truth.cjs -> batch599_truth.json.
 import 'dart:convert';
 import 'dart:io';

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/codeAction/browser/lightBulbWidget.ts @bfbf12b (501 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/code_action/browser/lightBulbWidget.ts @bfbf12b (501 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ICodeEditor`, `ITextModel`, `IKeybindingService` and DOM nodes are

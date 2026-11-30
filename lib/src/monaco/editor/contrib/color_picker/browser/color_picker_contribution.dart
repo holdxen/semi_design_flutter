@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/colorPickerContribution.ts
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/colorPickerContribution.ts
 // (57 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: registries and color helpers are injected as narrow callbacks

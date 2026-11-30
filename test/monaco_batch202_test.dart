@@ -1,6 +1,6 @@
 // Truth replay for batch202:
 //   `platform/quickinput/browser/commandsQuickAccess.ts`
-//   `editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.ts`
+//   `editor/standalone/browser/quick_access/standaloneHelpQuickAccess.ts`
 //
 // Expectations come from `tool/ts2dart/batch202_truth.json`, produced by
 // `tool/ts2dart/_batch202_truth.cjs` (real transpiled provider + real

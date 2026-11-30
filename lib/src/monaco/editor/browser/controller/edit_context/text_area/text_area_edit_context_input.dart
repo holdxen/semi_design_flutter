@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/controller/editContext/textArea/
+// Port of vscode/src/vs/editor/browser/controller/edit_context/text_area/
 // textAreaEditContextInput.ts @bfbf12b (796 lines). Translated 1:1.
 //
 // Adaptations:

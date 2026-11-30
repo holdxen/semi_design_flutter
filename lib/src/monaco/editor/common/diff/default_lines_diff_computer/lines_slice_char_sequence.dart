@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/linesSliceCharSequence.ts
+// 1:1 port of vscode/src/vs/editor/common/diff/default_lines_diff_computer/linesSliceCharSequence.ts
 
 import '../../../../base/common/arrays_find.dart'
     show findFirstMonotonous, findLastIdxMonotonous, findLastMonotonous;

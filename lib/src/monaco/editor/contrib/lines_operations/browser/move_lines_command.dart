@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/linesOperations/browser/
+// Port of vscode/src/vs/editor/contrib/lines_operations/browser/
 // moveLinesCommand.ts @bfbf12b (423 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

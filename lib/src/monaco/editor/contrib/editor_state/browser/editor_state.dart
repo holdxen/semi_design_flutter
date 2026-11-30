@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/editorState/browser/editorState.ts
+// Port of vscode/src/vs/editor/contrib/editor_state/browser/editorState.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

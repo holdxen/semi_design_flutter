@@ -1,4 +1,4 @@
-// 1:1 replay of editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts.
+// 1:1 replay of editor/standalone/browser/reference_search/standaloneReferenceSearch.ts.
 // Truth: tool/ts2dart/_batch580_truth.cjs -> batch580_truth.json.
 import 'dart:convert';
 import 'dart:io';

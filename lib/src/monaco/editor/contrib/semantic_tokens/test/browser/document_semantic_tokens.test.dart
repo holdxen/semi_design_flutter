@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/semanticTokens/test/browser/
+// Port of vscode/src/vs/editor/contrib/semantic_tokens/test/browser/
 //   documentSemanticTokens.test.ts @bfbf12b
 // Translated 1:1. Do not refactor.
 //

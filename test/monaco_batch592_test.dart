@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/widget/diffEditor/diffEditor.contribution.ts.
+// 1:1 replay of editor/browser/widget/diff_editor/diffEditor.contribution.ts.
 // Truth: tool/ts2dart/_batch592_truth.cjs -> batch592_truth.json.
 import 'dart:convert';
 import 'dart:io';

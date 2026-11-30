@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/bracketPairsTextModelPart/
+// Port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/
 // fixBrackets.ts (85 lines). Translated 1:1.
 //
 // Adaptations: the `AstNode` hierarchy (ast.ts, pending) is represented by a

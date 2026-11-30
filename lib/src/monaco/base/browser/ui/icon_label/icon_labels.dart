@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/browser/ui/iconLabel/iconLabels.ts
+// 1:1 port of vs/base/browser/ui/icon_label/iconLabels.ts
 import '../../dom.dart' as dom;
 import '../../../common/themables.dart' as themables;
 

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/diffEditor/registrations.contribution.ts
+// Port of vscode/src/vs/editor/browser/widget/diff_editor/registrations.contribution.ts
 // (96 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: color/icon registries and ModelDecorationOptions are carriers.

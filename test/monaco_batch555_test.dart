@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/wordHighlighter/browser/highlightDecorations.ts.
+// 1:1 replay of editor/contrib/word_highlighter/browser/highlightDecorations.ts.
 // Truth: tool/ts2dart/_batch555_truth.cjs -> batch555_truth.json.
 import 'dart:convert';
 import 'dart:io';

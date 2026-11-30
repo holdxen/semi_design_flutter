@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/common/services/textModelSync/textModelSync.protocol.ts
+// 1:1 port of vs/editor/common/services/text_model_sync/textModelSync.protocol.ts
 
 import '../../model/mirror_text_model.dart' show IModelChangedEvent;
 

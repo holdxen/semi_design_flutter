@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/diffEditor/diffEditor.contribution.ts
+// Port of vscode/src/vs/editor/browser/widget/diff_editor/diffEditor.contribution.ts
 // (86 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: action/menu registries are injected as narrow callbacks.

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.ts
+// Port of vscode/src/vs/editor/standalone/browser/reference_search/standaloneReferenceSearch.ts
 // (40 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: ReferencesController and registries are opaque carriers.

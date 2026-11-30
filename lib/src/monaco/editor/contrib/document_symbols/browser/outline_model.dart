@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/documentSymbols/browser/outlineModel.ts
+// Port of vscode/src/vs/editor/contrib/document_symbols/browser/outlineModel.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Carriers:

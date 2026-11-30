@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/test/common/virtualScheduling/trace.ts
+// 1:1 port of vs/base/test/common/virtual_scheduling/trace.ts
 //
 // `Trace` is an immutable value identifying a causal chain. Dart has no JS
 // `Error.stack` string field, so a captured error is carried as [CapturedStack]

@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/contrib/gotoSymbol/test/browser/referencesModel.test.ts` (42 lines).
+// `editor/contrib/goto_symbol/test/browser/referencesModel.test.ts` (42 lines).
 // Truth: `tool/ts2dart/_batch451_truth.cjs` -> `batch451_truth.json`.
 import 'dart:convert';
 import 'dart:io';

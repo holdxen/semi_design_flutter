@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/contrib/linesOperations/test/browser/moveLinesCommand.test.ts`.
+// 1:1 replay of `editor/contrib/lines_operations/test/browser/moveLinesCommand.test.ts`.
 // Truth: tool/ts2dart/_batch458_truth.cjs -> batch458_truth.json.
 import 'dart:convert';
 import 'dart:io';

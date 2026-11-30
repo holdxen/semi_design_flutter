@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/diffEditor/features/revertButtonsFeature.ts
+// Port of vscode/src/vs/editor/browser/widget/diff_editor/features/revertButtonsFeature.ts
 // (180 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

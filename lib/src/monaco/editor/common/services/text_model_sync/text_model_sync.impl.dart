@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/services/textModelSync/
+// 1:1 port of vscode/src/vs/editor/common/services/text_model_sync/
 // textModelSync.impl.ts @bfbf12b (428 lines).
 //
 // Port notes / Dart-side adaptations (all forced by the language, no semantic

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/experimental/reducer.ts
+// Port of vscode/src/vs/base/common/observable_internal/experimental/reducer.ts
 // Translated 1:1. TS union `T | (() => T)` is carried as Object? and
 // dispatched with `is Function`; the `SimplifyObservableWithChange` conditional
 // type collapses to IObservableWithChange at runtime.
@@ -7,7 +7,7 @@
 
 import '../base.dart' show IObservableWithChange, ISettableObservable, ITransaction;
 import '../change_tracker.dart' show IChangeTracker;
-import '../commonFacade/deps.dart'
+import '../common_facade/deps.dart'
     show BugIndicatingError, EqualityComparer, strictEquals;
 import '../debug_location.dart' show DebugLocation;
 import '../debug_name.dart' show DebugNameData, DebugOwner;

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/indentGuides/indentGuides.ts
+// Port of vscode/src/vs/editor/browser/view_parts/indent_guides/indentGuides.ts
 // (345 lines). Translated 1:1. Do not refactor.
 // Adaptations: DOM nodes, RenderingContext and ViewContext are carried by
 // `dynamic`; only the pure guide computation/rendering is replayed.

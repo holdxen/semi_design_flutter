@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/viewParts/minimap/minimapDirtyRows.ts.
+// 1:1 replay of editor/browser/view_parts/minimap/minimapDirtyRows.ts.
 // Truth: tool/ts2dart/_batch612_truth.cjs -> batch612_truth.json.
 import 'dart:convert';
 import 'dart:io';

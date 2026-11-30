@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.ts @bfbf12b (213 lines).
+// 1:1 port of vs/editor/contrib/drop_or_paste_into/browser/dropIntoEditorController.ts @bfbf12b (213 lines).
 // Service / editor / DOM collaborators are injected through
 // [DropIntoEditorEnvironment]; the edit-selection and aggregation algorithms
 // are translated verbatim (using the real HierarchicalKind / sortEditsByYieldTo).

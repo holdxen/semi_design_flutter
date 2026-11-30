@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlayHints/browser/inlayHints.ts
+// Port of vscode/src/vs/editor/contrib/inlay_hints/browser/inlayHints.ts
 // Translated 1:1. Structure, members and semantics preserved.
 // Verified against the TypeScript transpile truth (batch438).
 //

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/caretOperations/test/browser/moveCarretCommand.test.ts
+// Port of vscode/src/vs/editor/contrib/caret_operations/test/browser/moveCarretCommand.test.ts
 // @bfbf12b
 // Translated 1:1. All four cases preserved.
 //

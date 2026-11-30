@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/viewLines/domReadingContext.ts
+// Port of vscode/src/vs/editor/browser/view_parts/view_lines/domReadingContext.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 // ---------------------------------------------------------------------------
 

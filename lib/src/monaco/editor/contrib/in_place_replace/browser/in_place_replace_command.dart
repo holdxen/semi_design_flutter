@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.ts
+// vscode/src/vs/editor/contrib/in_place_replace/browser/inPlaceReplaceCommand.ts
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c
 //
 // Adaptations:

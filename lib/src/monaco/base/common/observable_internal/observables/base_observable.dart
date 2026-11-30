@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observableInternal/observables/baseObservable.ts
+// Port of vscode/src/vs/base/common/observable_internal/observables/baseObservable.ts
 // Translated 1:1. The module-splitting setters (_setDerivedOpts etc.) are
 // top-level injectable function slots, exactly as in the source.
 // ---------------------------------------------------------------------------

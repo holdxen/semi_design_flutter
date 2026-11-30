@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/diffEditor/utils/editorGutter.ts
+// Port of vscode/src/vs/editor/browser/widget/diff_editor/utils/editorGutter.ts
 // (178 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

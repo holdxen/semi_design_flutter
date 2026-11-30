@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/smartSelect/test/browser/
+// Port of vscode/src/vs/editor/contrib/smart_select/test/browser/
 //   smartSelect.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/viewModel/prefixSumComputer.test.ts
+// Port of vscode/src/vs/editor/test/common/view_model/prefixSumComputer.test.ts
 // Translated 1:1. The mocha suite's active cases become Dart functions.
 // `ensureNoDisposablesAreLeakedInTestSuite()` is a suite-level harness hook and
 // is intentionally omitted. `toUint32Array` maps through `toUint32`, matching

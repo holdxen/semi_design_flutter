@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.ts @bfbf12b (171 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/hover_color_picker/hoverColorPickerParticipant.ts @bfbf12b (171 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ICodeEditor`, `IThemeService`, `DocumentColorProvider`, hover anchors and

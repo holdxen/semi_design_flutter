@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/browser/viewParts/gpuMark/gpuMark.ts`.
+// 1:1 replay of `editor/browser/view_parts/gpu_mark/gpuMark.ts`.
 // Truth: `tool/ts2dart/_batch441_truth.cjs` -> `batch441_truth.json`.
 import 'dart:convert';
 import 'dart:io';

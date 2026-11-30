@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/quickAccess/browser/
+// Port of vscode/src/vs/editor/contrib/quick_access/browser/
 // editorNavigationQuickAccess.ts @bfbf12b (246 lines). Translated 1:1.
 //
 // Adaptations: erased interfaces are local structural carriers / `Object`

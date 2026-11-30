@@ -2,7 +2,7 @@
 // Rendered into test/monaco_batch863_test.dart by tool/ts2dart/_gen_batch863.py.
 //
 // Real-port replay of the official
-//   editor/test/browser/viewModel/viewModelImpl.test.ts (29 cases).
+//   editor/test/browser/view_model/viewModelImpl.test.ts (29 cases).
 // It rebuilds every recorded environment (the real TextModel from the recorded
 // text + resolved creation options, the real TestConfiguration from the
 // recorded `testViewModel` options, the real MonospaceLineBreaksComputer

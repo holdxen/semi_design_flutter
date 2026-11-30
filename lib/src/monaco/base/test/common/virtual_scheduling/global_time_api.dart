@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/test/common/virtualScheduling/globalTimeApi.ts
+// Port of vscode/src/vs/base/test/common/virtual_scheduling/globalTimeApi.ts
 // Translated 1:1 from TypeScript. `globalThis.setTimeout` etc. are bridged
 // through the single swappable `activeHostTimeApi` from timeApi.dart (Dart has
 // no `globalThis`); push/restore operate on that bridge instead of patching

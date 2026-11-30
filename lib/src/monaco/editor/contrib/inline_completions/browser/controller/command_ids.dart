@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/inlineCompletions/browser/controller/commandIds.ts
+// 1:1 port of vs/editor/contrib/inline_completions/browser/controller/commandIds.ts
 
 const String inlineSuggestCommitId = 'editor.action.inlineSuggest.commit';
 

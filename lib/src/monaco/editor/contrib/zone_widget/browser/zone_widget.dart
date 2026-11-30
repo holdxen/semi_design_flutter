@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/zoneWidget/browser/zoneWidget.ts
+// Port of vscode/src/vs/editor/contrib/zone_widget/browser/zoneWidget.ts
 // @bfbf12b (585 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

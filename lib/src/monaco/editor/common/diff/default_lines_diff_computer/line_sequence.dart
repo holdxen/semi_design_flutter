@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/lineSequence.ts
+// Port of vscode/src/vs/editor/common/diff/default_lines_diff_computer/lineSequence.ts
 // Translated 1:1 from TypeScript.
 // ---------------------------------------------------------------------------
 

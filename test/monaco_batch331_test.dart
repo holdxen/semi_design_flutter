@@ -1,7 +1,7 @@
 // 1:1 replay of
 //   `editor/common/core/text/getPositionOffsetTransformerFromTextModel.ts` (26 lines),
-//   `editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.ts` (34 lines),
-//   `editor/contrib/inlineCompletions/browser/model/inlineCompletionIsVisible.ts` (50 lines).
+//   `editor/contrib/inline_completions/browser/model/singleTextEditHelpers.ts` (34 lines),
+//   `editor/contrib/inline_completions/browser/model/inlineCompletionIsVisible.ts` (50 lines).
 // Truth: `tool/ts2dart/_batch331_truth.cjs` -> `batch331_truth.json`.
 import 'dart:convert';
 import 'dart:io';

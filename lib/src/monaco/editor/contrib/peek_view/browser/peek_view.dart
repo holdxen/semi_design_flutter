@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/peekView/browser/peekView.ts @bfbf12b
+// Port of vscode/src/vs/editor/contrib/peek_view/browser/peekView.ts @bfbf12b
 // (298 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

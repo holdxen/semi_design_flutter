@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/codeAction/browser/codeActionMenu.ts
+// Port of vscode/src/vs/editor/contrib/code_action/browser/codeActionMenu.ts
 // (85 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: ActionListItem / keybinding types are opaque carriers because

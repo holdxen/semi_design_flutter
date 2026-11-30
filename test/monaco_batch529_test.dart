@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/readOnlyMessage/browser/contribution.ts.
+// 1:1 replay of editor/contrib/read_only_message/browser/contribution.ts.
 // Truth: tool/ts2dart/_batch529_truth.cjs -> batch529_truth.json.
 import 'dart:convert';
 import 'dart:io';
@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/editor/contrib/readOnlyMessage/browser/contribution.dart'
+import '../lib/src/monaco/editor/contrib/read_only_message/browser/contribution.dart'
     show ReadOnlyMessageController;
 
 Map<String, dynamic> _truth() =>

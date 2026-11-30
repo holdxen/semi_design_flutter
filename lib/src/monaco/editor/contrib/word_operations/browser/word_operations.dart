@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts
+// Port of vscode/src/vs/editor/contrib/word_operations/browser/wordOperations.ts
 // @bfbf12b (540 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased services/editor/model interfaces are read via

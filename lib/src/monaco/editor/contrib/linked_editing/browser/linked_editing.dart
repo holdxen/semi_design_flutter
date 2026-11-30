@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/linkedEditing/browser/linkedEditing.ts
+// Port of vscode/src/vs/editor/contrib/linked_editing/browser/linkedEditing.ts
 // @bfbf12b (480 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):

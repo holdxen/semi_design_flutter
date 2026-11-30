@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/viewLayout/viewLinesViewportData.ts
+// Port of vscode/src/vs/editor/common/view_layout/viewLinesViewportData.ts
 // Translated 1:1. `IViewModel` / `ViewLineRenderingData` / decoration types are
 // erased interfaces and are carried locally as opaque objects.
 // ---------------------------------------------------------------------------

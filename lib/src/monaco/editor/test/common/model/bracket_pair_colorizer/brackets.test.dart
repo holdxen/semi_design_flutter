@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/model/bracketPairColorizer/
+// Port of vscode/src/vs/editor/test/common/model/bracket_pair_colorizer/
 // brackets.test.ts
 // Runtime truth: tool/ts2dart/_batch634_truth.cjs
 // The production source (bracketPairsTree/brackets.ts) is still pending, so

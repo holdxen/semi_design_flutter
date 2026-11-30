@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/gotoError/browser/gotoError.ts
+// Port of vscode/src/vs/editor/contrib/goto_error/browser/gotoError.ts
 // @bfbf12b (491 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

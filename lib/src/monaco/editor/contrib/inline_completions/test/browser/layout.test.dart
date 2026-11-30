@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/test/browser/layout.test.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/test/browser/layout.test.ts
 // Translated 1:1. The mocha suite's active cases become Dart functions.
 // `ensureNoDisposablesAreLeakedInTestSuite()` is a suite-level harness hook and
 // is intentionally omitted here.

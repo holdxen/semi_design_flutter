@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/bracketPairsTextModelPart/
+// Port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/
 // bracketPairsTree/combineTextEditInfos.ts
 // Translated 1:1 from TypeScript. `Length` is an int typedef. `ArrayQueue` is
 // the shared base queue. The TS sentinel object with `lengthBefore:

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/caretOperations/browser/transpose.ts
+// Port of vscode/src/vs/editor/contrib/caret_operations/browser/transpose.ts
 // (84 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `ICodeEditor`/`ITextModel` are read via `as dynamic`; the

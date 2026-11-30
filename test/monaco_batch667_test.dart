@@ -1,4 +1,4 @@
-// 1:1 replay of bracketPairsTextModelPart/bracketPairsTree/
+// 1:1 replay of bracketPairsTextModelPart/bracket_pairs_tree/
 // bracketPairsTree.ts: fresh FastTokenizer construction, tokenized
 // (completed/in-progress) construction, bracket lists (all/colorized),
 // bracket-pair lists with/without min indentation, first-bracket lookups,

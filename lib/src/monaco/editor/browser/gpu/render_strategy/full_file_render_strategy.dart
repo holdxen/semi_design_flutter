@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/gpu/renderStrategy/
+// Port of vscode/src/vs/editor/browser/gpu/render_strategy/
 // fullFileRenderStrategy.ts @bfbf12b (589 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

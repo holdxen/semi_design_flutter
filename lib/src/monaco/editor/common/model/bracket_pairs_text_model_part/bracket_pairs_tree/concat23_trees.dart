@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/bracketPairsTextModelPart/
+// Port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/
 // bracketPairsTree/concat23Trees.ts (196 lines). Translated 1:1. Do not
 // refactor. `AstNode` is the ast.dart typedef alias of `BaseAstNode`.
 // ---------------------------------------------------------------------------

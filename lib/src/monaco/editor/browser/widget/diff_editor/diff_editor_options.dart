@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diffEditor/diffEditorOptions.ts
+// vscode/src/vs/editor/browser/widget/diff_editor/diffEditorOptions.ts
 //
 // File-local carriers reproduce the observable (derived,
 // derivedConstOnceDefined, observableFromEvent, map/flatten, transaction),

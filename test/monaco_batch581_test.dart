@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/structuralDiff/common/structuralDiff.contribution.ts.
+// 1:1 replay of editor/contrib/structural_diff/common/structuralDiff.contribution.ts.
 // Truth: tool/ts2dart/_batch581_truth.cjs -> batch581_truth.json.
 import 'dart:convert';
 import 'dart:io';

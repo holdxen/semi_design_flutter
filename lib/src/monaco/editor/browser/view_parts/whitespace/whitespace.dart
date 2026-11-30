@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/viewParts/whitespace/whitespace.ts
+// Port of vscode/src/vs/editor/browser/view_parts/whitespace/whitespace.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/common/viewLayout/viewLayout.ts` (490 lines).
+// 1:1 replay of `editor/common/view_layout/viewLayout.ts` (490 lines).
 // Truth: `tool/ts2dart/_batch339_truth.cjs` -> `batch339_truth.json`.
 import 'dart:convert';
 import 'dart:io';

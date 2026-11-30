@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/view/
-//   inlineEdits/inlineEditsViews/longDistanceHint/longDistancePreviewEditor.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/
+//   inlineEdits/inline_edits_views/long_distance_hint/longDistancePreviewEditor.ts
 //   @bfbf12b (427 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

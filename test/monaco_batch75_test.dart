@@ -10,7 +10,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/c
     show IChangeContext, IChangeTracker;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/debug_name.dart'
     show DebugNameDataLike;
-import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/commonFacade/deps.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/common_facade/deps.dart'
     show Event, IValueWithChangeEvent;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_value.dart'
     as ov;

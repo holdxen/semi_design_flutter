@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/stickyScroll/browser/
+// Port of vscode/src/vs/editor/contrib/sticky_scroll/browser/
 //   stickyScrollModelProvider.ts @bfbf12b (417 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

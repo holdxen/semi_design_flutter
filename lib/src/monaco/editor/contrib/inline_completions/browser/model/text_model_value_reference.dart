@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/inlineCompletions/browser/model/textModelValueReference.ts
+// vscode/src/vs/editor/contrib/inline_completions/browser/model/textModelValueReference.ts
 //
 // Adaptations:
 //   - `ITextModel` (from ../../../../../common/model.ts, pending) is an opaque

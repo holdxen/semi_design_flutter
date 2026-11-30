@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/codeAction/browser/codeActionController.ts @bfbf12b (484 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/code_action/browser/codeActionController.ts @bfbf12b (484 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: services, editor/DOM nodes, action sets, menu items and
 // observables are dynamic carriers behind injectable hooks; the module-level

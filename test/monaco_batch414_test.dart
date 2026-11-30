@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/contrib/editorState/browser/editorState.ts`.
+// 1:1 replay of `editor/contrib/editor_state/browser/editorState.ts`.
 // Truth: `tool/ts2dart/_batch414_truth.cjs` -> `batch414_truth.json`.
 import 'dart:convert';
 import 'dart:io';

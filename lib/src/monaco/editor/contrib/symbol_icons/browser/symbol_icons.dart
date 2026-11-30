@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/contrib/symbolIcons/browser/symbolIcons.ts
+// 1:1 port of vscode/src/vs/editor/contrib/symbol_icons/browser/symbolIcons.ts
 // Generated from tool/ts2dart/batch176_truth.json (executed TS truth).
 
 import '../../../../platform/theme/common/color_utils.dart' show ColorDefaults, registerColor;

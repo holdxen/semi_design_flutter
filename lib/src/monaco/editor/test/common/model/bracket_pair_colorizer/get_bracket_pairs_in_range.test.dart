@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/model/bracketPairColorizer/
+// Port of vscode/src/vs/editor/test/common/model/bracket_pair_colorizer/
 //   getBracketPairsInRange.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.

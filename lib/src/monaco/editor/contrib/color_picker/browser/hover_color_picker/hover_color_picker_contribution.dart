@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.ts
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/hover_color_picker/hoverColorPickerContribution.ts
 // (54 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: editor / hover controller are opaque carriers;

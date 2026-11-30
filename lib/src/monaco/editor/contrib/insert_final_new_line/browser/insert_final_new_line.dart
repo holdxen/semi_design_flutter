@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.ts
+// Port of vscode/src/vs/editor/contrib/insert_final_new_line/browser/insertFinalNewLine.ts
 // @bfbf12b
 // Translated 1:1 from TypeScript. Do not refactor.
 //

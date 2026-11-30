@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/computeMovedLines.ts
+// 1:1 port of vscode/src/vs/editor/common/diff/default_lines_diff_computer/computeMovedLines.ts
 // 严格 1:1 翻译；禁止自作主张改写算法语义。
 
 import '../../../../base/common/arrays.dart'

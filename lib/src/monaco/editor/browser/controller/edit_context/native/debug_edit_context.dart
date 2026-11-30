@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/controller/editContext/native/debugEditContext.ts
+// Port of vscode/src/vs/editor/browser/controller/edit_context/native/debugEditContext.ts
 // Translated 1:1 from TypeScript. DOM APIs are expressed via injectable
 // carriers so the source control flow (createElement/style/append/remove,
 // listener wrapping, renderDebug) is preserved without a real DOM.

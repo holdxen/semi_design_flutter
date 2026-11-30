@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/test/browser/
+// Port of vscode/src/vs/editor/contrib/inline_completions/test/browser/
 // longDistanceWidgetPlacement.test.ts @bfbf12b (298 lines).
 // Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------

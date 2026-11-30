@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/linesOperations/test/browser/
+// Port of vscode/src/vs/editor/contrib/lines_operations/test/browser/
 //   moveLinesCommand.test.ts
 // @bfbf12b
 // Translated 1:1. Do not refactor.

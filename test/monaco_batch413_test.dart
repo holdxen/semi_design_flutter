@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/contrib/parameterHints/browser/parameterHintsModel.ts`.
+// 1:1 replay of `editor/contrib/parameter_hints/browser/parameterHintsModel.ts`.
 // Truth: `tool/ts2dart/_batch413_truth.cjs` -> `batch413_truth.json`.
 import 'dart:async';
 import 'dart:convert';

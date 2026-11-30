@@ -1,5 +1,5 @@
 // batch916: focused verification of
-// editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/
+// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/
 // longDistanceHint/longDistancePreviewEditor.ts
 //
 // Truth source: tool/ts2dart/_batch916_truth.cjs (real TS

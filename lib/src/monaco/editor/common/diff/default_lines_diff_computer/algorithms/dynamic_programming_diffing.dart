@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/algorithms/dynamicProgrammingDiffing.ts
+// 1:1 port of vscode/src/vs/editor/common/diff/default_lines_diff_computer/algorithms/dynamicProgrammingDiffing.ts
 
 import 'dart:math' as math;
 

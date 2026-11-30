@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/inlineCompletions/browser/telemetry.ts
+// 1:1 port of vs/editor/contrib/inline_completions/browser/telemetry.ts
 // The two type aliases in the TS source are type-only (erased at runtime); they
 // are represented here as classes carrying the same fields / metadata.
 

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/colorPicker/browser/colorPickerParticipantUtils.ts
+// Port of vscode/src/vs/editor/contrib/color_picker/browser/colorPickerParticipantUtils.ts
 // (76 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `const enum` -> class with static const String; erased TS

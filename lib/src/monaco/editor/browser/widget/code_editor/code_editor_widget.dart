@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/codeEditor/codeEditorWidget.ts
+// vscode/src/vs/editor/browser/widget/code_editor/codeEditorWidget.ts
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c
 //
 // Adaptations:

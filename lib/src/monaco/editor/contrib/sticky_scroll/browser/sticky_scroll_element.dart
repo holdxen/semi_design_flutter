@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/stickyScroll/browser/stickyScrollElement.ts
+// 1:1 port of vs/editor/contrib/sticky_scroll/browser/stickyScrollElement.ts
 
 import '../../../../base/common/uri.dart' show URI;
 

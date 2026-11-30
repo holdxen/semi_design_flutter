@@ -310,7 +310,7 @@ void _expectDesc(Object action, Map<String, dynamic> truth) {
 }
 
 void main() {
-  group('diffEditor/commands.ts descriptors', () {
+  group('diff_editor/commands.ts descriptors', () {
     final Map<String, dynamic> descriptors =
         _truthMap(_truth['descriptors']);
     for (final String name in descriptors.keys) {
@@ -352,7 +352,7 @@ void main() {
     });
   });
 
-  group('diffEditor/commands.ts toggle actions', () {
+  group('diff_editor/commands.ts toggle actions', () {
     final Map<String, Object?> keys = <String, Object?>{
       'ToggleCollapseUnchangedRegions':
           'diffEditor.hideUnchangedRegions.enabled',
@@ -383,7 +383,7 @@ void main() {
     }
   });
 
-  group('diffEditor/commands.ts SwitchSide', () {
+  group('diff_editor/commands.ts SwitchSide', () {
     final Map<String, dynamic> scenarios = _truthMap(_truth['switchSide']);
     for (final String kind in scenarios.keys) {
       test('SwitchSide $kind', () {
@@ -418,7 +418,7 @@ void main() {
     }
   });
 
-  group('diffEditor/commands.ts simple editor actions', () {
+  group('diff_editor/commands.ts simple editor actions', () {
     final Map<String, dynamic> actions = _truthMap(_truth['simpleActions']);
     for (final String name in actions.keys) {
       final Map<String, dynamic> kinds = _truthMap(actions[name]);
@@ -449,7 +449,7 @@ void main() {
     }
   });
 
-  group('diffEditor/commands.ts RevertHunkOrSelection', () {
+  group('diff_editor/commands.ts RevertHunkOrSelection', () {
     final Map<String, dynamic> scenarios = _truthMap(_truth['revert']);
     for (final String kind in scenarios.keys) {
       test('RevertHunkOrSelection $kind', () {
@@ -499,7 +499,7 @@ void main() {
     }
   });
 
-  group('diffEditor/commands.ts accessible diff viewer actions', () {
+  group('diff_editor/commands.ts accessible diff viewer actions', () {
     final Map<String, dynamic> actions = _truthMap(_truth['accessible']);
     for (final String kind in actions.keys) {
       final Map<String, dynamic> variants = _truthMap(actions[kind]);
@@ -528,7 +528,7 @@ void main() {
     }
   });
 
-  group('diffEditor/commands.ts helper functions', () {
+  group('diff_editor/commands.ts helper functions', () {
     test('findDiffEditor matches by uri strings', () {
       final Map<String, dynamic> scenarios =
           _truthMap(_truth['findDiffEditor']);

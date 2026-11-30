@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inlineCompletions/browser/model/changeRecorder.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/model/changeRecorder.ts
 // (79 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 
