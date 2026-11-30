@@ -84,4 +84,90 @@ void main() {
       c.dispose();
     });
   });
+
+  group('Fold chevron hit testing', () {
+    testWidgets('click chevron toggles fold (editable)', (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(
+        text: List<String>.generate(8, (int i) => 'line${i + 1}').join('\n'),
+        options: const MonacoEditorOptions(fontSize: 14),
+      );
+      c.setFoldingRegions(
+          const <FoldingRegion>[FoldingRegion(startLine: 2, endLine: 5)]);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 240,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      final RenderMonacoEditor ro =
+          tester.allRenderObjects.whereType<RenderMonacoEditor>().first;
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditor));
+      final double pad = c.options.padding;
+      final double lh = ro.lineHeight;
+      final Offset chevron = origin +
+          Offset(pad + GutterLayer.foldIconWidth / 2, pad + lh * 1.5);
+
+      expect(ro.visibleRowCount, 8);
+      await tester.tapAt(chevron);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(c.isFolded(2), isTrue);
+      expect(ro.visibleRowCount, 5); // hides 3..5
+
+      await tester.tapAt(chevron);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(c.isFolded(2), isFalse);
+      expect(ro.visibleRowCount, 8);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
+      c.dispose();
+    });
+
+    testWidgets('chevron works in readOnly and line-number area does not fold',
+        (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(
+        text: List<String>.generate(6, (int i) => 'l$i').join('\n'),
+        options: const MonacoEditorOptions(fontSize: 14, readOnly: true),
+      );
+      c.setFoldingRegions(
+          const <FoldingRegion>[FoldingRegion(startLine: 1, endLine: 3)]);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 240,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      final RenderMonacoEditor ro =
+          tester.allRenderObjects.whereType<RenderMonacoEditor>().first;
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditor));
+      final double pad = c.options.padding;
+      final double lh = ro.lineHeight;
+      final double gutter = ro.gutterWidth;
+
+      // Line-number area (outside the chevron zone) must NOT fold.
+      await tester.tapAt(origin + Offset(pad + gutter - 18, pad + lh * 0.5));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(c.isFolded(1), isFalse);
+
+      // Chevron toggles even though the editor is readOnly.
+      await tester.tapAt(origin +
+          Offset(pad + GutterLayer.foldIconWidth / 2, pad + lh * 0.5));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(c.isFolded(1), isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
+      c.dispose();
+    });
+  });
 }

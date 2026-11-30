@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, Ticker;
@@ -10,6 +12,7 @@ import '../host/viewport_coordinates.dart';
 import '../input/input_adapter.dart';
 import '../input/text_input_bridge.dart';
 import '../overlays/find_bar.dart';
+import '../render/layers/gutter_layer.dart';
 import '../render/monaco_editor_render_object.dart';
 import '../services/context_menu_bridge.dart';
 import '../services/scroll_bridge.dart';
@@ -232,8 +235,11 @@ class _MonacoEditorState extends State<MonacoEditor>
     if (ro == null) return;
     final double pad = _controller.options.padding;
     final MonacoPosition pos = ro.getPositionForOffset(localPosition);
-    if (localPosition.dx <= pad + gutterWidth &&
+    final double iconRight = pad + math.min(GutterLayer.foldIconWidth, gutterWidth);
+    if (localPosition.dx >= pad &&
+        localPosition.dx <= iconRight &&
         _controller.isFoldStart(pos.lineNumber)) {
+      // Folding is a view operation: allowed even when the editor is readOnly.
       _controller.toggleFold(pos.lineNumber);
       return;
     }
@@ -426,9 +432,8 @@ class _MonacoEditorState extends State<MonacoEditor>
             onPointerDown: (_) => _focusNode.requestFocus(),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapUp: editable
-                  ? (TapUpDetails d) => _handleTap(d.localPosition, gutterWidth)
-                  : null,
+              onTapUp: (TapUpDetails d) =>
+                  _handleTap(d.localPosition, gutterWidth),
               onDoubleTapDown: editable
                   ? (TapDownDetails d) =>
                       _inputAdapter.mouse.onDoubleTap(d.localPosition)

@@ -1,7 +1,7 @@
 import 'dart:ui' show TextDirection;
 
 import 'package:flutter/rendering.dart'
-    show Offset, Paint, Rect, TextPainter, TextSpan;
+    show Offset, Paint, Path, Rect, TextPainter, TextSpan;
 
 import 'layer.dart';
 
@@ -9,6 +9,9 @@ import 'layer.dart';
 /// chevrons).
 class GutterLayer extends MonacoLayer {
   const GutterLayer();
+
+  /// Width of the fold chevron hit / paint zone (left side of the gutter).
+  static const double foldIconWidth = 14;
 
   @override
   void paint(MonacoPaintContext ctx) {
@@ -32,18 +35,28 @@ class GutterLayer extends MonacoLayer {
     for (final int line in ctx.visibleLines) {
       final double y = ctx.lineTop(line);
 
-      // Fold chevron for foldable region headers.
+      // Self-drawn fold chevron (crisp triangle, independent of font glyphs).
       if (ctx.controller.isFoldStart(line)) {
-        final String glyph = ctx.controller.isFolded(line) ? '▸' : '▾';
-        final TextPainter chevron = TextPainter(
-          text: TextSpan(text: glyph, style: ctx.gutterTextStyle),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        chevron.paint(
-          ctx.canvas,
-          Offset(ctx.padding + 1, y + (ctx.lineHeight - chevron.height) / 2),
+        final bool collapsed = ctx.controller.isFolded(line);
+        final double cx = ctx.padding + foldIconWidth / 2;
+        final double cy = y + ctx.lineHeight / 2;
+        final Path path = Path();
+        if (collapsed) {
+          path
+            ..moveTo(cx - 3, cy - 4)
+            ..lineTo(cx + 3, cy)
+            ..lineTo(cx - 3, cy + 4);
+        } else {
+          path
+            ..moveTo(cx - 4, cy - 2)
+            ..lineTo(cx + 4, cy - 2)
+            ..lineTo(cx, cy + 3);
+        }
+        path.close();
+        ctx.canvas.drawPath(
+          path,
+          Paint()..color = ctx.theme.lineNumberForeground,
         );
-        chevron.dispose();
       }
 
       final TextPainter number = TextPainter(
