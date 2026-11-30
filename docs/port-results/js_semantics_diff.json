@@ -1,0 +1,621 @@
+{
+  "upstream": "vscode/src/vs/base/common/diff/diff.ts",
+  "stringDiff": [
+    {
+      "original": "",
+      "modified": "",
+      "notPretty": [],
+      "pretty": []
+    },
+    {
+      "original": "abc",
+      "modified": "abc",
+      "notPretty": [],
+      "pretty": []
+    },
+    {
+      "original": "abc",
+      "modified": "",
+      "notPretty": [
+        [
+          0,
+          3,
+          0,
+          0
+        ]
+      ],
+      "pretty": [
+        [
+          0,
+          3,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "original": "",
+      "modified": "abc",
+      "notPretty": [
+        [
+          0,
+          0,
+          0,
+          3
+        ]
+      ],
+      "pretty": [
+        [
+          0,
+          0,
+          0,
+          3
+        ]
+      ]
+    },
+    {
+      "original": "abc",
+      "modified": "axc",
+      "notPretty": [
+        [
+          1,
+          1,
+          1,
+          1
+        ]
+      ],
+      "pretty": [
+        [
+          1,
+          1,
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "original": "abc",
+      "modified": "abcabc",
+      "notPretty": [
+        [
+          3,
+          0,
+          3,
+          3
+        ]
+      ],
+      "pretty": [
+        [
+          0,
+          0,
+          0,
+          3
+        ]
+      ]
+    },
+    {
+      "original": "abcabc",
+      "modified": "abc",
+      "notPretty": [
+        [
+          3,
+          3,
+          3,
+          0
+        ]
+      ],
+      "pretty": [
+        [
+          0,
+          3,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "original": "abcdef",
+      "modified": "abXdef",
+      "notPretty": [
+        [
+          2,
+          1,
+          2,
+          1
+        ]
+      ],
+      "pretty": [
+        [
+          2,
+          1,
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "original": "abcde",
+      "modified": "abXde",
+      "notPretty": [
+        [
+          2,
+          1,
+          2,
+          1
+        ]
+      ],
+      "pretty": [
+        [
+          2,
+          1,
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "original": "The quick brown fox jumps over the lazy dog",
+      "modified": "The quick red fox jumped over the lazy dog",
+      "notPretty": [
+        [
+          10,
+          1,
+          10,
+          0
+        ],
+        [
+          12,
+          3,
+          11,
+          2
+        ],
+        [
+          24,
+          1,
+          22,
+          2
+        ]
+      ],
+      "pretty": [
+        [
+          10,
+          1,
+          10,
+          0
+        ],
+        [
+          12,
+          3,
+          11,
+          2
+        ],
+        [
+          24,
+          1,
+          22,
+          2
+        ]
+      ]
+    },
+    {
+      "original": "a\nb\nc\n",
+      "modified": "a\nx\nc\n",
+      "notPretty": [
+        [
+          2,
+          1,
+          2,
+          1
+        ]
+      ],
+      "pretty": [
+        [
+          2,
+          1,
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "original": "let a = 1;\nlet b = 2;\n",
+      "modified": "let a = 1;\nlet b = 3;\nlet c = 4;\n",
+      "notPretty": [
+        [
+          19,
+          1,
+          19,
+          12
+        ]
+      ],
+      "pretty": [
+        [
+          19,
+          1,
+          19,
+          12
+        ]
+      ]
+    },
+    {
+      "original": "a😀b",
+      "modified": "a😁b",
+      "notPretty": [
+        [
+          1,
+          2,
+          1,
+          2
+        ]
+      ],
+      "pretty": [
+        [
+          1,
+          2,
+          1,
+          2
+        ]
+      ]
+    },
+    {
+      "original": "x😀😁y",
+      "modified": "x😁😀y",
+      "notPretty": [
+        [
+          1,
+          0,
+          1,
+          2
+        ],
+        [
+          3,
+          2,
+          5,
+          0
+        ]
+      ],
+      "pretty": [
+        [
+          1,
+          0,
+          1,
+          2
+        ],
+        [
+          3,
+          2,
+          5,
+          0
+        ]
+      ]
+    },
+    {
+      "original": "😀😀😀",
+      "modified": "😀😀",
+      "notPretty": [
+        [
+          4,
+          2,
+          4,
+          0
+        ]
+      ],
+      "pretty": [
+        [
+          0,
+          2,
+          0,
+          0
+        ]
+      ]
+    }
+  ],
+  "levenshtein": [
+    {
+      "first": "",
+      "second": "",
+      "distance": 0
+    },
+    {
+      "first": "",
+      "second": "abc",
+      "distance": 3
+    },
+    {
+      "first": "abc",
+      "second": "",
+      "distance": 3
+    },
+    {
+      "first": "abc",
+      "second": "abc",
+      "distance": 0
+    },
+    {
+      "first": "kitten",
+      "second": "sitting",
+      "distance": 3
+    },
+    {
+      "first": "flaw",
+      "second": "lawn",
+      "distance": 2
+    },
+    {
+      "first": "😀😁😂",
+      "second": "😀😂",
+      "distance": 2
+    },
+    {
+      "first": "abcdefghijklmnopqrstuvwxyz0123456789",
+      "second": "abcdefghijklmnopqrstuvwxyz01234567",
+      "distance": 2
+    },
+    {
+      "first": "the quick brown fox jumps over the lazy dog",
+      "second": "the quick brown cat jumps over a lazy dog",
+      "distance": 6
+    },
+    {
+      "first": "😀abcdefghijklmnopqrstuvwxyz0123456789",
+      "second": "abcdefghijklmnopqrstuvwxyz0123456789😀",
+      "distance": 4
+    }
+  ],
+  "lcs": [
+    {
+      "original": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "modified": [
+        1,
+        3,
+        5
+      ],
+      "notPretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            1,
+            1,
+            1,
+            0
+          ],
+          [
+            3,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "pretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            1,
+            1,
+            1,
+            0
+          ],
+          [
+            3,
+            1,
+            2,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "original": [
+        1,
+        2,
+        3
+      ],
+      "modified": [
+        4,
+        2,
+        3
+      ],
+      "notPretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            1,
+            0,
+            1
+          ]
+        ]
+      },
+      "pretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            1,
+            0,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "original": [
+        1,
+        2,
+        3
+      ],
+      "modified": [
+        1,
+        2,
+        3
+      ],
+      "notPretty": {
+        "quitEarly": false,
+        "changes": []
+      },
+      "pretty": {
+        "quitEarly": false,
+        "changes": []
+      }
+    },
+    {
+      "original": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "modified": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "notPretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      "pretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "original": [
+        7
+      ],
+      "modified": [],
+      "notPretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            1,
+            0,
+            0
+          ]
+        ]
+      },
+      "pretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            1,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "original": [],
+      "modified": [
+        8,
+        9
+      ],
+      "notPretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            0,
+            0,
+            2
+          ]
+        ]
+      },
+      "pretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            0,
+            0,
+            0,
+            2
+          ]
+        ]
+      }
+    },
+    {
+      "original": [
+        1,
+        9,
+        2,
+        9,
+        3
+      ],
+      "modified": [
+        1,
+        2,
+        3
+      ],
+      "notPretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            1,
+            1,
+            1,
+            0
+          ],
+          [
+            3,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "pretty": {
+        "quitEarly": false,
+        "changes": [
+          [
+            1,
+            1,
+            1,
+            0
+          ],
+          [
+            3,
+            1,
+            2,
+            0
+          ]
+        ]
+      }
+    }
+  ],
+  "asciiSequenceChanges": [
+    [
+      2,
+      1,
+      2,
+      1
+    ]
+  ]
+}

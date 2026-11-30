@@ -75,6 +75,21 @@ result             : OK (with warnings)
 
 扩展：`arrays`（range/binarySearch2/move/distinct/uniqueFilter/sum/commonPrefixLength/isFalsyOrEmpty）、`map`（getOrSet/mapToString/setToString/mapsStrictEqualIgnoreOrder）、`collections`（equalSets/intersection）也已对拍（`test/monaco_flutter_js_semantics_collections_test.dart`）。
 
+**diff 模块对拍**（已完成）：`tool/ts2dart/_js_semantics_diff_truth.cjs` 用 TS
+`transpileModule` 直接加载上游 `base/common/diff/diff.ts`，产出
+`docs/port-results/js_semantics_diff.json`，由
+`test/monaco_flutter_js_semantics_diff_test.dart` 对拍：
+
+- `stringDiff(original, modified, pretty)`：空串/纯插入/纯删除/替换/重复后缀/
+  多段变更/换行文本/`pretty=true` 合并差异/代理对（`CodePointDiffSequence` 偏移）；
+- `computeLevenshteinDistance`：短串与 >32 字符的长串位并行路径、代理对、对称性；
+- `LcsDiff`：数值序列（`Int32List`）与 `StringDiffSequence`，含 `quitEarly`。
+
+```bash
+node tool/ts2dart/_js_semantics_diff_truth.cjs   # 重新生成真值
+flutter test test/monaco_flutter_js_semantics_diff_test.dart
+```
+
 **已抓到并修复的真实 bug**：Dart `String.split(RegExp)` 不保留捕获组，而 JS `split`
 会保留；`splitLinesIncludeSeparators` 依赖 JS 语义，已改为 `allMatches` 手工拼装。
 
