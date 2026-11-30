@@ -3936,3 +3936,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch915_truth.cjs`：真实 `allowsTrueInlineDiffRendering` 3 组（无 innerChanges / 全单行 / 含多行）。
 - [x] 测试 `test/monaco_batch915_test.dart`（4 case 全绿）：三组 truth + static 委派。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**。
+
+### longDistancePreviewEditor.ts 翻译 + 单元验证（2026-11-30，累计 1603/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistancePreviewEditor.ts`（427 行）→ `longDistancePreviewEditor.dart`：`ILongDistancePreviewProps`、`LongDistancePreviewEditor`（`_state`、`updatePreviewEditorEffect`、`horizontalContentRangeInPreviewEditorToShow`、`contentHeight`、`_editorDecorations`、`layout`、cursor 镜像、lineNumbersMinChars、gutter indicator 接入）、`expandLineRangeWithContext`、`growUntilVariableBoundaries`、`computePreviewState`。
+- [x] 适配：`ITextModel`/`ICodeEditor`/`ObservableCodeEditor`/embedded preview editor/gutter indicator/services 均为 dynamic 句柄或宿主钩子（`previewEditorFactory`/`gutterIndicatorFactory`/`LongDistanceDom`，默认 none/noop）；`getWindow` 等未涉及。
+- [x] 真值 `tool/ts2dart/_batch916_truth.cjs`：真实 `expandLineRangeWithContext`（3 组：不扩展/上界夹取/下界夹取）与 `growUntilVariableBoundaries`（3 组：变量内/上限/边界）运行录制。
+- [x] 测试 `test/monaco_batch916_test.dart`（6 case 全绿）。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**。

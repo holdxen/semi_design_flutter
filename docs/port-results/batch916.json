@@ -1,0 +1,16 @@
+{
+  "batch": 916,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistancePreviewEditor.ts",
+  "sourceLines": 427,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 592,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistancePreviewEditor.dart",
+  "test": "test/monaco_batch916_test.dart",
+  "testCases": 6,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch916_truth.cjs -> tool/ts2dart/_batch916_truth.json (real expandLineRangeWithContext + growUntilVariableBoundaries)",
+  "replay": "pass: flutter test test/monaco_batch916_test.dart (6/6)",
+  "note": "Embedded preview editor/gutter indicator/services are host hooks; state/decoration logic ported; two pure helpers truth-replayed.",
+  "next": ["gutterIndicatorView.ts", "inlineEditsView.ts", "ghostTextView.ts"],
+  "planSection": "### longDistancePreviewEditor.ts 翻译 + 单元验证（2026-11-30，累计 1603/1693 文件 tested）"
+}

@@ -1,0 +1,48 @@
+{
+  "expand": [
+    {
+      "target": 5,
+      "ctx": 0,
+      "count": 10,
+      "start": 5,
+      "endExclusive": 6
+    },
+    {
+      "target": 1,
+      "ctx": 2,
+      "count": 10,
+      "start": 1,
+      "endExclusive": 4
+    },
+    {
+      "target": 10,
+      "ctx": 1,
+      "count": 10,
+      "start": 9,
+      "endExclusive": 11
+    }
+  ],
+  "grow": [
+    {
+      "name": "inside variable",
+      "start": 7,
+      "endColumn": 13,
+      "startLine": 1,
+      "endLine": 1
+    },
+    {
+      "name": "maxGrow limit",
+      "start": 7,
+      "endColumn": 12,
+      "startLine": 1,
+      "endLine": 1
+    },
+    {
+      "name": "at boundary",
+      "start": 7,
+      "endColumn": 7,
+      "startLine": 1,
+      "endLine": 1
+    }
+  ]
+}
