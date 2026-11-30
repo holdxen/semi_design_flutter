@@ -1,0 +1,16 @@
+{
+  "batch": 915,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/originalEditorInlineDiffView.ts",
+  "sourceLines": 266,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 594,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/originalEditorInlineDiffView.dart",
+  "test": "test/monaco_batch915_test.dart",
+  "testCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch915_truth.cjs -> tool/ts2dart/_batch915_truth.json (real allowsTrueInlineDiffRendering)",
+  "replay": "pass: flutter test test/monaco_batch915_test.dart (4/4)",
+  "note": "Full diff-decoration logic ported (decorations as Map options); hover/mouse/tokenization host hooks.",
+  "next": ["longDistancePreviewEditor.ts"],
+  "planSection": "### originalEditorInlineDiffView.ts 翻译 + 单元验证（2026-11-30，累计 1602/1693 文件 tested）"
+}

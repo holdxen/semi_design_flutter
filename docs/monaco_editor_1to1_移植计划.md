@@ -3928,3 +3928,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 测试 `test/monaco_batch914_test.dart`（1 case 全绿）：computePreviewEditorLayout（codeRect/editRect/… 逐字段）。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–914）**45/45**。
 - [ ] 说明：嵌入预览编辑器（`EmbeddedCodeEditorWidget`）与 overlay 具体绘制以宿主钩子承载，待其依赖模块移植后可接真实实现。
+
+### originalEditorInlineDiffView.ts 翻译 + 单元验证（2026-11-30，累计 1602/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/originalEditorInlineDiffView.ts`（266 行）→ `originalEditorInlineDiffView.dart`：`IOriginalEditorInlineDiffViewState`、`OriginalEditorInlineDiffView`（`_decorations` 完整 diff 装饰逻辑：整行/字符删除·插入、inline diff 文本分段、injected text attachedData、NES 背景、modified 编辑器镜像装饰、鼠标点击）、`allowsTrueInlineDiffRendering`、`InlineEditAttachedData`。
+- [x] 适配：`ICodeEditor`/`ITextModel`/`ObservableCodeEditor` 动态句柄；装饰 options 用 `Map<String,Object?>`（端口 setDecorations 契约）；tokenization 完成用可注入 `tokenizationTick`；hover/mouse 宿主钩子。
+- [x] 真值 `tool/ts2dart/_batch915_truth.cjs`：真实 `allowsTrueInlineDiffRendering` 3 组（无 innerChanges / 全单行 / 含多行）。
+- [x] 测试 `test/monaco_batch915_test.dart`（4 case 全绿）：三组 truth + static 委派。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**。

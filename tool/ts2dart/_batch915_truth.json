@@ -1,0 +1,14 @@
+[
+  {
+    "name": "no innerChanges",
+    "result": false
+  },
+  {
+    "name": "all single-line",
+    "result": true
+  },
+  {
+    "name": "one multi-line",
+    "result": false
+  }
+]
