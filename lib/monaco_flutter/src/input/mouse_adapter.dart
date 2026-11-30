@@ -49,6 +49,9 @@ class MouseAdapter {
     onChanged?.call();
   }
 
+  /// Touch long-press selects the word under the pointer.
+  void onLongPress(Offset localPosition) => onDoubleTap(localPosition);
+
   void onPanStart(Offset localPosition) {
     _anchor = resolvePosition(localPosition);
     controller.setCursor(_anchor!);

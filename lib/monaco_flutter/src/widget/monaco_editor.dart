@@ -293,6 +293,10 @@ class _MonacoEditorState extends State<MonacoEditor> {
                   ? (TapDownDetails d) =>
                       _inputAdapter.mouse.onDoubleTap(d.localPosition)
                   : null,
+              onLongPressStart: editable
+                  ? (LongPressStartDetails d) =>
+                      _inputAdapter.mouse.onLongPress(d.localPosition)
+                  : null,
               onPanStart: editable
                   ? (DragStartDetails d) =>
                       _inputAdapter.mouse.onPanStart(d.localPosition)

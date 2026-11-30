@@ -241,6 +241,10 @@ class MonacoEditorController extends ChangeNotifier {
 
   List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];
   final Set<int> _collapsedStarts = <int>{};
+  int _foldVersion = 0;
+  List<int>? _visibleCache;
+  int _visibleCacheVersion = -1;
+  int _visibleCacheFold = -1;
 
   List<FoldingRegion> get foldingRegions => _foldingRegions;
   Set<int> get collapsedFoldStarts => Set<int>.unmodifiable(_collapsedStarts);
@@ -249,6 +253,7 @@ class MonacoEditorController extends ChangeNotifier {
     _foldingRegions = regions;
     final Set<int> valid = regions.map((FoldingRegion r) => r.startLine).toSet();
     _collapsedStarts.retainWhere(valid.contains);
+    _foldVersion++;
     notifyListeners();
   }
 
@@ -269,44 +274,65 @@ class MonacoEditorController extends ChangeNotifier {
     if (!_collapsedStarts.remove(startLine)) {
       _collapsedStarts.add(startLine);
     }
+    _foldVersion++;
     notifyListeners();
   }
 
   void collapse(int startLine) {
     if (!isFoldStart(startLine) || _collapsedStarts.contains(startLine)) return;
     _collapsedStarts.add(startLine);
+    _foldVersion++;
     notifyListeners();
   }
 
   void expand(int startLine) {
-    if (_collapsedStarts.remove(startLine)) notifyListeners();
+    if (_collapsedStarts.remove(startLine)) {
+      _foldVersion++;
+      notifyListeners();
+    }
   }
 
   void expandAll() {
     if (_collapsedStarts.isEmpty) return;
     _collapsedStarts.clear();
+    _foldVersion++;
     notifyListeners();
   }
 
-  /// Document lines currently visible (folded regions hidden).
+  /// Document lines currently visible (folded regions hidden), cached per
+  /// content version + fold version.
   List<int> get visibleLines {
+    final List<int>? cached = _visibleCache;
+    if (cached != null &&
+        _visibleCacheVersion == _version &&
+        _visibleCacheFold == _foldVersion) {
+      return cached;
+    }
+
+    final List<int> out;
     if (_collapsedStarts.isEmpty || _foldingRegions.isEmpty) {
-      return List<int>.generate(lineCount, (int i) => i + 1);
-    }
-    final Map<int, FoldingRegion> byStart = <int, FoldingRegion>{
-      for (final FoldingRegion r in _foldingRegions) r.startLine: r,
-    };
-    final List<int> out = <int>[];
-    int line = 1;
-    while (line <= lineCount) {
-      out.add(line);
-      final FoldingRegion? r = byStart[line];
-      if (r != null && _collapsedStarts.contains(line) && r.endLine > line) {
-        line = r.endLine + 1;
-      } else {
-        line++;
+      out = List<int>.generate(lineCount, (int i) => i + 1);
+    } else {
+      final Map<int, FoldingRegion> byStart = <int, FoldingRegion>{
+        for (final FoldingRegion r in _foldingRegions) r.startLine: r,
+      };
+      final List<int> lines = <int>[];
+      int line = 1;
+      while (line <= lineCount) {
+        lines.add(line);
+        final FoldingRegion? r = byStart[line];
+        if (r != null && _collapsedStarts.contains(line) && r.endLine > line) {
+          line = r.endLine + 1;
+        } else {
+          line++;
+        }
       }
+      out = lines;
     }
+
+    _visibleCache = out;
+    _visibleCacheVersion = _version;
+    _visibleCacheFold = _foldVersion;
     return out;
   }
 
@@ -332,15 +358,21 @@ class MonacoEditorController extends ChangeNotifier {
   String lineAt(int lineNumber) => _binding.lineAt(lineNumber);
   int lineLength(int lineNumber) => _binding.lineLength(lineNumber);
 
-  /// Widest line length, used for M0 content sizing.
+  /// Widest line length, used for content sizing (cached per content version).
   int get widestLineLength {
+    if (_widestCacheVersion == _version) return _widestCache;
     int widest = 1;
     for (int i = 1; i <= lineCount; i++) {
       final int len = lineLength(i);
       if (len > widest) widest = len;
     }
+    _widestCache = widest;
+    _widestCacheVersion = _version;
     return widest;
   }
+
+  int _widestCacheVersion = -1;
+  int _widestCache = 1;
 
   void attachHost(IMonacoHost? host) {
     _host = host;
