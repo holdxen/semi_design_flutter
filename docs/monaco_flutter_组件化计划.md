@@ -221,6 +221,11 @@ abstract class IMonacoHost {
   `replaceRange`，controller 的单点编辑/多光标编辑改为**增量 applyEdits**（自下而上），
   不再每次按键 `setValue` 整篇重建；默认 binding 切换为 `TextModelEngineBinding`，
   EOL 读取归一为 LF。测试：`monaco_flutter_text_model_binding_test.dart`(5)。
+- [x] **V14 滚动条（scrollbars）**：新增 `layers/scrollbar_layer.dart`（垂直 14px +
+  水平 10px，尺寸/位置来自 `EditorLayoutInfo`），滑块按视口/内容比例定位，点击轨道
+  跳转、拖动滑块滚动（保持抓取偏移），hover/拖动高亮、溢出时显示；minimap 与
+  overview ruler 右移让出滚动条；命中滚动条不移动光标。测试：
+  `monaco_flutter_scrollbar_test.dart`(4) + minimap 测试同步滚动条偏移。
 - [ ] 后续：把 controller 的 undo/redo 委托给移植 `UndoRedoService`、接入模型
-  decorations/folding；实机 profiler 帧率基准、滚动条（scrollbar）与 word wrap
+  decorations/folding；实机 profiler 帧率基准、word wrap
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

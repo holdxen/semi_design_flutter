@@ -10,6 +10,7 @@ import 'layers/layer.dart';
 import 'layers/minimap_layer.dart';
 import 'layers/overview_ruler_layer.dart';
 import 'layers/selection_cursor_layer.dart';
+import 'layers/scrollbar_layer.dart';
 import 'layers/selection_handles_layer.dart';
 import 'layers/sticky_scroll_layer.dart';
 import 'layers/text_layer.dart';
@@ -47,6 +48,7 @@ class MonacoEditorPainter {
         StickyScrollLayer(),
         MinimapLayer(),
         OverviewRulerLayer(),
+        ScrollbarLayer(),
         SelectionHandlesLayer(),
       ];
 }

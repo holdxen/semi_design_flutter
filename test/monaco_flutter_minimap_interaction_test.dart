@@ -70,7 +70,8 @@ void main() {
     final Offset topLeft = await _pumpEditor(tester, c);
     final RenderMonacoEditor ro = _ro(tester);
 
-    final double x = topLeft.dx + ro.size.width - 8;
+    final double x =
+        topLeft.dx + ro.size.width - ro.scrollbarWidth - 8;
     final double startY = topLeft.dy + ro.size.height * 0.2;
     final TestGesture gesture = await tester.startGesture(Offset(x, startY));
     await tester.pump();

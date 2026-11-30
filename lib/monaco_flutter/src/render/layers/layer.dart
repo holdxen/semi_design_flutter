@@ -26,6 +26,10 @@ class MonacoPaintContext {
     required this.lineHeight,
     required this.gutterWidth,
     required this.minimapWidth,
+    this.scrollbarWidth = 0,
+    this.horizontalScrollbarHeight = 0,
+    this.scrollbarHover = false,
+    this.scrollbarDragging = false,
     this.glyphMarginWidth = 0,
     this.lineNumbersLeft = 0,
     this.lineNumbersWidth = 0,
@@ -59,6 +63,19 @@ class MonacoPaintContext {
 
   /// Painted minimap width from `EditorLayoutInfoComputer` (0 when disabled).
   final double minimapWidth;
+
+  /// Vertical scrollbar width (right edge) and horizontal scrollbar height
+  /// (bottom edge) from `EditorLayoutInfoComputer`.
+  final double scrollbarWidth;
+  final double horizontalScrollbarHeight;
+
+  /// Scrollbar interaction state (brightens the slider like Monaco).
+  final bool scrollbarHover;
+  final bool scrollbarDragging;
+
+  /// Width available to text (excluding minimap + vertical scrollbar).
+  double get contentRight =>
+      size.width - scrollbarWidth - (options.showMinimap ? minimapWidth : 0);
 
   // Monaco gutter slices (from `EditorLayoutInfoComputer.computeLayout`).
   // They default to 0 so hand-built paint contexts keep working.

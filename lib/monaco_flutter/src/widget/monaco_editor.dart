@@ -1,7 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
-    show PointerDownEvent, PointerScrollEvent, PointerSignalEvent;
+    show
+        PointerDownEvent,
+        PointerExitEvent,
+        PointerScrollEvent,
+        PointerSignalEvent;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, Ticker;
@@ -70,6 +74,9 @@ class _MonacoEditorState extends State<MonacoEditor>
   bool _suppressTap = false;
   bool _minimapDragging = false;
   double _minimapGrabOffset = 0;
+  bool _scrollbarDragging = false;
+  bool _scrollbarVertical = true;
+  double _scrollbarGrabOffset = 0;
   ScrollInertia? _inertia;
   Duration _lastFlingElapsed = Duration.zero;
   double _charWidth = 8;
@@ -237,19 +244,41 @@ class _MonacoEditorState extends State<MonacoEditor>
   }
 
   void _onPointerMove(PointerMoveEvent event) {
-    if (!_minimapDragging) return;
-    _renderBox?.scrollFromMinimap(event.localPosition.dy,
-        grabOffset: _minimapGrabOffset);
+    final RenderMonacoEditor? ro = _renderBox;
+    if (ro == null) return;
+    if (_scrollbarDragging) {
+      if (_scrollbarVertical) {
+        ro.scrollFromVerticalScrollbar(event.localPosition.dy,
+            grabOffset: _scrollbarGrabOffset);
+      } else {
+        ro.scrollFromHorizontalScrollbar(event.localPosition.dx,
+            grabOffset: _scrollbarGrabOffset);
+      }
+      return;
+    }
+    if (_minimapDragging) {
+      ro.scrollFromMinimap(event.localPosition.dy,
+          grabOffset: _minimapGrabOffset);
+      return;
+    }
+    ro.scrollbarHover = ro.isVerticalScrollbarOffset(event.localPosition) ||
+        ro.isHorizontalScrollbarOffset(event.localPosition);
   }
 
   void _onPointerUp(PointerUpEvent event) {
     _minimapDragging = false;
     _minimapGrabOffset = 0;
+    _scrollbarDragging = false;
+    _scrollbarGrabOffset = 0;
+    _renderBox?.scrollbarDragging = false;
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
     _minimapDragging = false;
     _minimapGrabOffset = 0;
+    _scrollbarDragging = false;
+    _scrollbarGrabOffset = 0;
+    _renderBox?.scrollbarDragging = false;
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
@@ -280,6 +309,31 @@ class _MonacoEditorState extends State<MonacoEditor>
     final RenderMonacoEditor? ro = _renderBox;
     if (ro != null) {
       final Offset local = event.localPosition;
+      if (ro.isVerticalScrollbarOffset(local)) {
+        final Rect? thumb = ro.verticalScrollbarThumbRect;
+        _scrollbarDragging = true;
+        _scrollbarVertical = true;
+        _scrollbarGrabOffset =
+            (thumb != null && thumb.contains(local)) ? local.dy - thumb.top : (thumb?.height ?? 0) / 2;
+        ro.scrollbarDragging = true;
+        ro.scrollFromVerticalScrollbar(local.dy,
+            grabOffset: _scrollbarGrabOffset);
+        _suppressTap = true;
+        return;
+      }
+      if (ro.isHorizontalScrollbarOffset(local)) {
+        final Rect? thumb = ro.horizontalScrollbarThumbRect;
+        _scrollbarDragging = true;
+        _scrollbarVertical = false;
+        _scrollbarGrabOffset = (thumb != null && thumb.contains(local))
+            ? local.dx - thumb.left
+            : (thumb?.width ?? 0) / 2;
+        ro.scrollbarDragging = true;
+        ro.scrollFromHorizontalScrollbar(local.dx,
+            grabOffset: _scrollbarGrabOffset);
+        _suppressTap = true;
+        return;
+      }
       final double pad = _controller.options.padding;
       final double foldLeft = pad + ro.decorationsLeft;
       final double iconRight = foldLeft + GutterLayer.foldIconWidth;
@@ -542,9 +596,13 @@ class _MonacoEditorState extends State<MonacoEditor>
     final double charWidth = _charWidth * textScale;
     final bool editable = !c.readOnly;
 
-    return ColoredBox(
-      color: c.theme.background,
-      child: LayoutBuilder(builder: (BuildContext context, BoxConstraints constraints) {
+    return MouseRegion(
+      onExit: (PointerExitEvent _) {
+        _renderBox?.scrollbarHover = false;
+      },
+      child: ColoredBox(
+        color: c.theme.background,
+        child: LayoutBuilder(builder: (BuildContext context, BoxConstraints constraints) {
         _viewportSize = Size(
           constraints.hasBoundedWidth ? constraints.maxWidth : 800,
           constraints.hasBoundedHeight ? constraints.maxHeight : 600,
@@ -590,19 +648,19 @@ class _MonacoEditorState extends State<MonacoEditor>
                   : null,
               onPanStart: editable
                   ? (DragStartDetails d) {
-                      if (_minimapDragging) return;
+                      if (_minimapDragging || _scrollbarDragging) return;
                       _inputAdapter.mouse.onPanStart(d.localPosition);
                     }
                   : null,
               onPanUpdate: editable
                   ? (DragUpdateDetails d) {
-                      if (_minimapDragging) return;
+                      if (_minimapDragging || _scrollbarDragging) return;
                       _inputAdapter.mouse.onPanUpdate(d.localPosition);
                     }
                   : null,
               onPanEnd: editable
                   ? (DragEndDetails d) {
-                      if (_minimapDragging) return;
+                      if (_minimapDragging || _scrollbarDragging) return;
                       _inputAdapter.mouse.onPanEnd();
                     }
                   : null,
@@ -612,19 +670,19 @@ class _MonacoEditorState extends State<MonacoEditor>
               },
               onVerticalDragUpdate: !editable
                   ? (DragUpdateDetails d) {
-                      if (_minimapDragging) return;
+                      if (_minimapDragging || _scrollbarDragging) return;
                       _scroll.scrollBy(Offset(0, -d.delta.dy));
                     }
                   : null,
               onVerticalDragStart: !editable
                   ? (DragStartDetails d) {
-                      if (_minimapDragging) return;
+                      if (_minimapDragging || _scrollbarDragging) return;
                       _stopFling();
                     }
                   : null,
               onVerticalDragEnd: !editable
                   ? (DragEndDetails d) {
-                      if (_minimapDragging) return;
+                      if (_minimapDragging || _scrollbarDragging) return;
                       _startFling(d.primaryVelocity ?? 0);
                     }
                   : null,
@@ -645,12 +703,16 @@ class _MonacoEditorState extends State<MonacoEditor>
                 lineNumbersWidth: layoutInfo.lineNumbersWidth.toDouble(),
                 decorationsLeft: layoutInfo.decorationsLeft.toDouble(),
                 decorationsWidth: layoutInfo.decorationsWidth.toDouble(),
+                scrollbarWidth: layoutInfo.verticalScrollbarWidth.toDouble(),
+                horizontalScrollbarHeight:
+                    layoutInfo.horizontalScrollbarHeight.toDouble(),
                 padding: c.options.padding,
               ),
             ),
           ),
         );
-      }),
+        }),
+      ),
     );
   }
 
@@ -683,6 +745,8 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
     required this.lineNumbersWidth,
     required this.decorationsLeft,
     required this.decorationsWidth,
+    required this.scrollbarWidth,
+    required this.horizontalScrollbarHeight,
     required this.padding,
   });
 
@@ -697,6 +761,8 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
   final double lineNumbersWidth;
   final double decorationsLeft;
   final double decorationsWidth;
+  final double scrollbarWidth;
+  final double horizontalScrollbarHeight;
   final double padding;
 
   @override
@@ -713,6 +779,8 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
       lineNumbersWidth: lineNumbersWidth,
       decorationsLeft: decorationsLeft,
       decorationsWidth: decorationsWidth,
+      scrollbarWidth: scrollbarWidth,
+      horizontalScrollbarHeight: horizontalScrollbarHeight,
       padding: padding,
     );
   }
@@ -732,6 +800,8 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
       ..lineNumbersWidth = lineNumbersWidth
       ..decorationsLeft = decorationsLeft
       ..decorationsWidth = decorationsWidth
+      ..scrollbarWidth = scrollbarWidth
+      ..horizontalScrollbarHeight = horizontalScrollbarHeight
       ..padding = padding;
   }
 }

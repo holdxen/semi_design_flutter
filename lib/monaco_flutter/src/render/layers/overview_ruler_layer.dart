@@ -17,7 +17,7 @@ class OverviewRulerLayer extends MonacoLayer {
   void paint(MonacoPaintContext ctx) {
     if (!ctx.options.showOverviewRuler) return;
 
-    final double left = ctx.size.width - _width;
+    final double left = ctx.size.width - ctx.scrollbarWidth - _width;
     ctx.canvas.drawRect(
       Rect.fromLTWH(left, 0, _width, ctx.size.height),
       Paint()..color = ctx.theme.gutterBackground.withValues(alpha: 0.5),

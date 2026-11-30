@@ -17,7 +17,8 @@ class MinimapLayer extends MonacoLayer {
 
     final double width = math.min(ctx.minimapWidth, ctx.size.width * 0.3);
     if (width <= 0) return;
-    final double left = ctx.size.width - width;
+    // The scrollbar occupies the rightmost strip; the minimap sits left of it.
+    final double left = ctx.size.width - ctx.scrollbarWidth - width;
 
     ctx.canvas.drawRect(
       Rect.fromLTWH(left, 0, width, ctx.size.height),

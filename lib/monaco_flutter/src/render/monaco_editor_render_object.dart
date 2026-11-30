@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import '../controller/monaco_editor_controller.dart';
 import '../services/scroll_bridge.dart';
 import 'layers/layer.dart';
+import 'layers/scrollbar_layer.dart';
 import 'layers/selection_cursor_layer.dart';
 import 'line_layout_cache.dart';
 import 'monaco_editor_painter.dart';
@@ -32,6 +33,8 @@ class RenderMonacoEditor extends RenderBox {
     required this._lineNumbersWidth,
     required this._decorationsLeft,
     required this._decorationsWidth,
+    required this._scrollbarWidth,
+    required this._horizontalScrollbarHeight,
     required this._padding,
   }) : _controller = controller,
        _cache = LineLayoutCache(controller.options.textStyle),
@@ -61,6 +64,10 @@ class RenderMonacoEditor extends RenderBox {
   double _lineNumbersWidth;
   double _decorationsLeft;
   double _decorationsWidth;
+  double _scrollbarWidth;
+  double _horizontalScrollbarHeight;
+  bool _scrollbarHover = false;
+  bool _scrollbarDragging = false;
   double _padding;
 
   /// Document lines in visual order (folded regions hidden).
@@ -174,6 +181,34 @@ class RenderMonacoEditor extends RenderBox {
   set decorationsWidth(double value) {
     if (value == _decorationsWidth) return;
     _decorationsWidth = value;
+    markNeedsPaint();
+  }
+
+  double get scrollbarWidth => _scrollbarWidth;
+  set scrollbarWidth(double value) {
+    if (value == _scrollbarWidth) return;
+    _scrollbarWidth = value;
+    markNeedsPaint();
+  }
+
+  double get horizontalScrollbarHeight => _horizontalScrollbarHeight;
+  set horizontalScrollbarHeight(double value) {
+    if (value == _horizontalScrollbarHeight) return;
+    _horizontalScrollbarHeight = value;
+    markNeedsPaint();
+  }
+
+  bool get scrollbarHover => _scrollbarHover;
+  set scrollbarHover(bool value) {
+    if (value == _scrollbarHover) return;
+    _scrollbarHover = value;
+    markNeedsPaint();
+  }
+
+  bool get scrollbarDragging => _scrollbarDragging;
+  set scrollbarDragging(bool value) {
+    if (value == _scrollbarDragging) return;
+    _scrollbarDragging = value;
     markNeedsPaint();
   }
 
@@ -372,6 +407,10 @@ class RenderMonacoEditor extends RenderBox {
       lineNumbersWidth: _lineNumbersWidth,
       decorationsLeft: _decorationsLeft,
       decorationsWidth: _decorationsWidth,
+      scrollbarWidth: _scrollbarWidth,
+      horizontalScrollbarHeight: _horizontalScrollbarHeight,
+      scrollbarHover: _scrollbarHover,
+      scrollbarDragging: _scrollbarDragging,
       padding: _padding,
       visibleLines: slice,
       rowOfLine: _rowOfLine,
@@ -440,6 +479,74 @@ class RenderMonacoEditor extends RenderBox {
     final double track = math.max(1.0, size.height - boxH);
     final double ratio = ((localY - grabOffset) / track).clamp(0.0, 1.0);
     _scroll.scrollToY(ratio * maxScroll);
+  }
+
+  // --- Scrollbars -----------------------------------------------------------
+
+  Rect get verticalScrollbarTrackRect => Rect.fromLTWH(
+        size.width - _scrollbarWidth,
+        0,
+        _scrollbarWidth,
+        math.max(0.0, size.height - _horizontalScrollbarHeight),
+      );
+
+  Rect get horizontalScrollbarTrackRect => Rect.fromLTWH(
+        0,
+        size.height - _horizontalScrollbarHeight,
+        math.max(0.0, size.width - _scrollbarWidth),
+        _horizontalScrollbarHeight,
+      );
+
+  Rect? get verticalScrollbarThumbRect => ScrollbarLayer.verticalThumb(
+        viewportWidth: size.width,
+        viewportHeight: size.height,
+        contentHeight: _scroll.content.height,
+        maxScroll: _scroll.maxScrollY,
+        scrollY: _scroll.offset.dy,
+        scrollbarWidth: _scrollbarWidth,
+        horizontalScrollbarHeight: _horizontalScrollbarHeight,
+      );
+
+  Rect? get horizontalScrollbarThumbRect => ScrollbarLayer.horizontalThumb(
+        viewportWidth: size.width,
+        viewportHeight: size.height,
+        contentWidth: _scroll.content.width,
+        maxScroll: _scroll.maxScrollX,
+        scrollX: _scroll.offset.dx,
+        scrollbarWidth: _scrollbarWidth,
+        horizontalScrollbarHeight: _horizontalScrollbarHeight,
+      );
+
+  bool isVerticalScrollbarOffset(Offset local) =>
+      _scrollbarWidth > 0 &&
+      _scroll.maxScrollY > 0 &&
+      local.dx >= size.width - _scrollbarWidth &&
+      local.dy <= size.height - _horizontalScrollbarHeight;
+
+  bool isHorizontalScrollbarOffset(Offset local) =>
+      _horizontalScrollbarHeight > 0 &&
+      _scroll.maxScrollX > 0 &&
+      local.dy >= size.height - _horizontalScrollbarHeight &&
+      local.dx <= size.width - _scrollbarWidth;
+
+  /// Maps a pointer y on the vertical scrollbar track to a scroll position.
+  void scrollFromVerticalScrollbar(double y, {double grabOffset = 0}) {
+    final Rect? thumb = verticalScrollbarThumbRect;
+    if (thumb == null || _scroll.maxScrollY <= 0) return;
+    final double track =
+        math.max(1.0, verticalScrollbarTrackRect.height - thumb.height);
+    final double ratio = ((y - grabOffset) / track).clamp(0.0, 1.0);
+    _scroll.scrollToY(ratio * _scroll.maxScrollY);
+  }
+
+  /// Maps a pointer x on the horizontal scrollbar track to a scroll position.
+  void scrollFromHorizontalScrollbar(double x, {double grabOffset = 0}) {
+    final Rect? thumb = horizontalScrollbarThumbRect;
+    if (thumb == null || _scroll.maxScrollX <= 0) return;
+    final double track =
+        math.max(1.0, horizontalScrollbarTrackRect.width - thumb.width);
+    final double ratio = ((x - grabOffset) / track).clamp(0.0, 1.0);
+    _scroll.scrollTo(Offset(ratio * _scroll.maxScrollX, _scroll.offset.dy));
   }
 
   /// Hit testing: viewport-local pixel → 1-based (line, column).
