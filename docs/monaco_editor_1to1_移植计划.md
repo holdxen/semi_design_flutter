@@ -3791,3 +3791,10 @@ folding 收官后继续清 contrib 层小文件：
   - `findSectionHeaders.dart` `collectMarkHeaders` 用 `match.namedGroup('separator')` 直接调用，Dart 对不存在的命名组抛 `Invalid argument(s): Not a capture group name`（JS 为 `undefined`）；改为既有 `_namedGroup()`（同文件 173-174 行已用）。修复后 `MARK:\s*(?<label>.*)$`（无 separator 组）与官方语义一致。
   - `textModel.dart` `ModelDecorationMinimapOptions` 归一化仅识别 Map，而 `IModelDecorationOptions.minimap` 的声明类型是 `IModelDecorationMinimapOptions`（typed carrier 会被归一化成 position 0/null）；补充 typed carrier 分支，使两种载体的产物一致（position/sectionHeaderStyle/sectionHeaderText 与 TS 录制相同，color 仍为 `''`）。
 - [x] **验证**：`dart analyze` 新增/修改文件 0 error；`lib/src/monaco` 0 error；`flutter test test/monaco_batch869_test.dart` **9/9 全绿**（8 case + truth 固定）；回归 `batch398/621`（findSectionHeaders 官方镜像/worker）、`batch868/858` 及 `batch283/294/296/298/463/483` 共 **55 项全绿**；`sync_progress` tested=1587 / pending=106 / flipped=1/1。
+
+### inlineCompletions 语言类型基础（2026-11-30，累计仍 1587/1693 文件 tested）
+
+- [x] 在 `editor/common/languages.dart`（对应 `languages.ts`）补齐 inline-completion 核心运行时类型，作为 inlineCompletions model 层的前置依赖：`PartialAcceptInfo`、`IInlineCompletionChangeHint`、`InlineCompletionContext`、`InlineCompletionContextWithoutUuid`、`InlineCompletionSnippet`、`InlineCompletion`、`InlineCompletionWarning`、`IInlineCompletionHint`、`InlineCompletions`、`InlineCompletionCommand`、`InlineCompletionProviderGroupId`、`InlineCompletionsDisposeReason`（含 `lostRace/tokenCancellation/other/empty/notTaken` 常量）、`InlineCompletionEndOfLifeReason`（accepted/rejected/ignored 工厂）、`LifetimeSummary`、`InlineCompletionsProvider`（可选成员用可空回调保留 `provider.x?.()` 调用风格）。
+- [x] 既有 `InlineCompletionTriggerKind` / `InlineCompletionHintStyle` / `PartialAcceptTriggerKind` / `InlineCompletionEndOfLifeReasonKind` / `ProviderId` / `SelectedSuggestionInfo` 直接复用。
+- [x] `dart analyze lib/src/monaco/editor/common/languages.dart`：**0 error / 0 warning**（仅存量命名风格 info）。
+- [ ] 下一步（model 层逐文件）：`provideInlineCompletions.ts`（外部依赖已全部 tested）→ `inlineSuggestionItem.ts` → `renameSymbolProcessor.ts` → `inlineCompletionsSource.ts` → `inlineCompletionsModel.ts`。

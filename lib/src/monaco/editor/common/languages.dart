@@ -979,3 +979,380 @@ class LinkedEditingRanges {
   /// Optional word pattern describing valid contents for the ranges.
   RegExp? wordPattern;
 }
+
+// ---------------------------------------------------------------------------
+// Inline completions (source: editor/common/languages.ts @bfbf12b)
+//
+// The inline-completion TS interfaces are structural; the inlineCompletions
+// model layer constructs contexts and provider objects, so they are carried as
+// concrete value classes here. Optional provider members are nullable callbacks
+// to preserve the source's `provider.handleItemDidShow?.(...)` call style.
+// Enums (InlineCompletionTriggerKind / InlineCompletionHintStyle /
+// PartialAcceptTriggerKind / InlineCompletionEndOfLifeReasonKind),
+// `ProviderId` and `SelectedSuggestionInfo` are already ported above.
+// ---------------------------------------------------------------------------
+
+/// 1:1: `export interface PartialAcceptInfo`.
+class PartialAcceptInfo {
+  PartialAcceptInfo({required this.kind, required this.acceptedLength});
+
+  int kind;
+  int acceptedLength;
+}
+
+/// 1:1: `export interface IInlineCompletionChangeHint`.
+class IInlineCompletionChangeHint {
+  const IInlineCompletionChangeHint({this.data});
+
+  final Object? data;
+}
+
+/// 1:1: `export interface InlineCompletionContext`.
+class InlineCompletionContext {
+  InlineCompletionContext({
+    required this.triggerKind,
+    this.selectedSuggestionInfo,
+    this.userPrompt,
+    required this.requestUuid,
+    required this.includeInlineEdits,
+    required this.includeInlineCompletions,
+    required this.requestIssuedDateTime,
+    required this.earliestShownDateTime,
+    this.changeHint,
+  });
+
+  final int triggerKind;
+  final SelectedSuggestionInfo? selectedSuggestionInfo;
+  final String? userPrompt;
+  final String requestUuid;
+  final bool includeInlineEdits;
+  final bool includeInlineCompletions;
+  final int requestIssuedDateTime;
+  final int earliestShownDateTime;
+  final IInlineCompletionChangeHint? changeHint;
+}
+
+/// 1:1: `export type InlineCompletionContextWithoutUuid`
+/// (`Omit<InlineCompletionContext, 'requestUuid'>`).
+class InlineCompletionContextWithoutUuid {
+  InlineCompletionContextWithoutUuid({
+    required this.triggerKind,
+    this.selectedSuggestionInfo,
+    this.userPrompt,
+    required this.includeInlineEdits,
+    required this.includeInlineCompletions,
+    required this.requestIssuedDateTime,
+    required this.earliestShownDateTime,
+    this.changeHint,
+  });
+
+  final int triggerKind;
+  final SelectedSuggestionInfo? selectedSuggestionInfo;
+  final String? userPrompt;
+  final bool includeInlineEdits;
+  final bool includeInlineCompletions;
+  final int requestIssuedDateTime;
+  final int earliestShownDateTime;
+  final IInlineCompletionChangeHint? changeHint;
+
+  /// 1:1: `{ ...context, requestUuid }`.
+  InlineCompletionContext withRequestUuid(String requestUuid) =>
+      InlineCompletionContext(
+        triggerKind: triggerKind,
+        selectedSuggestionInfo: selectedSuggestionInfo,
+        userPrompt: userPrompt,
+        requestUuid: requestUuid,
+        includeInlineEdits: includeInlineEdits,
+        includeInlineCompletions: includeInlineCompletions,
+        requestIssuedDateTime: requestIssuedDateTime,
+        earliestShownDateTime: earliestShownDateTime,
+        changeHint: changeHint,
+      );
+}
+
+/// 1:1: the `{ snippet: string }` branch of `InlineCompletion.insertText`.
+class InlineCompletionSnippet {
+  InlineCompletionSnippet(this.snippet);
+
+  String snippet;
+}
+
+/// 1:1: `export interface InlineCompletion`.
+class InlineCompletion {
+  InlineCompletion({
+    this.insertText,
+    this.range,
+    this.additionalTextEdits,
+    this.uri,
+    this.command,
+    this.gutterMenuLinkAction,
+    this.shownCommand,
+    this.completeBracketPairs,
+    this.isInlineEdit,
+    this.showInlineEditMenu,
+    this.showRange,
+    this.warning,
+    this.hint,
+    this.supportsRename,
+    this.correlationId,
+    this.jumpToPosition,
+    this.doNotLog,
+  });
+
+  /// `string | InlineCompletionSnippet | undefined`.
+  Object? insertText;
+  IRange? range;
+  /// `ISingleEditOperation[]` (erased interface).
+  List<Object>? additionalTextEdits;
+  /// `UriComponents`.
+  Object? uri;
+  Command? command;
+  Command? gutterMenuLinkAction;
+  Command? shownCommand;
+  bool? completeBracketPairs;
+  bool? isInlineEdit;
+  bool? showInlineEditMenu;
+  IRange? showRange;
+  InlineCompletionWarning? warning;
+  IInlineCompletionHint? hint;
+  bool? supportsRename;
+  String? correlationId;
+  /// `IPosition`.
+  Object? jumpToPosition;
+  bool? doNotLog;
+}
+
+/// 1:1: `export interface InlineCompletionWarning`.
+class InlineCompletionWarning {
+  InlineCompletionWarning({required this.message, this.icon});
+
+  /// `IMarkdownString | string`.
+  Object? message;
+  /// `IconPath`.
+  ThemeIcon? icon;
+}
+
+/// 1:1: `export interface IInlineCompletionHint`.
+class IInlineCompletionHint {
+  IInlineCompletionHint({
+    required this.range,
+    required this.style,
+    required this.content,
+  });
+
+  IRange range;
+  int style;
+  String content;
+}
+
+/// 1:1: `export interface InlineCompletions`.
+class InlineCompletions {
+  InlineCompletions({
+    required this.items,
+    this.commands,
+    this.suppressSuggestions,
+    this.enableForwardStability,
+  });
+
+  List<InlineCompletion> items;
+  List<InlineCompletionCommand>? commands;
+  bool? suppressSuggestions;
+  bool? enableForwardStability;
+}
+
+/// 1:1: `export type InlineCompletionCommand = { command, icon? }`.
+class InlineCompletionCommand {
+  InlineCompletionCommand({required this.command, this.icon});
+
+  Command command;
+  ThemeIcon? icon;
+}
+
+/// 1:1: `export type InlineCompletionProviderGroupId = string`.
+typedef InlineCompletionProviderGroupId = String;
+
+/// 1:1: `export type InlineCompletionsDisposeReason`.
+class InlineCompletionsDisposeReason {
+  InlineCompletionsDisposeReason(this.kind);
+
+  /// `'lostRace' | 'tokenCancellation' | 'other' | 'empty' | 'notTaken'`.
+  final String kind;
+
+  static const String lostRace = 'lostRace';
+  static const String tokenCancellation = 'tokenCancellation';
+  static const String other = 'other';
+  static const String empty = 'empty';
+  static const String notTaken = 'notTaken';
+}
+
+/// 1:1: `export type InlineCompletionEndOfLifeReason<T>` (flattened union).
+class InlineCompletionEndOfLifeReason {
+  InlineCompletionEndOfLifeReason({
+    required this.kind,
+    this.alternativeAction = false,
+    this.supersededBy,
+    this.userTypingDisagreed = false,
+  });
+
+  final int kind;
+  final bool alternativeAction;
+  final Object? supersededBy;
+  final bool userTypingDisagreed;
+
+  static InlineCompletionEndOfLifeReason accepted(
+          {bool alternativeAction = false}) =>
+      InlineCompletionEndOfLifeReason(
+        kind: InlineCompletionEndOfLifeReasonKind.Accepted,
+        alternativeAction: alternativeAction,
+      );
+
+  static InlineCompletionEndOfLifeReason rejected() =>
+      InlineCompletionEndOfLifeReason(
+          kind: InlineCompletionEndOfLifeReasonKind.Rejected);
+
+  static InlineCompletionEndOfLifeReason ignored({
+    Object? supersededBy,
+    bool userTypingDisagreed = false,
+  }) =>
+      InlineCompletionEndOfLifeReason(
+        kind: InlineCompletionEndOfLifeReasonKind.Ignored,
+        supersededBy: supersededBy,
+        userTypingDisagreed: userTypingDisagreed,
+      );
+}
+
+/// 1:1: `export type LifetimeSummary`.
+class LifetimeSummary {
+  LifetimeSummary({
+    required this.requestUuid,
+    this.correlationId,
+    this.selectedSuggestionInfo,
+    required this.partiallyAccepted,
+    required this.partiallyAcceptedCountSinceOriginal,
+    required this.partiallyAcceptedRatioSinceOriginal,
+    required this.partiallyAcceptedCharactersSinceOriginal,
+    required this.shown,
+    required this.shownDuration,
+    required this.shownDurationUncollapsed,
+    this.editKind,
+    required this.preceeded,
+    this.timeUntilShown,
+    this.timeUntilActuallyShown,
+    required this.timeUntilProviderRequest,
+    required this.timeUntilProviderResponse,
+    required this.editorType,
+    required this.languageId,
+    required this.requestReason,
+    this.viewKind,
+    this.notShownReason,
+    required this.performanceMarkers,
+    this.renameCreated,
+    this.renameDuration,
+    this.renameTimedOut,
+    this.renameDroppedOtherEdits,
+    this.renameDroppedRenameEdits,
+    required this.typingInterval,
+    required this.typingIntervalCharacterCount,
+    this.skuPlan,
+    this.skuType,
+    required this.availableProviders,
+  });
+
+  final String requestUuid;
+  final String? correlationId;
+  final bool? selectedSuggestionInfo;
+  final int partiallyAccepted;
+  final int partiallyAcceptedCountSinceOriginal;
+  final double partiallyAcceptedRatioSinceOriginal;
+  final int partiallyAcceptedCharactersSinceOriginal;
+  final bool shown;
+  final int shownDuration;
+  final int shownDurationUncollapsed;
+  final String? editKind;
+  final bool preceeded;
+  final int? timeUntilShown;
+  final int? timeUntilActuallyShown;
+  final int timeUntilProviderRequest;
+  final int timeUntilProviderResponse;
+  final String editorType;
+  final String languageId;
+  final String requestReason;
+  final String? viewKind;
+  final String? notShownReason;
+  final String performanceMarkers;
+  final bool? renameCreated;
+  final int? renameDuration;
+  final bool? renameTimedOut;
+  final int? renameDroppedOtherEdits;
+  final int? renameDroppedRenameEdits;
+  final int typingInterval;
+  final int typingIntervalCharacterCount;
+  final String? skuPlan;
+  final String? skuType;
+  final String availableProviders;
+}
+
+/// 1:1: `export interface InlineCompletionsProvider<T>`.
+///
+/// Optional members are nullable callbacks so call sites keep the source's
+/// `provider.handleItemDidShow?.(...)` form. `provideInlineCompletions` and
+/// `disposeInlineCompletions` are required in the source and therefore expected
+/// to be non-null by callers.
+class InlineCompletionsProvider {
+  InlineCompletionsProvider({
+    this.provideInlineCompletions,
+    this.handleItemDidShow,
+    this.handlePartialAccept,
+    this.handleRejection,
+    this.handleEndOfLifetime,
+    this.disposeInlineCompletions,
+    this.onDidChangeInlineCompletions,
+    this.groupId,
+    this.providerId,
+    this.yieldsToGroupIds,
+    this.excludesGroupIds,
+    this.displayName,
+    this.debounceDelayMs,
+    this.modelInfo,
+    this.onDidModelInfoChange,
+    this.setModelId,
+    this.providerOptions,
+    this.onDidProviderOptionsChange,
+    this.setProviderOption,
+  });
+
+  Future<InlineCompletions?> Function(Object model, Object position,
+      InlineCompletionContext context, Object token)? provideInlineCompletions;
+
+  void Function(InlineCompletions completions, InlineCompletion item,
+          String updatedInsertText, Object editDeltaInfo)?
+      handleItemDidShow;
+
+  void Function(InlineCompletions completions, InlineCompletion item,
+      int acceptedCharacters, PartialAcceptInfo info)? handlePartialAccept;
+
+  void Function(InlineCompletions completions, InlineCompletion item)?
+      handleRejection;
+
+  void Function(InlineCompletions completions, InlineCompletion item,
+      InlineCompletionEndOfLifeReason reason, LifetimeSummary summary)?
+      handleEndOfLifetime;
+
+  void Function(InlineCompletions completions,
+      InlineCompletionsDisposeReason reason)? disposeInlineCompletions;
+
+  /// `Event<IInlineCompletionChangeHint | void>` (erased).
+  Object? onDidChangeInlineCompletions;
+  InlineCompletionProviderGroupId? groupId;
+  ProviderId? providerId;
+  List<InlineCompletionProviderGroupId>? yieldsToGroupIds;
+  List<InlineCompletionProviderGroupId>? excludesGroupIds;
+  String? displayName;
+  int? debounceDelayMs;
+  Object? modelInfo;
+  Object? onDidModelInfoChange;
+  Future<void> Function(String modelId)? setModelId;
+  List<Object>? providerOptions;
+  Object? onDidProviderOptionsChange;
+  Future<void> Function(String optionId, String valueId)? setProviderOption;
+}
