@@ -174,5 +174,6 @@ abstract class IMonacoHost {
 - [x] **V3 真·移植 tokenizer**：`render/monarch_highlighter.dart` 使用引擎的 `monarchCompile.compile` + `MonarchTokenizer`（最小服务桩）+ 内置 Dart 语言定义，产出真实 token scope（keyword/type/constant/number/string/comment/variable/operator/delimiter）；`TextLayer` 依 scope 取主题色
 - [x] **V4 minimap**：`layers/minimap_layer.dart` 改为按 token 着色的缩放字符块（大文件采样 + 视口框 + 装饰刻度），观感接近 Monaco
 - [x] **V5 suggest/hover 用 SemiPopover**：受控 `visible` + `trigger: custom`，锚定光标处（1x1 anchor）；suggest 列表项点击接受，键盘 ↑/↓/Enter/Esc 导航；移除 Canvas 自绘弹层
-- [ ] V 剩余：更多语言 Monarch 定义（JS/TS/Python…）、光标平滑移动、peek 视图等
-- 测试：`monaco_flutter_visual_test.dart`(6)；golden 已按新主题/布局重新生成并通过；全量 **121** 测试 VM 全绿，visual 15 项 Chrome 通过。
+- [x] **V6 JS/TS Monarch 定义**：`MonarchHighlighter(languageId: 'javascript' / 'typescript')` 复用移植 lexer，产出 keyword/type/string/number/comment/variable/operator/delimiter scope
+- [ ] V 剩余：Python 等更多语言定义、光标平滑移动、peek 视图等
+- 测试：全量 **123** 测试 VM 全绿，visual 17 项 Chrome 通过。
