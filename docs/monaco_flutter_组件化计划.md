@@ -99,10 +99,14 @@ abstract class IMonacoHost {
 - 状态（M3 完成）：命令系统 + 可扩展键位 + 右键菜单 + 查找交互已落地；自定义命令可注册并按键/菜单触发。
 
 ### M4 装饰与高级视图部件（3–5 周）
-- [ ] `layers/decoration_layer.dart`（inline/after/before/wholeLine）
-- [ ] `layers/indent_guides_layer.dart`、`bracket_pairs_layer.dart`
-- [ ] 折叠、sticky scroll、`layers/overview_ruler_layer.dart`、`layers/minimap_layer.dart`
-- 验收：装饰 golden + 折叠/粘性滚动交互测试。
+- [x] `render/decorations.dart` + `layers/decoration_layer.dart`（整行 / 行内范围背景）
+- [x] `layers/indent_guides_layer.dart`（缩进参考线，按 tabSize）
+- [x] `layers/overview_ruler_layer.dart`（右侧概览标尺：装饰标记 + 当前行）
+- [ ] `layers/bracket_pairs_layer.dart`（括号配对高亮）
+- [ ] 折叠（folding model + 可见行映射）、sticky scroll、minimap 实体化（当前为占位）
+- 验收：装饰 golden + 折叠/粘性滚动交互测试 → **待补 golden/折叠**。
+- 状态（M4 进行中）：装饰层 / 缩进参考线 / 概览标尺已落地；装饰经 `controller.setDecorations(...)` 驱动。
+  测试：`test/monaco_flutter_m4_test.dart`（3 项，VM + Chrome）。
 
 ### M5 语言特性 / IntelliSense（4–6 周）
 - [ ] 语法高亮（接已移植 tokenizer，按行增量）
