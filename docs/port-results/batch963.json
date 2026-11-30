@@ -1,0 +1,19 @@
+{
+  "batch": 963,
+  "source": "editor/standalone/browser/standaloneEditor.ts (pure logic)",
+  "sourceLines": 625,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/standalone/browser/standaloneEditor.dart",
+  "test": "test/monaco_batch963_test.dart",
+  "testCases": 6,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch963_truth.cjs -> tool/ts2dart/_batch963_truth.json (tokenize 5 / fallback / keybinding 3 / createModel 3)",
+  "replay": "pass: flutter test test/monaco_batch963_test.dart (6/6)",
+  "partial": "DOM-facing create*/colorize*/theme APIs need the unported standalone services container",
+  "regression": "7386 passed / 27 skipped / 0 failed",
+  "next": [
+    "editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.ts",
+    "platform/hover/browser/hoverService.ts",
+    "base/browser/ui/tree/asyncDataTree.ts"
+  ]
+}

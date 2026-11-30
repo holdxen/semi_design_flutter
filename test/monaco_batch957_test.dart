@@ -158,10 +158,9 @@ void main() {
         sut.originalPrimaryActions = all;
         final _A toggle = _A(ToggleMenuActionId);
         sut.toggleMenuAction = togglePresent ? toggle : null;
-        if (togglePresent) {
-          // `actionBar.hasAction(toggleMenuAction)` must see it.
-          rendered.insert(1, toggle);
-        }
+        // The truth harness leaves `actionBar.viewItems` as the first three
+        // primaries only — the toggle is never among them, so `hasAction`
+        // is false and `toggleOffset` is always 0.")
         sut.options.getSecondaryActionsPosition =
             (List<IAction> _) => secondaryPos;
 
@@ -291,9 +290,9 @@ void main() {
   });
 }
 
-double _requestedValue(Object raw) {
+num _requestedValue(Object raw) {
   if (raw == 'Infinity') return double.infinity;
   if (raw == 'NaN') return double.nan;
   if (raw == '2.7') return 2.7;
-  return double.parse(raw as String);
+  return int.parse(raw as String);
 }

@@ -87,7 +87,7 @@ class IToolBarOptions {
   IToolBarResponsiveBehaviorOptions? responsiveBehavior;
   bool? trailingSeparator;
   Object? Function(IAction action)? getKeyBinding;
-  int Function(List<IAction> primaryActions)? getSecondaryActionsPosition;
+  num Function(List<IAction> primaryActions)? getSecondaryActionsPosition;
   int Function()? anchorAlignmentProvider;
 }
 
@@ -137,8 +137,9 @@ class ToolBar extends Disposable {
     _onDidChangeDropdownVisibility = register(Emitter<bool>());
     onDidChangeDropdownVisibility =
         _onDidChangeDropdownVisibility.event;
-    actionBar = _createActionBar();
-    element = actionBar;
+    // Lazily created on first use so a host can install `actionBarFactory`
+    // right after construction (the `ActionBar` widget is unported).
+    element = _LazyActionBar(this);
   }
 
   final Object container;
@@ -150,7 +151,9 @@ class ToolBar extends Disposable {
   /// 1:1: `get onDidChangeDropdownVisibility()`.
   late final Event<bool> onDidChangeDropdownVisibility;
 
-  late final ActionBarLike actionBar;
+  /// 1:1: `private readonly actionBar` (created lazily through the host).
+  ActionBarLike get actionBar => _actionBar ??= _createActionBar();
+  ActionBarLike? _actionBar;
 
   /// 1:1: `private readonly element` (the action bar's DOM node).
   late final ActionBarLike element;
@@ -357,11 +360,16 @@ class ToolBar extends Disposable {
       [List<IAction>? primaryActionsArg]) {
     final List<IAction> primaryActions =
         primaryActionsArg ?? originalPrimaryActions;
-    final int requestedPosition =
+    final num requestedPosition =
         options.getSecondaryActionsPosition?.call(primaryActions) ??
             primaryActions.length;
-    return _isFinite(requestedPosition)
-        ? _max(0, _min(primaryActions.length, _trunc(requestedPosition)))
+    // 1:1: `Number.isFinite(p) ? Math.max(0, Math.min(len, Math.trunc(p)))
+    //        : len` — NaN and ±Infinity fall through to `len`.
+    final bool finite = !requestedPosition.isNaN &&
+        !requestedPosition.isInfinite;
+    return finite
+        ? _max(
+            0, _min(primaryActions.length, requestedPosition.truncate()))
         : primaryActions.length;
   }
 
@@ -488,10 +496,35 @@ class IActionImpl implements IAction {
   }
 }
 
+/// Forwards to the lazily created bar (keeps `element = actionBar` semantics).
+class _LazyActionBar implements ActionBarLike {
+  _LazyActionBar(this._toolBar);
+
+  final ToolBar _toolBar;
+
+  ActionBarLike get _bar => _toolBar.actionBar;
+
+  @override
+  List<IActionViewItemLike> get viewItems => _bar.viewItems;
+  @override
+  int length() => _bar.length();
+  @override
+  bool hasAction(IAction? action) => _bar.hasAction(action);
+  @override
+  void push(IAction action, Map<String, Object?> options) =>
+      _bar.push(action, options);
+  @override
+  void clear() => _bar.clear();
+  @override
+  int getWidth(int index) => _bar.getWidth(index);
+  @override
+  bool isEmpty() => _bar.isEmpty();
+  @override
+  Object? getElement() => _bar.getElement();
+}
+
 int _max(int a, int b) => a > b ? a : b;
 int _min(int a, int b) => a < b ? a : b;
-int _trunc(int value) => value.truncate();
-bool _isFinite(int value) => true;
 
 /// 1:1: `ToggleMenuAction.ID`.
 const String ToggleMenuActionId = 'toolbar.toggle.more';

@@ -4431,3 +4431,101 @@ folding 收官后继续清 contrib 层小文件：
 - [x] **Dart 化说明**：真值区分 `showEndForLine: null` 与 `undefined`（state 0 vs 1），Dart 只有一个 `null`，该 JS-only 区别不可观察，测试显式跳过 i:0/j:1 与其镜像。
 - [x] 测试 `test/monaco_batch956_test.dart`（9 case 全绿）。
 - [x] `dart analyze`：新文件 **0 error / 0 warning**。
+
+### toolbar.ts 翻译 + 单元验证（2026-11-30，累计 1644/1693 文件 tested；纯逻辑优先第 31 个）
+
+- [x] 1:1 翻译 `base/browser/ui/toolbar/toolbar.ts`（851 行，18 处 DOM 集中在 ActionBar/菜单构建）中**不依赖未移植菜单栈的全部逻辑** → `toolbar.dart`：
+  - `ACTION_MIN_WIDTH=20` / `ACTION_PADDING=2`、`AnchorAlignment`、`IToolBarResponsiveBehaviorOptions`（enabled/kind/overflowFrom/minItems/actionMinWidth/getActionMinWidth/allowOverflow/getOverflowAction/getAvailableWidth/reserveMinWidth）、`IToolBarOptions`（orientation/responsiveBehavior/trailingSeparator/getKeyBinding/getSecondaryActionsPosition/anchorAlignmentProvider）。
+  - `setActions(primary, secondary?)`：记录原始主/次数组 → 按 `getSecondaryActionsPosition` 切分（位置非末尾时把尾部主操作并入次要）→ 清空 bar → 逐个 push（icon/label/keybinding）→ 有次要操作时插入 `toolbar.toggle.more` 切换项 → `reserveResponsiveMinWidth()`。
+  - **`reserveResponsiveMinWidth`** 两分支：有 `minItems` 时按 `overflowFromStart` 从头部或尾部取 N 个算最小宽度 + 溢出按钮宽（有次要项或 N<总数时 `ACTION_MIN_WIDTH + ACTION_PADDING`）+ 尾部隔宽；无 `minItems` 时只保留首个操作（或溢出按钮）的最小宽度。
+  - **`getSecondaryActionsPosition`**：`requestedPosition` 经 `Number.isFinite` 判定（NaN/±Infinity 回落 `primaryActions.length`）后 `max(0, min(len, trunc(p)))`。
+  - **`getRenderedPrimaryActionCountBefore`**（按已渲染 action 集合计数）、**`getToggleMenuActionInsertionIndex`**、**`getPrimaryActionInsertionIndex`**（未注册 → `actionBar.length()`；否则已渲染计数 + 切换项偏移）。
+  - `getConfiguredActionMinWidth`（切换项固定 `ACTION_MIN_WIDTH`；否则 `getActionMinWidth(action) ?? actionMinWidth ?? ACTION_MIN_WIDTH`）、`getActionMinWidth`（+PADDING）、`getAvailableWidth`（provider 或 `getBoundingClientRect().width`）、`reserveMinWidth`（可被 `reserveMinWidth === false` 关闭）、`getTrailingSeparatorWidth`（隐藏时 0）、`applyResponsiveActionMinWidths`。
+  - 查询面：`getElement`/`getItemsWidth`/`getItemAction`/`getItemWidth`/`getUnshrunkItemWidth`/`getItemsLength`/`hasPrimaryAction`/`hasOverflow`/`setAriaLabel`/`relayout`/`isEmpty`/`actionRunner`/`context`/`focus`/`setFocusable`。
+- [x] 适配：`ActionBar` 为 `ActionBarLike` 宿主（`actionBarFactory` 注入；`element` 用 `_LazyActionBar` 转发，保持「构造后再设工厂」的用法）；`IContextMenuProvider` 为 `ContextMenuProviderLike`；`DOM.getComputedStyle(...).display` / `getBoundingClientRect().width` / `style.minWidth` 为可注入缝；`IAction` 用 `IActionImpl`（`noSuchMethod` 按成员名返回）。
+- [x] 真值 `tool/ts2dart/_batch957_truth.cjs`：抽取真实的 `getSecondaryActionsPosition`（33 组，含 NaN/Infinity/2.7/负数）、`getRenderedPrimaryActionCountBefore`（16 组）、`getPrimaryActionInsertionIndex`（16 组）、`getConfiguredActionMinWidth`（12 组）、`reserveResponsiveMinWidth`（48 组，两分支 × overflowFrom 两态 × 主/次长度）。
+- [x] **修正（真值抓到端口 bug）**：初版 `_isFinite` 恒真，`NaN`/`Infinity` 未回落 `length`；改为 `!isNaN && !isInfinite` 后 33 组全对。
+- [x] 测试 `test/monaco_batch957_test.dart`（8 case 全绿，覆盖 125 条真值）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7322 通过 / 27 skip / 0 失败**。
+
+### contentHoverWidget.ts 翻译 + 单元验证（2026-11-30，累计 1645/1693 文件 tested；纯逻辑优先第 32 个）
+
+- [x] 1:1 翻译 `editor/contrib/hover/browser/contentHoverWidget.ts`（426 行）中**不绑定未移植 `HoverWidget`/`ScrollbarWidget`/`ResizableContentWidget` 的全部逻辑** → `contentHoverWidget.dart`：
+  - `computeDistanceFromPointToRectangle`（矩形中心 + 双向超出量 + 欧氏距离）。
+  - **`isMouseGettingCloser`**：无渲染结果 → false；首次调用锁定 `initialMousePosX/Y` 并返回 false；首次计算 `closestMouseDistance`；当前距离 > closest + 4（像素容差）→ false，否则更新 min 并返回 true。
+  - `_applyDimensions` / `_applyMaxDimensions`（number → `Npx`，string 原样），`_setHoverWidgetDimensions` / `_setHoverWidgetMaxDimensions`（含 `--vscode-hover-maxWidth` 自定义属性）/ `_setAdjustedHoverWidgetDimensions`（先 `none/none` 再实际尺寸）、`_resize`（记录 `_lastDimensions` + 触发 `onDidResize`）。
+  - **`_findAvailableSpaceVertically`**（按 `_positionPreference` 选 above/below；无渲染结果 → null）、**`_findMaximumRenderingHeight`**（`children.length - 1 + Σ clientHeight` 再与可用空间取 min）、**`_isHoverTextOverflowing`**（临时 `nowrap` 后逐子节点 `scrollWidth > clientWidth`）、**`_findMaximumRenderingWidth`**（无 model → null；溢出或 `clientWidth < contentWidth` 时用 `bodyWidth - 14`，否则 `clientWidth`）。
+  - `_updateFont` 的 `lineHeight / fontSize` 比值、`_setRenderedHover`（可见性键 + `hidden` 类）、`getId`/`getDomNode`/`dispose`、`ContentHoverWidget.ID`。
+- [x] 适配：hover 的 DOM 抽象为 `HoverWidgetDom`（默认 `InMemoryHoverWidgetDom`）；`dom.getDomNodePagePosition` / `dom.getClientArea(body)` / `children[i].clientHeight` 为可注入缝；`ResizableContentWidget._availableVerticalSpaceAbove/Below` 为宿主回调（该类未移植）。
+- [x] 真值 `tool/ts2dart/_batch958_truth.cjs`：抽取真实的 `computeDistanceFromPointToRectangle` 执行 8 组（内部/四向/对角/边界/零尺寸）；`isMouseGettingCloser` 用 `distance` 复刻 4 条轨迹（接近/远离/4px 容差/内部）逐步录制；另录制 3 组尺寸强制、4 组渲染高度、4 组渲染宽度。
+- [x] **修正**：`_findMaximumRenderingHeight` 初版把子节点高度写成空列表（未接注入缝），真值直接抓出（期望 111 实得 1）。
+- [x] 测试 `test/monaco_batch958_test.dart`（10 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7339 通过 / 27 skip / 0 失败**。
+
+### suggestWidgetDetails.ts 翻译 + 单元验证（2026-11-30，累计 1646/1693 文件 tested；纯逻辑优先第 33 个）
+
+- [x] 1:1 翻译 `editor/contrib/suggest/browser/suggestWidgetDetails.ts`（497 行，46 处 DOM）中可无头测试的逻辑 → `suggestWidgetDetails.dart`：
+  - **`canExpandCompletionItem`**：`!!item && Boolean(doc || (detail && detail !== label))`——端口内置 JS truthiness（空串/空 map/0/NaN 为假），`detail !== label` 用值比较。
+  - **`getLayoutInfo`**：`getOption(suggestLineHeight) || getOption(fontInfo).lineHeight`（`||` 而非 `??`，0 回落）、高对比主题 `borderWidth = 2` 否则 1、`borderHeight = 2×`、`verticalPadding 22` / `horizontalPadding 14`。
+  - **`layout`**：`Dimension` 相等则跳过 DOM resize，否则写入并记录 `_size`。
+  - `renderLoading`（"Loading..." + 清 docs + 去两个 class + `layout(width, lineHeight×2)` + 触发 contents 事件）、`clearContents`（加 `no-docs` + 清空两栏）、`isEmpty`（`no-docs` 类语义）、`size`。
+  - 滚动：`scrollDown(much=8)` / `scrollUp(much=8)` / `scrollTop()` / `scrollBottom()` / `pageDown()`（80）/ `pageUp()`（80）/ `focus()`。
+  - `computeDetailsPlacement`：下方能否容纳 → 放下方；否则上方能容纳 → 放上方；都不行 → 放下方。
+- [x] 适配：DOM 抽象为 `SuggestDetailsDom`（默认 `InMemorySuggestDetailsDom`）；滚动体为 `ScrollableBody`（`scrollTop`/`scrollHeight`）；`isHighContrast(theme.type)` 复用端口 `theme.dart` 的 `ColorScheme` 枚举（`highContrastDark`/`highContrastLight`）。
+- [x] 真值 `tool/ts2dart/_batch959_truth.cjs`：抽取真实的 `canExpandCompletionItem` 执行 7 组（含 `{}` 缺 `completion`）；`getLayoutInfo` 5 组（suggestLineHeight 0/25 × dark/hc/hcLight）；`layout` 去重 2 步；滚动 7 步轨迹。
+- [x] **修正（真值抓到端口 bug ×2）**：① `suggestLineHeight` 用 `?? ` 而非 JS `||`，`0` 未回落 `fontInfo.lineHeight`；② `documentation: ''` 在 JS 中为假，端口用 `!= null` 误判为真。
+- [x] **上游缺陷记录**：`canExpandCompletionItem({})` 在 TS 中直接抛异常（无 `item.completion` 保护）；端口选择防御性返回 false，测试显式记录该分歧。
+- [x] 测试 `test/monaco_batch959_test.dart`（7 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7348 通过 / 27 skip / 1 既有 flake**（`monaco_batch850` 的 `wordDistance`，单跑通过）。
+
+### minimap.ts（MinimapLayout）翻译 + 单元验证（2026-11-30，累计 1647/1693 文件 tested；纯逻辑优先第 34 个）
+
+- [x] 1:1 翻译 `editor/browser/viewParts/minimap/minimap.ts`（2437 行，32 处 DOM）中**纯几何/映射的全部逻辑** → `minimap.dart`（canvas 渲染与手势处理依赖未移植的 canvas/gesture 栈，仍待后续）：
+  - `MinimapOptions`（28 个字段）+ `equalsOptions`（逐字段比较，三个 `Color?` 走 `Color.equalsStatic`）。
+  - `MinimapLayout`：`scrollEquals`（只比 `scrollTop`/`scrollHeight`）、**`getDesiredScrollTopFromDelta`**（`round(scrollTop + delta / ratio)`）、**`getDesiredScrollTopFromTouchLocation`**（`round((pageY - sliderHeight/2) / ratio)`）、**`intersectWithViewport`**（与 `[startLineNumber, endLineNumber]` 求交，空则 null）、**`getYForLineNumber`**（`(line - start + topPaddingLineCount) × minimapLineHeight`）。
+  - **`getZoneFreeScrollPosition`**：`zoneFreeLinesBottom = lineCount×lineHeight + paddingTop`、`zoneFreeScrollHeight = scrollHeight - (linesBottom - zoneFreeLinesBottom)`；`<= viewportHeight` 时原样返回；`scrollTop < paddingTop` 保持；`>= linesBottom` 时 `zoneFreeLinesBottom + (scrollTop - linesBottom)`；否则按视口首行的行内偏移线性缩放；最后夹到 `zoneFreeScrollHeight - viewportHeight`。
+  - **`getScrollTopFromZoneFreeScrollTop`**（上述的逆）：五个早退分支 + 行号反推 `floor((zf - paddingTop)/lineHeight) + 1` 夹到 `[1, lineCount]` + 行内偏移按 `lineHeight` 还原。
+- [x] 适配：`IViewLayout` 收窄为 `IViewLayoutForMinimap`（三个带 `includeViewZones` 的查询）；`dom.Dimension` / canvas 相关字段以基本类型携带。
+- [x] 真值 `tool/ts2dart/_batch960_truth.cjs`：抽取真实的 6 个方法执行，录制 6 组 delta、5 组触摸、7 组区间求交、8 组 Y 坐标、**6 组 zone-free 正反变换对**、4 组 options 相等。
+- [x] **修正**：`sliceBody` 需要跳过 `): { scrollTop: number; scrollHeight: number } {` 这类内联返回类型；沿用批次 956 的跳过规则并补充 `:` 终止符判断。
+- [x] 测试 `test/monaco_batch960_test.dart`（8 case 全绿，覆盖 36 条真值）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7356 通过 / 27 skip / 0 失败**。
+
+### mouseTarget.ts（纯逻辑部分）翻译 + 单元验证（2026-11-30，累计 1648/1693 文件 tested；纯逻辑优先第 35 个）
+
+- [x] 1:1 翻译 `editor/browser/controller/mouseTarget.ts`（1215 行，55 处 DOM）中**不依赖 FastDomNode/view-parts 树的全部逻辑** → `mouseTarget.dart`：
+  - `PartFingerprint`（11 个值，含 `ViewLinesGpu`）。
+  - **`ElementPath`** 十个指纹判定（`isTextArea` / `isChildOfViewLines` / `isStrictChildOfViewLines` / `isChildOfScrollableElement` / `isChildOfMinimap` / `isChildOfContentWidgets` / `isChildOfOverflowGuard` / `isChildOfOverflowingContentWidgets` / `isChildOfOverlayWidgets` / `isChildOfOverflowingOverlayWidgets`），逐条保留原始长度与前缀指纹条件。
+  - `MouseTargetType`（14 个值的完整 const enum，源顺序）。
+  - **`MouseTarget`**：`_deduceRage`（无 range 且有 position 时用 position 构造零宽 range，否则原样返回 range）+ 11 个工厂（`createUnknown` / `createTextarea` / `createMargin` / `createViewZone` / `createContentText` / `createContentEmpty` / `createContentWidget` / `createScrollbar` / `createOverlayWidget` / `createOutsideEditor`）+ `_typeToString`（**注意 `OUTSIDE_EDITOR` 无分支，回落 `'UNKNOWN'`，上游行为原样保留**）+ `toString`。
+  - `EMPTY_CONTENT_AFTER_LINES` / `createEmptyContentDataInLines`。
+  - **`HitTestContext.getZoneAtCoord`**：取视口空白 → 中线两侧的 `positionBefore`/`positionAfter` 选择（`afterLineNumber === lineCount` 时无 after、`=== 0` 时无 before）。
+- [x] 适配：`HTMLElement | null` → `Object?`；`IMouseTarget*` 形状 → `MouseTargetData` 载体（字段同名）；`Position`/`Range` 用端口核心类型；DOM 命中遍历（`_createMouseTarget`、`PartFingerprints.collect`）依赖未移植的 view-parts 树，仍待后续。
+- [x] 真值 `tool/ts2dart/_batch961_truth.cjs`：按源码逐条转录 12 组指纹路径、4 组 `_deduceRage`、14 组 `_typeToString`、5 组 `getZoneAtCoord`。
+- [x] **修正（真值抓到推导器 bug）**：初版 `_typeToString` 推导器用「枚举反查表」，给 `OUTSIDE_EDITOR` 编出了一个源码里不存在的分支；改为按源码 if-chain 逐条转写后一致（`OUTSIDE_EDITOR` → `'UNKNOWN'`）。
+- [x] 测试 `test/monaco_batch961_test.dart`（7 case 全绿，覆盖 35 条真值 + 枚举值断言）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7364 通过 / 27 skip / 0 失败**。
+
+### renameWidget.ts（尺寸/放置逻辑）+ findWidget.ts（多行按键助手）（2026-11-30，累计 1649/1693 文件 tested；纯逻辑优先第 36 个）
+
+- [x] 1:1 翻译两个文件的纯逻辑部分 → `renameWidget.dart`：
+  - `renameWidget.ts`：`_computeLabelFontSize`（`fontSize × 0.8`）、`getPosition()` 的 `_nPxAvailableAbove/Below` 计算（`cursorBoxTop + editorBoxTop` / `bodyBoxHeight - above`）、**位置偏好判定**（`availableBelow > candidateViewHeight × 6` → `[BELOW, ABOVE]`，否则 `[ABOVE, BELOW]`）、`afterRender` 的候选列表高度（`totalAvailable - labelHeight - inputBoxHeight`）、`RenameCandidateView.getLayoutInfo`（`lineHeight + _PADDING × 2`，`_PADDING = 10`）、`_pickListHeight`（`min(fitAll, available, row × 7)`）、`_pickListWidth`（`max(minimumWidth, 4 + 16 + 5 + longest + 10)`）。
+  - `findWidget.ts`：`stopPropagationForMultiLineUpwards`（多行且 `selectionStart > 0` → 阻止冒泡）、`stopPropagationForMultiLineDownwards`（多行且 `selectionEnd < value.length` → 阻止冒泡）、四个尺寸常量（`FIND_WIDGET_INITIAL_WIDTH 419` / `PART_WIDTH 275` / `FIND_INPUT_AREA_WIDTH = 275 - 54` / `FIND_INPUT_AREA_HEIGHT 33`）。
+- [x] 适配：`ContentWidgetPositionPreference` 用端口 int 常量；`dom.getClientArea`/`getDomNodePagePosition`/`getTotalHeight`/`getTotalWidth` 未直接使用（只保留由它们算出的纯数值）；list widget / candidate view DOM 仍待未移植的 list 栈。
+- [x] 真值 `tool/ts2dart/_batch962_truth.cjs`：**真实抽取并执行** `findWidget.ts` 的两个 `stopPropagation` 函数（24 + 54 组：多行/光标位置/有无 textarea 全排列）；另录制 4 组字号、4 组候选视图高度、12 组位置偏好（含 ×6 边界 209/210/211）、8 组 afterRender、15 组 `_pickListHeight`、16 组 `_pickListWidth`、4 个常量。
+- [x] **修正**：harness 的函数提取器把参数类型当成参数名（`__up(event, IKeyboardEvent, value, string, ...)`）；改为只替换 `function <原名>` 前缀、保留参数表后通过。
+- [x] 测试 `test/monaco_batch962_test.dart`（9 case 全绿，覆盖 137 条真值）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7371 通过 / 27 skip / 0 失败**。
+- [x] **说明**：`findWidget.ts` 与 `renameWidget.ts` 在台账中仍保留为 pending（两者的 DOM/列表主体未移植），本批只把可无头验证的纯逻辑落地并测试。
+
+### standaloneEditor.ts（纯逻辑部分）翻译 + 单元验证（2026-11-30，累计 1650/1693 文件 tested；纯逻辑优先第 37 个）
+
+- [x] 1:1 翻译 `editor/standalone/browser/standaloneEditor.ts`（625 行，仅 4 处 DOM）中**不依赖 standalone 服务容器的全部逻辑** → `standaloneEditor.dart`：
+  - **`getSafeTokenizationSupport(language)`**：注册表命中则包装原 support，否则返回 `{ getInitialState: () => NullState, tokenize: (line, hasEOL, state) => nullTokenize(language, state) }`。
+  - **`tokenize(text, languageId)`**：先 `TokenizationRegistry.getOrCreate(languageId)` 注册模式，再按 `splitLines` 逐行 `tokenize(line, true, state)` 并把 `endState` 串到下一行，返回 `Token[][]`。
+  - `addCommand` 的 `(id, handler)` 载荷、`addEditorAction` 的载荷归一（`keybindings` 默认 `[]`、`f1` 默认 `true`、无 context-menu 字段时整组移除）、`addKeybindingRule(s)`（补 `when` 与 `weight = KeybindingWeight.EditorContrib`）、`createModel(value, language?, uri?)` 的语言默认 `plaintext`。
+- [x] 适配：`languages.TokenizationRegistry` → 端口顶层单例 `TokenizationRegistry`；`NullState` 用端口的 `NullState.instance`；`splitLines` 用 `base/common/strings`；DOM 相关的 `create*` / `colorizeElement` / `theme` API 需要未移植的 standalone 服务容器，仍待后续。
+- [x] 真值 `tool/ts2dart/_batch963_truth.cjs`：用「计数型 tokenization support」跑 5 组文本（单行/两行/空行/空串/CRLF）录制逐行 token 与串接后的 state；另录 2 组回落 support、3 组 keybinding 归一、3 组 createModel 默认语言。
+- [x] **修正**：harness 的 `fallbackCases` 是 `Array.map` 结果未赋值（真值落成 `{}`）；改为显式 `{ state, oneLine }` 对象。
+- [x] 测试 `test/monaco_batch963_test.dart`（6 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7379 通过 / 27 skip / 1 既有 flake**（`monaco_batch850` wordDistance，单跑通过）。

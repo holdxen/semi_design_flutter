@@ -1,0 +1,24 @@
+{
+  "batch": 959,
+  "source": "editor/contrib/suggest/browser/suggestWidgetDetails.ts",
+  "sourceLines": 497,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetDetails.dart",
+  "test": "test/monaco_batch959_test.dart",
+  "testCases": 7,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch959_truth.cjs -> tool/ts2dart/_batch959_truth.json (canExpand 7 / layoutInfo 5 / layoutDedupe 2 / scrollTrace 7)",
+  "replay": "pass: flutter test test/monaco_batch959_test.dart (7/7)",
+  "portDefectsFixed": [
+    "getLayoutInfo used ?? instead of JS || for suggestLineHeight, so 0 did not fall back to fontInfo.lineHeight",
+    "canExpandCompletionItem treated an empty-string documentation as present (JS truthiness)"
+  ],
+  "knownDifferences": "upstream throws on an item without `completion`; the port returns false defensively",
+  "partial": "ScrollbarWidget / markdown renderer stay behind seams",
+  "regression": "7356 passed / 27 skipped / 0 failed",
+  "next": [
+    "editor/contrib/find/browser/findWidget.ts",
+    "base/browser/ui/menu/menu.ts",
+    "editor/contrib/suggest/browser/suggestWidget.ts"
+  ]
+}

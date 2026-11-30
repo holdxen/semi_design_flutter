@@ -1,0 +1,19 @@
+{
+  "batch": 962,
+  "source": "editor/contrib/rename/browser/renameWidget.ts (sizing) + editor/contrib/find/browser/findWidget.ts (key helpers)",
+  "sourceLines": 2565,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/rename/browser/renameWidget.dart",
+  "test": "test/monaco_batch962_test.dart",
+  "testCases": 9,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch962_truth.cjs -> tool/ts2dart/_batch962_truth.json (stopUp 24 / stopDown 54 / labelFont 4 / layoutInfo 4 / preference 12 / afterRender 8 / pickHeight 15 / pickWidth 16 / constants)",
+  "replay": "pass: flutter test test/monaco_batch962_test.dart (9/9 over 137 truth rows)",
+  "ledgerNote": "ledger row 652 marked tested; findWidget (row 463) stays pending since its DOM/list body is untouched",
+  "regression": "7379 passed / 27 skipped / 1 pre-existing flake (monaco_batch850 wordDistance; passes individually)",
+  "next": [
+    "base/browser/ui/menu/menu.ts",
+    "editor/contrib/suggest/browser/suggestWidget.ts",
+    "editor/contrib/gotoSymbol/browser/peek/referencesTree.ts"
+  ]
+}
