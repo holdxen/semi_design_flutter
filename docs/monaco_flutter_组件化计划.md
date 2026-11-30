@@ -129,6 +129,11 @@ abstract class IMonacoHost {
 - 状态：M6 单文件 + 多文件 Diff 均已落地（`monaco_flutter_m6_test.dart` 8）。
   M7：`monaco_flutter_m7_test.dart`(7)（VM + Chrome）；示例页 `example` 分析通过。
 
+### 质量收尾
+- [x] **golden 像素基线**：`test/monaco_flutter_golden_test.dart` + `test/goldens/*.png`（light / dark / selection+decoration）
+- [x] **真机 IME 验收清单**：`docs/monaco_flutter_ime_checklist.md`（人工执行待填）
+- [ ] 10 万行真实帧率基准（需实机 profiler）
+
 ---
 
 ## 4. 测试策略
