@@ -6,9 +6,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/editor/browser/services/code_editor_service.dart'
     show ICodeEditorService;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_contributions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/code_editor/code_editor_contributions.dart'
     show IEditorContributionDescriptionForCodeEditor;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_widget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/code_editor/code_editor_widget.dart'
     show
         ICodeEditorWidgetOptions,
         configureCodeEditorWidgetConfigurationForReplay,
@@ -18,7 +18,7 @@ import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/
         configureCodeEditorWidgetDragAndDropObserverForReplay,
         configureCodeEditorWidgetEditorIdForReplay,
         configureCodeEditorWidgetExtensionsRegistryForReplay;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/embedded_code_editor_widget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/code_editor/embedded_code_editor_widget.dart'
     show EmbeddedCodeEditorWidget, getOuterEditor;
 import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;

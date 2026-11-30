@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart'
+import '../lib/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart'
     show Length, toLength;
-import '../lib/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/nodeReader.dart'
+import '../lib/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/node_reader.dart'
     show IReaderAstNode, NodeReader;
 
 Map<String, dynamic> _truth() =>

@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/model/decorationProvider.dart' as dp;
+import '../lib/src/monaco/editor/common/model/decoration_provider.dart' as dp;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

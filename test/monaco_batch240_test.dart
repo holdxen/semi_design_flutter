@@ -18,7 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/color.dart' show Color;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/tokenizationRegistry.dart' as reg;
+import '../lib/src/monaco/editor/common/tokenization_registry.dart' as reg;
 
 Map<String, dynamic> _map(Object? value) =>
     (value as Map).cast<String, dynamic>();

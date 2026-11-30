@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/get_bracket_pairs_in_range.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracket_pair_colorizer/get_bracket_pairs_in_range.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

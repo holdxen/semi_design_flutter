@@ -14,12 +14,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom;
-import '../lib/src/monaco/base/browser/domStylesheets.dart' as domStylesheets;
+import '../lib/src/monaco/base/browser/dom_stylesheets.dart' as domStylesheets;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/platform/quickinput/browser/quickInputUtils.dart'
+import '../lib/src/monaco/platform/quickinput/browser/quick_input_utils.dart'
     as utils;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     as quickInput;
 
 Map<String, dynamic> _map(dynamic value) =>

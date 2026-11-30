@@ -16,7 +16,7 @@ import '../../../common/config/editor_options.dart'
 import '../../../common/core/cursor_columns.dart' show CursorColumns;
 import '../../../common/core/range.dart' show IRange, Range;
 import '../../../common/editor_common.dart' show ScrollType;
-import '../../quickAccess/browser/editor_navigation_quick_access.dart'
+import 'editor_navigation_quick_access.dart'
     show
         AbstractEditorNavigationQuickAccessProvider,
         GotoLocationOptions,

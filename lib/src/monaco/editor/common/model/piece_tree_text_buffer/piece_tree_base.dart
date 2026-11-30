@@ -25,7 +25,7 @@ import '../../core/range.dart' show Range;
 import '../../model.dart' show FindMatch, SearchData;
 import '../../core/word_character_classifier.dart' show WordCharacterClassifier;
 import '../text_model_search.dart' show Searcher, createFindMatch, isValidMatch;
-import '../pieceTreeTextBuffer/rb_tree_base.dart'
+import 'rb_tree_base.dart'
     show
         DETACHED,
         NodeColor,

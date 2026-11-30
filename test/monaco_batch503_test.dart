@@ -7,14 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/base/common/dataTransfer.dart'
+import '../lib/src/monaco/base/common/data_transfer.dart'
     show VSDataTransfer, createStringDataTransferItem;
-import '../lib/src/monaco/base/common/hierarchicalKind.dart' show HierarchicalKind;
+import '../lib/src/monaco/base/common/hierarchical_kind.dart' show HierarchicalKind;
 import '../lib/src/monaco/base/common/mime.dart' show Mimes;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/languages.dart'
     show DocumentPasteTriggerKind;
-import '../lib/src/monaco/editor/contrib/dropOrPasteInto/browser/defaultProviders.dart'
+import '../lib/src/monaco/editor/contrib/drop_or_paste_into/browser/default_providers.dart'
     show
         DefaultDropProvidersFeature,
         DefaultPasteProvidersFeature;

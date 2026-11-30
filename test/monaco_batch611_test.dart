@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/platform/history/browser/contextScopedHistoryWidget.dart'
+import '../lib/src/monaco/platform/history/browser/context_scoped_history_widget.dart'
     show
         HistoryNavigationEnvironment,
         IHistoryContextKey,

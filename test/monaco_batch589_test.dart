@@ -6,9 +6,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/2d/size.dart' show Size2D;
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towersLayout.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/utils/towers_layout.dart'
     show getMaxTowerHeightInAvailableArea;
 
 Map<String, dynamic> _truth() =>

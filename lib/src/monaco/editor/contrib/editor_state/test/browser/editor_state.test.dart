@@ -6,7 +6,7 @@
 import '../../../../../base/common/uri.dart' show URI;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/selection.dart' show Selection;
-import '../../../editorState/browser/editor_state.dart'
+import '../../browser/editor_state.dart'
     show CodeEditorStateFlag, EditorState, IEditorStateCodeEditor, IEditorStateTextModel;
 
 class _StubModel implements IEditorStateTextModel {

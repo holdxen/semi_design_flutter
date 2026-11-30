@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/actionbar/action_view_items.dart' as av;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/selectBox/select_box.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/select_box/select_box.dart'
     as sb;
 import 'package:semi_design_flutter/src/monaco/base/common/actions.dart' as act;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as ev;

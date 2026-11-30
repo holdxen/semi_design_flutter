@@ -9,13 +9,13 @@ import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/base/common/errors.dart' show setUnexpectedErrorHandler;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/languageFeatureRegistry.dart'
+import '../lib/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
-import '../lib/src/monaco/editor/common/languages/defaultDocumentColorsComputer.dart'
+import '../lib/src/monaco/editor/common/languages/default_document_colors_computer.dart'
     show IColor, IColorInformation;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/color.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color.dart'
     show DocumentColorProvider, ExtColorDataCollector, IExtColorData, findColorData;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_model.dart'
     show IColorPresentation;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch481_truth.json')

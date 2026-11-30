@@ -11,7 +11,7 @@ import '../../common/core/string_builder.dart' show StringBuilder;
 import '../config/dom_font_info.dart' show applyFontInfo;
 import './view_layer.dart'
     show ILineFactory, IVisibleLine, VisibleLinesCollection;
-import '../../common/viewModel/view_context.dart' show ViewContext;
+import '../../common/view_model/view_context.dart' show ViewContext;
 
 /// 1:1: `export class ViewOverlays extends ViewPart`.
 void _applyFontInfo(Object node, Object fontInfo) {

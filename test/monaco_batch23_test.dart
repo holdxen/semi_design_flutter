@@ -9,9 +9,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
 import 'package:semi_design_flutter/src/monaco/base/test/common/mock.dart' as mock;
 import 'package:semi_design_flutter/src/monaco/base/test/common/utils.dart' as utils;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/recording_time_api.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/recording_time_api.dart'
     as rec;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/run_with_faked_timers.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/run_with_faked_timers.dart'
     as rwft;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/indentation_rules.dart'
     as indent;

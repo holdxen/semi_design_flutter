@@ -6,12 +6,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/edits/textEdit.dart'
+import '../lib/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/computeGhostText.dart';
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/compute_ghost_text.dart';
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/single_text_edit_helpers.dart'
     show ITextModelForSingleTextEditHelpers;
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();

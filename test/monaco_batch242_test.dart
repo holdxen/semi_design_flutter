@@ -16,8 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
-import '../lib/src/monaco/editor/common/editorAction.dart' as editorAction;
-import '../lib/src/monaco/editor/contrib/quickAccess/browser/commandsQuickAccess.dart'
+import '../lib/src/monaco/editor/common/editor_action.dart' as editorAction;
+import '../lib/src/monaco/editor/contrib/quick_access/browser/commands_quick_access.dart'
     as contrib;
 import '../lib/src/monaco/platform/action/common/action.dart'
     show ILocalizedString;
@@ -35,7 +35,7 @@ import '../lib/src/monaco/platform/keybinding/common/keybinding.dart'
     show IKeybindingServiceType;
 import '../lib/src/monaco/platform/log/common/log.dart'
     show ILogService, ILogServiceType;
-import '../lib/src/monaco/platform/quickinput/browser/commandsQuickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/browser/commands_quick_access.dart'
     as cq;
 import '../lib/src/monaco/platform/storage/common/storage.dart'
     show IStorageService, IStorageServiceType;

@@ -8,34 +8,34 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/config/editorConfiguration.dart'
+import '../lib/src/monaco/editor/common/config/editor_configuration.dart'
     show IEditorConfiguration;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption, IComputedEditorOptions;
-import '../lib/src/monaco/editor/common/coordinatesConverter.dart'
+import '../lib/src/monaco/editor/common/coordinates_converter.dart'
     show ICoordinatesConverter, ITextModelForCoordinatesConverter, IdentityCoordinatesConverter;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/cursor/cursorMoveCommands.dart'
+import '../lib/src/monaco/editor/common/cursor/cursor_move_commands.dart'
     show
         CursorMove,
         CursorMoveCommands,
         ITextModelForCursorMoveCommands,
         IViewModelForCursorMoveCommands,
         RawArguments;
-import '../lib/src/monaco/editor/common/cursorCommon.dart'
+import '../lib/src/monaco/editor/common/cursor_common.dart'
     show
         CursorConfiguration,
         CursorState,
         SelectionStartKind,
         SingleCursorState;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart'
     show
         AutoClosingPairs,
         LanguageConfiguration,
         StandardAutoClosingPairConditional;
-import '../lib/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
@@ -46,7 +46,7 @@ import '../lib/src/monaco/editor/common/model.dart'
         TextDirection,
         TextModelResolvedOptions,
         TextModelResolvedOptionsSource;
-import '../lib/src/monaco/editor/common/viewModel.dart';
+import '../lib/src/monaco/editor/common/view_model.dart';
 
 class _LayoutInfo {
   const _LayoutInfo(this.height);

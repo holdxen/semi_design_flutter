@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange, Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/contrib/comment/browser/blockCommentCommand.dart'
+import '../lib/src/monaco/editor/contrib/comment/browser/block_comment_command.dart'
     show
         BlockCommentCommand,
         IEditOperationBuilderForBlockComment,

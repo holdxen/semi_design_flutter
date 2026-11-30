@@ -17,7 +17,7 @@ import '../../../../common/core/edits/text_edit.dart' show TextReplacement;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
 import '../../../../common/model.dart' show EndOfLinePreference;
-import '../../../inlineCompletions/browser/model/single_text_edit_helpers.dart'
+import 'single_text_edit_helpers.dart'
     show ITextModelForSingleTextEditHelpers, singleTextRemoveCommonPrefix;
 
 /// JS `String.prototype.substring` semantics for non-negative ints: clamp to

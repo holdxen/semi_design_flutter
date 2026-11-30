@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/browser/ui/list/rowCache.dart'
+import '../lib/src/monaco/base/browser/ui/list/row_cache.dart'
     show IRow, IRowDomNode, IRowRenderer, RowCache, RowCacheEnvironment;
 
 Map<String, dynamic> _truth() =>

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/worker/web_worker.dart' as ww;
 import 'package:semi_design_flutter/src/monaco/base/common/worker/web_worker_bootstrap.dart' as wwb;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/debug_edit_context.dart' as dec;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/edit_context_factory.dart' as ecf;
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/edit_context/native/debug_edit_context.dart' as dec;
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/edit_context/native/edit_context_factory.dart' as ecf;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/services/semantic_tokens_dto.test.dart' as std;
 import 'package:semi_design_flutter/src/monaco/internal/common/initialize.dart' as init;
 import 'package:semi_design_flutter/src/monaco/lsp/adapters/lsp_command_policy.dart' as policy;

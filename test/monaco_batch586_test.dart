@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/languages/features/typescript/workerManager.dart'
+import '../lib/src/monaco/languages/features/typescript/worker_manager.dart'
     show
         ITypeScriptWorker,
         ITypeScriptWorkerProxy,

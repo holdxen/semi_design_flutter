@@ -30,12 +30,12 @@ import '../../../hover/browser/hover_types.dart'
     show IEditorHoverRenderContext;
 import '../color.dart' show DocumentColorProvider, IColorData;
 import '../color.dart' as color show getColors;
-import '../../../colorPicker/browser/color_detector.dart' show ColorDetector;
-import '../../../colorPicker/browser/color_picker_model.dart' show ColorPickerModel;
-import '../../../colorPicker/browser/color_picker_participant_utils.dart'
+import '../color_detector.dart' show ColorDetector;
+import '../color_picker_model.dart' show ColorPickerModel;
+import '../color_picker_participant_utils.dart'
     show BaseColor, ColorPickerWidgetType;
-import '../../../colorPicker/browser/color_picker_participant_utils.dart' as utils;
-import '../../../colorPicker/browser/color_picker_widget.dart' show ColorPickerWidget;
+import '../color_picker_participant_utils.dart' as utils;
+import '../color_picker_widget.dart' show ColorPickerWidget;
 
 /// 1:1: `ColorDetector.get(editor)` seam.
 typedef StandaloneColorPickerGetColorDetector = Object? Function(Object editor);

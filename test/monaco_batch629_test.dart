@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/observable.dart' show IObservable, IReader;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewProducer.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_view_producer.dart'
     show
       IObservableCodeEditor,
       InlineEditsViewProducerEnvironment,

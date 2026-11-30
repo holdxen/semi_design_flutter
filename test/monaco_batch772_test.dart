@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IObservable, ISettableObservable, observableValue;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edits_new_users.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_new_users.dart'
     as target;
 
 const String _key = 'inlineEditsGutterIndicatorUserKind';

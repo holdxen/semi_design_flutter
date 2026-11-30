@@ -6,10 +6,10 @@
 
 import '../base.dart' show IObservable;
 import '../commonFacade/deps.dart' show Event, IDisposable;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData, DebugOwner;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData, DebugOwner;
 import '../transaction.dart' show transaction;
-import '../../observableInternal/observables/base_observable.dart' show BaseObservable;
+import 'base_observable.dart' show BaseObservable;
 
 /// 1:1: `observableSignalFromEvent(owner, event, debugLocation?)`
 IObservable<void> observableSignalFromEvent(

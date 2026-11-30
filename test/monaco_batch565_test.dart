@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerContribution.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/hover_color_picker/hover_color_picker_contribution.dart'
     as contribution;
 
 Map<String, dynamic> _truth() =>

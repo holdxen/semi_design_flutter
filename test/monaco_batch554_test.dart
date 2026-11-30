@@ -11,11 +11,11 @@ import '../lib/src/monaco/base/common/observable.dart' show observableValue;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/textModelValueReference.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/text_model_value_reference.dart'
     show ITextModelForValueReference, TextModelValueReference;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edit_with_changes.dart'
     show InlineEditWithChanges;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsModel.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_model.dart'
     show ModelPerInlineEdit;
 
 Map<String, dynamic> _truth() =>

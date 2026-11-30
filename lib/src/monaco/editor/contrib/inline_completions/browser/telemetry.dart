@@ -2,7 +2,7 @@
 // The two type aliases in the TS source are type-only (erased at runtime); they
 // are represented here as classes carrying the same fields / metadata.
 
-import '../../../../platform/dataChannel/browser/forwarding_telemetry_service.dart'
+import '../../../../platform/data_channel/browser/forwarding_telemetry_service.dart'
     show DataChannelForwardingTelemetryService;
 
 /// 1:1: `export function sendInlineCompletionsEndOfLifeTelemetry(...)`

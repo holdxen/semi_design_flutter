@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/test/browser/scrollToReveal.test.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/test/browser/scroll_to_reveal.test.dart'
     as str;
 
 void main() {

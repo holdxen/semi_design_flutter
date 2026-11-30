@@ -7,9 +7,9 @@ import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/cursor_columns.dart' show CursorColumns;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/viewLayout/view_lines_viewport_data.dart'
+import '../../../common/view_layout/view_lines_viewport_data.dart'
     show ViewportData;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 import '../../gpu/atlas/texture_atlas.dart' show TextureAtlas;
 import '../../gpu/atlas/texture_atlas_page.dart' show TextureAtlasPage;
 import '../../gpu/content_segmenter.dart'
@@ -27,7 +27,7 @@ import '../../view/rendering_context.dart'
         RestrictedRenderingContext,
         VisibleRanges;
 import '../../view/view_part.dart' show ViewPart;
-import '../../viewParts/viewLines/view_line_options.dart' show ViewLineOptions;
+import '../view_lines/view_line_options.dart' show ViewLineOptions;
 
 class GPUBufferUsageForViewLines {
   static const int COPY_DST = 8;

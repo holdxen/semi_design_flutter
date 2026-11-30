@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/features/hide_unchanged_regions_feature.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diff_editor/features/hide_unchanged_regions_feature.dart'
     as feature;
 
 void main() {

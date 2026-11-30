@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutter_indicator_menu.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/components/gutter_indicator_menu.dart'
     as target;
 
 final Map<String, Object?> _truth = (jsonDecode(

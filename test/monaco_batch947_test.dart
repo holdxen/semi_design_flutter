@@ -23,11 +23,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show Disposable, DisposableStore;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart'
     show OperatingSystem;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/text_area_edit_context_input.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/text_area_edit_context_state.dart';
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/edit_context/text_area/text_area_edit_context_input.dart';
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/edit_context/text_area/text_area_edit_context_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_context.dart'
     show ViewContext;
 import 'package:semi_design_flutter/src/monaco/platform/accessibility/test/common/test_accessibility_service.dart'
     show TestAccessibilityService;

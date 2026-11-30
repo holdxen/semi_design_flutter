@@ -15,10 +15,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/coordinatesConverter.dart';
+import '../lib/src/monaco/editor/common/coordinates_converter.dart';
 import '../lib/src/monaco/editor/common/core/position.dart';
 import '../lib/src/monaco/editor/common/core/range.dart';
-import '../lib/src/monaco/editor/common/viewModel/glyphLanesModel.dart';
+import '../lib/src/monaco/editor/common/view_model/glyph_lanes_model.dart';
 
 Map<String, dynamic> _map(dynamic value) => (value as Map).cast<String, dynamic>();
 

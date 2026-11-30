@@ -11,8 +11,8 @@ import 'package:semi_design_flutter/src/monaco/base/browser/history.dart' as his
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;
 import 'package:semi_design_flutter/src/monaco/base/common/ime.dart' as ime;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart' as mapper;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart' as len;
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/before_edit_position_mapper.dart' as mapper;
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart' as len;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/descriptors.dart' as desc;
 
 void main() {

@@ -18,7 +18,7 @@ import '../../../../common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
 import '../../../../common/languages.dart' show CodeActionTriggerType;
 import '../../../../../platform/progress/common/progress.dart' show IProgress;
-import '../../../codeAction/browser/code_action.dart' show codeActionsPreferredComparator;
+import '../../browser/code_action.dart' show codeActionsPreferredComparator;
 import '../../common/types.dart'
     show
         CodeActionFilter,

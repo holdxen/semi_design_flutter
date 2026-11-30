@@ -15,7 +15,7 @@ import '../../../../base/common/lifecycle.dart'
 import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/character_classifier.dart' show CharacterSet;
 import '../../../common/core/range.dart' show Range;
-import '../../../../platform/accessibilitySignal/browser/accessibility_signal_service.dart'
+import '../../../../platform/accessibility_signal/browser/accessibility_signal_service.dart'
     show AccessibilitySignal;
 import '../../../../platform/commands/common/commands.dart'
     show CommandsRegistry, ICommandService;

@@ -4,10 +4,10 @@
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show IObservableWithChange, ITransaction;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData;
 import '../transaction.dart' show transaction;
-import '../../observableInternal/observables/base_observable.dart' show BaseObservable;
+import 'base_observable.dart' show BaseObservable;
 
 /// 1:1: `observableSignal<TDelta>(debugName | owner)` overloads
 IObservableSignal<TChange> observableSignal<TChange>(

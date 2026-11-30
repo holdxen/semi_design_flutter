@@ -29,7 +29,7 @@ import '../../../common/core/range.dart' show Range;
 import '../../../common/model.dart'
     show GlyphMarginLane, TrackedRangeStickiness;
 import '../../../common/model/utils.dart' show computeIndentLevel;
-import '../../codeAction/browser/code_action.dart' show autoFixCommandId, quickFixCommandId;
+import 'code_action.dart' show autoFixCommandId, quickFixCommandId;
 
 /// Page position of a DOM node (TS `dom.getDomNodePagePosition`).
 class LightBulbPagePosition {

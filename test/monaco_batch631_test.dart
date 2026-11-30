@@ -23,7 +23,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_optio
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_context.dart'
     show
         IEditorConfigurationForViewContext,
         IViewLayoutForViewContext,

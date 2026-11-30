@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/standalone/browser/standaloneWebWorker.dart'
+import '../lib/src/monaco/editor/standalone/browser/standalone_web_worker.dart'
     show
       IEditorWorkerClient,
       IInternalWebWorkerOptions,

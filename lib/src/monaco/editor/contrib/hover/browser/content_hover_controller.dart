@@ -26,7 +26,7 @@ import '../../../../platform/keybinding/common/keybinding_resolver.dart'
     show ResultKind;
 import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/range.dart' show Range;
-import '../../colorPicker/browser/hoverColorPicker/hover_color_picker.dart'
+import '../../color_picker/browser/hover_color_picker/hover_color_picker.dart'
     show isOnColorDecorator;
 import './hover_action_ids.dart'
     show

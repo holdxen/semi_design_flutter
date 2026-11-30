@@ -8,7 +8,7 @@ import '../lib/src/monaco/base/common/cancellation.dart'
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/inlayHints/browser/inlayHints.dart'
+import '../lib/src/monaco/editor/contrib/inlay_hints/browser/inlay_hints.dart'
     show
         CommandLike,
         InlayHintAnchor,

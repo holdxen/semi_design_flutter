@@ -17,7 +17,7 @@ export './base.dart'
         IReaderWithStore,
         ISettableObservable,
         ITransaction;
-export '../observableInternal/observables/observable_value_opts.dart' show observableValueOpts;
+export 'observables/observable_value_opts.dart' show observableValueOpts;
 export './reactions/autorun.dart'
     show
         autorun,
@@ -30,7 +30,7 @@ export './reactions/autorun.dart'
         autorunPerKeyedItem,
         autorunSelfDisposable,
         registerAutorunSelfDisposable;
-export '../observableInternal/observables/observable_value.dart'
+export 'observables/observable_value.dart'
     show disposableObservableValue, observableValue;
 export './observables/derived.dart'
     show
@@ -40,7 +40,7 @@ export './observables/derived.dart'
         derivedOpts,
         derivedWithSetter,
         derivedWithStore;
-export '../observableInternal/observables/derived_impl.dart' show IDerivedReader;
+export 'observables/derived_impl.dart' show IDerivedReader;
 export './utils/promise.dart'
     show
         ObservableLazy,
@@ -48,7 +48,7 @@ export './utils/promise.dart'
         ObservablePromise,
         ObservableResolvedPromise,
         PromiseResult;
-export '../observableInternal/utils/utils_cancellation.dart'
+export 'utils/utils_cancellation.dart'
     show derivedWithCancellationToken, waitForState;
 export './utils/utils.dart'
     show
@@ -64,15 +64,15 @@ export './utils/utils.dart'
         throttledObservable,
         wasEventTriggeredRecently,
         isObservable;
-export '../observableInternal/debug_name.dart' show DebugOwner;
-export '../observableInternal/change_tracker.dart'
+export 'debug_name.dart' show DebugOwner;
+export 'change_tracker.dart'
     show IChangeContext, IChangeTracker, recordChanges, recordChangesLazy;
-export '../observableInternal/observables/const_observable.dart' show constObservable;
-export '../observableInternal/observables/observable_signal.dart'
+export 'observables/const_observable.dart' show constObservable;
+export 'observables/observable_signal.dart'
     show IObservableSignal, observableSignal;
-export '../observableInternal/observables/observable_from_event.dart'
+export 'observables/observable_from_event.dart'
     show observableFromEventOpts, observableFromEvent;
-export '../observableInternal/observables/observable_signal_from_event.dart'
+export 'observables/observable_signal_from_event.dart'
     show observableSignalFromEvent;
 export './transaction.dart'
     show
@@ -81,9 +81,9 @@ export './transaction.dart'
         subtransaction,
         transaction,
         TransactionImpl;
-export '../observableInternal/utils/value_with_change_event.dart'
+export 'utils/value_with_change_event.dart'
     show observableFromValueWithChangeEvent, ValueWithChangeEventFromObservable;
-export '../observableInternal/utils/run_on_change.dart'
+export 'utils/run_on_change.dart'
     show
         runOnChange,
         runOnChangeWithCancellationToken,
@@ -93,4 +93,4 @@ export './experimental/utils.dart'
     show derivedConstOnceDefined, latestChangedValue;
 export './set.dart' show ObservableSet;
 export './map.dart' show ObservableMap;
-export '../observableInternal/debug_location.dart' show DebugLocation;
+export 'debug_location.dart' show DebugLocation;

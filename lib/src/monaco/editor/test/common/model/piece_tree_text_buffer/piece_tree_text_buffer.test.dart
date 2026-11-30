@@ -18,9 +18,9 @@ import 'dart:convert' show jsonEncode;
 
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
-import '../../../../common/model/pieceTreeTextBuffer/piece_tree_text_buffer.dart'
+import '../../../../common/model/piece_tree_text_buffer/piece_tree_text_buffer.dart'
     show PieceTreeTextBuffer;
-import '../../../../common/model/pieceTreeTextBuffer/piece_tree_text_buffer_builder.dart'
+import '../../../../common/model/piece_tree_text_buffer/piece_tree_text_buffer_builder.dart'
     show PieceTreeTextBufferBuilder;
 
 Object? _norm(Object? v) {

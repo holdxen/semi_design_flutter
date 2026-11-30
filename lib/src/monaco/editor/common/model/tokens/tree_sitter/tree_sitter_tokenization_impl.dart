@@ -27,9 +27,9 @@ import '../../../../../base/common/observable.dart'
     show IObservable, IObservableWithChange, IReader, IReaderWithStore, autorun;
 import '../../../../../base/common/observable_internal/reactions/autorun.dart'
     show AutorunHandleChangesOpts, autorunHandleChanges;
-import '../../../../../base/common/observableInternal/change_tracker.dart'
+import '../../../../../base/common/observable_internal/change_tracker.dart'
     show ChangeSummary, recordChanges;
-import '../../../../../base/common/observableInternal/utils/run_on_change.dart'
+import '../../../../../base/common/observable_internal/utils/run_on_change.dart'
     show runOnChange;
 import '../../../../../base/common/platform.dart' show setTimeout0;
 import '../../../../../base/common/stopwatch.dart' show StopWatch;
@@ -37,14 +37,14 @@ import '../../../../../base/common/types.dart' show isDefined;
 import '../../../core/position.dart' show Position;
 import '../../../core/range.dart' show Range;
 import '../../../core/ranges/line_range.dart' show LineRange;
-import '../../../services/treeSitter/tree_sitter_theme_service.dart'
+import '../../../services/tree_sitter/tree_sitter_theme_service.dart'
     show ITreeSitterThemeServiceType;
 import '../../../tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
 import '../../text_model_tokens.dart'
     show ITextModelForTokenModel, findLikelyRelevantLines;
-import '../treeSitter/token_store.dart' show TokenStore, TokenUpdate, TokenQuality;
-import '../treeSitter/tree_sitter_tree.dart'
+import 'token_store.dart' show TokenStore, TokenUpdate, TokenQuality;
+import 'tree_sitter_tree.dart'
     show TreeSitterTree, TreeSitterTreeModel, RangeChange, RangeWithOffsets;
 
 /// 1:1: `QueryCapture` (from `editor/common/languages.ts`).

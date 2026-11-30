@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/modelLineProjectionData.dart';
+import '../lib/src/monaco/editor/common/model_line_projection_data.dart';
 
 Map<String, dynamic> _loadTruth() {
   final f = File('tool/ts2dart/batch258_truth.json');

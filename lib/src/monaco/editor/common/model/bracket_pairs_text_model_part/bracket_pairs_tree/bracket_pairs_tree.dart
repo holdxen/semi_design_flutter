@@ -39,9 +39,9 @@ import '../../../tokenization_text_model_part.dart'
 import '../../../tokens/line_tokens.dart' show IViewLineTokens;
 import './ast.dart' show AstNode, AstNodeKind, BracketAstNode, ITextModelForAst,
     IEditorOptionsForAst, PairAstNode;
-import '../../bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart' show TextEditInfo;
+import 'before_edit_position_mapper.dart' show TextEditInfo;
 import './brackets.dart' show LanguageAgnosticBracketTokens;
-import '../../bracketPairsTextModelPart/bracketPairsTree/combine_text_edit_infos.dart' show combineTextEditInfos;
+import 'combine_text_edit_infos.dart' show combineTextEditInfos;
 import './length.dart'
     show
         Length,
@@ -54,7 +54,7 @@ import './length.dart'
         positionToLength,
         toLength;
 import './parser.dart' show parseDocument;
-import '../../bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart' show DenseKeyProvider;
+import 'small_immutable_set.dart' show DenseKeyProvider;
 import './tokenizer.dart'
     show
         FastTokenizer,

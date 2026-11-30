@@ -5,12 +5,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/browser/ui/hover/hoverWidget.dart'
+import '../lib/src/monaco/base/browser/ui/hover/hover_widget.dart'
     show HoverWidget;
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/editor/contrib/hover/browser/glyphHoverComputer.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/glyph_hover_computer.dart'
     show ICodeEditorForGlyphHover;
-import '../lib/src/monaco/editor/contrib/hover/browser/glyphHoverWidget.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/glyph_hover_widget.dart'
     show GlyphHoverWidget;
 
 Map<String, dynamic> _truth() =>

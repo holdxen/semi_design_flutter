@@ -14,13 +14,13 @@ import '../base.dart'
         IReader,
         ISettableObservable,
         ITransaction;
-import '../../observableInternal/change_tracker.dart' show IChangeTracker;
+import '../change_tracker.dart' show IChangeTracker;
 import '../commonFacade/deps.dart' show EqualityComparer, strictEquals;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData, DebugOwner, IDebugNameData;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData, DebugOwner, IDebugNameData;
 import '../../lifecycle.dart' show DisposableStore, IDisposable;
-import '../../observableInternal/observables/base_observable.dart' show setDerivedOpts;
-import '../../observableInternal/observables/derived_impl.dart'
+import 'base_observable.dart' show setDerivedOpts;
+import 'derived_impl.dart'
     show Derived, DerivedWithSetter, IDerivedReader;
 
 /// 1:1: `derived<T,TChange>(computeFn)` / `derived(owner, computeFn, debugLocation?)`

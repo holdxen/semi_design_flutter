@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/data_transfer.dart'
     show VSDataTransfer;
 import 'package:semi_design_flutter/src/monaco/base/common/hierarchical_kind.dart'
     show HierarchicalKind;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/dropOrPasteInto/browser/copy_paste_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/drop_or_paste_into/browser/copy_paste_controller.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch939_truth.json');

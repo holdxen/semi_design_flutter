@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart'
+import '../lib/src/monaco/editor/common/commands/command_interfaces.dart'
     show
         IEditOperationBuilder,
         ILineTokensForCommand,
@@ -15,7 +15,7 @@ import '../lib/src/monaco/editor/common/core/range.dart' show IRange;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;
-import '../lib/src/monaco/editor/contrib/caretOperations/browser/caretOperations.dart'
+import '../lib/src/monaco/editor/contrib/caret_operations/browser/caret_operations.dart'
     show MoveCaretLeftAction, MoveCaretRightAction;
 
 Map<String, dynamic> _truth() =>

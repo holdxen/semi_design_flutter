@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/codicons.dart' show Codicon;
-import '../lib/src/monaco/editor/contrib/hover/browser/hoverCopyButton.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/hover_copy_button.dart'
     show
         HoverCopyButton,
         HoverCopyButtonEnvironment,

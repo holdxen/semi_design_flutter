@@ -6,7 +6,7 @@
 
 import '../../../common/core/range.dart' show Range;
 import '../../../common/model.dart' show GlyphMarginLane;
-import '../../../common/viewModel/glyph_lanes_model.dart'
+import '../../../common/view_model/glyph_lanes_model.dart'
     show GlyphMarginLanesModel;
 
 late GlyphMarginLanesModel _model;

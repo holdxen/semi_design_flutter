@@ -16,7 +16,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/errors.dart' show BugIndicatingError;
-import '../lib/src/monaco/editor/browser/services/inlineCompletionsService.dart'
+import '../lib/src/monaco/editor/browser/services/inline_completions_service.dart'
     as svc;
 import '../lib/src/monaco/platform/action/common/action.dart' as action;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
@@ -27,7 +27,7 @@ import '../lib/src/monaco/platform/instantiation/common/extensions.dart'
     show getSingletonServiceDescriptors;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, ServicesAccessor;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     as quickInput;
 import '../lib/src/monaco/platform/storage/common/storage.dart'
     show IStorageServiceType;

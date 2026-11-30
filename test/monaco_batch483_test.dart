@@ -6,17 +6,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Event;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show IThemeServiceType;
 import '../lib/src/monaco/platform/configuration/common/configuration.dart'
     show IConfigurationServiceType;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/languageFeatureRegistry.dart'
+import '../lib/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
-import '../lib/src/monaco/editor/contrib/semanticTokens/browser/viewportSemanticTokens.dart'
+import '../lib/src/monaco/editor/contrib/semantic_tokens/browser/viewport_semantic_tokens.dart'
     show ViewportSemanticTokensContribution;
-import '../lib/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart'
+import '../lib/src/monaco/editor/contrib/semantic_tokens/common/get_semantic_tokens.dart'
     show IDocumentRangeSemanticTokensProvider, ISemanticTokensModel;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch483_truth.json')

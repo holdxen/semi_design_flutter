@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextInput.dart'
+import '../lib/src/monaco/editor/browser/controller/edit_context/text_area/text_area_edit_context_input.dart'
     show CompositionContext;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch469_truth.json')

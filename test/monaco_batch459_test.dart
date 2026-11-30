@@ -9,11 +9,11 @@ import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart'
     show CommentRule, LanguageConfiguration;
-import '../lib/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show ILanguageConfigurationServiceForRegistry, ResolvedLanguageConfiguration;
-import '../lib/src/monaco/editor/contrib/comment/browser/lineCommentCommand.dart'
+import '../lib/src/monaco/editor/contrib/comment/browser/line_comment_command.dart'
     show
         IEditOperationBuilderForLineComment,
         ICursorStateComputerDataForLineComment,

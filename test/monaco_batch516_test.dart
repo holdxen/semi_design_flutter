@@ -5,19 +5,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/viewParts/overviewRuler/overviewRuler.dart'
+import '../lib/src/monaco/editor/browser/view_parts/overview_ruler/overview_ruler.dart'
     show OverviewRuler;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/common/viewEventHandler.dart'
+import '../lib/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import '../lib/src/monaco/editor/common/viewModel/viewContext.dart'
+import '../lib/src/monaco/editor/common/view_model/view_context.dart'
     show
         IEditorConfigurationForViewContext,
         IViewModelForViewContext,
         IViewLayoutForViewContext,
         ViewContext;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme;
 
 Map<String, dynamic> _truth() =>

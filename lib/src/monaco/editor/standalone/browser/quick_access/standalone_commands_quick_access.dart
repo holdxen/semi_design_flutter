@@ -31,7 +31,7 @@ import '../../../browser/editor_extensions.dart'
 import '../../../browser/services/code_editor_service.dart' show ICodeEditorServiceType;
 import '../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../common/standalone_strings.dart' show QuickCommandNLS;
-import '../../../contrib/quickAccess/browser/commands_quick_access.dart'
+import '../../../contrib/quick_access/browser/commands_quick_access.dart'
     show AbstractEditorCommandsQuickAccessProvider;
 import '../../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../../base/common/key_codes.dart' show KeyCode;

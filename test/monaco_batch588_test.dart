@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/common/keyCodes.dart' show KeyCode;
-import '../lib/src/monaco/base/browser/ui/findinput/findInputToggles.dart'
+import '../lib/src/monaco/base/common/key_codes.dart' show KeyCode;
+import '../lib/src/monaco/base/browser/ui/findinput/find_input_toggles.dart'
     show
         CaseSensitiveToggle,
         FindInputTogglesEnvironment,

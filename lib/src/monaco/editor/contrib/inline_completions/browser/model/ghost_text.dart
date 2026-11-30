@@ -14,8 +14,8 @@ import '../../../../common/core/edits/text_edit.dart'
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
 import '../../../../common/core/ranges/column_range.dart' show ColumnRange;
-import '../../../../common/viewLayout/line_decorations.dart' show LineDecoration;
-import '../../../../common/viewModel/inline_decorations.dart'
+import '../../../../common/view_layout/line_decorations.dart' show LineDecoration;
+import '../../../../common/view_model/inline_decorations.dart'
     show InlineDecoration;
 
 /// 1:1: `IGhostTextLine`.

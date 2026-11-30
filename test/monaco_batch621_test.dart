@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange;
-import '../lib/src/monaco/editor/common/services/editorWorker.dart'
+import '../lib/src/monaco/editor/common/services/editor_worker.dart'
     show IDocumentDiffProviderOptions, IStringDiffOptions;
-import '../lib/src/monaco/editor/test/common/services/testEditorWorkerService.dart'
+import '../lib/src/monaco/editor/test/common/services/test_editor_worker_service.dart'
     show TestEditorWorkerService;
 
 Map<String, dynamic> _truth() =>

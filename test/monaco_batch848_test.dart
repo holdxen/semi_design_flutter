@@ -64,7 +64,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_ra
     show LineRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/word_helper.dart'
     show WordDefinition;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/default_lines_diff_computer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
 import 'package:semi_design_flutter/src/monaco/editor/common/diff/document_diff_provider.dart'
     show IDocumentDiffProviderOptions;
@@ -96,15 +96,15 @@ import 'package:semi_design_flutter/src/monaco/editor/common/services/editor_web
     show EditorWorker, IDiffComputationResult, defaultLinesDiffComputerFactory;
 import 'package:semi_design_flutter/src/monaco/editor/common/services/editor_worker.dart'
     show IStringDiffOptions;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/text_model_sync.impl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_model_sync/text_model_sync.impl.dart'
     show ICommonModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/text_model_sync.protocol.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_model_sync/text_model_sync.protocol.dart'
     show RawModelData;
 import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ===========================================================================

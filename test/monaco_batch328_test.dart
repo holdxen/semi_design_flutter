@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/contrib/dropOrPasteInto/browser/pasteEditSession.dart'
+import '../lib/src/monaco/editor/contrib/drop_or_paste_into/browser/paste_edit_session.dart'
     as session;
 
 Map<String, dynamic> _map(dynamic value) =>

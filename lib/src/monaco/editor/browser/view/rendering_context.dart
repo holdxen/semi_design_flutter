@@ -15,7 +15,7 @@
 
 import '../../common/core/position.dart' show Position;
 import '../../common/core/range.dart' show Range;
-import '../../common/viewLayout/view_lines_viewport_data.dart' show ViewportData;
+import '../../common/view_layout/view_lines_viewport_data.dart' show ViewportData;
 import '../../common/view_model.dart' show ViewModelDecoration, Viewport;
 
 /// JS `Math.round`.

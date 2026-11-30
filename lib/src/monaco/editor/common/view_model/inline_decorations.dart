@@ -13,7 +13,7 @@ import '../core/position.dart' show Position;
 import '../core/range.dart' show Range;
 import '../coordinates_converter.dart' show ICoordinatesConverter;
 import '../view_model.dart' show ViewModelDecoration;
-import '../viewModel/view_model_decoration.dart' show isModelDecorationVisible;
+import 'view_model_decoration.dart' show isModelDecorationVisible;
 
 /// 1:1: `InlineDecorationType`.
 class InlineDecorationType {

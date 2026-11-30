@@ -14,7 +14,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/test/browser/config/editorLayoutProvider.test.dart'
+import '../lib/src/monaco/editor/test/browser/config/editor_layout_provider.test.dart'
     as layout;
 
 Map<String, dynamic> _map(Object? value) =>

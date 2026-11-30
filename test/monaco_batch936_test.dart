@@ -12,7 +12,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/gotoSymbol/browser/peek/references_controller.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/goto_symbol/browser/peek/references_controller.dart'
     show LayoutData, ReferencesController, setReferencesControllerJsonCodec;
 
 Map<String, Object?> _loadTruth() {

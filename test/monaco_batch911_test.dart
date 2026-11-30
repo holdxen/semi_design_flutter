@@ -12,11 +12,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IObservable, constObservable, observableValue;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/provide_inline_completions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/provide_inline_completions.dart'
     show InlineCompletionEditorType;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_view_interface.dart'
     show InlineEditTabAction;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_insertion_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inline_edits_insertion_view.dart'
     show
         InsertionState,
         InsertionViewDom,

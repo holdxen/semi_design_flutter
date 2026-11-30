@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/languages/features/css/cssMode.dart'
+import '../lib/src/monaco/languages/features/css/css_mode.dart'
     show CssLanguageServiceDefaults, CssModeEnvironment, setupCssMode;
 
 Map<String, dynamic> _truth() =>

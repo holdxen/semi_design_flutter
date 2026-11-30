@@ -9,16 +9,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_value.dart'
     show observableValue;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/treeSitter/token_store.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tree_sitter/token_store.dart'
     show TokenQuality, TokenStore, TokenUpdate;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/treeSitter/tree_sitter_tokenization_impl.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/treeSitter/tree_sitter_tree.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tree_sitter/tree_sitter_tokenization_impl.dart';
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tree_sitter/tree_sitter_tree.dart'
     show TreeSitterTreeModel;
 
 Map<String, Object?> _loadTruth() {

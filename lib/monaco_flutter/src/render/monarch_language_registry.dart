@@ -1,8 +1,8 @@
-import '../../../src/monaco/editor/standalone/common/monarch/monarchCompile.dart'
+import '../../../src/monaco/editor/standalone/common/monarch/monarch_compile.dart'
     show compile;
-import '../../../src/monaco/editor/standalone/common/monarch/monarchCommon.dart'
+import '../../../src/monaco/editor/standalone/common/monarch/monarch_common.dart'
     show ILexer;
-import '../../../src/monaco/editor/standalone/common/monarch/monarchTypes.dart'
+import '../../../src/monaco/editor/standalone/common/monarch/monarch_types.dart'
     show IMonarchLanguage;
 
 import '../../../src/monaco/languages/definitions/bat/bat.dart' as bat;

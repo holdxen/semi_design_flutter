@@ -8,9 +8,9 @@
 import '../base.dart' show IObservable, IReader;
 import '../commonFacade/deps.dart'
     show BugIndicatingError, DisposableStore, toDisposable;
-import '../../observableInternal/debug_name.dart'
+import '../debug_name.dart'
     show DebugNameData, DebugNameDataLike, DebugOwner, getDebugName;
-import '../../observableInternal/observables/observable_from_event.dart' show observableFromEvent;
+import '../observables/observable_from_event.dart' show observableFromEvent;
 import '../reactions/autorun.dart' show autorunOpts;
 import '../utils/utils.dart' show derivedObservableWithCache;
 

@@ -21,9 +21,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/text/abstract_text.dart'
     show StringText;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edit_with_changes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edit_with_changes.dart'
     show InlineEditWithChanges;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_collapsed_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inline_edits_collapsed_view.dart'
     show InlineEditsCollapsedView;
 
 class _FakeModel {

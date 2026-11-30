@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/languages.dart'
     show TokenizationRegistry;
-import '../lib/src/monaco/editor/common/viewModel/minimapTokensColorTracker.dart'
+import '../lib/src/monaco/editor/common/view_model/minimap_tokens_color_tracker.dart'
     show ColorDynamic, MinimapTokensColorTracker;
 
 Map<String, dynamic> _truth() {

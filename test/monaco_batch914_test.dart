@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_side_by_side_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inline_edits_side_by_side_view.dart'
     show computePreviewEditorLayout;
 
 class _Obs {

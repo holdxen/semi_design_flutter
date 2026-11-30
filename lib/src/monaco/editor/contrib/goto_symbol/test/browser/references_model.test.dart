@@ -9,7 +9,7 @@
 import '../../../../../base/common/uri.dart' show URI;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
-import '../../../gotoSymbol/browser/references_model.dart'
+import '../../browser/references_model.dart'
     show ReferenceLocation, ReferencesModel;
 
 void _assertEquals(Object? actual, Object? expected, String message) {

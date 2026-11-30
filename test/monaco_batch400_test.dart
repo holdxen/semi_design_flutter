@@ -10,11 +10,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/contrib/semanticTokens/common/semanticTokensConfig.dart'
+import '../lib/src/monaco/editor/contrib/semantic_tokens/common/semantic_tokens_config.dart'
     as config;
 import '../lib/src/monaco/platform/configuration/common/configuration.dart'
     show IConfigurationOverrides, IConfigurationServiceType;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme, IThemeServiceType;
 
 Map<String, dynamic> _map(dynamic value) =>

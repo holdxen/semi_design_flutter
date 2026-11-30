@@ -93,14 +93,14 @@ import '../text_model_guides.dart'
     show BracketGuideOptions, IActiveIndentGuideInfo, IndentGuide;
 import '../view_events.dart' as viewEvents;
 import '../view_events.dart' show IModelDecorationsChangedEventForView;
-import '../viewLayout/line_heights.dart'
+import '../view_layout/line_heights.dart'
     show
         CustomLineHeightData,
         IModelDecorationForLineHeight,
         IModelDecorationOptionsForLineHeight;
-import '../viewLayout/lines_layout.dart'
+import '../view_layout/lines_layout.dart'
     show ILineHeightChangeAccessor, IWhitespaceChangeAccessor;
-import '../viewLayout/view_layout.dart' show ViewLayout;
+import '../view_layout/view_layout.dart' show ViewLayout;
 import '../view_model.dart'
     show
         MinimapLinesRenderingData,
@@ -129,12 +129,12 @@ import '../view_model_event_dispatcher.dart'
         ViewModelEventsCollector,
         ViewZonesChangedEvent,
         WidgetFocusChangedEvent;
-import '../viewModel/glyph_lanes_model.dart' show GlyphMarginLanesModel, IGlyphMarginLanesModel;
-import '../viewModel/inline_decorations.dart'
+import 'glyph_lanes_model.dart' show GlyphMarginLanesModel, IGlyphMarginLanesModel;
+import 'inline_decorations.dart'
     show IInlineModelDecorationTextDirection, InlineDecoration;
-import '../viewModel/minimap_tokens_color_tracker.dart' show MinimapTokensColorTracker;
-import '../viewModel/view_model_decorations.dart' show ViewModelDecorations;
-import '../viewModel/view_model_lines.dart'
+import 'minimap_tokens_color_tracker.dart' show MinimapTokensColorTracker;
+import 'view_model_decorations.dart' show ViewModelDecorations;
+import 'view_model_lines.dart'
     show
         IViewModelLines,
         ViewModelLinesFromModelAsIs,

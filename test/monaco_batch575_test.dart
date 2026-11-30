@@ -9,7 +9,7 @@ import '../lib/src/monaco/base/common/event.dart' show Emitter;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, ServicesAccessor;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletionsAccessibleView.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/inline_completions_accessible_view.dart'
     show
         AccessibleViewProviderId,
         AccessibleViewType,

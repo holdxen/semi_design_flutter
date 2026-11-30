@@ -6,11 +6,11 @@ import '../../../common/core/ranges/offset_range.dart' show OffsetRange;
 import '../../../common/encoded_token_attributes.dart' show MetadataConsts;
 import '../../../common/model.dart' show TextDirection;
 import '../../../common/tokens/line_tokens.dart' show IViewLineTokens;
-import '../../../common/viewLayout/line_decorations.dart'
+import '../../../common/view_layout/line_decorations.dart'
     show LineDecoration;
-import '../../../common/viewLayout/view_line_renderer.dart' as vr;
+import '../../../common/view_layout/view_line_renderer.dart' as vr;
 
-import '../../../common/viewModel/inline_decorations.dart'
+import '../../../common/view_model/inline_decorations.dart'
     show InlineDecorationType;
 import '../core/test_line_token.dart' show TestLineToken, TestLineTokens;
 

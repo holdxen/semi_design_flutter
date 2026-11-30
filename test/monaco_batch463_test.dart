@@ -7,25 +7,25 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/common/languageFeatureRegistry.dart'
+import '../lib/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
-import '../lib/src/monaco/editor/common/services/semanticTokensProviderStyling.dart'
+import '../lib/src/monaco/editor/common/services/semantic_tokens_provider_styling.dart'
     show
         IColorThemeForSemanticStyling,
         ILanguageServiceForSemanticStyling,
         ILogServiceForSemanticStyling,
         IThemeServiceForSemanticStyling,
         SemanticTokensProviderStyling;
-import '../lib/src/monaco/editor/contrib/semanticTokens/browser/documentSemanticTokens.dart'
+import '../lib/src/monaco/editor/contrib/semantic_tokens/browser/document_semantic_tokens.dart'
     show ModelSemanticColoring;
-import '../lib/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart'
+import '../lib/src/monaco/editor/contrib/semantic_tokens/common/get_semantic_tokens.dart'
     show
         IDocumentSemanticTokensProvider,
         ISemanticTokensModel,
         SemanticTokens,
         SemanticTokensEdits,
         SemanticTokensLegend;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show ITokenStyle;
 
 class _Theme

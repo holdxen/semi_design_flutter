@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/browser/services/openerService.dart'
+import '../lib/src/monaco/editor/browser/services/opener_service.dart'
     show OpenerService;
 import '../lib/src/monaco/platform/opener/common/opener.dart'
     show

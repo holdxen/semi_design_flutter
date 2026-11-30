@@ -19,7 +19,7 @@ import '../../../base/common/lifecycle.dart'
 import '../../common/config/editor_options.dart' show EditorOption;
 import '../../common/core/position.dart' show Position;
 import '../../common/model.dart' show TextDirection;
-import '../../common/viewModel/view_context.dart' show ViewContext;
+import '../../common/view_model/view_context.dart' show ViewContext;
 
 /// 1:1: `const enum NavigationCommandRevealType` (coreCommands.ts pending).
 class NavigationCommandRevealType {

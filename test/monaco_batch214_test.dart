@@ -13,7 +13,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/config/migrateOptions.dart' as migrate;
+import '../lib/src/monaco/editor/browser/config/migrate_options.dart' as migrate;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

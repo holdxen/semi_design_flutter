@@ -32,7 +32,7 @@ import '../../model.dart'
         FindMatch,
         SearchData,
         ValidAnnotatedEditOperation;
-import '../pieceTreeTextBuffer/piece_tree_base.dart'
+import 'piece_tree_base.dart'
     show ITextSnapshot, PieceTreeBase, StringBuffer;
 
 /// 1:1: narrow local `ITextBuffer` marker (model.ts owns the full interface).

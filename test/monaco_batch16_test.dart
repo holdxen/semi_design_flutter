@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/errors.dart' as err;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/commonFacade/cancellation.dart' as cfacade;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/core/random.dart' as rnd;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart' as rng;
-import 'package:semi_design_flutter/src/monaco/platform/actionWidget/common/action_widget.dart' as aw;
+import 'package:semi_design_flutter/src/monaco/platform/action_widget/common/action_widget.dart' as aw;
 
 class _Accessor implements fz.IItemAccessor<String> {
   @override

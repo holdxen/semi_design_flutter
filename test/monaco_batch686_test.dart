@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/viewModel/monospace_line_breaks_computer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/view_model/monospace_line_breaks_computer.test.dart'
     as official;
 
 final Map<String, Object?> _truth =

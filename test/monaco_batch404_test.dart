@@ -5,16 +5,16 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show HorizontalPosition, RenderingContext;
-import '../lib/src/monaco/editor/browser/viewParts/whitespace/whitespace.dart';
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/browser/view_parts/whitespace/whitespace.dart';
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/viewEventHandler.dart'
+import '../lib/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import '../lib/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart';
+import '../lib/src/monaco/editor/common/view_layout/view_lines_viewport_data.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

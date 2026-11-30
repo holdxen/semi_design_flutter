@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../base/common/strings.dart' show singleLetterHash;
-import '../viewLayout/line_heights.dart' show CustomLineHeightData, LineHeightsManager;
+import 'line_heights.dart' show CustomLineHeightData, LineHeightsManager;
 
 /// 1:1: `ILineHeightChangeAccessor` (from `../viewModel.ts`, erased interface).
 abstract class ILineHeightChangeAccessor {

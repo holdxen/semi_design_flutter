@@ -8,7 +8,7 @@
 // is intentionally omitted here.
 // ---------------------------------------------------------------------------
 
-import '../../../common/viewModel/overview_zone_manager.dart'
+import '../../../common/view_model/overview_zone_manager.dart'
     show ColorZone, OverviewRulerZone, OverviewZoneManager;
 
 const int _lineCount = 50;

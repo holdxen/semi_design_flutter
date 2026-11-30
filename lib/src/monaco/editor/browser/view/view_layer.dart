@@ -24,8 +24,8 @@ import '../../common/view_events.dart'
         ViewScrollChangedEvent,
         ViewTokensChangedEvent,
         ViewZonesChangedEvent;
-import '../../common/viewLayout/view_lines_viewport_data.dart' show ViewportData;
-import '../../common/viewModel/view_context.dart' show ViewContext;
+import '../../common/view_layout/view_lines_viewport_data.dart' show ViewportData;
+import '../../common/view_model/view_context.dart' show ViewContext;
 
 /// Represents a visible line.
 abstract class IVisibleLine implements ILine {

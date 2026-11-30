@@ -7,7 +7,7 @@ import '../../../base/common/lifecycle.dart' show IDisposable;
 import '../../../base/common/uri.dart' show URI;
 import '../../contextkey/common/contextkey.dart'
     show IContextKeyServiceType;
-import '../../uriIdentity/common/uri_identity.dart'
+import '../../uri_identity/common/uri_identity.dart'
     show IUriIdentityServiceType;
 import '../../window/common/window.dart' show IRectangle;
 

@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/languages/features/json/jsonMode.dart'
+import '../lib/src/monaco/languages/features/json/json_mode.dart'
     show
       JsonLanguageServiceDefaults,
       JsonModeEnvironment,

@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/languages/features/html/html.worker.dart'
+import '../lib/src/monaco/languages/features/html/html.worker_entry.dart'
     show HtmlWorkerBootstrapEnvironment, bootstrapHtmlWorker;
 
 Map<String, dynamic> _truth() =>

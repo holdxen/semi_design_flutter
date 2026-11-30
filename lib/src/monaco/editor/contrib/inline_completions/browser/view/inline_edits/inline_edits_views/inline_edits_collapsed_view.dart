@@ -30,10 +30,10 @@ import '../../../../../../browser/observable_code_editor.dart'
         observableCodeEditor;
 import '../../../../../../common/core/2d/point.dart' show Point;
 import '../../../../../../common/core/range.dart' show Range;
-import '../../../../../inlineCompletions/browser/model/single_text_edit_helpers.dart'
+import '../../../model/single_text_edit_helpers.dart'
     show ITextModelForSingleTextEditHelpers, singleTextRemoveCommonPrefix;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edit_with_changes.dart' show InlineEditWithChanges;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../inline_edit_with_changes.dart' show InlineEditWithChanges;
+import '../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent;
 import '../theme.dart' show inlineEditIndicatorPrimaryBorder;
 import '../utils/utils.dart'

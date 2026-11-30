@@ -49,12 +49,12 @@ import '../../../../common/languages.dart'
         InlineCompletionWarning,
         PartialAcceptInfo;
 import '../../../../common/model/text_model_text.dart' show TextModelText;
-import '../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../view/inline_edits/inline_edits_view_interface.dart'
     show InlineCompletionViewData;
-import '../../../inlineCompletions/browser/model/edit_kind.dart' as editKind;
-import '../../../inlineCompletions/browser/model/inline_completion_is_visible.dart'
+import 'edit_kind.dart' as editKind;
+import 'inline_completion_is_visible.dart'
     show ITextModelForInlineCompletionIsVisible, inlineCompletionIsVisible;
-import '../../../inlineCompletions/browser/model/provide_inline_completions.dart'
+import 'provide_inline_completions.dart'
     show
         IInlineSuggestDataAction,
         IInlineSuggestDataActionEdit,
@@ -64,9 +64,9 @@ import '../../../inlineCompletions/browser/model/provide_inline_completions.dart
         PartialAcceptance,
         RenameInfo,
         SnippetInfo;
-import '../../../inlineCompletions/browser/model/inline_suggest_alternative_action.dart'
+import 'inline_suggest_alternative_action.dart'
     show InlineSuggestAlternativeAction;
-import '../../../inlineCompletions/browser/model/text_model_value_reference.dart' show TextModelValueReference;
+import 'text_model_value_reference.dart' show TextModelValueReference;
 
 /// 1:1: `export interface InlineSuggestHint`-adjacent action union.
 abstract class InlineSuggestionAction {

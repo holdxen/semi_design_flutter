@@ -6,7 +6,7 @@
 
 import '../../../../common/core/2d/size.dart' show Size2D;
 import '../../../../common/core/ranges/line_range.dart' show LineRange;
-import '../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/long_distnace_widget_placement.dart'
+import '../../browser/view/inline_edits/inline_edits_views/long_distance_hint/long_distnace_widget_placement.dart'
     show
         ContinuousLineSizes,
         WidgetLayoutConstants,

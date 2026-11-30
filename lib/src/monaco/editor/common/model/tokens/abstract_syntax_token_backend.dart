@@ -10,9 +10,9 @@
 import '../../../../base/common/arrays.dart' as arrays;
 import '../../../../base/common/observable_internal/observables/derived.dart'
     show DerivedOpts;
-import '../../../../base/common/observableInternal/observables/observable_signal.dart'
+import '../../../../base/common/observable_internal/observables/observable_signal.dart'
     show IObservableSignal;
-import '../../../../base/common/observableInternal/observables/observable_value_opts.dart'
+import '../../../../base/common/observable_internal/observables/observable_value_opts.dart'
     show ObservableValueOpts;
 import '../../../../base/common/async.dart' show RunOnceScheduler;
 import '../../../../base/common/event.dart' show Emitter, Event;

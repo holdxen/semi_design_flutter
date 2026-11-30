@@ -5,12 +5,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/editorConfigurationSchema.dart'
+import '../lib/src/monaco/editor/common/config/editor_configuration_schema.dart'
     show editorConfiguration;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/common/config/fontInfo.dart' show FontInfo;
-import '../lib/src/monaco/editor/test/browser/config/testConfiguration.dart'
+import '../lib/src/monaco/editor/common/config/font_info.dart' show FontInfo;
+import '../lib/src/monaco/editor/test/browser/config/test_configuration.dart'
     show TestCodeEditorCreationOptions, TestConfiguration, TestEnvConfiguration;
 
 Map<String, dynamic> _truth() =>

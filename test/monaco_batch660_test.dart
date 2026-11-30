@@ -29,7 +29,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/edit_stack.da
         SingleModelEditStackElement;
 import 'package:semi_design_flutter/src/monaco/editor/common/text_model_edit_source.dart'
     show EditSources;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo.dart'
     show IUndoRedoElement, IUndoRedoServiceType, UndoRedoGroup;
 
 final Map<String, Object?> _truth =

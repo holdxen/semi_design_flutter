@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/themables.dart' show ThemeIcon;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/InlineSuggestAlternativeAction.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/inline_suggest_alternative_action.dart'
     as alt;
 
 Map<String, dynamic> _map(dynamic value) =>

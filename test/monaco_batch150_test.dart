@@ -4,9 +4,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' show Platform_;
-import 'package:semi_design_flutter/src/monaco/platform/extensionManagement/common/extension_gallery_manifest.dart'
+import 'package:semi_design_flutter/src/monaco/platform/extension_management/common/extension_gallery_manifest.dart'
     show ExtensionGalleryManifestResource, IExtensionGalleryManifest;
-import 'package:semi_design_flutter/src/monaco/platform/extensionManagement/common/extension_management.dart' as em;
+import 'package:semi_design_flutter/src/monaco/platform/extension_management/common/extension_management.dart' as em;
 import 'package:semi_design_flutter/src/monaco/platform/extensions/common/extensions.dart'
     show TargetPlatform;
 

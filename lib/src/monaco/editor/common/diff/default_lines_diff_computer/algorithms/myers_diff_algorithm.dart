@@ -6,7 +6,7 @@
 // 1:1 翻译自 vscode/src/vs/editor/common/diff/defaultLinesDiffComputer/algorithms/myersDiffAlgorithm.ts
 
 import '../../../core/ranges/offset_range.dart';
-import '../../defaultLinesDiffComputer/algorithms/diff_algorithm.dart';
+import 'diff_algorithm.dart';
 
 /// 1:1: `export class MyersDiffAlgorithm implements IDiffAlgorithm`
 class MyersDiffAlgorithm implements IDiffAlgorithm {

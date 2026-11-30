@@ -9,7 +9,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/diffEditor.dart' as diff;
+import '../lib/src/monaco/editor/common/config/diff_editor.dart' as diff;
 
 Map<String, dynamic> _map(Object? value) =>
     (value as Map).cast<String, dynamic>();

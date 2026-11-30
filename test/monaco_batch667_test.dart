@@ -23,9 +23,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/
         ClosingBracketKind,
         LanguageBracketsConfiguration,
         OpeningBracketKind;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/ast.dart'
     show IEditorOptionsForAst;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracket_pairs_tree.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/bracket_pairs_tree.dart'
     show
         BracketPairsTree,
         BracketPairsTreeTextModel,

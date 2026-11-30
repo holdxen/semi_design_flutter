@@ -117,40 +117,40 @@ import '../utils.dart'
         ITextModelForInlineUtils,
         getEndPositionsAfterApplying,
         removeTextReplacementCommonSuffixPrefix;
-import '../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../view/inline_edits/inline_edits_view_interface.dart'
     show InlineCompletionViewData;
-import '../../../inlineCompletions/browser/model/compute_ghost_text.dart' show computeGhostText;
-import '../../../inlineCompletions/browser/model/ghost_text.dart'
+import 'compute_ghost_text.dart' show computeGhostText;
+import 'ghost_text.dart'
     show
         GhostText,
         GhostTextOrReplacement,
         GhostTextPart,
         ghostTextOrReplacementEquals,
         ghostTextsOrReplacementsEqual;
-import '../../../inlineCompletions/browser/model/inline_completions_source.dart'
+import 'inline_completions_source.dart'
     show InlineCompletionsSource, InlineCompletionsState;
-import '../../../inlineCompletions/browser/model/inline_suggestion_item.dart'
+import 'inline_suggestion_item.dart'
     show
         IInlineSuggestionActionEdit,
         InlineCompletionItem,
         InlineEditItem,
         InlineSuggestionAction,
         InlineSuggestionItem;
-import '../../../inlineCompletions/browser/model/provide_inline_completions.dart'
+import 'provide_inline_completions.dart'
     show
         InlineCompletionEditorType,
         InlineSuggestRequestInfo,
         InlineSuggestSku,
         PartialAcceptance;
-import '../../../inlineCompletions/browser/model/single_text_edit_helpers.dart'
+import 'single_text_edit_helpers.dart'
     show
         ITextModelForSingleTextEditHelpers,
         singleTextEditAugments,
         singleTextRemoveCommonPrefix;
-import '../../../inlineCompletions/browser/model/suggest_widget_adapter.dart' show SuggestItemInfo;
-import '../../../inlineCompletions/browser/model/text_model_value_reference.dart'
+import 'suggest_widget_adapter.dart' show SuggestItemInfo;
+import 'text_model_value_reference.dart'
     show ITextModelForValueReference;
-import '../../../inlineCompletions/browser/model/typing_speed.dart'
+import 'typing_speed.dart'
     show ITypingTextModel, TypingInterval, TypingIntervalResult;
 
 /// 1:1: `export enum VersionIdChangeReason`.

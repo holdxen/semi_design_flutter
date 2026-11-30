@@ -18,7 +18,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/inline_completions_model.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/inline_completions_model.dart'
     show
         DisposableCallback,
         VersionIdChangeReason,

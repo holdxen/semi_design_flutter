@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/test/browser/rename_symbol_processor.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/test/browser/rename_symbol_processor.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

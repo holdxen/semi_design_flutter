@@ -27,7 +27,7 @@ import '../../../common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
 import '../../../common/languages.dart' show CodeActionTriggerType;
 import '../../../common/text_model_edit_source.dart' show EditSources;
-import '../../editorState/browser/editor_state.dart'
+import '../../editor_state/browser/editor_state.dart'
     show TextModelCancellationTokenSource;
 import '../common/types.dart'
     show

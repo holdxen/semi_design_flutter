@@ -38,7 +38,7 @@ import '../../text_model_bracket_pairs.dart'
         IBracketPairsTextModelPart,
         IFoundBracket;
 import '../../tokens/line_tokens.dart' show LineTokens;
-import '../bracketPairsTextModelPart/bracketPairsTree/bracket_pairs_tree.dart'
+import 'bracket_pairs_tree/bracket_pairs_tree.dart'
     show
         BracketPairsTree,
         BracketPairsTreeTextModel,

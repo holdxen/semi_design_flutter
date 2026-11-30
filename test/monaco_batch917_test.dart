@@ -3,7 +3,7 @@
 // Truth: tool/ts2dart/_batch917_truth.cjs (countPrefixRepeats + getGhostTextTopOffset).
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inline_suggestions_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_suggestions_view.dart'
     show countPrefixRepeats, getGhostTextTopOffset;
 
 class _Range {

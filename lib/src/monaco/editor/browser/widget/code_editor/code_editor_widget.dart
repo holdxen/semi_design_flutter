@@ -55,7 +55,7 @@ import '../../config/editor_configuration.dart'
         EditorConfiguration,
         EditorOptionsByName,
         IEditorConstructionOptions;
-import '../codeEditor/code_editor_contributions.dart'
+import 'code_editor_contributions.dart'
     show
         CodeEditorContributions,
         ICodeEditorForCodeEditorContributions,

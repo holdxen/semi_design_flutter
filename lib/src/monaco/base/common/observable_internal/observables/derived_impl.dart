@@ -15,7 +15,7 @@ import '../base.dart'
         IReaderWithStore,
         ISettableObservable,
         ITransaction;
-import '../../observableInternal/change_tracker.dart' show IChangeContext, IChangeTracker;
+import '../change_tracker.dart' show IChangeContext, IChangeTracker;
 import '../commonFacade/deps.dart'
     show
         BugIndicatingError,
@@ -23,10 +23,10 @@ import '../commonFacade/deps.dart'
         EqualityComparer,
         assertFn,
         onBugIndicatingError;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData;
 import '../logging/logging.dart' show IChangeInformation, getLogger;
-import '../../observableInternal/observables/base_observable.dart' show BaseObservable;
+import 'base_observable.dart' show BaseObservable;
 
 /// 1:1: `export interface IDerivedReader<TChange = void> extends IReaderWithStore`
 abstract class IDerivedReader<TChange> implements IReaderWithStore {

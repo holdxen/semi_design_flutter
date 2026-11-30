@@ -15,7 +15,7 @@ import '../../../base/common/lifecycle.dart' show Disposable;
 import '../../../platform/instantiation/common/extensions.dart'
     show InstantiationType, registerSingleton;
 import '../../../platform/theme/common/theme_service.dart' show IColorTheme;
-import '../../contrib/semanticTokens/common/get_semantic_tokens.dart'
+import '../../contrib/semantic_tokens/common/get_semantic_tokens.dart'
     show SemanticTokensLegend;
 import './model.dart' show DocumentTokensProvider;
 import './semantic_tokens_provider_styling.dart'

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/common/services/getIconClasses.dart'
+import '../lib/src/monaco/editor/common/services/get_icon_classes.dart'
     show
         fileIconSelectorEscape,
         getIconClasses,

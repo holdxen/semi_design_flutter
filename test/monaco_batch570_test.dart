@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.dart'
+import '../lib/src/monaco/editor/contrib/drop_or_paste_into/browser/drop_into_editor_contribution.dart'
     show
         DropIntoEditorContributionEnvironment,
         registerDropIntoEditorContribution;

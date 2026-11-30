@@ -54,7 +54,7 @@ import '../../../../browser/editor_extensions.dart'
 import '../../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../../common/services/language_features.dart'
     show ILanguageFeaturesService;
-import '../../../inlineCompletions/browser/controller/command_ids.dart'
+import 'command_ids.dart'
     show
         hideInlineCompletionId,
         inlineSuggestCommitAlternativeActionId,
@@ -63,7 +63,7 @@ import '../../../inlineCompletions/browser/controller/command_ids.dart'
         showNextInlineSuggestionActionId,
         showPreviousInlineSuggestionActionId,
         toggleShowCollapsedId;
-import '../../../inlineCompletions/browser/controller/inline_completion_context_keys.dart' show InlineCompletionContextKeys;
+import 'inline_completion_context_keys.dart' show InlineCompletionContextKeys;
 
 /// 1:1: `InlineCompletionsController.get(editor)` carrier hook.
 Object? Function(Object editor) inlineCompletionsGetController =

@@ -5,9 +5,9 @@ import 'dart:math' as math;
 
 import '../../../../base/common/arrays.dart' show forEachWithNeighbors;
 import '../../core/ranges/offset_range.dart' show OffsetRange;
-import '../defaultLinesDiffComputer/algorithms/diff_algorithm.dart' show ISequence, OffsetPair, SequenceDiff;
-import '../defaultLinesDiffComputer/line_sequence.dart' show LineSequence;
-import '../defaultLinesDiffComputer/lines_slice_char_sequence.dart' show LinesSliceCharSequence;
+import 'algorithms/diff_algorithm.dart' show ISequence, OffsetPair, SequenceDiff;
+import 'line_sequence.dart' show LineSequence;
+import 'lines_slice_char_sequence.dart' show LinesSliceCharSequence;
 
 /// 1:1: `export function optimizeSequenceDiffs`
 List<SequenceDiff> optimizeSequenceDiffs(

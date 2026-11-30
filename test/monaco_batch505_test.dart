@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/quickAccess/browser/gotoLineQuickAccess.dart'
+import '../lib/src/monaco/editor/contrib/quick_access/browser/goto_line_quick_access.dart'
     show AbstractGotoLineQuickAccessProvider;
 
 Map<String, dynamic> _truth() =>

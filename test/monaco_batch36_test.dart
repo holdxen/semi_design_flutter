@@ -10,7 +10,7 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions
     as layout;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/model/annotations.test.dart'
     as ann;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/before_edit_position_mapper.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracket_pair_colorizer/before_edit_position_mapper.test.dart'
     as bepm;
 
 void main() {

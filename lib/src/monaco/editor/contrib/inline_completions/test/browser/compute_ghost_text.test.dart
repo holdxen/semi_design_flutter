@@ -9,8 +9,8 @@
 import '../../../../common/core/edits/text_edit.dart' show TextReplacement;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
-import '../../../inlineCompletions/browser/model/compute_ghost_text.dart' show computeGhostText;
-import '../../../inlineCompletions/browser/model/single_text_edit_helpers.dart'
+import '../../browser/model/compute_ghost_text.dart' show computeGhostText;
+import '../../browser/model/single_text_edit_helpers.dart'
     show ITextModelForSingleTextEditHelpers;
 
 class _TestModel implements ITextModelForSingleTextEditHelpers {

@@ -10,7 +10,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/model/textModelText.dart' as text;
+import '../lib/src/monaco/editor/common/model/text_model_text.dart' as text;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

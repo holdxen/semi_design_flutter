@@ -8,9 +8,9 @@ import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart'
     show DomIframeWindow;
 import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart'
     show MouseEvent;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_view_interface.dart'
     as inline;
-import 'package:semi_design_flutter/src/monaco/platform/userInteraction/browser/user_interaction_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/user_interaction/browser/user_interaction_service.dart'
     as uis;
 import 'package:semi_design_flutter/src/monaco/platform/layout/browser/layout_service.dart'
     as layout;

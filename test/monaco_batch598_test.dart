@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/floatingMenu/browser/floatingMenu.contribution.dart'
+import '../lib/src/monaco/editor/contrib/floating_menu/browser/floating_menu.contribution.dart'
     show FloatingMenuContributionEnvironment, registerFloatingMenuContribution;
-import '../lib/src/monaco/editor/contrib/middleScroll/browser/middleScroll.contribution.dart'
+import '../lib/src/monaco/editor/contrib/middle_scroll/browser/middle_scroll.contribution.dart'
     show MiddleScrollContributionEnvironment, registerMiddleScrollContribution;
 
 Map<String, dynamic> _truth() =>

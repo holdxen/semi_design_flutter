@@ -26,7 +26,7 @@ import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/editor_common.dart' show ScrollType;
 import '../../../common/view_events.dart'
     show ViewConfigurationChangedEvent;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 import '../../view/rendering_context.dart'
     show RenderingContext, RestrictedRenderingContext;
 import '../../view/view_part.dart'

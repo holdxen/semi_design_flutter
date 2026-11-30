@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorOptions.dart'
+import '../lib/src/monaco/editor/browser/widget/multi_diff_editor/multi_diff_editor_options.dart'
     show getMultiDiffEditorVariantConfiguration;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch462_truth.json')

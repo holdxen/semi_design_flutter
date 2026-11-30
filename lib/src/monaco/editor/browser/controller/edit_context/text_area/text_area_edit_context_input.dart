@@ -24,8 +24,8 @@ import '../../../../../base/common/platform.dart' show OperatingSystem;
 import '../../../../../base/common/strings.dart' as strings;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/selection.dart' show Selection;
-import '../../../../common/viewModel/view_context.dart' show ViewContext;
-import '../../editContext/clipboard_utils.dart'
+import '../../../../common/view_model/view_context.dart' show ViewContext;
+import '../clipboard_utils.dart'
     show
         ClipboardStoredMetadata,
         CopyOptions,
@@ -34,7 +34,7 @@ import '../../editContext/clipboard_utils.dart'
         InMemoryClipboardMetadataManager,
         createClipboardCopyEvent,
         createClipboardPasteEvent;
-import '../../editContext/textArea/text_area_edit_context_state.dart'
+import 'text_area_edit_context_state.dart'
     show ITextAreaWrapper, ITypeData, TextAreaState, debugComposition;
 
 /// 1:1: `namespace TextAreaSyntethicEvents`

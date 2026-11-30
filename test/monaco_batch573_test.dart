@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
-import '../lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetStatus.dart'
+import '../lib/src/monaco/editor/contrib/suggest/browser/suggest_widget_status.dart'
     show
         IActionBar,
         IStatusElement,

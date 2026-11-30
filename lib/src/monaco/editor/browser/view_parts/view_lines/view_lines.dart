@@ -22,9 +22,9 @@ import '../../../common/core/selection.dart' show Selection;
 import '../../../common/editor_common.dart' show ScrollType;
 import '../../../common/model.dart' show TextDirection;
 import '../../../common/view_events.dart' show VerticalRevealType;
-import '../../../common/viewLayout/view_lines_viewport_data.dart' show ViewportData;
+import '../../../common/view_layout/view_lines_viewport_data.dart' show ViewportData;
 import '../../../common/view_model.dart' show Viewport;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 import '../../config/dom_font_info.dart' show applyFontInfo;
 import '../../view/rendering_context.dart'
     show
@@ -35,11 +35,11 @@ import '../../view/rendering_context.dart'
         VisibleRanges;
 import '../../view/view_part.dart'
     show PartFingerprint, PartFingerprints, ViewPart;
-import '../../viewParts/viewLines/dom_reading_context.dart' show DomReadingContext;
-import '../../viewParts/viewLines/view_line.dart'
+import 'dom_reading_context.dart' show DomReadingContext;
+import 'view_line.dart'
     show IViewLineSpan, ViewLine, IViewLineOptionsForLine;
 import '../../../../platform/theme/common/theme.dart' show ColorScheme;
-import '../../../../base/browser/ui/mouseCursor/mouse_cursor.dart'
+import '../../../../base/browser/ui/mouse_cursor/mouse_cursor.dart'
     show MOUSE_CURSOR_TEXT_CSS_CLASS_NAME;
 
 /// 1:1: `FastDomNode<HTMLElement>` subset used by ViewLines.

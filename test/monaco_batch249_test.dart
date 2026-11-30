@@ -17,11 +17,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/edits/stringEdit.dart' as se;
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart' as or;
-import '../lib/src/monaco/editor/common/core/text/abstractText.dart' as st;
+import '../lib/src/monaco/editor/common/core/edits/string_edit.dart' as se;
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart' as or;
+import '../lib/src/monaco/editor/common/core/text/abstract_text.dart' as st;
 import '../lib/src/monaco/editor/common/languages.dart' as lang;
-import '../lib/src/monaco/editor/common/textModelEditSource.dart' as tme;
+import '../lib/src/monaco/editor/common/text_model_edit_source.dart' as tme;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

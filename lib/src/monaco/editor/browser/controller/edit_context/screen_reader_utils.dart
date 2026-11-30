@@ -20,7 +20,7 @@ import '../../../common/core/range.dart' show Range;
 import '../../../common/core/selection.dart' show Selection, SelectionDirection;
 import '../../../common/standalone/standalone_enums.dart'
     show EndOfLinePreference;
-import '../../../common/viewModel/screen_reader_simple_model.dart'
+import '../../../common/view_model/screen_reader_simple_model.dart'
     show ISimpleModel;
 
 /// 1:1: `export interface IPagedScreenReaderStrategy<T>`.

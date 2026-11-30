@@ -5,19 +5,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/cursorCommon.dart' show ICursorSimpleModel;
-import '../lib/src/monaco/editor/common/cursor/cursorWordOperations.dart'
+import '../lib/src/monaco/editor/common/cursor_common.dart' show ICursorSimpleModel;
+import '../lib/src/monaco/editor/common/cursor/cursor_word_operations.dart'
     show ITextModelForWordOperations;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/browser/editorExtensionsContracts.dart'
+import '../lib/src/monaco/editor/browser/editor_extensions_contracts.dart'
     show ServicesAccessor;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart'
     show AutoClosingPairs, StandardAutoClosingPairConditional;
-import '../lib/src/monaco/editor/contrib/wordOperations/browser/wordOperations.dart'
+import '../lib/src/monaco/editor/contrib/word_operations/browser/word_operations.dart'
     show
         CursorWordLeft,
         CursorWordEndRight,

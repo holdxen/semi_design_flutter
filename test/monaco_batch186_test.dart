@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom;
 import '../lib/src/monaco/base/browser/ui/hover/hover.dart' as h;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegate.dart' as d;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegate2.dart' as d2;
-import '../lib/src/monaco/base/browser/ui/iconLabel/iconLabel.dart' as il;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate.dart' as d;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate2.dart' as d2;
+import '../lib/src/monaco/base/browser/ui/icon_label/icon_label.dart' as il;
 import '../lib/src/monaco/base/common/codicons.dart' as codicons;
 import '../lib/src/monaco/base/common/filters.dart' as filters;
 import '../lib/src/monaco/base/common/themables.dart' as themables;

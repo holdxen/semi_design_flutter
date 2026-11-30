@@ -12,8 +12,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/editorOptions.dart' as opts;
-import '../lib/src/monaco/editor/common/config/fontInfo.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart' as opts;
+import '../lib/src/monaco/editor/common/config/font_info.dart'
     show FontInfo, FontInfoOptions;
 import '../lib/src/monaco/base/common/platform.dart' as platform;
 

@@ -6,9 +6,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/contrib/suggest/browser/wordContextKey.dart'
+import '../lib/src/monaco/editor/contrib/suggest/browser/word_context_key.dart'
     show WordContextKey;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;

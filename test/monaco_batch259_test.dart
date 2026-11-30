@@ -7,10 +7,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/fontInfo.dart';
-import '../lib/src/monaco/editor/common/modelLineProjectionData.dart';
-import '../lib/src/monaco/editor/common/textModelEvents.dart';
-import '../lib/src/monaco/editor/common/viewModel/monospaceLineBreaksComputer.dart';
+import '../lib/src/monaco/editor/common/config/font_info.dart';
+import '../lib/src/monaco/editor/common/model_line_projection_data.dart';
+import '../lib/src/monaco/editor/common/text_model_events.dart';
+import '../lib/src/monaco/editor/common/view_model/monospace_line_breaks_computer.dart';
 
 Map<String, dynamic> _loadTruth() {
   final f = File('tool/ts2dart/batch259_truth.json');

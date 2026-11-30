@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter, Event;
-import '../lib/src/monaco/platform/contextview/browser/contextViewService.dart'
+import '../lib/src/monaco/platform/contextview/browser/context_view_service.dart'
     show
         ContextViewHandler,
         ContextViewService,

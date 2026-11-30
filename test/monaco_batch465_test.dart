@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/test/browser/controller/clipboardUtils.test.dart'
+import '../lib/src/monaco/editor/test/browser/controller/clipboard_utils.test.dart'
     as official;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch465_truth.json')

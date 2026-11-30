@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/typingSpeed.dart';
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/typing_speed.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

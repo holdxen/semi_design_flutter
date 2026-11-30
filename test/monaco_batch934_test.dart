@@ -10,11 +10,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlayHints/browser/inlay_hints.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlay_hints/browser/inlay_hints.dart'
     show InlayHintAnchor, InlayHintItem;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlayHints/browser/inlay_hints_controller.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlay_hints/browser/inlay_hints_controller.dart'
     show RenderedInlayHintLabelPart;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlayHints/browser/inlay_hints_hover.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlay_hints/browser/inlay_hints_hover.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch934_truth.json');

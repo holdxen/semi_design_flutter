@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, ServicesAccessor;
-import '../lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollActions.dart'
+import '../lib/src/monaco/editor/contrib/sticky_scroll/browser/sticky_scroll_actions.dart'
     show
       FocusStickyScroll,
       GoToStickyScrollLine,

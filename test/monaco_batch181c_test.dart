@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart' show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart' show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/default_lines_diff_computer.dart' as dc;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/default_lines_diff_computer.dart' as dc;
 import 'package:semi_design_flutter/src/monaco/editor/common/diff/lines_diff_computer.dart' as ldc;
 import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart' as rm;
 

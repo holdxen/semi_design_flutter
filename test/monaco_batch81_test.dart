@@ -5,15 +5,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/debug_location.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/debug_location.dart'
     show DebugLocationImpl;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/logging/debugger/dev_tools_logger.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/logging/debugger/dev_tools_logger.dart'
     as dl;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/logging/logging.dart'
     show IChangeInformation;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/derived.dart'
     as d;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_value.dart'
     as ov;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/reactions/autorun.dart'
     as au;

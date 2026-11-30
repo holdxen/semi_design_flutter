@@ -11,9 +11,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/worker/web_worker.dar
     show IWebWorkerClient;
 import 'package:semi_design_flutter/src/monaco/nls.dart'
     show setNlsLanguage, setNlsMessages;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_descriptor.dart'
+import 'package:semi_design_flutter/src/monaco/platform/web_worker/browser/web_worker_descriptor.dart'
     show WebWorkerDescriptor;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_service_impl.dart'
+import 'package:semi_design_flutter/src/monaco/platform/web_worker/browser/web_worker_service_impl.dart'
     as m;
 
 Map<String, dynamic> _truth() => jsonDecode(

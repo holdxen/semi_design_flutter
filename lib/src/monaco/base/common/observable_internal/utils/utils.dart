@@ -16,14 +16,14 @@ import '../base.dart'
         ITransaction;
 import '../commonFacade/deps.dart'
     show DisposableStore, Event, IDisposable, toDisposable;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugOwner;
-import '../../observableInternal/observables/base_observable.dart' show setKeepObserved, setRecomputeInitiallyAndOnChange;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugOwner;
+import '../observables/base_observable.dart' show setKeepObserved, setRecomputeInitiallyAndOnChange;
 import '../observables/derived.dart' show derived, derivedOpts, DerivedOpts;
-import '../../observableInternal/observables/observable_from_event.dart' show observableFromEvent;
-import '../../observableInternal/observables/observable_signal.dart'
+import '../observables/observable_from_event.dart' show observableFromEvent;
+import '../observables/observable_signal.dart'
     show IObservableSignal, observableSignal;
-import '../../observableInternal/observables/observable_value.dart' show observableValue;
+import '../observables/observable_value.dart' show observableValue;
 import '../reactions/autorun.dart' show autorun;
 
 /// 1:1: `observableFromPromise`

@@ -4,7 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/platform/defaultAccount/common/default_account.dart'
+import 'package:semi_design_flutter/src/monaco/platform/default_account/common/default_account.dart'
     as da;
 import 'package:semi_design_flutter/src/monaco/platform/policy/common/managed_settings_freshness.dart'
     as fresh;

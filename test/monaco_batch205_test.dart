@@ -13,9 +13,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/platform.dart' as platform;
-import '../lib/src/monaco/editor/common/config/editorZoom.dart'
+import '../lib/src/monaco/editor/common/config/editor_zoom.dart'
     show EditorZoom;
-import '../lib/src/monaco/editor/common/config/fontInfo.dart'
+import '../lib/src/monaco/editor/common/config/font_info.dart'
     show
         BareFontInfo,
         DEFAULT_LINUX_FONT_FAMILY,

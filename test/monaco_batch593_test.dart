@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/platform/contextview/browser/contextView.dart'
+import '../lib/src/monaco/platform/contextview/browser/context_view.dart'
     show IContextMenuService, IContextViewService;
 
 Map<String, dynamic> _truth() =>

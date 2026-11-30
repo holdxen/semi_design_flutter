@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/services/renameSymbolTrackerService.dart';
+import '../lib/src/monaco/editor/browser/services/rename_symbol_tracker_service.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

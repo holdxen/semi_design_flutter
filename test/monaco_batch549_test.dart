@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/platform/quickinput/browser/tree/quickInputDelegate.dart'
+import '../lib/src/monaco/platform/quickinput/browser/tree/quick_input_delegate.dart'
     show QuickInputTreeDelegate;
-import '../lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeFilter.dart'
+import '../lib/src/monaco/platform/quickinput/browser/tree/quick_input_tree_filter.dart'
     show IQuickTreeItem;
 
 Map<String, dynamic> _truth() =>

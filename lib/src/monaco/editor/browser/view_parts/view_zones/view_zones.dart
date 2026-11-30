@@ -19,7 +19,7 @@ import '../../../common/config/editor_options.dart'
     show ConfigurationChangedEvent, EditorOption;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/view_events.dart' show ViewScrollChangedEvent;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 import '../../view/rendering_context.dart'
     show RenderingContext, RestrictedRenderingContext;
 import '../../view/view_part.dart' show ViewPart;

@@ -9,7 +9,7 @@ import '../../../../../../../common/core/ranges/line_range.dart'
     show LineRange;
 import '../../../../../../../common/core/ranges/offset_range.dart'
     show OffsetRange;
-import '../../../../../../inlineCompletions/browser/view/inlineEdits/utils/towers_layout.dart'
+import '../../utils/towers_layout.dart'
     show getMaxTowerHeightInAvailableArea;
 
 /// 1:1: `interface WidgetLayoutConstants`.

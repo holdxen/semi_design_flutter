@@ -9,9 +9,9 @@ import '../../../../base/common/map.dart' show SetMap;
 import '../../core/range.dart' show Range;
 import '../../core/ranges/line_range.dart' show LineRange, LineRangeSet;
 import '../range_mapping.dart' show DetailedLineRangeMapping, LineRangeMapping;
-import '../defaultLinesDiffComputer/algorithms/diff_algorithm.dart' show ITimeout, SequenceDiff;
-import '../defaultLinesDiffComputer/algorithms/myers_diff_algorithm.dart' show MyersDiffAlgorithm;
-import '../defaultLinesDiffComputer/lines_slice_char_sequence.dart' show LinesSliceCharSequence;
+import 'algorithms/diff_algorithm.dart' show ITimeout, SequenceDiff;
+import 'algorithms/myers_diff_algorithm.dart' show MyersDiffAlgorithm;
+import 'lines_slice_char_sequence.dart' show LinesSliceCharSequence;
 import './utils.dart' show LineRangeFragment, isSpace;
 
 class _HashedRange {

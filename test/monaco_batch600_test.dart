@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollContribution.dart'
+import '../lib/src/monaco/editor/contrib/sticky_scroll/browser/sticky_scroll_contribution.dart'
     show StickyScrollContributionEnvironment, registerStickyScrollContribution;
 
 Map<String, dynamic> _truth() =>

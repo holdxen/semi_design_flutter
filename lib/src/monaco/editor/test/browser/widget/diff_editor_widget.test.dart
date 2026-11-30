@@ -6,7 +6,7 @@
 // width based layout) rely on DOM widget lifecycle and are omitted.
 // ---------------------------------------------------------------------------
 
-import '../../../browser/widget/diffEditor/diff_editor_view_model.dart'
+import '../../../browser/widget/diff_editor/diff_editor_view_model.dart'
     show DetailedLineRangeMapping, LineRange, UnchangedRegion;
 
 /// 1:1: injected assert hook.

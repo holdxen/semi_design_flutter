@@ -87,12 +87,12 @@ import 'package:semi_design_flutter/src/monaco/editor/common/services/resolver_s
         ITextModelServiceType;
 import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/highlight_decorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/word_highlighter/browser/highlight_decorations.dart'
     as wh;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/textual_highlight_provider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/word_highlighter/browser/textual_highlight_provider.dart'
     as th;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/word_highlighter.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/test/browser/word_highlighter.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/word_highlighter/browser/word_highlighter.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/word_highlighter/test/browser/word_highlighter.test.dart'
     show
         WordHighlighterRegistration,
         WordHighlighterTestCase,
@@ -101,7 +101,7 @@ import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contex
     show IContextKey, IContextKeyServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 void main() {

@@ -7,9 +7,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show EmitterOptions;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_contributions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/code_editor/code_editor_contributions.dart'
     show IEditorContributionDescriptionForCodeEditor;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_widget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/code_editor/code_editor_widget.dart'
     show
         BooleanEventEmitter,
         CodeEditorWidget,

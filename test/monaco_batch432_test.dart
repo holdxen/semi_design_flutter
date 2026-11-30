@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart'
+import '../lib/src/monaco/editor/common/commands/command_interfaces.dart'
     show
         ICursorStateComputerData,
         IEditOperationBuilder,
@@ -13,7 +13,7 @@ import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart'
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/contrib/dnd/browser/dragAndDropCommand.dart'
+import '../lib/src/monaco/editor/contrib/dnd/browser/drag_and_drop_command.dart'
     show DragAndDropCommand;
 
 Map<String, dynamic> _truth() {

@@ -6,11 +6,11 @@
 import '../base.dart'
     show IObserver, ISettableObservable, ITransaction, IObservableWithChange;
 import '../commonFacade/deps.dart' show EqualityComparer;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData;
 import '../logging/logging.dart' show IChangeInformation, getLogger;
 import '../transaction.dart' show TransactionImpl;
-import '../../observableInternal/observables/base_observable.dart' show BaseObservable;
+import 'base_observable.dart' show BaseObservable;
 
 /// 1:1: `export class LazyObservableValue<T, TChange = void>`
 class LazyObservableValue<T, TChange> extends BaseObservable<T, TChange>

@@ -11,7 +11,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_ra
     show LineRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/original_editor_inline_diff_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/original_editor_inline_diff_view.dart'
     show OriginalEditorInlineDiffView, allowsTrueInlineDiffRendering;
 
 DetailedLineRangeMapping _mapping(List<RangeMapping>? innerChanges) =>

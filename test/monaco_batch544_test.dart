@@ -5,12 +5,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/cursorCommon.dart' show CursorState;
-import '../lib/src/monaco/editor/browser/editorExtensions.dart'
+import '../lib/src/monaco/editor/common/cursor_common.dart' show CursorState;
+import '../lib/src/monaco/editor/browser/editor_extensions.dart'
     show ICommandKeybindingsOptions;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, ServicesAccessor;
-import '../lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dart'
+import '../lib/src/monaco/editor/contrib/line_selection/browser/line_selection.dart'
     show ExpandLineSelectionAction, ExpandLinesSelectionArgs;
 
 Map<String, dynamic> _truth() =>

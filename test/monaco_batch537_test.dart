@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/smartSelect/browser/wordSelections.dart'
+import '../lib/src/monaco/editor/contrib/smart_select/browser/word_selections.dart'
     show SelectionRange;
-import '../lib/src/monaco/editor/contrib/suggest/browser/wordDistance.dart'
+import '../lib/src/monaco/editor/contrib/suggest/browser/word_distance.dart'
     show WordDistance;
 
 Map<String, dynamic> _truth() =>

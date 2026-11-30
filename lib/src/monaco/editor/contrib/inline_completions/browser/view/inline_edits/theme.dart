@@ -8,7 +8,7 @@
 
 import '../../../../../../base/common/observable.dart'
     show IObservable, IReader, constObservable;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart' show InlineEditTabAction;
+import 'inline_edits_view_interface.dart' show InlineEditTabAction;
 
 class InlineEditThemeRegistration {
   InlineEditThemeRegistration(this.id, this.defaults, this.description, this.needTransparency);

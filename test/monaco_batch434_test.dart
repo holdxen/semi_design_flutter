@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/viewParts/margin/margin.dart'
+import '../lib/src/monaco/editor/browser/view_parts/margin/margin.dart'
     show IMarginNode, Margin, MarginEnvironment;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 
 Map<String, dynamic> _truth() {

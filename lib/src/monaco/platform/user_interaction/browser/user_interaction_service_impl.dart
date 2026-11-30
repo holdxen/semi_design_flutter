@@ -25,7 +25,7 @@ import '../../../base/common/observable.dart'
 import '../../instantiation/common/extensions.dart'
     show InstantiationType, registerSingleton;
 import '../../instantiation/common/instantiation.dart' show ServiceIdentifier;
-import '../../userInteraction/browser/user_interaction_service.dart'
+import 'user_interaction_service.dart'
     show
         IModifierKeyStatus,
         IUserInteractionService,

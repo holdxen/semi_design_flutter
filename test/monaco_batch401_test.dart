@@ -10,17 +10,17 @@ import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IReference;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/languageFeatureRegistry.dart'
+import '../lib/src/monaco/editor/common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import '../lib/src/monaco/editor/common/services/resolverService.dart'
+import '../lib/src/monaco/editor/common/services/resolver_service.dart'
     show
         IResolvedTextEditorModel,
         ITextModelForResolver,
         ITextModelService,
         ITextModelServiceType;
-import '../lib/src/monaco/editor/contrib/documentSymbols/browser/documentSymbols.dart'
+import '../lib/src/monaco/editor/contrib/document_symbols/browser/document_symbols.dart'
     as documentSymbols;
-import '../lib/src/monaco/editor/contrib/documentSymbols/browser/outlineModel.dart'
+import '../lib/src/monaco/editor/contrib/document_symbols/browser/outline_model.dart'
     show
         IDocumentSymbolProvider,
         IOutlineModelService,

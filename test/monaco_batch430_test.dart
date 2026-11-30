@@ -4,9 +4,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' show Dimension;
-import '../lib/src/monaco/editor/browser/services/codeEditorService.dart'
+import '../lib/src/monaco/editor/browser/services/code_editor_service.dart'
     show ICodeEditorServiceType;
-import '../lib/src/monaco/editor/standalone/browser/standaloneLayoutService.dart'
+import '../lib/src/monaco/editor/standalone/browser/standalone_layout_service.dart'
     show ClientAreaProvider, EditorScopedLayoutService;
 
 Map<String, dynamic> _truth() {

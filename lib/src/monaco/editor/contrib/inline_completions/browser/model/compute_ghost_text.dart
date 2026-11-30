@@ -22,12 +22,12 @@ import '../../../../../base/common/strings.dart' show getLeadingWhitespace;
 import '../../../../common/core/edits/text_edit.dart' show TextReplacement;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
-import '../../../inlineCompletions/browser/model/single_text_edit_helpers.dart'
+import 'single_text_edit_helpers.dart'
     show ITextModelForSingleTextEditHelpers, singleTextRemoveCommonPrefix;
 
 // `GhostText` / `GhostTextPart` are defined in the canonical ghostText.dart.
-import '../../../inlineCompletions/browser/model/ghost_text.dart' show GhostText, GhostTextPart;
-export '../../../inlineCompletions/browser/model/ghost_text.dart' show GhostText, GhostTextPart;
+import 'ghost_text.dart' show GhostText, GhostTextPart;
+export 'ghost_text.dart' show GhostText, GhostTextPart;
 
 /// 1:1: cache entry for [cachingDiff].
 class _LastRequest {

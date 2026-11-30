@@ -9,7 +9,7 @@
 //   DOM cases are skipped (heavy DOM/observable setup).
 // ---------------------------------------------------------------------------
 
-import '../../../browser/widget/multiDiffEditor/compressed_virtualized_scroll_layout.dart'
+import '../../../browser/widget/multi_diff_editor/compressed_virtualized_scroll_layout.dart'
     show
         ICompressedVirtualizedScrollLayout,
         ICompressedVirtualizedScrollLayoutInput,

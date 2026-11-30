@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/fontInfo.dart'
+import '../lib/src/monaco/editor/common/config/font_info.dart'
     show FontInfo, FontInfoOptions;
-import '../lib/src/monaco/editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.dart'
+import '../lib/src/monaco/editor/browser/widget/markdown_renderer/browser/editor_markdown_code_block_renderer.dart'
     show EditorMarkdownCodeBlockRenderer, IMarkdownRendererExtraOptions;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch472_truth.json')

@@ -9,9 +9,9 @@ import 'package:semi_design_flutter/src/monaco/base/browser/browser.dart'
     show getMonacoEnvironment;
 import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/services/standalone_web_worker_service.dart'
     as m;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_descriptor.dart'
+import 'package:semi_design_flutter/src/monaco/platform/web_worker/browser/web_worker_descriptor.dart'
     show WebWorkerDescriptor;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_service_impl.dart'
+import 'package:semi_design_flutter/src/monaco/platform/web_worker/browser/web_worker_service_impl.dart'
     as w;
 
 Map<String, dynamic> _truth() => jsonDecode(

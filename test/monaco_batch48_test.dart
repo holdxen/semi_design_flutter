@@ -45,7 +45,7 @@ import 'package:semi_design_flutter/src/monaco/languages/definitions/mdx/mdx.tes
 import 'package:semi_design_flutter/src/monaco/languages/definitions/mips/mips.test.dart' as _runLanguagesDefinitionsMipsMipsTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/msdax/msdax.test.dart' as _runLanguagesDefinitionsMsdaxMsdaxTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/mysql/mysql.test.dart' as _runLanguagesDefinitionsMysqlMysqlTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/objective-c/objective_c.test.dart' as _runLanguagesDefinitionsObjectiveCObjectiveCTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/objective_c/objective_c.test.dart' as _runLanguagesDefinitionsObjectiveCObjectiveCTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/pascal/pascal.test.dart' as _runLanguagesDefinitionsPascalPascalTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/pascaligo/pascaligo.test.dart' as _runLanguagesDefinitionsPascaligoPascaligoTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/perl/perl.test.dart' as _runLanguagesDefinitionsPerlPerlTestCases;

@@ -4,7 +4,7 @@
 // an opaque string supplied by the embedder (null when unavailable). The
 // wrapped [TimeApi] is an implementing class over the underlying api.
 
-import '../virtualScheduling/time_api.dart'
+import 'time_api.dart'
     show
         AnimationFrameId,
         ImmediateId,

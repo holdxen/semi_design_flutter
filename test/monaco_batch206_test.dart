@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/platform.dart' as platform;
 import '../lib/src/monaco/editor/common/languages/supports/tokenization.dart'
     as tok;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show IFontTokenOptions;
 
 /// The truth is recorded per host platform because `sanitizeFontFamily`

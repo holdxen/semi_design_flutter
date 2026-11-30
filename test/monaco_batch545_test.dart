@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
 import '../lib/src/monaco/base/common/lifecycle.dart' show Disposable, IDisposable;
-import '../lib/src/monaco/editor/common/services/modelUndoRedoParticipant.dart'
+import '../lib/src/monaco/editor/common/services/model_undo_redo_participant.dart'
     show
         IUndoRedoDelegate,
         ModelUndoRedoParticipant,

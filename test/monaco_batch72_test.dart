@@ -8,7 +8,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/b
     show IObservable, IObservableWithChange, IObserver, IReader, ITransaction;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/logging/logging.dart'
     as logging;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/base_observable.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/base_observable.dart'
     as bo;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/transaction.dart'
     as tx;

@@ -10,7 +10,7 @@ import '../lib/src/monaco/base/common/cancellation.dart'
 import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/quickAccess/browser/editorNavigationQuickAccess.dart'
+import '../lib/src/monaco/editor/contrib/quick_access/browser/editor_navigation_quick_access.dart'
     show
         AbstractEditorNavigationQuickAccessProvider,
         IEditorNavigationQuickAccessOptions,

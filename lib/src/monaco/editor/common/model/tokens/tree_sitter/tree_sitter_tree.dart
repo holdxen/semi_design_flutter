@@ -27,7 +27,7 @@ import '../../../../../base/common/observable.dart'
 import '../../../../../base/common/platform.dart' show setTimeout0;
 import '../../../core/range.dart' show Range;
 import '../../../core/text/text_length.dart' show TextLength;
-import '../treeSitter/cursor_utils.dart'
+import 'cursor_utils.dart'
     show
         Tree,
         TreeCursor,

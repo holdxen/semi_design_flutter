@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/services/languagesRegistry.dart'
+import '../lib/src/monaco/editor/common/services/languages_registry.dart'
     show LanguageIdCodec;
-import '../lib/src/monaco/editor/common/tokens/lineTokens.dart'
+import '../lib/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
 import '../lib/src/monaco/editor/standalone/browser/colorizer.dart'
     show Colorizer, IColorizerOptions;

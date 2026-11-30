@@ -8,19 +8,19 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/scrollable.dart'
     show NewScrollPosition, ScrollbarVisibility;
-import '../lib/src/monaco/editor/common/config/editorConfiguration.dart'
+import '../lib/src/monaco/editor/common/config/editor_configuration.dart'
     show IEditorConfiguration;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show ConfigurationChangedEvent, EditorOption, IComputedEditorOptions;
-import '../lib/src/monaco/editor/common/editorCommon.dart' show ScrollType;
-import '../lib/src/monaco/editor/common/viewLayout/linesLayout.dart'
+import '../lib/src/monaco/editor/common/editor_common.dart' show ScrollType;
+import '../lib/src/monaco/editor/common/view_layout/lines_layout.dart'
     show
         IWhitespaceChangeAccessor,
         PartialViewLinesViewportData,
         ViewWhitespaceViewportData;
-import '../lib/src/monaco/editor/common/viewLayout/viewLayout.dart'
+import '../lib/src/monaco/editor/common/view_layout/view_layout.dart'
     show ViewLayout;
-import '../lib/src/monaco/editor/common/viewModel.dart' show Viewport;
+import '../lib/src/monaco/editor/common/view_model.dart' show Viewport;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

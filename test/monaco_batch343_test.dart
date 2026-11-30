@@ -24,11 +24,11 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart
     show Selection;
 import 'package:semi_design_flutter/src/monaco/editor/common/view_events.dart'
     show ViewCursorStateChangedEvent;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_layout/view_lines_viewport_data.dart'
     show IPartialViewLinesViewportData, IViewModelForViewportData, ViewportData;
 import 'package:semi_design_flutter/src/monaco/editor/common/view_model.dart'
     show Viewport;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_context.dart'
     show IEditorConfigurationForViewContext, IViewLayoutForViewContext,
     IViewModelForViewContext, ViewContext;
 import 'package:semi_design_flutter/src/monaco/editor/common/view_event_handler.dart'

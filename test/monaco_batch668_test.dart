@@ -19,16 +19,16 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_
     show LanguageConfigurationServiceChangeEvent, ResolvedLanguageConfiguration;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/language_brackets_configuration.dart'
     show BracketKindBase;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracket_pairs_impl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_impl.dart'
     show
         BracketPairsLanguageConfigurationService,
         BracketPairsTextModel,
         BracketPairsTextModelPart,
         IModelLanguageChangedEvent,
         IModelOptionsChangedEvent;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/ast.dart'
     show IEditorOptionsForAst;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracket_pairs_tree.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/bracket_pairs_tree.dart'
     show BracketPairsTreeTokenization;
 import 'package:semi_design_flutter/src/monaco/editor/common/text_model_bracket_pairs.dart'
     show BracketInfo, BracketPairWithMinIndentationInfo, IFoundBracket;

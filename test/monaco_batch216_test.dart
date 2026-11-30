@@ -16,17 +16,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/keybindings.dart'
     show ResolvedKeybinding;
-import '../lib/src/monaco/editor/browser/controller/editContext/screenReaderUtils.dart'
+import '../lib/src/monaco/editor/browser/controller/edit_context/screen_reader_utils.dart'
     as utils;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption, IComputedEditorOptions;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart'
     show Selection, SelectionDirection;
-import '../lib/src/monaco/editor/common/standalone/standaloneEnums.dart'
+import '../lib/src/monaco/editor/common/standalone/standalone_enums.dart'
     show EndOfLinePreference;
-import '../lib/src/monaco/editor/common/viewModel/screenReaderSimpleModel.dart'
+import '../lib/src/monaco/editor/common/view_model/screen_reader_simple_model.dart'
     show ISimpleModel;
 import '../lib/src/monaco/platform/accessibility/common/accessibility.dart'
     show AccessibilitySupport;

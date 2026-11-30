@@ -23,14 +23,14 @@ import '../../../common/config/editor_options.dart' show EditorFontLigatures;
 import '../../../common/core/ranges/offset_range.dart' show OffsetRange;
 import '../../../common/core/string_builder.dart' show StringBuilder;
 import '../../../common/model.dart' show TextDirection;
-import '../../../common/viewLayout/line_decorations.dart' show LineDecoration;
-import '../../../common/viewLayout/view_lines_viewport_data.dart' show ViewportData;
-import '../../../common/viewModel/inline_decorations.dart'
+import '../../../common/view_layout/line_decorations.dart' show LineDecoration;
+import '../../../common/view_layout/view_lines_viewport_data.dart' show ViewportData;
+import '../../../common/view_model/inline_decorations.dart'
     show InlineDecoration, InlineDecorationType;
 import '../../view/rendering_context.dart'
     show FloatHorizontalRange, VisibleRanges;
-import '../../viewParts/viewLines/dom_reading_context.dart' show DomReadingContext;
-import '../../viewParts/viewLines/range_util.dart' as range_util
+import 'dom_reading_context.dart' show DomReadingContext;
+import 'range_util.dart' as range_util
     show IElementNode, IRangeReadingContext, RangeUtil;
 
 /// 1:1: `ViewLineOptions` subset used by view lines (narrow carrier).

@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/widget/diffEditor/diffEditor.contribution.dart'
+import '../lib/src/monaco/editor/browser/widget/diff_editor/diff_editor.contribution.dart'
     show DiffEditorContributionEnvironment, registerDiffEditorContribution;
 
 Map<String, dynamic> _truth() =>

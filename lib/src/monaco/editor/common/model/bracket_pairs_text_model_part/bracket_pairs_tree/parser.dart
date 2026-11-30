@@ -12,12 +12,12 @@ import './ast.dart'
         ListAstNode,
         PairAstNode,
         TextAstNode;
-import '../../bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart'
+import 'before_edit_position_mapper.dart'
     show BeforeEditPositionMapper, TextEditInfo;
-import '../../bracketPairsTextModelPart/bracketPairsTree/concat23_trees.dart' show concat23Trees, concat23TreesOfSameHeight;
+import 'concat23_trees.dart' show concat23Trees, concat23TreesOfSameHeight;
 import './length.dart' show Length, lengthIsZero, lengthLessThan;
-import '../../bracketPairsTextModelPart/bracketPairsTree/node_reader.dart' show NodeReader;
-import '../../bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart' show SmallImmutableSet;
+import 'node_reader.dart' show NodeReader;
+import 'small_immutable_set.dart' show SmallImmutableSet;
 import './tokenizer.dart' show OpeningBracketId, Token, TokenKind, Tokenizer;
 
 /// Non incrementally built ASTs are immutable.

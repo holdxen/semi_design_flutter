@@ -21,7 +21,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/product.dart'
     as product;
 import 'package:semi_design_flutter/src/monaco/base/parts/sandbox/common/sandbox_types.dart'
     as sandbox;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/color_picker_insert_button.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/color_picker/browser/color_picker_parts/color_picker_insert_button.dart'
     as insertButton;
 
 final Map<String, dynamic> truth =

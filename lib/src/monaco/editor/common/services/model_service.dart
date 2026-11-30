@@ -45,7 +45,7 @@ import '../../../platform/configuration/common/configuration.dart'
     show IConfigurationServiceType;
 import '../../../platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import '../../../platform/undoRedo/common/undo_redo.dart'
+import '../../../platform/undo_redo/common/undo_redo.dart'
     show
         IUndoRedoElement,
         IUndoRedoServiceType,
@@ -66,10 +66,10 @@ import '../model/edit_stack.dart'
         MultiModelEditStackElement,
         SingleModelEditStackElement,
         isEditStackElement;
-import '../model/pieceTreeTextBuffer/piece_tree_base.dart' show ITextSnapshot;
-import '../model/pieceTreeTextBuffer/piece_tree_text_buffer.dart'
+import '../model/piece_tree_text_buffer/piece_tree_base.dart' show ITextSnapshot;
+import '../model/piece_tree_text_buffer/piece_tree_text_buffer.dart'
     show ITextBuffer, PieceTreeTextBuffer;
-import '../model/pieceTreeTextBuffer/piece_tree_text_buffer_builder.dart'
+import '../model/piece_tree_text_buffer/piece_tree_text_buffer_builder.dart'
     show ITextBufferFactoryCreateResult;
 import '../model/text_model.dart'
     show

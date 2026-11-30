@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../common/lifecycle.dart' show IDisposable, toDisposable;
-import '../virtualScheduling/time_api.dart'
+import 'time_api.dart'
     show
         HostTimeApi,
         TimeApi,

@@ -7,7 +7,7 @@
 
 import '../../../../common/core/2d/size.dart' show Size2D;
 import '../../../../common/core/ranges/offset_range.dart' show OffsetRange;
-import '../../../inlineCompletions/browser/view/inlineEdits/utils/towers_layout.dart'
+import '../../browser/view/inline_edits/utils/towers_layout.dart'
     show getMaxTowerHeightInAvailableArea;
 
 num _h(OffsetRange range, List<Size2D> areas) =>

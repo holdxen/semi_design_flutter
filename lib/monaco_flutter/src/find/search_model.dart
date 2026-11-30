@@ -1,10 +1,10 @@
 import '../../../src/monaco/editor/common/core/position.dart' show Position;
 import '../../../src/monaco/editor/common/core/range.dart' show Range;
-import '../../../src/monaco/editor/common/core/wordHelper.dart'
+import '../../../src/monaco/editor/common/core/word_helper.dart'
     show USUAL_WORD_SEPARATORS;
 import '../../../src/monaco/editor/common/model.dart'
     show EndOfLinePreference, FindMatch;
-import '../../../src/monaco/editor/common/model/textModelSearch.dart'
+import '../../../src/monaco/editor/common/model/text_model_search.dart'
     show ITextModelForSearch, LIMIT_FIND_COUNT, SearchParams, TextModelSearch;
 import '../controller/monaco_editor_controller.dart';
 import 'search_match.dart';

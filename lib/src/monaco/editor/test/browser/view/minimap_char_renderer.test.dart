@@ -10,11 +10,11 @@
 import 'dart:typed_data' show Uint8List;
 
 import '../../../common/core/misc/rgba.dart' show RGBA8;
-import '../../../browser/viewParts/minimap/minimap_char_renderer.dart'
+import '../../../browser/view_parts/minimap/minimap_char_renderer.dart'
     show MinimapImageData;
-import '../../../browser/viewParts/minimap/minimap_char_renderer_factory.dart'
+import '../../../browser/view_parts/minimap/minimap_char_renderer_factory.dart'
     show MinimapCharRendererFactory;
-import '../../../browser/viewParts/minimap/minimap_char_sheet.dart' show Constants;
+import '../../../browser/view_parts/minimap/minimap_char_sheet.dart' show Constants;
 
 /// 1:1: `const sampleD = [...]` (640 bytes, extracted verbatim).
 const List<int> _sampleD = <int>[

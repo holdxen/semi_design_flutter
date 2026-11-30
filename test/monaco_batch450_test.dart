@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/gpu/renderStrategy/fullFileRenderStrategy.wgsl.dart'
+import '../lib/src/monaco/editor/browser/gpu/render_strategy/full_file_render_strategy.wgsl.dart'
     as wgsl;
 
 Map<String, dynamic> _map(dynamic value) =>

@@ -23,11 +23,11 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages/default_d
     show IColor, IColorInformation;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/color_picker/browser/color.dart'
     show DocumentColorProvider, IColorData;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/color_picker_model.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/color_picker/browser/color_picker_model.dart'
     show ColorPickerModel, IColorPresentation;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/color_picker_participant_utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/color_picker/browser/color_picker_participant_utils.dart'
     show BaseColor;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standalone_color_picker_participant.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/color_picker/browser/standalone_color_picker/standalone_color_picker_participant.dart'
     as target;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show IEditorHoverRenderContext, IEditorHoverStatusBar;

@@ -16,7 +16,7 @@ import 'package:semi_design_flutter/src/monaco/base/parts/storage/common/storage
     as baseStorage;
 import 'package:semi_design_flutter/src/monaco/platform/storage/common/storage.dart'
     as storage;
-import 'package:semi_design_flutter/src/monaco/platform/userDataProfile/common/user_data_profile.dart'
+import 'package:semi_design_flutter/src/monaco/platform/user_data_profile/common/user_data_profile.dart'
     as udp;
 
 final Map<String, dynamic> T = jsonDecode(

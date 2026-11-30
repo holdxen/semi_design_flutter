@@ -14,7 +14,7 @@ import '../../../../common/commands/command_interfaces.dart'
         ITextModelForCommand;
 import '../../../../common/core/range.dart' show IRange;
 import '../../../../common/core/selection.dart' show Selection;
-import '../../../linesOperations/browser/sort_lines_command.dart' show SortLinesCommand;
+import '../../browser/sort_lines_command.dart' show SortLinesCommand;
 
 const List<String> _lines = <String>[
   'first',

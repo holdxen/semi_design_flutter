@@ -13,8 +13,8 @@
 import '../../../base/common/strings.dart' show isHighSurrogate;
 import '../../../base/common/uint.dart' show Constants;
 import '../core/range.dart' show Range;
-import '../viewLayout/line_part.dart' show LinePartMetadata;
-import '../viewModel/inline_decorations.dart'
+import 'line_part.dart' show LinePartMetadata;
+import '../view_model/inline_decorations.dart'
     show InlineDecoration, InlineDecorationType;
 
 /// 1:1: `LineDecoration`.

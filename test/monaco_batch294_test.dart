@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_t
         IThemeServiceForSemanticStyling,
         SemanticTokensProviderStyling,
         toMultilineTokens2;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/get_semantic_tokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semantic_tokens/common/get_semantic_tokens.dart'
     show SemanticTokens, SemanticTokensLegend;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show ITokenStyle;

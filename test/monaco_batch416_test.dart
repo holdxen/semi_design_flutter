@@ -5,10 +5,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/viewParts/rulers/rulers.dart';
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/browser/view_parts/rulers/rulers.dart';
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/common/viewEventHandler.dart'
+import '../lib/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();

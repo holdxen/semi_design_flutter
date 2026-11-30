@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/common/charCode.dart';
-import '../lib/src/monaco/editor/common/languages/linkComputer.dart';
+import '../lib/src/monaco/base/common/char_code.dart';
+import '../lib/src/monaco/editor/common/languages/link_computer.dart';
 
 Map<String, dynamic> _loadTruth() => jsonDecode(
       File('tool/ts2dart/batch256_truth.json').readAsStringSync(),

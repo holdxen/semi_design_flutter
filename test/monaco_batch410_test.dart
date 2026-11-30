@@ -9,9 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/async.dart'
     show IAsyncIterable, IAsyncIterator, IteratorResult, RunOnceScheduler;
 import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/contrib/hover/browser/hoverOperation.dart';
+import '../lib/src/monaco/editor/contrib/hover/browser/hover_operation.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

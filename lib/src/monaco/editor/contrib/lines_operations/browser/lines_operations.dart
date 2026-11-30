@@ -79,9 +79,9 @@ import '../../../common/languages/supports/indentation_line_processor.dart'
 import '../../../common/model/text_model.dart' show TextModel;
 import '../../../common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
-import '../../linesOperations/browser/copy_lines_command.dart' show CopyLinesCommand;
-import '../../linesOperations/browser/move_lines_command.dart' show MoveLinesCommand;
-import '../../linesOperations/browser/sort_lines_command.dart' show SortLinesCommand;
+import 'copy_lines_command.dart' show CopyLinesCommand;
+import 'move_lines_command.dart' show MoveLinesCommand;
+import 'sort_lines_command.dart' show SortLinesCommand;
 
 // copy lines
 

@@ -9,9 +9,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/documentSymbols/browser/outline_model.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/document_symbols/browser/outline_model.dart'
     as om;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/documentSymbols/test/browser/outline_model.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/document_symbols/test/browser/outline_model.test.dart'
     as sut;
 
 class _Env {

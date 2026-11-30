@@ -16,9 +16,9 @@ import '../../../../base/common/strings.dart' as strings
         containsUnusualLineTerminators,
         startsWithUTF8BOM;
 import '../../model.dart' show DefaultEndOfLine;
-import '../pieceTreeTextBuffer/piece_tree_base.dart'
+import 'piece_tree_base.dart'
     show LineStarts, StringBuffer, createLineStarts, createLineStartsFast;
-import '../pieceTreeTextBuffer/piece_tree_text_buffer.dart' show ITextBuffer, PieceTreeTextBuffer;
+import 'piece_tree_text_buffer.dart' show ITextBuffer, PieceTreeTextBuffer;
 
 /// 1:1: `interface ITextBufferFactory` — narrow local marker.
 abstract class ITextBufferFactory {

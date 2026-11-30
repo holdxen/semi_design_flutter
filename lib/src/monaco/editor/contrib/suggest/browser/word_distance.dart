@@ -20,14 +20,14 @@ import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/position.dart' show IPosition, Position;
 import '../../../common/core/range.dart' show IRange, Range;
 import '../../../common/languages.dart' show CompletionItemKind;
-import '../../smartSelect/browser/bracket_selections.dart'
+import '../../smart_select/browser/bracket_selections.dart'
     show
         BracketSelectionRangeProvider,
         IBracketInfo,
         IBracketPairs,
         IBracketSelectionModel,
         IFoundBracket;
-import '../../smartSelect/browser/word_selections.dart' show SelectionRange;
+import '../../smart_select/browser/word_selections.dart' show SelectionRange;
 
 /// 1:1: injectable `new BracketSelectionRangeProvider().provideSelectionRanges`.
 typedef WordDistanceSelectionRangesProvider =

@@ -19,7 +19,7 @@
 import '../../../../base/common/hot_reload_helpers.dart' as hotReload;
 import '../../../../base/common/lifecycle.dart'
     show Disposable, DisposableStore, IDisposable, toDisposable;
-import '../multiDiffEditor/multi_diff_editor_options.dart' as options
+import 'multi_diff_editor_options.dart' as options
     show getMultiDiffEditorVariantConfiguration;
 
 // ---------------------------------------------------------------------------

@@ -17,10 +17,10 @@ import '../core/ranges/offset_range.dart' show OffsetRange;
 import '../core/string_builder.dart' show StringBuilder;
 import '../model.dart' show TextDirection;
 import '../tokens/line_tokens.dart' show IViewLineTokens;
-import '../viewModel/inline_decorations.dart' show InlineDecorationType;
-import '../viewLayout/line_decorations.dart'
+import '../view_model/inline_decorations.dart' show InlineDecorationType;
+import 'line_decorations.dart'
     show DecorationSegment, LineDecoration, LineDecorationsNormalizer;
-import '../viewLayout/line_part.dart' show LinePart, LinePartMetadata;
+import 'line_part.dart' show LinePart, LinePartMetadata;
 
 /// 1:1: `export const enum RenderWhitespace`
 class RenderWhitespace {

@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplace.dart'
+import '../lib/src/monaco/editor/contrib/in_place_replace/browser/in_place_replace.dart'
     show
       Cancellable,
       IInplaceReplaceResult,

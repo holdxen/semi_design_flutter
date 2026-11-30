@@ -5,8 +5,8 @@
 // maps to `DateTime.now().millisecondsSinceEpoch`. The optional host functions
 // are read via the [TimeApi] getters.
 
-import '../virtualScheduling/logging_time_api.dart' show debugStackProvider;
-import '../virtualScheduling/time_api.dart'
+import 'logging_time_api.dart' show debugStackProvider;
+import 'time_api.dart'
     show
         AnimationFrameId,
         ImmediateId,
@@ -15,7 +15,7 @@ import '../virtualScheduling/time_api.dart'
         TimeoutId,
         realTimeApi;
 import './trace.dart' show CapturedStack, Trace, TraceContext;
-import '../virtualScheduling/virtual_clock.dart' show EventSource;
+import 'virtual_clock.dart' show EventSource;
 
 /// 1:1: `export interface RecordedTimerEvent`
 abstract class RecordedTimerEvent {

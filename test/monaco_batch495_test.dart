@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/standalone/browser/toggleHighContrast/toggleHighContrast.dart'
+import '../lib/src/monaco/editor/standalone/browser/toggle_high_contrast/toggle_high_contrast.dart'
     show ToggleHighContrast;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;

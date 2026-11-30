@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show SymbolTag;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/quickAccess/browser/goto_symbol_quick_access.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/quick_access/browser/goto_symbol_quick_access.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch937_truth.json');

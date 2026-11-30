@@ -21,7 +21,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart
     show Selection;
 import 'package:semi_design_flutter/src/monaco/editor/common/view_model.dart'
     show Viewport;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_layout/view_lines_viewport_data.dart'
     show
         IPartialViewLinesViewportData,
         IViewModelForViewportData,

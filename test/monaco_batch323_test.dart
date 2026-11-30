@@ -8,8 +8,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/services/editorBaseApi.dart' as api;
-import '../lib/src/monaco/editor/common/standalone/standaloneEnums.dart'
+import '../lib/src/monaco/editor/common/services/editor_base_api.dart' as api;
+import '../lib/src/monaco/editor/common/standalone/standalone_enums.dart'
     as standalone;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;

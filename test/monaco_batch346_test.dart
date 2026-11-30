@@ -6,7 +6,7 @@ import 'dart:io';
 import 'dart:typed_data' show Float32List;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLinesGpu/view_lines_gpu.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/view_lines_gpu/view_lines_gpu.dart'
     show
         FullFileRenderStrategyForViewLines,
         IGpuRenderStrategyForViewLines,
@@ -37,12 +37,12 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_layout/view_lines_viewport_data.dart'
     show
         IPartialViewLinesViewportData,
         IViewModelForViewportData,
         ViewportData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_context.dart'
     show
         IEditorConfigurationForViewContext,
         IViewLayoutForViewContext,

@@ -14,7 +14,7 @@ import '../common/types.dart'
         CodeActionFilter,
         CodeActionKind,
         CodeActionTriggerSource;
-import '../../codeAction/browser/code_action.dart'
+import 'code_action.dart'
     show
         autoFixCommandId,
         codeActionCommandId,
@@ -23,7 +23,7 @@ import '../../codeAction/browser/code_action.dart'
         quickFixCommandId,
         refactorCommandId,
         sourceActionCommandId;
-import '../../codeAction/browser/code_action_model.dart' show SUPPORTED_CODE_ACTIONS;
+import 'code_action_model.dart' show SUPPORTED_CODE_ACTIONS;
 
 /// Injectable controller lookup.
 dynamic Function(Object editor) getCodeActionController = (Object editor) => null;

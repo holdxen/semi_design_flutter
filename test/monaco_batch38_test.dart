@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/change_tracker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/change_tracker.dart'
     as ct;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/test/browser/snippet_parser.test.dart'
     as sp;

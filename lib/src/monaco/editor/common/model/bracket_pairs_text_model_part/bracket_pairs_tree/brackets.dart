@@ -16,7 +16,7 @@ import '../../../languages/supports/language_brackets_configuration.dart'
     show BracketKind, BracketKindBase;
 import './ast.dart' show BracketAstNode;
 import './length.dart' show Length, toLength;
-import '../../bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart'
+import 'small_immutable_set.dart'
     show DenseKeyProvider, SmallImmutableSet, identityKeyProvider;
 import './tokenizer.dart' show OpeningBracketId, Token, TokenKind;
 

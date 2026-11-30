@@ -6,10 +6,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/common/hierarchicalKind.dart' show HierarchicalKind;
-import '../lib/src/monaco/editor/contrib/dropOrPasteInto/browser/edit.dart'
+import '../lib/src/monaco/base/common/hierarchical_kind.dart' show HierarchicalKind;
+import '../lib/src/monaco/editor/contrib/drop_or_paste_into/browser/edit.dart'
     show DropYieldToForEdit, IYieldToEdit, sortEditsByYieldTo;
-import '../lib/src/monaco/editor/contrib/dropOrPasteInto/test/browser/editSort.test.dart'
+import '../lib/src/monaco/editor/contrib/drop_or_paste_into/test/browser/edit_sort.test.dart'
     as official;
 
 Map<String, dynamic> _map(dynamic value) =>

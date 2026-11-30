@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter, Event;
-import '../lib/src/monaco/editor/contrib/codelens/browser/codeLensCache.dart'
+import '../lib/src/monaco/editor/contrib/codelens/browser/code_lens_cache.dart'
     show CodeLensCache, RunWhenIdle;
 import '../lib/src/monaco/editor/contrib/codelens/browser/codelens.dart'
     show CodeLens, CodeLensList, CodeLensModel, ICodeLensProvider;

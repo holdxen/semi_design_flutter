@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/services/editorWorker.dart'
+import '../lib/src/monaco/editor/common/services/editor_worker.dart'
     show IEditorWorkerService;
 
 Map<String, dynamic> _truth() =>

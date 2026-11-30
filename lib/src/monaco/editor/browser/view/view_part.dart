@@ -15,8 +15,8 @@
 import 'dart:typed_data' show Uint8List;
 
 import '../../common/view_event_handler.dart' show ViewEventHandler;
-import '../../common/viewLayout/view_lines_viewport_data.dart' show ViewportData;
-import '../../common/viewModel/view_context.dart' show ViewContext;
+import '../../common/view_layout/view_lines_viewport_data.dart' show ViewportData;
+import '../../common/view_model/view_context.dart' show ViewContext;
 import './rendering_context.dart'
     show RenderingContext, RestrictedRenderingContext;
 

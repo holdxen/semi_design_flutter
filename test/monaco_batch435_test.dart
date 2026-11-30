@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RenderingContext;
-import '../lib/src/monaco/editor/browser/viewParts/lineNumbers/lineNumbers.dart'
+import '../lib/src/monaco/editor/browser/view_parts/line_numbers/line_numbers.dart'
     show LineNumbersOverlay;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption, RenderLineNumbersType;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;

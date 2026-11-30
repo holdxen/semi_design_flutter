@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RestrictedRenderingContext;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/browser/viewParts/scrollDecoration/scrollDecoration.dart'
+import '../lib/src/monaco/editor/browser/view_parts/scroll_decoration/scroll_decoration.dart'
     show
         IScrollDecorationNode,
         ScrollDecorationEnvironment,

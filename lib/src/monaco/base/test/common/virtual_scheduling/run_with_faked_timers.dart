@@ -7,21 +7,21 @@
 import '../../../common/cancellation.dart' show CancellationTokenSource;
 import '../../../common/lifecycle.dart' show IDisposable;
 import './embedding.dart' show drainMicrotasksEmbedding;
-import '../virtualScheduling/global_time_api.dart' show pushGlobalTimeApi;
+import 'global_time_api.dart' show pushGlobalTimeApi;
 import './processor.dart'
     show
         RunOptions,
         VirtualTimeProcessor,
         VirtualTimeProcessorOptions,
         untilToken;
-import '../virtualScheduling/recording_time_api.dart'
+import 'recording_time_api.dart'
     show
         RecordedTimerEvent,
         RecordedTimerEventValue,
         createRecordingRealTimeApi;
-import '../virtualScheduling/time_api.dart' show TimeApi, realTimeApi;
-import '../virtualScheduling/virtual_clock.dart' show VirtualClock;
-import '../virtualScheduling/virtual_time_api.dart' show createVirtualTimeApi;
+import 'time_api.dart' show TimeApi, realTimeApi;
+import 'virtual_clock.dart' show VirtualClock;
+import 'virtual_time_api.dart' show createVirtualTimeApi;
 
 /// 1:1: `interface RunWithFakedTimersOptions`
 class RunWithFakedTimersOptions {

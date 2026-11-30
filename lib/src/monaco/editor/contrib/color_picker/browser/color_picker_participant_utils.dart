@@ -15,7 +15,7 @@ import '../../../common/languages/default_document_colors_computer.dart'
     show IColor, IColorInformation;
 import '../../../common/model.dart' show TrackedRangeStickiness;
 import './color.dart' show DocumentColorProvider, getColorPresentations;
-import '../../colorPicker/browser/color_picker_model.dart' show ColorPickerModel, IColorPresentation;
+import 'color_picker_model.dart' show ColorPickerModel, IColorPresentation;
 
 /// 1:1: `export const enum ColorPickerWidgetType` (const enum -> static const).
 class ColorPickerWidgetType {

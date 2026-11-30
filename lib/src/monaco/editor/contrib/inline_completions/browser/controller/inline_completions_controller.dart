@@ -21,7 +21,7 @@
 import '../../../../../base/common/lifecycle.dart'
     show Disposable, DisposableStore, IDisposable, toDisposable;
 import '../../../../../nls.dart' show localize;
-import '../../../../../platform/accessibilitySignal/browser/accessibility_signal_service.dart'
+import '../../../../../platform/accessibility_signal/browser/accessibility_signal_service.dart'
     show AccessibilitySignal;
 import '../../../../browser/trigger_inline_edit_commands_registry.dart'
     show TriggerInlineEditCommandsRegistry;
@@ -29,9 +29,9 @@ import '../../../../common/config/editor_options.dart' show EditorOption;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
 import '../../../../common/cursor_events.dart' show CursorChangeReason;
-import '../../../inlineCompletions/browser/controller/command_ids.dart' show inlineSuggestCommitId, jumpToNextInlineEditId;
+import 'command_ids.dart' show inlineSuggestCommitId, jumpToNextInlineEditId;
 import './common.dart' show setInlineCompletionsControllerGetter;
-import '../../../inlineCompletions/browser/controller/inline_completion_context_keys.dart' show InlineCompletionContextKeys;
+import 'inline_completion_context_keys.dart' show InlineCompletionContextKeys;
 
 /// 1:1: observable read surface used by the source.
 abstract class InlineCompletionsObservable {

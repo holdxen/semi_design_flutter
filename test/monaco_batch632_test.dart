@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/src/monaco/editor/contrib/inlineCompletions/test/browser/computeGhostText.test.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/test/browser/compute_ghost_text.test.dart'
     as cgt;
 
 void main() {

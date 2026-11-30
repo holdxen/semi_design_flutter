@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.dart'
+import '../lib/src/monaco/editor/standalone/browser/reference_search/standalone_reference_search.dart'
     show
         StandaloneReferenceSearchEnvironment,
         StandaloneReferencesController,

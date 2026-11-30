@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/features/gutter_feature.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diff_editor/features/gutter_feature.dart'
     as gutter_feature;
 
 final Map<String, dynamic> _truth =

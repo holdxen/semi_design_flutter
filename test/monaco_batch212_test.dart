@@ -15,9 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/config/editorConfiguration.dart'
+import '../lib/src/monaco/editor/common/config/editor_configuration.dart'
     as config;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     as opts;
 import '../lib/src/monaco/editor/common/core/2d/dimension.dart' show IDimension;
 import '../lib/src/monaco/platform/actions/common/actions.dart' show MenuId;

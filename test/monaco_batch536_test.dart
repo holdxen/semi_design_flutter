@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' show IDomNodePagePosition;
-import '../lib/src/monaco/editor/browser/viewParts/overlayWidgets/overlayWidgets.dart'
+import '../lib/src/monaco/editor/browser/view_parts/overlay_widgets/overlay_widgets.dart'
     show
         IOverlayWidget,
         IOverlayWidgetElement,
@@ -14,7 +14,7 @@ import '../lib/src/monaco/editor/browser/viewParts/overlayWidgets/overlayWidgets
         IOverlayWidgetPosition,
         OverlayWidgetsEnvironment,
         ViewOverlayWidgets;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 
 Map<String, dynamic> _truth() =>

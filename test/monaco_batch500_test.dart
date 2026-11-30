@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart' show EditorOption;
-import '../lib/src/monaco/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart' show EditorOption;
+import '../lib/src/monaco/editor/contrib/unusual_line_terminators/browser/unusual_line_terminators.dart'
     show UnusualLineTerminatorsDetector;
 
 Map<String, dynamic> _truth() =>

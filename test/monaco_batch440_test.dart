@@ -6,13 +6,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RenderingContext;
-import '../lib/src/monaco/editor/browser/viewParts/marginDecorations/marginDecorations.dart';
+import '../lib/src/monaco/editor/browser/view_parts/margin_decorations/margin_decorations.dart';
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/viewEventHandler.dart'
+import '../lib/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import '../lib/src/monaco/editor/common/viewModel.dart'
+import '../lib/src/monaco/editor/common/view_model.dart'
     show ViewModelDecoration;
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();

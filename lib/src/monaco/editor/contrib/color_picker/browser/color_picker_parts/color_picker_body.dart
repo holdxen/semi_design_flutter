@@ -6,15 +6,15 @@
 import '../../../../../base/browser/dom.dart' as dom show DomElement, document;
 import '../../../../../base/common/color.dart' show Color, HSVA;
 import '../../../../../base/common/lifecycle.dart' show Disposable, IDisposable;
-import '../../../colorPicker/browser/color_picker_model.dart' show ColorPickerModel;
-import '../../../colorPicker/browser/color_picker_participant_utils.dart' show ColorPickerWidgetType;
-import '../../../colorPicker/browser/colorPickerParts/color_picker_insert_button.dart' show InsertButton;
-import '../../../colorPicker/browser/colorPickerParts/color_picker_saturation_box.dart'
+import '../color_picker_model.dart' show ColorPickerModel;
+import '../color_picker_participant_utils.dart' show ColorPickerWidgetType;
+import 'color_picker_insert_button.dart' show InsertButton;
+import 'color_picker_saturation_box.dart'
     show
         IColorPickerModelForSaturationBox,
         ISaturationNode,
         SaturationBox;
-import '../../../colorPicker/browser/colorPickerParts/color_picker_strip.dart' show HueStrip, OpacityStrip, Strip;
+import 'color_picker_strip.dart' show HueStrip, OpacityStrip, Strip;
 
 dom.DomElement _dollar(String selector) {
   final List<String> parts = selector.split('.');

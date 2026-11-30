@@ -11,15 +11,15 @@ import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange, Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/core/wordHelper.dart'
+import '../lib/src/monaco/editor/common/core/word_helper.dart'
     show IWordAtPosition;
-import '../lib/src/monaco/editor/common/languageFeatureRegistry.dart'
+import '../lib/src/monaco/editor/common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import '../lib/src/monaco/editor/contrib/smartSelect/browser/bracketSelections.dart'
+import '../lib/src/monaco/editor/contrib/smart_select/browser/bracket_selections.dart'
     show IBracketPairs, IFoundBracket;
-import '../lib/src/monaco/editor/contrib/smartSelect/browser/smartSelect.dart'
+import '../lib/src/monaco/editor/contrib/smart_select/browser/smart_select.dart'
     show SelectionRangesOptions, SmartSelectController, provideSelectionRanges;
-import '../lib/src/monaco/editor/contrib/smartSelect/browser/wordSelections.dart'
+import '../lib/src/monaco/editor/contrib/smart_select/browser/word_selections.dart'
     show IWordSelectionModel, SelectionRange;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch489_truth.json')

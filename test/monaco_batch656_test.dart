@@ -6,9 +6,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/piece_tree_base.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/piece_tree_text_buffer/piece_tree_base.dart'
     show BufferCursor, Piece, PieceTreeBase, StringBuffer;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/rb_tree_base.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/piece_tree_text_buffer/rb_tree_base.dart'
     show
         DETACHED,
         fixInsert,

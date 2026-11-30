@@ -17,8 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/color.dart';
 import '../lib/src/monaco/editor/common/core/position.dart';
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart';
-import '../lib/src/monaco/editor/common/languages/defaultDocumentColorsComputer.dart';
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_model.dart';
+import '../lib/src/monaco/editor/common/languages/default_document_colors_computer.dart';
 
 Map<String, dynamic> _map(dynamic value) => (value as Map).cast<String, dynamic>();
 

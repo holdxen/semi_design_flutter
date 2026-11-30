@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/languages/features/html/htmlMode.dart'
+import '../lib/src/monaco/languages/features/html/html_mode.dart'
     show HtmlLanguageServiceDefaults, HtmlModeEnvironment, setupHtmlMode;
 
 Map<String, dynamic> _truth() =>

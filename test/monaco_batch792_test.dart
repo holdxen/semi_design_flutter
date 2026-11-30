@@ -7,9 +7,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/compressed_virtualized_scroll_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/compressed_virtualized_scroll_view.dart'
     as sut;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/compressed_virtualized_scroll_layout.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/compressed_virtualized_scroll_layout.dart'
     as lay;
 
 // ---------------------------------------------------------------------------

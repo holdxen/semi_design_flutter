@@ -11,7 +11,7 @@ import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;
-import '../lib/src/monaco/editor/contrib/editorState/browser/keybindingCancellation.dart'
+import '../lib/src/monaco/editor/contrib/editor_state/browser/keybinding_cancellation.dart'
     show
         CancelOperationCommand,
         EditorCancellationTokens,

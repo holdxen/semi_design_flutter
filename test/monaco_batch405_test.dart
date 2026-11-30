@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/languages/supports/onEnter.dart'
+import '../lib/src/monaco/editor/common/languages/supports/on_enter.dart'
     show EnterAction, IndentAction, OnEnterRule;
-import '../lib/src/monaco/editor/test/common/modes/supports/onEnterRules.dart';
+import '../lib/src/monaco/editor/test/common/modes/supports/on_enter_rules.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

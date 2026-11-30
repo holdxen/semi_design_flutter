@@ -15,7 +15,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_
     show LanguageConfiguration;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/language_brackets_configuration.dart'
     show ClosingBracketKind, LanguageBracketsConfiguration, OpeningBracketKind;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/ast.dart'
     show
         AstNode,
         AstNodeKind,
@@ -27,9 +27,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs
         PairAstNode,
         TextAstNode,
         TwoThreeListAstNode;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart'
     show Length, lengthToObj, lengthZero, toLength;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/small_immutable_set.dart'
     show DenseKeyProvider, SmallImmutableSet;
 
 final Map<String, Object?> _truth =

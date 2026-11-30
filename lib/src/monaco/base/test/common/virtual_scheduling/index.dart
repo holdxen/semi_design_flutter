@@ -8,14 +8,14 @@
 // need no separate directive — exporting the library covers them.
 // ---------------------------------------------------------------------------
 
-export '../virtualScheduling/time_api.dart';
-export '../virtualScheduling/virtual_clock.dart';
+export 'time_api.dart';
+export 'virtual_clock.dart';
 export './trace.dart';
 export './embedding.dart';
 export './processor.dart';
-export '../virtualScheduling/global_time_api.dart';
-export '../virtualScheduling/virtual_time_api.dart';
-export '../virtualScheduling/logging_time_api.dart';
-export '../virtualScheduling/recording_time_api.dart';
-export '../virtualScheduling/trace_logger.dart';
-export '../virtualScheduling/run_with_faked_timers.dart';
+export 'global_time_api.dart';
+export 'virtual_time_api.dart';
+export 'logging_time_api.dart';
+export 'recording_time_api.dart';
+export 'trace_logger.dart';
+export 'run_with_faked_timers.dart';

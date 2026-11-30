@@ -45,8 +45,8 @@ import '../../../../../../common/config/editor_options.dart'
 import '../../../../../../common/core/2d/rect.dart' show Rect;
 import '../../../../../../common/core/ranges/line_range.dart' show LineRange;
 import '../../../../../../common/core/ranges/offset_range.dart' show OffsetRange;
-import '../../../../../inlineCompletions/browser/model/inline_suggestion_item.dart' show InlineSuggestionItem;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart' show InlineEditTabAction;
+import '../../../model/inline_suggestion_item.dart' show InlineSuggestionItem;
+import '../inline_edits_view_interface.dart' show InlineEditTabAction;
 import '../theme.dart'
     show
         INLINE_EDITS_BORDER_RADIUS,

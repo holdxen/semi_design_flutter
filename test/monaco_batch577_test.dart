@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/platform/actions/browser/actionViewItemService.dart'
+import '../lib/src/monaco/platform/actions/browser/action_view_item_service.dart'
     show
         ActionViewItemService,
         IActionViewItemFactory,

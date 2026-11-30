@@ -10,7 +10,7 @@ import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;
-import '../lib/src/monaco/editor/contrib/gotoError/browser/markerSelectionStatus.dart'
+import '../lib/src/monaco/editor/contrib/goto_error/browser/marker_selection_status.dart'
     show MarkerSelectionStatus;
 
 Map<String, dynamic> _truth() =>

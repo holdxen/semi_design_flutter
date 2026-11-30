@@ -6,7 +6,7 @@ import '../hover/hover.dart' as h;
 import '../hover/hover_delegate.dart' as d;
 import '../hover/hover_delegate2.dart' show getBaseLayerHoverDelegate;
 import '../hover/hover_delegate_factory.dart' show getDefaultHoverDelegate;
-import '../iconLabel/icon_labels.dart' show renderLabelWithIcons;
+import '../icon_label/icon_labels.dart' show renderLabelWithIcons;
 
 /// 1:1: `export interface IHighlight`.
 class IHighlight {

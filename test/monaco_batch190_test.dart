@@ -11,8 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom;
 import '../lib/src/monaco/base/browser/ui/hover/hover.dart' as hover;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegate.dart' as delegate;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegateFactory.dart'
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate.dart' as delegate;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate_factory.dart'
     show getDefaultHoverDelegate;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import '../lib/src/monaco/base/common/uri.dart' show URI;

@@ -6,10 +6,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/2d/size.dart' show Size2D;
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart' show OffsetRange;
-import '../lib/src/monaco/editor/common/core/ranges/lineRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart' show OffsetRange;
+import '../lib/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistnaceWidgetPlacement.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/long_distance_hint/long_distnace_widget_placement.dart'
     show
         ContinuousLineSizes,
         WidgetLayoutConstants,

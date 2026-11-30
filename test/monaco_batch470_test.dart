@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/cursorCommon.dart' show CursorState;
-import '../lib/src/monaco/editor/contrib/lineSelection/browser/lineSelection.dart'
+import '../lib/src/monaco/editor/common/cursor_common.dart' show CursorState;
+import '../lib/src/monaco/editor/contrib/line_selection/browser/line_selection.dart'
     show ExpandLineSelectionAction, ExpandLinesSelectionArgs;
 import '../lib/src/monaco/editor/contrib/tokenization/browser/tokenization.dart'
     show ForceRetokenizeAction;

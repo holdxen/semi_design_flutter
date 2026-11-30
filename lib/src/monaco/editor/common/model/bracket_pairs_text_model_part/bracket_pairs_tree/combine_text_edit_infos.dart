@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../../base/common/arrays.dart' show ArrayQueue;
-import '../../bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart' show TextEditInfo;
+import 'before_edit_position_mapper.dart' show TextEditInfo;
 import './length.dart'
     show
         Length,

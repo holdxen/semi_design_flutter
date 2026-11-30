@@ -27,15 +27,15 @@ import '../lib/src/monaco/base/common/color.dart' show Color;
 import '../lib/src/monaco/editor/common/languages/supports/tokenization.dart'
     show ITokenThemeRule;
 import '../lib/src/monaco/editor/common/languages.dart' as languages;
-import '../lib/src/monaco/editor/standalone/browser/standaloneThemeService.dart'
+import '../lib/src/monaco/editor/standalone/browser/standalone_theme_service.dart'
     as themeService;
-import '../lib/src/monaco/editor/standalone/common/standaloneTheme.dart'
+import '../lib/src/monaco/editor/standalone/common/standalone_theme.dart'
     show IStandaloneThemeData;
-import '../lib/src/monaco/platform/theme/browser/iconsStyleSheet.dart'
+import '../lib/src/monaco/platform/theme/browser/icons_style_sheet.dart'
     show UnthemedProductIconTheme;
-import '../lib/src/monaco/platform/theme/common/colors/editorColors.dart'
+import '../lib/src/monaco/platform/theme/common/colors/editor_colors.dart'
     show editorBackground, editorForeground, editorSelectionBackground;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show registerThemingParticipant;
 
 Map<String, dynamic> _map(dynamic value) =>

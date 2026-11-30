@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RestrictedRenderingContext;
-import '../lib/src/monaco/editor/browser/viewParts/blockDecorations/blockDecorations.dart'
+import '../lib/src/monaco/editor/browser/view_parts/block_decorations/block_decorations.dart'
     show BlockDecorations, BlockDecorationsEnvironment, IBlockNode;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/viewModel.dart' show ViewModelDecoration;
+import '../lib/src/monaco/editor/common/view_model.dart' show ViewModelDecoration;
 
 Map<String, dynamic> _truth() {
   final Map<String, dynamic> root =

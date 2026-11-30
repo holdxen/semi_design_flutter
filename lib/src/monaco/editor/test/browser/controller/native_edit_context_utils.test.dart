@@ -7,7 +7,7 @@
 import '../../../../base/browser/dom.dart' as dom;
 import '../../../../base/common/lifecycle.dart' as lifecycle;
 import '../../../../platform/log/common/log.dart' as log;
-import '../../../browser/controller/editContext/native/native_edit_context_utils.dart'
+import '../../../browser/controller/edit_context/native/native_edit_context_utils.dart'
     as native;
 
 /// 1:1: `suite('NativeEditContextUtils', ...)`

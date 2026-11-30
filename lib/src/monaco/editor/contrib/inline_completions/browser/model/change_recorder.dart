@@ -8,7 +8,7 @@ import 'dart:async' show Timer;
 import '../../../../../base/common/lifecycle.dart' show Disposable, IDisposable;
 import '../../../../../base/common/observable.dart' show autorun, observableFromEvent;
 import '../../../../../platform/log/common/log.dart' show LogLevel, canLog;
-import '../../../../browser/widget/codeEditor/code_editor_widget.dart'
+import '../../../../browser/widget/code_editor/code_editor_widget.dart'
     show CodeEditorWidget;
 
 /// 1:1: `export class TextModelChangeRecorder`.

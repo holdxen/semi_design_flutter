@@ -18,9 +18,9 @@ import '../lib/src/monaco/base/common/network.dart' show Schemas;
 import '../lib/src/monaco/base/common/uri.dart' show URI, UriComponents;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show ContextKeyExpression, IContextKeyServiceType;
-import '../lib/src/monaco/platform/quickinput/common/quickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_access.dart'
     as quickAccess;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     as quickInput;
 import '../lib/src/monaco/platform/registry/common/platform.dart' as registry;
 

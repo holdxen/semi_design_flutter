@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/viewLayer.dart'
+import '../lib/src/monaco/editor/browser/view/view_layer.dart'
     show ILine, ILineFactory, RenderedLinesCollection;
 
 class TestLine implements ILine {

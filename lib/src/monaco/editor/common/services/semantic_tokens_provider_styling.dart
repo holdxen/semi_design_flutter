@@ -15,7 +15,7 @@ import 'dart:typed_data';
 
 import '../encoded_token_attributes.dart' show FontStyle, MetadataConsts;
 import '../tokens/sparse_multiline_tokens.dart' show SparseMultilineTokens;
-import '../../contrib/semanticTokens/common/get_semantic_tokens.dart'
+import '../../contrib/semantic_tokens/common/get_semantic_tokens.dart'
     show SemanticTokens, SemanticTokensLegend;
 import '../../../platform/theme/common/theme_service.dart' show ITokenStyle;
 

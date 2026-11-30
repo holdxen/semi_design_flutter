@@ -9,8 +9,8 @@ import '../../../base/common/strings.dart' as strings;
 import '../../common/encoded_token_attributes.dart'
     show ColorId, FontStyle, MetadataConsts;
 import '../../common/tokens/line_tokens.dart' show ILanguageIdCodec, IViewLineTokens, LineTokens;
-import '../../common/viewLayout/line_decorations.dart' show LineDecoration;
-import '../../common/viewLayout/view_line_renderer.dart'
+import '../../common/view_layout/line_decorations.dart' show LineDecoration;
+import '../../common/view_layout/view_line_renderer.dart'
     show RenderLineInput, renderViewLine2;
 import '../../common/view_model.dart' show ViewLineRenderingData;
 

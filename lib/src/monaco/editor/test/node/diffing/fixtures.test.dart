@@ -12,7 +12,7 @@ import '../../../../base/test/common/utils.dart'
 import '../../../common/core/edits/text_edit.dart' show TextEdit;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/core/text/abstract_text.dart' show ArrayText;
-import '../../../common/diff/defaultLinesDiffComputer/default_lines_diff_computer.dart'
+import '../../../common/diff/default_lines_diff_computer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
 import '../../../common/diff/lines_diff_computer.dart'
     show

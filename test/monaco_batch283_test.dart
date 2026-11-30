@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/get_semantic_tokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semantic_tokens/common/get_semantic_tokens.dart'
     show
         DocumentSemanticTokensResult,
         IDocumentRangeSemanticTokensProvider,

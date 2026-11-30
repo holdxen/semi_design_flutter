@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/editor/contrib/suggest/browser/suggestCommitCharacters.dart'
+import '../lib/src/monaco/editor/contrib/suggest/browser/suggest_commit_characters.dart'
     show CommitCharacterController, State;
 
 Map<String, dynamic> _truth() =>

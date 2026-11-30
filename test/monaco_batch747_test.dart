@@ -16,7 +16,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
 import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show HoverAnchor, HoverForeignElementAnchor, HoverRangeAnchor,
         IRenderedHoverParts;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/hover_participant.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/hints_widget/hover_participant.dart'
     as hp;
 
 final Map<String, Object?> _truth =

@@ -12,7 +12,7 @@ import '../../../base/common/observable.dart'
         derivedOpts,
         observableFromEvent,
         observableFromEventOpts;
-import '../../../base/common/observableInternal/observables/observable_from_event.dart'
+import '../../../base/common/observable_internal/observables/observable_from_event.dart'
     show ObservableFromEventOpts;
 import '../../../base/common/observable_internal/observables/derived.dart'
     show DerivedOpts;

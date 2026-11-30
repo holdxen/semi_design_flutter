@@ -7,7 +7,7 @@
 import '../../../../base/common/linked_list.dart' show LinkedList;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
-import '../../smartSelect/browser/word_selections.dart' show SelectionRange;
+import 'word_selections.dart' show SelectionRange;
 
 /// 1:1: `bracketInfo` shape used by `findNextBracket` / `findPrevBracket`.
 abstract class IBracketInfo {

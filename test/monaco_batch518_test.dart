@@ -6,10 +6,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' show DomEvent;
-import '../lib/src/monaco/editor/browser/widget/diffEditor/features/revertButtonsFeature.dart'
+import '../lib/src/monaco/editor/browser/widget/diff_editor/features/revert_buttons_feature.dart'
     show RevertButton;
-import '../lib/src/monaco/editor/common/core/ranges/lineRange.dart' show LineRange;
-import '../lib/src/monaco/editor/common/diff/rangeMapping.dart'
+import '../lib/src/monaco/editor/common/core/ranges/line_range.dart' show LineRange;
+import '../lib/src/monaco/editor/common/diff/range_mapping.dart'
     show LineRangeMapping;
 
 Map<String, dynamic> _truth() =>

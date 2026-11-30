@@ -12,9 +12,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/controller/editContext/native/screenReaderUtils.dart'
+import '../lib/src/monaco/editor/browser/controller/edit_context/native/screen_reader_utils.dart'
     as native;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show IComputedEditorOptions;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
 

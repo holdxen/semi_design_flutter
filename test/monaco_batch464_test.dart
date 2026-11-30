@@ -7,9 +7,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/domLineBreaksComputer.dart'
+import '../lib/src/monaco/editor/browser/view/dom_line_breaks_computer.dart'
     show findSpanIndex, renderLine;
-import '../lib/src/monaco/editor/common/core/stringBuilder.dart'
+import '../lib/src/monaco/editor/common/core/string_builder.dart'
     show StringBuilder;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch464_truth.json')

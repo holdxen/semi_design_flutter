@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/viewParts/minimap/minimapDirtyRows.dart'
+import '../lib/src/monaco/editor/browser/view_parts/minimap/minimap_dirty_rows.dart'
     show ICanvasTarget, IDirtyRows, RecordedFrame, RowSignatures;
 
 Map<String, dynamic> _truth() =>

@@ -6,11 +6,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/encodedTokenAttributes.dart'
+import '../lib/src/monaco/editor/common/encoded_token_attributes.dart'
     show StandardTokenType;
-import '../lib/src/monaco/editor/common/viewModel.dart'
+import '../lib/src/monaco/editor/common/view_model.dart'
     show ViewModelDecoration;
-import '../lib/src/monaco/editor/common/viewModel/viewModelDecoration.dart';
+import '../lib/src/monaco/editor/common/view_model/view_model_decoration.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

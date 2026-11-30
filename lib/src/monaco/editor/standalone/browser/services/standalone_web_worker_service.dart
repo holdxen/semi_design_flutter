@@ -17,9 +17,9 @@
 
 import '../../../../base/browser/browser.dart'
     show IMonacoEnvironment, getMonacoEnvironment;
-import '../../../../platform/webWorker/browser/web_worker_descriptor.dart'
+import '../../../../platform/web_worker/browser/web_worker_descriptor.dart'
     show WebWorkerDescriptor;
-import '../../../../platform/webWorker/browser/web_worker_service_impl.dart'
+import '../../../../platform/web_worker/browser/web_worker_service_impl.dart'
     show PlatformWorker, WebWorkerService;
 
 /// Marker for the JS `undefined` a `MonacoEnvironment.getWorker/getWorkerUrl`

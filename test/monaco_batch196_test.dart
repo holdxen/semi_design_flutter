@@ -18,11 +18,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/cancellation.dart'
     show CancellationToken, CancellationTokenSource;
 import '../lib/src/monaco/base/common/event.dart' as event;
-import '../lib/src/monaco/platform/quickinput/browser/pickerQuickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/browser/picker_quick_access.dart'
     as pickerAccess;
-import '../lib/src/monaco/platform/quickinput/common/quickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_access.dart'
     as quickAccess;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     as quickInput;
 
 Map<String, dynamic> _map(dynamic value) =>

@@ -21,7 +21,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/text/abstract_
     show StringText;
 import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edits_view.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_view.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch920_truth.json');

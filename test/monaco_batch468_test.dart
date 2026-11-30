@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/editorBrowser.dart'
+import '../lib/src/monaco/editor/browser/editor_browser.dart'
     show
         ContentWidgetPositionPreference,
         DiffEditorState,
@@ -17,7 +17,7 @@ import '../lib/src/monaco/editor/browser/editorBrowser.dart'
         isCompositeEditor,
         isDiffEditor,
         isIOverlayWidgetPositionCoordinates;
-import '../lib/src/monaco/editor/common/editorCommon.dart' show EditorType;
+import '../lib/src/monaco/editor/common/editor_common.dart' show EditorType;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch468_truth.json')
         .readAsStringSync()) as Map<String, dynamic>);

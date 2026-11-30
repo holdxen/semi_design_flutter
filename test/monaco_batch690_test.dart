@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart
     show Selection;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show CodeActionTriggerType;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/code_action_model.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/code_action/browser/code_action_model.dart'
     as ca;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/code_action/common/types.dart'
     show CodeActionTrigger, CodeActionTriggerSource;

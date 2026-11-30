@@ -15,8 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/position.dart';
 import '../lib/src/monaco/editor/common/core/range.dart';
-import '../lib/src/monaco/editor/common/core/wordHelper.dart';
-import '../lib/src/monaco/editor/contrib/smartSelect/browser/wordSelections.dart';
+import '../lib/src/monaco/editor/common/core/word_helper.dart';
+import '../lib/src/monaco/editor/contrib/smart_select/browser/word_selections.dart';
 
 Map<String, dynamic> _map(dynamic value) => (value as Map).cast<String, dynamic>();
 

@@ -20,7 +20,7 @@ import '../../../../base/common/lifecycle.dart'
     show Disposable, DisposableStore, IDisposable, MutableDisposable;
 import '../../../../base/common/map.dart' show LRUCache;
 import '../../../common/core/range.dart' show IRange, Range;
-import '../../inlayHints/browser/inlay_hints.dart' show InlayHintItem;
+import 'inlay_hints.dart' show InlayHintItem;
 
 /// 1:1: `InlayHintsCache` (LRU keyed by `uri/versionId`, limit 50).
 class InlayHintsCache {

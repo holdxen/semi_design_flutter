@@ -9,9 +9,9 @@ import '../../../../../base/common/color.dart' show Color, ColorFormatCSS;
 import '../../../../../base/common/lifecycle.dart' show Disposable;
 import '../../../../../platform/theme/common/color_registry.dart'
     show editorHoverBackground;
-import '../../../colorPicker/browser/color_picker_model.dart' show ColorPickerModel;
-import '../../../colorPicker/browser/color_picker_participant_utils.dart' show ColorPickerWidgetType;
-import '../../../colorPicker/browser/colorPickerParts/color_picker_close_button.dart' show CloseButton;
+import '../color_picker_model.dart' show ColorPickerModel;
+import '../color_picker_participant_utils.dart' show ColorPickerWidgetType;
+import 'color_picker_close_button.dart' show CloseButton;
 
 dom.DomElement _append(dom.DomElement parent, Object child) {
   parent.append(child);

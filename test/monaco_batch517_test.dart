@@ -7,11 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom show DomElement, document;
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/editor/browser/widget/diffEditor/utils/editorGutter.dart'
+import '../lib/src/monaco/editor/browser/widget/diff_editor/utils/editor_gutter.dart'
     show EditorGutter, IGutterItemProvider, IGutterItemView;
-import '../lib/src/monaco/editor/common/core/ranges/lineRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
 
 Map<String, dynamic> _truth() =>

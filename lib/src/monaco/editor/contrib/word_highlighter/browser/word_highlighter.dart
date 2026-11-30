@@ -70,8 +70,8 @@ import '../../../common/services/language_features.dart'
     show ILanguageFeaturesService;
 import '../../../common/services/resolver_service.dart'
     show ITextModelServiceType;
-import '../../wordHighlighter/browser/highlight_decorations.dart' show getHighlightDecorationOptions;
-import '../../wordHighlighter/browser/textual_highlight_provider.dart'
+import 'highlight_decorations.dart' show getHighlightDecorationOptions;
+import 'textual_highlight_provider.dart'
     show
         IFindMatch,
         ITextualHighlightModel,

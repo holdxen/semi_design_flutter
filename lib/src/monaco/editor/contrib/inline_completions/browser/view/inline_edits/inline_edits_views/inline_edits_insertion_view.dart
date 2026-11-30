@@ -39,12 +39,12 @@ import '../../../../../../common/core/position.dart' show Position;
 import '../../../../../../common/core/range.dart' show Range;
 import '../../../../../../common/core/ranges/line_range.dart' show LineRange;
 import '../../../../../../common/core/ranges/offset_range.dart' show OffsetRange;
-import '../../../../../../common/viewModel/inline_decorations.dart'
+import '../../../../../../common/view_model/inline_decorations.dart'
     show InlineDecoration, InlineDecorationType;
-import '../../../../../inlineCompletions/browser/model/ghost_text.dart' show GhostText, GhostTextPart;
-import '../../../../../inlineCompletions/browser/model/provide_inline_completions.dart'
+import '../../../model/ghost_text.dart' show GhostText, GhostTextPart;
+import '../../../model/provide_inline_completions.dart'
     show InlineCompletionEditorType;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent;
 import '../theme.dart'
     show

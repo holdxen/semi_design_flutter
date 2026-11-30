@@ -6,9 +6,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/gotoSymbol/browser/referencesModel.dart'
+import '../lib/src/monaco/editor/contrib/goto_symbol/browser/references_model.dart'
     show ReferenceLocation, ReferencesModel;
-import '../lib/src/monaco/editor/contrib/gotoSymbol/test/browser/referencesModel.test.dart'
+import '../lib/src/monaco/editor/contrib/goto_symbol/test/browser/references_model.test.dart'
     as official;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;

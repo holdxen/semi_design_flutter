@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/viewModel/glyphLanesModel.dart'
+import '../lib/src/monaco/editor/common/view_model/glyph_lanes_model.dart'
     show GlyphMarginLanesModel;
 
 Map<String, dynamic> _truth() =>

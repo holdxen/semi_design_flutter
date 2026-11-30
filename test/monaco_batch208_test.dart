@@ -13,11 +13,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/browser/fastDomNode.dart'
+import '../lib/src/monaco/base/browser/fast_dom_node.dart'
     show DomElement, DomTokenList, FastDomNode;
-import '../lib/src/monaco/editor/browser/config/domFontInfo.dart'
+import '../lib/src/monaco/editor/browser/config/dom_font_info.dart'
     as domFontInfo;
-import '../lib/src/monaco/editor/common/config/fontInfo.dart'
+import '../lib/src/monaco/editor/common/config/font_info.dart'
     show BareFontInfo;
 import '../lib/src/monaco/editor/test/common/modes/supports/tokenization.test.dart'
     as tokenization_test;

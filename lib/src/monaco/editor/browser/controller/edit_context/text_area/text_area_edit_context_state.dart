@@ -14,7 +14,7 @@ import '../../../../../base/common/strings.dart'
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
 import '../../../../common/core/selection.dart' show SelectionDirection;
-import '../../editContext/screen_reader_utils.dart' show ISimpleScreenReaderContentState;
+import '../screen_reader_utils.dart' show ISimpleScreenReaderContentState;
 
 /// 1:1: `export const _debugComposition = false`
 /// (renamed: Dart cannot export a private top-level constant).

@@ -4,7 +4,7 @@ import 'dart:math' as math;
 
 import '../../../core/ranges/offset_range.dart' show OffsetRange;
 import '../utils.dart' show Array2D;
-import '../../defaultLinesDiffComputer/algorithms/diff_algorithm.dart'
+import 'diff_algorithm.dart'
     show
         DiffAlgorithmResult,
         IDiffAlgorithm,

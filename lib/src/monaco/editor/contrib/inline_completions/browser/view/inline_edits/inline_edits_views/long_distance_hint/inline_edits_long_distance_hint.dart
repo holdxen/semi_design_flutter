@@ -34,19 +34,19 @@ import '../../../../../../../common/core/ranges/line_range.dart' show LineRange;
 import '../../../../../../../common/core/ranges/offset_range.dart' show OffsetRange;
 import '../../../../../../../common/diff/range_mapping.dart'
     show DetailedLineRangeMapping;
-import '../../../../../../inlineCompletions/browser/model/text_model_value_reference.dart'
+import '../../../../model/text_model_value_reference.dart'
     show TextModelValueReference;
-import '../../../../../../inlineCompletions/browser/view/inlineEdits/inline_edit_with_changes.dart' show InlineEditWithChanges;
-import '../../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../../inline_edit_with_changes.dart' show InlineEditWithChanges;
+import '../../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent;
-import '../../../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/long_distnace_widget_placement.dart'
+import 'long_distnace_widget_placement.dart'
     show
         ContinuousLineSizes,
         WidgetLayoutConstants,
         WidgetOutline,
         WidgetPlacementContext,
         splitIntoContinuousLineRanges;
-import '../../../../../../inlineCompletions/browser/view/inlineEdits/utils/flex_box_layout.dart'
+import '../../utils/flex_box_layout.dart'
     show IFlexBoxPartGrowthRule, IFlexBoxPartExtensionRule, distributeFlexBoxLayout;
 import '../../utils/utils.dart' show getContentSizeOfLines;
 import '../../theme.dart'

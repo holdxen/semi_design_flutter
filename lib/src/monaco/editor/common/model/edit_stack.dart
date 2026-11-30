@@ -20,7 +20,7 @@ import '../../../base/common/buffer.dart'
 import '../../../base/common/resources.dart' show basename;
 import '../../../base/common/uri.dart' show URI;
 import '../../../nls.dart' show localize;
-import '../../../platform/undoRedo/common/undo_redo.dart'
+import '../../../platform/undo_redo/common/undo_redo.dart'
     show
         IResourceUndoRedoElement,
         IUndoRedoElement,

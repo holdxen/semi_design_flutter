@@ -6,9 +6,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/encodedTokenAttributes.dart'
+import '../lib/src/monaco/editor/common/encoded_token_attributes.dart'
     show StandardTokenType;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart';
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart';
 import '../lib/src/monaco/editor/common/languages/supports.dart'
     show ScopedLineTokens;
 

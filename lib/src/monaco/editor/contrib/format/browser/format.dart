@@ -16,7 +16,7 @@ import '../../../../base/common/errors.dart'
 import '../../../../base/common/linked_list.dart' show LinkedList;
 import '../../../../base/common/types.dart' show assertType;
 import '../../../../base/common/uri.dart' show URI;
-import '../../../../platform/accessibilitySignal/browser/accessibility_signal_service.dart'
+import '../../../../platform/accessibility_signal/browser/accessibility_signal_service.dart'
     show AccessibilitySignal;
 import '../../../../platform/commands/common/commands.dart'
     show CommandsRegistry;
@@ -31,7 +31,7 @@ import '../../../common/core/selection.dart' show Selection;
 import '../../../common/editor_common.dart' show ScrollType;
 import '../../../common/services/language_features.dart'
     show ILanguageFeaturesService;
-import '../../editorState/browser/editor_state.dart'
+import '../../editor_state/browser/editor_state.dart'
     show
         CodeEditorStateFlag,
         EditorStateCancellationTokenSource,

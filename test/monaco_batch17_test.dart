@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/list/splice.dart' as splice;
 import 'package:semi_design_flutter/src/monaco/base/common/sequence.dart' as seq;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/line_sequence.dart' as ls;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/line_sequence.dart' as ls;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart' as ranges;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/indentation/common/indent_utils.dart' as iu;
 import 'package:semi_design_flutter/src/monaco/editor/common/text_model_guides.dart' as guides;

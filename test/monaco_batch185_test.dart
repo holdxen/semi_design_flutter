@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom;
-import '../lib/src/monaco/base/browser/ui/highlightedlabel/highlightedLabel.dart' as hl;
+import '../lib/src/monaco/base/browser/ui/highlightedlabel/highlighted_label.dart' as hl;
 import '../lib/src/monaco/base/browser/ui/hover/hover.dart' as h;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegate.dart' as d;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegate2.dart' as d2;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegateFactory.dart' as f;
-import '../lib/src/monaco/base/browser/ui/keybindingLabel/keybindingLabel.dart' as kl;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate.dart' as d;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate2.dart' as d2;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate_factory.dart' as f;
+import '../lib/src/monaco/base/browser/ui/keybinding_label/keybinding_label.dart' as kl;
 import '../lib/src/monaco/base/common/keybindings.dart' as kb;
 
 Map<String, dynamic> _map(dynamic value) => (value as Map).cast<String, dynamic>();

@@ -29,7 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/range.dart';
 import '../lib/src/monaco/editor/common/languages.dart' as languages;
-import '../lib/src/monaco/editor/common/tokenizationRegistry.dart'
+import '../lib/src/monaco/editor/common/tokenization_registry.dart'
     as registry;
 
 Map<String, dynamic> _map(dynamic value) =>

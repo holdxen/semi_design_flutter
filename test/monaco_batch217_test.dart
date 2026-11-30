@@ -12,9 +12,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/controller/editContext/screenReaderUtils.dart'
+import '../lib/src/monaco/editor/browser/controller/edit_context/screen_reader_utils.dart'
     show ISimpleScreenReaderContentState;
-import '../lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextState.dart'
+import '../lib/src/monaco/editor/browser/controller/edit_context/text_area/text_area_edit_context_state.dart'
     as state;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;

@@ -1,8 +1,8 @@
-import '../../../src/monaco/editor/common/diff/legacyLinesDiffComputer.dart'
+import '../../../src/monaco/editor/common/diff/legacy_lines_diff_computer.dart'
     show LegacyLinesDiffComputer;
-import '../../../src/monaco/editor/common/diff/linesDiffComputer.dart'
+import '../../../src/monaco/editor/common/diff/lines_diff_computer.dart'
     show ILinesDiffComputerOptions, LinesDiff;
-import '../../../src/monaco/editor/common/diff/rangeMapping.dart'
+import '../../../src/monaco/editor/common/diff/range_mapping.dart'
     show DetailedLineRangeMapping;
 
 /// Line-level diff result between an original and a modified document.

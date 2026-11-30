@@ -39,7 +39,7 @@ import '../../../../../../common/core/2d/rect.dart' show Rect;
 import '../../../../../../common/core/edits/text_edit.dart' show TextReplacement;
 import '../../../../../../common/core/position.dart' show Position;
 import '../../../../../../common/core/ranges/offset_range.dart' show OffsetRange;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent;
 import '../theme.dart'
     show INLINE_EDITS_BORDER_RADIUS, getModifiedBorderColor;

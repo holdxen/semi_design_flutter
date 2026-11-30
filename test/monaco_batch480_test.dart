@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/test/browser/editorTestServices.dart'
+import '../lib/src/monaco/editor/test/browser/editor_test_services.dart'
     show TestGlobalStyleSheet;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch480_truth.json')

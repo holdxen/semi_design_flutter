@@ -8,11 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/browser/dom.dart' as dom show DomElement, document;
 import '../lib/src/monaco/base/common/color.dart' show Color;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_model.dart'
     show ColorPickerModel, IColorPresentation;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerWidget.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_widget.dart'
     show ColorPickerWidget;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show IThemeServiceType;
 
 Map<String, dynamic> _truth() =>

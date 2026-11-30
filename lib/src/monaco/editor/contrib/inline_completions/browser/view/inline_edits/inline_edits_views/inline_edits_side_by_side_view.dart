@@ -33,8 +33,8 @@ import '../../../../../../browser/observable_code_editor.dart'
 import '../../../../../../common/core/2d/rect.dart' show Rect;
 import '../../../../../../common/core/position.dart' show Position;
 import '../../../../../../common/core/ranges/line_range.dart' show LineRange;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edit_with_changes.dart' show InlineEditWithChanges;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../inline_edit_with_changes.dart' show InlineEditWithChanges;
+import '../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent;
 import '../theme.dart' show INLINE_EDITS_BORDER_RADIUS;
 import '../utils/utils.dart' show getContentRenderWidth, maxContentWidthInRange;

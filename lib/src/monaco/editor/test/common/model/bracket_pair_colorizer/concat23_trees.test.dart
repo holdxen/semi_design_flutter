@@ -6,11 +6,11 @@
 // is intentionally omitted here (the outer runner performs that check).
 // ---------------------------------------------------------------------------
 
-import '../../../../common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/ast.dart'
     show AstNode, AstNodeKind, ListAstNode, TextAstNode;
-import '../../../../common/model/bracketPairsTextModelPart/bracketPairsTree/concat23_trees.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/concat23_trees.dart'
     show concat23Trees;
-import '../../../../common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart'
     show toLength;
 
 /// 1:1: the suite-local `equals(node1, node2)` helper.

@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey;
-import '../lib/src/monaco/editor/contrib/suggest/browser/suggestAlternatives.dart'
+import '../lib/src/monaco/editor/contrib/suggest/browser/suggest_alternatives.dart'
     show ISelectedSuggestion, SuggestAlternatives;
 
 Map<String, dynamic> _truth() =>

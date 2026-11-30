@@ -2,7 +2,7 @@ import 'dart:convert' show jsonEncode;
 
 // Generated 1:1 from monospaceLineBreaksComputer.test.ts with replay recorders.
 
-import '../../../common/viewModel/monospace_line_breaks_computer.dart'
+import '../../../common/view_model/monospace_line_breaks_computer.dart'
     show MonospaceLineBreaksComputerFactory;
 import '../../../common/config/editor_options.dart' show WrappingIndent;
 import '../../../common/model_line_projection_data.dart'

@@ -35,15 +35,15 @@ import '../../../../../base/common/observable.dart'
         derived,
         observableValue,
         transaction;
-import '../../../../../base/common/observableInternal/change_tracker.dart'
+import '../../../../../base/common/observable_internal/change_tracker.dart'
     show ChangeSummary, recordChangesLazy;
 import '../../../../../base/common/observable_internal/experimental/reducer.dart'
     show IReducerOptions, observableReducerSettable;
-import '../../../../../base/common/observableInternal/utils/run_on_change.dart'
+import '../../../../../base/common/observable_internal/utils/run_on_change.dart'
     show runOnChange;
 import '../../../../../base/common/types.dart' show isDefined, isObject;
 import '../../../../../base/common/uri.dart' show URI;
-import '../../../../../platform/dataChannel/browser/forwarding_telemetry_service.dart'
+import '../../../../../platform/data_channel/browser/forwarding_telemetry_service.dart'
     show isCopilotLikeExtension;
 import '../../../../../platform/observable/common/platform_observable_utils.dart'
     show observableConfigValue;
@@ -62,13 +62,13 @@ import '../../../../common/model/text_model_string_edit.dart'
     show offsetEditFromContentChanges;
 import '../../../../common/services/completions_enablement.dart'
     show isCompletionsEnabledFromObject;
-import '../../../inlineCompletions/browser/structured_logger.dart' show formatRecordableLogEntry;
+import '../structured_logger.dart' show formatRecordableLogEntry;
 import '../telemetry.dart'
     show InlineCompletionEndOfLifeEvent, sendInlineCompletionsEndOfLifeTelemetry;
 import '../utils.dart' show wait;
-import '../../../inlineCompletions/browser/model/inline_suggestion_item.dart'
+import 'inline_suggestion_item.dart'
     show InlineSuggestionIdentity, InlineSuggestionItem;
-import '../../../inlineCompletions/browser/model/provide_inline_completions.dart'
+import 'provide_inline_completions.dart'
     show
         IInlineCompletionProviderResult,
         IInlineSuggestDataAction,
@@ -78,8 +78,8 @@ import '../../../inlineCompletions/browser/model/provide_inline_completions.dart
         InlineSuggestionList,
         provideInlineCompletions,
         runWhenCancelled;
-import '../../../inlineCompletions/browser/model/rename_symbol_processor.dart' show RenameSymbolProcessor;
-import '../../../inlineCompletions/browser/model/text_model_value_reference.dart' show TextModelValueReference;
+import 'rename_symbol_processor.dart' show RenameSymbolProcessor;
+import 'text_model_value_reference.dart' show TextModelValueReference;
 
 class _State {
   _State(this.inlineCompletions, this.suggestWidgetInlineCompletions);

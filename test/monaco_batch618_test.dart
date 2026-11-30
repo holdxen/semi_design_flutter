@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/unicodeHighlighter/browser/bannerController.dart'
+import '../lib/src/monaco/editor/contrib/unicode_highlighter/browser/banner_controller.dart'
     show
       BannerController,
       BannerControllerEnvironment,

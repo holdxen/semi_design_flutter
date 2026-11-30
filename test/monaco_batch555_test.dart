@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/wordHighlighter/browser/highlightDecorations.dart'
+import '../lib/src/monaco/editor/contrib/word_highlighter/browser/highlight_decorations.dart'
     show
         HighlightDecorationsColors,
         ModelDecorationOptions,

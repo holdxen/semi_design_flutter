@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/platform/quickinput/browser/tree/quickInputTree.dart'
+import '../lib/src/monaco/platform/quickinput/browser/tree/quick_input_tree.dart'
     show getParentNodeState;
 
 Map<String, dynamic> _truth() =>

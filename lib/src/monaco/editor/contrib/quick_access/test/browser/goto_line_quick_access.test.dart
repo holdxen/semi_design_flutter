@@ -9,7 +9,7 @@ import 'dart:io';
 import '../../../../../base/common/event.dart' show Event;
 import '../../../../../base/common/lifecycle.dart' show IDisposable;
 import '../../../../common/core/position.dart' show Position;
-import '../../../quickAccess/browser/goto_line_quick_access.dart'
+import '../../browser/goto_line_quick_access.dart'
     show AbstractGotoLineQuickAccessProvider;
 
 Map<String, dynamic> _truth() =>

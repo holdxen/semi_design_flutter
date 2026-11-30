@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Event;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/contextview/contextview.dart'
     show IContextViewProvider;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/selectBox/select_box.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/select_box/select_box.dart'
     as sb;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show Disposable;

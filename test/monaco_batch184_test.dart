@@ -4,15 +4,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom;
-import '../lib/src/monaco/base/browser/ui/countBadge/countBadge.dart' as cb;
+import '../lib/src/monaco/base/browser/ui/count_badge/count_badge.dart' as cb;
 import '../lib/src/monaco/base/browser/ui/hover/hover.dart' as h;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegate.dart' as d;
-import '../lib/src/monaco/base/browser/ui/hover/hoverDelegate2.dart' as d2;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate.dart' as d;
+import '../lib/src/monaco/base/browser/ui/hover/hover_delegate2.dart' as d2;
 import '../lib/src/monaco/base/browser/ui/toggle/switch.dart' as sw;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import '../lib/src/monaco/platform/hover/browser/hover.dart' as ph;
-import '../lib/src/monaco/platform/hover/browser/updatableHoverWidget.dart' as uh;
-import '../lib/src/monaco/platform/hover/test/browser/nullHoverService.dart' as nh;
+import '../lib/src/monaco/platform/hover/browser/updatable_hover_widget.dart' as uh;
+import '../lib/src/monaco/platform/hover/test/browser/null_hover_service.dart' as nh;
 
 Map<String, dynamic> _map(dynamic value) => (value as Map).cast<String, dynamic>();
 

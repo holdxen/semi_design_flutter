@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/gotoSymbol/browser/link/go_to_definition_at_position.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/goto_symbol/browser/link/go_to_definition_at_position.dart'
     as link;
 
 final Map<String, Object?> _truth =

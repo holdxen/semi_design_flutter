@@ -3,7 +3,7 @@
 import '../../../base/common/worker/web_worker.dart' show IWebWorkerClient;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
-import '../../webWorker/browser/web_worker_descriptor.dart' show WebWorkerDescriptor;
+import 'web_worker_descriptor.dart' show WebWorkerDescriptor;
 
 /// 1:1: `export const IWebWorkerService = createDecorator<IWebWorkerService>('IWebWorkerService')`
 final ServiceIdentifier<IWebWorkerServiceType> IWebWorkerService =

@@ -7,14 +7,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart';
-import '../lib/src/monaco/editor/common/core/editOperation.dart'
+import '../lib/src/monaco/editor/common/commands/command_interfaces.dart';
+import '../lib/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange, Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.dart'
+import '../lib/src/monaco/editor/contrib/in_place_replace/browser/in_place_replace_command.dart'
     show InPlaceReplaceCommand;
-import '../lib/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.dart'
+import '../lib/src/monaco/editor/contrib/insert_final_new_line/browser/insert_final_new_line_command.dart'
     show InsertFinalNewLineCommand, insertFinalNewLine;
 
 Map<String, dynamic> _map(dynamic value) =>

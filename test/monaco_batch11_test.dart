@@ -7,11 +7,11 @@ import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_zoom.
     as zoom;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/fixed_array.dart'
     as fa;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/before_edit_position_mapper.dart'
     as mapper;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/combine_text_edit_infos.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/combine_text_edit_infos.dart'
     as comb;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart'
     as len;
 
 mapper.TextEditInfo _edit(int sLine, int sCol, int eLine, int eCol,

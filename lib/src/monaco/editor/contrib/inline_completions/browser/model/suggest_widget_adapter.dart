@@ -28,7 +28,7 @@ import '../../../../common/core/range.dart' show Range;
 import '../../../../common/languages.dart'
     show CompletionItemInsertTextRule, SelectedSuggestionInfo;
 import '../../../snippet/browser/snippet_parser.dart' show SnippetParser;
-import '../../../inlineCompletions/browser/model/single_text_edit_helpers.dart'
+import 'single_text_edit_helpers.dart'
     show
         ITextModelForSingleTextEditHelpers,
         singleTextEditAugments,

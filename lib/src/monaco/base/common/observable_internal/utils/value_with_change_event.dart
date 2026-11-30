@@ -7,8 +7,8 @@
 import '../../event.dart' show eventFromObservableLight;
 import '../base.dart' show IObservable;
 import '../commonFacade/deps.dart' show Event, IValueWithChangeEvent;
-import '../../observableInternal/debug_name.dart' show DebugOwner;
-import '../../observableInternal/observables/observable_from_event.dart' show observableFromEvent;
+import '../debug_name.dart' show DebugOwner;
+import '../observables/observable_from_event.dart' show observableFromEvent;
 
 /// 1:1: `export class ValueWithChangeEventFromObservable<T> implements IValueWithChangeEvent<T>`
 class ValueWithChangeEventFromObservable<T>

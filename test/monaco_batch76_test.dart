@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_value.dart'
     as ov;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/utils/run_on_change.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/utils/run_on_change.dart'
     as roc;
 
 Map<String, dynamic> _truth() => jsonDecode(

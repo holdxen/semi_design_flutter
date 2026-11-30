@@ -13,18 +13,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/browser/viewParts/viewLines/viewLineOptions.dart'
+import '../lib/src/monaco/editor/browser/view_parts/view_lines/view_line_options.dart'
     as vlo;
-import '../lib/src/monaco/editor/common/config/editorConfiguration.dart'
+import '../lib/src/monaco/editor/common/config/editor_configuration.dart'
     show IEditorConfiguration;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show
         ConfigurationChangedEvent,
         EditorOption,
         IComputedEditorOptions,
         IEditorOptions,
         InternalEditorScrollbarOptions;
-import '../lib/src/monaco/editor/common/config/fontInfo.dart'
+import '../lib/src/monaco/editor/common/config/font_info.dart'
     show FontInfo, FontInfoOptions;
 import '../lib/src/monaco/platform/actions/common/actions.dart' show MenuId;
 import '../lib/src/monaco/platform/theme/common/theme.dart' show ColorScheme;

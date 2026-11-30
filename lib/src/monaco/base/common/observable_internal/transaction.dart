@@ -9,7 +9,7 @@ import './base.dart'
         IObserver,
         ITransaction,
         handleBugIndicatingErrorRecovery;
-import '../observableInternal/debug_name.dart' show getFunctionName;
+import 'debug_name.dart' show getFunctionName;
 import './logging/logging.dart' show getLogger;
 
 /// 1:1: `export function transaction(fn, getDebugName?)`

@@ -32,7 +32,7 @@ import '../../files/common/files.dart' show FileOperationError, FileOperationRes
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
 import '../../registry/common/platform.dart' show Registry;
-import '../../extensionManagement/common/extension_gallery_manifest.dart' show IExtensionGalleryManifest;
+import 'extension_gallery_manifest.dart' show IExtensionGalleryManifest;
 
 /// 1:1: `export const EXTENSION_IDENTIFIER_PATTERN`.
 const String EXTENSION_IDENTIFIER_PATTERN = r'^([a-z0-9A-Z][a-z0-9-A-Z]*)\.([a-z0-9A-Z][a-z0-9-A-Z]*)$';

@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../common/core/position.dart' show IPosition;
-import '../../../common/viewLayout/view_lines_viewport_data.dart'
+import '../../../common/view_layout/view_lines_viewport_data.dart'
     show ViewportData;
 
 /// 1:1: `ContentWidgetPositionPreference`.

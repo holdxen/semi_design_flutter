@@ -10,7 +10,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart'
     show ILogServiceType, LogLevel;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/multi_diff_editor_logging.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/multi_diff_editor_logging.dart'
     as logging;
 
 final Map<String, Object?> _truth =

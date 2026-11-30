@@ -7,7 +7,7 @@
 
 import 'dart:typed_data' show Uint32List;
 
-import '../../../contrib/semanticTokens/common/get_semantic_tokens.dart'
+import '../../../contrib/semantic_tokens/common/get_semantic_tokens.dart'
     show SemanticTokens, SemanticTokensLegend;
 import '../../../common/encoded_token_attributes.dart' show MetadataConsts;
 import '../../../common/services/semantic_tokens_provider_styling.dart'

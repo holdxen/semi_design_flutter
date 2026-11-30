@@ -7,7 +7,7 @@ import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollb
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element_options.dart' as seo;
 import 'package:semi_design_flutter/src/monaco/base/common/hot_reload.dart' as hr;
 import 'package:semi_design_flutter/src/monaco/base/common/scrollable.dart' as scr;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_descriptor.dart' as wwd;
+import 'package:semi_design_flutter/src/monaco/platform/web_worker/browser/web_worker_descriptor.dart' as wwd;
 
 // ---- DOM / timer fakes ----------------------------------------------------
 

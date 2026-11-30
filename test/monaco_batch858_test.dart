@@ -66,10 +66,10 @@ import 'package:semi_design_flutter/src/monaco/editor/common/text_model_edit_sou
     show EditSources, TextModelEditSource;
 import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/parameterHints/browser/parameter_hints_model.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/parameterHints/browser/provide_signature_help.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/parameter_hints/browser/parameter_hints_model.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/parameter_hints/browser/provide_signature_help.dart'
     show ISignatureHelpProvider, provideSignatureHelp;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/parameterHints/test/browser/parameter_hints_model.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/parameter_hints/test/browser/parameter_hints_model.test.dart'
     show
         ParameterHintsAssertion,
         ParameterHintsCase,
@@ -79,7 +79,7 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/parameterHints/tes
         parameterHintsModelTestCases;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 void main() {

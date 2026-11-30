@@ -1,6 +1,6 @@
 import 'dart:ui' show Color;
 
-import '../../../src/monaco/editor/standalone/common/standaloneTheme.dart'
+import '../../../src/monaco/editor/standalone/common/standalone_theme.dart'
     show IStandaloneThemeData;
 import '../../../src/monaco/editor/standalone/common/themes.dart'
     show vs, vs_dark;

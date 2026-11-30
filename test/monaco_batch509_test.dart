@@ -9,9 +9,9 @@ import '../lib/src/monaco/base/browser/dom.dart' as dom
     show DomElement, DomRect, document, windowCarrier;
 import '../lib/src/monaco/base/browser/window.dart' show mainWindow;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show IEditorHoverOptions;
-import '../lib/src/monaco/editor/contrib/hover/browser/resizableContentWidget.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/resizable_content_widget.dart'
     show ResizableContentWidget;
 
 Map<String, dynamic> _truth() =>

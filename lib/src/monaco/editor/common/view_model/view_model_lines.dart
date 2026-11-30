@@ -38,7 +38,7 @@ import '../text_model_guides.dart'
         IndentGuideHorizontalLine;
 import '../view_events.dart' as viewEvents;
 import '../view_model.dart' show ViewLineData;
-import '../viewModel/model_line_projection.dart'
+import 'model_line_projection.dart'
     show IModelLineProjection, createModelLineProjection;
 
 /// 1:1: `interface IViewModelLines extends IDisposable`.

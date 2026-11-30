@@ -9,7 +9,7 @@ import '../lib/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerContribution.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_contribution.dart'
     show ColorPickerContributionEnvironment, registerColorPickerContribution;
 
 Map<String, dynamic> _truth() =>

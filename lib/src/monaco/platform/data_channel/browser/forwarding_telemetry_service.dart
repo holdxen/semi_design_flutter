@@ -9,7 +9,7 @@
 //     are compile-time only; Dart uses Object? for the data payloads.
 // ---------------------------------------------------------------------------
 
-import '../../dataChannel/common/data_channel.dart' show IDataChannelServiceType;
+import '../common/data_channel.dart' show IDataChannelServiceType;
 import '../../telemetry/common/telemetry.dart'
     show ITelemetryData, ITelemetryServiceType;
 

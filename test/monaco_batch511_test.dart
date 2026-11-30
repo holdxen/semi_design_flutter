@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' show DomElement, DomEvent;
-import '../lib/src/monaco/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.dart'
+import '../lib/src/monaco/editor/standalone/browser/i_pad_show_keyboard/i_pad_show_keyboard.dart'
     show IPadShowKeyboard;
 
 Map<String, dynamic> _truth() =>

@@ -59,38 +59,38 @@ import '../../../../../common/diff/range_mapping.dart'
         DetailedLineRangeMapping,
         RangeMapping,
         lineRangeMappingFromRangeMappings;
-import '../../../../inlineCompletions/browser/model/inline_suggest_alternative_action.dart'
+import '../../model/inline_suggest_alternative_action.dart'
     show InlineSuggestAlternativeAction;
-import '../../../../inlineCompletions/browser/model/inline_suggestion_item.dart' show InlineSuggestionIdentity;
-import '../../../../inlineCompletions/browser/model/text_model_value_reference.dart' show TextModelValueReference;
-import '../../../../inlineCompletions/browser/view/inlineEdits/components/gutter_indicator_view.dart'
+import '../../model/inline_suggestion_item.dart' show InlineSuggestionIdentity;
+import '../../model/text_model_value_reference.dart' show TextModelValueReference;
+import 'components/gutter_indicator_view.dart'
     show InlineSuggestionGutterMenuData, SimpleInlineSuggestModel;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inline_edit_with_changes.dart' show InlineEditWithChanges;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_model.dart' show ModelPerInlineEdit;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import 'inline_edit_with_changes.dart' show InlineEditWithChanges;
+import 'inline_edits_model.dart' show ModelPerInlineEdit;
+import 'inline_edits_view_interface.dart'
     show
         InlineCompletionViewData,
         InlineCompletionViewKind,
         InlineEditTabAction;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_collapsed_view.dart'
+import 'inline_edits_views/inline_edits_collapsed_view.dart'
     show InlineEditsCollapsedView;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_custom_view.dart'
+import 'inline_edits_views/inline_edits_custom_view.dart'
     show InlineEditsCustomView;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_deletion_view.dart'
+import 'inline_edits_views/inline_edits_deletion_view.dart'
     show InlineEditsDeletionView;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_insertion_view.dart'
+import 'inline_edits_views/inline_edits_insertion_view.dart'
     show InlineEditsInsertionView;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_line_replacement_view.dart'
+import 'inline_edits_views/inline_edits_line_replacement_view.dart'
     show InlineEditsLineReplacementView;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inline_edits_long_distance_hint.dart'
+import 'inline_edits_views/long_distance_hint/inline_edits_long_distance_hint.dart'
     show ILongDistanceHint, ILongDistanceViewState, InlineEditsLongDistanceHint;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/original_editor_inline_diff_view.dart'
+import 'inline_edits_views/original_editor_inline_diff_view.dart'
     show IOriginalEditorInlineDiffViewState, OriginalEditorInlineDiffView;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_side_by_side_view.dart'
+import 'inline_edits_views/inline_edits_side_by_side_view.dart'
     show InlineEditsSideBySideView, fitsInsideViewport;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_word_replacement_view.dart'
+import 'inline_edits_views/inline_edits_word_replacement_view.dart'
     show InlineEditsWordReplacementView, WordReplacementsViewData;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jump_to_view.dart' show JumpToView;
+import 'inline_edits_views/jump_to_view.dart' show JumpToView;
 import './utils/utils.dart'
     show applyEditToModifiedRangeMappings, createReindentEdit;
 

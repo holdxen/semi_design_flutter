@@ -8,8 +8,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/browser/controller/editContext/native/nativeEditContextRegistry.dart';
-import '../lib/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextRegistry.dart';
+import '../lib/src/monaco/editor/browser/controller/edit_context/native/native_edit_context_registry.dart';
+import '../lib/src/monaco/editor/browser/controller/edit_context/text_area/text_area_edit_context_registry.dart';
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

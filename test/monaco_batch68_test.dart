@@ -30,7 +30,7 @@ import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/ext
     show getSingletonServiceDescriptors;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/web_worker/browser/web_worker_service.dart'
     as wws;
 import 'package:semi_design_flutter/src/monaco/platform/workspace/common/workspace.dart'
     as wscore;

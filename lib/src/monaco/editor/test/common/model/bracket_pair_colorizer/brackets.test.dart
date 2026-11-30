@@ -14,9 +14,9 @@ import '../../../../common/languages/language_configuration_registry.dart'
     show ResolvedLanguageConfiguration;
 import '../../../../common/languages/supports/language_brackets_configuration.dart'
     show BracketKind;
-import '../../../../common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart'
     show Length, toLength;
-import '../../../../common/model/bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/small_immutable_set.dart'
     show DenseKeyProvider, SmallImmutableSet, identityKeyProvider;
 import '../../modes/test_language_configuration_service.dart'
     show TestLanguageConfigurationService;

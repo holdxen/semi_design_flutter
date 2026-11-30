@@ -31,10 +31,10 @@ import '../../../../../../common/core/2d/point.dart' show Point;
 import '../../../../../../common/core/position.dart' show Position;
 import '../../../../../../common/core/2d/rect.dart' show Rect;
 import '../../../../../../common/core/edits/text_edit.dart' show TextReplacement;
-import '../../../../../inlineCompletions/browser/controller/command_ids.dart' show inlineSuggestCommitAlternativeActionId;
-import '../../../../../inlineCompletions/browser/model/inline_suggest_alternative_action.dart'
+import '../../../controller/command_ids.dart' show inlineSuggestCommitAlternativeActionId;
+import '../../../model/inline_suggest_alternative_action.dart'
     show InlineSuggestAlternativeAction;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent;
 import '../theme.dart'
     show

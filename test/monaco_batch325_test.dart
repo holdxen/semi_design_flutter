@@ -9,7 +9,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/model/indentationGuesser.dart' as guesser;
+import '../lib/src/monaco/editor/common/model/indentation_guesser.dart' as guesser;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

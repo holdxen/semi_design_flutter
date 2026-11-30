@@ -41,9 +41,9 @@ import '../../../base/common/uri.dart' show URI;
 import '../../../base/common/worker/web_worker.dart'
     show IWebWorkerClient, logOnceWebWorkerWarning;
 import '../../../platform/log/common/log.dart' show ILogServiceType;
-import '../../../platform/webWorker/browser/web_worker_descriptor.dart'
+import '../../../platform/web_worker/browser/web_worker_descriptor.dart'
     show WebWorkerDescriptor;
-import '../../../platform/webWorker/browser/web_worker_service.dart'
+import '../../../platform/web_worker/browser/web_worker_service.dart'
     show IWebWorkerServiceType;
 import '../../common/core/edits/string_edit.dart'
     show ISerializedStringReplacement, StringEdit;
@@ -76,9 +76,9 @@ import '../../common/services/language_features_service.dart'
     show LanguageFeaturesService;
 import '../../common/services/model.dart'
     show IModelServiceType, ITextModelForModelService;
-import '../../common/services/textModelSync/text_model_sync.impl.dart'
+import '../../common/services/text_model_sync/text_model_sync.impl.dart'
     show WorkerTextModelSyncClient;
-import '../../common/services/textModelSync/text_model_sync.protocol.dart'
+import '../../common/services/text_model_sync/text_model_sync.protocol.dart'
     show IRawModelData, IWorkerTextModelSyncChannelServer;
 import '../../common/services/text_resource_configuration.dart'
     show ITextResourceConfigurationServiceType;

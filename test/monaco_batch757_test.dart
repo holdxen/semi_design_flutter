@@ -13,9 +13,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/single_text_edit_helpers.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/single_text_edit_helpers.dart'
     show ITextModelForSingleTextEditHelpers;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/suggest_widget_adapter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/suggest_widget_adapter.dart'
     as target;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Emitter, Event;

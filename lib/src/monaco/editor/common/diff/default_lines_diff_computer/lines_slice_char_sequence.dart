@@ -6,7 +6,7 @@ import '../../../../base/common/char_code.dart' show CharCode;
 import '../../core/position.dart' show Position;
 import '../../core/range.dart' show Range;
 import '../../core/ranges/offset_range.dart' show OffsetRange;
-import '../defaultLinesDiffComputer/algorithms/diff_algorithm.dart' show ISequence;
+import 'algorithms/diff_algorithm.dart' show ISequence;
 import './utils.dart' show isSpace;
 
 class LinesSliceCharSequence implements ISequence {

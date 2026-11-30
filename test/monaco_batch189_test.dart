@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/browser/markdownRenderer.dart'
+import '../lib/src/monaco/base/browser/markdown_renderer.dart'
     as baseMarkdown;
-import '../lib/src/monaco/base/common/htmlContent.dart'
+import '../lib/src/monaco/base/common/html_content.dart'
     show MarkdownString, MarkdownStringTrustedOptions;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
@@ -13,8 +13,8 @@ import '../lib/src/monaco/platform/instantiation/common/descriptors.dart'
     show SyncDescriptor;
 import '../lib/src/monaco/platform/instantiation/common/extensions.dart'
     show getSingletonServiceDescriptors;
-import '../lib/src/monaco/platform/markdown/browser/markdownRenderer.dart' as mr;
-import '../lib/src/monaco/platform/opener/test/common/nullOpenerService.dart'
+import '../lib/src/monaco/platform/markdown/browser/markdown_renderer.dart' as mr;
+import '../lib/src/monaco/platform/opener/test/common/null_opener_service.dart'
     as nullOpener;
 
 Map<String, dynamic> _map(dynamic value) =>

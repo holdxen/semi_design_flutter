@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/platform/quickinput/browser/tree/quickInputTreeFilter.dart'
+import '../lib/src/monaco/platform/quickinput/browser/tree/quick_input_tree_filter.dart'
     show IQuickTreeItem, QuickInputTreeFilter, TreeVisibility, TreeFilterDataResult;
 
 Map<String, dynamic> _truth() =>

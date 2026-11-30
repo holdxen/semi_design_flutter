@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/browser/fast_dom_node.dart'
     as fdn;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/native_edit_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/edit_context/native/native_edit_context.dart'
     show NativeEditContext, NativeEditContextPlatform;
 import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;

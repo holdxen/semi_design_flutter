@@ -9,7 +9,7 @@
 import 'dart:collection' show HashMap;
 
 import '../../../base/common/actions.dart' show IAction;
-import '../../extensionManagement/common/extension_management.dart'
+import '../../extension_management/common/extension_management.dart'
     show EXTENSION_IDENTIFIER_REGEX;
 
 /// 1:1: `export enum NotificationTelemetryId`.

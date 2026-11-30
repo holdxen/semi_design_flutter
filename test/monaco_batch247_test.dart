@@ -18,7 +18,7 @@ import '../lib/src/monaco/base/common/event.dart' show Emitter, Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
-import '../lib/src/monaco/editor/contrib/gotoError/browser/markerNavigationService.dart'
+import '../lib/src/monaco/editor/contrib/goto_error/browser/marker_navigation_service.dart'
     as nav;
 import '../lib/src/monaco/platform/configuration/common/configuration.dart'
     show IConfigurationServiceType;

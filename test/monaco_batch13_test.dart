@@ -5,9 +5,9 @@
 //   platform/notification/common/notificationMessage.ts
 //   editor/browser/widget/multiDiffEditor/utils.ts
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towers_layout.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/utils/towers_layout.dart'
     as towers;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimap_char_sheet.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/minimap/minimap_char_sheet.dart'
     as sheet;
 import 'package:semi_design_flutter/src/monaco/editor/browser/config/tab_focus.dart'
     as tab;

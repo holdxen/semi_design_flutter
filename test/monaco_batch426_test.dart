@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/encodedTokenAttributes.dart'
+import '../lib/src/monaco/editor/common/encoded_token_attributes.dart'
     show StandardTokenType;
 import '../lib/src/monaco/editor/common/languages/supports.dart'
     show ScopedLineTokens;
-import '../lib/src/monaco/editor/test/common/modesTestUtils.dart'
+import '../lib/src/monaco/editor/test/common/modes_test_utils.dart'
     show TokenText, createFakeScopedLineTokens;
 
 Map<String, dynamic> _truth() {

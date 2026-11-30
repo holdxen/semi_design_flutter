@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPicker.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/hover_color_picker/hover_color_picker.dart'
     show colorDecorationInjectedTextMarker, isOnColorDecorator;
 
 Map<String, dynamic> _truth() =>

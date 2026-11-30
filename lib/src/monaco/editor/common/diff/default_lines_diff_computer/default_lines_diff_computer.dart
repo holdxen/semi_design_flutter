@@ -22,26 +22,26 @@ import '../range_mapping.dart'
       LineRangeMapping,
       RangeMapping,
       lineRangeMappingFromRangeMappings;
-import '../defaultLinesDiffComputer/algorithms/diff_algorithm.dart'
+import 'algorithms/diff_algorithm.dart'
     show
       DateTimeout,
       DiffAlgorithmResult,
       InfiniteTimeout,
       ITimeout,
       SequenceDiff;
-import '../defaultLinesDiffComputer/algorithms/dynamic_programming_diffing.dart'
+import 'algorithms/dynamic_programming_diffing.dart'
     show DynamicProgrammingDiffing;
-import '../defaultLinesDiffComputer/algorithms/myers_diff_algorithm.dart' show MyersDiffAlgorithm;
-import '../defaultLinesDiffComputer/compute_moved_lines.dart' show computeMovedLines;
-import '../defaultLinesDiffComputer/heuristic_sequence_optimizations.dart'
+import 'algorithms/myers_diff_algorithm.dart' show MyersDiffAlgorithm;
+import 'compute_moved_lines.dart' show computeMovedLines;
+import 'heuristic_sequence_optimizations.dart'
     show
       extendDiffsToEntireWordIfAppropriate,
       optimizeSequenceDiffs,
       removeShortMatches,
       removeVeryShortMatchingLinesBetweenDiffs,
       removeVeryShortMatchingTextBetweenLongDiffs;
-import '../defaultLinesDiffComputer/line_sequence.dart' show LineSequence;
-import '../defaultLinesDiffComputer/lines_slice_char_sequence.dart' show LinesSliceCharSequence;
+import 'line_sequence.dart' show LineSequence;
+import 'lines_slice_char_sequence.dart' show LinesSliceCharSequence;
 
 // Mirrors the source's `const check = false` debug switch without letting
 // the analyzer treat the guarded branches as statically dead code.

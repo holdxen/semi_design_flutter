@@ -1,17 +1,17 @@
 import '../../../src/monaco/editor/common/languages.dart'
     show Token, TokenizationResult;
-import '../../../src/monaco/editor/standalone/common/monarch/monarchCommon.dart'
+import '../../../src/monaco/editor/standalone/common/monarch/monarch_common.dart'
     show ILexer;
-import '../../../src/monaco/editor/standalone/common/monarch/monarchCompile.dart'
+import '../../../src/monaco/editor/standalone/common/monarch/monarch_compile.dart'
     show compile;
-import '../../../src/monaco/editor/standalone/common/monarch/monarchLexer.dart'
+import '../../../src/monaco/editor/standalone/common/monarch/monarch_lexer.dart'
     show
         IColorThemeForMonarch,
         IConfigurationForMonarch,
         ILanguageServiceForMonarch,
         IStandaloneThemeForMonarch,
         MonarchTokenizer;
-import '../../../src/monaco/editor/standalone/common/monarch/monarchTypes.dart'
+import '../../../src/monaco/editor/standalone/common/monarch/monarch_types.dart'
     show
         IMonarchLanguage,
         IMonarchLanguageRule,

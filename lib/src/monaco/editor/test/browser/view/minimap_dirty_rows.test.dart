@@ -8,7 +8,7 @@
 // is intentionally omitted here.
 // ---------------------------------------------------------------------------
 
-import '../../../browser/viewParts/minimap/minimap_dirty_rows.dart'
+import '../../../browser/view_parts/minimap/minimap_dirty_rows.dart'
     show IDirtyRows, RowSignatures;
 
 /// 1:1: `type Drawing = [y, height, signature, uniform]`

@@ -7,7 +7,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart'
     show KeyCode, KeyMod;
 import 'package:semi_design_flutter/src/monaco/editor/browser/editor_extensions.dart'
     show EditorAction;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/command_ids.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/controller/command_ids.dart'
     as ids;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/controller/commands.dart'
     as cmds;

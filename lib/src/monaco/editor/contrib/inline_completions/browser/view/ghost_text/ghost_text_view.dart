@@ -57,13 +57,13 @@ import '../../../../../common/languages.dart'
 import '../../../../../common/tokens/line_tokens.dart' show LineTokens;
 import '../../../../../common/tokens/token_with_text_array.dart'
     show TokenWithTextArray;
-import '../../../../../common/viewLayout/line_decorations.dart'
+import '../../../../../common/view_layout/line_decorations.dart'
     show LineDecoration;
-import '../../../../../common/viewModel/inline_decorations.dart'
+import '../../../../../common/view_model/inline_decorations.dart'
     show InlineDecorationType;
-import '../../../../inlineCompletions/browser/model/ghost_text.dart'
+import '../../model/ghost_text.dart'
     show GhostTextPart, GhostTextReplacement, IGhostTextLine;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../inline_edits/inline_edits_view_interface.dart'
     show InlineCompletionViewData;
 
 /// 1:1: `const USE_SQUIGGLES_FOR_WARNING = true`.

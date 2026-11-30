@@ -14,7 +14,7 @@ import '../model/text_model.dart' show getLineTokensWithInjections;
 import '../text_model_events.dart' show LineInjectedText;
 import '../tokens/line_tokens.dart' show LineTokens;
 import '../view_model.dart' show ViewLineData;
-import '../viewModel/inline_decorations.dart' as inlineDecorations;
+import 'inline_decorations.dart' as inlineDecorations;
 
 String _spaces(num count) => ' ' * count.toInt();
 

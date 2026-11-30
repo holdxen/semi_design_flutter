@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/changeRecorder.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/change_recorder.dart'
     show TextModelChangeRecorder;
 
 Map<String, dynamic> _truth() =>

@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_
     show OffsetRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/text/position_to_offset_impl.dart'
     show PositionOffsetTransformer;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/edit_kind.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/edit_kind.dart'
     show IEditKindTextModel, computeEditKind;
 
 Map<String, dynamic> _truth() => jsonDecode(

@@ -17,7 +17,7 @@ import '../../view/dynamic_view_overlay.dart' show DynamicViewOverlay;
 import '../../view/rendering_context.dart' show RenderingContext;
 import '../../../common/view_event_handler.dart' show ViewEventHandler;
 import '../../../common/view_model.dart' show ViewModelDecoration;
-import '../../viewParts/linesDecorations/lines_decorations.dart'
+import '../lines_decorations/lines_decorations.dart'
     show
         DecorationToRender,
         LineDecorationToRender,

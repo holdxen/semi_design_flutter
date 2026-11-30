@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/contrib/placeholderText/browser/placeholderTextContribution.dart'
+import '../lib/src/monaco/editor/contrib/placeholder_text/browser/placeholder_text_contribution.dart'
     show
         IObservableCodeEditor,
         IObservableValue,

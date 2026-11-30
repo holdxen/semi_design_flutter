@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import '../objective-c/objective_c.dart' as objective_c;
+import 'objective_c.dart' as objective_c;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

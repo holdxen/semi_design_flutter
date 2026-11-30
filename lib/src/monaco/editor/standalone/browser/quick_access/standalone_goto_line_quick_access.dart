@@ -29,7 +29,7 @@ import '../../../browser/services/code_editor_service.dart'
     show ICodeEditorServiceType;
 import '../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../common/standalone_strings.dart' show GoToLineNLS;
-import '../../../contrib/quickAccess/browser/goto_line_quick_access.dart'
+import '../../../contrib/quick_access/browser/goto_line_quick_access.dart'
     show AbstractGotoLineQuickAccessProvider;
 
 /// 1:1: `export class StandaloneGotoLineQuickAccessProvider`.

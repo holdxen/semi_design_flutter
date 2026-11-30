@@ -36,7 +36,7 @@ import '../../../../../../common/core/2d/point.dart' show Point;
 import '../../../../../../common/core/2d/rect.dart' show Rect;
 import '../../../../../../common/core/position.dart' show Position;
 import '../../../../../../common/core/range.dart' show Range;
-import '../../../../../inlineCompletions/browser/controller/command_ids.dart' show inlineSuggestCommitId;
+import '../../../controller/command_ids.dart' show inlineSuggestCommitId;
 import '../theme.dart'
     show
         getEditorBlendedColor,

@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/hierarchical_kind.dart'
     show HierarchicalKind;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/dropOrPasteInto/browser/drop_into_editor_controller.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/drop_or_paste_into/browser/drop_into_editor_controller.dart'
     as sut;
 
 class _Env {

@@ -18,15 +18,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/date.dart' show IntlCollator;
-import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart';
-import '../lib/src/monaco/editor/common/commands/trimTrailingWhitespaceCommand.dart';
-import '../lib/src/monaco/editor/common/core/editOperation.dart';
+import '../lib/src/monaco/editor/common/commands/command_interfaces.dart';
+import '../lib/src/monaco/editor/common/commands/trim_trailing_whitespace_command.dart';
+import '../lib/src/monaco/editor/common/core/edit_operation.dart';
 import '../lib/src/monaco/editor/common/core/position.dart';
 import '../lib/src/monaco/editor/common/core/range.dart';
 import '../lib/src/monaco/editor/common/core/selection.dart';
-import '../lib/src/monaco/editor/contrib/caretOperations/browser/moveCaretCommand.dart';
-import '../lib/src/monaco/editor/contrib/linesOperations/browser/copyLinesCommand.dart';
-import '../lib/src/monaco/editor/contrib/linesOperations/browser/sortLinesCommand.dart';
+import '../lib/src/monaco/editor/contrib/caret_operations/browser/move_caret_command.dart';
+import '../lib/src/monaco/editor/contrib/lines_operations/browser/copy_lines_command.dart';
+import '../lib/src/monaco/editor/contrib/lines_operations/browser/sort_lines_command.dart';
 
 Map<String, dynamic> _map(dynamic value) => (value as Map).cast<String, dynamic>();
 

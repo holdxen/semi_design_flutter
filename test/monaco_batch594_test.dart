@@ -8,9 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKeyServiceType;
 import '../lib/src/monaco/platform/actions/common/actions.dart' show MenuId;
-import '../lib/src/monaco/platform/contextview/browser/contextMenuService.dart'
+import '../lib/src/monaco/platform/contextview/browser/context_menu_service.dart'
     show ContextMenuService, ContextMenuServiceEnvironment, IContextMenuHandler;
-import '../lib/src/monaco/platform/contextview/browser/contextView.dart'
+import '../lib/src/monaco/platform/contextview/browser/context_view.dart'
     show IContextMenuMenuDelegate;
 
 Map<String, dynamic> _truth() =>

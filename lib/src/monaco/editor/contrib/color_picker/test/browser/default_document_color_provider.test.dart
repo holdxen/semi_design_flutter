@@ -5,7 +5,7 @@
 
 import '../../../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../../common/core/range.dart' show Range;
-import '../../../colorPicker/browser/default_document_color_provider.dart'
+import '../../browser/default_document_color_provider.dart'
     show
         ColorInfo,
         ColorInformation,

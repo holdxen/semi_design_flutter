@@ -17,7 +17,7 @@ import 'dart:math' as math show min;
 
 import '../../../../base/browser/dom.dart'
     show DomElement, computeScreenAwareSize, document, getWindow;
-import '../../../../base/browser/ui/mouseCursor/mouse_cursor.dart'
+import '../../../../base/browser/ui/mouse_cursor/mouse_cursor.dart'
     show MOUSE_CURSOR_TEXT_CSS_CLASS_NAME;
 import '../../../../base/common/strings.dart' show getCharContainingOffset;
 import '../../../common/config/editor_options.dart'
@@ -26,7 +26,7 @@ import '../../../common/config/font_info.dart' show FontInfo;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/view_events.dart' show ViewConfigurationChangedEvent;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 import '../../config/dom_font_info.dart' show applyFontInfo;
 import '../../view/rendering_context.dart'
     show HorizontalPosition, LineVisibleRanges, RenderingContext,

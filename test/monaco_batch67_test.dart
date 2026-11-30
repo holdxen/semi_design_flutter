@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' as plat;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/editor_features.dart' as ef;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/inline_completion_context_keys.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/controller/inline_completion_context_keys.dart'
     as ic;
 import 'package:semi_design_flutter/src/monaco/platform/backup/common/backup.dart' as bk;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart'

@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RenderingContext;
-import '../lib/src/monaco/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.dart'
+import '../lib/src/monaco/editor/browser/view_parts/current_line_highlight/current_line_highlight.dart'
     show
         AbstractLineHighlightOverlay,
         CurrentLineHighlightOverlay,
         CurrentLineMarginHighlightOverlay;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;

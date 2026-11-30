@@ -21,10 +21,10 @@ import '../../../../base/common/errors.dart' show onUnexpectedError;
 import '../../../../base/common/lifecycle.dart'
     show Disposable, DisposableStore, IDisposable, MutableDisposable;
 import '../../../common/config/editor_options.dart' show EditorOption;
-import '../../documentSymbols/browser/outline_model.dart'
+import '../../document_symbols/browser/outline_model.dart'
     show OutlineElement, OutlineGroup, OutlineModel, TreeElement;
 import '../../folding/browser/folding_ranges.dart' show FoldingRegions;
-import '../../stickyScroll/browser/sticky_scroll_element.dart'
+import 'sticky_scroll_element.dart'
     show StickyElement, StickyModel, StickyRange;
 
 /// 1:1: `enum ModelProvider`.

@@ -31,8 +31,8 @@ import '../../../common/core/selection.dart' show Selection;
 import '../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import '../../smartSelect/browser/bracket_selections.dart' show BracketSelectionRangeProvider;
-import '../../smartSelect/browser/word_selections.dart' show WordSelectionRangeProvider;
+import 'bracket_selections.dart' show BracketSelectionRangeProvider;
+import 'word_selections.dart' show WordSelectionRangeProvider;
 
 class SelectionRanges {
   SelectionRanges(this.index, this.ranges);

@@ -7,10 +7,10 @@
 
 import '../base.dart' show ISettableObservable;
 import '../commonFacade/deps.dart' show EqualityComparer, strictEquals;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData, IDebugNameData;
-import '../../observableInternal/observables/lazy_observable_value.dart' show LazyObservableValue;
-import '../../observableInternal/observables/observable_value.dart' show ObservableValue;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData, IDebugNameData;
+import 'lazy_observable_value.dart' show LazyObservableValue;
+import 'observable_value.dart' show ObservableValue;
 
 /// 1:1: `IDebugNameData & { equalsFn?: EqualityComparer<T>; lazy?: boolean }`
 class ObservableValueOpts<T> implements IDebugNameData {

@@ -22,9 +22,9 @@ import '../lib/src/monaco/base/common/platform.dart' as platform;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/platform/dialogs/common/dialogs.dart' as dialogs;
 import '../lib/src/monaco/platform/dnd/browser/dnd.dart' as dndPort;
-import '../lib/src/monaco/platform/files/browser/htmlFileSystemProvider.dart'
+import '../lib/src/monaco/platform/files/browser/html_file_system_provider.dart'
     show HTMLFileSystemProvider;
-import '../lib/src/monaco/platform/files/browser/webFileSystemAccess.dart'
+import '../lib/src/monaco/platform/files/browser/web_file_system_access.dart'
     show webFileSystemAccessGetProp;
 import '../lib/src/monaco/platform/files/common/files.dart' as filesPlatform;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'

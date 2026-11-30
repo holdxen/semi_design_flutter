@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/treeSitter/tree_sitter_syntax_token_backend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tree_sitter/tree_sitter_syntax_token_backend.dart'
     as target;
 
 final Map<String, Object?> _truth = (jsonDecode(

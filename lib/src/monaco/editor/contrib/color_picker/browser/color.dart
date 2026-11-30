@@ -22,8 +22,8 @@ import '../../../../platform/configuration/common/configuration.dart'
 import '../../../browser/editor_extensions_contracts.dart'
     show ServicesAccessor;
 import '../../../common/services/model.dart' show IModelService;
-import '../../colorPicker/browser/color_picker_model.dart' show IColorPresentation;
-import '../../colorPicker/browser/default_document_color_provider.dart' show DefaultDocumentColorProvider;
+import 'color_picker_model.dart' show IColorPresentation;
+import 'default_document_color_provider.dart' show DefaultDocumentColorProvider;
 
 /// 1:1: `interface DocumentColorProvider` (erased carrier).
 abstract class DocumentColorProvider {

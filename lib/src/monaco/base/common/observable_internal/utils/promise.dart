@@ -10,7 +10,7 @@ import 'dart:async';
 import '../../lifecycle.dart' show DisposableStore;
 import '../base.dart' show IObservable, ISettableObservable;
 import '../observables/derived.dart' show derived;
-import '../../observableInternal/observables/observable_value.dart' show observableValue;
+import '../observables/observable_value.dart' show observableValue;
 import '../reactions/autorun.dart' show autorun;
 import '../transaction.dart' show transaction;
 

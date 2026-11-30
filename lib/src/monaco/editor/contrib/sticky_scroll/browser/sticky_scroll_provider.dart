@@ -4,7 +4,7 @@
 // selection algorithm can be replayed headlessly; algorithms are unchanged.
 
 import '../../../../base/common/arrays.dart' show binarySearch;
-import '../../stickyScroll/browser/sticky_scroll_element.dart'
+import 'sticky_scroll_element.dart'
     show StickyElement, StickyModel, StickyRange;
 
 /// 1:1: `export class StickyLineCandidate`.

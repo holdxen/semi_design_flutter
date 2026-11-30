@@ -7,11 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart' show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart' show LineRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart' show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/diff_algorithm.dart' as da;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/compute_moved_lines.dart' as cml;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/heuristic_sequence_optimizations.dart' as h;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/line_sequence.dart' as ls;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/lines_slice_char_sequence.dart' as lschar;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/algorithms/diff_algorithm.dart' as da;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/compute_moved_lines.dart' as cml;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/heuristic_sequence_optimizations.dart' as h;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/line_sequence.dart' as ls;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/lines_slice_char_sequence.dart' as lschar;
 import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart' as rm;
 
 final Map<String, dynamic> truth =

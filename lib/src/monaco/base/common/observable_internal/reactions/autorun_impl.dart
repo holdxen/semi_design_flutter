@@ -11,7 +11,7 @@ import '../base.dart'
         IObservableWithChange,
         IObserver,
         IReaderWithStore;
-import '../../observableInternal/change_tracker.dart' show IChangeContext, IChangeTracker;
+import '../change_tracker.dart' show IChangeContext, IChangeTracker;
 import '../commonFacade/deps.dart'
     show
         BugIndicatingError,
@@ -21,8 +21,8 @@ import '../commonFacade/deps.dart'
         markAsDisposed,
         onBugIndicatingError,
         trackDisposable;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData;
 import '../logging/logging.dart' show getLogger;
 
 /// 1:1: `export const enum AutorunState`

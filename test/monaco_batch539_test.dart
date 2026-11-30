@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/editor/contrib/suggest/browser/suggestOvertypingCapturer.dart'
+import '../lib/src/monaco/editor/contrib/suggest/browser/suggest_overtyping_capturer.dart'
     show OvertypingCapturer, OvertypedInfo;
 
 Map<String, dynamic> _truth() =>

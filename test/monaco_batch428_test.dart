@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart'
+import '../lib/src/monaco/editor/common/commands/command_interfaces.dart'
     show
         ICommand,
         ICursorStateComputerData,
@@ -11,7 +11,7 @@ import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart'
         ILineTokensForCommand,
         ITokenizationForCommand,
         ITextModelForCommand;
-import '../lib/src/monaco/editor/common/commands/replaceCommand.dart'
+import '../lib/src/monaco/editor/common/commands/replace_command.dart'
     show
         ReplaceCommand,
         ReplaceCommandThatPreservesSelection,

@@ -16,7 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/actions.dart' show IAction;
 import '../lib/src/monaco/base/common/event.dart' as event;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
-import '../lib/src/monaco/platform/accessibility/browser/accessibleView.dart'
+import '../lib/src/monaco/platform/accessibility/browser/accessible_view.dart'
     as av;
 
 Map<String, dynamic> _map(dynamic value) =>

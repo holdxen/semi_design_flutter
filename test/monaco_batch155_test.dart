@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart'
     show KeyCode, KeyMod;
 import 'package:semi_design_flutter/src/monaco/editor/browser/config/tab_focus.dart'
     show TabFocus;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/toggleTabFocusMode/browser/toggle_tab_focus_mode.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/toggle_tab_focus_mode/browser/toggle_tab_focus_mode.dart'
     as ttf;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor, ServiceIdentifier;

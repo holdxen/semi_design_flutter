@@ -77,13 +77,13 @@ import 'package:semi_design_flutter/src/monaco/editor/common/text_model_edit_sou
     show EditSources, TextModelEditSource;
 import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/linkedEditing/browser/linked_editing.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/linked_editing/browser/linked_editing.dart'
     show LinkedEditingContribution;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ===========================================================================

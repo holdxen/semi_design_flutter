@@ -25,7 +25,7 @@ import '../../files/common/files.dart' as files;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
 import '../../log/common/log.dart' as log;
-import '../../uriIdentity/common/uri_identity.dart' as uriIdentity;
+import '../../uri_identity/common/uri_identity.dart' as uriIdentity;
 import '../../workspace/common/workspace.dart' as workspace;
 
 /// 1:1: `export const AGENTS_WINDOW_PROFILE_ID = 'agents'`

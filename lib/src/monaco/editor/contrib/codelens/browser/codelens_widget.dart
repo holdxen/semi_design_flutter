@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/browser/dom.dart' as dom;
-import '../../../../base/browser/ui/iconLabel/icon_labels.dart' as icon_labels;
+import '../../../../base/browser/ui/icon_label/icon_labels.dart' as icon_labels;
 import '../../../../base/common/uint.dart' show Constants;
 import '../../../browser/editor_browser.dart' show ContentWidgetPositionPreference;
 import '../../../common/core/range.dart' show Range;

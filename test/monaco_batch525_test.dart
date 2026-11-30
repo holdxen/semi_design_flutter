@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/parameterHints/browser/parameterHints.dart'
+import '../lib/src/monaco/editor/contrib/parameter_hints/browser/parameter_hints.dart'
     show ParameterHintsController, TriggerParameterHintsAction, registerParameterHints;
 import '../lib/src/monaco/editor/common/languages.dart'
     show SignatureHelpTriggerKind;
-import '../lib/src/monaco/editor/contrib/parameterHints/browser/parameterHintsModel.dart'
+import '../lib/src/monaco/editor/contrib/parameter_hints/browser/parameter_hints_model.dart'
     show TriggerContext;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;

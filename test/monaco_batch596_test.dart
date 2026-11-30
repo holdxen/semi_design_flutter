@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/services/editorWebWorkerMain.dart'
+import '../lib/src/monaco/editor/common/services/editor_web_worker_main.dart'
     show EditorWebWorkerMainEnvironment, bootstrapEditorWebWorker;
 
 Map<String, dynamic> _truth() =>

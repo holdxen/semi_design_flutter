@@ -19,7 +19,7 @@ import '../../log/common/log.dart' show ILoggerResource, LogLevel;
 import '../../policy/common/policy.dart'
     show PolicyDefinition, PolicyValue;
 import '../../theme/common/theme_service.dart' show IPartsSplash;
-import '../../userDataProfile/common/user_data_profile.dart'
+import '../../user_data_profile/common/user_data_profile.dart'
     show IUserDataProfile;
 import '../../workspace/common/workspace.dart'
     show

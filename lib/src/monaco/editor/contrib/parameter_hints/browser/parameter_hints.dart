@@ -23,9 +23,9 @@ import '../../../browser/editor_extensions.dart'
         registerEditorContribution;
 import '../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../common/languages.dart' show SignatureHelpTriggerKind;
-import '../../parameterHints/browser/parameter_hints_model.dart'
+import 'parameter_hints_model.dart'
     show ParameterHintsModel, TriggerContext;
-import '../../parameterHints/browser/provide_signature_help.dart' show Context, provideSignatureHelp;
+import 'provide_signature_help.dart' show Context, provideSignatureHelp;
 
 /// 1:1: `export class ParameterHintsController`.
 class ParameterHintsController {

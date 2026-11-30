@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/standalone/browser/standaloneCodeEditorService.dart'
+import '../lib/src/monaco/editor/standalone/browser/standalone_code_editor_service.dart'
     show StandaloneCodeEditorService;
 
 Map<String, dynamic> _truth() =>

@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/placeholderText/browser/placeholderText.contribution.dart'
+import '../lib/src/monaco/editor/contrib/placeholder_text/browser/placeholder_text.contribution_reexport.dart'
     show
         PlaceholderTextContributionEnvironment,
         registerPlaceholderTextContribution;

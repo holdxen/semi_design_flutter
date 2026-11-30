@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/editorCommon.dart';
+import '../lib/src/monaco/editor/common/editor_common.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/batch241_truth.json');

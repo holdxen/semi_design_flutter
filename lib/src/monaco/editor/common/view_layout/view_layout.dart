@@ -26,8 +26,8 @@ import '../config/editor_options.dart'
 import '../editor_common.dart' show ScrollType;
 import '../view_model.dart' show Viewport;
 import '../view_model_event_dispatcher.dart' show ContentSizeChangedEvent;
-import '../viewLayout/line_heights.dart' show CustomLineHeightData;
-import '../viewLayout/lines_layout.dart'
+import 'line_heights.dart' show CustomLineHeightData;
+import 'lines_layout.dart'
     show
         EditorWhitespace,
         ILineHeightChangeAccessor,

@@ -10,8 +10,8 @@ import '../../../../../base/browser/global_pointer_move_monitor.dart'
 import '../../../../../base/common/color.dart' show Color, ColorFormatCSS, RGBA;
 import '../../../../../base/common/event.dart' show Emitter, Event;
 import '../../../../../base/common/lifecycle.dart' show Disposable, IDisposable;
-import '../../../colorPicker/browser/color_picker_model.dart' show ColorPickerModel;
-import '../../../colorPicker/browser/color_picker_participant_utils.dart' show ColorPickerWidgetType;
+import '../color_picker_model.dart' show ColorPickerModel;
+import '../color_picker_participant_utils.dart' show ColorPickerWidgetType;
 
 dom.DomElement _append(dom.DomElement parent, Object child) {
   parent.append(child);

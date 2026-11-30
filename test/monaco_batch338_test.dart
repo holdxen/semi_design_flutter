@@ -10,17 +10,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/errors.dart' show errorHandler;
-import '../lib/src/monaco/base/common/htmlContent.dart' show MarkdownString;
-import '../lib/src/monaco/editor/common/diff/linesDiffComputer.dart'
+import '../lib/src/monaco/base/common/html_content.dart' show MarkdownString;
+import '../lib/src/monaco/editor/common/diff/lines_diff_computer.dart'
     show ILinesDiffComputer, ILinesDiffComputerOptions, LinesDiff;
-import '../lib/src/monaco/editor/common/diff/linesDiffWithFallback.dart'
+import '../lib/src/monaco/editor/common/diff/lines_diff_with_fallback.dart'
     show resolveLinesDiffComputerWithFallback;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart'
     show IndentationRule;
-import '../lib/src/monaco/editor/common/languages/supports/indentRules.dart'
+import '../lib/src/monaco/editor/common/languages/supports/indent_rules.dart'
     show IndentConsts, IndentRulesSupport;
 import '../lib/src/monaco/editor/common/model.dart' show GlyphMarginLane;
-import '../lib/src/monaco/editor/contrib/hover/browser/glyphHoverComputer.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/glyph_hover_computer.dart'
     show
         GlyphHoverComputer,
         GlyphHoverComputerOptions,

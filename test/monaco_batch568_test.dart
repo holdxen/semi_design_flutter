@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/inline_completions.contribution.dart'
     show
         InlineCompletionsContributionEnvironment,
         registerInlineCompletionsContributions;

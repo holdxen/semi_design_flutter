@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
-import '../lib/src/monaco/editor/contrib/hover/browser/hoverContribution.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/hover_contribution.dart'
     show HoverContributionEnvironment, registerHoverContributions;
 
 Map<String, dynamic> _truth() =>

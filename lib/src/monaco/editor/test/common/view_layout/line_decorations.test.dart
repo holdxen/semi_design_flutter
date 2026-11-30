@@ -4,9 +4,9 @@
 // ---------------------------------------------------------------------------
 
 import '../../../common/core/range.dart' show Range;
-import '../../../common/viewLayout/line_decorations.dart'
+import '../../../common/view_layout/line_decorations.dart'
     show DecorationSegment, LineDecoration, LineDecorationsNormalizer;
-import '../../../common/viewModel/inline_decorations.dart'
+import '../../../common/view_model/inline_decorations.dart'
     show InlineDecoration, InlineDecorationType;
 
 const String _text = 'abcabcabcabcabcabcabcabcabcabc';

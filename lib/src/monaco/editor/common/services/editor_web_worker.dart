@@ -47,7 +47,7 @@ import '../core/range.dart' show IRange, Range;
 import '../core/text/abstract_text.dart' show StringText;
 import '../core/text/position_to_offset.dart' show ensureDependenciesAreSet;
 import '../core/word_helper.dart' show IWordAtPosition, WordDefinition;
-import '../diff/defaultLinesDiffComputer/default_lines_diff_computer.dart'
+import '../diff/default_lines_diff_computer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
 import '../diff/document_diff_provider.dart'
     show IDocumentDiffProviderOptions;
@@ -73,9 +73,9 @@ import '../model/mirror_text_model.dart'
     show IModelChangedEvent, IMirrorTextModel;
 import './find_section_headers.dart'
     show FindSectionHeaderOptions, SectionHeader, findSectionHeaders;
-import './textModelSync/text_model_sync.impl.dart'
+import 'text_model_sync/text_model_sync.impl.dart'
     show ICommonModel, WorkerTextModelSyncServer;
-import './textModelSync/text_model_sync.protocol.dart'
+import 'text_model_sync/text_model_sync.protocol.dart'
     show IRawModelData, IWorkerTextModelSyncChannelServer;
 import './unicode_text_model_highlighter.dart' as unicode;
 import './editor_worker.dart'

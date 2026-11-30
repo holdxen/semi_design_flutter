@@ -11,9 +11,9 @@ import '../../hover/browser/hover_types.dart'
     show IEditorHoverColorPickerWidget;
 import '../../../../platform/theme/common/theme_service.dart'
     show IThemeServiceType;
-import '../../colorPicker/browser/color_picker_model.dart' show ColorPickerModel;
-import '../../colorPicker/browser/colorPickerParts/color_picker_body.dart' show ColorPickerBody;
-import '../../colorPicker/browser/colorPickerParts/color_picker_header.dart' show ColorPickerHeader;
+import 'color_picker_model.dart' show ColorPickerModel;
+import 'color_picker_parts/color_picker_body.dart' show ColorPickerBody;
+import 'color_picker_parts/color_picker_header.dart' show ColorPickerHeader;
 
 dom.DomElement _dollar(String selector) {
   final List<String> parts = selector.split('.');

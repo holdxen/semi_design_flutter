@@ -5,11 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/dom_reading_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/view_lines/dom_reading_context.dart'
     show DomReadElement, DomReadingContext;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/range_util.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/view_lines/range_util.dart'
     show ClientRect, IDomRange, IElementNode, RangeUtil, RangeUtilEnvironment;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/view_line.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/view_lines/view_line.dart'
     show
         CharacterMapping,
         IViewLineElement,
@@ -35,9 +35,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart
     show Selection;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/string_builder.dart'
     show StringBuilder;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_layout/view_lines_viewport_data.dart'
     show IPartialViewLinesViewportData, IViewModelForViewportData, ViewportData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/inline_decorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/inline_decorations.dart'
     show InlineDecoration;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'
     show ColorScheme;

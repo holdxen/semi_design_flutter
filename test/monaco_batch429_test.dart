@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart'
+import '../lib/src/monaco/editor/common/commands/command_interfaces.dart'
     show
         ICursorStateComputerData,
         IEditOperationBuilder,
         ILineTokensForCommand,
         ITokenizationForCommand,
         ITextModelForCommand;
-import '../lib/src/monaco/editor/common/commands/columnSelectionPasteCommand.dart'
+import '../lib/src/monaco/editor/common/commands/column_selection_paste_command.dart'
     show ColumnSelectionPasteCommand;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;

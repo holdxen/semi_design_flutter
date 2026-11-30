@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show FloatHorizontalRange;
-import '../lib/src/monaco/editor/browser/viewParts/viewLines/rangeUtil.dart'
+import '../lib/src/monaco/editor/browser/view_parts/view_lines/range_util.dart'
     show
         ClientRect,
         IDomRange,

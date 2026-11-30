@@ -16,8 +16,8 @@ import '../../../languages/supports/language_brackets_configuration.dart'
 import './tokenizer.dart' show OpeningBracketId;
 import './length.dart'
     show Length, lengthAdd, lengthGetLineCount, lengthToObj, lengthZero;
-import '../../bracketPairsTextModelPart/bracketPairsTree/node_reader.dart' show IReaderAstNode;
-import '../../bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart' show SmallImmutableSet;
+import 'node_reader.dart' show IReaderAstNode;
+import 'small_immutable_set.dart' show SmallImmutableSet;
 
 /// 1:1: `const enum AstNodeKind`
 class AstNodeKind {

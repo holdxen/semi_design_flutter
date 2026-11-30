@@ -5,20 +5,20 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.dart'
+import '../lib/src/monaco/editor/standalone/browser/quick_access/standalone_goto_line_quick_access.dart'
     show
         GotoLineAction,
         GotoOffsetAction,
         StandaloneGotoLineQuickAccessProvider,
         registerStandaloneGotoLineQuickAccess;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart' show IContextKeyServiceType;
-import '../lib/src/monaco/editor/browser/services/codeEditorService.dart'
+import '../lib/src/monaco/editor/browser/services/code_editor_service.dart'
     show ICodeEditorServiceType;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;
-import '../lib/src/monaco/platform/quickinput/common/quickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_access.dart'
     show Extensions, IQuickAccessProviderHelp, IQuickAccessRegistry, quickAccessRegistryRegistration;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     show IQuickInputService;
 import '../lib/src/monaco/platform/registry/common/platform.dart' show Registry;
 

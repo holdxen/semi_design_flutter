@@ -29,7 +29,7 @@ import '../../../../browser/observable_code_editor.dart'
 import '../../../../common/config/editor_options.dart' show EditorOption;
 import '../../../../common/core/ranges/line_range.dart' show LineRange;
 import '../utils.dart' show convertItemsToStableObservables;
-import '../../../inlineCompletions/browser/model/ghost_text.dart' show GhostTextOrReplacement;
+import '../model/ghost_text.dart' show GhostTextOrReplacement;
 
 /// 1:1: `function countPrefixRepeats(str, prefix)`.
 int countPrefixRepeats(String str, String prefix) {

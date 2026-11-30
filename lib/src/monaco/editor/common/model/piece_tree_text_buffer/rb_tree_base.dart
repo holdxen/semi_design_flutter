@@ -14,7 +14,7 @@
 
 // 1:1: TS imports Piece/PieceTreeBase from pieceTreeBase.ts; Dart supports
 // the same circular import, so the real classes are used directly.
-import '../pieceTreeTextBuffer/piece_tree_base.dart' show Piece, PieceTreeBase;
+import 'piece_tree_base.dart' show Piece, PieceTreeBase;
 
 /// 1:1: `export class TreeNode`.
 class TreeNode {

@@ -47,7 +47,7 @@ import '../find_section_headers.dart' show ISectionHeaderFinderTarget;
 import '../model.dart' show IModelServiceType, ITextModelForModelService;
 import '../unicode_text_model_highlighter.dart'
     show IUnicodeCharacterSearcherTarget;
-import '../textModelSync/text_model_sync.protocol.dart'
+import 'text_model_sync.protocol.dart'
     show IRawModelData, IWorkerTextModelSyncChannelServer, RawModelData;
 
 /// 1:1: `STOP_SYNC_MODEL_DELTA_TIME_MS`

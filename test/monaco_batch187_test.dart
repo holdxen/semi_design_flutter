@@ -8,7 +8,7 @@ import '../lib/src/monaco/base/common/uri.dart' show URI, UriComponents;
 import '../lib/src/monaco/platform/configuration/common/configuration.dart'
     show IConfigurationServiceType;
 import '../lib/src/monaco/platform/editor/common/editor.dart' as ed;
-import '../lib/src/monaco/platform/uriIdentity/common/uriIdentity.dart'
+import '../lib/src/monaco/platform/uri_identity/common/uri_identity.dart'
     show IUriIdentityServiceType;
 import '../lib/src/monaco/platform/window/common/window.dart' as win;
 

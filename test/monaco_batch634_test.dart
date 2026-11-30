@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/src/monaco/editor/test/common/model/bracketPairColorizer/brackets.test.dart'
+import '../lib/src/monaco/editor/test/common/model/bracket_pair_colorizer/brackets.test.dart'
     as bp;
 
 void main() {

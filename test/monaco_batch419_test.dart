@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import '../lib/src/monaco/editor/common/tokens/lineTokens.dart'
+import '../lib/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
-import '../lib/src/monaco/editor/common/tokens/tokenWithTextArray.dart';
+import '../lib/src/monaco/editor/common/tokens/token_with_text_array.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

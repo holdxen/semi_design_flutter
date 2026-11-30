@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
-import '../lib/src/monaco/editor/contrib/hover/browser/contentHoverStatusBar.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/content_hover_status_bar.dart'
     show
         EditorHoverStatusBar,
         HoverBarAction,

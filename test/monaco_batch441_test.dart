@@ -7,30 +7,30 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RenderingContext;
-import '../lib/src/monaco/editor/browser/viewParts/gpuMark/gpuMark.dart';
-import '../lib/src/monaco/editor/browser/viewParts/viewLines/viewLineOptions.dart'
+import '../lib/src/monaco/editor/browser/view_parts/gpu_mark/gpu_mark.dart';
+import '../lib/src/monaco/editor/browser/view_parts/view_lines/view_line_options.dart'
     show ViewLineOptions;
-import '../lib/src/monaco/editor/common/config/editorConfiguration.dart'
+import '../lib/src/monaco/editor/common/config/editor_configuration.dart'
     show IEditorConfiguration;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show
         ConfigurationChangedEvent,
         EditorOption,
         IComputedEditorOptions,
         IEditorOptions,
         InternalEditorScrollbarOptions;
-import '../lib/src/monaco/editor/common/config/fontInfo.dart'
+import '../lib/src/monaco/editor/common/config/font_info.dart'
     show FontInfo, FontInfoOptions;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart'
+import '../lib/src/monaco/editor/common/view_layout/view_lines_viewport_data.dart'
     show
         IPartialViewLinesViewportData,
         IViewModelForViewportData,
         ViewportData;
-import '../lib/src/monaco/editor/common/viewEventHandler.dart'
+import '../lib/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
 import '../lib/src/monaco/platform/actions/common/actions.dart' show MenuId;
 import '../lib/src/monaco/platform/theme/common/theme.dart' show ColorScheme;

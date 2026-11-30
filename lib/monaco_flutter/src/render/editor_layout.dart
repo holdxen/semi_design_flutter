@@ -1,4 +1,4 @@
-import '../../../src/monaco/editor/common/config/editorOptions.dart'
+import '../../../src/monaco/editor/common/config/editor_options.dart'
     show
         EditorLayoutInfo,
         EditorLayoutInfoComputer,

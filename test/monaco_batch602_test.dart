@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/languages/features/css/css.worker.dart'
+import '../lib/src/monaco/languages/features/css/css.worker_entry.dart'
     show CssWorkerBootstrapEnvironment, bootstrapCssWorker;
 
 Map<String, dynamic> _truth() =>

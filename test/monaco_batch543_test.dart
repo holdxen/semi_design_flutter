@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/codeAction/browser/codeActionMenu.dart'
+import '../lib/src/monaco/editor/contrib/code_action/browser/code_action_menu.dart'
     show ActionListItemKind, toMenuItems;
-import '../lib/src/monaco/editor/contrib/codeAction/common/types.dart'
+import '../lib/src/monaco/editor/contrib/code_action/common/types.dart'
     show CodeActionItem, ICodeAction;
 
 Map<String, dynamic> _truth() =>

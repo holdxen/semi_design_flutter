@@ -17,7 +17,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' as rc;
-import '../lib/src/monaco/editor/common/viewModel.dart' as vm;
+import '../lib/src/monaco/editor/common/view_model.dart' as vm;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

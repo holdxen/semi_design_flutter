@@ -24,7 +24,7 @@ import '../../../../base/common/themables.dart' show ThemeIcon;
 import '../../../../platform/contextkey/common/contextkey.dart'
     show RawContextKey;
 import '../../../common/config/editor_options.dart' show EditorOption;
-import '../../zoneWidget/browser/zone_widget.dart'
+import '../../zone_widget/browser/zone_widget.dart'
     show IOptions, IStyles, ZoneWidget, ZoneWidgetDom;
 
 /// 1:1: `IPeekViewService`.

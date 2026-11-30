@@ -16,7 +16,7 @@ import '../../../common/config/editor_configuration.dart'
 import '../../../common/view_event_handler.dart' show ViewEventHandler;
 import '../../view/dynamic_view_overlay.dart' show DynamicViewOverlay;
 import '../../view/rendering_context.dart' show RenderingContext;
-import '../../viewParts/viewLines/view_line_options.dart' show ViewLineOptions;
+import '../view_lines/view_line_options.dart' show ViewLineOptions;
 
 /// 1:1: `ITheme` subset used by this overlay.
 abstract class IGpuMarkTheme {

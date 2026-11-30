@@ -3,7 +3,7 @@ import 'dart:typed_data' show Uint8List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/browser/trigger_inline_edit_commands_registry.dart'
     as registry;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimap_char_renderer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/minimap/minimap_char_renderer.dart'
     as mcr;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/misc/rgba.dart'
     show RGBA8;

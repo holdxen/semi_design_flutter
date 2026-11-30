@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/indentGuides/indent_guides.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/indent_guides/indent_guides.dart'
     show IndentGuidesOverlay;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;

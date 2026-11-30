@@ -26,7 +26,7 @@ import '../../../common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
 import '../../../common/services/semantic_tokens_provider_styling.dart'
     show SemanticTokensProviderStyling, toMultilineTokens2;
-import '../../semanticTokens/common/get_semantic_tokens.dart'
+import '../common/get_semantic_tokens.dart'
     show
         DocumentSemanticTokensResult,
         IDocumentSemanticTokensProvider,
@@ -36,7 +36,7 @@ import '../../semanticTokens/common/get_semantic_tokens.dart'
         hasDocumentSemanticTokensProvider,
         isSemanticTokens,
         isSemanticTokensEdits;
-import '../../semanticTokens/common/semantic_tokens_config.dart'
+import '../common/semantic_tokens_config.dart'
     show SEMANTIC_HIGHLIGHTING_SETTING_ID, isSemanticColoringEnabled;
 
 /// 1:1: `export class DocumentSemanticTokensFeature`

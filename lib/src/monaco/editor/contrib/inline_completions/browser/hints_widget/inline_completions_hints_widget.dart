@@ -28,7 +28,7 @@ import '../../../../common/core/position.dart' show Position;
 import '../../../../common/languages.dart' show InlineCompletionTriggerKind;
 import '../../../../common/model.dart' show PositionAffinity;
 import '../../../../browser/editor_browser.dart' show ContentWidgetPositionPreference;
-import '../../../inlineCompletions/browser/controller/command_ids.dart'
+import '../controller/command_ids.dart'
     show showNextInlineSuggestionActionId, showPreviousInlineSuggestionActionId;
 
 // ---------------------------------------------------------------------------

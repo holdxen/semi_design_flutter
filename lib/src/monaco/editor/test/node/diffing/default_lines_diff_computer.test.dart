@@ -11,13 +11,13 @@ import '../../../common/core/edits/text_edit.dart' show TextEdit;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/core/ranges/offset_range.dart' show OffsetRange;
 import '../../../common/core/text/abstract_text.dart' show ArrayText;
-import '../../../common/diff/defaultLinesDiffComputer/algorithms/diff_algorithm.dart'
+import '../../../common/diff/default_lines_diff_computer/algorithms/diff_algorithm.dart'
     show forceDateTimeoutInvalidForTesting;
-import '../../../common/diff/defaultLinesDiffComputer/algorithms/myers_diff_algorithm.dart'
+import '../../../common/diff/default_lines_diff_computer/algorithms/myers_diff_algorithm.dart'
     show MyersDiffAlgorithm;
-import '../../../common/diff/defaultLinesDiffComputer/default_lines_diff_computer.dart'
+import '../../../common/diff/default_lines_diff_computer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
-import '../../../common/diff/defaultLinesDiffComputer/lines_slice_char_sequence.dart'
+import '../../../common/diff/default_lines_diff_computer/lines_slice_char_sequence.dart'
     show LinesSliceCharSequence;
 import '../../../common/diff/lines_diff_computer.dart'
     show ILinesDiffComputerOptions, LinesDiff, MovedText;

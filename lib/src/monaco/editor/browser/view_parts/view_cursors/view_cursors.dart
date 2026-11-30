@@ -30,14 +30,14 @@ import '../../../common/view_events.dart'
     show ViewCompositionEndEvent, ViewCompositionStartEvent,
     ViewConfigurationChangedEvent, ViewCursorStateChangedEvent,
     ViewFocusChangedEvent, ViewTokensChangedEvent;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 import '../../../../platform/theme/common/theme.dart' show isHighContrast;
 import '../../../../platform/theme/common/theme_service.dart'
     show ICssStyleCollector, IColorTheme, registerThemingParticipant;
 import '../../view/rendering_context.dart'
     show RenderingContext, RestrictedRenderingContext;
 import '../../view/view_part.dart' show ViewPart;
-import '../../viewParts/viewCursors/view_cursor.dart'
+import 'view_cursor.dart'
     show CursorPlurality, IViewCursorRenderData, ViewCursor;
 
 /// 1:1: `FastDomNode<HTMLElement>` subset used here (opaque carrier).

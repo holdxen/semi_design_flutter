@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsContribution.dart'
+import '../lib/src/monaco/editor/contrib/inlay_hints/browser/inlay_hints_contribution.dart'
     show InlayHintsContributionEnvironment, registerInlayHintsContribution;
 
 Map<String, dynamic> _truth() =>

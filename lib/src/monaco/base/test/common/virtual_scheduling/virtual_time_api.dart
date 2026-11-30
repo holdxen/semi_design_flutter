@@ -8,9 +8,9 @@
 // `VirtualClock.schedule`, wrapped in the branded [TimeoutId]/[IntervalId].
 
 import '../../../common/lifecycle.dart' show IDisposable, toDisposable;
-import '../virtualScheduling/global_time_api.dart' show SetTimeoutFn, wrapSetTimeout;
-import '../virtualScheduling/logging_time_api.dart' show debugStackProvider;
-import '../virtualScheduling/time_api.dart'
+import 'global_time_api.dart' show SetTimeoutFn, wrapSetTimeout;
+import 'logging_time_api.dart' show debugStackProvider;
+import 'time_api.dart'
     show
         AnimationFrameId,
         ImmediateId,
@@ -19,10 +19,10 @@ import '../virtualScheduling/time_api.dart'
         TimeoutId,
         realTimeApi;
 import './trace.dart' show CapturedStack, Trace, TraceContext;
-import '../virtualScheduling/virtual_clock.dart'
+import 'virtual_clock.dart'
     show EventSource, VirtualClock, VirtualEvent;
 
-export '../virtualScheduling/global_time_api.dart' show pushGlobalTimeApi;
+export 'global_time_api.dart' show pushGlobalTimeApi;
 
 /// 1:1: `function asDisposable(id: unknown): IDisposable | undefined`
 /// In the Dart port the branded timer ids wrap the scheduled [IDisposable] as

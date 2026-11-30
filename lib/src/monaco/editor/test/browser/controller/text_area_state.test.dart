@@ -8,7 +8,7 @@
 //   cases are skipped (heavy screenReaderUtils deps).
 // ---------------------------------------------------------------------------
 
-import '../../../browser/controller/editContext/textArea/text_area_edit_context_state.dart'
+import '../../../browser/controller/edit_context/text_area/text_area_edit_context_state.dart'
     show ITextAreaWrapper, ITypeData, TextAreaState;
 
 /// 1:1: a fake textarea wrapper (`MockTextAreaWrapper`).

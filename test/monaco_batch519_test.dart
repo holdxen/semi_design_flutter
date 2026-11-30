@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom show DomElement, document;
-import '../lib/src/monaco/editor/browser/widget/diffEditor/features/overviewRulerFeature.dart'
+import '../lib/src/monaco/editor/browser/widget/diff_editor/features/overview_ruler_feature.dart'
     show OverviewRulerFeature;
 
 Map<String, dynamic> _truth() =>

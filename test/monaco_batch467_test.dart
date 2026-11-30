@@ -5,15 +5,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import '../lib/src/monaco/editor/common/viewLayout/lineDecorations.dart'
+import '../lib/src/monaco/editor/common/view_layout/line_decorations.dart'
     show LineDecoration;
-import '../lib/src/monaco/editor/common/tokens/lineTokens.dart'
+import '../lib/src/monaco/editor/common/tokens/line_tokens.dart'
     show IViewLineTokens;
-import '../lib/src/monaco/editor/common/viewLayout/viewLineRenderer.dart'
+import '../lib/src/monaco/editor/common/view_layout/view_line_renderer.dart'
     show RenderLineInput, renderViewLine2;
-import '../lib/src/monaco/editor/test/common/core/testLineToken.dart'
+import '../lib/src/monaco/editor/test/common/core/test_line_token.dart'
     show TestLineToken, TestLineTokens;
 
 IViewLineTokens _tokens(String line, [List<int>? ends]) =>

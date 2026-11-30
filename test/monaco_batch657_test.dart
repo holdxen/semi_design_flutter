@@ -12,7 +12,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/word_character
     show getMapForWordSeparators, WordCharacterClassifier;
 import 'package:semi_design_flutter/src/monaco/editor/common/model.dart'
     show SearchData;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/piece_tree_base.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/piece_tree_text_buffer/piece_tree_base.dart'
     show
         createLineStarts,
         createLineStartsFast,

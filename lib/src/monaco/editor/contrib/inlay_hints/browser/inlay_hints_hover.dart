@@ -22,8 +22,8 @@ import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
 import '../../hover/browser/hover_types.dart' show HoverAnchor, HoverForeignElementAnchor;
 import '../../hover/browser/markdown_hover_participant.dart' show MarkdownHover;
-import '../../inlayHints/browser/inlay_hints.dart' show CommandLike, asCommandLink;
-import '../../inlayHints/browser/inlay_hints_controller.dart' show RenderedInlayHintLabelPart;
+import 'inlay_hints.dart' show CommandLike, asCommandLink;
+import 'inlay_hints_controller.dart' show RenderedInlayHintLabelPart;
 
 /// 1:1: `InlayHintsHoverAnchor extends HoverForeignElementAnchor`.
 class InlayHintsHoverAnchor extends HoverForeignElementAnchor {

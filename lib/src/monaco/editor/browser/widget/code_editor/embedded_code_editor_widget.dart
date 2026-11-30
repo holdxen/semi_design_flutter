@@ -12,7 +12,7 @@ import '../../../../base/common/objects.dart' show mixin;
 import '../../services/code_editor_service.dart' show ICodeEditorService;
 import '../../../../platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;
-import '../codeEditor/code_editor_widget.dart'
+import 'code_editor_widget.dart'
     show CodeEditorWidget, ICodeEditorWidgetOptions;
 
 Map<String, Object?> _parentRawOptions(Object parentEditor) =>

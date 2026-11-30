@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_context.dart'
     show
         IEditorConfigurationForViewContext,
         IViewModelForViewContext,

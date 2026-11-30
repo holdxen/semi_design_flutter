@@ -13,7 +13,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/editorOptions.dart' as opts;
+import '../lib/src/monaco/editor/common/config/editor_options.dart' as opts;
 import '../lib/src/monaco/platform/accessibility/common/accessibility.dart'
     show AccessibilitySupport;
 

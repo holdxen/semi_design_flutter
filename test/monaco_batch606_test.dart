@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/languages/features/typescript/ts.worker.dart'
+import '../lib/src/monaco/languages/features/typescript/ts.worker_entry.dart'
     show TsWorkerBootstrapEnvironment, bootstrapTsWorker;
 
 Map<String, dynamic> _truth() =>

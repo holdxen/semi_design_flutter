@@ -46,18 +46,18 @@ import '../../../../common/languages.dart'
         LifetimeSummary,
         PartialAcceptInfo,
         ProviderId;
-import '../../../../common/model/bracketPairsTextModelPart/fix_brackets.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/fix_brackets.dart'
     show fixBracketsInLine;
 import '../../../../common/text_model_edit_source.dart' show EditDeltaInfo;
 import '../../../snippet/browser/snippet_parser.dart' show SnippetParser, Text;
 import '../utils.dart' show ErrorResult, getReadonlyEmptyArray;
-import '../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../view/inline_edits/inline_edits_view_interface.dart'
     show InlineCompletionViewData, InlineCompletionViewKind;
-import '../../../inlineCompletions/browser/model/edit_kind.dart' show InlineSuggestionEditKind;
+import 'edit_kind.dart' show InlineSuggestionEditKind;
 import './graph.dart' show DirectedGraph;
-import '../../../inlineCompletions/browser/model/inline_completion_is_visible.dart'
+import 'inline_completion_is_visible.dart'
     show ITextModelForInlineCompletionIsVisible, inlineCompletionIsVisible;
-import '../../../inlineCompletions/browser/model/inline_suggest_alternative_action.dart'
+import 'inline_suggest_alternative_action.dart'
     show InlineSuggestAlternativeAction;
 
 /// 1:1: `export type InlineSuggestSku = { type; plan }`.

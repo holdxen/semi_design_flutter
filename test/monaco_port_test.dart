@@ -23,9 +23,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/string_e
 import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart' as textEdit;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/text/abstract_text.dart' as abstractText;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/text/position_to_offset_impl.dart' as posOffset;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart' as bpLength;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/diff_algorithm.dart' as da;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/myers_diff_algorithm.dart' as myers;
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart' as bpLength;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/algorithms/diff_algorithm.dart' as da;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/algorithms/myers_diff_algorithm.dart' as myers;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/replace_pattern.dart' as rp;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippet_parser.dart' as sp;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/misc/eol_counter.dart';

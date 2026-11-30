@@ -16,11 +16,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom;
-import '../lib/src/monaco/base/browser/markdownRenderer.dart'
+import '../lib/src/monaco/base/browser/markdown_renderer.dart'
     show RenderedMarkdown;
 import '../lib/src/monaco/base/browser/window.dart' show mainWindow;
 import '../lib/src/monaco/base/browser/ui/hover/hover.dart' as hover;
-import '../lib/src/monaco/base/common/htmlContent.dart' as htmlContent;
+import '../lib/src/monaco/base/common/html_content.dart' as htmlContent;
 import '../lib/src/monaco/base/common/keybindings.dart' as keybindings;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import '../lib/src/monaco/base/common/platform.dart' as platform;
@@ -28,10 +28,10 @@ import '../lib/src/monaco/platform/accessibility/common/accessibility.dart'
     as accessibility;
 import '../lib/src/monaco/platform/configuration/common/configuration.dart'
     as configuration;
-import '../lib/src/monaco/platform/hover/browser/hoverWidget.dart' as hoverPort;
+import '../lib/src/monaco/platform/hover/browser/hover_widget.dart' as hoverPort;
 import '../lib/src/monaco/platform/keybinding/common/keybinding.dart'
     as keybinding;
-import '../lib/src/monaco/platform/markdown/browser/markdownRenderer.dart'
+import '../lib/src/monaco/platform/markdown/browser/markdown_renderer.dart'
     as markdownRenderer;
 
 Map<String, dynamic> _map(dynamic value) =>

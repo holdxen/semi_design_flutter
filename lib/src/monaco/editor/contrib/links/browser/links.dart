@@ -35,7 +35,7 @@ import '../../../common/core/range.dart' show Range;
 import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import '../../gotoSymbol/browser/link/click_link_gesture.dart'
+import '../../goto_symbol/browser/link/click_link_gesture.dart'
     show
         ClickLinkGesture,
         ClickLinkKeyboardEvent,

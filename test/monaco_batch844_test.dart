@@ -57,7 +57,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.
     show ILanguageIdCodec;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo.dart'
     show IUndoRedoServiceType, ResourceEditStackSnapshot;
 
 // ---------------------------------------------------------------------------

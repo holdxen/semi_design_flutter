@@ -57,9 +57,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/services/find_secti
         ISectionHeaderFinderTarget,
         SectionHeader,
         findSectionHeaders;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/sectionHeaders/browser/section_headers.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/section_headers/browser/section_headers.dart'
     show SectionHeaderDetector;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/sectionHeaders/test/browser/section_headers.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/section_headers/test/browser/section_headers.test.dart'
     as mirror;
 
 // ---------------------------------------------------------------------------

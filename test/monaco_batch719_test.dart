@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/model_line_projection_data.dart'
     show ModelLineProjectionData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/model_line_projection.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/model_line_projection.dart'
     as mp;
 
 final Map<String, Object?> _truth =

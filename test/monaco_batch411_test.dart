@@ -6,8 +6,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/viewLayout/lineDecorations.dart';
-import '../lib/src/monaco/editor/common/viewModel/inlineDecorations.dart'
+import '../lib/src/monaco/editor/common/view_layout/line_decorations.dart';
+import '../lib/src/monaco/editor/common/view_model/inline_decorations.dart'
     show InlineDecoration, InlineDecorationType;
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();

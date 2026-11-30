@@ -13,28 +13,28 @@ import 'package:semi_design_flutter/src/monaco/lsp/utils.dart' show IDisposable,
 import 'package:semi_design_flutter/src/monaco/lsp/types.dart' as T;
 
 // Feature imports
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_document_highlight_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_declaration_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_definition_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_implementation_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_type_definition_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_references_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_selection_range_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_document_link_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_code_lens_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_hover_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_signature_help_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_document_symbol_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_folding_range_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_formatting_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_range_formatting_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_on_type_formatting_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_semantic_tokens_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_code_action_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_completion_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_inlay_hints_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_rename_feature.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/lsp_diagnostics_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_document_highlight_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_declaration_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_definition_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_implementation_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_type_definition_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_references_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_selection_range_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_document_link_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_code_lens_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_hover_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_signature_help_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_document_symbol_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_folding_range_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_formatting_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_range_formatting_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_on_type_formatting_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_semantic_tokens_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_code_action_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_completion_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_inlay_hints_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_rename_feature.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/lsp_diagnostics_feature.dart';
 
 Map<String, dynamic> _truth() => jsonDecode(
       File('tool/ts2dart/feature_truth.json').readAsStringSync(),

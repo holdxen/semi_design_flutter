@@ -25,7 +25,7 @@ import '../../../../platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;
 import '../../../common/services/resolver_service.dart'
     show IResolvedTextEditorModel, ITextModelService, ITextModelServiceType;
-import '../../documentSymbols/browser/outline_model.dart'
+import 'outline_model.dart'
     show IOutlineModelService, IOutlineModelServiceType, OutlineModel;
 
 final bool documentSymbolsCommandRegistered =

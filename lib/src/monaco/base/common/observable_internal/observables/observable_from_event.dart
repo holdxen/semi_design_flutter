@@ -8,11 +8,11 @@
 
 import '../base.dart' show IObservable, ITransaction;
 import '../commonFacade/deps.dart' show EqualityComparer, Event, IDisposable, strictEquals;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData, IDebugNameData;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData, IDebugNameData;
 import '../logging/logging.dart' show IChangeInformation, getLogger;
 import '../transaction.dart' show subtransaction;
-import '../../observableInternal/observables/base_observable.dart' show BaseObservable;
+import 'base_observable.dart' show BaseObservable;
 
 /// 1:1: `observableFromEvent(owner, event, getValue, debugLocation?)` and
 /// `observableFromEvent(event, getValue)` overloads, dispatched by arg count.

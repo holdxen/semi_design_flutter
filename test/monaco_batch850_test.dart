@@ -70,7 +70,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/services/language_f
     show LanguageFeaturesService;
 import 'package:semi_design_flutter/src/monaco/editor/common/services/model.dart'
     show IModelServiceType, ITextModelForModelService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/text_model_sync.protocol.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_model_sync/text_model_sync.protocol.dart'
     show RawModelData;
 import 'package:semi_design_flutter/src/monaco/editor/common/services/text_resource_configuration.dart'
     show ITextResourceConfigurationServiceType;
@@ -82,7 +82,7 @@ import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/ins
     show IInstantiationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart'
     show NullLogService;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ===========================================================================

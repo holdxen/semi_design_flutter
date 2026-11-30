@@ -34,15 +34,15 @@ import '../common/types.dart'
       CodeActionKind,
       CodeActionTrigger,
       CodeActionTriggerSource;
-import '../../codeAction/browser/code_action.dart'
+import 'code_action.dart'
     show
       ApplyCodeActionReason,
       applyCodeAction,
       autoFixCommandId,
       quickFixCommandId;
-import '../../codeAction/browser/code_action_keybinding_resolver.dart' show CodeActionKeybindingResolver;
-import '../../codeAction/browser/code_action_menu.dart' show toMenuItems;
-import '../../codeAction/browser/code_action_model.dart' show CodeActionModel;
+import 'code_action_keybinding_resolver.dart' show CodeActionKeybindingResolver;
+import 'code_action_menu.dart' show toMenuItems;
+import 'code_action_model.dart' show CodeActionModel;
 
 /// 1:1: `interface IActionShowOptions` (erased carrier).
 class IActionShowOptions {

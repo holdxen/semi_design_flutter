@@ -10,9 +10,9 @@ import '../lib/src/monaco/base/common/errors.dart' show setUnexpectedErrorHandle
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange, Range;
-import '../lib/src/monaco/editor/common/languageFeatureRegistry.dart'
+import '../lib/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
-import '../lib/src/monaco/editor/contrib/gotoSymbol/browser/goToSymbol.dart'
+import '../lib/src/monaco/editor/contrib/goto_symbol/browser/go_to_symbol.dart'
     show LocationLink, getDefinitionsAtPosition;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch482_truth.json')

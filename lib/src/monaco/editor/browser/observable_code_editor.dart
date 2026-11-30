@@ -48,13 +48,13 @@ import '../../base/common/observable.dart'
         observableSignalFromEvent,
         observableValue,
         observableValueOpts;
-import '../../base/common/observableInternal/debug_name.dart'
+import '../../base/common/observable_internal/debug_name.dart'
     show DebugNameDataLike;
 import '../../base/common/observable_internal/observables/derived.dart'
     show DerivedOpts;
-import '../../base/common/observableInternal/observables/observable_from_event.dart'
+import '../../base/common/observable_internal/observables/observable_from_event.dart'
     show ObservableFromEventOpts;
-import '../../base/common/observableInternal/observables/observable_value_opts.dart'
+import '../../base/common/observable_internal/observables/observable_value_opts.dart'
     show ObservableValueOpts;
 import '../common/config/editor_options.dart'
     show EditorLayoutInfo, EditorMinimapLayoutInfo, EditorOption;

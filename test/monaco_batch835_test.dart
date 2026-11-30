@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/test/browser/viewport_semantic_tokens.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semantic_tokens/test/browser/viewport_semantic_tokens.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

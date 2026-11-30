@@ -5,14 +5,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show IComputedEditorOptions;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/viewModel/inlineDecorations.dart'
+import '../lib/src/monaco/editor/common/view_model/inline_decorations.dart'
     show IInlineModelDecoration, IViewDecorationsCollection, InlineDecoration;
-import '../lib/src/monaco/editor/common/viewModel.dart'
+import '../lib/src/monaco/editor/common/view_model.dart'
     show ViewModelDecoration;
-import '../lib/src/monaco/editor/common/viewModel/viewModelDecorations.dart'
+import '../lib/src/monaco/editor/common/view_model/view_model_decorations.dart'
     show IViewModelLines, ViewModelDecorations;
 
 Map<String, dynamic> _truth() =>

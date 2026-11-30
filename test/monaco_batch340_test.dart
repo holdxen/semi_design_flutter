@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/scrollable.dart'
     show NewScrollPosition, Scrollable, ScrollableOptions;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/editorScrollbar/editor_scrollbar.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/editor_scrollbar/editor_scrollbar.dart'
     show EditorScrollbar, IFastDomNode;
 import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show ConfigurationChangedEvent, EditorOption, IComputedEditorOptions;
@@ -22,7 +22,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/view_events.dart'
     show ViewConfigurationChangedEvent;
 import 'package:semi_design_flutter/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_context.dart'
     show IEditorConfigurationForViewContext, IViewLayoutForViewContext,
     IViewModelForViewContext, ViewContext;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'

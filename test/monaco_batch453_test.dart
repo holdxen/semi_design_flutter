@@ -9,16 +9,16 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/core/wordCharacterClassifier.dart'
+import '../lib/src/monaco/editor/common/core/word_character_classifier.dart'
     show getMapForWordSeparators;
-import '../lib/src/monaco/editor/common/cursor/cursorWordOperations.dart'
+import '../lib/src/monaco/editor/common/cursor/cursor_word_operations.dart'
     show
         DeleteWordContext,
         ITextModelForWordOperations,
         WordNavigationType,
         WordOperations,
         WordPartOperations;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart'
     show AutoClosingPairs, StandardAutoClosingPairConditional;
 
 class _FakeModel

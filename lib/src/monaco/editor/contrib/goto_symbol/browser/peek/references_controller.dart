@@ -21,7 +21,7 @@ import '../../../../common/config/editor_options.dart' show EditorOption;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show IRange, Range;
 import '../../../../../base/common/uri.dart' show URI;
-import '../../../gotoSymbol/browser/references_model.dart' show OneReference, ReferencesModel;
+import '../references_model.dart' show OneReference, ReferencesModel;
 
 /// 1:1: `ctxReferenceSearchVisible` (RawContextKey<boolean>).
 class CtxReferenceSearchVisible {

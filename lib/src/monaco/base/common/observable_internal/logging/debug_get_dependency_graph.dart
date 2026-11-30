@@ -4,12 +4,12 @@
 // debug state comes from each class's `debugGetState()` / `debugGetObservers()`.
 // ---------------------------------------------------------------------------
 
-import '../../observableInternal/observables/base_observable.dart' show setDebugGetObservableGraph;
-import '../../observableInternal/observables/derived_impl.dart' show Derived;
-import '../../observableInternal/observables/observable_from_event.dart' show FromEventObservable;
-import '../../observableInternal/observables/observable_value.dart' show ObservableValue;
-import '../../observableInternal/reactions/autorun_impl.dart' show AutorunObserver;
-import '../../observableInternal/logging/console_observable_logger.dart' show formatValue;
+import '../observables/base_observable.dart' show setDebugGetObservableGraph;
+import '../observables/derived_impl.dart' show Derived;
+import '../observables/observable_from_event.dart' show FromEventObservable;
+import '../observables/observable_value.dart' show ObservableValue;
+import '../reactions/autorun_impl.dart' show AutorunObserver;
+import 'console_observable_logger.dart' show formatValue;
 
 /// 1:1: `interface IOptions`
 class GraphOptions {

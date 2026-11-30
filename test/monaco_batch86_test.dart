@@ -3,11 +3,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/telemetry.dart'
     as tel;
-import 'package:semi_design_flutter/src/monaco/platform/dataChannel/browser/forwarding_telemetry_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/data_channel/browser/forwarding_telemetry_service.dart'
     show DataChannelForwardingTelemetryService;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event, eventNone;
-import 'package:semi_design_flutter/src/monaco/platform/dataChannel/common/data_channel.dart'
+import 'package:semi_design_flutter/src/monaco/platform/data_channel/common/data_channel.dart'
     show CoreDataChannel, IDataChannelEvent, IDataChannelServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetry.dart'
     show ITelemetryData, ITelemetryServiceType;

@@ -9,11 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/async.dart' show Delayer;
 import '../lib/src/monaco/base/common/event.dart' show Emitter, Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import '../lib/src/monaco/editor/common/languages.dart'
     show SignatureHelpTriggerKind;
-import '../lib/src/monaco/editor/contrib/parameterHints/browser/parameterHintsModel.dart';
+import '../lib/src/monaco/editor/contrib/parameter_hints/browser/parameter_hints_model.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

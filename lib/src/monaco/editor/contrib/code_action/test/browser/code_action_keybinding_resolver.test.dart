@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../../base/common/key_codes.dart' show KeyCode;
-import '../../../codeAction/browser/code_action_keybinding_resolver.dart'
+import '../../browser/code_action_keybinding_resolver.dart'
     show
         CodeActionForResolver,
         CodeActionKeybindingResolver,

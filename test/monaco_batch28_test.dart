@@ -7,11 +7,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/worker/web_worker.dart'
     as ww;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/edit_context_factory.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/edit_context/native/edit_context_factory.dart'
     as ecf;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimap_pre_baked.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/minimap/minimap_pre_baked.dart'
     as mpb;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/dom_reading_context.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/view_lines/dom_reading_context.dart'
     as drc;
 import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/index.dart'
     as sched;

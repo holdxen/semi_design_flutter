@@ -19,7 +19,7 @@ import '../../../common/cursor/cursor_word_operations.dart'
 import '../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../../platform/keybinding/common/keybindings_registry.dart'
     show KeybindingWeight;
-import '../../wordOperations/browser/word_operations.dart'
+import '../../word_operations/browser/word_operations.dart'
     show
         DeleteWordCommand,
         DeleteWordOptions,

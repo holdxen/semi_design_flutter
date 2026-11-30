@@ -18,7 +18,7 @@ import '../../../../browser/editor_extensions.dart'
         ICommandKeybindingsOptions,
         ServicesAccessor;
 import '../../../../common/editor_context_keys.dart' show EditorContextKeys;
-import '../../../colorPicker/browser/standaloneColorPicker/standalone_color_picker_controller.dart'
+import 'standalone_color_picker_controller.dart'
     show StandaloneColorPickerController;
 
 /// 1:1: `ShowOrFocusStandaloneColorPicker`.

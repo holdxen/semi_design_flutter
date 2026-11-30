@@ -17,7 +17,7 @@ import '../../../browser/services/code_editor_service.dart'
 import '../../../common/core/edits/line_edit.dart' show LineEdit;
 import '../../../common/core/edits/text_edit.dart' show TextEdit;
 import '../../../common/model/text_model_text.dart' show TextModelText;
-import '../../inlineCompletions/browser/controller/inline_completion_context_keys.dart'
+import 'controller/inline_completion_context_keys.dart'
     show InlineCompletionContextKeys;
 
 /// 1:1: `AccessibleViewType` subset.

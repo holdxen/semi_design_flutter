@@ -10,7 +10,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/languages/supports/inplaceReplaceSupport.dart'
+import '../lib/src/monaco/editor/common/languages/supports/inplace_replace_support.dart'
     as inplace;
 
 Map<String, dynamic> _map(dynamic value) =>

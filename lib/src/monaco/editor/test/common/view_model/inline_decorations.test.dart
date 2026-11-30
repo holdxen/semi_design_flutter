@@ -2,7 +2,7 @@
 import 'dart:convert' show jsonEncode;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/viewModel/inline_decorations.dart'
+import '../../../common/view_model/inline_decorations.dart'
     show
         IInlineModelDecoration,
         IInlineModelDecorationOptions,

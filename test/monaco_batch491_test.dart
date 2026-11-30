@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/stableEditorScroll.dart'
+import '../lib/src/monaco/editor/browser/stable_editor_scroll.dart'
     show StableEditorBottomScrollState, StableEditorScrollState;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;

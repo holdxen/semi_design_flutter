@@ -9,7 +9,7 @@ import '../lib/src/monaco/base/common/event.dart' show Emitter;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/gotoSymbol/browser/symbolNavigation.dart'
+import '../lib/src/monaco/editor/contrib/goto_symbol/browser/symbol_navigation.dart'
     show SymbolNavigationService;
 
 Map<String, dynamic> _truth() =>

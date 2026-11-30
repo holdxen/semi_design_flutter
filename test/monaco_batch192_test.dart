@@ -15,9 +15,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/browser/dom.dart' as dom;
-import '../lib/src/monaco/base/common/dataTransfer.dart' as vsdt;
+import '../lib/src/monaco/base/common/data_transfer.dart' as vsdt;
 import '../lib/src/monaco/base/common/mime.dart' show Mimes;
-import '../lib/src/monaco/editor/browser/dataTransfer.dart' as dtPort;
+import '../lib/src/monaco/editor/browser/data_transfer.dart' as dtPort;
 import '../lib/src/monaco/platform/dnd/browser/dnd.dart' as dndPort;
 
 Map<String, dynamic> _map(dynamic value) =>

@@ -11,10 +11,10 @@ import '../base.dart' show IObservable, IReader;
 import '../commonFacade/cancellation.dart'
     show CancellationError, CancellationToken, CancellationTokenSource;
 import '../commonFacade/deps.dart' show strictEquals;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData, DebugOwner;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData, DebugOwner;
 import '../observables/derived.dart' show derived, ensureDerivedOptsRegistered;
-import '../../observableInternal/observables/derived_impl.dart' show Derived;
+import '../observables/derived_impl.dart' show Derived;
 import '../reactions/autorun.dart' show autorun;
 
 /// Carrier for `{ isFinished, error, state }` from the mapped state observable.

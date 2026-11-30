@@ -5,7 +5,7 @@
 // is intentionally omitted here (the outer runner performs that check).
 // ---------------------------------------------------------------------------
 
-import '../../../common/viewLayout/line_heights.dart'
+import '../../../common/view_layout/line_heights.dart'
     show CustomLineHeightData, LineHeightsManager;
 
 /// Replay recorder: keeps every asserted (actual, expected) pair per case.

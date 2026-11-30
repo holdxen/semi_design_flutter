@@ -19,7 +19,7 @@ import '../../../../common/commands/command_interfaces.dart'
         ITextModelForCommand;
 import '../../../../common/core/range.dart' show IRange;
 import '../../../../common/core/selection.dart' show Selection;
-import '../../../caretOperations/browser/move_caret_command.dart' show MoveCaretCommand;
+import '../../browser/move_caret_command.dart' show MoveCaretCommand;
 
 class _Op {
   _Op(this.range, this.text);

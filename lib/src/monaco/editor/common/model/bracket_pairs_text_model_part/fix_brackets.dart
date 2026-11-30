@@ -9,10 +9,10 @@
 
 import '../../languages/language_configuration_registry.dart'
     show ResolvedLanguageConfiguration;
-import './bracketPairsTree/brackets.dart' show LanguageAgnosticBracketTokens;
-import './bracketPairsTree/length.dart'
+import 'bracket_pairs_tree/brackets.dart' show LanguageAgnosticBracketTokens;
+import 'bracket_pairs_tree/length.dart'
     show Length, lengthAdd, lengthGetColumnCountIfZeroLineCount, lengthZero;
-import '../bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart' show DenseKeyProvider;
+import 'bracket_pairs_tree/small_immutable_set.dart' show DenseKeyProvider;
 
 /// 1:1: `const enum AstNodeKind` (ast.ts).
 class AstNodeKind {

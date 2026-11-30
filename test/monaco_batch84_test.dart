@@ -10,11 +10,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IObservable, IReader;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/treeSitter/tree_sitter_theme_service.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/tree_sitter/tree_sitter_theme_service.dart'
     as theme;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/treeSitter/tree_sitter_library_service.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/tree_sitter/tree_sitter_library_service.dart'
     as libsvc;
-import 'package:semi_design_flutter/src/monaco/platform/dataChannel/common/data_channel.dart'
+import 'package:semi_design_flutter/src/monaco/platform/data_channel/common/data_channel.dart'
     as dc;
 import 'package:semi_design_flutter/src/monaco/platform/observable/common/wrap_in_reloadable_class.dart'
     as wrapRel;

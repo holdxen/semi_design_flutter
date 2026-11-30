@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/cursorUndo/test/browser/cursor_undo.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/cursor_undo/test/browser/cursor_undo.test.dart'
     as official;
 
 final Map<String, Object?> _truth =

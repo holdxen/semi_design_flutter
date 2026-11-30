@@ -17,7 +17,7 @@ import '../../../base/browser/event.dart' show DomEmitter;
 import '../../../base/browser/keyboard_event.dart' as keyboard
     show StandardKeyboardEvent, KeyboardEvent;
 import '../../../base/browser/touch.dart' as touch;
-import '../../../base/browser/ui/iconLabel/icon_labels.dart'
+import '../../../base/browser/ui/icon_label/icon_labels.dart'
     show renderLabelWithIcons;
 import '../../../base/common/actions.dart' show IAction;
 import '../../../base/common/event.dart' show Event, eventAny, eventChain;

@@ -7,22 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/core/editOperation.dart'
+import '../lib/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart'
     show IndentationRule, LanguageConfiguration;
-import '../lib/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import '../lib/src/monaco/editor/common/languages/supports/indentationLineProcessor.dart'
+import '../lib/src/monaco/editor/common/languages/supports/indentation_line_processor.dart'
     show IVirtualModel;
 import '../lib/src/monaco/editor/common/model.dart'
     show TextModelResolvedOptions, TextModelResolvedOptionsSource;
-import '../lib/src/monaco/editor/common/services/languagesRegistry.dart'
+import '../lib/src/monaco/editor/common/services/languages_registry.dart'
     show LanguageIdCodec;
-import '../lib/src/monaco/editor/common/tokens/lineTokens.dart'
+import '../lib/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
 import '../lib/src/monaco/editor/contrib/indentation/common/indentation.dart'
     show ITextModelForIndentation, getReindentEditOperations;

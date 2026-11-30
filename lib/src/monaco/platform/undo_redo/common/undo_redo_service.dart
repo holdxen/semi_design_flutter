@@ -17,7 +17,7 @@ import '../../../base/common/uri.dart' as uri;
 import '../../../nls.dart' show localize;
 import '../../instantiation/common/extensions.dart' as extensions;
 import '../../instantiation/common/extensions.dart' show InstantiationType;
-import '../../undoRedo/common/undo_redo.dart' as undoRedo;
+import 'undo_redo.dart' as undoRedo;
 
 /// 1:1: `const DEBUG = false`
 const bool _debug = false;

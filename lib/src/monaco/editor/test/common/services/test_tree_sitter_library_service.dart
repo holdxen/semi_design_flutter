@@ -7,7 +7,7 @@
 import 'dart:async' show Future;
 
 import '../../../../base/common/observable.dart' show IReader;
-import '../../../common/services/treeSitter/tree_sitter_library_service.dart'
+import '../../../common/services/tree_sitter/tree_sitter_library_service.dart'
     show ITreeSitterLibraryServiceType;
 
 /// 1:1: `export class TestTreeSitterLibraryService implements ITreeSitterLibraryService`

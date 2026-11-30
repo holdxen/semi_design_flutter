@@ -4,23 +4,23 @@ import '../../../src/monaco/editor/common/core/position.dart' show Position;
 import '../../../src/monaco/editor/common/core/range.dart' show Range;
 import '../../../src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import '../../../src/monaco/editor/common/tokens/lineTokens.dart'
+import '../../../src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import '../../../src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../../../src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import '../../../src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import '../../../src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
 import '../../../src/monaco/editor/common/model.dart'
     show EndOfLinePreference, ValidAnnotatedEditOperation;
-import '../../../src/monaco/editor/common/model/textModel.dart' show TextModel;
-import '../../../src/monaco/editor/common/textModelEditSource.dart'
+import '../../../src/monaco/editor/common/model/text_model.dart' show TextModel;
+import '../../../src/monaco/editor/common/text_model_edit_source.dart'
     show EditSources;
 import '../../../src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import '../../../src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import '../../../src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 import 'engine_binding.dart';
 

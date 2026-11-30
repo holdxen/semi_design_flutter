@@ -11,9 +11,9 @@
 import 'dart:typed_data' show Uint8List;
 
 import '../../../../base/common/uint.dart' show toUint8;
-import '../../viewParts/minimap/minimap_char_renderer.dart' show MinimapCharRenderer, MinimapImageData;
-import '../../viewParts/minimap/minimap_char_sheet.dart' show Constants, allCharCodes;
-import '../../viewParts/minimap/minimap_pre_baked.dart' show prebakedMiniMaps;
+import 'minimap_char_renderer.dart' show MinimapCharRenderer, MinimapImageData;
+import 'minimap_char_sheet.dart' show Constants, allCharCodes;
+import 'minimap_pre_baked.dart' show prebakedMiniMaps;
 
 /// 1:1: the 2D canvas context surface used by `createSampleData`.
 abstract class MinimapCanvas2D {

@@ -87,11 +87,11 @@ import 'package:semi_design_flutter/src/monaco/editor/common/text_model_edit_sou
     show EditSources;
 import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospace_line_breaks_computer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/monospace_line_breaks_computer.dart'
     show MonospaceLineBreaksComputerFactory;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_model_impl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_model_impl.dart'
     show IBatchableTarget, ViewModel;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/linesOperations/browser/lines_operations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/lines_operations/browser/lines_operations.dart'
     show
         CamelCaseAction,
         DeleteAllLeftAction,
@@ -120,7 +120,7 @@ import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/ins
     show IInstantiationServiceType, ServicesAccessor;
 import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_theme_service.dart'
     show TestThemeService;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

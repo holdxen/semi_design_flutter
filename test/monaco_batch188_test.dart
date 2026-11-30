@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/common/multiDiffEditor.dart' as mde;
+import '../lib/src/monaco/editor/common/multi_diff_editor.dart' as mde;
 import '../lib/src/monaco/platform/editor/common/editor.dart'
     show ITextEditorSelection;
 import '../lib/src/monaco/platform/opener/common/opener.dart' as op;

@@ -18,11 +18,11 @@ import '../lib/src/monaco/base/browser/dom.dart' as dom;
 import '../lib/src/monaco/base/browser/window.dart'
     show CodeWindow, mainWindow;
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
-import '../lib/src/monaco/editor/browser/config/charWidthReader.dart' as reader;
-import '../lib/src/monaco/editor/browser/config/fontMeasurements.dart' as fm;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/browser/config/char_width_reader.dart' as reader;
+import '../lib/src/monaco/editor/browser/config/font_measurements.dart' as fm;
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorFontLigatures;
-import '../lib/src/monaco/editor/common/config/fontInfo.dart' as fontInfo;
+import '../lib/src/monaco/editor/common/config/font_info.dart' as fontInfo;
 
 Map<String, dynamic> _map(dynamic value) =>
     (value as Map).cast<String, dynamic>();

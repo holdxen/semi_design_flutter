@@ -24,11 +24,11 @@ import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKeyServiceType;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import '../lib/src/monaco/platform/quickinput/browser/quickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/browser/quick_access.dart'
     as controllerLib;
-import '../lib/src/monaco/platform/quickinput/common/quickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_access.dart'
     as quickAccess;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     as quickInput;
 import '../lib/src/monaco/platform/registry/common/platform.dart' as platform;
 

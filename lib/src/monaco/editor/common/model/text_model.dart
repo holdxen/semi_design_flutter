@@ -53,7 +53,7 @@ import '../../../platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
 import '../../../platform/theme/common/theme.dart' show isDark;
 import '../../../platform/theme/common/theme_service.dart' show IColorTheme;
-import '../../../platform/undoRedo/common/undo_redo.dart'
+import '../../../platform/undo_redo/common/undo_redo.dart'
     show IUndoRedoServiceType, ResourceEditStackSnapshot, UndoRedoGroup;
 import '../core/edit_operation.dart' show ISingleEditOperation;
 import '../core/edits/text_edit.dart' show TextEdit;
@@ -98,24 +98,24 @@ import '../text_model_events.dart'
 import '../text_model_guides.dart' show IGuidesTextModelPart;
 import '../tokens/line_tokens.dart'
     show ILanguageIdCodec, IViewLineTokens, LineTokens, TokenArray, TokenInfo;
-import '../services/treeSitter/tree_sitter_library_service.dart'
+import '../services/tree_sitter/tree_sitter_library_service.dart'
     show ITreeSitterLibraryServiceType;
-import './bracketPairsTextModelPart/bracket_pairs_impl.dart'
+import 'bracket_pairs_text_model_part/bracket_pairs_impl.dart'
     show
         BracketPairsLanguageConfigurationService,
         BracketPairsTextModel,
         BracketPairsTextModelPart,
         IModelLanguageChangedEvent,
         IModelOptionsChangedEvent;
-import './bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
+import 'bracket_pairs_text_model_part/bracket_pairs_tree/ast.dart'
     show IEditorOptionsForAst;
-import './bracketPairsTextModelPart/bracketPairsTree/bracket_pairs_tree.dart'
+import 'bracket_pairs_text_model_part/bracket_pairs_tree/bracket_pairs_tree.dart'
     show
         BracketPairsTreeTextModel,
         BracketPairsTreeTokenization,
         IModelContentChangedEventForBracketPairs,
         IModelTokensChangedEventForBracketPairs;
-import './bracketPairsTextModelPart/colorized_bracket_pairs_decoration_provider.dart'
+import 'bracket_pairs_text_model_part/colorized_bracket_pairs_decoration_provider.dart'
     show
         BracketInfoForColorization,
         BracketPairColorizationOptionsForColorization,
@@ -133,8 +133,8 @@ import './guides_text_model_part.dart'
     show GuidesTextModelCarrier, GuidesTextModelPart, LanguageConfigServiceForGuides;
 import './indentation_guesser.dart' show IGuessedIndentation, guessIndentation;
 import './interval_tree.dart' as intervalTree;
-import './pieceTreeTextBuffer/piece_tree_base.dart' show ITextSnapshot;
-import './pieceTreeTextBuffer/piece_tree_text_buffer.dart'
+import 'piece_tree_text_buffer/piece_tree_base.dart' show ITextSnapshot;
+import 'piece_tree_text_buffer/piece_tree_text_buffer.dart'
     show
         IInternalModelContentChange,
         IReverseSingleEditOperation,
@@ -143,7 +143,7 @@ import './pieceTreeTextBuffer/piece_tree_text_buffer.dart'
 import '../language_feature_registry.dart' show ILanguageFeatureModel;
 import '../services/language_feature_debounce.dart' show IDebounceModel;
 import './mirror_text_model.dart' show IModelContentChange;
-import './pieceTreeTextBuffer/piece_tree_text_buffer_builder.dart'
+import 'piece_tree_text_buffer/piece_tree_text_buffer_builder.dart'
     show
         ITextBufferFactory,
         ITextBufferFactoryCreateResult,
@@ -174,7 +174,7 @@ import './tokens/tokenization_text_model_part.dart'
 import '../tokens/sparse_multiline_tokens.dart' show ITextModelForSparseTokens;
 import './tokens/tokenizer_syntax_token_backend.dart'
     show FontTokensUpdate, TokenizerSyntaxTextModel, TokenizerSyntaxTokenBackend;
-import './tokens/treeSitter/tree_sitter_syntax_token_backend.dart'
+import 'tokens/tree_sitter/tree_sitter_syntax_token_backend.dart'
     show TreeSitterSyntaxTokenBackend;
 
 /// 1:1: `export function createTextBufferFactory(text: string)`.

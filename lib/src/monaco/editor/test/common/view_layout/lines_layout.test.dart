@@ -1,7 +1,7 @@
 // Generated 1:1 from linesLayout.test.ts with replay recorders.
 import 'dart:convert' show jsonEncode;
-import '../../../common/viewLayout/line_heights.dart' show CustomLineHeightData;
-import '../../../common/viewLayout/lines_layout.dart'
+import '../../../common/view_layout/line_heights.dart' show CustomLineHeightData;
+import '../../../common/view_layout/lines_layout.dart'
     show
         EditorWhitespace,
         IWhitespaceChangeAccessor,

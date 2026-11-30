@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/linesOperations/test/browser/sort_lines_command.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/lines_operations/test/browser/sort_lines_command.test.dart'
     as slc;
 
 void main() {

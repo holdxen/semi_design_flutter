@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/base.dart'
     show IObservable, IObservableWithChange, IReader, ITransaction;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/change_tracker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/change_tracker.dart'
     show ChangeSummary, IChangeContext, IChangeTracker, RecordedChange;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/experimental/reducer.dart'
     as rr;
@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/e
     as eu;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/derived.dart'
     as d;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_value.dart'
     as ov;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/reactions/autorun.dart'
     as au;

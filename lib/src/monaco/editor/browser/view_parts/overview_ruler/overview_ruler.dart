@@ -7,9 +7,9 @@ import '../../../../base/browser/fast_dom_node.dart'
     show DomElement, DomTokenList, FastDomNode, createFastDomNode;
 import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/view_event_handler.dart' show ViewEventHandler;
-import '../../../common/viewModel/overview_zone_manager.dart'
+import '../../../common/view_model/overview_zone_manager.dart'
     show OverviewZoneManager;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 
 /// Minimal DOM carrier for the canvas element created by the ruler.
 class _CanvasElement implements DomElement {

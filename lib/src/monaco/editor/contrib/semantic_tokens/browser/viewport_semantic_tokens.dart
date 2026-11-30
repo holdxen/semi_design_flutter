@@ -16,14 +16,14 @@ import '../../../common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
 import '../../../common/services/semantic_tokens_provider_styling.dart'
     show toMultilineTokens2;
-import '../../semanticTokens/common/get_semantic_tokens.dart'
+import '../common/get_semantic_tokens.dart'
     show
         DocumentRangeSemanticTokensResult,
         IDocumentRangeSemanticTokensProvider,
         ISemanticTokensModel,
         getDocumentRangeSemanticTokens,
         hasDocumentRangeSemanticTokensProvider;
-import '../../semanticTokens/common/semantic_tokens_config.dart'
+import '../common/semantic_tokens_config.dart'
     show SEMANTIC_HIGHLIGHTING_SETTING_ID, isSemanticColoringEnabled;
 import '../../../../platform/theme/common/theme_service.dart' show IThemeServiceType;
 import '../../../../platform/configuration/common/configuration.dart'
@@ -31,7 +31,7 @@ import '../../../../platform/configuration/common/configuration.dart'
 import '../../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../common/services/semantic_tokens_provider_styling.dart'
     show SemanticTokensProviderStyling;
-import '../../semanticTokens/common/get_semantic_tokens.dart' show SemanticTokens;
+import '../common/get_semantic_tokens.dart' show SemanticTokens;
 import '../../../common/language_feature_registry.dart' show ILanguageFeatureModel;
 import '../../../../base/common/stopwatch.dart' show StopWatch;
 

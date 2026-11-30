@@ -12,11 +12,11 @@ import '../../../base/common/lifecycle.dart'
         DisposableTracker,
         IDisposable,
         setDisposableTracker;
-import '../../contrib/colorPicker/browser/color_picker_model.dart'
+import '../../contrib/color_picker/browser/color_picker_model.dart'
     show ColorPickerModel, IColorPresentation;
-import '../../contrib/colorPicker/browser/color_picker_participant_utils.dart'
+import '../../contrib/color_picker/browser/color_picker_participant_utils.dart'
     show ColorPickerWidgetType;
-import '../../contrib/colorPicker/browser/colorPickerParts/color_picker_saturation_box.dart'
+import '../../contrib/color_picker/browser/color_picker_parts/color_picker_saturation_box.dart'
     show
         IColorPickerModelForSaturationBox,
         ISaturationCanvas,
@@ -27,7 +27,7 @@ import '../../contrib/colorPicker/browser/colorPickerParts/color_picker_saturati
         SaturationBox,
         SaturationBoxDomEnvironment,
         SaturationPointerEvent;
-import '../../contrib/colorPicker/browser/colorPickerParts/color_picker_strip.dart'
+import '../../contrib/color_picker/browser/color_picker_parts/color_picker_strip.dart'
     show HueStrip, OpacityStrip;
 
 class _Node implements ISaturationNode {

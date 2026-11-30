@@ -5,12 +5,12 @@
 
 import '../base.dart' show ISettableObservable, ITransaction;
 import '../commonFacade/deps.dart' show EqualityComparer, strictEquals;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData;
 import '../../lifecycle.dart' show IDisposable;
 import '../logging/logging.dart' show IChangeInformation, getLogger;
 import '../transaction.dart' show TransactionImpl;
-import '../../observableInternal/observables/base_observable.dart' show BaseObservable;
+import 'base_observable.dart' show BaseObservable;
 
 /// 1:1: `observableValue<T,TChange>(name, initialValue)` (string | owner overloads)
 ISettableObservable<T, TChange> observableValue<T, TChange>(

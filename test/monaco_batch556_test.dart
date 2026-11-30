@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.dart'
+import '../lib/src/monaco/editor/browser/widget/multi_diff_editor/workbench_ui_element_factory.dart'
     show MultiDiffEditorItemLabelKind;
 
 Map<String, dynamic> _truth() =>

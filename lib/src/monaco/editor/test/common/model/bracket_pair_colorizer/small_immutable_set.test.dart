@@ -6,7 +6,7 @@
 // is intentionally omitted here (the outer runner performs that check).
 // ---------------------------------------------------------------------------
 
-import '../../../../common/model/bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/small_immutable_set.dart'
     show DenseKeyProvider, SmallImmutableSet;
 
 /// 1:1: `test('Basic')`

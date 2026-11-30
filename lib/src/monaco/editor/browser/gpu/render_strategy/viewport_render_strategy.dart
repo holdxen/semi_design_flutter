@@ -21,12 +21,12 @@ import '../../../../base/common/color.dart' show Color, ColorFormatCSS;
 import '../../../../base/common/errors.dart' show BugIndicatingError;
 import '../../../../base/common/event.dart' show Emitter, Event;
 import '../../../common/core/cursor_columns.dart' show CursorColumns;
-import '../../../common/viewLayout/view_lines_viewport_data.dart'
+import '../../../common/view_layout/view_lines_viewport_data.dart'
     show ViewportData;
 import '../../../common/view_model.dart' show ViewLineRenderingData;
-import '../../../common/viewModel/inline_decorations.dart'
+import '../../../common/view_model/inline_decorations.dart'
     show InlineDecoration;
-import '../../viewParts/viewLines/view_line_options.dart'
+import '../../view_parts/view_lines/view_line_options.dart'
     show ViewLineOptions;
 import '../atlas/atlas.dart' show ITextureAtlasPageGlyph;
 import '../content_segmenter.dart'
@@ -37,8 +37,8 @@ import '../gpu_disposable.dart' show GPUDevice, GPULifecycle;
 
 import '../gpu_utils.dart' show quadVertices;
 import '../view_gpu_context.dart' show ViewGpuContext;
-import '../renderStrategy/base_render_strategy.dart' show BaseRenderStrategy;
-import '../renderStrategy/full_file_render_strategy.wgsl.dart'
+import 'base_render_strategy.dart' show BaseRenderStrategy;
+import 'full_file_render_strategy.wgsl.dart'
     show fullFileRenderStrategyWgsl;
 
 /// 1:1: `const enum Constants`.

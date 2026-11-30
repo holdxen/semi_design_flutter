@@ -13,8 +13,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/common/jsonSchema.dart' show IJSONSchemaSnippet;
-import '../lib/src/monaco/editor/common/config/editorConfigurationSchema.dart'
+import '../lib/src/monaco/base/common/json_schema.dart' show IJSONSchemaSnippet;
+import '../lib/src/monaco/editor/common/config/editor_configuration_schema.dart'
     as schema;
 
 Map<String, dynamic> _map(Object? value) =>

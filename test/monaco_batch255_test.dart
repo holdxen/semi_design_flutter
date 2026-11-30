@@ -13,9 +13,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/encodedTokenAttributes.dart';
-import '../lib/src/monaco/editor/common/languages/nullTokenize.dart';
-import '../lib/src/monaco/editor/test/common/core/testLineToken.dart';
+import '../lib/src/monaco/editor/common/encoded_token_attributes.dart';
+import '../lib/src/monaco/editor/common/languages/null_tokenize.dart';
+import '../lib/src/monaco/editor/test/common/core/test_line_token.dart';
 
 Map<String, dynamic> _map(dynamic value) => (value as Map).cast<String, dynamic>();
 

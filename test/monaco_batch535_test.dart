@@ -6,10 +6,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart' show EditorOption;
-import '../lib/src/monaco/editor/contrib/hover/browser/hoverUtils.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart' show EditorOption;
+import '../lib/src/monaco/editor/contrib/hover/browser/hover_utils.dart'
     show HoverMouseFlags, IEditorMouseEventForHover;
-import '../lib/src/monaco/editor/contrib/hover/browser/glyphHoverController.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/glyph_hover_controller.dart'
     show GlyphHoverController;
 
 Map<String, dynamic> _truth() =>

@@ -17,7 +17,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_ra
     show LineRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart'
     show RangeMapping;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inlineEdits/utils/utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/utils/utils.dart'
     as u;
 
 Map<String, Object?> _normRepl(TextReplacement r) => <String, Object?>{

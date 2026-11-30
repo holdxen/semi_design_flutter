@@ -18,7 +18,7 @@ import '../../../../common/cursor_common.dart'
         PartialModelCursorState,
         SelectionStartKind,
         SingleCursorState;
-import '../../../lineSelection/browser/line_selection.dart' show ExpandLineSelectionAction;
+import '../../browser/line_selection.dart' show ExpandLineSelectionAction;
 
 class _Accessor implements ServicesAccessor {
   @override

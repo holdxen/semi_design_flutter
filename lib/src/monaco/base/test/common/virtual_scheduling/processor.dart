@@ -7,9 +7,9 @@ import '../../../common/cancellation.dart' show CancellationToken;
 import '../../../common/lifecycle.dart'
     show Disposable, DisposableStore, IDisposable, toDisposable;
 import './embedding.dart' show Embedding, nextMacrotask;
-import '../virtualScheduling/time_api.dart' show TimeApi;
+import 'time_api.dart' show TimeApi;
 import './trace.dart' show ROOT_TRACE, Trace, TraceContext;
-import '../virtualScheduling/virtual_clock.dart'
+import 'virtual_clock.dart'
     show EventSource, VirtualClock, VirtualEvent, VirtualTime;
 
 // ============================================================================

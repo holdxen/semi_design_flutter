@@ -6,8 +6,8 @@
 
 import '../base.dart'
     show IObservable, IObservableWithChange, IObserver, IReader;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugOwner, getFunctionName;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugOwner, getFunctionName;
 import '../logging/logging.dart' show getLogger, logObservable;
 
 /// 1:1: `let _derived: typeof derivedOpts` + `_setDerivedOpts`

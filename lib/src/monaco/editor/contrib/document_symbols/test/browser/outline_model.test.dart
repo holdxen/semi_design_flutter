@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../common/core/range.dart' show IRange;
-import '../../../documentSymbols/browser/outline_model.dart' as om;
+import '../../browser/outline_model.dart' as om;
 
 /// 1:1: injected environment (Range / symbol / marker factories + assert).
 class OutlineModelTestEnvironment {

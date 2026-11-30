@@ -16,7 +16,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/word_helper.da
     show IWordAtPosition;
 import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features_service.dart'
     show LanguageFeaturesService;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/textual_highlight_provider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/word_highlighter/browser/textual_highlight_provider.dart'
     show
         DocumentHighlight,
         IFindMatch,

@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show IObservable, IObservableWithChange, IObserver;
-import '../../observableInternal/observables/base_observable.dart' show ConvenientObservable;
+import 'base_observable.dart' show ConvenientObservable;
 
 /// 1:1: `export function constObservable<T>(value): IObservable<T>`
 IObservable<T> constObservable<T>(T value) => ConstObservable<T>(value);

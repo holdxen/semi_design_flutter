@@ -20,7 +20,7 @@
 import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
-import '../../inlineCompletions/browser/controller/inline_completion_context_keys.dart'
+import '../../inline_completions/browser/controller/inline_completion_context_keys.dart'
     show InlineCompletionContextKeys;
 
 /// 1:1: `const enum State`.

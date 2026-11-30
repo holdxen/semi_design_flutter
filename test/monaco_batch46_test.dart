@@ -18,7 +18,7 @@ import 'package:semi_design_flutter/src/monaco/languages/definitions/m3/m3.test.
 import 'package:semi_design_flutter/src/monaco/languages/definitions/markdown/markdown.test.dart' as _runLanguagesDefinitionsMarkdownMarkdownTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/mdx/mdx.test.dart' as _runLanguagesDefinitionsMdxMdxTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/mips/mips.test.dart' as _runLanguagesDefinitionsMipsMipsTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/objective-c/objective_c.test.dart' as _runLanguagesDefinitionsObjectiveCObjectiveCTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/objective_c/objective_c.test.dart' as _runLanguagesDefinitionsObjectiveCObjectiveCTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/pascal/pascal.test.dart' as _runLanguagesDefinitionsPascalPascalTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/pascaligo/pascaligo.test.dart' as _runLanguagesDefinitionsPascaligoPascaligoTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/python/python.test.dart' as _runLanguagesDefinitionsPythonPythonTestCases;

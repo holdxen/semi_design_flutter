@@ -7,7 +7,7 @@ import 'dart:typed_data' show Uint8List;
 
 import '../../../../base/common/uint.dart' show toUint8;
 import '../../../common/core/misc/rgba.dart' show RGBA8;
-import '../../viewParts/minimap/minimap_char_sheet.dart' show Constants, getCharIndex;
+import 'minimap_char_sheet.dart' show Constants, getCharIndex;
 
 /// Injectable `console.warn`.
 void Function(String message) minimapCharRendererWarn = (String message) {};

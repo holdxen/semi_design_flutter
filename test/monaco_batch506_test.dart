@@ -7,11 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Emitter;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/core/ranges/lineRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
 import '../lib/src/monaco/editor/contrib/diffEditorBreadcrumbs/browser/contribution.dart'
     show DiffEditorBreadcrumbsSource;
-import '../lib/src/monaco/editor/contrib/documentSymbols/browser/outlineModel.dart'
+import '../lib/src/monaco/editor/contrib/document_symbols/browser/outline_model.dart'
     show OutlineDocumentSymbol;
 
 Map<String, dynamic> _truth() =>

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/standalone_color_picker/standalone_color_picker_controller.dart'
     show
         StandaloneColorPickerController,
         StandaloneColorPickerWidget;

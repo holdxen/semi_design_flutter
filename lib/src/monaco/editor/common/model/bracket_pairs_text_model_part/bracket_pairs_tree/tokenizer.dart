@@ -24,7 +24,7 @@ import './length.dart'
         lengthToObj,
         lengthZero,
         toLength;
-import '../../bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart' show SmallImmutableSet;
+import 'small_immutable_set.dart' show SmallImmutableSet;
 
 /// 1:1: `export interface Tokenizer`.
 abstract class Tokenizer {

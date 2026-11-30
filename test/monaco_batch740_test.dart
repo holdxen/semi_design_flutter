@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/bracketMatching/test/browser/bracket_matching.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/bracket_matching/test/browser/bracket_matching.test.dart'
     as official;
 
 final Map<String, Object?> _truth =

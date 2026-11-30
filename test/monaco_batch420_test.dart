@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/ranges/columnRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/column_range.dart'
     show ColumnRange;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/ghostText.dart';
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/ghost_text.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/components/accessible_diff_viewer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diff_editor/components/accessible_diff_viewer.dart'
     as adv;
 
 final Map<String, dynamic> _truth =

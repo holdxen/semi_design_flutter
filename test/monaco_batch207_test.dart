@@ -18,9 +18,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/languages/supports/tokenization.dart'
     as tok;
-import '../lib/src/monaco/editor/standalone/common/standaloneTheme.dart'
+import '../lib/src/monaco/editor/standalone/common/standalone_theme.dart'
     as standalone;
-import '../lib/src/monaco/editor/standalone/common/standaloneTheme.dart'
+import '../lib/src/monaco/editor/standalone/common/standalone_theme.dart'
     show BuiltinTheme, IStandaloneThemeService;
 import '../lib/src/monaco/editor/standalone/common/themes.dart'
     show hc_black, hc_light, vs, vs_dark;

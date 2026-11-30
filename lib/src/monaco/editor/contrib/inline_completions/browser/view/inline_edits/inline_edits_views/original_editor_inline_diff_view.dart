@@ -25,7 +25,7 @@ import '../../../../../../common/core/range.dart' show Range;
 import '../../../../../../common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
 import '../utils/utils.dart' show classNames;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent;
 
 /// 1:1: `export interface IOriginalEditorInlineDiffViewState`.

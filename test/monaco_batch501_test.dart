@@ -13,7 +13,7 @@ import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;
-import '../lib/src/monaco/editor/contrib/anchorSelect/browser/anchorSelect.dart'
+import '../lib/src/monaco/editor/contrib/anchor_select/browser/anchor_select.dart'
     show SelectionAnchorController, SetSelectionAnchor;
 
 Map<String, dynamic> _truth() =>

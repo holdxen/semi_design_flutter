@@ -12,9 +12,9 @@
 import '../../../../../base/common/strings.dart' show splitLines;
 import '../../../../common/core/position.dart' show Position;
 import '../../../../common/core/range.dart' show Range;
-import '../../../../common/model/bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/before_edit_position_mapper.dart'
     show BeforeEditPositionMapper, TextEditInfo;
-import '../../../../common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart'
     show
         Length,
         lengthOfString,

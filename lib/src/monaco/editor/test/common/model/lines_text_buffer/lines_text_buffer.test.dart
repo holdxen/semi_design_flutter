@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../common/core/range.dart' show Range;
-import '../../../../common/model/pieceTreeTextBuffer/piece_tree_text_buffer.dart'
+import '../../../../common/model/piece_tree_text_buffer/piece_tree_text_buffer.dart'
     show IValidatedEditOperation, PieceTreeTextBuffer;
 
 /// 1:1: `editOp(sl, sc, el, ec, text[])` -> IValidatedEditOperation.

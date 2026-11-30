@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/mouseCursor/mouse_cursor.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/mouse_cursor/mouse_cursor.dart'
     as mc;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/core/cursor_columns.test.dart'
     as cc;

@@ -2,8 +2,8 @@
 
 import '../../../common/platform.dart'
     show setTimeout0, setTimeout0IsFaster;
-import '../virtualScheduling/time_api.dart' show TimeApi;
-import '../virtualScheduling/virtual_clock.dart' show VirtualEvent;
+import 'time_api.dart' show TimeApi;
+import 'virtual_clock.dart' show VirtualEvent;
 
 /// 1:1: `export type Embedding = (nextEvent, then) => 'continueSync' | 'cbScheduled'`
 typedef Embedding = String Function(VirtualEvent nextEvent, void Function() then);

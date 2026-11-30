@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/mime.dart' show Mimes;
-import '../../../browser/controller/editContext/clipboard_utils.dart'
+import '../../../browser/controller/edit_context/clipboard_utils.dart'
     show
         IClipboardBrowserEvent,
         IClipboardDataTransfer,

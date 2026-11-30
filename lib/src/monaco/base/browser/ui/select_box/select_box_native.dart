@@ -8,7 +8,7 @@ import '../../../common/arrays.dart' as arrays;
 import '../../../common/event.dart' show Emitter, Event;
 import '../../../common/key_codes.dart' show KeyCode;
 import '../../../common/lifecycle.dart' show Disposable;
-import '../selectBox/select_box.dart'
+import 'select_box.dart'
     show
         ISelectBoxDelegate,
         ISelectBoxOptions,

@@ -78,7 +78,7 @@ import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/ins
     show IInstantiationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/label/common/label.dart'
     show ILabelService, ILabelServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 import 'package:semi_design_flutter/src/monaco/platform/workspace/common/workspace.dart'
     show IWorkspace, IWorkspaceContextService, IWorkspaceFolder;

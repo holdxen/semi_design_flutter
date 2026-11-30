@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/contrib/cursorUndo/browser/cursorUndo.dart'
+import '../lib/src/monaco/editor/contrib/cursor_undo/browser/cursor_undo.dart'
     show CursorUndoRedoController;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch471_truth.json')

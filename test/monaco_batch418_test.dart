@@ -5,10 +5,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/encodedTokenAttributes.dart'
+import '../lib/src/monaco/editor/common/encoded_token_attributes.dart'
     show MetadataConsts, StandardTokenType;
 import '../lib/src/monaco/editor/common/languages/supports.dart';
-import '../lib/src/monaco/editor/common/tokens/lineTokens.dart'
+import '../lib/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();

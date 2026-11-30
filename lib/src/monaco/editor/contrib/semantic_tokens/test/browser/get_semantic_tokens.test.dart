@@ -9,7 +9,7 @@ import '../../../../../base/common/lifecycle.dart' show DisposableStore;
 import '../../../../../base/common/uri.dart' show URI;
 import '../../../../common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import '../../../semanticTokens/common/get_semantic_tokens.dart'
+import '../../common/get_semantic_tokens.dart'
     show
         IDocumentSemanticTokensProvider,
         ISemanticTokensModel,

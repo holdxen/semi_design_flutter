@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.dart'
+import '../lib/src/monaco/editor/standalone/browser/quick_access/standalone_commands_quick_access.dart'
     show GotoLineAction, StandaloneCommandsQuickAccessProvider, registerStandaloneCommandsQuickAccess;
-import '../lib/src/monaco/editor/browser/services/codeEditorService.dart'
+import '../lib/src/monaco/editor/browser/services/code_editor_service.dart'
     show ICodeEditorServiceType;
 import '../lib/src/monaco/platform/commands/common/commands.dart'
     show ICommandServiceType;
@@ -18,7 +18,7 @@ import '../lib/src/monaco/platform/configuration/common/configuration.dart'
 import '../lib/src/monaco/platform/log/common/log.dart' show ILogServiceType;
 import '../lib/src/monaco/platform/storage/common/storage.dart'
     show IStorageServiceType;
-import '../lib/src/monaco/platform/quickinput/browser/commandsQuickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/browser/commands_quick_access.dart'
     show CommandsHistory;
 import '../lib/src/monaco/platform/dialogs/common/dialogs.dart'
     show IDialogServiceType;
@@ -28,9 +28,9 @@ import '../lib/src/monaco/platform/keybinding/common/keybinding.dart'
     show IKeybindingServiceType;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKeyServiceType;
-import '../lib/src/monaco/platform/quickinput/common/quickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_access.dart'
     show Extensions, IQuickAccessProviderHelp, IQuickAccessRegistry, quickAccessRegistryRegistration;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     show IQuickInputService;
 import '../lib/src/monaco/platform/registry/common/platform.dart' show Registry;
 import '../lib/src/monaco/platform/telemetry/common/telemetry.dart'

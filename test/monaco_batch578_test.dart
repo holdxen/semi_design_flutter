@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/test/browser/testCommand.dart'
+import '../lib/src/monaco/editor/test/browser/test_command.dart'
     show ICommandForTest, IEditOperationBuilder, getEditOperation;
 
 Map<String, dynamic> _truth() =>

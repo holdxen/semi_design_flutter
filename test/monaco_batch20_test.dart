@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/errors.dart'
     show BugIndicatingError;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/virtual_clock.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/virtual_clock.dart'
     as vc;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/atlas.dart'
     as atlas;
@@ -11,11 +11,11 @@ import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/texture_
     as shelf;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/raster.dart'
     as raster;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/text_model_sync.protocol.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_model_sync/text_model_sync.protocol.dart'
     as sync;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/command_ids.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/controller/command_ids.dart'
     as cmd;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/sticky_scroll_element.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/sticky_scroll/browser/sticky_scroll_element.dart'
     as sticky;
 
 /// Records draw calls so the shelf allocator's row-packing can be verified.

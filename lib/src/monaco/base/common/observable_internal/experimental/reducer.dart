@@ -6,12 +6,12 @@
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show IObservableWithChange, ISettableObservable, ITransaction;
-import '../../observableInternal/change_tracker.dart' show IChangeTracker;
+import '../change_tracker.dart' show IChangeTracker;
 import '../commonFacade/deps.dart'
     show BugIndicatingError, EqualityComparer, strictEquals;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData, DebugOwner;
-import '../../observableInternal/observables/derived_impl.dart' show DerivedWithSetter, IDerivedReader;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData, DebugOwner;
+import '../observables/derived_impl.dart' show DerivedWithSetter, IDerivedReader;
 import '../transaction.dart' show subtransaction;
 
 /// 1:1: `export interface IReducerOptions`

@@ -10,19 +10,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/edits/stringEdit.dart'
+import '../lib/src/monaco/editor/common/core/edits/string_edit.dart'
     show StringEdit, StringReplacement;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/core/ranges/lineRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import '../lib/src/monaco/editor/common/diff/rangeMapping.dart'
+import '../lib/src/monaco/editor/common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
-import '../lib/src/monaco/editor/common/model/mirrorTextModel.dart'
+import '../lib/src/monaco/editor/common/model/mirror_text_model.dart'
     show IModelContentChange;
-import '../lib/src/monaco/editor/common/model/textModelStringEdit.dart'
+import '../lib/src/monaco/editor/common/model/text_model_string_edit.dart'
     as stringEdit;
 
 Map<String, dynamic> _map(dynamic value) =>

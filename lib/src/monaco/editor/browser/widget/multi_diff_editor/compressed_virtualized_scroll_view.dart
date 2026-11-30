@@ -16,7 +16,7 @@
 
 import '../../../../base/common/errors.dart' show BugIndicatingError;
 import '../../../common/core/ranges/offset_range.dart' show OffsetRange;
-import '../multiDiffEditor/compressed_virtualized_scroll_layout.dart' as lay;
+import 'compressed_virtualized_scroll_layout.dart' as lay;
 
 const int scrollDirectionRetentionDurationMs = 100;
 

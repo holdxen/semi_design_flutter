@@ -74,9 +74,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.
     show ILanguageIdCodec, LineTokens;
 import 'package:semi_design_flutter/src/monaco/editor/common/view_model.dart'
     show ViewLineData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospace_line_breaks_computer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/monospace_line_breaks_computer.dart'
     show MonospaceLineBreaksComputerFactory;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_model_impl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model/view_model_impl.dart'
     show IBatchableTarget, ViewModel;
 import 'package:semi_design_flutter/src/monaco/editor/common/view_model_event_dispatcher.dart'
     show
@@ -91,7 +91,7 @@ import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_t
     show TestThemeService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

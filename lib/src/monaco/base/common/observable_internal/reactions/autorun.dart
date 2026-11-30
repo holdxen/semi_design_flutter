@@ -13,14 +13,14 @@ import '../base.dart'
         IReader,
         IReaderWithStore,
         ISettableObservable;
-import '../../observableInternal/change_tracker.dart' show IChangeTracker;
+import '../change_tracker.dart' show IChangeTracker;
 import '../commonFacade/deps.dart'
     show DisposableStore, IDisposable, toDisposable;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show DebugNameData, DebugNameDataLike, IDebugNameData;
-import '../../observableInternal/observables/observable_value.dart' show observableValue;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show DebugNameData, DebugNameDataLike, IDebugNameData;
+import '../observables/observable_value.dart' show observableValue;
 import '../transaction.dart' show transaction;
-import '../../observableInternal/reactions/autorun_impl.dart' show AutorunObserver;
+import 'autorun_impl.dart' show AutorunObserver;
 
 /// 1:1: `export function autorun(fn, debugLocation = DebugLocation.ofCaller())`
 IDisposable autorun(

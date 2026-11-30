@@ -4,7 +4,7 @@
 // are `Object?` carriers; DebugLocation is the existing port.
 // ---------------------------------------------------------------------------
 
-import '../../observableInternal/debug_location.dart' show DebugLocation;
+import '../debug_location.dart' show DebugLocation;
 import '../base.dart' show IObservableWithChange;
 
 /// 1:1: `export interface IChangeInformation`

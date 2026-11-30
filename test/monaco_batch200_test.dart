@@ -14,9 +14,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' as lifecycle;
-import '../lib/src/monaco/platform/accessibility/browser/accessibleView.dart'
+import '../lib/src/monaco/platform/accessibility/browser/accessible_view.dart'
     as av;
-import '../lib/src/monaco/platform/accessibility/browser/accessibleViewRegistry.dart'
+import '../lib/src/monaco/platform/accessibility/browser/accessible_view_registry.dart'
     as registry;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     as contextkey;

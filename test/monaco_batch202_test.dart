@@ -36,19 +36,19 @@ import '../lib/src/monaco/platform/keybinding/common/keybinding.dart'
     show IKeybindingServiceType;
 import '../lib/src/monaco/platform/log/common/log.dart'
     show ILogService, ILogServiceType;
-import '../lib/src/monaco/platform/quickinput/browser/commandsQuickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/browser/commands_quick_access.dart'
     as cq;
-import '../lib/src/monaco/platform/quickinput/browser/pickerQuickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/browser/picker_quick_access.dart'
     show FastAndSlowPicks, TriggerAction;
-import '../lib/src/monaco/platform/quickinput/common/quickAccess.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_access.dart'
     show IQuickAccessProviderRunOptions;
-import '../lib/src/monaco/platform/quickinput/common/quickInput.dart'
+import '../lib/src/monaco/platform/quickinput/common/quick_input.dart'
     show
         IKeyMods,
         IQuickPickDidAcceptEvent,
         IQuickPickItemHighlights,
         IQuickPickSeparator;
-import '../lib/src/monaco/editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.dart'
+import '../lib/src/monaco/editor/standalone/browser/quick_access/standalone_help_quick_access.dart'
     show standaloneHelpQuickAccessRegistration;
 import '../lib/src/monaco/platform/action/common/action.dart'
     show ILocalizedString;

@@ -8,13 +8,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/dynamicViewOverlay.dart';
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/dynamic_view_overlay.dart';
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RenderingContext;
-import '../lib/src/monaco/editor/common/coordinatesConverter.dart'
+import '../lib/src/monaco/editor/common/coordinates_converter.dart'
     show ICoordinatesConverter;
-import '../lib/src/monaco/editor/common/cursor/cursorContext.dart';
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/common.dart'
+import '../lib/src/monaco/editor/common/cursor/cursor_context.dart';
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/controller/common.dart'
     as inline_common;
 
 Map<String, dynamic> _map(dynamic value) =>

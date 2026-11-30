@@ -11,7 +11,7 @@ import '../config/editor_options.dart'
     show filterFontDecorations, filterValidationDecorations;
 import '../core/range.dart' show Range;
 import '../coordinates_converter.dart' show ICoordinatesConverter;
-import '../viewModel/inline_decorations.dart'
+import 'inline_decorations.dart'
     show
         IInlineModelDecorationsComputerContext,
         IInlineModelDecoration,
@@ -19,7 +19,7 @@ import '../viewModel/inline_decorations.dart'
         IInlineModelDecorationTextDirection,
         IViewDecorationsCollection,
         InlineModelDecorationsComputer;
-import '../viewModel/view_model_decoration.dart' show ViewModelDecoration;
+import 'view_model_decoration.dart' show ViewModelDecoration;
 
 /// 1:1: `IViewModelLines` subset used here (opaque carrier).
 abstract class IViewModelLines {

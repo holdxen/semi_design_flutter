@@ -17,13 +17,13 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show IInlineCompletionHint;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/inline_suggestion_item.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/inline_suggestion_item.dart'
     show InlineSuggestHint;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/provide_inline_completions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/provide_inline_completions.dart'
     show InlineCompletionEditorType;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_view_interface.dart'
     show InlineEditTabAction;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_custom_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inline_edits_custom_view.dart'
     show CustomViewDom, CustomViewState, InlineEditsCustomView;
 
 class _FontInfo {

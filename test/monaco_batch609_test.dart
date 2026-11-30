@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.dart'
+import '../lib/src/monaco/editor/contrib/drop_or_paste_into/browser/copy_paste_contribution.dart'
     show
         CopyPasteContributionEnvironment,
         pasteAsCommandId,

@@ -11,7 +11,7 @@
 import '../../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../../base/common/event.dart' show Event;
 import '../../../../base/common/lifecycle.dart' show toDisposable;
-import '../../../browser/widget/diffEditor/diff_provider_factory_service.dart'
+import '../../../browser/widget/diff_editor/diff_provider_factory_service.dart'
     show IDiffProviderFactoryServiceType;
 import '../../../common/diff/document_diff_provider.dart'
     show

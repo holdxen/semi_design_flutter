@@ -10,13 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show RawContextKey;
-import '../lib/src/monaco/platform/accessibilitySignal/browser/accessibilitySignalService.dart'
+import '../lib/src/monaco/platform/accessibility_signal/browser/accessibility_signal_service.dart'
     show AccessibilitySignal;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/controller/inline_completions_controller.dart'
     show
         InlineCompletionsController,
         InlineCompletionsControllerEnvironment,

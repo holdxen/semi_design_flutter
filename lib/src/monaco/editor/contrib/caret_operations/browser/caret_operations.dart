@@ -8,7 +8,7 @@ import '../../../browser/editor_extensions.dart'
     show EditorAction, IActionOptions, ServicesAccessor, registerEditorAction;
 import '../../../common/commands/command_interfaces.dart' show ICommand;
 import '../../../common/editor_context_keys.dart' show EditorContextKeys;
-import '../../caretOperations/browser/move_caret_command.dart' show MoveCaretCommand;
+import 'move_caret_command.dart' show MoveCaretCommand;
 
 class MoveCaretAction extends EditorAction {
   MoveCaretAction(this.left, IActionOptions opts) : super(opts);

@@ -36,13 +36,13 @@ import '../../../../common/core/text/position_to_offset.dart'
     show ensureDependenciesAreSet, PositionOffsetTransformer;
 import '../../../../common/model.dart' show EndOfLinePreference;
 import '../../../../../base/browser/fast_dom_node.dart' as fdn;
-import '../../editContext/clipboard_utils.dart'
+import '../clipboard_utils.dart'
     show CopyOptions, createClipboardCopyEvent, createClipboardPasteEvent;
-import '../../editContext/native/edit_context_factory.dart' show EditContext, EditContextWindow;
-import '../../editContext/native/native_edit_context_registry.dart' show NativeEditContextRegistry;
-import '../../editContext/native/native_edit_context_utils.dart'
+import 'edit_context_factory.dart' show EditContext, EditContextWindow;
+import 'native_edit_context_registry.dart' show NativeEditContextRegistry;
+import 'native_edit_context_utils.dart'
     show FocusTracker, ITypeData, editContextAddDisposableListener;
-import '../../editContext/native/screen_reader_support.dart'
+import 'screen_reader_support.dart'
     show ScreenReaderSupport, ScreenReaderSupportFastDomNode;
 
 /// 1:1: `enum CompositionClassName`.

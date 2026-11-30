@@ -6,9 +6,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/color.dart' show Color, RGBA;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/browser/viewParts/rulersGpu/rulersGpu.dart'
+import '../lib/src/monaco/editor/browser/view_parts/rulers_gpu/rulers_gpu.dart'
     show IRectangleShape, IViewGpuContext, RulersGpu;
 
 Map<String, dynamic> _truth() =>

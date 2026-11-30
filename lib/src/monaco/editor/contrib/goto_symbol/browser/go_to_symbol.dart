@@ -21,7 +21,7 @@ import '../../../../platform/instantiation/common/instantiation.dart'
 import '../../../common/services/language_features.dart'
     show ILanguageFeaturesService;
 import '../../../../base/common/uri.dart' show URI;
-import '../../gotoSymbol/browser/references_model.dart' show ReferenceLocation, ReferencesModel;
+import 'references_model.dart' show ReferenceLocation, ReferencesModel;
 
 /// 1:1: `interface LocationLink` (erased carrier).
 abstract class LocationLink {

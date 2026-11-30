@@ -32,8 +32,8 @@ import '../../../base/common/network.dart' show COI, globalVSCodeFileRoot;
 import '../../../base/common/worker/web_worker.dart'
     show IWebWorker, IWebWorkerClient, Message, WebWorkerClient;
 import '../../../nls.dart' show getNLSLanguage, getNLSMessages;
-import '../../webWorker/browser/web_worker_descriptor.dart' show WebWorkerDescriptor;
-import '../../webWorker/browser/web_worker_service.dart' show IWebWorkerServiceType;
+import 'web_worker_descriptor.dart' show WebWorkerDescriptor;
+import 'web_worker_service.dart' show IWebWorkerServiceType;
 
 // ---- Injectable DOM/WebWorker carriers ------------------------------------
 

@@ -50,7 +50,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_
         ResolvedLanguageConfiguration;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/edit_stack.dart'
     show ICursorStateComputer, IValidEditOperationCarrier;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/piece_tree_text_buffer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/piece_tree_text_buffer/piece_tree_text_buffer.dart'
     show ITextBuffer;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show ITextModelCreationOptions, TextModel, createTextBuffer;
@@ -66,7 +66,7 @@ import 'package:semi_design_flutter/src/monaco/platform/configuration/test/commo
     show TestConfigurationService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undo_redo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

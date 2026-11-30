@@ -33,7 +33,7 @@ import '../../dnd.dart' show DataTransfers;
 import '../../dom.dart' show EventType;
 import '../../touch.dart' as touch;
 import '../hover/hover_delegate_factory.dart' show getDefaultHoverDelegate;
-import '../selectBox/select_box.dart'
+import '../select_box/select_box.dart'
     show
         ISelectBoxDelegate,
         ISelectBoxOptions,

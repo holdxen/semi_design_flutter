@@ -1,22 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/browser/fastDomNode.dart'
+import '../lib/src/monaco/base/browser/fast_dom_node.dart'
     show DomElement, DomTokenList, FastDomNode;
 import '../lib/src/monaco/base/common/event.dart' show Event;
-import '../lib/src/monaco/editor/browser/controller/editContext/editContext.dart'
+import '../lib/src/monaco/editor/browser/controller/edit_context/edit_context.dart'
     show AbstractEditContext;
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart'
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart'
     show RenderingContext, RestrictedRenderingContext;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
-import '../lib/src/monaco/editor/common/viewEventHandler.dart'
+import '../lib/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import '../lib/src/monaco/editor/common/viewModel/viewContext.dart'
+import '../lib/src/monaco/editor/common/view_model/view_context.dart'
     show
         IEditorConfigurationForViewContext,
         IViewModelForViewContext,
         IViewLayoutForViewContext,
         ViewContext;
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme;
 
 class _VM implements IViewModelForViewContext {

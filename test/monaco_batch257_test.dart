@@ -5,12 +5,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/config/editorConfiguration.dart';
-import '../lib/src/monaco/editor/common/config/editorOptions.dart';
+import '../lib/src/monaco/editor/common/config/editor_configuration.dart';
+import '../lib/src/monaco/editor/common/config/editor_options.dart';
 import '../lib/src/monaco/editor/common/core/position.dart';
 import '../lib/src/monaco/editor/common/core/range.dart';
-import '../lib/src/monaco/editor/common/coordinatesConverter.dart';
-import '../lib/src/monaco/editor/common/viewLayout/lineHeights.dart';
+import '../lib/src/monaco/editor/common/coordinates_converter.dart';
+import '../lib/src/monaco/editor/common/view_layout/line_heights.dart';
 
 Map<String, dynamic> _loadTruth() => jsonDecode(
       File('tool/ts2dart/batch257_truth.json').readAsStringSync(),

@@ -7,17 +7,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/event.dart' show Event;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorAutoIndentStrategy;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show ILanguageConfigurationServiceForRegistry, ResolvedLanguageConfiguration;
-import '../lib/src/monaco/editor/common/languages/languageConfiguration.dart'
+import '../lib/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
 import '../lib/src/monaco/editor/common/model.dart'
     show TextModelResolvedOptions, TextModelResolvedOptionsSource;
-import '../lib/src/monaco/editor/contrib/linesOperations/browser/moveLinesCommand.dart'
+import '../lib/src/monaco/editor/contrib/lines_operations/browser/move_lines_command.dart'
     show
         IEditOperationBuilderForMoveLines,
         ICursorStateComputerDataForMoveLines,

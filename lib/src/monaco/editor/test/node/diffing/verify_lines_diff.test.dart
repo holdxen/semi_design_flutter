@@ -7,7 +7,7 @@ import '../../../../base/test/common/utils.dart'
     show ensureNoDisposablesAreLeakedInTestSuite;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/core/ranges/line_range.dart' show LineRange;
-import '../../../common/diff/defaultLinesDiffComputer/default_lines_diff_computer.dart'
+import '../../../common/diff/default_lines_diff_computer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
 import '../../../common/diff/lines_diff_computer.dart'
     show ILinesDiffComputerOptions, LinesDiff, MovedText;

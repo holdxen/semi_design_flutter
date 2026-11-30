@@ -17,13 +17,13 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/tokens/contiguousMultilineTokens.dart'
+import '../lib/src/monaco/editor/common/tokens/contiguous_multiline_tokens.dart'
     show ContiguousMultilineTokens;
-import '../lib/src/monaco/editor/common/tokens/contiguousMultilineTokensBuilder.dart'
+import '../lib/src/monaco/editor/common/tokens/contiguous_multiline_tokens_builder.dart'
     show ContiguousMultilineTokensBuilder;
-import '../lib/src/monaco/editor/common/tokens/contiguousTokensStore.dart'
+import '../lib/src/monaco/editor/common/tokens/contiguous_tokens_store.dart'
     show ContiguousTokensStore;
-import '../lib/src/monaco/editor/common/tokens/lineTokens.dart'
+import '../lib/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, ITextModel, LineTokens, ITokenizationTextModelPart;
 
 Map<String, dynamic> _truth() => _map(jsonDecode(

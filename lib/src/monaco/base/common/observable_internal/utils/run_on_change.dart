@@ -6,7 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show IObservableWithChange, IReader;
-import '../../observableInternal/change_tracker.dart' show IChangeContext, IChangeTracker;
+import '../change_tracker.dart' show IChangeContext, IChangeTracker;
 import '../commonFacade/cancellation.dart' show CancellationToken, cancelOnDispose;
 import '../commonFacade/deps.dart' show DisposableStore, IDisposable, toDisposable;
 import '../reactions/autorun.dart' show AutorunHandleChangesOpts, autorunWithStoreHandleChanges;

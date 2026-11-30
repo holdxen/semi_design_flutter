@@ -9,9 +9,9 @@ import '../lib/src/monaco/base/common/async.dart' show AsyncIterableProducer;
 import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/hover/browser/contentHoverComputer.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/content_hover_computer.dart'
     show ContentHoverComputer, ContentHoverComputerOptions;
-import '../lib/src/monaco/editor/contrib/hover/browser/hoverTypes.dart'
+import '../lib/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show HoverAnchor;
 
 Map<String, dynamic> _truth() =>

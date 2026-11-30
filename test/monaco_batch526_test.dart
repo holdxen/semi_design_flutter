@@ -10,7 +10,7 @@ import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;
-import '../lib/src/monaco/editor/contrib/message/browser/messageController.dart'
+import '../lib/src/monaco/editor/contrib/message/browser/message_controller.dart'
     show MessageController;
 
 Map<String, dynamic> _truth() =>

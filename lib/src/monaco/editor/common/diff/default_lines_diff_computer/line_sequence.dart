@@ -5,7 +5,7 @@
 
 import '../../../../base/common/char_code.dart' show CharCode;
 import '../../core/ranges/offset_range.dart' show OffsetRange;
-import '../defaultLinesDiffComputer/algorithms/diff_algorithm.dart' show ISequence;
+import 'algorithms/diff_algorithm.dart' show ISequence;
 
 /// 1:1: `export class LineSequence implements ISequence`
 class LineSequence implements ISequence {

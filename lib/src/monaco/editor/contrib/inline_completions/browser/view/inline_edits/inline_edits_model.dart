@@ -11,7 +11,7 @@ import '../../../../../../base/common/event.dart' show Event;
 import '../../../../../../base/common/observable.dart'
     show IObservable, derived;
 import '../../../../../../base/common/platform.dart' show setTimeout0;
-import '../../../../inlineCompletions/browser/view/inlineEdits/inline_edit_with_changes.dart' show InlineEditWithChanges;
+import 'inline_edit_with_changes.dart' show InlineEditWithChanges;
 
 /// 1:1: `isSuggestionInViewport(editor, inlineCompletion, reader)`.
 typedef IsSuggestionInViewport = bool Function(

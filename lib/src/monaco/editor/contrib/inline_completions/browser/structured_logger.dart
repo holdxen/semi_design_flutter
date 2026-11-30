@@ -17,7 +17,7 @@ import '../../../../base/common/observable.dart'
 import '../../../../base/common/uri.dart' show URI;
 import '../../../../platform/contextkey/common/contextkey.dart'
     show IContextKeyServiceType;
-import '../../../../platform/dataChannel/common/data_channel.dart'
+import '../../../../platform/data_channel/common/data_channel.dart'
     show IDataChannelServiceType;
 
 /// 1:1: `export interface IRecordableLogEntry`

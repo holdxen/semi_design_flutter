@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/gpu/renderStrategy/baseRenderStrategy.dart'
+import '../lib/src/monaco/editor/browser/gpu/render_strategy/base_render_strategy.dart'
     show BaseRenderStrategy;
 
 Map<String, dynamic> _truth() =>

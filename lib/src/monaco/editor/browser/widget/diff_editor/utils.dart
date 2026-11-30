@@ -23,11 +23,11 @@ import '../../../../base/common/observable.dart'
         autorunWithStore,
         observableValue,
         transaction;
-import '../../../../base/common/observableInternal/debug_name.dart'
+import '../../../../base/common/observable_internal/debug_name.dart'
     show DebugNameDataLike;
 import '../../../../base/common/observable_internal/reactions/autorun.dart'
     show AutorunHandleChangesOpts;
-import '../../../../base/common/observableInternal/change_tracker.dart'
+import '../../../../base/common/observable_internal/change_tracker.dart'
     show IChangeTracker, IChangeContext;
 import '../../config/element_size_observer.dart' show ElementSizeObserver;
 import '../../../common/core/position.dart' show Position;

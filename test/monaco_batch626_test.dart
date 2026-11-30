@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/languages/features/typescript/tsMode.dart'
+import '../lib/src/monaco/languages/features/typescript/ts_mode.dart'
     show
       TsLanguageServiceDefaults,
       TsModeEnvironment,

@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/browser/services/bulkEditService.dart'
+import '../lib/src/monaco/editor/browser/services/bulk_edit_service.dart'
     show ResourceEdit, ResourceFileEdit, ResourceTextEdit;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch473_truth.json')

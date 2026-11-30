@@ -42,9 +42,9 @@ import 'dart:convert' show base64, jsonDecode, jsonEncode, utf8;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart' as obs;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/compressed_virtualized_scroll_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/compressed_virtualized_scroll_view.dart'
     show CsvObs, ICompressedVirtualizedScrollViewContext;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/virtualized_item_manager.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/virtualized_item_manager.dart'
     as target;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;

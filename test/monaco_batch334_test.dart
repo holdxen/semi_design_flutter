@@ -8,18 +8,18 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/view/renderingContext.dart';
-import '../lib/src/monaco/editor/browser/view/viewPart.dart';
+import '../lib/src/monaco/editor/browser/view/rendering_context.dart';
+import '../lib/src/monaco/editor/browser/view/view_part.dart';
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/core/selection.dart' show Selection;
-import '../lib/src/monaco/editor/common/viewEventHandler.dart'
+import '../lib/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import '../lib/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart';
-import '../lib/src/monaco/editor/common/viewModel.dart'
+import '../lib/src/monaco/editor/common/view_layout/view_lines_viewport_data.dart';
+import '../lib/src/monaco/editor/common/view_model.dart'
     show ViewModelDecoration, Viewport;
-import '../lib/src/monaco/editor/common/viewModel/viewContext.dart';
-import '../lib/src/monaco/platform/theme/common/themeService.dart'
+import '../lib/src/monaco/editor/common/view_model/view_context.dart';
+import '../lib/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme;
 
 Map<String, dynamic> _map(dynamic value) =>

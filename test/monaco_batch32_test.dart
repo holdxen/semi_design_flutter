@@ -8,7 +8,7 @@ import 'package:semi_design_flutter/src/monaco/editor/test/common/core/character
     as classifier;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/core/position_offset_transformer.test.dart'
     as pot;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/small_immutable_set.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracket_pair_colorizer/small_immutable_set.test.dart'
     as sis;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracket_pair_colorizer/length.test.dart'
     as len;

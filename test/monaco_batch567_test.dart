@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/codeAction/browser/codeActionContributions.dart'
+import '../lib/src/monaco/editor/contrib/code_action/browser/code_action_contributions.dart'
     show CodeActionContributionsEnvironment, registerCodeActionContributions;
 
 Map<String, dynamic> _truth() =>

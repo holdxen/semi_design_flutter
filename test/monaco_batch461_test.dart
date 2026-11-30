@@ -6,9 +6,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/cancellation.dart' show CancellationToken;
-import '../lib/src/monaco/editor/common/diff/documentDiffProvider.dart'
+import '../lib/src/monaco/editor/common/diff/document_diff_provider.dart'
     show IDocumentDiffProviderOptions;
-import '../lib/src/monaco/editor/test/browser/diff/testDiffProviderFactoryService.dart'
+import '../lib/src/monaco/editor/test/browser/diff/test_diff_provider_factory_service.dart'
     show TestDiffProviderFactoryService;
 
 class _Model {

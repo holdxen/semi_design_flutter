@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/theme.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/theme.dart'
     show inlineEditThemeRegistrations;
 
 Map<String, dynamic> _truth() =>

@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/editor/common/core/position.dart' show IPosition, Position;
-import '../lib/src/monaco/editor/contrib/wordOperations/test/browser/wordTestUtils.dart'
+import '../lib/src/monaco/editor/contrib/word_operations/test/browser/word_test_utils.dart'
     as utils;
 
 Map<String, dynamic> _truth() =>

@@ -6,15 +6,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/browser/widget/diffEditor/utils.dart'
+import '../lib/src/monaco/editor/browser/widget/diff_editor/utils.dart'
     show deepMerge, filterWithPrevious, joinCombine, translatePosition;
-import '../lib/src/monaco/editor/browser/widget/diffEditor/utils.dart'
+import '../lib/src/monaco/editor/browser/widget/diff_editor/utils.dart'
     show RefCounted;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/core/ranges/lineRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import '../lib/src/monaco/editor/common/diff/rangeMapping.dart'
+import '../lib/src/monaco/editor/common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
 
 Map<String, dynamic> _truth() => (jsonDecode(File('tool/ts2dart/batch474_truth.json')

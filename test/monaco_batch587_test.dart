@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/widget/diffEditor/registrations.contribution.dart'
+import '../lib/src/monaco/editor/browser/widget/diff_editor/registrations.contribution.dart'
     as reg;
 
 Map<String, dynamic> _truth() =>

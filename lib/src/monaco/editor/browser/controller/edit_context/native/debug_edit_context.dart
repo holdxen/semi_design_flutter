@@ -10,7 +10,7 @@
 //   - `console.log` -> injectable `debugEditContextLog`.
 // ---------------------------------------------------------------------------
 
-import '../../editContext/native/edit_context_factory.dart'
+import 'edit_context_factory.dart'
     show EditContext, EditContextInit, EditContextInstance, EditContextWindow;
 
 const String _COLOR_FOR_CONTROL_BOUNDS = 'blue';

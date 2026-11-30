@@ -19,9 +19,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
         InlineCompletionsProvider,
         InlineCompletionContext,
         ProviderId;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/text_model_value_reference.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/text_model_value_reference.dart'
     show ITextModelForValueReference, TextModelValueReference;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/provide_inline_completions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/provide_inline_completions.dart'
     show
         IInlineSuggestDataActionEdit,
         InlineCompletionEditorType,
@@ -29,7 +29,7 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/
         InlineSuggestProviderRequestInfo,
         InlineSuggestRequestInfo,
         InlineSuggestionList;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/inline_suggestion_item.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/model/inline_suggestion_item.dart'
     as sut;
 
 class _FakeModel implements ITextModelForValueReference {

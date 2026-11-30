@@ -7,11 +7,11 @@
 // ---------------------------------------------------------------------------
 
 import '../base.dart' show IObservableWithChange;
-import '../../observableInternal/debug_location.dart' show DebugLocation;
-import '../../observableInternal/debug_name.dart' show getClassName;
-import '../../observableInternal/observables/derived_impl.dart' show Derived;
-import '../../observableInternal/observables/observable_from_event.dart' show FromEventObservable;
-import '../../observableInternal/reactions/autorun_impl.dart' show AutorunObserver;
+import '../debug_location.dart' show DebugLocation;
+import '../debug_name.dart' show getClassName;
+import '../observables/derived_impl.dart' show Derived;
+import '../observables/observable_from_event.dart' show FromEventObservable;
+import '../reactions/autorun_impl.dart' show AutorunObserver;
 import '../transaction.dart' show TransactionImpl;
 import './logging.dart'
     show IChangeInformation, IObservableLogger, addLogger;

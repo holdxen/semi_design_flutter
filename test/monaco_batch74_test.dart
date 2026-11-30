@@ -6,19 +6,19 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/base.dart'
     show IObservableWithChange, IObserver, IReader, ITransaction;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/change_tracker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/change_tracker.dart'
     show IChangeTracker, IChangeContext;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/debug_name.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/debug_name.dart'
     show DebugNameData;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_value.dart'
     as ov;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value_opts.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_value_opts.dart'
     as ovo;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_signal_from_event.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_signal_from_event.dart'
     as ose;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_from_event.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/observable_from_event.dart'
     as ofe;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/reactions/autorun_impl.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/reactions/autorun_impl.dart'
     as au;
 import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/transaction.dart'
     as tx;

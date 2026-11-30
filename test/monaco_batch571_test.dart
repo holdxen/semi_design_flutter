@@ -5,13 +5,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/common/hierarchicalKind.dart'
+import '../lib/src/monaco/base/common/hierarchical_kind.dart'
     show HierarchicalKind;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/browser/services/bulkEditService.dart'
+import '../lib/src/monaco/editor/browser/services/bulk_edit_service.dart'
     show ResourceTextEdit;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/contrib/dropOrPasteInto/browser/edit.dart'
+import '../lib/src/monaco/editor/contrib/drop_or_paste_into/browser/edit.dart'
     show DropYieldTo, createCombinedWorkspaceEdit, sortEditsByYieldTo;
 
 Map<String, dynamic> _truth() =>

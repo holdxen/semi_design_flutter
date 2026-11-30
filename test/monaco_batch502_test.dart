@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/base/common/keyCodes.dart' show KeyCode;
+import '../lib/src/monaco/base/common/key_codes.dart' show KeyCode;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/common/config/editorOptions.dart'
+import '../lib/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import '../lib/src/monaco/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.dart'
+import '../lib/src/monaco/editor/contrib/goto_symbol/browser/link/click_link_gesture.dart'
     show ClickLinkGesture, MouseMiddleClickAction;
 
 Map<String, dynamic> _truth() =>

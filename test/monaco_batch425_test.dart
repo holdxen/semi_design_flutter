@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/commands/commandInterfaces.dart'
+import '../lib/src/monaco/editor/common/commands/command_interfaces.dart'
     show
         ICursorStateComputerData,
         IEditOperationBuilder,
         ILineTokensForCommand,
         ITokenizationForCommand,
         ITextModelForCommand;
-import '../lib/src/monaco/editor/common/commands/surroundSelectionCommand.dart'
+import '../lib/src/monaco/editor/common/commands/surround_selection_command.dart'
     show CompositionSurroundSelectionCommand, SurroundSelectionCommand;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange, Range;

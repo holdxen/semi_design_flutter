@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import 'package:semi_design_flutter/src/monaco/platform/storage/common/storage.dart' as storage;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/color_picker_close_button.dart' as cp;
+import 'package:semi_design_flutter/src/monaco/editor/contrib/color_picker/browser/color_picker_parts/color_picker_close_button.dart' as cp;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/find_widget_search_history.dart' as find;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/replace_widget_history.dart' as replace;
 

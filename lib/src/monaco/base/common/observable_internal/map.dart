@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import '../observable.dart' show IObservable, ISettableObservable, ITransaction;
-import '../observableInternal/observables/observable_value_opts.dart'
+import 'observables/observable_value_opts.dart'
     show ObservableValueOpts, observableValueOpts;
 
 class ObservableMap<K, V> {

@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/platform/jsonschemas/common/json_
     as jcr;
 import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/gdpr_typings.dart'
     as gdpr;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/time_api.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/time_api.dart'
     as ta;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     as lifecycle;

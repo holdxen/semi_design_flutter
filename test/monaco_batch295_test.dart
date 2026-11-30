@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/treeSitter/token_store.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tree_sitter/token_store.dart'
     show
         ITextModelForTokenStore,
         TokenQuality,

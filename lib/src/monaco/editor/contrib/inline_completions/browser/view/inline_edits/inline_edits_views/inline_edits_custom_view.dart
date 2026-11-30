@@ -35,8 +35,8 @@ import '../../../../../../browser/observable_code_editor.dart'
 import '../../../../../../common/config/editor_options.dart' show EditorOption;
 import '../../../../../../common/core/2d/rect.dart' show Rect;
 import '../../../../../../common/core/ranges/line_range.dart' show LineRange;
-import '../../../../../inlineCompletions/browser/model/inline_suggestion_item.dart' show InlineSuggestHint;
-import '../../../../../inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
+import '../../../model/inline_suggestion_item.dart' show InlineSuggestHint;
+import '../inline_edits_view_interface.dart'
     show IInlineEditsView, InlineEditClickEvent, InlineEditTabAction;
 import '../theme.dart'
     show

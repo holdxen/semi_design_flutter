@@ -12,7 +12,7 @@ import '../../../browser/editor_extensions_contracts.dart'
     show EditorAction, IEditorActionOptions, registerEditorAction;
 import '../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../../nls.dart' show localize2;
-import '../../insertFinalNewLine/browser/insert_final_new_line_command.dart' show InsertFinalNewLineCommand;
+import 'insert_final_new_line_command.dart' show InsertFinalNewLineCommand;
 
 /// Minimal `ICodeEditor` surface used here.
 abstract class ICodeEditorForInsertFinalNewLine {

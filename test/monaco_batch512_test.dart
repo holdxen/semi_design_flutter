@@ -9,13 +9,13 @@ import '../lib/src/monaco/base/browser/dom.dart' as dom
     show DomElement, document;
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/color.dart' show Color;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_model.dart'
     show ColorPickerModel, IColorPresentation;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParticipantUtils.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_participant_utils.dart'
     show ColorPickerWidgetType;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerBody.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_parts/color_picker_body.dart'
     show ColorPickerBody;
-import '../lib/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerSaturationBox.dart'
+import '../lib/src/monaco/editor/contrib/color_picker/browser/color_picker_parts/color_picker_saturation_box.dart'
     show
         ISaturationCanvas,
         ISaturationContext,

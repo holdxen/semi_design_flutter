@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
-import '../lib/src/monaco/editor/browser/editorExtensions.dart'
+import '../lib/src/monaco/editor/browser/editor_extensions.dart'
     show
         ICommandOptions,
         CommandImplementation,

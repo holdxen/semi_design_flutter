@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/test/browser/viewModel/testViewModel.dart'
+import '../lib/src/monaco/editor/test/browser/view_model/test_view_model.dart'
     show TestViewModelEnvironment, testViewModel;
 
 Map<String, dynamic> _truth() =>

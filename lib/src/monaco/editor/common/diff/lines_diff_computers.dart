@@ -1,6 +1,6 @@
 // 1:1 port of vscode/src/vs/editor/common/diff/linesDiffComputers.ts
 
-import './defaultLinesDiffComputer/default_lines_diff_computer.dart'
+import 'default_lines_diff_computer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
 import './external_lines_diff_computer.dart' show getExternalLinesDiffComputer;
 import './legacy_lines_diff_computer.dart' show LegacyLinesDiffComputer;

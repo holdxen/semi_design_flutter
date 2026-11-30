@@ -33,7 +33,7 @@ import '../../../../../../../common/core/ranges/line_range.dart' show LineRange;
 import '../../../../../../../common/core/ranges/offset_range.dart' show OffsetRange;
 import '../../../../../../../common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
-import '../../../../../../inlineCompletions/browser/model/text_model_value_reference.dart'
+import '../../../../model/text_model_value_reference.dart'
     show TextModelValueReference;
 import '../../utils/utils.dart' show classNames, maxContentWidthInRange;
 

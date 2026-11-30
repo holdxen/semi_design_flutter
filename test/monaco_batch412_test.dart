@@ -5,14 +5,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/coordinatesConverter.dart'
+import '../lib/src/monaco/editor/common/coordinates_converter.dart'
     show ICoordinatesConverter;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
 import '../lib/src/monaco/editor/common/model.dart' show PositionAffinity;
-import '../lib/src/monaco/editor/common/viewModel.dart'
+import '../lib/src/monaco/editor/common/view_model.dart'
     show ViewModelDecoration;
-import '../lib/src/monaco/editor/common/viewModel/inlineDecorations.dart';
+import '../lib/src/monaco/editor/common/view_model/inline_decorations.dart';
 
 Map<String, dynamic> _map(dynamic v) => (v as Map).cast<String, dynamic>();
 

@@ -63,7 +63,7 @@ void main() {
 
     test('typescriptServicesMetadata: version const 5.9.3', () {
       expect(
-          _read('languages/features/typescript/lib/typescriptServicesMetadata.dart'),
+          _read('languages/features/typescript/lib/typescript_services_metadata.dart'),
           contains("const String typescriptVersion = '5.9.3';"));
     });
 

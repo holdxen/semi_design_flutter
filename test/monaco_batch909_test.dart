@@ -18,7 +18,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/rect.dart'
     show Rect;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jump_to_view.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/jump_to_view.dart'
     show JumpToView, JumpToViewDom;
 
 class _LayoutInfo {

@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/native_edit_context_utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/edit_context/native/native_edit_context_utils.dart'
     as native;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart' as log;
 

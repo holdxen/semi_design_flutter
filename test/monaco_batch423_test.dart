@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/browser/gpu/contentSegmenter.dart'
+import '../lib/src/monaco/editor/browser/gpu/content_segmenter.dart'
     show
         GraphemeSegmentsProvider,
         IContentSegmenter,

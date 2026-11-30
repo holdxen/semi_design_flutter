@@ -9,7 +9,7 @@ import '../lib/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
 import '../lib/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, ServicesAccessor;
-import '../lib/src/monaco/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.dart'
+import '../lib/src/monaco/editor/standalone/browser/quick_access/standalone_goto_symbol_quick_access.dart'
     show
         AbstractGotoSymbolQuickAccessProvider,
         GotoSymbolAction,

@@ -5,10 +5,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/editOperation.dart'
+import '../lib/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
 import '../lib/src/monaco/editor/common/core/range.dart' show IRange, Range;
-import '../lib/src/monaco/editor/contrib/format/browser/formattingEdit.dart'
+import '../lib/src/monaco/editor/contrib/format/browser/formatting_edit.dart'
     show FormattingEdit;
 
 Map<String, dynamic> _truth() =>

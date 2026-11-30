@@ -9,7 +9,7 @@
 // is intentionally omitted here (the outer runner performs that check).
 // ---------------------------------------------------------------------------
 
-import '../../../../common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
+import '../../../../common/model/bracket_pairs_text_model_part/bracket_pairs_tree/length.dart'
     show Length, lengthAdd, lengthDiffNonNegative, lengthToObj, toLength;
 
 /// 1:1: `function toStr(length: Length): string`

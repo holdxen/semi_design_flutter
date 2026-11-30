@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import '../lib/src/monaco/base/common/uri.dart' show URI;
-import '../lib/src/monaco/editor/contrib/structuralDiff/common/structuralDiff.contribution.dart'
+import '../lib/src/monaco/editor/contrib/structural_diff/common/structural_diff.contribution.dart'
     show
         StructuralDiffContributionEnvironment,
         registerStructuralDiffContribution;

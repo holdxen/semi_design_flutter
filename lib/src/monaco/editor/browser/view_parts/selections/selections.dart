@@ -19,7 +19,7 @@ import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/config/font_info.dart' show FontInfo;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/view_events.dart' show ViewCursorStateChangedEvent;
-import '../../../common/viewModel/view_context.dart' show ViewContext;
+import '../../../common/view_model/view_context.dart' show ViewContext;
 import '../../view/dynamic_view_overlay.dart' show DynamicViewOverlay;
 import '../../view/rendering_context.dart'
     show HorizontalRange, LineVisibleRanges, RenderingContext;

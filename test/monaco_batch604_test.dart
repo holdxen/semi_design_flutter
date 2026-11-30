@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/languages/features/json/json.worker.dart'
+import '../lib/src/monaco/languages/features/json/json.worker_entry.dart'
     show JsonWorkerBootstrapEnvironment, bootstrapJsonWorker;
 
 Map<String, dynamic> _truth() =>

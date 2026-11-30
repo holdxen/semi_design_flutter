@@ -8,22 +8,22 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/monaco/editor/common/core/edits/textEdit.dart'
+import '../lib/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement;
 import '../lib/src/monaco/editor/common/core/position.dart' show Position;
 import '../lib/src/monaco/editor/common/core/range.dart' show Range;
-import '../lib/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import '../lib/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import '../lib/src/monaco/editor/common/core/text/getPositionOffsetTransformerFromTextModel.dart'
+import '../lib/src/monaco/editor/common/core/text/get_position_offset_transformer_from_text_model.dart'
     show
         getPositionOffsetTransformerFromTextModel,
         ITextModelForPositionOffsetTransformer;
-import '../lib/src/monaco/editor/common/core/text/positionToOffset.dart'
+import '../lib/src/monaco/editor/common/core/text/position_to_offset.dart'
     show ensureDependenciesAreSet;
 import '../lib/src/monaco/editor/common/model.dart' show EndOfLinePreference;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineCompletionIsVisible.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/inline_completion_is_visible.dart'
     as visible;
-import '../lib/src/monaco/editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.dart'
+import '../lib/src/monaco/editor/contrib/inline_completions/browser/model/single_text_edit_helpers.dart'
     as helpers;
 
 Map<String, dynamic> _map(dynamic value) =>

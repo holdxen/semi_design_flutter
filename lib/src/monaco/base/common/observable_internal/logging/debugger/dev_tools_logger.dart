@@ -10,23 +10,23 @@ import 'dart:collection';
 
 import '../../../errors.dart' show BugIndicatingError, onUnexpectedError;
 import '../../base.dart' show IObservable, IObservableWithChange, IObserver;
-import '../../../observableInternal/debug_location.dart' show DebugLocation, ILocation;
-import '../../../observableInternal/observables/base_observable.dart' show BaseObservable;
-import '../../../observableInternal/observables/derived_impl.dart' show Derived, DerivedState;
-import '../../../observableInternal/observables/observable_from_event.dart' show FromEventObservable;
-import '../../../observableInternal/observables/observable_value.dart' show ObservableValue;
-import '../../../observableInternal/reactions/autorun_impl.dart' show AutorunObserver, AutorunState;
+import '../../debug_location.dart' show DebugLocation, ILocation;
+import '../../observables/base_observable.dart' show BaseObservable;
+import '../../observables/derived_impl.dart' show Derived, DerivedState;
+import '../../observables/observable_from_event.dart' show FromEventObservable;
+import '../../observables/observable_value.dart' show ObservableValue;
+import '../../reactions/autorun_impl.dart' show AutorunObserver, AutorunState;
 import '../../transaction.dart' show TransactionImpl;
-import '../../../observableInternal/logging/console_observable_logger.dart' show formatValue;
+import '../console_observable_logger.dart' show formatValue;
 import '../logging.dart' show IChangeInformation, IObservableLogger;
-import '../../../observableInternal/logging/debugger/debugger_api.d.dart'
+import 'debugger_api.d.dart'
     show
         DerivedObservableState,
         IObsDeclaration,
         ITransactionState,
         ObserverInstanceState,
         ObsInstanceId;
-import '../../../observableInternal/logging/debugger/debugger_api.d.dart' as dbg_api show AutorunState;
+import 'debugger_api.d.dart' as dbg_api show AutorunState;
 import './utils.dart' show Throttler, deepAssign, deepAssignDeleteNulls;
 
 /// 1:1: `interface IInstanceInfo`
