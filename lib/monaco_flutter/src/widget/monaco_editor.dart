@@ -67,6 +67,8 @@ class _MonacoEditorState extends State<MonacoEditor>
   Duration _blinkAccum = Duration.zero;
   bool _cursorVisible = true;
   bool _suppressTap = false;
+  bool _minimapDragging = false;
+  double _minimapGrabOffset = 0;
   ScrollInertia? _inertia;
   Duration _lastFlingElapsed = Duration.zero;
   double _charWidth = 8;
@@ -226,6 +228,22 @@ class _MonacoEditorState extends State<MonacoEditor>
     }
   }
 
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_minimapDragging) return;
+    _renderBox?.scrollFromMinimap(event.localPosition.dy,
+        grabOffset: _minimapGrabOffset);
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    _minimapDragging = false;
+    _minimapGrabOffset = 0;
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    _minimapDragging = false;
+    _minimapGrabOffset = 0;
+  }
+
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     return _inputAdapter.keyboard.handleKey(
       event,
@@ -236,6 +254,21 @@ class _MonacoEditorState extends State<MonacoEditor>
 
   void _onPointerDown(PointerDownEvent event) {
     _suppressTap = false;
+    final RenderMonacoEditor? minimap = _renderBox;
+    if (minimap != null && minimap.isMinimapOffset(event.localPosition)) {
+      // Monaco minimap: click jumps the viewport; dragging the slider keeps
+      // the grabbed point under the pointer. The caret stays where it was.
+      _minimapDragging = true;
+      final Rect? slider = minimap.minimapSliderRect;
+      _minimapGrabOffset =
+          (slider != null && slider.contains(event.localPosition))
+              ? event.localPosition.dy - slider.top
+              : 0;
+      minimap.scrollFromMinimap(event.localPosition.dy,
+          grabOffset: _minimapGrabOffset);
+      _suppressTap = true;
+      return;
+    }
     final RenderMonacoEditor? ro = _renderBox;
     if (ro != null) {
       final Offset local = event.localPosition;
@@ -517,6 +550,9 @@ class _MonacoEditorState extends State<MonacoEditor>
           child: Listener(
             onPointerSignal: _onPointerSignal,
             onPointerDown: _onPointerDown,
+            onPointerMove: _onPointerMove,
+            onPointerUp: _onPointerUp,
+            onPointerCancel: _onPointerCancel,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (TapUpDetails d) =>
@@ -530,30 +566,44 @@ class _MonacoEditorState extends State<MonacoEditor>
                       _inputAdapter.mouse.onLongPress(d.localPosition)
                   : null,
               onPanStart: editable
-                  ? (DragStartDetails d) =>
-                      _inputAdapter.mouse.onPanStart(d.localPosition)
+                  ? (DragStartDetails d) {
+                      if (_minimapDragging) return;
+                      _inputAdapter.mouse.onPanStart(d.localPosition);
+                    }
                   : null,
               onPanUpdate: editable
-                  ? (DragUpdateDetails d) =>
-                      _inputAdapter.mouse.onPanUpdate(d.localPosition)
+                  ? (DragUpdateDetails d) {
+                      if (_minimapDragging) return;
+                      _inputAdapter.mouse.onPanUpdate(d.localPosition);
+                    }
                   : null,
               onPanEnd: editable
-                  ? (DragEndDetails d) => _inputAdapter.mouse.onPanEnd()
+                  ? (DragEndDetails d) {
+                      if (_minimapDragging) return;
+                      _inputAdapter.mouse.onPanEnd();
+                    }
                   : null,
               onSecondaryTapDown: (TapDownDetails d) {
                 _controller.setCursor(_resolvePosition(d.localPosition));
                 _contextMenu.showMenuAt(context, d.globalPosition);
               },
               onVerticalDragUpdate: !editable
-                  ? (DragUpdateDetails d) =>
-                      _scroll.scrollBy(Offset(0, -d.delta.dy))
+                  ? (DragUpdateDetails d) {
+                      if (_minimapDragging) return;
+                      _scroll.scrollBy(Offset(0, -d.delta.dy));
+                    }
                   : null,
               onVerticalDragStart: !editable
-                  ? (DragStartDetails d) => _stopFling()
+                  ? (DragStartDetails d) {
+                      if (_minimapDragging) return;
+                      _stopFling();
+                    }
                   : null,
               onVerticalDragEnd: !editable
-                  ? (DragEndDetails d) =>
-                      _startFling(d.primaryVelocity ?? 0)
+                  ? (DragEndDetails d) {
+                      if (_minimapDragging) return;
+                      _startFling(d.primaryVelocity ?? 0);
+                    }
                   : null,
               onHorizontalDragUpdate: !editable
                   ? (DragUpdateDetails d) =>

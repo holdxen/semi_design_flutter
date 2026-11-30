@@ -105,7 +105,9 @@ abstract class IMonacoHost {
 - [x] `layers/bracket_pairs_layer.dart`（括号配对高亮，光标邻接括号）
 - [x] 折叠：`FoldingRegion` + `setFoldingRegions/collapse/expand/toggleFold`；`visibleLines` 可见行映射；渲染按可见行虚拟化（内容高度/命中测试同步）；行号槽 chevron + 点击折叠。**修复**：chevron 改为自绘三角（不依赖字体字形）、独立 14px 图标命中区（点行号不再误折叠）、只读模式也可折叠；**延迟修复**：pointer-down 立即折叠（不再等 `onTapUp` 的双击仲裁 ~300ms），并跳过聚焦/IME
 - [x] sticky scroll（`layers/sticky_scroll_layer.dart`，按折叠区间夹紧作用域表头）
-- [x] minimap 实体化增强（逐行条形 + 装饰 overview 标记 + 视口框）
+- [x] minimap 实体化增强（逐行条形 + 装饰 overview 标记 + 视口框）；**点击/拖动滚动**
+  （点击按视口比例跳转、拖动滑块保持抓取偏移，光标不动；测试
+  `monaco_flutter_minimap_interaction_test.dart` 4 项）
 - 验收：装饰 golden + 折叠/粘性滚动交互测试 → 折叠/括号/sticky/minimap 交互用例已通过；golden 待补。
 - 状态（M4 完成）：装饰层 / 缩进参考线 / 概览标尺 / 折叠 / 括号配对 / sticky scroll / minimap 增强 已落地。
   测试：`monaco_flutter_m4_test.dart`(5) + `monaco_flutter_folding_test.dart`(3)，VM + Chrome。

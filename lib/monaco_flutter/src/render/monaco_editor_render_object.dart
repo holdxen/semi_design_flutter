@@ -307,6 +307,62 @@ class RenderMonacoEditor extends RenderBox {
     canvas.restore();
   }
 
+  // --- Minimap interaction --------------------------------------------------
+
+  /// Painted minimap width (0 when the minimap is disabled), matching
+  /// [MinimapLayer]'s geometry.
+  double get minimapPaintedWidth {
+    if (!_controller.options.showMinimap || size.width <= 0) return 0;
+    return math.min(_controller.options.minimapWidth, size.width * 0.3);
+  }
+
+  /// Whether [local] falls inside the minimap column (right edge).
+  bool isMinimapOffset(Offset local) {
+    final double width = minimapPaintedWidth;
+    return width > 0 && local.dx >= size.width - width;
+  }
+
+  /// The minimap viewport indicator (slider) rect, or null when not painted.
+  Rect? get minimapSliderRect {
+    final double width = minimapPaintedWidth;
+    if (width <= 0 || size.height <= 0) return null;
+    final int rows = _visibleLines.length;
+    if (rows == 0) return null;
+    final double editorContentH = _padding * 2 + rows * _lineHeight;
+    if (editorContentH <= 0) return null;
+    final double boxH =
+        (size.height * (size.height / math.max(editorContentH, 1))).clamp(
+          4.0,
+          size.height,
+        );
+    final double maxScroll = math.max(0.0, editorContentH - size.height);
+    final double ratio = maxScroll <= 0
+        ? 0.0
+        : (_scroll.offset.dy / maxScroll).clamp(0.0, 1.0);
+    final double top = (size.height - boxH) * ratio;
+    return Rect.fromLTWH(size.width - width, top, width, boxH);
+  }
+
+  /// Monaco minimap click/drag: maps the pointer's viewport y to a scroll
+  /// position along the slider track. [grabOffset] keeps the grabbed point of
+  /// the slider under the pointer while dragging.
+  void scrollFromMinimap(double localY, {double grabOffset = 0}) {
+    if (minimapPaintedWidth <= 0 || size.height <= 0) return;
+    final int rows = _visibleLines.length;
+    if (rows == 0) return;
+    final double editorContentH = _padding * 2 + rows * _lineHeight;
+    final double maxScroll = math.max(0.0, editorContentH - size.height);
+    if (maxScroll <= 0) return;
+    final double boxH =
+        (size.height * (size.height / math.max(editorContentH, 1))).clamp(
+          4.0,
+          size.height,
+        );
+    final double track = math.max(1.0, size.height - boxH);
+    final double ratio = ((localY - grabOffset) / track).clamp(0.0, 1.0);
+    _scroll.scrollToY(ratio * maxScroll);
+  }
+
   /// Hit testing: viewport-local pixel → 1-based (line, column).
   MonacoPosition getPositionForOffset(Offset localPosition) {
     if (_visibleLines.isEmpty) return const MonacoPosition(1, 1);

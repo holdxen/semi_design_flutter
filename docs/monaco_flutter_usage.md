@@ -38,6 +38,7 @@ MonacoEditor(controller: controller)
 | 语法高亮 | `controller.setHighlighter(MonarchHighlighter(languageId: 'python'))` |
 | 光标平滑移动 | `MonacoEditorOptions(cursorSmoothCaretAnimation: true)`（默认关闭，120ms ease-out） |
 | Peek 视图 | `controller.showPeek(PeekState(...))`、`peekNext` / `peekPrevious`、Esc 或关闭按钮 |
+| Minimap 交互 | `showMinimap: true` 时点击右侧 minimap 跳转视口、拖动滑块连续滚动（不移动光标） |
 | 提示 | `setInlayHints`, `setHover`, `showSuggestions`, `setGhostText` |
 
 ### 多语言高亮（移植的 Monarch 定义）
