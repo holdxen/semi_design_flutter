@@ -3901,3 +3901,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch911_truth.cjs`：逐字抽取真实 `_state` 与 `_trimVertically` derived 体（去 TS 非空断言/重绑 this），fake editor/model 运行，录制 state 归一化 3 组 + trim 4 组。
 - [x] 测试 `test/monaco_batch911_test.dart`（7 case 全绿）：_state x3、_trimVertically x4。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–911 + theme 628）**37/37**。
+
+### inlineEditsLineReplacementView.ts 翻译 + 单元验证（2026-11-30，累计 1599/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsLineReplacementView.ts`（389 行）→ `inlineEditsLineReplacementView.dart`：`InlineEditsLineReplacementView`（`_maxPrefixTrim`、`_modifiedLineElements`（行渲染 + modified bubble decorations）、`_layout`（original/modified overlay、background、lowerBackground/lowerText、minContentWidth）、`_viewZoneInfo`、`minEditorScrollHeight`、DOM 树、view zone 增删、hover、点击）；模块级 `rangesToBubbleRanges` + `computeLineReplacementLayout`（纯几何）。
+- [x] 适配：`ObservableCodeEditor`/`ICodeEditor`/`ILanguageService`/`IThemeService` 动态句柄 + 可选 `editorObs` 注入；`n` → `LineReplacementDom`（默认 noop）；tokenization/`renderLines` 单行测量 → `renderLineHook`（默认 0）；`wireViewZones` 可关闭；`_layout` 体抽为 `computeLineReplacementLayout` 便于真值回放；`getEditorValidOverlayRect` 等来自 utils。
+- [x] **theme.dart**：`modifiedChangedLineBackgroundColor`/`originalBackgroundColor` 改为 ColorIdentifier 常量。
+- [x] 真值 `tool/ts2dart/_batch912_truth.cjs`：真实 `rangesToBubbleRanges`（3 case）+ 真实 `_layout` derived 体（2 case，含高度补齐）运行录制。
+- [x] 测试 `test/monaco_batch912_test.dart`（5 case 全绿）：bubble x3、layout x2。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–912 + theme 628）**42/42**。

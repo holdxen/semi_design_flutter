@@ -1,0 +1,164 @@
+{
+  "bubble": [
+    {
+      "name": "single line unchanged",
+      "result": [
+        {
+          "sl": 1,
+          "sc": 3,
+          "el": 1,
+          "ec": 7
+        }
+      ]
+    },
+    {
+      "name": "multi line splits",
+      "result": [
+        {
+          "sl": 2,
+          "sc": 4,
+          "el": 2,
+          "ec": 9007199254740991
+        },
+        {
+          "sl": 3,
+          "sc": 1,
+          "el": 3,
+          "ec": 9007199254740991
+        },
+        {
+          "sl": 4,
+          "sc": 1,
+          "el": 4,
+          "ec": 9007199254740991
+        },
+        {
+          "sl": 5,
+          "sc": 1,
+          "el": 5,
+          "ec": 6
+        }
+      ]
+    },
+    {
+      "name": "two ranges",
+      "result": [
+        {
+          "sl": 1,
+          "sc": 1,
+          "el": 1,
+          "ec": 2
+        },
+        {
+          "sl": 3,
+          "sc": 1,
+          "el": 3,
+          "ec": 9007199254740991
+        },
+        {
+          "sl": 4,
+          "sc": 1,
+          "el": 4,
+          "ec": 2
+        }
+      ]
+    }
+  ],
+  "layout": [
+    {
+      "name": "basic",
+      "originalLinesOverlay": {
+        "left": 110,
+        "top": 20,
+        "right": 230,
+        "bottom": 50,
+        "width": 120,
+        "height": 30
+      },
+      "modifiedLinesOverlay": {
+        "left": 110,
+        "top": 50,
+        "right": 230,
+        "bottom": 68,
+        "width": 120,
+        "height": 18
+      },
+      "background": {
+        "left": 110,
+        "top": 20,
+        "right": 230,
+        "bottom": 68,
+        "width": 120,
+        "height": 48
+      },
+      "lowerBackground": {
+        "left": 110,
+        "top": 50,
+        "right": 230,
+        "bottom": 68,
+        "width": 120,
+        "height": 18
+      },
+      "lowerText": {
+        "left": 110,
+        "top": 50,
+        "right": 230,
+        "bottom": 68,
+        "width": 120,
+        "height": 18
+      },
+      "modifiedLineHeights": [
+        18
+      ],
+      "minContentWidthRequired": 140
+    },
+    {
+      "name": "scrolled + padded heights",
+      "originalLinesOverlay": {
+        "left": 36,
+        "top": 10,
+        "right": 106,
+        "bottom": 55,
+        "width": 70,
+        "height": 45
+      },
+      "modifiedLinesOverlay": {
+        "left": 36,
+        "top": 55,
+        "right": 106,
+        "bottom": 95,
+        "width": 70,
+        "height": 40
+      },
+      "background": {
+        "left": 36,
+        "top": 10,
+        "right": 106,
+        "bottom": 95,
+        "width": 70,
+        "height": 85
+      },
+      "lowerBackground": {
+        "left": 36,
+        "top": 55,
+        "right": 106,
+        "bottom": 95,
+        "width": 70,
+        "height": 40
+      },
+      "lowerText": {
+        "left": 36,
+        "top": 55,
+        "right": 106,
+        "bottom": 95,
+        "width": 70,
+        "height": 40
+      },
+      "modifiedLineHeights": [
+        20,
+        20
+      ],
+      "minContentWidthRequired": 75
+    }
+  ]
+}
