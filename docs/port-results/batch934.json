@@ -1,0 +1,15 @@
+{
+  "batch": 934,
+  "source": "editor/contrib/inlayHints/browser/inlayHintsHover.ts",
+  "sourceLines": 173,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsHover.dart",
+  "test": "test/monaco_batch934_test.dart",
+  "testCases": 2,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch934_truth.cjs -> tool/ts2dart/_batch934_truth.json (real computeAsync message assembly, 9 cases)",
+  "replay": "pass: flutter test test/monaco_batch934_test.dart (2/2)",
+  "findings": ["htmlContent.dart appendText encodes differently from TS (&nbsp; / markdown escaping) — pre-existing port divergence, tested with normalization"],
+  "regression": "7187 passed / 27 skipped / 0 failed (previous run)",
+  "next": ["gotoSymbol/browser/peek/referencesController.ts", "editor/browser/view/viewController.ts", "hover/browser/hoverActions.ts"]
+}

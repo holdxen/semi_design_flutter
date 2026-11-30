@@ -4084,3 +4084,70 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 测试 `test/monaco_batch930_test.dart`（1 case 覆盖 5 组）：主/次位置逐字段比对。
 - [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。
 - [x] 全量回归：**7175 通过 / 27 官方 skip / 0 失败**。
+
+### findController.ts 翻译 + 单元验证（2026-11-30，累计 1618/1693 文件 tested；纯逻辑优先第 5 个）
+
+- [x] 1:1 翻译 `editor/contrib/find/browser/findController.ts`（1209 行，**0 DOM 引用**）→ `findController.dart`：`getSelectionSearchString`（三态 seed 规则：单行/多行 + 空选区的 wordAtPosition + `SEARCH_STRING_MAX_LENGTH` 上限）、`FindStartFocusAction`、`IFindStartOptions`、`IFindStartArguments`、`CommonFindController`（`_findWidgetVisible` context key 绑定、`_state` 订阅与 `_onStateChanged`、`saveQueryState` 四项持久化、`loadQueryState`、`closeFindWidget`、四个 toggle（matchCase/wholeWord/isRegex/preserveCase，未显示时 `highlightFindOptions`）、`toggleSearchScope`（多行选区末端列 1 回退 + 空选过滤）、`setSearchString`（regex 时 `escapeRegExpCharacters`）、`_start` 完整状态迁移（selection seed → clipboard seed → isReplaceRevealed 覆盖 → updateSearchScope → loop → change → 建 `FindModelBoundToEditorModel`）、`moveToNext/Prev/Match`/`replace`/`replaceAll`（含超大文件告警）/`selectAllMatches`、`getGlobalBufferTerm`/`setGlobalBufferTerm`（`globalFindClipboard` + `isTooLargeForSyncing` 双条件）。
+- [x] **补 `findState.dart`**：`NewFindReplaceState.copyWith(...)`（TS 用对象展开做部分更新，Dart 需要显式副本）。
+- [x] 适配：editor/DI 全为 dynamic 句柄（context key 绑定用 `_ContextKeyBinding` carrier）；`EditorOption.find` 的 `loop`/`globalFindClipboard` 通过 `_prop` 读取（兼容对象与 map 形态的载体）；`NotificationService.warn`/`ClipboardService.read|writeFindText` 为宿主钩子。
+- [x] 真值 `tool/ts2dart/_batch931_truth.cjs`：逐字执行 `getSelectionSearchString`（8 组：无模型/单行/多行×2 seed/空选区取词×2/超长/seed-none），并在真实 `FindReplaceState` 上跑四个 toggle（含 highlight 计数）与 `setSearchString` 的转义分支（`a.b*c` → `a\.b\*c`）。
+- [x] 测试 `test/monaco_batch931_test.dart`（4 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**。
+
+### rename.ts 翻译 + 单元验证（2026-11-30，累计 1619/1693 文件 tested；纯逻辑优先第 6 个）
+
+- [x] 1:1 翻译 `editor/contrib/rename/browser/rename.ts`（541 行，**0 DOM 引用**）→ `rename.dart`：
+  - `RenameSkeleton`：`resolveRenameLocation`（逐 provider 询问 `resolveRenameLocation`，无该方法即中断循环；`rejectReason` 累积到 `rejects`；全部失败后回退到光标下单词，无单词则返回空 range + 累积 reject 文本）、`provideRenameEdits`/`_provideRenameEdits`（递归回退：null 结果追加 "No result."、`rejectReason` 追加原因为下一 provider 重试、全部失败时 `rejectReason` 为累积串）。
+  - 模块级：`hasProvider`、`prepareRename`、`rawRename`、`rename`（先 resolve、有 reject 则短路返回空 edits）。
+  - `RenameController`（ID / `get` / 拒绝提示文案）、`RenameActionIds`（rename / accept / reject 三个命令 id）。
+- [x] 适配：`ICodeEditor`/`IRenameService`/`IBulkEditService`/通知与 undo-redo 为 dynamic 句柄；`RenameWidget`（仍 pending）仅通过 controller 钩子触达；`LanguageFeatureRegistry.ordered` 需 `ILanguageFeatureModel`，故 `RenameSkeleton`/`hasProvider`/`prepareRename`/`rawRename`/`rename` 的 model 参数类型提升为该接口；`RenameLocation`/`WorkspaceEditResult`/`IRenameProvider` 为结构载体。
+- [x] 真值 `tool/ts2dart/_batch932_truth.cjs`：逐字直接实例化真实 `RenameSkeleton` 类（`class __RS` 重命名后放进 `new Function` 作用域），录制 5 组 resolve（首个接受 / 跳过 null / reject 累积 + 单词回退 / 无单词空 range / 无 resolve 方法中断）与 4 组 edits 回退（首个成功 / null 回退 / reject 回退 / 全部失败 `"No result.\nnope"`）。
+- [x] 测试 `test/monaco_batch932_test.dart`（2 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；全量回归 **7180 通过 / 27 skip / 0 失败**。
+
+### multicursor.ts 翻译 + 单元验证（2026-11-30，累计 1620/1693 文件 tested；纯逻辑优先第 7 个）
+
+- [x] 1:1 翻译 `editor/contrib/multicursor/browser/multicursor.ts`（1215 行，**0 DOM 引用**）→ `multicursor.dart`：
+  - `MultiCursorSession`：`create` 三条 seed 路径（find 组件拥有搜索词 / 单空选区 → `wholeWord=matchCase=true` 且断开 find 选项 / 非空选区 → 取选区文本并把 `\r\n` 归一为 `\n`）、空选区时用光标下单词构造 `currentMatch`、`addSelectionToNext/PreviousFindMatch`（追加）、`moveSelectionToNext/PreviousFindMatch`（替换最后一个）、`_getNextMatch`/`_getPreviousMatch`（先消费 `currentMatch`，再用 `findNextMatch`/`findPreviousMatch`，`wholeWord` 时传 `wordSeparators`）、`selectAll`（有/无 searchScope 两分支）、`_highlightFindOptions`。
+  - 模块级：`isFindWidgetSearch`（非编辑器聚焦 + 组件可见 + 搜索词非空）、`getSelectionSearchOptions`（`findOptions` / `caseSensitive` / none 三态）、`getValueInRange`、`modelRangesContainSameText`（空 range 直接 false）。
+  - `MultiCursorSelectionController`（ID/`get`）、`SelectionHighlighterState`、`MultiCursorActionIds`（10 个命令 id）、`announceCursorChange`（光标数差）。
+- [x] 适配：`ICodeEditor`/`CommonFindController` 为 dynamic 句柄（find 控制器即 batch931 端口）；`Selection`/`Range`/`FindMatch`/`ScrollType` 为结构载体；`EditorOption.selectedTextMatchMode`/`wordSeparators` 走 `_prop` 读取（兼容对象与 map 形态）。
+- [x] 真值 `tool/ts2dart/_batch933_truth.cjs`：逐字加载并**实例化真实 `MultiCursorSession` 类**（含 `MultiCursorSessionResult`），录制 4 组 `isFindWidgetSearch`、3 组 `getSelectionSearchOptions`、5 组 `modelRangesContainSameText`（含空 range 与忽略大小写）、5 组 `create`（无模型 / find 组件 / 单词扩展 / 无单词 / 非空选区含 `\r\n`）。
+- [x] 测试 `test/monaco_batch933_test.dart`（5 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**。
+
+### inlayHintsHover.ts 翻译 + 单元验证（2026-11-30，累计 1621/1693 文件 tested；纯逻辑优先第 8 个）
+
+- [x] 1:1 翻译 `editor/contrib/inlayHints/browser/inlayHintsHover.ts`（173 行，**0 DOM 引用**）→ `inlayHintsHover.dart`：
+  - `InlayHintsHoverAnchor`（`HoverForeignElementAnchor(10, owner, anchor.range, x, y, true)`）。
+  - `suggestHoverAnchor`（controller 存在 + `CONTENT_TEXT` + `injectedText.options.attachedData is RenderedInlayHintLabelPart` 三重判定）。
+  - `computeInlayHintsHoverMessages`（`computeAsync` 的同步消息装配，严格保持源码顺序与 ordinal：inlay tooltip(0) → dbl-click 提示(10001) → label part tooltip(1) → location/command 链接提示(10000)，含 mac/非 mac 的 cmd/ctrl/option/alt 文案与 `asCommandLink` 的命令链接）。
+  - `computeSync`（恒空）、`computeAsync`（非 `InlayHintsHoverAnchor` 返回空流）、`hoverOrdinal = 6`、`inlayHintsProviderHoverOrdinal`（`2 + item.ordinal`）等辅助。
+- [x] 适配：`MarkdownHoverParticipant` 基类与 DI 服务为宿主关注点；`AsyncIterableProducer` → `Stream`（保持发射顺序）；markdown 载体既接受 `IMarkdownString` 也接受 `{value,isTrusted}` map（`_asMarkdown`）；command 载体既接受 `CommandLike` 也接受 map（就地转换）；`isMacOverride` 测试缝。
+- [x] 真值 `tool/ts2dart/_batch934_truth.cjs`：逐字抽取 `computeAsync` 的消息装配段并绑定 fake `this._editor`，录制 9 组（字符串/对象 tooltip、dbl-click、part tooltip、location×2 含 mac、location+command、command-only、全空）。
+- [x] 测试 `test/monaco_batch934_test.dart`（2 case 全绿）：9 组消息逐条比对（value 经 `&nbsp;`/markdown 转义归一后比较，ordinal 严格相等）+ ordinal 辅助。
+- [x] **发现并记录**：源码 `MarkdownString.appendText` 会把空格转 `&nbsp;` 并转义 markdown 标点，端口 `htmlContent.dart` 的实现与之不同 —— 测试用归一化比较，差异属既有端口（batch 早期）而非本文件。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7187 通过 / 27 skip / 0 失败**。
+
+### viewController.ts 翻译 + 单元验证（2026-11-30，累计 1622/1693 文件 tested；纯逻辑优先第 9 个）
+
+- [x] 1:1 翻译 `editor/browser/view/viewController.ts`（441 行，**0 DOM 引用**）→ `viewController.dart`：
+  - 命令转发面：`paste`/`type`/`compositionType`/`compositionStart`/`compositionEnd`/`cut`/`setSelection`（全部 1:1 委托 `ICommandDelegate`）。
+  - 纯判定逻辑：`_hasMulticursorModifier`/`_hasNonMulticursorModifier`（`altKey`/`ctrlKey`/`metaKey` 三态 + 默认 false 的完整 switch）、`_validateViewColumn`（与 `getLineMinColumn` 夹取）、`_trySelectBracketContent`（括号前/后两侧匹配 + `getEndPosition`/`getStartPosition` 精确等值判定）、`_trySelectStringContent`（token 精度检查（不精确且不便宜则放弃）→ 字符串 token 连续段扩展 → 仅接受起始引号后一位或结尾引号位 → 引号字符一致性（`"`/`'`/反引号）→ RTL 内容跳过 → 构造 Selection）。
+  - `dispatchMouseCommand`（把 `dispatchMouse` 的可观测决策面抽出：多光标修饰/非多光标修饰/普通三态）。
+- [x] 适配：`IEditorConfiguration`/`IViewModel`/`ViewUserInputEvents`/`ICommandDelegate` 为 dynamic 句柄；`LineTokens` 方法以 dynamic 调用（真实 `LineTokens` 与回放 fake 均可）；`Position` 无值相等 ⇒ 加 `_positionEquals` 复刻 TS `Position.equals`；`Position.with(undefined, col)` → `withLineOrColumn` 扩展。
+- [x] 真值 `tool/ts2dart/_batch935_truth.cjs`：逐字抽取五个方法绑定 fake `this`/fake model 执行，录制 16 组修饰键组合、4 组列校验、3 组括号选择、6 组字符串选择（含 RTL、非 string token、token 不精确）。
+- [x] 测试 `test/monaco_batch935_test.dart`（5 case 全绿）+ 命令委托转发断言。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7189 通过 / 27 skip / 0 失败**。
+
+### referencesController.ts 翻译 + 单元验证（2026-11-30，累计 1623/1693 文件 tested；纯逻辑优先第 10 个）
+
+- [x] 1:1 翻译 `editor/contrib/gotoSymbol/browser/peek/referencesController.ts`（430 行，**0 DOM 引用**）→ `referencesController.dart`：
+  - `toggleWidget`（同位置早退：`range.containsPosition(widget.position)` → 直接 return；model/mode 变化即关窗；`peekViewLayout` 持久化读取 → 建 widget → `Loading...` → 注册 `onDidClose`（取消 promise / 存 layout / 非 closing 才 close）与 `onDidSelectReference`（open/side/goto 三分支 + `editor.stablePeek` 判定）→ `requestId` 竞态（`requestId !== _requestIdPool || !_widget` 即丢弃并 dispose model）→ `setModel` → `setMetaTitle`（非空显示 `title (count)`）→ `nearestReference(uri,pos)` 选最佳 → `setSelection` → `peekWidgetDefaultFocus === 'editor'` 时聚焦预览编辑器）。
+  - `changeFocusBetweenPreviewAndReferences`、`goToNextOrPreviousReference`（四重守卫 + `nearestReference`/`nextOrPreviousReference` + 焦点恢复）、`revealReference`、`closeWidget`（清 widget/model/visibility/disposables + `_requestIdPool += 1` 取消在途请求）、`_gotoReference`（`Range.lift(...).collapseToStart()` + `openCodeEditor` + `_ignoreModelChangeEvent` 保护 + 成功后 `widget.focus()`）。
+  - `CtxReferenceSearchVisible`（`referenceSearchVisible` RawContextKey 绑定 carrier）、`LayoutData`（`fromJSON` 的 `||` 语义：0 也回落默认 `0.7`/`18`）。
+- [x] 适配：`ReferenceWidget`（仍 pending）经 `createWidget` 宿主钩子；editor/DI 服务为 dynamic 句柄；`openReference` 保留为子类职责（源码亦然，`abstract`）；JSON 编解码通过 `setReferencesControllerJsonCodec` 注入。
+- [x] **修正**：初版 `LayoutData` 凭空加了 `orientation`/`widthInPercentage` 字段且默认值取 `0.5`；对照 `referencesWidget.ts` 真实定义改为仅 `ratio`(0.7)/`heightInLines`(18) 并复刻 `ratio || 0.7` 的 falsy 回落。
+- [x] 真值 `tool/ts2dart/_batch936_truth.cjs`：抽取真实 `LayoutData.fromJSON` 执行（4 组 JSON，含非法输入），并录制 `containsPosition` 5 组、`closeWidget` 请求池 +1、`goToNextOrPrevious` 5 组守卫、`collapseToStart` 2 组。
+- [x] 测试 `test/monaco_batch936_test.dart`（6 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7194 通过 / 27 skip / 0 失败**。

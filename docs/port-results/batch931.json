@@ -1,0 +1,14 @@
+{
+  "batch": 931,
+  "source": "editor/contrib/find/browser/findController.ts",
+  "sourceLines": 1209,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/find/browser/findController.dart",
+  "test": "test/monaco_batch931_test.dart",
+  "testCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch931_truth.cjs -> tool/ts2dart/_batch931_truth.json (real getSelectionSearchString 8 cases + toggles over real FindReplaceState + setSearchString regex escape)",
+  "replay": "pass: flutter test test/monaco_batch931_test.dart (4/4)",
+  "sideFixes": ["findState.dart: NewFindReplaceState.copyWith"],
+  "next": ["rename/rename.ts", "multicursor/browser/multicursor.ts", "gotoSymbol/browser/peek/referencesTree.ts"]
+}

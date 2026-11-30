@@ -1,0 +1,14 @@
+{
+  "batch": 932,
+  "source": "editor/contrib/rename/browser/rename.ts",
+  "sourceLines": 541,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/rename/browser/rename.dart",
+  "test": "test/monaco_batch932_test.dart",
+  "testCases": 2,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch932_truth.cjs -> tool/ts2dart/_batch932_truth.json (real RenameSkeleton class, 5 resolve + 4 edits cases)",
+  "replay": "pass: flutter test test/monaco_batch932_test.dart (2/2)",
+  "regression": "7180 passed / 27 skipped / 0 failed",
+  "next": ["multicursor/browser/multicursor.ts", "gotoSymbol/browser/peek/referencesTree.ts", "stickyScroll/stickyScrollController.ts"]
+}

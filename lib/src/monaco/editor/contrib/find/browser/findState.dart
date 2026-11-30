@@ -134,6 +134,47 @@ class NewFindReplaceState<T extends Object> {
   final bool? loop;
   final bool? isSearching;
   final T? filters;
+
+  /// TS builds partial updates with object spread (`{ ...stateChanges, x }`).
+  /// Dart needs an explicit copy that only overrides the given fields.
+  NewFindReplaceState<T> copyWith({
+    String? searchString,
+    String? replaceString,
+    bool? isRevealed,
+    bool? isReplaceRevealed,
+    bool? isRegex,
+    int? isRegexOverride,
+    bool? wholeWord,
+    int? wholeWordOverride,
+    bool? matchCase,
+    int? matchCaseOverride,
+    bool? preserveCase,
+    int? preserveCaseOverride,
+    List<Range>? searchScope,
+    bool? clearSearchScope,
+    bool? loop,
+    bool? isSearching,
+    T? filters,
+  }) =>
+      NewFindReplaceState<T>(
+        searchString: searchString ?? this.searchString,
+        replaceString: replaceString ?? this.replaceString,
+        isRevealed: isRevealed ?? this.isRevealed,
+        isReplaceRevealed: isReplaceRevealed ?? this.isReplaceRevealed,
+        isRegex: isRegex ?? this.isRegex,
+        isRegexOverride: isRegexOverride ?? this.isRegexOverride,
+        wholeWord: wholeWord ?? this.wholeWord,
+        wholeWordOverride: wholeWordOverride ?? this.wholeWordOverride,
+        matchCase: matchCase ?? this.matchCase,
+        matchCaseOverride: matchCaseOverride ?? this.matchCaseOverride,
+        preserveCase: preserveCase ?? this.preserveCase,
+        preserveCaseOverride: preserveCaseOverride ?? this.preserveCaseOverride,
+        searchScope: searchScope ?? this.searchScope,
+        clearSearchScope: clearSearchScope ?? this.clearSearchScope,
+        loop: loop ?? this.loop,
+        isSearching: isSearching ?? this.isSearching,
+        filters: filters ?? this.filters,
+      );
 }
 
 FindReplaceStateChangedEvent _emptyEvent(bool moveCursor, bool updateHistory) =>

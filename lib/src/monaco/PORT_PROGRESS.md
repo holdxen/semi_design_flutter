@@ -78,7 +78,7 @@
 | 69 | editor | `editor/browser/view/domLineBreaksComputer.ts` | `lib/src/monaco/editor/browser/view/domLineBreaksComputer.dart` | tested |
 | 70 | editor | `editor/browser/view/dynamicViewOverlay.ts` | `lib/src/monaco/editor/browser/view/dynamicViewOverlay.dart` | tested |
 | 71 | editor | `editor/browser/view/renderingContext.ts` | `lib/src/monaco/editor/browser/view/renderingContext.dart` | tested |
-| 72 | editor | `editor/browser/view/viewController.ts` | `lib/src/monaco/editor/browser/view/viewController.dart` | pending |
+| 72 | editor | `editor/browser/view/viewController.ts` | `lib/src/monaco/editor/browser/view/viewController.dart` | tested |
 | 73 | editor | `editor/browser/view/viewLayer.ts` | `lib/src/monaco/editor/browser/view/viewLayer.dart` | tested |
 | 74 | editor | `editor/browser/view/viewOverlays.ts` | `lib/src/monaco/editor/browser/view/viewOverlays.dart` | tested |
 | 75 | editor | `editor/browser/view/viewPart.ts` | `lib/src/monaco/editor/browser/view/viewPart.dart` | tested |
@@ -464,7 +464,7 @@
 | 455 | editor | `editor/contrib/editorState/browser/editorState.ts` | `lib/src/monaco/editor/contrib/editorState/browser/editorState.dart` | tested |
 | 456 | editor | `editor/contrib/editorState/browser/keybindingCancellation.ts` | `lib/src/monaco/editor/contrib/editorState/browser/keybindingCancellation.dart` | tested |
 | 457 | editor | `editor/contrib/editorState/test/browser/editorState.test.ts` | `lib/src/monaco/editor/contrib/editorState/test/browser/editorState.test.dart` | tested |
-| 458 | editor | `editor/contrib/find/browser/findController.ts` | `lib/src/monaco/editor/contrib/find/browser/findController.dart` | pending |
+| 458 | editor | `editor/contrib/find/browser/findController.ts` | `lib/src/monaco/editor/contrib/find/browser/findController.dart` | tested |
 | 459 | editor | `editor/contrib/find/browser/findDecorations.ts` | `lib/src/monaco/editor/contrib/find/browser/findDecorations.dart` | tested |
 | 460 | editor | `editor/contrib/find/browser/findModel.ts` | `lib/src/monaco/editor/contrib/find/browser/findModel.dart` | tested |
 | 461 | editor | `editor/contrib/find/browser/findOptionsWidget.ts` | `lib/src/monaco/editor/contrib/find/browser/findOptionsWidget.dart` | tested |
@@ -505,7 +505,7 @@
 | 496 | editor | `editor/contrib/gotoSymbol/browser/goToSymbol.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/goToSymbol.dart` | tested |
 | 497 | editor | `editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.dart` | tested |
 | 498 | editor | `editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.dart` | tested |
-| 499 | editor | `editor/contrib/gotoSymbol/browser/peek/referencesController.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/peek/referencesController.dart` | pending |
+| 499 | editor | `editor/contrib/gotoSymbol/browser/peek/referencesController.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/peek/referencesController.dart` | tested |
 | 500 | editor | `editor/contrib/gotoSymbol/browser/peek/referencesTree.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/peek/referencesTree.dart` | pending |
 | 501 | editor | `editor/contrib/gotoSymbol/browser/peek/referencesWidget.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/peek/referencesWidget.dart` | pending |
 | 502 | editor | `editor/contrib/gotoSymbol/browser/referencesModel.ts` | `lib/src/monaco/editor/contrib/gotoSymbol/browser/referencesModel.dart` | tested |
@@ -548,7 +548,7 @@
 | 539 | editor | `editor/contrib/inlayHints/browser/inlayHints.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHints.dart` | tested |
 | 540 | editor | `editor/contrib/inlayHints/browser/inlayHintsContribution.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsContribution.dart` | tested |
 | 541 | editor | `editor/contrib/inlayHints/browser/inlayHintsController.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsController.dart` | tested |
-| 542 | editor | `editor/contrib/inlayHints/browser/inlayHintsHover.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsHover.dart` | pending |
+| 542 | editor | `editor/contrib/inlayHints/browser/inlayHintsHover.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsHover.dart` | tested |
 | 543 | editor | `editor/contrib/inlayHints/browser/inlayHintsLocations.ts` | `lib/src/monaco/editor/contrib/inlayHints/browser/inlayHintsLocations.dart` | tested |
 | 544 | editor | `editor/contrib/inlineCompletions/browser/controller/commandIds.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commandIds.dart` | tested |
 | 545 | editor | `editor/contrib/inlineCompletions/browser/controller/commands.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/controller/commands.dart` | tested |
@@ -641,7 +641,7 @@
 | 632 | editor | `editor/contrib/message/test/browser/messageController.test.ts` | `lib/src/monaco/editor/contrib/message/test/browser/messageController.test.dart` | tested |
 | 633 | editor | `editor/contrib/middleScroll/browser/middleScroll.contribution.ts` | `lib/src/monaco/editor/contrib/middleScroll/browser/middleScroll.contribution.dart` | tested |
 | 634 | editor | `editor/contrib/middleScroll/browser/middleScrollController.ts` | `lib/src/monaco/editor/contrib/middleScroll/browser/middleScrollController.dart` | tested |
-| 635 | editor | `editor/contrib/multicursor/browser/multicursor.ts` | `lib/src/monaco/editor/contrib/multicursor/browser/multicursor.dart` | pending |
+| 635 | editor | `editor/contrib/multicursor/browser/multicursor.ts` | `lib/src/monaco/editor/contrib/multicursor/browser/multicursor.dart` | tested |
 | 636 | editor | `editor/contrib/multicursor/test/browser/multicursor.test.ts` | `lib/src/monaco/editor/contrib/multicursor/test/browser/multicursor.test.dart` | pending |
 | 637 | editor | `editor/contrib/parameterHints/browser/parameterHints.ts` | `lib/src/monaco/editor/contrib/parameterHints/browser/parameterHints.dart` | tested |
 | 638 | editor | `editor/contrib/parameterHints/browser/parameterHintsModel.ts` | `lib/src/monaco/editor/contrib/parameterHints/browser/parameterHintsModel.dart` | tested |
@@ -657,7 +657,7 @@
 | 648 | editor | `editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.dart` | pending |
 | 649 | editor | `editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.ts` | `lib/src/monaco/editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.dart` | tested |
 | 650 | editor | `editor/contrib/readOnlyMessage/browser/contribution.ts` | `lib/src/monaco/editor/contrib/readOnlyMessage/browser/contribution.dart` | tested |
-| 651 | editor | `editor/contrib/rename/browser/rename.ts` | `lib/src/monaco/editor/contrib/rename/browser/rename.dart` | pending |
+| 651 | editor | `editor/contrib/rename/browser/rename.ts` | `lib/src/monaco/editor/contrib/rename/browser/rename.dart` | tested |
 | 652 | editor | `editor/contrib/rename/browser/renameWidget.ts` | `lib/src/monaco/editor/contrib/rename/browser/renameWidget.dart` | pending |
 | 653 | editor | `editor/contrib/sectionHeaders/browser/sectionHeaders.ts` | `lib/src/monaco/editor/contrib/sectionHeaders/browser/sectionHeaders.dart` | tested |
 | 654 | editor | `editor/contrib/semanticTokens/browser/documentSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/browser/documentSemanticTokens.dart` | tested |
