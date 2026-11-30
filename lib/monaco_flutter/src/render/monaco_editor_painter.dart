@@ -1,8 +1,11 @@
 import 'layers/current_line_layer.dart';
+import 'layers/decoration_layer.dart';
 import 'layers/find_highlight_layer.dart';
 import 'layers/gutter_layer.dart';
+import 'layers/indent_guides_layer.dart';
 import 'layers/layer.dart';
 import 'layers/minimap_layer.dart';
+import 'layers/overview_ruler_layer.dart';
 import 'layers/selection_cursor_layer.dart';
 import 'layers/text_layer.dart';
 
@@ -24,11 +27,14 @@ class MonacoEditorPainter {
 
   static List<MonacoLayer> defaultLayers() => const <MonacoLayer>[
         CurrentLineLayer(),
+        DecorationLayer(),
+        IndentGuidesLayer(),
         FindHighlightLayer(),
         SelectionLayer(),
         TextLayer(),
         GutterLayer(),
         CursorLayer(),
         MinimapLayer(),
+        OverviewRulerLayer(),
       ];
 }

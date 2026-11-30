@@ -12,6 +12,8 @@ class MonacoEditorOptions {
     this.padding = 4,
     this.showMinimap = false,
     this.minimapWidth = 64,
+    this.showIndentGuides = true,
+    this.showOverviewRuler = false,
   });
 
   final bool readOnly;
@@ -33,6 +35,12 @@ class MonacoEditorOptions {
   /// Width of the minimap strip in logical pixels.
   final double minimapWidth;
 
+  /// Whether to draw vertical indentation guides.
+  final bool showIndentGuides;
+
+  /// Whether to draw a thin overview ruler on the right edge.
+  final bool showOverviewRuler;
+
   /// Resolved line height in logical pixels.
   double get resolvedLineHeight => fontSize * lineHeight;
 
@@ -53,6 +61,8 @@ class MonacoEditorOptions {
     double? padding,
     bool? showMinimap,
     double? minimapWidth,
+    bool? showIndentGuides,
+    bool? showOverviewRuler,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -64,6 +74,8 @@ class MonacoEditorOptions {
       padding: padding ?? this.padding,
       showMinimap: showMinimap ?? this.showMinimap,
       minimapWidth: minimapWidth ?? this.minimapWidth,
+      showIndentGuides: showIndentGuides ?? this.showIndentGuides,
+      showOverviewRuler: showOverviewRuler ?? this.showOverviewRuler,
     );
   }
 }

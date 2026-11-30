@@ -15,6 +15,7 @@ class MonacoTheme {
     required this.activeLine,
     this.findMatch = const Color(0x55FFD700),
     this.findMatchCurrent = const Color(0x99FF9632),
+    this.indentGuide = const Color(0x22000000),
   });
 
   final Color background;
@@ -30,6 +31,9 @@ class MonacoTheme {
 
   /// Background colour for the current search match.
   final Color findMatchCurrent;
+
+  /// Colour of indentation guides.
+  final Color indentGuide;
 
   static const MonacoTheme light = MonacoTheme(
     background: Color(0xFFFFFFFF),
@@ -49,5 +53,6 @@ class MonacoTheme {
     cursor: Color(0xFFAEAFAD),
     selection: Color(0x66264F78),
     activeLine: Color(0x0AFFFFFF),
+    indentGuide: Color(0x33FFFFFF),
   );
 }

@@ -4,6 +4,7 @@ import '../engine/engine_binding.dart';
 import '../find/search_match.dart';
 import '../host/i_monaco_host.dart';
 import '../input/clipboard.dart';
+import '../render/decorations.dart';
 import 'editor_command.dart';
 import 'monaco_editor_options.dart';
 import 'monaco_theme.dart';
@@ -141,6 +142,17 @@ class MonacoEditorController extends ChangeNotifier {
   }
 
   void toggleFind() => setFindVisible(!_findVisible);
+
+  // --- Decorations --------------------------------------------------------
+
+  List<MonacoDecoration> _decorations = const <MonacoDecoration>[];
+  List<MonacoDecoration> get decorations => _decorations;
+
+  /// Replaces the current decoration set (backgrounds / overview markers).
+  void setDecorations(List<MonacoDecoration> decorations) {
+    _decorations = decorations;
+    notifyListeners();
+  }
 
   EngineBinding get engine => _binding;
   String get languageId => _languageId;
