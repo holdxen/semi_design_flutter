@@ -24,6 +24,7 @@ import 'core/position.dart' show Position;
 import 'core/range.dart' show Range;
 import 'core/selection.dart' show ISelection, Selection;
 import 'inputMode.dart' show InputMode;
+import 'languages/autoIndent.dart' show CursorConfigurationForAutoIndent;
 import 'languages/languageConfiguration.dart'
     show AutoClosingPairs, CharacterPair, IAutoClosingPair;
 import 'languages/languageConfigurationRegistry.dart'
@@ -70,7 +71,7 @@ bool _autoCloseNever(String ch) => false;
 bool _autoCloseBeforeWhitespace(String ch) => ch == ' ' || ch == '\t';
 
 /// 1:1: `class CursorConfiguration`
-class CursorConfiguration {
+class CursorConfiguration implements CursorConfigurationForAutoIndent {
   CursorConfiguration(
     String languageId,
     TextModelResolvedOptions modelOptions,

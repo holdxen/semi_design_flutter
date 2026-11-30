@@ -21,6 +21,7 @@
 // ---------------------------------------------------------------------------
 
 import 'dart:math' as math;
+import 'dart:typed_data' show Uint32List;
 
 import '../../../../base/common/keyCodes.dart'
     show KeyChord, KeyCode, KeyMod;
@@ -63,9 +64,21 @@ import '../../../common/cursor/cursorTypeOperations.dart' show TypeOperations;
 import '../../../common/cursorCommon.dart'
     show CursorConfiguration, CursorState, ICursorSimpleModel;
 import '../../../common/editorContextKeys.dart' show EditorContextKeys;
+import '../../../common/languages/autoIndent.dart'
+    show ITextModelForAutoIndent;
 import '../../../common/languages/languageConfigurationRegistry.dart'
-    show ILanguageConfigurationService, ILanguageConfigurationServiceForRegistry;
+    show
+        ILanguageConfigurationService,
+        ILanguageConfigurationServiceForRegistry,
+        ITextModelForIndentation;
+import '../../../common/languages/supports/indentationLineProcessor.dart'
+    show
+        ITextModelForIndentationProcessor,
+        ITokenizationForIndentation,
+        IVirtualModel;
 import '../../../common/model/textModel.dart' show TextModel;
+import '../../../common/tokens/lineTokens.dart'
+    show ILanguageIdCodec, LineTokens;
 import './copyLinesCommand.dart' show CopyLinesCommand;
 import './moveLinesCommand.dart' show MoveLinesCommand;
 import './sortLinesCommand.dart' show SortLinesCommand;
@@ -1753,7 +1766,14 @@ class KebabCaseAction extends AbstractCaseAction {
 /// Bridge from the real [TextModel] to the nominal command/cursor contracts.
 /// Upstream the same instance satisfies them structurally; Dart interfaces are
 /// nominal, so this adapter forwards every member the source reads.
-class _TextModelAdapter implements ITextModelForCommand, ICursorSimpleModel {
+class _TextModelAdapter
+    implements
+        ITextModelForCommand,
+        ICursorSimpleModel,
+        ITextModelForAutoIndent,
+        IVirtualModel,
+        ITextModelForIndentationProcessor,
+        ITextModelForIndentation {
   _TextModelAdapter(this._model);
 
   final TextModel _model;
@@ -1797,9 +1817,19 @@ class _TextModelAdapter implements ITextModelForCommand, ICursorSimpleModel {
   @override
   int getLineIndentColumn(int lineNumber) =>
       _model.getLineIndentColumn(lineNumber);
+
+  String getLanguageId() => _model.getLanguageId();
+
+  String getLanguageIdAtPosition(int lineNumber, int column) =>
+      _model.getLanguageIdAtPosition(lineNumber, column);
 }
 
-class _TokenizationAdapter implements ITokenizationForCommand {
+/// One tokenization bridge that satisfies both nominal erasings
+/// (`ITokenizationForCommand` and `ITokenizationForIndentation`). The real
+/// `LineTokens` value is returned (dynamic return type), so indentation code
+/// that casts to `ITokenizationForIndentation`/`LineTokens` keeps working.
+class _TokenizationAdapter
+    implements ITokenizationForCommand, ITokenizationForIndentation {
   _TokenizationAdapter(this._inner);
 
   final Object _inner;
@@ -1809,22 +1839,32 @@ class _TokenizationAdapter implements ITokenizationForCommand {
       (_inner as dynamic).hasAccurateTokensForLine(lineNumber) as bool;
 
   @override
-  ILineTokensForCommand getLineTokens(int lineNumber) =>
-      _LineTokensAdapter((_inner as dynamic).getLineTokens(lineNumber) as Object);
+  _TwinLineTokens getLineTokens(int lineNumber) => _TwinLineTokens.fromReal(
+      (_inner as dynamic).getLineTokens(lineNumber) as LineTokens);
+
+  bool isCheapToTokenize(int lineNumber) =>
+      (_inner as dynamic).isCheapToTokenize(lineNumber) as bool;
+
+  @override
+  void forceTokenization(int lineNumber) =>
+      (_inner as dynamic).forceTokenization(lineNumber);
 }
 
-class _LineTokensAdapter implements ILineTokensForCommand {
-  _LineTokensAdapter(this._inner);
+/// A real [LineTokens] rebuilt as a nominal [ILineTokensForCommand] too, so
+/// the single tokenization bridge can serve both erased contracts.
+class _TwinLineTokens extends LineTokens implements ILineTokensForCommand {
+  _TwinLineTokens(Uint32List tokens, String text, ILanguageIdCodec decoder)
+      : super(tokens, text, decoder);
 
-  final Object _inner;
-
-  @override
-  int getStandardTokenType(int tokenIndex) =>
-      (_inner as dynamic).getStandardTokenType(tokenIndex) as int;
-
-  @override
-  int findTokenIndexAtOffset(int offset) =>
-      (_inner as dynamic).findTokenIndexAtOffset(offset) as int;
+  factory _TwinLineTokens.fromReal(LineTokens real) {
+    final List<int> data = <int>[];
+    real.forEach((int i) {
+      data.add(real.getEndOffset(i));
+      data.add(real.getMetadata(i));
+    });
+    return _TwinLineTokens(
+        Uint32List.fromList(data), real.getLineContent(), real.languageIdCodec);
+  }
 }
 
 /// 1:1: module-level registrations.

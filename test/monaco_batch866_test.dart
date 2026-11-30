@@ -67,7 +67,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/cursor/cursorTypeOp
 import 'package:semi_design_flutter/src/monaco/editor/common/cursor/cursorWordOperations.dart'
     show ITextModelForWordOperations, WordOperations;
 import 'package:semi_design_flutter/src/monaco/editor/common/cursorCommon.dart'
-    show CursorState;
+    show CursorState, ICursorSimpleModel;
 import 'package:semi_design_flutter/src/monaco/editor/common/cursorEvents.dart'
     show CursorChangeReason;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
@@ -8904,13 +8904,13 @@ class _TestCodeEditor {
     }
   }
 
-  void runCommand(String command, [Object? args]) {
+  Future<void> runCommand(String command, [Object? args]) async {
     switch (command) {
       case 'undo':
-        model.undo();
+        await _awaitMaybe(model.undo());
         break;
       case 'redo':
-        model.redo();
+        await _awaitMaybe(model.redo());
         break;
       case 'tab':
         pushUndoStop();
@@ -8935,7 +8935,8 @@ class _TestCodeEditor {
 /// `ITextModelForCommand` over the real [TextModel] for the harness
 /// `CoreEditingCommands.Tab` dispatch (TS passes the erased `ITextModel`).
 /// `ITextModelForCommand` is nominal in Dart.
-class _ModelForCommandAdapter implements ITextModelForCommand {
+class _ModelForCommandAdapter
+    implements ITextModelForCommand, ICursorSimpleModel {
   _ModelForCommandAdapter(this.inner);
   final TextModel inner;
   @override
@@ -8944,6 +8945,20 @@ class _ModelForCommandAdapter implements ITextModelForCommand {
   String getLineContent(int lineNumber) => inner.getLineContent(lineNumber);
   @override
   int getLineMaxColumn(int lineNumber) => inner.getLineMaxColumn(lineNumber);
+  @override
+  int getLineMinColumn(int lineNumber) => inner.getLineMinColumn(lineNumber);
+  @override
+  int getLineFirstNonWhitespaceColumn(int lineNumber) =>
+      inner.getLineFirstNonWhitespaceColumn(lineNumber);
+  @override
+  int getLineLastNonWhitespaceColumn(int lineNumber) =>
+      inner.getLineLastNonWhitespaceColumn(lineNumber);
+  @override
+  int getLineIndentColumn(int lineNumber) =>
+      inner.getLineIndentColumn(lineNumber);
+  @override
+  Position normalizePosition(Position position, int affinity) =>
+      inner.normalizePosition(position, affinity);
   @override
   String getEOL() => inner.getEOL();
   @override
@@ -8963,6 +8978,10 @@ class _TokenizationForCommandAdapter implements ITokenizationForCommand {
   ILineTokensForCommand getLineTokens(int lineNumber) =>
       _LineTokensForCommandAdapter(
           (inner as dynamic).getLineTokens(lineNumber) as Object);
+  bool isCheapToTokenize(int lineNumber) =>
+      (inner as dynamic).isCheapToTokenize(lineNumber) as bool;
+  void forceTokenization(int lineNumber) =>
+      (inner as dynamic).forceTokenization(lineNumber);
 }
 
 class _LineTokensForCommandAdapter implements ILineTokensForCommand {
@@ -9043,19 +9062,42 @@ Map<String, Object?> _configSummary(TestConfiguration configuration) {
   };
 }
 
+/// JS `String.prototype.substring`: clamps to `[0, length]` and swaps the
+/// bounds when `start > end` (Dart throws instead).
+String _jsSubstring(String text, int start, int end) {
+  int from = start < 0 ? 0 : (start > text.length ? text.length : start);
+  int to = end < 0 ? 0 : (end > text.length ? text.length : end);
+  if (from > to) {
+    final int tmp = from;
+    from = to;
+    to = tmp;
+  }
+  return text.substring(from, to);
+}
+
 /// `TextModel.getValueInRange(range)` replayed from a recorded line snapshot.
 String _valueInRangeFromLines(List<String> lines, String eol, List<Object?> r) {
   final int sl = _asInt(r[0]);
   final int sc = _asInt(r[1]);
   final int el = _asInt(r[2]);
   final int ec = _asInt(r[3]);
-  if (sl == el) return lines[sl - 1].substring(sc - 1, ec - 1);
-  final List<String> parts = <String>[lines[sl - 1].substring(sc - 1)];
+  if (sl == el) return _jsSubstring(lines[sl - 1], sc - 1, ec - 1);
+  final List<String> parts = <String>[
+    _jsSubstring(lines[sl - 1], sc - 1, lines[sl - 1].length)
+  ];
   for (int i = sl + 1; i < el; i++) {
     parts.add(lines[i - 1]);
   }
-  parts.add(lines[el - 1].substring(0, ec - 1));
+  parts.add(_jsSubstring(lines[el - 1], 0, ec - 1));
   return parts.join(eol);
+}
+
+/// The port's undo services return `Future<void>?` (source: TS is synchronous);
+/// awaiting them drains the microtasks so the replay observes the settled state.
+Future<void> _awaitMaybe(Object? value) async {
+  if (value is Future) {
+    await value;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -9068,15 +9110,15 @@ class _Runner {
   final Map<String, Object?> data;
   final List<String> mismatches;
 
-  void run() {
+  Future<void> run() async {
     editorConfiguration; // force editor option registry initialization
     final List<Object?> blocks = data['blocks'] as List<Object?>;
     for (int i = 0; i < blocks.length; i++) {
-      _runBlock(i, (blocks[i] as Map).cast<String, Object?>());
+      await _runBlock(i, (blocks[i] as Map).cast<String, Object?>());
     }
   }
 
-  void _runBlock(int blockIndex, Map<String, Object?> block) {
+  Future<void> _runBlock(int blockIndex, Map<String, Object?> block) async {
     final String prefix = 'block[$blockIndex]';
     final Map<String, Object?> fixture =
         (block['fixture'] as Map).cast<String, Object?>();
@@ -9118,6 +9160,7 @@ class _Runner {
     );
     final _TestCodeEditor editor =
         _TestCodeEditor(viewModel, configuration, model);
+    viewModel.setHasFocus(true);
 
     _compareJson('$prefix configuration', _configSummary(configuration),
         fixture['configuration']);
@@ -9133,9 +9176,10 @@ class _Runner {
       final Map<String, Object?> op = (ops[i] as Map).cast<String, Object?>();
       final String kind = op['kind'] as String;
       try {
-        _dispatch(op, kind, editor, viewModel, model);
-      } catch (e) {
-        mismatches.add('$name $prefix op[$i] $kind threw: $e');
+        await _dispatch(op, kind, editor, viewModel, model);
+      } catch (e, st) {
+        mismatches.add('$name $prefix op[$i] $kind threw: $e\n'
+            '${st.toString().split('\n').take(8).join('\n')}');
       }
       final Map<String, Object?> st = _state(viewModel, model);
       _compareJson('$prefix op[$i] $kind state', st, op['state']);
@@ -9208,8 +9252,8 @@ class _Runner {
     };
   }
 
-  void _dispatch(Map<String, Object?> op, String kind, _TestCodeEditor editor,
-      ViewModel viewModel, TextModel model) {
+  Future<void> _dispatch(Map<String, Object?> op, String kind,
+      _TestCodeEditor editor, ViewModel viewModel, TextModel model) async {
     switch (kind) {
       case 'setSelection':
         final Map<String, Object?> args =
@@ -9246,7 +9290,7 @@ class _Runner {
         });
         break;
       case 'runCommand':
-        editor.runCommand(op['command'] as String, null);
+        await editor.runCommand(op['command'] as String, null);
         break;
       case 'action':
         _dispatchAction(op['actionId'] as String, editor);
@@ -9372,7 +9416,13 @@ class _Runner {
             .add('$name $prefix assertion[$i]: witness op $op out of range');
         continue;
       }
-      final Object? observed = _extractWitness(states[op], w);
+      Object? observed;
+      try {
+        observed = _extractWitness(states[op], w);
+      } catch (e) {
+        mismatches.add('$name $prefix assertion[$i] witness extract threw: $e');
+        continue;
+      }
       final String obs = jsonEncode(observed);
       final String act = jsonEncode(a['actual']);
       if (obs != act) {
@@ -9394,10 +9444,10 @@ void main() {
     for (int i = 0; i < cases.length; i++) {
       final Map<String, Object?> c = (cases[i] as Map).cast<String, Object?>();
       final String name = c['name'] as String;
-      test(name, () {
+      test(name, () async {
         final List<String> mismatches = <String>[];
         final _Runner runner = _Runner(name, c, mismatches);
-        runner.run();
+        await runner.run();
         final int ops = (c['blocks'] as List<Object?>)
             .fold<int>(0, (int n, Object? b) => n + ((b as Map)['ops'] as List).length);
         final int assertions = (c['blocks'] as List<Object?>).fold<int>(

@@ -12,12 +12,20 @@
 // ---------------------------------------------------------------------------
 
 import '../../../base/common/errors.dart' show onUnexpectedError;
+import 'dart:typed_data' show Uint32List;
+
 import '../../../base/common/lifecycle.dart' show Disposable, dispose;
 import '../../../base/common/strings.dart' as strings;
 import '../core/position.dart' show Position;
 import '../core/range.dart' show IRange, Range;
 import '../core/selection.dart'
     show ISelection, Selection, SelectionDirection;
+import '../commands/commandInterfaces.dart'
+    show
+        ICursorStateComputerData,
+        ILineTokensForCommand,
+        ITokenizationForCommand,
+        ITextModelForCommand;
 import '../cursorCommon.dart'
     show
         CursorConfiguration,
@@ -29,8 +37,18 @@ import '../cursorCommon.dart'
         PartialCursorState;
 import '../cursorEvents.dart' show CursorChangeReason;
 import '../editorCommon.dart' show ScrollType;
-import '../model.dart'
-    show TrackedRangeStickiness;
+import '../languages/autoIndent.dart' show ITextModelForAutoIndent;
+import '../languages/languageConfigurationRegistry.dart'
+    show ITextModelForIndentation;
+import '../languages/supports/indentationLineProcessor.dart'
+    show
+        ITextModelForIndentationProcessor,
+        ITokenizationForIndentation,
+        IVirtualModel;
+import '../tokens/lineTokens.dart'
+    show ILanguageIdCodec, LineTokens;
+import '../model.dart' show TrackedRangeStickiness;
+import '../model/textModel.dart' show IIdentifiedSingleEditOperation;
 import '../textModelEditSource.dart' show EditSources, TextModelEditSource;
 import '../textModelEvents.dart'
     show
@@ -611,7 +629,7 @@ class CursorsController extends Disposable {
     }
     final List<Range> autoClosedCharactersRanges = <Range>[];
     final List<Range> autoClosedEnclosingRanges = <Range>[];
-    final List<Selection> selections = ((_model as dynamic).pushEditOperations(
+    final List? selectionsRaw = ((_model as dynamic).pushEditOperations(
             _cursors.getSelections(),
             edits,
             (List<Object?> undoEdits) {
@@ -641,8 +659,9 @@ class CursorsController extends Disposable {
           return selections;
         },
             null,
-            reason) as List)
-        .cast<Selection>();
+            reason) as List?);
+    final List<Selection> selections =
+        selectionsRaw == null ? <Selection>[] : selectionsRaw.cast<Selection>();
     if (selections.isNotEmpty) {
       _isHandling = false;
       setSelections(eventsCollector, source, selections, CursorChangeReason.NotSet);
@@ -728,7 +747,7 @@ class CursorsController extends Disposable {
                   _compositionState != null,
                   _prevEditOperationType,
                   context.cursorConfig as CursorConfiguration,
-                  _model,
+                  _asCommandModel(_model),
                   getSelections(),
                   getAutoClosedCharacters(),
                   chr),
@@ -1002,7 +1021,7 @@ class CommandExecutor {
     }
 
     if (commandsData.hadTrackedEditOperation && filteredOperations.isNotEmpty) {
-      (filteredOperations[0] as dynamic)._isTracked = true;
+      (filteredOperations[0] as IIdentifiedSingleEditOperation).isTracked = true;
     }
     List<Selection>? selectionsAfter =
         ((ctx.model as dynamic).pushEditOperations(
@@ -1027,10 +1046,12 @@ class CommandExecutor {
                   for (int i = 0; i < ctx.selectionsBefore.length; i++) {
                     if (groupedInverseEditOperations[i].isNotEmpty) {
                       groupedInverseEditOperations[i].sort(minorBasedSorter);
-                      cursorSelections.add((commands[i] as dynamic)
-                          .computeCursorState(ctx.model, _CursorStateComputerDataBridge(
+                      cursorSelections.add(_computeCursorStateWith(
+                          commands[i]!,
+                          ctx.model,
+                          _CursorStateComputerDataBridge(
                             ctx, groupedInverseEditOperations[i], i,
-                          )) as Selection);
+                          )));
                     } else {
                       cursorSelections.add(ctx.selectionsBefore[i]);
                     }
@@ -1096,16 +1117,13 @@ class CommandExecutor {
       if (Range.isEmptyStatic(range) && text == '') {
         return;
       }
-      operations.add(<String, Object?>{
-        'identifier': <String, int>{
-          'major': majorIdentifier,
-          'minor': operationMinor++,
-        },
-        'range': range,
-        'text': text,
-        'forceMoveMarkers': forceMoveMarkers,
-        'isAutoWhitespaceEdit': (command as dynamic).insertsAutoWhitespace,
-      });
+      operations.add(IIdentifiedSingleEditOperation(
+        range,
+        identifier: _EditOperationIdentifier(majorIdentifier, operationMinor++),
+        text: text,
+        forceMoveMarkers: forceMoveMarkers,
+        isAutoWhitespaceEdit: _tryGetInsertsAutoWhitespace(command),
+      ));
     }
 
     bool hadTrackedEditOperation = false;
@@ -1140,8 +1158,8 @@ class CommandExecutor {
       final int l = ctx.trackedRanges.length;
       final String id = (ctx.model as dynamic).setTrackedRange(
           null, selection, stickiness) as String;
-      ctx.trackedRanges[l] = id;
-      ctx.trackedRangesDirection[l] = selection.getDirection();
+      ctx.trackedRanges.add(id);
+      ctx.trackedRangesDirection.add(selection.getDirection());
       return l.toString();
     }
 
@@ -1153,6 +1171,18 @@ class CommandExecutor {
 
     try {
       (command as dynamic).getEditOperations(ctx.model, editOperationBuilder);
+    } on TypeError {
+      // Erased-upstream adaptation: `ICommand.getEditOperations` is nominal in
+      // Dart (`ITextModelForCommand`), while the source's `ITextModel` satisfies
+      // it structurally; retry with the bridge.
+      try {
+        (command as dynamic)
+            .getEditOperations(_CommandModel(ctx.model), editOperationBuilder);
+      } catch (e) {
+        onUnexpectedError(e);
+        return ICommandData(
+            operations: <Object?>[], hadTrackedEditOperation: false);
+      }
     } catch (e) {
       onUnexpectedError(e);
       return ICommandData(
@@ -1242,7 +1272,7 @@ class _EditOperationBuilderBridge implements IEditOperationBuilder {
 }
 
 /// Bridge implementing the source's inline `ICursorStateComputerData` literal.
-class _CursorStateComputerDataBridge {
+class _CursorStateComputerDataBridge implements ICursorStateComputerData {
   _CursorStateComputerDataBridge(
     this.ctx,
     this.operations,
@@ -1364,4 +1394,146 @@ class CompositionState {
 
   static int _minI3(int a, int b, int c) =>
       a < b ? (a < c ? a : c) : (b < c ? b : c);
+}
+
+/// Erased-upstream adaptation: `ITextModel` structurally satisfies
+/// `ITextModelForCommand` upstream; Dart's nominal interface rejects the real
+/// model, so command/cursor helpers receive this bridge.
+Object _asCommandModel(Object model) =>
+    model is ITextModelForCommand ? model : _CommandModel(model);
+
+/// Erased-upstream adaptation: the source's `ITextModel` structurally
+/// satisfies `ICommand`'s `ITextModelForCommand` / `ICursorSimpleModel`
+/// parameters, but Dart's nominal interfaces reject the real `TextModel`.
+/// `_getEditOperationsFromCommand` / `_computeCursorStateWith` retry with this
+/// forwarding bridge only when the nominal check fails.
+class _CommandModel
+    implements
+        ITextModelForCommand,
+        ICursorSimpleModel,
+        ITextModelForAutoIndent,
+        IVirtualModel,
+        ITextModelForIndentationProcessor,
+        ITextModelForIndentation {  _CommandModel(this._model);
+
+  final Object _model;
+
+  @override
+  int getLineCount() => (_model as dynamic).getLineCount() as int;
+
+  @override
+  String getLineContent(int lineNumber) =>
+      (_model as dynamic).getLineContent(lineNumber) as String;
+
+  @override
+  int getLineMaxColumn(int lineNumber) =>
+      (_model as dynamic).getLineMaxColumn(lineNumber) as int;
+
+  @override
+  int getLineMinColumn(int lineNumber) =>
+      (_model as dynamic).getLineMinColumn(lineNumber) as int;
+
+  @override
+  int getLineFirstNonWhitespaceColumn(int lineNumber) =>
+      (_model as dynamic).getLineFirstNonWhitespaceColumn(lineNumber) as int;
+
+  @override
+  int getLineLastNonWhitespaceColumn(int lineNumber) =>
+      (_model as dynamic).getLineLastNonWhitespaceColumn(lineNumber) as int;
+
+  @override
+  int getLineIndentColumn(int lineNumber) =>
+      (_model as dynamic).getLineIndentColumn(lineNumber) as int;
+
+  int getLineLength(int lineNumber) =>
+      (_model as dynamic).getLineLength(lineNumber) as int;
+
+  @override
+  Position normalizePosition(Position position, int affinity) =>
+      (_model as dynamic).normalizePosition(position, affinity) as Position;
+
+  @override
+  String getEOL() => (_model as dynamic).getEOL() as String;
+
+  @override
+  String getValueInRange(IRange range) =>
+      (_model as dynamic).getValueInRange(range) as String;
+
+  @override
+  ITokenizationForCommand get tokenization =>
+      _CommandTokenization((_model as dynamic).tokenization as Object);
+
+  String getLanguageId() => (_model as dynamic).getLanguageId() as String;
+
+  String getLanguageIdAtPosition(int lineNumber, int column) =>
+      (_model as dynamic).getLanguageIdAtPosition(lineNumber, column) as String;
+}
+
+class _CommandTokenization
+    implements ITokenizationForCommand, ITokenizationForIndentation {
+  _CommandTokenization(this._inner);
+
+  final Object _inner;
+
+  @override
+  bool hasAccurateTokensForLine(int lineNumber) =>
+      (_inner as dynamic).hasAccurateTokensForLine(lineNumber) as bool;
+
+  @override
+  _TwinLineTokens getLineTokens(int lineNumber) => _TwinLineTokens.fromReal(
+      (_inner as dynamic).getLineTokens(lineNumber) as LineTokens);
+
+  bool isCheapToTokenize(int lineNumber) =>
+      (_inner as dynamic).isCheapToTokenize(lineNumber) as bool;
+
+  @override
+  void forceTokenization(int lineNumber) =>
+      (_inner as dynamic).forceTokenization(lineNumber);
+
+  String getLanguageId() => (_inner as dynamic).getLanguageId() as String;
+}
+
+/// A real [LineTokens] rebuilt as a nominal [ILineTokensForCommand] too, so
+/// the single tokenization bridge can serve both erased contracts.
+class _TwinLineTokens extends LineTokens implements ILineTokensForCommand {
+  _TwinLineTokens(
+      Uint32List tokens, String text, ILanguageIdCodec decoder)
+      : super(tokens, text, decoder);
+
+  factory _TwinLineTokens.fromReal(LineTokens real) {
+    final List<int> data = <int>[];
+    real.forEach((int i) {
+      data.add(real.getEndOffset(i));
+      data.add(real.getMetadata(i));
+    });
+    return _TwinLineTokens(
+        Uint32List.fromList(data), real.getLineContent(), real.languageIdCodec);
+  }
+}
+
+Selection _computeCursorStateWith(
+    Object command, Object model, Object helper) {
+  try {
+    return (command as dynamic).computeCursorState(model, helper) as Selection;
+  } on TypeError {
+    return (command as dynamic).computeCursorState(
+        _CommandModel(model), helper) as Selection;
+  }
+}
+
+/// `ICommand.insertsAutoWhitespace?: boolean` is optional upstream; Dart
+/// commands such as ShiftCommand simply do not declare it.
+bool? _tryGetInsertsAutoWhitespace(Object command) {
+  try {
+    return (command as dynamic).insertsAutoWhitespace as bool?;
+  } on NoSuchMethodError {
+    return null;
+  }
+}
+
+/// 1:1: the erased `ICommand` operation identifier literal `{major, minor}`.
+class _EditOperationIdentifier {
+  _EditOperationIdentifier(this.major, this.minor);
+  final int major;
+  final int minor;
 }
