@@ -133,4 +133,25 @@ void main() {
       expect(scopes.contains('variable'), isTrue); // x
     });
   });
+
+  group('Minimap token rendering', () {
+    testWidgets('token-coloured minimap paints safely', (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(
+        text: 'final int x = 1;\nString s = "hi";\n// comment\nfor (;;) {}',
+        options: const MonacoEditorOptions(fontSize: 14, showMinimap: true),
+      );
+      c.setHighlighter(MonarchHighlighter());
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 200,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+      expect(tester.takeException(), isNull);
+      c.dispose();
+    });
+  });
 }

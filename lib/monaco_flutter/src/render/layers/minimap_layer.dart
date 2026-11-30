@@ -1,18 +1,16 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show Paint, Rect;
+import 'package:flutter/rendering.dart' show Color, Paint, Rect;
 
+import '../tokens.dart';
 import 'layer.dart';
 
-/// M1 minimap **placeholder**: a narrow strip on the right edge that sketches
-/// each line as a bar whose width is proportional to its length, plus a
-/// translucent viewport indicator.
-///
-/// A real scaled text minimap (glyph rendering, decorators, drag-to-navigate)
-/// arrives in M4. Here we only reserve the geometry and a coarse overview so
-/// the layout is known to be correct and testable.
+/// Minimap: renders scaled, token-coloured character blocks per line (sampled
+/// for very large documents), plus a viewport box and decoration ticks.
 class MinimapLayer extends MonacoLayer {
   const MinimapLayer();
+
+  static const int _maxSampledLines = 400;
 
   @override
   void paint(MonacoPaintContext ctx) {
@@ -22,7 +20,6 @@ class MinimapLayer extends MonacoLayer {
     if (width <= 0) return;
     final double left = ctx.size.width - width;
 
-    // Panel background.
     ctx.canvas.drawRect(
       Rect.fromLTWH(left, 0, width, ctx.size.height),
       Paint()..color = ctx.theme.gutterBackground.withValues(alpha: 0.6),
@@ -32,22 +29,41 @@ class MinimapLayer extends MonacoLayer {
     if (lineCount <= 0) return;
 
     final double barPitch = ctx.size.height / lineCount;
-    final double barHeight = math.max(1.0, math.min(2.0, barPitch * 0.6));
+    final double barHeight = math.max(1.0, math.min(2.0, barPitch));
     final int maxLen = math.max(1, ctx.controller.widestLineLength);
-    final Paint bar = Paint()..color = ctx.theme.foreground.withValues(alpha: 0.28);
+    final double charScale = (width - 6) / maxLen;
 
-    // Sample lines so very large documents stay cheap to sketch.
-    final int step = math.max(1, (lineCount / 2000).ceil());
+    final int step = math.max(1, (lineCount / _maxSampledLines).ceil());
+    final highlighter = ctx.controller.highlighter;
+
     for (int line = 1; line <= lineCount; line += step) {
-      final int len = ctx.controller.lineLength(line);
-      if (len == 0) continue;
-      final double w = math.max(2.0, (len / maxLen) * (width - 6));
+      final String content = ctx.controller.lineAt(line);
+      if (content.isEmpty) continue;
       final double y = (line - 1) * barPitch;
-      ctx.canvas.drawRect(Rect.fromLTWH(left + 3, y, w, barHeight), bar);
+      final List<MonacoToken> tokens =
+          highlighter?.tokenizeLine(content) ?? const <MonacoToken>[];
+      int tIdx = 0;
+      String? scope;
+      for (int i = 0; i < content.length; i++) {
+        final int c = content.codeUnitAt(i);
+        if (c == 0x20 || c == 0x09) continue;
+        while (tIdx < tokens.length && tokens[tIdx].end <= i) {
+          tIdx++;
+        }
+        scope = (tIdx < tokens.length && tokens[tIdx].start <= i)
+            ? tokens[tIdx].scope
+            : null;
+        final Color color = _colorFor(ctx, scope);
+        final double x = left + 3 + i * charScale;
+        ctx.canvas.drawRect(
+          Rect.fromLTWH(x, y, math.max(1.0, charScale * 0.85), barHeight),
+          Paint()..color = color,
+        );
+      }
     }
 
     // Viewport indicator box.
-    final double total = ctx.controller.lineCount * ctx.lineHeight;
+    final double total = lineCount * ctx.lineHeight;
     if (total > 0) {
       final double top = (ctx.scrollOffset.dy / total) * ctx.size.height;
       final double h = math.min(
@@ -60,7 +76,7 @@ class MinimapLayer extends MonacoLayer {
       );
     }
 
-    // Decoration marker ticks on the right edge of the minimap.
+    // Decoration markers.
     for (final d in ctx.controller.decorations) {
       final c = d.overviewRuler;
       if (c == null) continue;
@@ -70,5 +86,13 @@ class MinimapLayer extends MonacoLayer {
         Paint()..color = c,
       );
     }
+  }
+
+  Color _colorFor(MonacoPaintContext ctx, String? scope) {
+    if (scope != null) {
+      final Color? themed = ctx.theme.tokenColors[scope];
+      if (themed != null) return themed.withValues(alpha: 0.75);
+    }
+    return ctx.theme.foreground.withValues(alpha: 0.28);
   }
 }
