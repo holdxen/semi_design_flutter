@@ -172,7 +172,8 @@ abstract class IMonacoHost {
 - 说明：移植引擎的 Monarch lexer 需语言定义（仓库未自带语言包），故以可插拔接缝提供，接入具体语言 tokenizer 时无需改渲染层
 - [x] **V2**：光标闪烁（Ticker，聚焦时）、圆角选区（`roundedSelection`）、当前行边框（`showCurrentLineBorder`）、空白符渲染（`renderWhitespace`：空格点 / Tab 箭头）
 - [x] **V3 真·移植 tokenizer**：`render/monarch_highlighter.dart` 使用引擎的 `monarchCompile.compile` + `MonarchTokenizer`（最小服务桩）+ 内置 Dart 语言定义，产出真实 token scope（keyword/type/constant/number/string/comment/variable/operator/delimiter）；`TextLayer` 依 scope 取主题色
-- [x] **V4 minimap**：`layers/minimap_layer.dart` 改为按 token 着色的缩放字符块（大文件采样 + 视口框 + 装饰刻度），观感接近 Monaco
+- [x] **V4 minimap**：按 token 着色的缩放字符块。**修复**：改为固定迷你行高（1.5–3px）+ 随滚动偏移的窗口 + 固定字符宽裁切；
+  之前“把全文拉伸/压缩到 minimap 高度 + 按全文最长行缩放字符宽”的算法错误（短文件变稀疏小点、长行整体缩成细线），已移除
 - [x] **V5 suggest/hover 用 SemiPopover**：受控 `visible` + `trigger: custom`，锚定光标处（1x1 anchor）；suggest 列表项点击接受，键盘 ↑/↓/Enter/Esc 导航；移除 Canvas 自绘弹层
 - [x] **V6 JS/TS Monarch 定义**：`MonarchHighlighter(languageId: 'javascript' / 'typescript')` 复用移植 lexer，产出 keyword/type/string/number/comment/variable/operator/delimiter scope
 - [ ] V 剩余：Python 等更多语言定义、光标平滑移动、peek 视图等
