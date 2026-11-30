@@ -13,6 +13,8 @@ class MonacoTheme {
     required this.cursor,
     required this.selection,
     required this.activeLine,
+    this.findMatch = const Color(0x55FFD700),
+    this.findMatchCurrent = const Color(0x99FF9632),
   });
 
   final Color background;
@@ -22,6 +24,12 @@ class MonacoTheme {
   final Color cursor;
   final Color selection;
   final Color activeLine;
+
+  /// Background colour for (non-current) search matches.
+  final Color findMatch;
+
+  /// Background colour for the current search match.
+  final Color findMatchCurrent;
 
   static const MonacoTheme light = MonacoTheme(
     background: Color(0xFFFFFFFF),

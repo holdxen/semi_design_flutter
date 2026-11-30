@@ -1,4 +1,5 @@
 import 'layers/current_line_layer.dart';
+import 'layers/find_highlight_layer.dart';
 import 'layers/gutter_layer.dart';
 import 'layers/layer.dart';
 import 'layers/minimap_layer.dart';
@@ -23,6 +24,7 @@ class MonacoEditorPainter {
 
   static List<MonacoLayer> defaultLayers() => const <MonacoLayer>[
         CurrentLineLayer(),
+        FindHighlightLayer(),
         SelectionLayer(),
         TextLayer(),
         GutterLayer(),

@@ -61,6 +61,7 @@ class KeybindingRegistry {
       const KeyBinding(key: LogicalKeyboardKey.keyC, commandId: 'copy', mod: true),
       const KeyBinding(key: LogicalKeyboardKey.keyX, commandId: 'cut', mod: true),
       const KeyBinding(key: LogicalKeyboardKey.keyV, commandId: 'paste', mod: true),
+      const KeyBinding(key: LogicalKeyboardKey.keyF, commandId: 'find', mod: true),
       const KeyBinding(
           key: LogicalKeyboardKey.arrowUp, commandId: 'addCursorAbove', alt: true),
       const KeyBinding(

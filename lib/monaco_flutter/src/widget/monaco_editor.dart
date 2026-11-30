@@ -5,10 +5,12 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 
 import '../controller/monaco_editor_controller.dart';
+import '../find/find_controller.dart';
 import '../host/i_monaco_host.dart';
 import '../host/viewport_coordinates.dart';
 import '../input/input_adapter.dart';
 import '../input/text_input_bridge.dart';
+import '../overlays/find_bar.dart';
 import '../render/monaco_editor_render_object.dart';
 import '../services/context_menu_bridge.dart';
 import '../services/scroll_bridge.dart';
@@ -47,6 +49,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
   MonacoTextInputBridge? _input;
   late InputAdapter _inputAdapter;
   late ContextMenuBridge _contextMenu;
+  late FindController _find;
   double _charWidth = 8;
   Size _viewportSize = Size.zero;
   late _WidgetMonacoHost _host;
@@ -79,6 +82,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
       controller: _controller,
       onChanged: _revealActive,
     );
+    _find = FindController(controller: _controller);
     _boundFocus = _focusNode;
     _boundFocus!.addListener(_onFocusChanged);
   }
@@ -100,6 +104,8 @@ class _MonacoEditorState extends State<MonacoEditor> {
         controller: _controller,
         onChanged: _revealActive,
       );
+      _find.dispose();
+      _find = FindController(controller: _controller);
     }
     if (oldWidget.focusNode != widget.focusNode) {
       _boundFocus?.removeListener(_onFocusChanged);
@@ -116,6 +122,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
 
   @override
   void dispose() {
+    _find.dispose();
     _input?.close();
     _boundFocus?.removeListener(_onFocusChanged);
     _controller.attachHost(null);
@@ -211,6 +218,29 @@ class _MonacoEditorState extends State<MonacoEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final MonacoEditorController c = _controller;
+    return AnimatedBuilder(
+      animation: c,
+      builder: (BuildContext context, Widget? _) {
+        return Stack(
+          children: <Widget>[
+            Positioned.fill(child: _buildEditorCore(context)),
+            if (c.findVisible)
+              Positioned(
+                top: 8,
+                right: 16,
+                child: FindBar(
+                  findController: _find,
+                  onClose: () => c.setFindVisible(false),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildEditorCore(BuildContext context) {
     final MonacoEditorController c = _controller;
     _scheduleImeCaretUpdate();
     final double textScale =

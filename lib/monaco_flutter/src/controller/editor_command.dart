@@ -189,6 +189,11 @@ class EditorCommandRegistry {
         },
       ),
       EditorCommand(
+        id: 'find',
+        label: 'Find',
+        run: (EditorCommandContext c) => c.controller.toggleFind(),
+      ),
+      EditorCommand(
         id: 'moveLeft',
         label: 'Move Left',
         run: (EditorCommandContext c) => c.controller.moveCursor(0, -1),

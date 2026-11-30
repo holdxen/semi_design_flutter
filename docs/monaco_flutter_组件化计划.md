@@ -94,9 +94,9 @@ abstract class IMonacoHost {
 - [x] `input/clipboard.dart`（`EditorClipboard` 抽象 + `PlatformEditorClipboard`）
 - [x] 命令接入：`controller.executeCommand(id)` + `controller.commands.register(...)`；键盘适配器优先经 keybinding→command 分发（可扩展）
 - [x] `services/context_menu_bridge.dart`（右键上下文菜单，命令驱动、按 `canRun` 启用/禁用）
-- [ ] 查找交互（复用已移植 find 逻辑）
-- 验收：快捷键/命令回归用例全绿 → 已通过（`test/monaco_flutter_m3_test.dart` 8 项，VM + Chrome）。
-- 状态（M3 核心完成）：命令系统 + 可扩展键位 + 右键菜单已落地并接入键盘/鼠标；自定义命令可注册并按键/菜单触发。查找交互留待下一步。
+- [x] 查找交互：`find/search_model.dart`（纯文本/正则/大小写/全词）、`find/find_controller.dart` + `overlays/find_bar.dart`（⌘/Ctrl+F 开关、上一/下一、匹配高亮层 `find_highlight_layer.dart`）
+- 验收：快捷键/命令/查找回归用例全绿 → 已通过（`monaco_flutter_m3_test.dart` 8 + `monaco_flutter_find_test.dart` 8，VM + Chrome）。
+- 状态（M3 完成）：命令系统 + 可扩展键位 + 右键菜单 + 查找交互已落地；自定义命令可注册并按键/菜单触发。
 
 ### M4 装饰与高级视图部件（3–5 周）
 - [ ] `layers/decoration_layer.dart`（inline/after/before/wholeLine）

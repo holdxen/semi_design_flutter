@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier, VoidCallback;
 
 import '../engine/engine_binding.dart';
+import '../find/search_match.dart';
 import '../host/i_monaco_host.dart';
 import '../input/clipboard.dart';
 import 'editor_command.dart';
@@ -109,6 +110,37 @@ class MonacoEditorController extends ChangeNotifier {
       ),
     );
   }
+
+  // --- Search highlights & find widget visibility -------------------------
+
+  List<SearchMatch> _searchMatches = const <SearchMatch>[];
+  int _currentSearchMatch = -1;
+  bool _findVisible = false;
+
+  List<SearchMatch> get searchMatches => _searchMatches;
+  int get currentSearchMatch => _currentSearchMatch;
+  bool get findVisible => _findVisible;
+
+  void setSearchHighlights(List<SearchMatch> matches, {int current = -1}) {
+    _searchMatches = matches;
+    _currentSearchMatch = current;
+    notifyListeners();
+  }
+
+  void clearSearchHighlights() {
+    if (_searchMatches.isEmpty && _currentSearchMatch == -1) return;
+    _searchMatches = const <SearchMatch>[];
+    _currentSearchMatch = -1;
+    notifyListeners();
+  }
+
+  void setFindVisible(bool visible) {
+    if (visible == _findVisible) return;
+    _findVisible = visible;
+    notifyListeners();
+  }
+
+  void toggleFind() => setFindVisible(!_findVisible);
 
   EngineBinding get engine => _binding;
   String get languageId => _languageId;
