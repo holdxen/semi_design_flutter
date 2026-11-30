@@ -3826,3 +3826,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] **修正 API 适配认知**：`StringEdit.compose` → `composeStatic`；`value.set(v, tx)` → `set(v, tx, change)`；`obs.map(owner, fn)` → `map((v, reader) => ...)`；`derived(owner, fn)` → `derived(owner, (reader) => ...)`；`createInstance(Class, args)` 在 Dart 侧沿用 changeRecorder 的字符串标识形式；`runOnChange` 回调需接受 `(value, previous, deltas)`。
 - [x] 补齐 `Disposable.isDisposed`（读取内部 `_store.isDisposed`，对应 TS `this._store.isDisposed`）；`dart analyze lifecycle.dart` 0 error/0 warning。
 - [ ] 下一步：按修正后的映射整体移植 `inlineCompletionsSource.dart`（纯逻辑类 UpdateRequest/RequestResponseData/UpdateOperation/InlineCompletionsState 精确移植 + `_state` reducer + `fetch()` 编排）。
+
+### inlineCompletionsSource.ts 翻译 + 单元验证（2026-11-30，累计 1591/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/model/inlineCompletionsSource.ts`（740 行）→ `inlineCompletionsSource.dart`：`InlineCompletionsSource`（`_state` observableReducerSettable 状态、`fetch()` 去抖/逐 provider 消费/跨文件 model reference/rename 处理/最低展示延时/telemetry·structured log/事务式 state 更新/`clear`/`seed*`）、`UpdateRequest`（satisfies/isExplicitRequest）、`RequestResponseData`、`UpdateOperation`、`InlineCompletionsState`（createEmpty/createStateWithAppliedEdit/createStateWithAppliedResults/clone）、`distinctByKey`/`moveToFront`/`isSubset`。
+- [x] 适配：`StringEdit.composeStatic`；`set(v,tx,change)`；`map((v,reader))`；`derived(owner,(reader))`；`runOnChange` 三参回调；`selectedSuggestionInfo` 比较用自定义 comparer；DI `createInstance` 用字符串标识（见 changeRecorder.dart）；`AsyncIterableProducer` 用 `asyncIterator()` 消费；`InlineCompletionEndOfLifeEvent` 命名构造。
+- [x] 测试 `test/monaco_batch904_test.dart`（7 case 全绿）：UpdateRequest.satisfies（provider 子集 + trigger 规则 + position/version）、InlineCompletionsState.createEmpty/clone、isSubset/distinctByKey/moveToFront、RequestResponseData setters、UpdateOperation.dispose 取消 token。
+- [x] `dart analyze`：生产文件与测试 **0 error / 0 warning**。
