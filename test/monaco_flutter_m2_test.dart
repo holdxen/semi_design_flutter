@@ -330,5 +330,38 @@ void main() {
       expect(tester.takeException(), isNull);
       c.dispose();
     });
+
+    testWidgets('caret moves on pointer-down (before tap-up)',
+        (WidgetTester tester) async {
+      final MonacoEditorController c =
+          MonacoEditorController(text: 'abcdef');
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 240,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      final RenderMonacoEditor ro =
+          tester.allRenderObjects.whereType<RenderMonacoEditor>().first;
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditor));
+      final double pad = c.options.padding;
+      final Offset click = origin +
+          Offset(pad + ro.gutterWidth + ro.charWidth * 3, pad + ro.lineHeight * 0.5);
+
+      final TestGesture g = await tester.startGesture(click);
+      await tester.pump();
+      expect(c.selection.active.column, 4); // immediate, no 300ms delay
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(c.selection.active.column, 4); // delayed tap doesn't move elsewhere
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
+      c.dispose();
+    });
   });
 }

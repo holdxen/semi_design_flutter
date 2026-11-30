@@ -85,7 +85,7 @@ abstract class IMonacoHost {
 - 验收：选择/撤销/粘贴 e2e 已在 **Chrome(Web)** 通过（M1/M2/多光标/适配器/IME 矩阵）；中文/日/韩 IME 以逻辑矩阵回归覆盖，**真机 IME 仍待人工验收**。
 - 状态（M2 完成度）：可编辑；裸 `TextInputClient` 驱动平台文本输入，预编辑合并为单次撤销；
   撤销/重做、全选、复制/剪切/粘贴、焦点自动开关、caret 矩形上报；多光标（Alt+↑/↓、Alt+点击）；
-  键盘/鼠标/IME 事件已抽独立适配器。**Web(Chrome) 全量测试通过。**
+  键盘/鼠标/IME 事件已抽独立适配器。**Web(Chrome) 全量测试通过。** 点击光标已在 pointer-down 立即定位（避开双击仲裁 ~300ms 延迟）。
   测试：`monaco_flutter_m2_test.dart`(20) + `_m2_adapters`(5) + `_m2_multicursor`(7) + `_m2_ime_matrix`(5) = **37 项全绿**（VM 与 Chrome 均通过）。
 
 ### M3 命令 / 键位 / 菜单（3–4 周）
@@ -177,4 +177,4 @@ abstract class IMonacoHost {
 - [x] **V5 suggest/hover 用 SemiPopover**：受控 `visible` + `trigger: custom`，锚定光标处（1x1 anchor）；suggest 列表项点击接受，键盘 ↑/↓/Enter/Esc 导航；移除 Canvas 自绘弹层
 - [x] **V6 JS/TS Monarch 定义**：`MonarchHighlighter(languageId: 'javascript' / 'typescript')` 复用移植 lexer，产出 keyword/type/string/number/comment/variable/operator/delimiter scope
 - [ ] V 剩余：Python 等更多语言定义、光标平滑移动、peek 视图等
-- 测试：全量 **126** 测试 VM 全绿，visual 17 项 + folding 6 项 Chrome 通过。
+- 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

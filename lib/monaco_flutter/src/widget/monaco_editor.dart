@@ -250,6 +250,13 @@ class _MonacoEditorState extends State<MonacoEditor>
           return;
         }
       }
+
+      // Immediate caret placement on pointer-down as well (same arbitration
+      // delay otherwise applies to onTapUp). This mirrors Monaco, which moves
+      // the caret as soon as the mouse goes down.
+      final MonacoPosition pos = ro.getPositionForOffset(local);
+      _controller.setCursor(pos);
+      _suppressTap = true;
     }
     _focusNode.requestFocus();
   }
