@@ -1,0 +1,16 @@
+{
+  "batch": 909,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jumpToView.ts",
+  "sourceLines": 219,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 590,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jumpToView.dart",
+  "test": "test/monaco_batch909_test.dart",
+  "testCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch909_truth.cjs -> tool/ts2dart/_batch909_truth.json (real TS _layout body extracted)",
+  "replay": "pass: flutter test test/monaco_batch909_test.dart (4/4) + theme/collapsed regressions",
+  "note": "Theme: getEditorBlendedColor now IObservable<String>; indicator background/foreground constants. animateFixedValues has injectable RunOnceScheduler factory.",
+  "next": ["inlineEditsCustomView.ts", "inlineEditsInsertionView.ts"],
+  "planSection": "### jumpToView.ts 翻译 + 单元验证（2026-11-30，累计 1596/1693 文件 tested）"
+}

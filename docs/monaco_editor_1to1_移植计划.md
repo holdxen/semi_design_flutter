@@ -3876,3 +3876,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch908_truth.cjs`：逐字抽取真实 `createIconPath` 方法体 + 真实 `PathBuilder`，录制 3 组（正点/原点/null）路径字符串。
 - [x] 测试 `test/monaco_batch908_test.dart`（6 case 全绿）：createIconPath x3、isVisible（有/无 edit）、reduced-motion triggerAnimation。
 - [x] `dart analyze`：生产文件与测试 **0 error / 0 warning**。
+
+### jumpToView.ts 翻译 + 单元验证（2026-11-30，累计 1596/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/jumpToView.ts`（219 行）→ `jumpToView.dart`：`JumpToView`（`_styles` 混合色、`_pos` 位置、`_layout` widgetRect、`_blink` 闪烁、`_widget` DOM（label/cursor 两种样式 + keybinding label + "to jump"）、overlay widget、`setDecorations` 注入文本装饰）、`animateFixedValues`、`keybindingLabel`。
+- [x] 适配：`ObservableCodeEditor`/`IThemeService`/`IKeybindingService`/`IContextKeyService` 动态句柄；`n` builder → 可注入 `JumpToViewDom`（默认 noop，`ref` 回调）；颜色为标识符，`getEditorBlendedColor` 返回标识符 `IObservable<String>`；`derived(...).flatten()` → 单次 `observePosition` 订阅；`animateFixedValues` 用 `RunOnceScheduler` + 可注入 `schedulerFactory`；`IModelDeltaDecoration` → `Map<String,Object?>`。
+- [x] **theme.dart**：`getEditorBlendedColor` 改为返回 `IObservable<String>`；`inlineEditIndicatorPrimaryBackground/Foreground` 改为 ColorIdentifier 常量。
+- [x] 真值 `tool/ts2dart/_batch909_truth.cjs`：逐字抽取真实 `_layout` 方法体，fake observables 运行，录制 3 组（basic/scrolled/no data）widgetRect。
+- [x] 测试 `test/monaco_batch909_test.dart`（4 case 全绿）：layout 3 组、decoration content + blink 初值。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**；batch628（theme）/batch908 回归通过。

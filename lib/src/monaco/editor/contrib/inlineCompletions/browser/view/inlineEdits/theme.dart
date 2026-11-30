@@ -7,7 +7,7 @@
 // registered identifier (the theme service resolves it at render time).
 
 import '../../../../../../base/common/observable.dart'
-    show IObservable, IReader;
+    show IObservable, IReader, constObservable;
 import 'inlineEditsViewInterface.dart' show InlineEditTabAction;
 
 class InlineEditThemeRegistration {
@@ -42,7 +42,12 @@ final List<InlineEditThemeRegistration> inlineEditThemeRegistrations = <InlineEd
 ];
 const int INLINE_EDITS_BORDER_RADIUS = 3; // also used in CSS file
 Object? getEditorBackgroundColor(Object? theme, [Object? arg]) => null;
-Object? getEditorBlendedColor(Object? theme, [Object? arg]) => null;
+/// 1:1: `getEditorBlendedColor(colorIdentifier, themeService)`.
+/// The port carries colors as identifier strings, so the resolved "blended
+/// color" is the identifier itself (resolved by the host theme at render time).
+IObservable<String> getEditorBlendedColor(String colorIdentifier,
+        [Object? themeService]) =>
+    constObservable<String>(colorIdentifier);
 IObservable<String> getModifiedBorderColor(
         IObservable<Object?> tabAction) =>
     tabAction.map((Object? a, IReader reader) =>
@@ -56,9 +61,9 @@ IObservable<String> getOriginalBorderColor(
             ? 'inlineEdit.tabWillAcceptOriginalBorder'
             : 'inlineEdit.originalBorder');
 Object? inlineEditIndicatorBackground(Object? theme, [Object? arg]) => null;
-Object? inlineEditIndicatorPrimaryBackground(Object? theme, [Object? arg]) => null;
+const String inlineEditIndicatorPrimaryBackground = 'inlineEdit.gutterIndicator.primaryBackground';
 const String inlineEditIndicatorPrimaryBorder = 'inlineEdit.gutterIndicator.primaryBorder';
-Object? inlineEditIndicatorPrimaryForeground(Object? theme, [Object? arg]) => null;
+const String inlineEditIndicatorPrimaryForeground = 'inlineEdit.gutterIndicator.primaryForeground';
 Object? inlineEditIndicatorSecondaryBackground(Object? theme, [Object? arg]) => null;
 Object? inlineEditIndicatorSecondaryBorder(Object? theme, [Object? arg]) => null;
 Object? inlineEditIndicatorSecondaryForeground(Object? theme, [Object? arg]) => null;
