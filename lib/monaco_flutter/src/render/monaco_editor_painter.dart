@@ -3,6 +3,7 @@ import 'layers/current_line_layer.dart';
 import 'layers/decoration_layer.dart';
 import 'layers/find_highlight_layer.dart';
 import 'layers/gutter_layer.dart';
+import 'layers/ghost_text_layer.dart';
 import 'layers/indent_guides_layer.dart';
 import 'layers/layer.dart';
 import 'layers/minimap_layer.dart';
@@ -37,6 +38,7 @@ class MonacoEditorPainter {
         TextLayer(),
         GutterLayer(),
         CursorLayer(),
+        GhostTextLayer(),
         StickyScrollLayer(),
         MinimapLayer(),
         OverviewRulerLayer(),

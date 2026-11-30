@@ -111,11 +111,12 @@ abstract class IMonacoHost {
   测试：`monaco_flutter_m4_test.dart`(5) + `monaco_flutter_folding_test.dart`(3)，VM + Chrome。
 
 ### M5 语言特性 / IntelliSense（4–6 周）
-- [ ] 语法高亮（接已移植 tokenizer，按行增量）
+- [x] 语法高亮：可插拔 `SyntaxHighlighter` 接口 + `SimpleRegexHighlighter` 默认实现；`TextLayer` 按 token 着色；`controller.setHighlighter(...)`
 - [ ] `overlays/suggest_overlay.dart`、`hover_overlay.dart`、`inlay_hints_overlay.dart`
-- [ ] `overlays/ghost_text_overlay.dart` + inline completions 接入（复用已移植 inlineCompletions model/view 逻辑）
+- [x] ghost text（inline completion 预览）：`layers/ghost_text_layer.dart` + `controller.setGhostText(...)`（复用 inline completions 语义）
 - [ ] `services/accessibility_bridge.dart`（Semantics）
-- 验收：suggest/hover/inline 交互测试；与引擎 model 状态一致。
+- 验收：suggest/hover/inline 交互测试；与引擎 model 状态一致 → **高亮 + ghost text 已通过**；suggest/hover/inlay/无障碍待补。
+- 状态（M5 进行中）：语法高亮（可插拔 tokenizer）+ ghost text 覆盖层已落地。
 
 ### 后续（本阶段外）
 - M6 Diff / Multi-Diff（3–4 周）

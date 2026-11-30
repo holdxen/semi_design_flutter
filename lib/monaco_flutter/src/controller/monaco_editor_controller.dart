@@ -5,6 +5,7 @@ import '../find/search_match.dart';
 import '../host/i_monaco_host.dart';
 import '../input/clipboard.dart';
 import '../render/decorations.dart';
+import '../render/tokens.dart';
 import 'editor_command.dart';
 import 'monaco_editor_options.dart';
 import 'monaco_theme.dart';
@@ -151,6 +152,26 @@ class MonacoEditorController extends ChangeNotifier {
   /// Replaces the current decoration set (backgrounds / overview markers).
   void setDecorations(List<MonacoDecoration> decorations) {
     _decorations = decorations;
+    notifyListeners();
+  }
+
+  // --- Syntax highlighting & ghost text -----------------------------------
+
+  SyntaxHighlighter? _highlighter;
+  SyntaxHighlighter? get highlighter => _highlighter;
+
+  void setHighlighter(SyntaxHighlighter? highlighter) {
+    if (identical(highlighter, _highlighter)) return;
+    _highlighter = highlighter;
+    notifyListeners();
+  }
+
+  String? _ghostText;
+  String? get ghostText => _ghostText;
+
+  void setGhostText(String? text) {
+    if (text == _ghostText) return;
+    _ghostText = text;
     notifyListeners();
   }
 

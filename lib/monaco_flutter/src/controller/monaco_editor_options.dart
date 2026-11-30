@@ -15,6 +15,7 @@ class MonacoEditorOptions {
     this.showIndentGuides = true,
     this.showOverviewRuler = false,
     this.showStickyScroll = false,
+    this.showGhostText = true,
   });
 
   final bool readOnly;
@@ -45,6 +46,9 @@ class MonacoEditorOptions {
   /// Whether to pin the enclosing scope header at the top while scrolling.
   final bool showStickyScroll;
 
+  /// Whether to paint ghost text (inline completion preview).
+  final bool showGhostText;
+
   /// Resolved line height in logical pixels.
   double get resolvedLineHeight => fontSize * lineHeight;
 
@@ -68,6 +72,7 @@ class MonacoEditorOptions {
     bool? showIndentGuides,
     bool? showOverviewRuler,
     bool? showStickyScroll,
+    bool? showGhostText,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -82,6 +87,7 @@ class MonacoEditorOptions {
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
       showOverviewRuler: showOverviewRuler ?? this.showOverviewRuler,
       showStickyScroll: showStickyScroll ?? this.showStickyScroll,
+      showGhostText: showGhostText ?? this.showGhostText,
     );
   }
 }

@@ -28,6 +28,7 @@ export 'src/input/text_input_bridge.dart';
 export 'src/render/viewport_math.dart';
 export 'src/render/line_layout_cache.dart';
 export 'src/render/decorations.dart';
+export 'src/render/tokens.dart';
 export 'src/render/layers/layer.dart';
 export 'src/render/layers/indent_guides_layer.dart';
 export 'src/render/layers/bracket_pairs_layer.dart';

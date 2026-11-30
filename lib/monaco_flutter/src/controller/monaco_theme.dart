@@ -17,6 +17,10 @@ class MonacoTheme {
     this.findMatchCurrent = const Color(0x99FF9632),
     this.indentGuide = const Color(0x22000000),
     this.bracketMatch = const Color(0x5533AAFF),
+    this.tokenKeyword = const Color(0xFF0000CC),
+    this.tokenString = const Color(0xFFA31515),
+    this.tokenComment = const Color(0xFF008000),
+    this.tokenNumber = const Color(0xFF098658),
   });
 
   final Color background;
@@ -38,6 +42,11 @@ class MonacoTheme {
 
   /// Background colour for matched bracket pairs.
   final Color bracketMatch;
+
+  final Color tokenKeyword;
+  final Color tokenString;
+  final Color tokenComment;
+  final Color tokenNumber;
 
   static const MonacoTheme light = MonacoTheme(
     background: Color(0xFFFFFFFF),

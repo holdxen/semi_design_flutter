@@ -1,8 +1,13 @@
-import 'package:flutter/rendering.dart' show Offset;
+import 'package:flutter/rendering.dart'
+    show Color, Offset, TextDirection, TextPainter, TextSpan;
 
+import '../tokens.dart';
 import 'layer.dart';
 
 /// Paints the visible slice of the document text, one visual line at a time.
+///
+/// When the controller has a [SyntaxHighlighter], each line is painted as
+/// colored spans; otherwise the cached plain [TextPainter] is reused.
 class TextLayer extends MonacoLayer {
   const TextLayer();
 
@@ -13,15 +18,66 @@ class TextLayer extends MonacoLayer {
     ctx.canvas.save();
     ctx.canvas.clipRect(ctx.textArea);
 
+    final SyntaxHighlighter? highlighter = ctx.controller.highlighter;
     for (final int line in ctx.visibleLines) {
       final String content = ctx.controller.lineAt(line);
       if (content.isEmpty) continue;
       final double y = ctx.lineTop(line);
-      ctx.cache
-          .painter(line, content)
-          .paint(ctx.canvas, Offset(ctx.textLeft, y));
+
+      if (highlighter == null) {
+        ctx.cache
+            .painter(line, content)
+            .paint(ctx.canvas, Offset(ctx.textLeft, y));
+        continue;
+      }
+
+      final TextPainter tp = TextPainter(
+        text: TextSpan(children: _spans(ctx, content, highlighter)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      tp.paint(ctx.canvas, Offset(ctx.textLeft, y));
+      tp.dispose();
     }
 
     ctx.canvas.restore();
+  }
+
+  List<TextSpan> _spans(
+      MonacoPaintContext ctx, String content, SyntaxHighlighter highlighter) {
+    final List<MonacoToken> tokens = highlighter.tokenizeLine(content);
+    final List<TextSpan> spans = <TextSpan>[];
+    int pos = 0;
+    for (final MonacoToken t in tokens) {
+      final int start = t.start.clamp(0, content.length);
+      final int end = t.end.clamp(0, content.length);
+      if (start > pos) {
+        spans.add(TextSpan(text: content.substring(pos, start), style: ctx.textStyle));
+      }
+      if (end > start) {
+        spans.add(TextSpan(
+          text: content.substring(start, end),
+          style: ctx.textStyle.copyWith(color: _colorFor(ctx, t.type)),
+        ));
+      }
+      pos = end > pos ? end : pos;
+    }
+    if (pos < content.length) {
+      spans.add(TextSpan(text: content.substring(pos), style: ctx.textStyle));
+    }
+    return spans;
+  }
+
+  Color _colorFor(MonacoPaintContext ctx, MonacoTokenType type) {
+    switch (type) {
+      case MonacoTokenType.keyword:
+        return ctx.theme.tokenKeyword;
+      case MonacoTokenType.string:
+        return ctx.theme.tokenString;
+      case MonacoTokenType.comment:
+        return ctx.theme.tokenComment;
+      case MonacoTokenType.number:
+        return ctx.theme.tokenNumber;
+    }
   }
 }
