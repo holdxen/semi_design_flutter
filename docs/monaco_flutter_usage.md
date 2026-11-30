@@ -29,8 +29,35 @@ MonacoEditor(controller: controller)
 `MonacoEditorController` 默认使用 `TextModelEngineBinding`：文本存储、行/偏移换算、
 EOL 归一化由移植的 `TextModel` + `PieceTreeTextBuffer` 承担，编辑通过
 `TextModel.applyEdits` **增量更新**（不再每次按键重建整篇文档）。CRLF 文档读取时
-统一为 LF（与 controller 的偏移模型一致）。轻量场景可显式传
-`binding: InMemoryEngineBinding(text)`。
+统一为 LF（与 controller 的偏移模型一致）。
+
+### 双轨开关（`EngineAdoption`）
+
+`MonacoEditorController` 后面的实现有两个来源：组件层自建逻辑，和已移植的引擎。
+`adoption` 参数决定每个能力走哪一边：
+
+```dart
+enum EngineAdoption { compat, hybrid, engine }
+enum EngineFeature { model, viewModel, view, input, contribs }
+```
+
+- **`compat`（默认）** — 全部走组件层。行为与 M0–M7 一致。
+- **`hybrid`** — 逐能力灰度，必须按依赖顺序开启：`model → viewModel → view → input → contribs`。乱序会抛 `ArgumentError`（不静默修补）。
+- **`engine`** — 引擎已接管的能力全开。
+
+```dart
+// 推荐起点：模型层（撤销/装饰/搜索）+ 视图模型（几何/换行/折叠）走引擎
+MonacoEditorController(text: src, adoption: EngineAdoptionConfig.recommended);
+```
+
+| 特性 | 引擎接管后获得的行为 |
+|---|---|
+| `EngineFeature.model` | 撤销按 VS Code 语义**合并连续输入**（不是每次按键一步）；装饰区间**随编辑自动跟随**；find 在多 EOL 形态下正确 |
+| `EngineFeature.viewModel` | 软换行、折叠由引擎的视图行模型决定；`renderTarget` 提供逐行渲染数据 |
+
+> **默认值为何是 `compat`**：把默认切成 `recommended` 会改变既有行为（撤销粒度、
+> 装饰实现），并且每个 controller 会多建一份 `EditorConfiguration` + `ViewModel`。
+> 因此引擎接管是**显式 opt-in**，等所有调用方都声明了自己的 adoption 再考虑改默认。
 
 ### 布局与文本度量（Monaco 公式）
 

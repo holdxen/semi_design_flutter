@@ -66,7 +66,8 @@ import '../../common/config/editor_options.dart'
         IEditorOption,
         IEditorOptions,
         IEnvironmentalOptions,
-        editorOptionsRegistry;
+        editorOptionsRegistry,
+        ensureEditorOptionsRegistered;
 import '../../common/config/editor_zoom.dart' show EditorZoom;
 import '../../common/config/font_info.dart'
     show BareFontInfo, FontInfo, IValidatedEditorOptions;
@@ -1195,6 +1196,7 @@ class EditorConfiguration extends Disposable implements IEditorConfiguration {
   /// used by the port's raw-options utilities.
   static Map<String, Object?> _optionsToMap(IEditorOptions options) {
     final Map<String, Object?> result = <String, Object?>{};
+    ensureEditorOptionsRegistered();
     for (final IEditorOption<Object?>? option in editorOptionsRegistry) {
       if (option == null || option.name == '_never_') continue;
       final Object? value = options.read(option.name);
@@ -1273,10 +1275,16 @@ class IEnvConfiguration {
 class ValidatedEditorOptions implements IValidatedEditorOptions {
   final List<Object?> _values = <Object?>[];
 
-  T _read<T>(int option) => _values[option] as T;
+  T _read<T>(int option) =>
+      (option < _values.length ? _values[option] : null) as T;
 
+  /// 1:1: a sparse JS array yields `undefined` for holes; Dart would throw,
+  /// so out-of-range reads return null instead.
   @override
-  Object? get(Object id) => _values[id as int];
+  Object? get(Object id) {
+    final int index = id as int;
+    return index < _values.length ? _values[index] : null;
+  }
 
   void _write<T>(int option, T value) {
     while (_values.length <= option) {
@@ -1319,6 +1327,7 @@ class EditorOptionsUtil {
   /// 1:1: `static validateOptions(options: IEditorOptions): ValidatedEditorOptions`.
   static ValidatedEditorOptions validateOptions(Map<String, Object?> options) {
     final ValidatedEditorOptions result = ValidatedEditorOptions();
+    ensureEditorOptionsRegistered();
     for (final IEditorOption<Object?>? editorOption in editorOptionsRegistry) {
       if (editorOption == null) continue;
       if (editorOption.name == '_never_') {
@@ -1349,6 +1358,7 @@ class EditorOptionsUtil {
     IEnvironmentalOptions env,
   ) {
     final ComputedEditorOptions result = ComputedEditorOptions();
+    ensureEditorOptionsRegistered();
     for (final IEditorOption<Object?>? editorOption in editorOptionsRegistry) {
       if (editorOption == null) continue;
       result._write(
@@ -1746,6 +1756,7 @@ class EditorOptionsUtil {
   ) {
     final List<bool> result = <bool>[];
     bool somethingChanged = false;
+    ensureEditorOptionsRegistered();
     for (final IEditorOption<Object?>? editorOption in editorOptionsRegistry) {
       if (editorOption == null) continue;
       final bool changed = !_deepEquals(
@@ -1803,6 +1814,7 @@ class EditorOptionsUtil {
     Map<String, Object?> update,
   ) {
     bool changed = false;
+    ensureEditorOptionsRegistered();
     for (final IEditorOption<Object?>? editorOption in editorOptionsRegistry) {
       if (editorOption == null) continue;
       final String name = editorOption.name;

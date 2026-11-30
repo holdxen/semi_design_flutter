@@ -1,3 +1,4 @@
+import '../engine/render_target.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/animation.dart' show Curves;
@@ -318,17 +319,59 @@ class RenderMonacoEditor extends RenderBox {
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
+  /// Rebuilds the row model.
+  ///
+  /// `_visibleLines` becomes the **view-row → model-line** map once the engine
+  /// render target is available: a soft-wrapped model line occupies several
+  /// consecutive rows, and hit testing / scrolling must use row coordinates.
+  /// Without the target there is exactly one row per model line, so the two
+  /// models coincide.
   void _rebuildVisibleLines() {
+    final EditorRenderTarget? renderTarget = _controller.renderTarget;
+    if (renderTarget != null) {
+      final int rowCount = renderTarget.getLineCount();
+      final List<int> rows = <int>[];
+      for (int viewLine = 1; viewLine <= rowCount; viewLine++) {
+        rows.add(renderTarget.renderLine(viewLine).modelLineNumber);
+      }
+        _visibleLines = rows;
+      _rowOfLine = <int, int>{};
+      for (int i = 0; i < rows.length; i++) {
+        // First row wins: `getOffsetForPosition` should land on the top of a
+        // wrapped line, which is what a caret at column 1 means.
+        _rowOfLine.putIfAbsent(rows[i], () => i);
+      }
+      // Keep the engine's pixel→column divisor in step with the renderer's.
+      _syncCharWidthToRenderTarget(renderTarget);
+      return;
+    }
+
     _visibleLines = _controller.visibleLines;
     _rowOfLine = <int, int>{
       for (int i = 0; i < _visibleLines.length; i++) _visibleLines[i]: i,
     };
   }
 
+  /// Pushes the measured character advance into the render target.
+  ///
+  /// The engine wraps in character units, so its pixel→column conversion has to
+  /// divide by the same advance the renderer paints with.
+  void _syncCharWidthToRenderTarget(EditorRenderTarget renderTarget) {
+    renderTarget.charWidth = _charWidth;
+  }
+
   /// Total scrollable content size (never smaller than the viewport).
+  ///
+  /// With the engine render target active the rows are already wrapped, so the
+  /// content is never wider than the viewport's text area — the width comes
+  /// from the viewport instead of the widest model line.
   Size get contentSize {
-    final double w =
-        _padding * 2 + _gutterWidth + _controller.widestLineLength * _charWidth;
+    final bool wrapped = _controller.renderTarget != null;
+    final double w = wrapped
+        ? size.width
+        : _padding * 2 +
+            _gutterWidth +
+            _controller.widestLineLength * _charWidth;
     final double h = ViewportMath.contentHeight(
       lineCount: math.max(1, _visibleLines.length),
       lineHeight: _lineHeight,
@@ -550,6 +593,10 @@ class RenderMonacoEditor extends RenderBox {
   }
 
   /// Hit testing: viewport-local pixel → 1-based (line, column).
+  ///
+  /// With the engine render target active the row index is a **view** row, and
+  /// a wrapped line's row resolves to a column inside that slice via
+  /// `modelColumnForRowOffset`. Without it, the monospace column math applies.
   MonacoPosition getPositionForOffset(Offset localPosition) {
     if (_visibleLines.isEmpty) return const MonacoPosition(1, 1);
     final double contentX =
@@ -560,6 +607,14 @@ class RenderMonacoEditor extends RenderBox {
       _visibleLines.length - 1,
     );
     final int line = _visibleLines[row];
+
+    final EditorRenderTarget? renderTarget = _controller.renderTarget;
+    if (renderTarget != null) {
+      final int col =
+          renderTarget.modelColumnForRowOffset(row + 1, contentX);
+      return MonacoPosition(line, col);
+    }
+
     final int col = _measurement
         .columnForX(line, _controller.lineAt(line), contentX);
     final int maxCol = _controller.lineLength(line) + 1;
@@ -567,7 +622,27 @@ class RenderMonacoEditor extends RenderBox {
   }
 
   /// Inverse of [getPositionForOffset]: 1-based position → viewport-local pixel.
+  ///
+  /// With wrapping on, `_rowOfLine` holds the model line's **first** row; a
+  /// column that lies in a later slice must be found in that later row, so the
+  /// row is searched by `minColumn`/`maxColumn` bounds.
   Offset getOffsetForPosition(MonacoPosition position) {
+    final EditorRenderTarget? renderTarget = _controller.renderTarget;
+    if (renderTarget != null) {
+      final int rowIndex = _rowForModelColumn(
+          position.lineNumber, position.column, renderTarget);
+      final EditorRenderLine row = renderTarget.renderLine(rowIndex + 1);
+      final int columnInSlice =
+          (position.column - row.minColumn).clamp(0, row.content.length);
+      final double x =
+          _measurement.metricsFor(position.lineNumber, row.content)
+              .xForColumn(columnInSlice + 1);
+      return Offset(
+        _padding + _gutterWidth + x - _scroll.offset.dx,
+        _padding + rowIndex * _lineHeight - _scroll.offset.dy,
+      );
+    }
+
     final int row = _rowOfLine[position.lineNumber] ?? 0;
     final LineTextMetrics metrics = _measurement.metricsFor(
         position.lineNumber, _controller.lineAt(position.lineNumber));
@@ -578,6 +653,25 @@ class RenderMonacoEditor extends RenderBox {
           _scroll.offset.dx,
       _padding + row * _lineHeight - _scroll.offset.dy,
     );
+  }
+
+  /// The row index holding `(modelLine, modelColumn)`.
+  ///
+  /// `_rowOfLine` gives the first row of the line; wrapped continuations follow
+  /// it contiguously, so scanning forward until the column falls inside the
+  /// slice's `[minColumn, maxColumn]` band finds the right row.
+  int _rowForModelColumn(
+      int modelLine, int modelColumn, EditorRenderTarget renderTarget) {
+    final int firstRow = _rowOfLine[modelLine] ?? 0;
+    final int rowCount = _visibleLines.length;
+    for (int row = firstRow; row < rowCount; row++) {
+      if (_visibleLines[row] != modelLine) break;
+      final EditorRenderLine line = renderTarget.renderLine(row + 1);
+      if (modelColumn >= line.minColumn && modelColumn <= line.maxColumn) {
+        return row;
+      }
+    }
+    return firstRow;
   }
 
   @override

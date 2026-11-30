@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../base/common/char_code.dart' show CharCode;
+import '../../../base/common/lifecycle.dart' show IDisposable;
 import '../../../base/common/platform.dart' show
     isMacintosh, isLinux, isWindows, isChromeOS, isWeb, isEdge, isFirefox, isChrome, isSafari;
 import '../../../base/common/strings.dart' show isFalsyOrWhitespace;
@@ -1351,7 +1352,12 @@ abstract class IContextKeyChangeEvent {
 }
 
 /// 1:1: `export type IScopedContextKeyService = IContextKeyService & IDisposable`
-abstract class IScopedContextKeyService implements IContextKeyServiceType {
+///
+/// The intersection is expressed by implementing both interfaces: `dispose()`
+/// is declared once here, and `IDisposable` supplies the same signature.
+abstract class IScopedContextKeyService
+    implements IContextKeyServiceType, IDisposable {
+  @override
   void dispose();
 }
 

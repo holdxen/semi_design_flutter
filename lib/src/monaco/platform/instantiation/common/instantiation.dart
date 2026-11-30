@@ -10,7 +10,8 @@
 
 import './descriptors.dart';
 import './service_collection.dart' show ServiceCollection;
-import '../../../base/common/lifecycle.dart' show DisposableStore;
+import '../../../base/common/lifecycle.dart'
+    show DisposableStore, IDisposable;
 
 /// 1:1: `export namespace _util { ... }`
 /// The TS name begins with `_` but is `export`ed; Dart uses [Util] as the
@@ -128,10 +129,10 @@ class _TargetMarks {
 final ServiceIdentifier<IInstantiationServiceType> IInstantiationService =
     createDecorator<IInstantiationServiceType>('instantiationService');
 
-/// 1:1: `export interface IInstantiationService`
+/// 1:1: `export interface IInstantiationService extends IDisposable`
 /// (TS value/type namespace split: the const of the same name is kept as the
 ///  identifier value below; the interface type is suffixed `Type` for Dart.)
-abstract class IInstantiationServiceType {
+abstract class IInstantiationServiceType implements IDisposable {
   // ignore: unused_element
   Object? get _serviceBrand;
 
@@ -147,6 +148,7 @@ abstract class IInstantiationServiceType {
   /// `createChild(services, store?): IInstantiationService`
   IInstantiationServiceType createChild(ServiceCollection services, [DisposableStore? store]);
 
+  @override
   void dispose();
 }
 

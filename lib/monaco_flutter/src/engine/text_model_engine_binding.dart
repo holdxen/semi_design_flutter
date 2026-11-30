@@ -49,6 +49,14 @@ class TextModelEngineBinding implements EngineBinding {
 
   final TextModel _model;
 
+  /// The underlying engine model.
+  ///
+  /// Exposed for P1 adoption: when `EngineFeature.model` is active the
+  /// controller routes decorations and undo through this model instead of its
+  /// own bookkeeping. Not part of the frozen contract in `engineContractMembers`
+  /// beyond `TextModel.*`, which already covers every member read here.
+  TextModel get model => _model;
+
   @override
   String get text => _model.getValue(EndOfLinePreference.LF);
 

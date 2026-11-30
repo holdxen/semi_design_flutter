@@ -8836,6 +8836,72 @@ class EditorOptions {
       register(EffectiveFullwidthCharacterWidth());
 }
 
+bool _editorOptionsRegistered = false;
+
+/// Dart adaptation for the module-load side effect of the TS source.
+///
+/// `editorOptions.ts` performs its 180 top-level `register(...)` calls when the
+/// module is first imported, so `editorOptionsRegistry` is always densely
+/// populated by the time any consumer reads it. The Dart port expresses those
+/// calls as `static final` fields of [EditorOptions], which Dart initializes
+/// **lazily** on first read — so without this the registry is empty (a list of
+/// `null` holes) for any caller that has not touched every field.
+///
+/// Every reader of [editorOptionsRegistry] must call this first. It is
+/// idempotent, and the flag is set before the reads so a re-entrant call from
+/// an option's own initializer cannot recurse.
+void ensureEditorOptionsRegistered() {
+  if (_editorOptionsRegistered) return;
+  _editorOptionsRegistered = true;
+  final List<Object?> _ = <Object?>[
+    EditorOptions.acceptSuggestionOnCommitCharacter, EditorOptions.acceptSuggestionOnEnter, EditorOptions.accessibilitySupport, EditorOptions.accessibilityPageSize,
+    EditorOptions.allowOverflow, EditorOptions.allowVariableLineHeights, EditorOptions.allowVariableFonts, EditorOptions.allowVariableFontsInAccessibilityMode,
+    EditorOptions.ariaLabel, EditorOptions.ariaRequired, EditorOptions.screenReaderAnnounceInlineSuggestion, EditorOptions.autoClosingBrackets,
+    EditorOptions.autoClosingComments, EditorOptions.autoClosingDelete, EditorOptions.autoClosingOvertype, EditorOptions.autoClosingQuotes,
+    EditorOptions.autoIndent, EditorOptions.autoIndentOnPaste, EditorOptions.autoIndentOnPasteWithinString, EditorOptions.automaticLayout,
+    EditorOptions.autoSurround, EditorOptions.bracketPairColorization, EditorOptions.bracketPairGuides, EditorOptions.stickyTabStops,
+    EditorOptions.codeLens, EditorOptions.codeLensFontFamily, EditorOptions.codeLensFontSize, EditorOptions.colorDecorators,
+    EditorOptions.colorDecoratorActivatedOn, EditorOptions.colorDecoratorsLimit, EditorOptions.columnSelection, EditorOptions.comments,
+    EditorOptions.contextmenu, EditorOptions.copyWithSyntaxHighlighting, EditorOptions.cursorBlinking, EditorOptions.cursorSmoothCaretAnimation,
+    EditorOptions.cursorStyle, EditorOptions.overtypeCursorStyle, EditorOptions.cursorSurroundingLines, EditorOptions.cursorSurroundingLinesStyle,
+    EditorOptions.cursorWidth, EditorOptions.cursorHeight, EditorOptions.disableLayerHinting, EditorOptions.disableMonospaceOptimizations,
+    EditorOptions.domReadOnly, EditorOptions.doubleClickSelectsBlock, EditorOptions.dragAndDrop, EditorOptions.emptySelectionClipboard,
+    EditorOptions.dropIntoEditor, EditorOptions.editContext, EditorOptions.renderRichScreenReaderContent, EditorOptions.stickyScroll,
+    EditorOptions.experimentalGpuAcceleration, EditorOptions.experimentalWhitespaceRendering, EditorOptions.extraEditorClassName, EditorOptions.fastScrollSensitivity,
+    EditorOptions.find, EditorOptions.fixedOverflowWidgets, EditorOptions.folding, EditorOptions.foldingStrategy,
+    EditorOptions.foldingHighlight, EditorOptions.foldingImportsByDefault, EditorOptions.foldingMaximumRegions, EditorOptions.unfoldOnClickAfterEndOfLine,
+    EditorOptions.fontFamily, EditorOptions.fontInfo, EditorOptions.fontLigatures2, EditorOptions.fontSize,
+    EditorOptions.fontWeight, EditorOptions.fontVariations, EditorOptions.formatOnPaste, EditorOptions.formatOnType,
+    EditorOptions.fullwidthCharacterWidth, EditorOptions.glyphMargin, EditorOptions.gotoLocation, EditorOptions.hideCursorInOverviewRuler,
+    EditorOptions.hover, EditorOptions.inDiffEditor, EditorOptions.inertialScroll, EditorOptions.letterSpacing,
+    EditorOptions.lightbulb, EditorOptions.lineDecorationsWidth, EditorOptions.lineHeight, EditorOptions.lineNumbers,
+    EditorOptions.lineNumbersMinChars, EditorOptions.linkedEditing, EditorOptions.links, EditorOptions.markdownImages,
+    EditorOptions.matchBrackets, EditorOptions.minimap, EditorOptions.mouseStyle, EditorOptions.mouseWheelScrollSensitivity,
+    EditorOptions.mouseWheelZoom, EditorOptions.multiCursorMergeOverlapping, EditorOptions.multiCursorModifier, EditorOptions.mouseMiddleClickAction,
+    EditorOptions.multiCursorPaste, EditorOptions.multiCursorLimit, EditorOptions.occurrencesHighlight, EditorOptions.occurrencesHighlightDelay,
+    EditorOptions.occurrencesHighlightFromAllProviders, EditorOptions.overtypeOnPaste, EditorOptions.overviewRulerBorder, EditorOptions.overviewRulerLanes,
+    EditorOptions.padding, EditorOptions.pasteAs, EditorOptions.parameterHints, EditorOptions.peekWidgetDefaultFocus,
+    EditorOptions.placeholder, EditorOptions.definitionLinkOpensInPeek, EditorOptions.quickSuggestions, EditorOptions.quickSuggestionsDelay,
+    EditorOptions.readOnly, EditorOptions.readOnlyMessage, EditorOptions.renameOnType, EditorOptions.renderControlCharacters,
+    EditorOptions.renderFinalNewline, EditorOptions.renderLineHighlight, EditorOptions.renderLineHighlightOnlyWhenFocus, EditorOptions.renderValidationDecorations,
+    EditorOptions.renderWhitespace, EditorOptions.revealHorizontalRightPadding, EditorOptions.roundedSelection, EditorOptions.rulers,
+    EditorOptions.scrollbar, EditorOptions.scrollBeyondLastColumn, EditorOptions.scrollBeyondLastLine, EditorOptions.scrollOnMiddleClick,
+    EditorOptions.scrollPredominantAxis, EditorOptions.selectionClipboard, EditorOptions.selectionHighlight, EditorOptions.selectionHighlightMaxLength,
+    EditorOptions.selectionHighlightMultiline, EditorOptions.selectedTextMatchMode, EditorOptions.selectOnLineNumbers, EditorOptions.showFoldingControls,
+    EditorOptions.showUnused, EditorOptions.showDeprecated, EditorOptions.inlayHints, EditorOptions.snippetSuggestions,
+    EditorOptions.smartSelect, EditorOptions.smoothScrolling, EditorOptions.stopRenderingLineAfter, EditorOptions.suggest,
+    EditorOptions.inlineSuggest, EditorOptions.inlineCompletionsAccessibilityVerbose, EditorOptions.suggestFontSize, EditorOptions.suggestLineHeight,
+    EditorOptions.suggestOnTriggerCharacters, EditorOptions.suggestSelection, EditorOptions.tabCompletion, EditorOptions.tabIndex,
+    EditorOptions.trimWhitespaceOnDelete, EditorOptions.unicodeHighlight, EditorOptions.unusualLineTerminators, EditorOptions.useShadowDOM,
+    EditorOptions.useTabStops, EditorOptions.wordBreak, EditorOptions.wordSegmenterLocales, EditorOptions.wordSeparators,
+    EditorOptions.wordWrap, EditorOptions.wordWrapIndicator, EditorOptions.wordWrapBreakAfterCharacters, EditorOptions.wordWrapBreakBeforeCharacters,
+    EditorOptions.wordWrapColumn, EditorOptions.wordWrapOverride1, EditorOptions.wordWrapOverride2, EditorOptions.wrapOnEscapedLineFeeds,
+    EditorOptions.effectiveCursorStyle, EditorOptions.editorClassName, EditorOptions.defaultColorDecorators, EditorOptions.pixelRatio,
+    EditorOptions.tabFocusMode, EditorOptions.layoutInfo, EditorOptions.wrappingInfo, EditorOptions.wrappingIndent,
+    EditorOptions.wrappingStrategy, EditorOptions.effectiveEditContextEnabled, EditorOptions.effectiveAllowVariableFonts, EditorOptions.effectiveFullwidthCharacterWidth,
+  ];
+}
+
 // Trailing type-level declarations of editorOptions.ts (source lines 7095-7102)
 // are erased under the documented Dart convention: `EditorOptionsType`,
 // `FindEditorOptionsKeyById`, `ComputedEditorOptionValue`,

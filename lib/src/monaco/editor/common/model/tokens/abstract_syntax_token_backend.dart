@@ -28,15 +28,18 @@ import '../../../../base/common/observable.dart'
 import '../../../../base/common/equals.dart'
     show arrayEqualsC, equalsIfDefinedC;
 import '../../core/ranges/line_range.dart' show LineRange;
+import '../../core/range.dart' show IRange;
 
 import '../../tokens/line_tokens.dart' show LineTokens;
 import './tokenization_text_model_part.dart' show TokenBackendHost;
 
 /// 1:1: erased `IAttachedView` subset.
+///
+/// `{ startLineNumber: number; endLineNumber: number }` is a structural type in
+/// TS, so `Range` satisfies it. Dart has no structural typing, so the carrier
+/// is the `IRange` interface that every producer ([Range]) implements.
 abstract class IAttachedViewForSyntaxTokenBackend {
-  void setVisibleLines(
-      List<({int startLineNumber, int endLineNumber})> visibleLines,
-      bool stabilized);
+  void setVisibleLines(List<IRange> visibleLines, bool stabilized);
 }
 
 /// 1:1: `export class AttachedViews implements IDisposable`.
@@ -134,11 +137,9 @@ class AttachedViewImpl implements IAttachedViewForSyntaxTokenBackend {
 
   IObservable<AttachedViewState?> get state => _state;
 
-  void setVisibleLines(
-      List<({int startLineNumber, int endLineNumber})> visibleLines,
-      bool stabilized) {
+  void setVisibleLines(List<IRange> visibleLines, bool stabilized) {
     final List<LineRange> visibleLineRanges = visibleLines
-        .map((line) => LineRange(
+        .map((IRange line) => LineRange(
             line.startLineNumber, line.endLineNumber + 1))
         .toList();
     final AttachedViewState state =

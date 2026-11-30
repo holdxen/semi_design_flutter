@@ -6,7 +6,11 @@ import '../../../src/monaco/editor/common/model.dart'
     show EndOfLinePreference, FindMatch;
 import '../../../src/monaco/editor/common/model/text_model_search.dart'
     show ITextModelForSearch, LIMIT_FIND_COUNT, SearchParams, TextModelSearch;
+import '../../../src/monaco/editor/common/model/text_model.dart' show TextModel;
 import '../controller/monaco_editor_controller.dart';
+import '../engine/engine_adoption.dart' show EngineFeature;
+import '../engine/engine_binding.dart' show EngineBinding;
+import '../engine/text_model_engine_binding.dart' show TextModelEngineBinding;
 import 'search_match.dart';
 
 /// Plain-text / regex search over the editor document, backed by the **ported
@@ -16,6 +20,12 @@ class SearchModel {
   const SearchModel._();
 
   /// Finds all matches of [query] in the controller's text.
+  ///
+  /// When `EngineFeature.model` is on and the binding is the `TextModel` one,
+  /// the search runs directly on the engine model — no adapter, and the line /
+  /// offset conversions are the engine's own (which handle every EOL form).
+  /// Otherwise the controller-backed adapter below is used, so behaviour is
+  /// unchanged in compat mode.
   static List<SearchMatch> find(
     MonacoEditorController controller, {
     required String query,
@@ -24,7 +34,7 @@ class SearchModel {
     bool regex = false,
   }) {
     if (query.isEmpty) return const <SearchMatch>[];
-    final _ControllerSearchModel model = _ControllerSearchModel(controller);
+    final ITextModelForSearch model = _searchTargetFor(controller);
     final int lastLine = model.getLineCount();
     final Range range =
         Range(1, 1, lastLine, model.getLineMaxColumn(lastLine));
@@ -53,6 +63,51 @@ class SearchModel {
         ),
     ];
   }
+
+  /// The search target: the engine model when P1 is active, else an adapter.
+  static ITextModelForSearch _searchTargetFor(
+      MonacoEditorController controller) {
+    if (controller.adoption.uses(EngineFeature.model)) {
+      final EngineBinding binding = controller.engine;
+      if (binding is TextModelEngineBinding) {
+        return _TextModelSearchTarget(binding.model);
+      }
+    }
+    return _ControllerSearchModel(controller);
+  }
+}
+
+/// [ITextModelForSearch] over the ported `TextModel`.
+///
+/// The engine's `getOffsetAt`/`getPositionAt` take `dynamic` parameters (they
+/// accept both the nominal types and their carrier shapes), so each call is
+/// routed through the narrow signature `TextModelSearch` expects.
+class _TextModelSearchTarget implements ITextModelForSearch {
+  _TextModelSearchTarget(this._model);
+
+  final TextModel _model;
+
+  @override
+  int getLineCount() => _model.getLineCount();
+
+  @override
+  String getLineContent(int lineNumber) => _model.getLineContent(lineNumber);
+
+  @override
+  int getLineMaxColumn(int lineNumber) => _model.getLineMaxColumn(lineNumber);
+
+  @override
+  String getEOL() => _model.getEOL();
+
+  @override
+  String getValueInRange(Range range, [int? eol]) =>
+      _model.getValueInRange(range, eol);
+
+  @override
+  Position getPositionAt(int offset) => _model.getPositionAt(offset);
+
+  @override
+  int getOffsetAt(Position position) => _model.getOffsetAt(position);
 }
 
 /// Minimal `ITextModelForSearch` over [MonacoEditorController] (the controller

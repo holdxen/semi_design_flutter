@@ -3,6 +3,51 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/monaco_flutter/monaco_flutter.dart';
 
+/// A plain `split('\n')` reference implementation.
+///
+/// This used to be the production `InMemoryEngineBinding`; P1 removed it because
+/// nothing shipped with it any more. Keeping the trivial oracle here preserves
+/// the "the ported model agrees with the obvious implementation" check without
+/// carrying dead production code.
+class _ReferenceBinding implements EngineBinding {
+  _ReferenceBinding(String initialText) : _lines = _split(initialText);
+
+  List<String> _lines;
+
+  static List<String> _split(String text) {
+    final List<String> lines = text.split('\n');
+    return lines.isEmpty ? <String>[''] : lines;
+  }
+
+  @override
+  String get text => _lines.join('\n');
+
+  @override
+  void setText(String text) => _lines = _split(text);
+
+  @override
+  int get lineCount => _lines.isEmpty ? 1 : _lines.length;
+
+  @override
+  String lineAt(int lineNumber) =>
+      lineNumber < 1 || lineNumber > _lines.length ? '' : _lines[lineNumber - 1];
+
+  @override
+  int lineLength(int lineNumber) => lineAt(lineNumber).length;
+
+  @override
+  void replaceRange(int startOffset, int endOffset, String text) {
+    final String doc = this.text;
+    final int start = startOffset.clamp(0, doc.length);
+    final int end = endOffset.clamp(0, doc.length);
+    if (start == end && text.isEmpty) return;
+    setText(doc.replaceRange(start, end, text));
+  }
+
+  @override
+  void dispose() {}
+}
+
 void expectSameText(EngineBinding a, EngineBinding b) {
   expect(a.text, b.text);
   expect(a.lineCount, b.lineCount);
@@ -13,7 +58,7 @@ void expectSameText(EngineBinding a, EngineBinding b) {
 }
 
 void main() {
-  test('TextModelEngineBinding mirrors the in-memory binding', () {
+  test('TextModelEngineBinding mirrors the reference implementation', () {
     for (final String text in <String>[
       '',
       'a',
@@ -28,7 +73,7 @@ void main() {
       // normalized document (the in-memory binding splits on \n only).
       final String normalized =
           text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-      final InMemoryEngineBinding memory = InMemoryEngineBinding(normalized);
+      final _ReferenceBinding memory = _ReferenceBinding(normalized);
       expectSameText(ported, memory);
       ported.dispose();
       memory.dispose();

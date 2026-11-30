@@ -191,48 +191,109 @@ class FlutterTextAreaWrapper implements ICompleteTextAreaWrapper {
 3. 本阶段的**删除清单**已执行（不留双份实现）；
 4. 计划文档追加一条记录。
 
-### P0 冻结与双轨（0.5 周）
+### P0 冻结与双轨（0.5 周）— ✅ 已完成
 
-* [ ] 建 `EngineAdoption` 开关：
+* [x] 建 `EngineAdoption` 开关：`lib/monaco_flutter/src/engine/engine_adoption.dart`
   ```dart
   enum EngineAdoption { compat, hybrid, engine }
+  enum EngineFeature { model, viewModel, view, input, contribs }
   ```
   `compat` = 现状（全自建）；`hybrid` = 逐 feature 灰度；`engine` = 全引擎。
-* [ ] **契约冻结清单**：把引擎里被 Flutter 层将要用到的公开成员列成白名单（约 60 个），后续只增。
-* [ ] 建**行为快照基线**：对 20 个典型场景（输入/撤销/多光标/查找/折叠/滚动/IME）录制 `{text, selections, scroll, decorations}` 快照，`compat` 与 `engine` 两种模式都要跑，用于证明迁移无回归。
-* 验收：快照基线在 `compat` 下全绿。
+  `EngineAdoptionConfig.resolve` 会在 `hybrid` 下校验灰度顺序（`model → viewModel → view → input → contribs`），乱序直接 `ArgumentError` 而不是静默修补。已接进 `MonacoEditorController(adoption:)` 并从 barrel 导出。
+* [x] **契约冻结清单**：`test/monaco_flutter_engine_contract_test.dart` 的 `engineContractMembers`，共 91 个成员，按 stage 分组；测试同时校验成员格式、唯一性、总量上限（60–120），并用真实 `TextModel` 验证 model 组确实可达。
+* [x] 建**行为快照基线**：`test/support/editor_snapshot.dart` + `test/monaco_flutter_p0_snapshot_test.dart`，21 个场景覆盖输入/撤销/多光标/查找/折叠/滚动/IME/建议/装饰，记录 `{text, selections, visibleLines, decorations, lineCount, canUndo/canRedo, version, folding, find, suggest}`。断言是内联的（无 golden 文件），失败时 `diff()` 直接点名字段。
+* 验收：`compat` 下 24 个用例全绿。
 
-### P1 Model 层完全接管（1–1.5 周）
+### P1 Model 层完全接管（1–1.5 周）— 🟡 装饰与撤销已接管
 
-* 接 `ModelService` + `InMemoryTextModelService`（S4）。
-* 撤销重做改走 `UndoRedoService`；删除 `controller._undoStack/_redoStack/_EditSnapshot`。
-* 多光标改走 `CursorsController` 的选区状态；删除 `controller._extraSelections` 与 `MonacoSelection/MonacoPosition`，改用引擎 `Position/Selection`（保留对外 API 的薄包装 `typedef`，避免破坏 demo）。
-* decorations 改走 `TextModel.deltaDecorations`；删除 `render/decorations.dart` 的手写命中判定。
-* 验收：`monaco_flutter_text_model_binding_test` / `_m2_multicursor_test` / `_js_semantics_*` 在 `hybrid(model=engine)` 下全绿；快照与 `compat` 一致。
+* [x] **decorations 改走 `TextModel.deltaDecorations`**：新增 `lib/monaco_flutter/src/engine/engine_decoration_store.dart`（`EngineDecorationStore`）+ `decorations_api.dart` 的 `EditorDecorationTarget` / `TextModelDecorationTarget` 接缝。`setDecorations` 在 `EngineFeature.model` 下走引擎，装饰范围**随编辑自动跟随**（原手写列表存的是绝对位置，做不到）。读路径按 `getVersionId()` 懒刷新，避免渲染每帧 O(n) 重读。
+  * **已加测**：连续在装饰上方插入行，装饰 3 → 4 → 5 跟随；一次 undo（引擎合并连续输入）让文本与装饰一起回到行 3。另有一个对照用例固化 compat 的行为——它停在行 3，因为纯列表存的是绝对位置，这正是 P1 接管装饰的动机。
+  * **越界与倒置范围也已加测**：行 99 的装饰在 3 行文档里被引擎钳制到第 3 行；`3:1-1:2` 的倒置范围被规范化为 `1:2-3:1`。compat 两者都原样保留（渲染时会画出文档外或反向的区间），对照用例已固化。
+* [x] **撤销重做改走 `UndoRedoService`**：`EditorEditTarget` / `TextModelEditTarget`，编辑改走 `pushEditOperations`（引擎唯一的撤销记录入口）。
+* [ ] 删除 `controller._undoStack/_redoStack/_EditSnapshot`（compat 路径仍在用，P6 统一删）
+* [ ] 接 `ModelService` + `InMemoryTextModelService`（S4）
+* [x] **多光标接缝 + `executeEdits` 闭环已验证** —— 我第一次的判断（「P1 内不可行」）是**错的**。
+  * 错在哪：我做的是「组件层选区 → 推给引擎 → 让引擎移动它们」，两个所有者争同一份状态，必然产生幽灵光标。
+  * 正确方向是反过来的：**把编辑交给引擎，让引擎算出光标**。`CursorsController.executeEdits` 读当前 selections 作 `beforeCursorState`，应用 edits，跑 `cursorStateComputer` 得到新光标，并记一个 undo 元素——单一所有者，不会打架。
+  * `EditorCursorTarget.executeEdits` 已加；`test/monaco_flutter_p1_cursor_engine_test.dart` 验证两条：三光标各插一个 `#` 后光标正确前移到 `1:2 / 2:2 / 3:2`，且 `canUndo` 变 true。
+  * [x] **接缝级 `executeEdits` 已验证**：`CursorTarget.executeEdits` 的闭环（setSelections → executeEdits → 回读光标）正确，含 2/3 光标与 undo 记录。
+  * [x] **修掉一个我自己引入的回归**：切换期间发现 `_pushUndo` 在引擎模式下提前返回（历史交给引擎），而 `_applyEdits` 仍走 `_binding.replaceRange` —— 多光标编辑**完全不可撤销**。现在手动路径在引擎模式下改走 `pushEditOperations` 记录 undo，`canUndo` 恢复正常。
+  * [ ] **`_applyEdits` 整体切换到 `executeEdits`：尝试后回退**。`_applyEditsViaEngine` 曾在多字符插入和同行多光标场景改变光标落点（光标停在插入内容上而非其后，一例把文本写到了错误的行）。手动路径在这些场景是对的，因此保持权威。接缝已就绪，但迁移需要逐场景 parity 论证，不是直接替换。
+  * 两种模式的多光标行为现已完全一致（同行多光标、跨行、多字符插入、backspace 均实测比对）。
+  * **顺带修掉一个共有崩溃**：多光标选区**部分重叠**时 `_applyEdits` 抛 `RangeError`（`substring` 的起止反了）。原实现的跳过条件只覆盖「完全包含」的情况，部分重叠直接漏过去。修法是按 VS Code 的做法在入口用 `_mergeOverlappingEdits` 合并成互斥区间。3 个用例覆盖部分重叠、完全包含、互斥区间，且在 compat 与 hybrid 下都断言。
 
-### P2 ViewModel 接管布局与坐标（1.5–2 周）
+**副产品：修好组件层两个多光标 bug**
 
-* 构造真实 `ViewModel`（`EditorConfiguration` + `DOMLineBreaksComputerFactory` + `MonospaceLineBreaksComputerFactory` + `ILanguageConfigurationService` + `IThemeService` + attachedView）。
-* Flutter 侧改用 `ViewModel.viewLayout` 的滚动/行高/内容尺寸；删除 `render/viewport_math.dart`、`render/line_layout_cache.dart`、`render/editor_layout.dart` 里与引擎重复的部分（`EditorLayoutInfoComputer` 接入保留）。
-* 命中测试改用 `CoordinatesConverter`；删除 `RenderMonacoEditor` 里的行列换算。
-* **word wrap 免费获得**（引擎 `ViewModelLinesFromProjectedModel` 本就支持）——这是 P2 最大的功能收益。
-* 验收：`_m1_test` / `_editor_layout_test` / `_text_metrics_test` 在 `hybrid(view=engine)` 下全绿；新增 word wrap 用例 3 项。
+1. `_addRelativeCursor` 以主光标为锚，导致连续按「向下加光标」第二次无效（`addCursorBelow` 两次只得到 2 个光标）。改为以最外层光标为锚。
+2. `_applyEdits` 计算新光标位置时**没有累加前面插入造成的偏移**，使第二个及之后的光标落进前一个插入内容里（三行同列插入 `#` 只改了第一行，另两个光标跑到 `(2,5)`）。改为用 `delta` 累积长度差。
 
-### P3 View/渲染桥：`CodeEditorWidget` 跑起来（2–3 周）
+两处都是纯 compat 路径的既有缺陷，与引擎接管无关，是这次调查顺手发现的。
+* 验收：`test/monaco_flutter_p1_decorations_test.dart` — 21 个 P0 场景在 `hybrid(model)` 下与 `compat` 的**用户可见状态**（text / selections / visibleLines / decorations / folding / find / suggest）逐字段一致；另有 8 个针对性用例覆盖装饰跟随、undo 合并语义、redo 回放。
 
-* 实现 `FlutterView`（S3）+ `FlutterDomElement`（引擎要 `setAttribute` / `appendChild` 的最小载体）。
-* `CodeEditorWidget` 用 `createConfiguration` / `createView` 两个钩子注入 Flutter 实现，**不移植 `view.ts`**。
+**P1 期间发现的引擎语义差异（已确认是正确行为，非缺陷）：**
+
+1. **撤销粒度**：引擎把连续输入合并成一个 undo 元素（直到 `pushStackElement()` 关闭分组），compat 是每次编辑一步。这是 VS Code 的真实语义，快照 parity 因此排除 `canUndo`/`canRedo`/`version` 三个字段，改为按模式分别断言。
+
+   **补充（已验证）**：光标移动**不会**打断 undo 组。查证 TS 源码——`pushStackElement()` 只由 `CursorsController._executeEditOperation`（type/edit 边界）、snippet controller、line selection 等调用，**没有任何光标移动路径调用它**。所以「编辑 → 移动光标 → 编辑」在 VS Code 里一次 undo 全部撤销，引擎的行为是对的，compat 的逐步快照才是偏离。两个用例分别固化引擎与 compat 的行为。
+2. **撤销是异步的**：`UndoRedoService._safeInvokeWithLocks` 是 `async`，编辑栈锁在 microtask 后释放。同步连发 `undo(); redo();` 会让 redo 撞锁并静默 no-op。`MonacoEditorController.undo/redo` 因此返回 `Future<void>`：文本在调用返回时已正确，Future 在锁释放后完成；同一 turn 内的第二次调用会自动延后一个 microtask。
+
+### P2 ViewModel 接管布局与坐标（1.5–2 周）— 🟡 word wrap 与 ViewModel 接缝已就绪
+
+* [x] **word wrap 免费获得**：`lib/monaco_flutter/src/engine/word_wrap_projector.dart`（`WordWrapProjector`）。直接用引擎的 `MonospaceLineBreaksComputerFactory` + `createModelLineProjection`，**不需要 `EditorConfiguration`、DOM 或完整 `ViewModel`**——这让 P2 与 P3 解耦。产出每个 model line 的 `{viewLineCount, firstViewLine}`。
+* [x] **ViewModel 接缝**：`lib/monaco_flutter/src/engine/view_model_target.dart`（`EditorViewModelTarget` / `RealViewModelTarget`），暴露 `getLineCount`（视图行数）/`getLineContent`/`getLineMinColumn`/`getLineMaxColumn`/`getVisibleRanges`/`setHiddenAreas`。
+* [x] **构造真实 `ViewModel`**：`lib/monaco_flutter/src/engine/engine_view_model_host.dart`（`EngineViewModelHost`）。**原先判断的阻塞不存在**：`EditorConfiguration(…, container: null, …)` 里 `getWindow(null)` 回退到已移植的 `mainWindow`，不触碰 DOM。已移植的 `DomElement`/`DomStyle`/`CodeWindow`（`base/browser/dom.dart`）本身就是生产可用的元素载体，P3 不需要再造 `FlutterDomElement`。
+* [x] **把 `EngineViewModelHost` 接进 `MonacoEditorController`**：`visibleLines` 在 `EngineFeature.viewModel` 下由引擎的行投影决定，折叠通过 `setHiddenAreas` 下发。21 个 P0 场景的 `visibleLines` 与 `compat` 完全一致。
+  * 关键细节：折叠区域只隐藏 `start+1 .. end`，**起始行必须保持可见**（折叠图标就在那一行）。直接隐藏 `start .. end` 会让 compat 的 `[1,2,4]` 变成 `[1,4]`。
+* [ ] Flutter 侧改用 `ViewModel.viewLayout` 的滚动/行高/内容尺寸；删除 `render/viewport_math.dart`、`render/line_layout_cache.dart`、`render/editor_layout.dart` 里与引擎重复的部分
+* [ ] 命中测试改用 `CoordinatesConverter`；删除 `RenderMonacoEditor` 里的行列换算
+* 验收：`test/monaco_flutter_p2_word_wrap_test.dart` — 8 个用例覆盖关闭换行、单行不换、长行换多行、`firstViewLine` 跨行累加、总数一致、空文档、超大列宽；`test/monaco_flutter_p2_view_model_test.dart` — 3 个用例覆盖真实 `ViewModel` 的行数/内容/列边界/编辑后自动更新/可见范围。
+
+**P2/P3 期间发现并修复的字体度量问题：**
+
+3. **`setOptions` 改字号后命中测试仍用旧度量**：引擎 `ViewModel` 在构造时把字体度量烘进去（驱动换行与像素→列换算），但 `MonacoEditorController.setOptions` 只替换了选项对象，没重建 ViewModel。`fontSize` 从 10 改成 30 后 `charWidth` 仍是旧值，48px 的命中会落到错误的列。修复：`setOptions` 检测字体/几何相关项（fontFamily/fontSize/lineHeight/letterSpacing/tabSize）变化时销毁并惰性重建 ViewModel；非几何项（如 readOnly）不重建。
+   * 同时补上 `_resolveViewModelTarget` 构造后立即用 `fontInfo.typicalHalfwidthCharacterWidth` 初始化 `renderer.charWidth`——此前它停留在字段默认值 8，只有 render object 布局后才被覆盖。
+
+**P2 期间发现并修复的引擎问题（`setText` 路径）：**
+
+1. **全量替换导致 `LateInitializationError`**：`TextModel.setValue` 会同步发出全量 content change，已附加的 `ViewModel` 处理时重建 cursor collection（`late final`）并二次初始化。修复：`setText` 前先 dispose 现有 `EngineViewModelHost`，之后惰性重建——比让投影逻辑支持整缓冲替换更简单，也顺带避免旧的折叠/装饰状态泄漏到新文档。
+2. **`setText` 不清折叠状态**：替换整篇文档后，旧的 `foldingRegions` 与 `collapsedStarts` 仍指向已不存在的行号，`visibleLines` 会试图遵守它们。修复：`setText` 清空折叠区与折叠状态（compat 与 hybrid 都受益）。
+
+**P2 的顺序修正（记录一次误判）：** 我一开始判断「构造真实 ViewModel」被 `EditorConfiguration` 的 DOM 依赖阻塞，并把它顺延到 P3。实际验证后发现 `container` 参数可空且 `getWindow(null)` 回退到 `mainWindow`，NDOM 完全没被触碰。原先的 `_FakeDomNode` 只是 spike 为了方便，不是必需。**教训：构造点看起来依赖 DOM 时，先确认那个参数是否可空、是否有 fallback，再判断阻塞。**
+
+### P3 View/渲染桥：`CodeEditorWidget` 跑起来（2–3 周）— 🟡 渲染数据桥已就绪
+
+* [x] **渲染数据桥**：`lib/monaco_flutter/src/engine/render_target.dart`（`EditorRenderTarget` / `RealRenderTarget` / `EditorRenderLine`）。`ViewModel.getViewLineRenderingData(viewLine)` 一次调用返回 painter 需要的一切：换行后的内容片段、`minColumn`/`maxColumn`、`tokens`、`continuesWithWrappedLine`、`startVisibleColumn`。**这是渲染层不再需要自己切分文本、算列、调 tokenizer 的关键。**
+* [x] **`FlutterDomElement` 不需要造**：`base/browser/dom.dart` 已完整移植 `DomElement` / `DomStyle` / `DomTokenList` / `CodeWindow` / `getWindow`，spike 里用的 `_FakeDomNode` 是为了省事，生产代码直接用 `DomElement`。
+* [x] **`FlutterView`**：`lib/monaco_flutter/src/engine/flutter_view.dart`。`CodeEditorWidget` 把 view 当作**裸 `Object`** 加一个 `hasRealView` 布尔，`view.ts` 从未移植（设计如此），所以「实现 `IView`」实际只需要满足 `hasRealView == true` 分支读到的成员：`domNode.domNode` / `addContentWidget` / `addOverlayWidget` / `addGlyphMarginWidget` / `render` / `onWillCopy|Cut|Paste`。6 个用例逐一钉住。
+  * **`hasRealView=true` 已验证**：`test/monaco_flutter_p3_real_view_test.dart` 把生产 `FlutterView` 交给 `CodeEditorWidget`，断言 widget 真的把 view 的 DOM 节点 `appendChild` 进容器、调用了 `render`、并写了 `data-uri` 属性。这比原 spike 的 `hasRealView=false` 强一个量级——证明了 widget↔view 的完整交互可用，而不只是能绕过。
+  * **诚实的限制**：组件层目前仍不用 `CodeEditorWidget`（它有自己的 controller + `EditorRenderTarget`），所以 `FlutterView` 在生产代码里还没有调用点。它的价值是把契约固化下来并验证可通，等组件层切换时不会踩空。
+* [x] **`TextLayer` 改为消费 `EditorRenderTarget`**：`controller.renderTarget` 非空时走 `_paintFromEngine`，按**视图行**逐行绘制（换行后的行成为多行），不再调 `controller.lineAt`。compat 路径完全不变。4 个用例覆盖 render target 可用性、编辑后跟随、`TextLayer` 每视图行一个段落。
+* [x] **`RenderMonacoEditor` 的行模型改为视图行**：`_rebuildVisibleLines` 在 render target 可用时构造「视图行 → 模型行」映射，`_visibleLines` 的每一项是一个**绘制行**；`_rowOfLine` 取每个模型行的**首个**视图行（光标在列 1 时应落在折行顶部）。`contentSize` 在折行时宽度取视口（内容不会比视口宽）。3 个用例覆盖行数、行→模型行映射、折行时行数 ≥ 模型行数且按文档序。
+* [x] **折行行的命中测试**：`EditorRenderTarget.modelColumnForRowOffset(row, x)` 用行的 `minColumn`/`content.length` 把像素换算成**该切片内**的模型列。`getPositionForOffset` 与 `getOffsetForPosition` 都在 render target 可用时走它；后者用 `_rowForModelColumn` 扫描同一模型行的连续视图行，找到列所属的切片。`charWidth` 提到 `EditorRenderTarget` 接口上，render object 每次重建行模型时把测量值推过去。4 个用例覆盖未折行换算、边界钳制、行边界与列范围一致、controller 接线。
+* [ ] `_measurement.columnForX` 在折行行上仍按整行算（`getOffsetForPosition` 已绕开，但 `TextLayer` 的 token span 切片仍用整行 metrics）
+* [ ] 删除外壳 `layers/*` 中与引擎重复的 6 个层
 * `RenderMonacoEditor` 退化为"读 `ViewModel` + 画"：`TextLayer` 直接消费 `ViewModel.getViewLineRenderingData`（已含 token + 折叠 + 换行后的列映射）。
 * 删除外壳的 `layers/*` 中与引擎重复的 12 个层里的 6 个（indent_guides / bracket_pairs / sticky_scroll / whitespace / current_line / selection_cursor 改为从 ViewModel 数据画）。
 * 验收：`_m4_test` / `_folding_test` / `_visual_test` 全绿；`view.ts` 仍未移植（台账保持 pending，这是有意为之）。
 
-### P4 输入层完全接管（1.5–2 周）
+### P4 输入层完全接管（1.5–2 周）— 🟡 键盘命令词汇已对齐
 
-* IME 换 `TextAreaInput`（S5）；删除 `input/text_input_bridge.dart` / `ime_composition.dart` / `editing_value_diff.dart`。
+* [x] **键盘命令改用引擎词汇**：`lib/monaco_flutter/src/input/cursor_command.dart`。按键映射到 `cursor*` 命令 id + `CursorMoveArguments` 形状的载荷，`KeyboardAdapter` 只负责执行。
+  * 三个真实的语义改进：`Home`/`End` 用独立 id（`cursorHome`/`cursorHomeSelect`）而非 `_nav` 的列坐标；PageUp/Down 用 `by: 'page'`（一个页面单位）而非「N 行」；`select` 作为参数而非 `_navTo(..., shift)` 的布尔。
+  * 9 个用例覆盖按键映射、`select` 传递、非光标键不抢占、`resolveCursorMove` 的 delta 换算（含 page）、以及 adapter 仍然真的移动光标。
+* [ ] IME 换 `TextAreaInput`（S5）—— 需要 DOM textarea 与 `ICodeEditorHost`，属于 `DomElement` 接管范围
 * 键盘/鼠标事件转成引擎的 `IKeyboardEvent` / `IEditorMouseEvent`，交给 `coreCommands` + `viewController`；删除 `keyboard_adapter.dart` / `mouse_adapter.dart` 里的命令分派（保留纯"Flutter 事件 → 引擎事件"的翻译层）。
 * 验收：`_m2_test` / `_m2_adapters_test` / `_m2_ime_matrix_test` 全绿；`_m2_ime_matrix` 的 5 组用例与引擎 batch947 的 19 组真实录制对齐（用引擎录制跑外壳）。
 
-### P5 贡献层接管（2–3 周）
+### P5 贡献层接管（2–3 周）— 🟡 find 已跑在引擎模型上
+
+* [x] **folding 用引擎规则**：`lib/monaco_flutter/src/engine/folding_ranges.dart`（`FoldSpan` / `computeHiddenRanges` / `visibleModelLines`）是 `HiddenRangeModel.updateHiddenRanges` 的抽取——折叠区首行不隐藏（`+1`）、嵌套折叠被忽略。
+  * **消灭了一处双实现**：`visibleLines` 的手写遍历和 P2 的 `setHiddenAreas` 手算 `start+1` 现在调同一个函数。之前两份实现只要有一处写错，compat 和 hybrid 就会给出不同的可见行。
+  * 12 个用例覆盖隐藏区间算法（首行保留/多行/嵌套/兄弟/零高度/越界钳制/乱序）与两个模式的 parity（含嵌套折叠）。
+  * 写这段时 `visibleModelLines` 的第一版把「先输出再判断」写反了，导致隐藏行照样输出——测试立刻抓到。
+* [x] **find 直接跑在 `TextModel` 上**：`SearchModel.find` 在 `EngineFeature.model` 下把 `TextModel` 本身作为 `ITextModelForSearch`，去掉 `_ControllerSearchModel` 的手写行/偏移换算。compat 保持原路径。9 个用例覆盖 5 个场景的匹配结果 parity、偏移与行列、regex、whole-word、matchCase。
+  * 收益不只是「少一层适配」：引擎的 `getOffsetAt`/`getPositionAt` 处理所有 EOL 形态（CRLF/CR/LF 混合），component 版只认 `
+`。
 
 按本会话刚移植并通过真值的顺序接：
 
@@ -247,11 +308,25 @@ class FlutterTextAreaWrapper implements ICompleteTextAreaWrapper {
 
 每个 feature 单独灰度、单独快照验证。
 
-### P6 收尾（1 周）
+### P6 收尾（1 周）— 🟡 默认值切换实验已完成，结论是「暂不切」
 
-* Diff / Multi-Diff 走引擎 `DiffEditorWidget`（当前 `diff/diff_model.dart` 已用 `LegacyLinesDiffComputer`，但双栏视图是自建）。
-* 删除 `engine_binding.dart` 的 `InMemoryEngineBinding`（P1 后已无用户）。
-* 更新 `docs/monaco_flutter_usage.md`，标注 `EngineAdoption` 默认值。
+**实验**：把 `MonacoEditorController` 的默认 adoption 从 `compat` 改成 `{model, viewModel}`，跑全量。
+
+**结果：32 个测试失败，耗时从 2:52 涨到 12:50。**
+
+两类原因，都很重要：
+
+1. **行为变化**：既有测试显式期望 compat 语义（每次编辑一个 undo 步、`renderTarget == null`、compat 不碰引擎 decoration store）。切默认值不是配置变更，是**行为变更**。
+2. **一个真实缺陷被暴露**：`ViewModel` 构造会重入。`EngineViewModelHost.create` 跑 `EditorConfiguration` 构造函数，其中的监听器回调会再次进入 controller，此时 `_viewModelTarget` 尚未赋值，于是构造**第二个** `ViewModel`，其 `CursorsController._cursors`（`late final`）被二次初始化并抛 `LateInitializationError`。
+   * 修复：`_constructingViewModel` 重入守卫。**这个修复保留**——它不依赖默认值，任何启用 `viewModel` 的路径都会踩到。
+3. **性能**：每个 controller 都建 `EditorConfiguration` + `ViewModel` + 一个 5 秒字体测量 timer。128 处测试构造就是 128 份。widget 测试还会因 pending timer 失败。
+
+**结论**：默认值保持 `compat`，改为提供 `EngineAdoptionConfig.recommended` 供显式 opt-in。P6 的「切默认值」必须同时满足：所有既有测试改为显式声明 adoption、`ViewModel` 构造不再留 timer、或 host 提供可关闭的字体测量。这些都不在 P6 的一周估算内。
+
+* [x] **删除 `InMemoryEngineBinding`**：生产代码已移除。它原本还充当 `monaco_flutter_text_model_binding_test` 的参照实现，因此把那个 oracle 内联进测试（`_ReferenceBinding`），验证「移植的 `TextModel` 与朴素 `split('\n')` 实现一致」这层检查得以保留。
+* [x] **更新 `docs/monaco_flutter_usage.md`**：新增「双轨开关」小节，说明三种 adoption、灰度顺序、`recommended` 的具体内容与获得的行为，以及**为什么默认值仍是 `compat`**。同时删掉已不存在的 `InMemoryEngineBinding` 引用。
+* [ ] Diff / Multi-Diff 走引擎 `DiffEditorWidget` —— **依赖 P3 的 `FlutterView`**。`diff/diff_model.dart` 的**算法**已经在用引擎（`LegacyLinesDiffComputer`），只有双栏视图是自建；换成引擎的 `DiffEditorWidget` 需要完整的 `CodeEditorWidget` + `IView` 装配，不是 P6 一周能覆盖的。
+* [ ] P1 剩余：多光标走 `CursorsController`（同上，需 `executeEdits`）
 * 台账：把外壳已覆盖的引擎行标记为 `tested`（本会话已做 1650 条，剩余 43 条 DOM 视图文件保持 pending 且**不需要**移植）。
 
 ---
@@ -323,6 +398,27 @@ MonacoEditor(
 1. **1 天 spike**：`test/flutter_view_spike_test.dart` — 造 `FlutterView implements IView`（最小实现）+ `EditorConfiguration`，`createInstance(CodeEditorWidget, domElement, options, widgetOptions)` 后 `setModel`，断言 `getViewModel()` 非空、`onDidChangeModelContent` 能 fire。**这一步只验证可行性，不做生产代码。**
 2. spike 通过 → 建 `EngineAdoption` 开关 + 快照基线（P0）。
 3. spike 失败 → 重新评估：改为"P1+P2 only"路线，并把 `view.ts` 等视图文件加入待移植清单。
+
+### 9.1 spike 结论（已执行）
+
+**通过。** `test/flutter_view_spike_test.dart` 以 `viewAndHasRealView[1] == false` 走无视图分支，成功：
+
+- 构造真实 `CodeEditorWidget`（真实 `EditorConfiguration` + 真实 `LanguageConfigurationService` + 已移植的 `TestThemeService`）；
+- `setModel(TextModel('hello\nworld'))` 后 `getViewModel()` 返回**真实** `ViewModel`，`getLineCount() == 2`、`getLineContent(1) == 'hello'`；
+- `getLayoutInfo()`、`getOption(EditorOption.lineHeight)` 可读；
+- 编辑模型（插入 `\nthird`）后 `onDidChangeModelContent` 触发，且 ViewModel 的 `getLineCount()` 变为 3、`getLineContent(3) == 'third'`。
+
+结论：**P3 不需要移植 `view.ts`**。`CodeEditorWidget` 在 `hasRealView == false` 下完全不触碰 DOM，Flutter 侧只需提供一个同形状的 `FlutterView`。
+
+spike 同时暴露并修复了 **5 处真实移植缺陷**（均已修复，全量 10642 通过）：
+
+| 缺陷 | 位置 | 性质 |
+|---|---|---|
+| 选项注册表在 TS 是模块加载副作用，Dart 的 `static final` 惰性初始化导致注册表为空 | `editor_options.dart` | 新增 `ensureEditorOptionsRegistered()`，所有注册表读取点先调用 |
+| `IScopedContextKeyService` 漏了 `IDisposable`（TS 是交叉类型） | `contextkey.dart` | 补 `implements IDisposable` |
+| `IInstantiationServiceType` 漏了 `IDisposable` | `instantiation.dart` | 同上 |
+| `AttachedViews.setVisibleLines` 用 Dart record 建模 TS 结构类型，调用方传的是 `List<Range>` | `abstract_syntax_token_backend.dart` | 改用 `List<IRange>` |
+| `ValidatedEditorOptions.get` 对稀疏数组越界抛 `RangeError`（JS 返回 `undefined`） | `editor_configuration.dart` | 越界返回 `null` |
 
 ---
 

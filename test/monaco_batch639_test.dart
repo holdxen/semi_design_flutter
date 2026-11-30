@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
+    show IRange, Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/abstract_syntax_token_backend.dart'
     show
       AttachedViewHandler,
@@ -34,10 +36,11 @@ Object? _eventProjection(
   ];
 }
 
-List<({int startLineNumber, int endLineNumber})> _lines(
-        int start, int end) =>
-    <({int startLineNumber, int endLineNumber})>[
-      (startLineNumber: start, endLineNumber: end)
+// The port's `setVisibleLines` takes `List<IRange>`: TS's structural
+// `{ startLineNumber; endLineNumber }` is modelled by the `IRange` interface
+// (Dart has no structural typing), and `Range` is the canonical implementor.
+List<IRange> _lines(int start, int end) => <IRange>[
+      Range(start, 1, end, 1),
     ];
 
 void main() {
@@ -59,9 +62,9 @@ void main() {
       expect(jsonEncode(events), jsonEncode(_c(1)[2]));
     });
     test('v2', () {
-      v2.setVisibleLines(<({int startLineNumber, int endLineNumber})>[
-        (startLineNumber: 10, endLineNumber: 12),
-        (startLineNumber: 20, endLineNumber: 22),
+      v2.setVisibleLines(<IRange>[
+        Range(10, 1, 12, 1),
+        Range(20, 1, 22, 1),
       ], false);
       expect(jsonEncode(_ranges(views.visibleLineRanges.read(null))),
           jsonEncode(_c(2)[1]));

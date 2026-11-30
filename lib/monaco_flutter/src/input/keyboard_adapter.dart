@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart'
     show
-        HardwareKeyboard,
         KeyDownEvent,
         KeyEvent,
         KeyRepeatEvent,
@@ -14,6 +13,7 @@ import '../controller/editor_command.dart';
 import '../controller/keybinding.dart';
 import '../controller/monaco_editor_controller.dart';
 import 'clipboard.dart';
+import 'cursor_command.dart';
 
 /// Translates hardware [KeyEvent]s into [MonacoEditorController] operations.
 ///
@@ -84,27 +84,31 @@ class KeyboardAdapter {
       if (commands.execute(commandId, ctx)) return KeyEventResult.handled;
     }
 
-    // 2) Built-in navigation (needs viewport geometry / shift-extend).
-    final LogicalKeyboardKey key = event.logicalKey;
-    final bool shift = HardwareKeyboard.instance.isShiftPressed;
-    final MonacoPosition active = controller.selection.active;
-    final int page =
-        math.max(1, (viewportHeight / lineHeight).floor() - 1);
+    // 2) Built-in navigation, expressed in the engine's command vocabulary.
+    //
+    // `cursorCommandForKey` decides *what* the key means (including the engine's
+    // distinction between `cursorHome` and `cursorLeft`, and between a `line`
+    // and a `page` move); this adapter only executes it.
+    final int page = math.max(1, (viewportHeight / lineHeight).floor() - 1);
+    final EditorCursorCommand? cursorCommand =
+        cursorCommandForKey(event, pageSize: page);
+    if (cursorCommand == null) return KeyEventResult.ignored;
 
-    if (key == LogicalKeyboardKey.arrowDown) return _nav(1, 0, shift);
-    if (key == LogicalKeyboardKey.arrowUp) return _nav(-1, 0, shift);
-    if (key == LogicalKeyboardKey.arrowLeft) return _nav(0, -1, shift);
-    if (key == LogicalKeyboardKey.arrowRight) return _nav(0, 1, shift);
-    if (key == LogicalKeyboardKey.pageDown) return _nav(page, 0, shift);
-    if (key == LogicalKeyboardKey.pageUp) return _nav(-page, 0, shift);
-    if (key == LogicalKeyboardKey.home) {
-      return _navTo(active.lineNumber, 1, shift);
+    switch (cursorCommand.id) {
+      case 'cursorHome':
+      case 'cursorHomeSelect':
+        return _navTo(
+            controller.selection.active.lineNumber, 1, cursorCommand.id.endsWith('Select'));
+      case 'cursorEnd':
+      case 'cursorEndSelect':
+        final int line = controller.selection.active.lineNumber;
+        return _navTo(line, controller.lineLength(line) + 1,
+            cursorCommand.id.endsWith('Select'));
+      default:
+        final ({int deltaLine, int deltaColumn}) delta =
+            resolveCursorMove(cursorCommand, pageSize: page);
+        return _nav(delta.deltaLine, delta.deltaColumn, cursorCommand.select);
     }
-    if (key == LogicalKeyboardKey.end) {
-      return _navTo(
-          active.lineNumber, controller.lineLength(active.lineNumber) + 1, shift);
-    }
-    return KeyEventResult.ignored;
   }
 
   KeyEventResult _nav(int dLine, int dColumn, bool extend) {

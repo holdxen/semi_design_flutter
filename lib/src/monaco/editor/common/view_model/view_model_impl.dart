@@ -387,6 +387,15 @@ class ViewModel extends Disposable
     (_attachedView as dynamic).setVisibleLines(modelVisibleRanges, false);
   }
 
+  /// The cursor collection backing this view model.
+  ///
+  /// `_cursor` is private in the TS source too (`private readonly _cursor`),
+  /// but `ICodeEditor` reachable it through `ICursor`; the Dart port keeps the
+  /// same field private, so a public read is provided here for the Flutter
+  /// renderer (a different library). Same precedent as
+  /// `CodeEditorWidget.getViewModel`.
+  CursorsController get cursorController => _cursor;
+
   void setHasFocus(bool hasFocus) {
     _hasFocus = hasFocus;
     _cursor.setHasFocus(hasFocus);

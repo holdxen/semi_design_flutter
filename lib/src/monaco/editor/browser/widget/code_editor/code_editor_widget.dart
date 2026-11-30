@@ -1524,6 +1524,13 @@ class CodeEditorWidget extends Disposable implements ICodeEditorForCodeEditorWid
 
   Object? getOption(int id) => (_configuration as dynamic).options.get(id);
 
+  /// The attached view model, or null when no model is set.
+  ///
+  /// Not in the TS source: `_getViewModel()` is protected there, and the
+  /// Flutter renderer (a different library) needs a public read.
+  Object? getViewModel() => _modelData?.viewModel;
+
+
   Map<String, Object?> getRawOptions() =>
       (_configuration as dynamic).getRawOptions() as Map<String, Object?>;
 

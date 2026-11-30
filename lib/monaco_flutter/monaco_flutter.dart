@@ -6,8 +6,18 @@
 
 export 'src/host/i_monaco_host.dart';
 export 'src/host/viewport_coordinates.dart';
+export 'src/engine/engine_adoption.dart';
 export 'src/engine/engine_binding.dart';
 export 'src/engine/text_model_engine_binding.dart';
+export 'src/engine/cursor_target.dart';
+export 'src/engine/decorations_api.dart';
+export 'src/engine/engine_decoration_store.dart';
+export 'src/engine/engine_view_model_host.dart';
+export 'src/engine/flutter_view.dart';
+export 'src/engine/folding_ranges.dart';
+export 'src/engine/render_target.dart';
+export 'src/engine/view_model_target.dart';
+export 'src/engine/word_wrap_projector.dart';
 export 'src/controller/monaco_editor_options.dart';
 export 'src/controller/monaco_theme.dart';
 export 'src/theme/monaco_theme_bridge.dart';
@@ -23,6 +33,7 @@ export 'src/services/scroll_bridge.dart';
 export 'src/services/scroll_inertia.dart';
 export 'src/services/context_menu_bridge.dart';
 export 'src/input/clipboard.dart';
+export 'src/input/cursor_command.dart';
 export 'src/input/editing_value_diff.dart';
 export 'src/input/ime_composition.dart';
 export 'src/input/keyboard_adapter.dart';
