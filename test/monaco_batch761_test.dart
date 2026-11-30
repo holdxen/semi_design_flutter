@@ -13,11 +13,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     as lifecycle;
 import 'package:semi_design_flutter/src/monaco/base/common/themables.dart'
     show ThemeColor;
-import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/tree/quickInputTreeRenderer.dart'
+import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/tree/quick_input_tree_renderer.dart'
     as target;
-import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/tree/quickInputTree.dart'
+import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/tree/quick_input_tree.dart'
     show IQuickTreeFilterData;
-import 'package:semi_design_flutter/src/monaco/platform/quickinput/common/quickInput.dart'
+import 'package:semi_design_flutter/src/monaco/platform/quickinput/common/quick_input.dart'
     show
         IQuickInputButton,
         IQuickTreeCheckboxEvent,

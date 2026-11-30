@@ -11,7 +11,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IObservable, IObservableWithChange, IReader, observableValue;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/hintsWidget/inline_completions_hints_widget.dart'
     show
         CustomizedMenuWorkbenchToolBar,
         HintsActionBarActions,

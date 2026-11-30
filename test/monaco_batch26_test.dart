@@ -1,13 +1,13 @@
 // batch26 port verification: hotReload / scrollbarVisibilityController /
 // scrollableElementOptions / webWorkerDescriptor / progressAccessibilitySignal.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/fastDomNode.dart' as fdn;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/progressbar/progressAccessibilitySignal.dart' as pas;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbarVisibilityController.dart' as svc;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollableElementOptions.dart' as seo;
-import 'package:semi_design_flutter/src/monaco/base/common/hotReload.dart' as hr;
+import 'package:semi_design_flutter/src/monaco/base/browser/fast_dom_node.dart' as fdn;
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/progressbar/progress_accessibility_signal.dart' as pas;
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbar_visibility_controller.dart' as svc;
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element_options.dart' as seo;
+import 'package:semi_design_flutter/src/monaco/base/common/hot_reload.dart' as hr;
 import 'package:semi_design_flutter/src/monaco/base/common/scrollable.dart' as scr;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/webWorkerDescriptor.dart' as wwd;
+import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_descriptor.dart' as wwd;
 
 // ---- DOM / timer fakes ----------------------------------------------------
 

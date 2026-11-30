@@ -52,59 +52,59 @@ import 'package:semi_design_flutter/src/monaco/base/common/errors.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/editOperation.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/stringEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/string_edit.dart'
     show ISerializedStringReplacement, StringEdit;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show IPosition, Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/wordHelper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/word_helper.dart'
     show WordDefinition;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/defaultLinesDiffComputer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/documentDiffProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/document_diff_provider.dart'
     show IDocumentDiffProviderOptions;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/linesDiffComputer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/lines_diff_computer.dart'
     show ILinesDiffComputer, ILinesDiffComputerOptions, LinesDiff;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/linesDiffWithFallback.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/lines_diff_with_fallback.dart'
     show
         ILinesDiffWithFallback,
         LinesDiffWithFallbackComputer,
         resolveLinesDiffComputerWithFallback;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/rangeMapping.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show TextEdit;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/mirrorTextModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/mirror_text_model.dart'
     show IModelChangedEvent, IModelContentChange;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/editorWebWorker.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/editor_web_worker.dart'
     show EditorWorker, IDiffComputationResult, defaultLinesDiffComputerFactory;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/editorWorker.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/editor_worker.dart'
     show IStringDiffOptions;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/textModelSync.impl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/text_model_sync.impl.dart'
     show ICommonModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/textModelSync.protocol.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/text_model_sync.protocol.dart'
     show RawModelData;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ===========================================================================

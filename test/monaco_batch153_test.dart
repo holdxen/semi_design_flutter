@@ -14,9 +14,9 @@ import 'package:semi_design_flutter/src/monaco/platform/notification/common/noti
         NoOpNotification,
         NotificationPriority,
         NotificationsFilter;
-import 'package:semi_design_flutter/src/monaco/platform/notification/common/notificationTelemetry.dart'
+import 'package:semi_design_flutter/src/monaco/platform/notification/common/notification_telemetry.dart'
     show NotificationTelemetry;
-import 'package:semi_design_flutter/src/monaco/platform/notification/test/common/testNotificationService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/notification/test/common/test_notification_service.dart'
     show TestNotificationService;
 
 Map<String, dynamic> _loadTruth() {

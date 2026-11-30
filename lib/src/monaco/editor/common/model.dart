@@ -23,7 +23,7 @@
 //  * `new RegExp(...)` → Dart `RegExp`.
 import '../../base/common/objects.dart' as objects show equals;
 import './core/range.dart' show Range;
-import './core/wordCharacterClassifier.dart' show WordCharacterClassifier;
+import './core/word_character_classifier.dart' show WordCharacterClassifier;
 
 /// 1:1: the two `IModelDecorationOptions` flags read by
 /// `isModelDecorationVisible` (viewModelDecoration.ts). Declared here so that

@@ -8,15 +8,15 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/strings.dart' as strings;
-import '../../../common/commands/shiftCommand.dart' show ShiftCommand;
-import '../../../common/core/editOperation.dart'
+import '../../../common/commands/shift_command.dart' show ShiftCommand;
+import '../../../common/core/edit_operation.dart'
     show EditOperation, ISingleEditOperation;
 import '../../../common/core/misc/indentation.dart' show normalizeIndentation;
 import '../../../common/core/selection.dart' show Selection;
-import '../../../common/encodedTokenAttributes.dart' show StandardTokenType;
-import '../../../common/languages/languageConfigurationRegistry.dart'
+import '../../../common/encoded_token_attributes.dart' show StandardTokenType;
+import '../../../common/languages/language_configuration_registry.dart'
     show ILanguageConfigurationServiceForRegistry;
-import '../../../common/languages/supports/indentationLineProcessor.dart'
+import '../../../common/languages/supports/indentation_line_processor.dart'
     show ProcessedIndentRulesSupport;
 import '../../../common/model.dart' show TextModelResolvedOptions;
 

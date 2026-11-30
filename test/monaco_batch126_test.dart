@@ -8,11 +8,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/keybindings.dart'
     as kbbase;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart'
     as ck;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindingsRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindings_registry.dart'
     as registry;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindingResolver.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybinding_resolver.dart'
     as resolver;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/resolvedKeybindingItem.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/resolved_keybinding_item.dart'
     as resolved;
 
 final Map<String, dynamic> _truth =

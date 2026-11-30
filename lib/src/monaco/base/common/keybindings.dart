@@ -6,9 +6,9 @@
 //   - `number | number[]` → Object (num or List<int>), matching other ports.
 //   - `throw illegalArgument(...)` → `throw illegalArgument(...)`.
 
-import 'errors.dart' show illegalArgument;
-import 'keyCodes.dart' show KeyCode, ScanCode;
-import 'platform.dart' show OperatingSystem;
+import './errors.dart' show illegalArgument;
+import './key_codes.dart' show KeyCode, ScanCode;
+import './platform.dart' show OperatingSystem;
 
 /// 1:1: `const enum BinaryKeybindingsMask`
 class BinaryKeybindingsMask {

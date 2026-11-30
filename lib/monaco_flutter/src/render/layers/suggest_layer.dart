@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart'
     show Offset, Paint, PaintingStyle, Rect, TextDirection, TextPainter, TextSpan;
 
-import '../../render/overlays.dart';
+import '../overlays.dart';
 import 'layer.dart';
 
 /// Paints the suggestion popup (list of completion items, selected row

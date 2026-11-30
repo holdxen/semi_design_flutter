@@ -4,7 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/platform/policy/common/managedSettingsFreshness.dart'
+import 'package:semi_design_flutter/src/monaco/platform/policy/common/managed_settings_freshness.dart'
     as f;
 
 Map<String, dynamic> _truth() =>

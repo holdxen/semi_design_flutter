@@ -13,17 +13,17 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IObservable, constObservable, observableValue;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/point.dart'
     show Point;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextEdit, TextReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/text/abstractText.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/text/abstract_text.dart'
     show StringText;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditWithChanges.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edit_with_changes.dart'
     show InlineEditWithChanges;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsCollapsedView.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_collapsed_view.dart'
     show InlineEditsCollapsedView;
 
 class _FakeModel {

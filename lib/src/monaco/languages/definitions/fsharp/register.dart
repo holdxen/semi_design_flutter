@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'fsharp.dart' as fsharp;
+import './fsharp.dart' as fsharp;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

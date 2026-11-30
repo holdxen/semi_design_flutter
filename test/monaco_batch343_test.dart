@@ -7,14 +7,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/color.dart'
     show Color;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/selections/selections.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/selections/selections.dart'
     show SelectionsOverlay, selectionsTheming;
-import 'package:semi_design_flutter/src/monaco/editor/browser/view/renderingContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view/rendering_context.dart'
     show HorizontalPosition, HorizontalRange, IViewLines,
     IViewLayoutForRenderingContext, LineVisibleRanges, RenderingContext;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption, IComputedEditorOptions;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/fontInfo.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/font_info.dart'
     show FontInfo, FontInfoOptions;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -22,20 +22,20 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewEvents.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_events.dart'
     show ViewCursorStateChangedEvent;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
     show IPartialViewLinesViewportData, IViewModelForViewportData, ViewportData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model.dart'
     show Viewport;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
     show IEditorConfigurationForViewContext, IViewLayoutForViewContext,
     IViewModelForViewContext, ViewContext;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewEventHandler.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'
     show ColorScheme;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show ICssStyleCollector, IColorTheme;
 
 Map<String, dynamic> _map(dynamic value) =>

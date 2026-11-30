@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart';
-import 'package:semi_design_flutter/src/monaco/base/test/browser/testWindow.dart';
+import 'package:semi_design_flutter/src/monaco/base/test/browser/test_window.dart';
 
 const String truthJson = r"""
 {

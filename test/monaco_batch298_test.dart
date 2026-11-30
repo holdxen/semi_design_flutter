@@ -5,28 +5,28 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/services/semanticTokensProviderStyling.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_tokens_provider_styling.dart'
     show
         ILogServiceForSemanticStyling,
         ILanguageServiceForSemanticStyling,
         SemanticTokensProviderStyling;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/semanticTokensStyling.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_tokens_styling.dart'
     show ISemanticTokensStylingService, ISemanticTokensStylingServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/semanticTokensStylingService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_tokens_styling_service.dart'
     show
         IDocumentTokensProviderForStyling,
         IThemeServiceForSemanticStylingService,
         SemanticTokensStylingService,
         registration;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/get_semantic_tokens.dart'
     show SemanticTokensLegend;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/descriptors.dart'
     show SyncDescriptor;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/extensions.dart'
     show getSingletonServiceDescriptors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/testThemeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_theme_service.dart'
     show TestColorTheme;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Emitter, Event;

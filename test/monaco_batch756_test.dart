@@ -18,7 +18,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
         ISettableObservable,
         autorun,
         observableValue;
-import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/quickInputService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/quick_input_service.dart'
     as target;
 
 final Map<String, Object?> _truth = (jsonDecode(

@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'mips.dart' as mips;
+import './mips.dart' as mips;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

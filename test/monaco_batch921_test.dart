@@ -10,15 +10,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/columnRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/column_range.dart'
     show ColumnRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/lineDecorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/line_decorations.dart'
     show LineDecoration;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/inlineDecorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/inline_decorations.dart'
     show InlineDecoration, InlineDecorationType;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/ghostText.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/ghost_text.dart'
     show GhostText, GhostTextPart, GhostTextReplacement, IGhostTextLine;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/ghostText/ghost_text_view.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch921_truth.json');

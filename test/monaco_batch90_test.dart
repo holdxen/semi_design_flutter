@@ -4,7 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/defaultAccount.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/default_account.dart'
     show IPolicyData;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event, eventNone;
@@ -16,7 +16,7 @@ import 'package:semi_design_flutter/src/monaco/platform/configuration/common/con
         IConfigurationOverrides,
         IConfigurationServiceType,
         IConfigurationUpdateOptions;
-import 'package:semi_design_flutter/src/monaco/platform/policy/common/copilotManagedSettings.dart'
+import 'package:semi_design_flutter/src/monaco/platform/policy/common/copilot_managed_settings.dart'
     as cms;
 import 'package:semi_design_flutter/src/monaco/platform/policy/common/policy.dart'
     show PolicyDefinition;

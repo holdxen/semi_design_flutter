@@ -2,18 +2,18 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/contextview/windowControlsOverlay.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/contextview/window_controls_overlay.dart'
     as wco;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     as life;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
 import 'package:semi_design_flutter/src/monaco/base/test/common/mock.dart' as mock;
 import 'package:semi_design_flutter/src/monaco/base/test/common/utils.dart' as utils;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/recordingTimeApi.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/recording_time_api.dart'
     as rec;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/runWithFakedTimers.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/run_with_faked_timers.dart'
     as rwft;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/indentationRules.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/indentation_rules.dart'
     as indent;
 
 // ---------------------------------------------------------------------------

@@ -8,9 +8,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show EncodedTokenizationResult, TokenizationResult;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchCompile.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_compile.dart'
     show compile;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchLexer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_lexer.dart'
     show
         IColorThemeForMonarch,
         IConfigurationForMonarch,
@@ -19,7 +19,7 @@ import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/
         MonarchLineState,
         MonarchStackElement,
         MonarchTokenizer;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_types.dart'
     show
       IActionListCarrier,
       IExpandedMonarchLanguageAction,

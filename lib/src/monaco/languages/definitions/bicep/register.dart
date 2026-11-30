@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'bicep.dart' as bicep;
+import './bicep.dart' as bicep;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

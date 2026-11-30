@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/components/diffEditorViewZones/inlineDiffDeletedCodeMargin.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/components/diffEditorViewZones/inline_diff_deleted_code_margin.dart'
     as margin;
 
 final Map<String, dynamic> _truth =

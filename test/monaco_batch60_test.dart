@@ -12,9 +12,9 @@ import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contex
 import 'package:semi_design_flutter/src/monaco/platform/environment/common/environment.dart';
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show createDecorator;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/resolvedKeybindingItem.dart';
-import 'package:semi_design_flutter/src/monaco/platform/uriIdentity/common/uriIdentity.dart';
-import 'package:semi_design_flutter/src/monaco/platform/workspace/common/workspaceTrust.dart';
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/resolved_keybinding_item.dart';
+import 'package:semi_design_flutter/src/monaco/platform/uriIdentity/common/uri_identity.dart';
+import 'package:semi_design_flutter/src/monaco/platform/workspace/common/workspace_trust.dart';
 
 Map<String, dynamic> _truth() => jsonDecode(
       File('tool/ts2dart/batch60_truth.json').readAsStringSync(),

@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/languages/definitions/test/testRunner.dart' as TR;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/ITextModelBridge.dart' as IB;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/LspCapabilitiesRegistry.dart' as CR;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/monacoBridge.dart' as MB;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/typedChannel.dart' as TC;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/test/test_runner.dart' as TR;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/i_text_model_bridge.dart' as IB;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/lsp_capabilities_registry.dart' as CR;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/monaco_bridge.dart' as MB;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/typed_channel.dart' as TC;
 import 'package:semi_design_flutter/src/monaco/lsp/types.dart' as T;
 import 'package:semi_design_flutter/src/monaco/lsp/utils.dart' as U;
 

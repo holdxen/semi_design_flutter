@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/markerHoverParticipant.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/marker_hover_participant.dart'
     as sut;
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart'
     show IDomNodePagePosition;
@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show HoverAnchor, IEditorHoverStatusBar, IEditorHoverRenderContext, IRenderedHoverPart;
 
 final Map<String, Object?> _truth =

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggestInlineCompletions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggest_inline_completions.dart'
     as sut;
 
 final Map<String, Object?> _truth =

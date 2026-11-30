@@ -12,11 +12,11 @@ import '../../../../base/common/lifecycle.dart' show Disposable, DisposableStore
 import '../../../../base/common/observable.dart'
     show autorunWithStore, observableSignalFromEvent;
 import '../../../../base/common/cancellation.dart' show CancellationTokenSource;
-import '../../../browser/widget/diffEditor/features/hideUnchangedRegionsFeature.dart'
+import '../../../browser/widget/diffEditor/features/hide_unchanged_regions_feature.dart'
     show HideUnchangedRegionsFeature;
-import '../../../browser/widget/diffEditor/utils.dart'
+import '../../../browser/widget/diff_editor/utils.dart'
     show DisposableCancellationTokenSource;
-import '../../../common/core/ranges/lineRange.dart' show LineRange;
+import '../../../common/core/ranges/line_range.dart' show LineRange;
 
 /// 1:1: `class DiffEditorBreadcrumbsSource`.
 class DiffEditorBreadcrumbsSource extends Disposable {

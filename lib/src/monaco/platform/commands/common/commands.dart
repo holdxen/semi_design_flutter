@@ -12,9 +12,9 @@
 
 import '../../../base/common/event.dart' as event;
 import '../../../base/common/iterator.dart' as iterable;
-import '../../../base/common/jsonSchema.dart' show IJSONSchema;
+import '../../../base/common/json_schema.dart' show IJSONSchema;
 import '../../../base/common/lifecycle.dart' as lifecycle;
-import '../../../base/common/linkedList.dart' as linkedList;
+import '../../../base/common/linked_list.dart' as linkedList;
 import '../../../base/common/types.dart' as types;
 // `ICommandMetadata.description` is `ILocalizedString | string` in TS;
 // Dart carries that union as `Object` (action.ILocalizedString or String).

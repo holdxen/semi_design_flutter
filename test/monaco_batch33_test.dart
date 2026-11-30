@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/bufferDirtyTracker.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/buffer_dirty_tracker.test.dart'
     as bdt;
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/view/minimapDirtyRows.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/view/minimap_dirty_rows.test.dart'
     as mdr;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/view/overviewZoneManager.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/view/overview_zone_manager.test.dart'
     as ozone;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/core/range.test.dart'
     as range;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/textEdit.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/text_edit.test.dart'
     as te;
 
 void main() {

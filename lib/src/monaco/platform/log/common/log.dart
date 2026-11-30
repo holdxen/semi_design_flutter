@@ -3,7 +3,7 @@
 // infrastructure stubs (Emitter/Disposable/URI/ResourceMap/toErrorMessage/hash).
 // ---------------------------------------------------------------------------
 
-import '../../../base/common/errorMessage.dart' as error_message;
+import '../../../base/common/error_message.dart' as error_message;
 import '../../../base/common/event.dart' as events;
 import '../../../base/common/hash.dart' as hashLib;
 import '../../../base/common/lifecycle.dart' as lifecycle;

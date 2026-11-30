@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'graphql.dart' as graphql;
+import './graphql.dart' as graphql;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

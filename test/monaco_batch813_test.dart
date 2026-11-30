@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/widget/compressedVirtualizedScrollLayout.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/widget/compressed_virtualized_scroll_layout.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

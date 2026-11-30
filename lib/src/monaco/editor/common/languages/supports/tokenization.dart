@@ -16,10 +16,10 @@
 //    is built from `Map` in this port).
 // ---------------------------------------------------------------------------
 import '../../../../base/common/color.dart' show Color;
-import '../../../../platform/theme/common/themeService.dart'
+import '../../../../platform/theme/common/theme_service.dart'
     show IFontTokenOptions;
-import '../../config/fontInfo.dart' show sanitizeFontFamily;
-import '../../encodedTokenAttributes.dart'
+import '../../config/font_info.dart' show sanitizeFontFamily;
+import '../../encoded_token_attributes.dart'
     show ColorId, FontStyle, MetadataConsts, StandardTokenType;
 
 class ITokenThemeRule {

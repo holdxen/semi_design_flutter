@@ -10,8 +10,8 @@
 
 import 'dart:collection';
 
-import 'cancellation.dart' as cancellation;
-import 'lifecycle.dart' as lifecycle;
+import './cancellation.dart' as cancellation;
+import './lifecycle.dart' as lifecycle;
 
 /// 1:1: `export interface CacheResult<T> extends IDisposable`
 abstract class CacheResult<T> implements lifecycle.IDisposable {

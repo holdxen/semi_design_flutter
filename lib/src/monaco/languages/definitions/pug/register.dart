@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'pug.dart' as pug;
+import './pug.dart' as pug;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

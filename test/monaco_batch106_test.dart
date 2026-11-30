@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' hide Dimension;
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart'
     show mainWindow;
-import 'package:semi_design_flutter/src/monaco/editor/browser/config/elementSizeObserver.dart';
+import 'package:semi_design_flutter/src/monaco/editor/browser/config/element_size_observer.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/dimension.dart'
     show Dimension;
 

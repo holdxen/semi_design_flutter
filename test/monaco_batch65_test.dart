@@ -15,7 +15,7 @@ import 'package:semi_design_flutter/src/monaco/platform/markers/common/markers.d
         IRelatedInformation,
         IResourceMarker,
         MarkerSeverity;
-import 'package:semi_design_flutter/src/monaco/platform/markers/common/markerService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/markers/common/marker_service.dart'
     show MarkerService, unsupportedSchemas;
 
 Map<String, dynamic> _truth() => jsonDecode(

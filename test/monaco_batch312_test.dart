@@ -8,7 +8,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/cancellation.dart'
     show CancellationToken;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/getHover.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/get_hover.dart'
     show
       HoverForGetHover,
       IHoverProviderForGetHover,

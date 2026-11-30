@@ -15,7 +15,7 @@
 
 import '../../../common/actions.dart' show ActionRunner;
 import '../../../common/event.dart' show Emitter, Event;
-import '../../../common/keyCodes.dart' show KeyCode;
+import '../../../common/key_codes.dart' show KeyCode;
 import '../../../common/layout.dart' show AnchorAlignment;
 import '../../../common/lifecycle.dart' show Disposable, IDisposable;
 import '../../dom.dart' show EventType;
@@ -24,8 +24,8 @@ import '../contextview/contextview.dart'
     show
         CONTEXT_VIEW_MENU_MOTION_CLASS,
         contextViewMenuCloseAnimation;
-import '../hover/hoverDelegate2.dart' show getBaseLayerHoverDelegate;
-import '../hover/hoverDelegateFactory.dart' show getDefaultHoverDelegate;
+import '../hover/hover_delegate2.dart' show getBaseLayerHoverDelegate;
+import '../hover/hover_delegate_factory.dart' show getDefaultHoverDelegate;
 
 /// 1:1: `HTMLElement` carrier used by these dropdowns.
 class DropdownElement {

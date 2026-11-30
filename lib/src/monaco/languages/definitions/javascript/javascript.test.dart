@@ -1,7 +1,7 @@
 // Generated 1:1 from languages/definitions/javascript/javascript.test.ts
 // Data-only tokenization test (TS runtime truth via _node_toktest_extract.cjs).
 library;
-import '../test/testRunner.dart' as TR;
+import '../test/test_runner.dart' as TR;
 
 /// testTokenization('javascript')
 void runLanguagesDefinitionsJavascriptJavascriptTestCases() {

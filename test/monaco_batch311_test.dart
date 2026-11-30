@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/model.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/model.dart'
     show DiffItemSource, IDocumentDiffItem, IMultiDiffEditorModel;
 
 Map<String, dynamic> _truth() => jsonDecode(

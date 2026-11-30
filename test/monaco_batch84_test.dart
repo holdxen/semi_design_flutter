@@ -10,15 +10,15 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IObservable, IReader;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/treeSitter/treeSitterThemeService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/treeSitter/tree_sitter_theme_service.dart'
     as theme;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/treeSitter/treeSitterLibraryService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/treeSitter/tree_sitter_library_service.dart'
     as libsvc;
-import 'package:semi_design_flutter/src/monaco/platform/dataChannel/common/dataChannel.dart'
+import 'package:semi_design_flutter/src/monaco/platform/dataChannel/common/data_channel.dart'
     as dc;
-import 'package:semi_design_flutter/src/monaco/platform/observable/common/wrapInReloadableClass.dart'
+import 'package:semi_design_flutter/src/monaco/platform/observable/common/wrap_in_reloadable_class.dart'
     as wrapRel;
-import 'package:semi_design_flutter/src/monaco/platform/observable/common/wrapInHotClass.dart'
+import 'package:semi_design_flutter/src/monaco/platform/observable/common/wrap_in_hot_class.dart'
     as wrapHot;
 
 Map<String, dynamic> _truth() => jsonDecode(

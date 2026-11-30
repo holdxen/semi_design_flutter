@@ -15,10 +15,10 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'arraysFind.dart' as arraysFind;
-import 'cancellation.dart' as cancellation;
-import 'errors.dart' as errors;
-import 'sequence.dart' as seq;
+import './arrays_find.dart' as arraysFind;
+import './cancellation.dart' as cancellation;
+import './errors.dart' as errors;
+import './sequence.dart' as seq;
 
 /// JS truthiness (`!!value`).
 bool _isFalsy(Object? value) {

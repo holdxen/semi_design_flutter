@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/comment/test/browser/blockCommentCommand.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/comment/test/browser/block_comment_command.test.dart'
     as official;
 
 final Map<String, Object?> _truth =

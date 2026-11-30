@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/languages/features/typescript/lib/typescriptServices.d.dart' as ts;
+import 'package:semi_design_flutter/src/monaco/languages/features/typescript/lib/typescript_services.d.dart' as ts;
 // ignore: unused_import
 import 'package:semi_design_flutter/src/monaco/deprecated/editor/editor.main.dart' as barrel;
 

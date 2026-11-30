@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codelens/browser/codelensWidget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/codelens/browser/codelens_widget.dart'
     as target;
 
 final Map<String, Object?> _truth = (jsonDecode(

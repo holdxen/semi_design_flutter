@@ -13,7 +13,7 @@ import 'dart:async' show Future, FutureOr;
 
 import '../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../base/common/event.dart' show Event;
-import '../../../base/common/htmlContent.dart' show IMarkdownString;
+import '../../../base/common/html_content.dart' show IMarkdownString;
 import '../../../base/common/resources.dart' show basename;
 import '../../../base/common/severity.dart' show Severity;
 import '../../../base/common/themables.dart' show ThemeIcon;

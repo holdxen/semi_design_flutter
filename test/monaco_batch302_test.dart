@@ -5,12 +5,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/markdownRenderer.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/markdown_renderer.dart'
     show MarkdownSanitizerConfig;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/browser/editorMarkdownSanitizer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/editor_markdown_sanitizer.dart'
     show IEditorForMarkdownSanitizer, getEditorMarkdownSanitizerConfig;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorMarkdownImagesOptions;
 
 Map<String, dynamic> _truth() => jsonDecode(

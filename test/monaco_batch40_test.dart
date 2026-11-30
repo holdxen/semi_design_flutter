@@ -10,7 +10,7 @@ import 'package:semi_design_flutter/src/monaco/languages/definitions/graphql/gra
 import 'package:semi_design_flutter/src/monaco/languages/definitions/csp/csp.dart' as csp;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/typescript/typescript.dart' as ts;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2.dart' as fm2;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchTypes.dart';
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_types.dart';
 
 void main() {
   group('batch40 / language definitions', () {

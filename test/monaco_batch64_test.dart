@@ -5,13 +5,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/platform/clipboard/common/clipboardService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/clipboard/common/clipboard_service.dart'
     show IClipboardService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show createDecorator;
 import 'package:semi_design_flutter/src/monaco/platform/label/common/label.dart'
     show ILabelService, Verbosity;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textResourceConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_resource_configuration.dart'
     show ITextResourceConfigurationService, ITextResourcePropertiesService;
 
 Map<String, dynamic> _truth() => jsonDecode(

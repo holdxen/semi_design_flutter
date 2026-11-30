@@ -9,22 +9,22 @@ import 'dart:io';
 
 import '../../../../base/test/common/utils.dart'
     show ensureNoDisposablesAreLeakedInTestSuite;
-import '../../../common/core/edits/textEdit.dart' show TextEdit;
+import '../../../common/core/edits/text_edit.dart' show TextEdit;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/core/text/abstractText.dart' show ArrayText;
-import '../../../common/diff/defaultLinesDiffComputer/defaultLinesDiffComputer.dart'
+import '../../../common/core/text/abstract_text.dart' show ArrayText;
+import '../../../common/diff/defaultLinesDiffComputer/default_lines_diff_computer.dart'
     show DefaultLinesDiffComputer;
-import '../../../common/diff/linesDiffComputer.dart'
+import '../../../common/diff/lines_diff_computer.dart'
     show
       ILinesDiffComputer,
       ILinesDiffComputerOptions,
       LinesDiff,
       MovedText;
-import '../../../common/diff/legacyLinesDiffComputer.dart'
+import '../../../common/diff/legacy_lines_diff_computer.dart'
     show LegacyLinesDiffComputer;
-import '../../../common/diff/rangeMapping.dart'
+import '../../../common/diff/range_mapping.dart'
     show DetailedLineRangeMapping, RangeMapping;
-import '../../../common/diff/verifyLinesDiff.dart' show verifyLinesDiff;
+import '../../../common/diff/verify_lines_diff.dart' show verifyLinesDiff;
 
 class FixtureData {
   FixtureData({

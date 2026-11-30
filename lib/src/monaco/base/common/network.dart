@@ -1,11 +1,11 @@
 // 1:1 port of vscode/src/vs/base/common/network.ts
 // 严格 1:1 翻译，勿改类名/API。
-import 'errors.dart' as errors;
-import 'lifecycle.dart' show IDisposable, IReference, toDisposable;
-import 'path.dart' as paths;
-import 'platform.dart' as platform;
-import 'strings.dart' show equalsIgnoreCase, startsWithIgnoreCase;
-import 'uri.dart' show URI, UriChange, UriComponents;
+import './errors.dart' as errors;
+import './lifecycle.dart' show IDisposable, IReference, toDisposable;
+import './path.dart' as paths;
+import './platform.dart' as platform;
+import './strings.dart' show equalsIgnoreCase, startsWithIgnoreCase;
+import './uri.dart' show URI, UriChange, UriComponents;
 
 /// 1:1: `export namespace Schemas`
 class Schemas {

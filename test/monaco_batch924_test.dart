@@ -8,9 +8,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/services/unicodeTextModelHighlighter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/unicode_text_model_highlighter.dart'
     show UnicodeHighlighterOptions;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/unicodeHighlighter/browser/unicode_highlighter.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch924_truth.json');

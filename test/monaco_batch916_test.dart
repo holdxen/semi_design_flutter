@@ -8,9 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/longDistancePreviewEditor.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/long_distance_preview_editor.dart'
     show expandLineRangeWithContext, growUntilVariableBoundaries;
 
 class _FakeTextModel {

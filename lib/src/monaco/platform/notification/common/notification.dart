@@ -11,8 +11,8 @@ import '../../../base/common/severity.dart' show Severity;
 import '../../../nls.dart' show localize;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
-import './notificationLegacy.dart' show LegacyExtensionLinkParsing;
-import './notificationTelemetry.dart' show NotificationTelemetry;
+import './notification_legacy.dart' show LegacyExtensionLinkParsing;
+import './notification_telemetry.dart' show NotificationTelemetry;
 
 /// 1:1: `export const INotificationService = createDecorator(...)`.
 final ServiceIdentifier<INotificationServiceType> INotificationService =

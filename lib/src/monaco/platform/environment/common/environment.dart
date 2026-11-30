@@ -10,7 +10,7 @@
 import '../../../base/common/uri.dart' show URI;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator, refineServiceDecorator;
-import 'argv.dart' show NativeParsedArgs;
+import './argv.dart' show NativeParsedArgs;
 
 /// 1:1: `export const IEnvironmentService = createDecorator<IEnvironmentService>('environmentService')`
 final ServiceIdentifier<IEnvironmentServiceType> IEnvironmentService =

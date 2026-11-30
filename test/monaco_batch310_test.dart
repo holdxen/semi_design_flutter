@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/services/codeEditorService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/services/code_editor_service.dart'
     show ICodeEditorService, ICodeEditorServiceType, isCodeEditorServiceRegistered;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show Util;

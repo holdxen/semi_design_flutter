@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/languages/defaultDocumentColorsComputer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/languages/default_document_colors_computer.test.dart'
     as ddc;
 
 void main() {

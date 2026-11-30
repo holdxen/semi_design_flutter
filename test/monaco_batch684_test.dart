@@ -4,13 +4,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/view/viewOverlays.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view/view_overlays.dart'
     show
         ContentViewOverlays,
         MarginViewOverlays,
         ViewOverlayLine,
         ViewOverlays;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/stringBuilder.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/string_builder.dart'
     show StringBuilder;
 
 final Map<String, Object?> _truth =

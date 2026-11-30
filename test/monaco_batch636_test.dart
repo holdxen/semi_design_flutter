@@ -9,13 +9,13 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/decorationProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/decoration_provider.dart'
     show LineFontChangingDecoration, LineHeightChangingDecoration;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/annotations.dart'
     show IAnnotationUpdate;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizationFontDecorationsProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenization_font_decorations_provider.dart'
     show
         FontTokenAnnotation,
         FontTokensChangedEventForProvider,

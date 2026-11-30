@@ -4,11 +4,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/services/codeEditorService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/services/code_editor_service.dart'
     show ICodeEditorService;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/codeEditorContributions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_contributions.dart'
     show IEditorContributionDescriptionForCodeEditor;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/codeEditorWidget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_widget.dart'
     show
         ICodeEditorWidgetOptions,
         configureCodeEditorWidgetConfigurationForReplay,
@@ -18,9 +18,9 @@ import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/
         configureCodeEditorWidgetDragAndDropObserverForReplay,
         configureCodeEditorWidgetEditorIdForReplay,
         configureCodeEditorWidgetExtensionsRegistryForReplay;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/embeddedCodeEditorWidget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/embedded_code_editor_widget.dart'
     show EmbeddedCodeEditorWidget, getOuterEditor;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;

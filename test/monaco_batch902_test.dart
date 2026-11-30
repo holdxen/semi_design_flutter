@@ -5,7 +5,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/rename_symbol_processor.dart'
     as sut;
 
 class _FakeTokens {

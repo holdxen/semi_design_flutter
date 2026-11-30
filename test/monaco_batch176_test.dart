@@ -5,12 +5,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/color.dart' as color;
-import 'package:semi_design_flutter/src/monaco/editor/common/editorTheme.dart' as et;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/colors.dart' as md;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/symbolIcons/browser/symbolIcons.dart' as si;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colorUtils.dart' as cu;
+import 'package:semi_design_flutter/src/monaco/editor/common/editor_theme.dart' as et;
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/colors.dart' as md;
+import 'package:semi_design_flutter/src/monaco/editor/contrib/symbolIcons/browser/symbol_icons.dart' as si;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/color_utils.dart' as cu;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart' as theme;
-import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/testThemeService.dart' as testing;
+import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_theme_service.dart' as testing;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch176_truth.json').readAsStringSync())

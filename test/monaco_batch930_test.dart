@@ -11,8 +11,8 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/contentHoverRendered.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/content_hover_rendered.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show HoverAnchor, IHoverPart;
 
 Map<String, Object?> _loadTruth() {

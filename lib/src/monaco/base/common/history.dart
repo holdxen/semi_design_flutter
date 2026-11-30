@@ -9,10 +9,10 @@
 //   - `[Symbol.iterator]()` -> `Iterable<T>`.
 // ---------------------------------------------------------------------------
 
-import 'collections.dart' as collections;
-import 'event.dart' as event;
-import 'lifecycle.dart' as lifecycle;
-import 'navigator.dart' as navigator;
+import './collections.dart' as collections;
+import './event.dart' as event;
+import './lifecycle.dart' as lifecycle;
+import './navigator.dart' as navigator;
 
 /// 1:1: `export interface IHistory<T>`
 abstract class IHistory<T> {

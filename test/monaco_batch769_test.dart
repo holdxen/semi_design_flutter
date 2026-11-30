@@ -17,25 +17,25 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/defaultDocumentColorsComputer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/default_document_colors_computer.dart'
     show IColor, IColorInformation;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/color.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/color_picker/browser/color.dart'
     show DocumentColorProvider;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/color_picker_model.dart'
     show ColorPickerModel, IColorPresentation;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerParticipantUtils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/color_picker_participant_utils.dart'
     show BaseColor;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hoverColorPickerParticipant.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/hoverColorPicker/hover_color_picker_participant.dart'
     as target;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverOperation.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_operation.dart'
     show HoverStartSource;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show
         HoverAnchor,
         HoverForeignElementAnchor,

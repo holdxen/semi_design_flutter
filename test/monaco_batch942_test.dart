@@ -10,7 +10,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/services/abstractCodeEditorService.dart';
+import 'package:semi_design_flutter/src/monaco/editor/browser/services/abstract_code_editor_service.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch942_truth.json');

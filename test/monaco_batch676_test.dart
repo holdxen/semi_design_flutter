@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggest.dart'
     show CompletionItem;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggestMemory.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggest_memory.dart'
     show LRUMemory, MemItem, NoMemory, PrefixMemory, SuggestMemoryService;
 
 final Map<String, Object?> _truth =

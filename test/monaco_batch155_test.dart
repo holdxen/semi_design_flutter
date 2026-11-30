@@ -5,11 +5,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/aria/aria.dart' as aria;
-import 'package:semi_design_flutter/src/monaco/base/common/keyCodes.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart'
     show KeyCode, KeyMod;
-import 'package:semi_design_flutter/src/monaco/editor/browser/config/tabFocus.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/config/tab_focus.dart'
     show TabFocus;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/toggleTabFocusMode/browser/toggle_tab_focus_mode.dart'
     as ttf;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServicesAccessor, ServiceIdentifier;

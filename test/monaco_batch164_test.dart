@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/markdownRenderer.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/markdown_renderer.dart'
     as mr;
 
 final Map<String, dynamic> T =

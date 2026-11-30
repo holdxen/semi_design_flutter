@@ -16,7 +16,7 @@
 import 'dart:async';
 
 import '../../dom.dart' as dom;
-import '../../domStylesheets.dart' as domStylesheets;
+import '../../dom_stylesheets.dart' as domStylesheets;
 import '../../touch.dart' as touch;
 import '../../../common/async.dart' as async;
 import '../../../common/event.dart' as events;

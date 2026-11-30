@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../cells/semi_cell_types.dart';
-import '../../../internal/growing_entry/semi_growing_entry.dart';
+import '../../growing_entry/semi_growing_entry.dart';
 
 /// `UriOverlayEditor` (`uri-overlay-editor.tsx:17-49`): a read-only link with
 /// a pencil that swaps the box for an editable entry.

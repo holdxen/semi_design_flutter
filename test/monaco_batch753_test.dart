@@ -7,13 +7,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/textureAtlas.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/texture_atlas.dart'
     show TextureAtlas;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/gpuUtils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/gpu_utils.dart'
     show GpuDomBridge;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/rectangleRenderer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/rectangle_renderer.dart'
     show RectangleRenderer;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/viewGpuContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/view_gpu_context.dart'
     as vg;
 
 final Map<String, Object?> _truth =

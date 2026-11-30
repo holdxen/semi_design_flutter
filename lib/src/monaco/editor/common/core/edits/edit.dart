@@ -12,7 +12,7 @@ import 'dart:collection';
 
 import '../../../../base/common/arrays.dart' as arrays;
 import '../../../../base/common/errors.dart';
-import '../ranges/offsetRange.dart';
+import '../ranges/offset_range.dart';
 
 /// 1:1: `BaseEdit<T, TEdit>`
 abstract class BaseEdit<T extends BaseReplacement<T>, TEdit extends BaseEdit<T, TEdit>> {

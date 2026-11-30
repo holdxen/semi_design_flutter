@@ -5,15 +5,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/stringEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/string_edit.dart'
     show StringEdit, StringReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/text/positionToOffsetImpl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/text/position_to_offset_impl.dart'
     show PositionOffsetTransformer;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/editKind.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/edit_kind.dart'
     show IEditKindTextModel, computeEditKind;
 
 Map<String, dynamic> _truth() => jsonDecode(

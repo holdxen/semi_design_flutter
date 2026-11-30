@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/controller/imeRecordedTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/controller/ime_recorded_types.dart'
     as t;
 
 Map<String, dynamic> _truth() => jsonDecode(

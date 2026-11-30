@@ -9,19 +9,19 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show autorun;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/structuredLogger.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/structured_logger.dart'
     as logger;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/debugVisualization.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/debug_visualization.dart'
     as dv;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/rect.dart'
     show Rect;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/standaloneTreeSitterLibraryService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/standalone_tree_sitter_library_service.dart'
     as standalone;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/services/testTreeSitterLibraryService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/services/test_tree_sitter_library_service.dart'
     as testlib;
-import 'package:semi_design_flutter/src/monaco/platform/dataChannel/browser/forwardingTelemetryService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/dataChannel/browser/forwarding_telemetry_service.dart'
     as fwd;
-import 'package:semi_design_flutter/src/monaco/platform/dataChannel/common/dataChannel.dart'
+import 'package:semi_design_flutter/src/monaco/platform/dataChannel/common/data_channel.dart'
     show CoreDataChannel, IDataChannelServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetry.dart'
     show ITelemetryData, ITelemetryServiceType;

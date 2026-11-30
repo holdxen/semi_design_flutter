@@ -1,10 +1,10 @@
 // 1:1 port of vscode/src/vs/base/common/filters.ts
 // 严格 1:1 翻译，勿改类名/API。
-import 'charCode.dart' show CharCode;
-import 'map.dart' show LRUCache;
-import 'naturalLanguage/korean.dart' show getKoreanAltChars;
-import 'normalization.dart' show tryNormalizeToBase;
-import 'strings.dart' as strings;
+import './char_code.dart' show CharCode;
+import './map.dart' show LRUCache;
+import './naturalLanguage/korean.dart' show getKoreanAltChars;
+import './normalization.dart' show tryNormalizeToBase;
+import './strings.dart' as strings;
 
 /// 1:1: `export interface IFilter` (callable)
 typedef IFilter = List<IMatch>? Function(String word, String wordToMatchAgainst);

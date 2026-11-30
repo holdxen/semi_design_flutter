@@ -9,14 +9,14 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/smartSelect/browser/bracketSelections.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/smartSelect/browser/bracket_selections.dart'
     show
         BracketSelectionRangeProvider,
         IBracketInfo,
         IBracketPairs,
         IBracketSelectionModel,
         IFoundBracket;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/smartSelect/browser/wordSelections.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/smartSelect/browser/word_selections.dart'
     show SelectionRange;
 
 Map<String, dynamic> _truth() => jsonDecode(
@@ -138,7 +138,7 @@ void main() {
     expect(statics['maxDuration'], 30);
     expect(statics['maxRounds'], 2);
     final src = File(
-      'lib/src/monaco/editor/contrib/smartSelect/browser/bracketSelections.dart',
+      'lib/src/monaco/editor/contrib/smartSelect/browser/bracket_selections.dart',
     ).readAsStringSync();
     expect(src, contains('static int _maxDuration = 30'));
     expect(src, contains('static const int _maxRounds = 2'));

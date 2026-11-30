@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/editorState/test/browser/editorState.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/editorState/test/browser/editor_state.test.dart'
     as es;
 
 void main() {

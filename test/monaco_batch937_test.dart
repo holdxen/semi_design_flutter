@@ -7,13 +7,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/fuzzyScorer.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/fuzzy_scorer.dart'
     show prepareQuery;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show SymbolTag;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/quickAccess/browser/goto_symbol_quick_access.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch937_truth.json');

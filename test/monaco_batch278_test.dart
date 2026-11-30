@@ -10,9 +10,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show IPosition, Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textResourceConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_resource_configuration.dart'
     show ITextResourceConfigurationChangeEvent;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textResourceConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_resource_configuration_service.dart'
     show
         ITextResourceConfigLanguageService,
         ITextResourceConfigModel,

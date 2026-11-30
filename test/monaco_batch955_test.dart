@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/contentWidgets/contentWidgets.dart';
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/contentWidgets/content_widgets.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show IPosition, Position;
 

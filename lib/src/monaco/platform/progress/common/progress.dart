@@ -15,9 +15,9 @@ import '../../../base/common/lifecycle.dart'
     show Disposable, DisposableStore, toDisposable;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
-import '../../notification/common/notificationLegacy.dart'
+import '../../notification/common/notification_legacy.dart'
     show LegacyExtensionLinkParsing;
-import '../../notification/common/notificationTelemetry.dart'
+import '../../notification/common/notification_telemetry.dart'
     show NotificationTelemetry;
 
 /// 1:1: `export const IProgressService = createDecorator(...)`.

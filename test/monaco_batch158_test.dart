@@ -6,20 +6,20 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;
 import 'package:semi_design_flutter/src/monaco/base/common/ime.dart' as ime;
-import 'package:semi_design_flutter/src/monaco/base/common/keyCodes.dart' as keyCodes;
+import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart' as keyCodes;
 import 'package:semi_design_flutter/src/monaco/base/common/keybindings.dart' as kb;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import 'package:semi_design_flutter/src/monaco/platform/commands/common/commands.dart' as commands;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart' as contextkey;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/abstractKeybindingService.dart' as aks;
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/abstract_keybinding_service.dart' as aks;
 import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybinding.dart' as keybinding;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindingResolver.dart' as resolver;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/resolvedKeybindingItem.dart' as resolvedItem;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/test/common/mockKeybindingService.dart' as mock;
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybinding_resolver.dart' as resolver;
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/resolved_keybinding_item.dart' as resolvedItem;
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/test/common/mock_keybinding_service.dart' as mock;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart' as log;
 import 'package:semi_design_flutter/src/monaco/platform/notification/common/notification.dart' as notification;
 import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetry.dart' as telemetry;
-import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetryUtils.dart' as telemetryUtils;
+import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetry_utils.dart' as telemetryUtils;
 
 final Map<String, dynamic> T =
     jsonDecode(r"""{

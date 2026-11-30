@@ -7,7 +7,7 @@ import 'package:semi_design_flutter/src/monaco/nls.dart' show localize;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' as mplat;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart';
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkeys.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/editorContextKeys.dart';
+import 'package:semi_design_flutter/src/monaco/editor/common/editor_context_keys.dart';
 
 /// Minimal IContextKey that captures nothing; createKey records defaultValue.
 class _CaptureKey<T> implements IContextKey<T> {

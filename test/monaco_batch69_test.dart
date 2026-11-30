@@ -9,9 +9,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show DisposableStore;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier;
-import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/serviceCollection.dart'
+import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/service_collection.dart'
     show ServiceCollection;
-import 'package:semi_design_flutter/src/monaco/platform/instantiation/test/common/instantiationServiceMock.dart'
+import 'package:semi_design_flutter/src/monaco/platform/instantiation/test/common/instantiation_service_mock.dart'
     as m;
 
 Map<String, dynamic> _truth() => jsonDecode(

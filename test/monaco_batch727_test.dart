@@ -7,7 +7,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/screenReaderContentSimple.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/screen_reader_content_simple.dart'
     as sr;
 
 final Map<String, Object?> _truth =

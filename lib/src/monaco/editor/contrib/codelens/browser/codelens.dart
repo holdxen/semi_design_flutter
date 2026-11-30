@@ -18,9 +18,9 @@ import '../../../../base/common/lifecycle.dart'
 import '../../../../base/common/types.dart' show assertType;
 import '../../../../base/common/uri.dart' show URI;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/languageFeatureRegistry.dart'
+import '../../../common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
-import '../../../common/services/languageFeatures.dart'
+import '../../../common/services/language_features.dart'
     show ILanguageFeaturesService, ILanguageFeaturesServiceType;
 import '../../../common/services/model.dart' show IModelService, IModelServiceType;
 import '../../../../platform/commands/common/commands.dart'

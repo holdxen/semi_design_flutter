@@ -3,7 +3,7 @@ import '../../dom.dart' as dom;
 import '../../../common/event.dart' as event;
 import '../../../common/lifecycle.dart' as lifecycle;
 import '../hover/hover.dart' show HoverStyle;
-import '../hover/hoverDelegate2.dart' show getBaseLayerHoverDelegate;
+import '../hover/hover_delegate2.dart' show getBaseLayerHoverDelegate;
 
 /// 1:1: `export interface ISwitchOptions`.
 class ISwitchOptions {

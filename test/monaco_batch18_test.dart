@@ -1,15 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/objectCollectionBuffer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/object_collection_buffer.dart'
     as ocb;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/raster.dart'
     as raster;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageSelector.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_selector.dart'
     as sel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/treeViewsDnd.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/tree_views_dnd.dart'
     as dnd;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverActionIds.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_action_ids.dart'
     as hover;
 
 int _score(

@@ -9,9 +9,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/links/browser/getLinks.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/links/browser/get_links.dart'
     show ILink;
-import 'package:semi_design_flutter/src/monaco/base/common/htmlContent.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/html_content.dart'
     show MarkdownString;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/links/browser/links.dart';
 

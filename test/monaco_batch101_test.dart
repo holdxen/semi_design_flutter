@@ -3,8 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/formattedTextRenderer.dart';
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart';
+import 'package:semi_design_flutter/src/monaco/base/browser/formatted_text_renderer.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart';
 

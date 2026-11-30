@@ -7,7 +7,7 @@ import 'dart:async';
 import '../../../common/cancellation.dart' show CancellationToken;
 import '../../../common/lifecycle.dart' show IDisposable;
 import '../../dom.dart' show DomElement;
-import 'hoverDelegate.dart' show IHoverDelegate;
+import './hover_delegate.dart' show IHoverDelegate;
 
 /// 1:1: `const enum HoverStyle`.
 class HoverStyle {

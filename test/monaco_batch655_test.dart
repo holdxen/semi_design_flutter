@@ -10,9 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/standalone/standaloneEnums.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/standalone/standalone_enums.dart'
     as enums;
-import 'package:semi_design_flutter/src/monaco/languages/features/typescript/languageFeatures.dart'
+import 'package:semi_design_flutter/src/monaco/languages/features/typescript/language_features.dart'
     show
         Adapter,
         CodeActionAdaptor,

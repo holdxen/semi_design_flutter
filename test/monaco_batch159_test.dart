@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/indexedDB.dart' as idb;
+import 'package:semi_design_flutter/src/monaco/base/browser/indexed_db.dart' as idb;
 import 'package:semi_design_flutter/src/monaco/base/common/cancellation.dart' as cancellation;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' as platform;
 import 'package:semi_design_flutter/src/monaco/base/common/stream.dart' as stream;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
-import 'package:semi_design_flutter/src/monaco/platform/files/browser/htmlFileSystemProvider.dart' as hp;
-import 'package:semi_design_flutter/src/monaco/platform/files/browser/webFileSystemAccess.dart' as wfsa;
+import 'package:semi_design_flutter/src/monaco/platform/files/browser/html_file_system_provider.dart' as hp;
+import 'package:semi_design_flutter/src/monaco/platform/files/browser/web_file_system_access.dart' as wfsa;
 import 'package:semi_design_flutter/src/monaco/platform/files/common/files.dart' as files;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart' as log;
 

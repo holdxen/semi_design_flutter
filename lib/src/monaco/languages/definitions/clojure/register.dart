@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'clojure.dart' as clojure;
+import './clojure.dart' as clojure;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

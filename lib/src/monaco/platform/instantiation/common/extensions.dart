@@ -5,8 +5,8 @@
 // branch (`instanceof SyncDescriptor` / wrap-in-SyncDescriptor) is preserved.
 // ---------------------------------------------------------------------------
 
-import 'descriptors.dart';
-import 'instantiation.dart' show ServiceIdentifier;
+import './descriptors.dart';
+import './instantiation.dart' show ServiceIdentifier;
 
 /// 1:1: `const _registry: [ServiceIdentifier<any>, SyncDescriptor<any>][] = []`
 final List<List<Object?>> _registry = <List<Object?>>[];

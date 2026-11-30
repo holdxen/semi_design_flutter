@@ -18,7 +18,7 @@ import 'dart:math' show Random;
 
 import '../../../base/common/event.dart' show Emitter;
 import '../../../base/common/lifecycle.dart' show IDisposable;
-import 'lib/typescriptServicesMetadata.dart' as tsversion;
+import './lib/typescript_services_metadata.dart' as tsversion;
 
 //#region enums copied from typescript to prevent loading the entire typescriptServices ---
 

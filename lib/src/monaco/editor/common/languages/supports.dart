@@ -6,9 +6,9 @@
 // `ILanguageIdCodec` from the port.
 // ---------------------------------------------------------------------------
 
-import '../tokens/lineTokens.dart'
+import '../tokens/line_tokens.dart'
     show ILanguageIdCodec, IViewLineTokens, LineTokens;
-import '../encodedTokenAttributes.dart' show StandardTokenType;
+import '../encoded_token_attributes.dart' show StandardTokenType;
 
 /// 1:1: `createScopedLineTokens`.
 ScopedLineTokens createScopedLineTokens(LineTokens context, int offset) {

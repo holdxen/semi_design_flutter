@@ -10,11 +10,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/color.dart' as color;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;
 import 'package:semi_design_flutter/src/monaco/base/common/themables.dart' as themables;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/platform/theme/browser/iconsStyleSheet.dart' as iss;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/iconRegistry.dart' as icons;
+import 'package:semi_design_flutter/src/monaco/platform/theme/browser/icons_style_sheet.dart' as iss;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/icon_registry.dart' as icons;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart' as theme;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart' as ts;
-import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/testThemeService.dart' as testing;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart' as ts;
+import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_theme_service.dart' as testing;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch175_truth.json').readAsStringSync())

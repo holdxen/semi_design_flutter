@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/objectCollectionBuffer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/object_collection_buffer.test.dart'
     as ocb;
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/view/minimapCharRenderer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/view/minimap_char_renderer.test.dart'
     as mcr;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/controller/cursorAtomicMoveOperations.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/controller/cursor_atomic_move_operations.test.dart'
     as cam;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/languageSelector.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/language_selector.test.dart'
     as ls;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/find/test/browser/replacePattern.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/find/test/browser/replace_pattern.test.dart'
     as rp;
 
 void main() {

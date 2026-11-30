@@ -10,8 +10,8 @@ import 'dart:collection' show HashMap;
 import '../common/decorators.dart' show memoize;
 import '../common/event.dart' as event;
 import '../common/lifecycle.dart' as lifecycle;
-import '../common/linkedList.dart' show LinkedList;
-import 'dom.dart'
+import '../common/linked_list.dart' show LinkedList;
+import './dom.dart'
     show
         DomElement,
         DomEvent,
@@ -22,8 +22,8 @@ import 'dom.dart'
         onDidRegisterWindow,
         scheduleAtNextAnimationFrame,
         windowCarrier;
-import 'pixelRatio.dart' show matchMediaProvider;
-import 'window.dart' show CodeWindow, mainWindow;
+import './pixel_ratio.dart' show matchMediaProvider;
+import './window.dart' show CodeWindow, mainWindow;
 
 /// 1:1: `export namespace EventType`
 class EventType {

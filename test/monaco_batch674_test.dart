@@ -8,11 +8,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/editOperation.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/format/browser/formatActions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/format/browser/format_actions.dart'
     show
         FormatDocumentAction,
         FormatOnType,

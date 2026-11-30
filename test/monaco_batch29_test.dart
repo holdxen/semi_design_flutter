@@ -2,11 +2,11 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/marked/marked.d.dart' as marked;
-import 'package:semi_design_flutter/src/monaco/base/common/worker/webWorker.dart' as ww;
-import 'package:semi_design_flutter/src/monaco/base/test/common/timeTravelScheduler.dart' as tts;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/index.dart' as sched;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimapCharRendererFactory.dart' as mcf;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/editorWorkerHost.dart' as ewh;
+import 'package:semi_design_flutter/src/monaco/base/common/worker/web_worker.dart' as ww;
+import 'package:semi_design_flutter/src/monaco/base/test/common/time_travel_scheduler.dart' as tts;
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/index.dart' as sched;
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimap_char_renderer_factory.dart' as mcf;
+import 'package:semi_design_flutter/src/monaco/editor/common/services/editor_worker_host.dart' as ewh;
 import 'package:semi_design_flutter/src/monaco/lsp/utils.dart' as lsp;
 
 // ---- fakes -----------------------------------------------------------------

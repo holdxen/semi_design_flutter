@@ -2,7 +2,7 @@
 // FreeMarker2 exports 6 variants, each `{conf, language}` built by factory
 // functions (createLangConfiguration/createMonarchLanguage[Auto]). The values
 // below are evaluated from the real TS source via the TypeScript compiler.
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchTypes.dart';
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_types.dart';
 
 /// 1:1: `export const TagAngleInterpolationDollar = { conf, language }`
 final class TagAngleInterpolationDollarDef {

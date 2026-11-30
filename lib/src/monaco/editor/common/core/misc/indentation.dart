@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/strings.dart' as strings;
-import '../cursorColumns.dart';
+import '../cursor_columns.dart';
 
 /// 1:1: `_normalizeIndentationFromWhitespace`
 String _normalizeIndentationFromWhitespace(

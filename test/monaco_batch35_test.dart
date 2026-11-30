@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/mouseCursor/mouseCursor.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/mouseCursor/mouse_cursor.dart'
     as mc;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/cursorColumns.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/cursor_columns.test.dart'
     as cc;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/stringEdit.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/string_edit.test.dart'
     as se;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/textChange.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/text_change.test.dart'
     as tc;
 
 void main() {

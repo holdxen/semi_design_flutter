@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'ruby.dart' as ruby;
+import './ruby.dart' as ruby;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

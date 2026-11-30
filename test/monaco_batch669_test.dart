@@ -14,13 +14,13 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show IPosition, Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/abstractSyntaxTokenBackend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/abstract_syntax_token_backend.dart'
     show AttachedViews;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show EncodedTokenizationResult, TokenizationRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/mirrorTextModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/mirror_text_model.dart'
     show IModelContentChange;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizerSyntaxTokenBackend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizer_syntax_token_backend.dart'
     show
         FontTokensUpdate,
         IBackgroundTokenizerForSyntaxTokenBackend,
@@ -28,14 +28,14 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokeni
         TokenizationSupportForSyntaxTokenBackend,
         TokenizerSyntaxTextModel,
         TokenizerSyntaxTokenBackend;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModelTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model_tokens.dart'
     show
         IBackgroundTokenizationStoreForTokenModel,
         IStateForTokenization,
         ITextModelForTokenModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/contiguousMultilineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/contiguous_multiline_tokens.dart'
     show ContiguousMultilineTokens;
 
 final Map<String, Object?> _truth =

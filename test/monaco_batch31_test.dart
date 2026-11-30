@@ -1,19 +1,19 @@
 import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/css/decorationStyleCache.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/css/decoration_style_cache.dart'
     show DecorationStyleCache;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/glyphRasterizer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/glyph_rasterizer.dart'
     as gr;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/raster.dart'
     show TextMetrics;
-import 'package:semi_design_flutter/src/monaco/editor/common/encodedTokenAttributes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/encoded_token_attributes.dart'
     show ColorId;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/lineRange.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/line_range.test.dart'
     as lr;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/stringBuilder.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/string_builder.test.dart'
     as sb;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/textLength.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/text_length.test.dart'
     as tl;
 
 // ---- fake canvas -----------------------------------------------------------

@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/services/codeEditorService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/services/code_editor_service.dart'
     show ICodeEditorService;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/commands.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diff_editor/commands.dart'
     as cmd;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/platform/actions/common/actions.dart'
     show MenuId;

@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'php.dart' as php;
+import './php.dart' as php;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

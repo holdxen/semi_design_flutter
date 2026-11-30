@@ -11,14 +11,14 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart'
     show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageSelector.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_selector.dart'
     show score;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/standaloneLanguages.dart';
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/standaloneTheme.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/standalone_languages.dart';
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/standalone_theme.dart'
     show IStandaloneTheme, IStandaloneThemeServiceType;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/tokenization.dart'
     show ITokenThemeRule, TokenTheme;

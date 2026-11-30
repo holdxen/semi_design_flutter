@@ -7,7 +7,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
     show IPartialViewLinesViewportData, IViewModelForViewportData, ViewportData;
 
 Map<String, dynamic> _truth() => jsonDecode(

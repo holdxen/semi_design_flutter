@@ -24,7 +24,7 @@ import '../../../common/languages.dart'
         CompletionItemKind,
         CompletionItemTag,
         CompletionTriggerKind;
-import '../../snippet/browser/snippetParser.dart' show SnippetParser;
+import '../../snippet/browser/snippet_parser.dart' show SnippetParser;
 
 /// 1:1: context key constants (values mirror the TS RawContextKey instances).
 const Map<String, String> Context = <String, String>{

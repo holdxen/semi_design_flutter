@@ -9,9 +9,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Even
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/model.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/model.dart'
     show DiffItemSource, IDocumentDiffItem, IMultiDiffEditorModel;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/multi_diff_editor_view_model.dart'
     show
         constObservable,
         DiffEditorOptions,

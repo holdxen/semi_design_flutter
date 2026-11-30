@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/domSanitize.dart' as ds;
-import 'package:semi_design_flutter/src/monaco/base/browser/trustedTypes.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/dom_sanitize.dart' as ds;
+import 'package:semi_design_flutter/src/monaco/base/browser/trusted_types.dart'
     as trustedTypes;
 
 final Map<String, dynamic> _truth =

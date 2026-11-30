@@ -8,11 +8,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/languages/features/css/cssWorker.dart'
+import 'package:semi_design_flutter/src/monaco/languages/features/css/css_worker.dart'
     show IWorkerContext, MirrorModel;
 import 'package:semi_design_flutter/src/monaco/languages/features/typescript/lib/lib.dart'
     show libFileMap;
-import 'package:semi_design_flutter/src/monaco/languages/features/typescript/tsWorker.dart'
+import 'package:semi_design_flutter/src/monaco/languages/features/typescript/ts_worker.dart'
     show
         createTsWorker,
         CustomTSWebWorkerFactory,

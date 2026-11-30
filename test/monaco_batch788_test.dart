@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/markdownHoverParticipant.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/markdown_hover_participant.dart'
     as sut;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show HoverAnchor, HoverAnchorType;
 
 class _Env {

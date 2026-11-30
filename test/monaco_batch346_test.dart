@@ -6,7 +6,7 @@ import 'dart:io';
 import 'dart:typed_data' show Float32List;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLinesGpu/viewLinesGpu.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLinesGpu/view_lines_gpu.dart'
     show
         FullFileRenderStrategyForViewLines,
         IGpuRenderStrategyForViewLines,
@@ -29,20 +29,20 @@ import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLine
         configureViewLinesGpuSetTimeoutForReplay,
         configureViewLinesGpuStaticsFactoryForReplay,
         configureViewLinesGpuViewLineOptionsFactoryForReplay;
-import 'package:semi_design_flutter/src/monaco/editor/browser/view/renderingContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view/rendering_context.dart'
     show LineVisibleRanges;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
     show
         IPartialViewLinesViewportData,
         IViewModelForViewportData,
         ViewportData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
     show
         IEditorConfigurationForViewContext,
         IViewLayoutForViewContext,
@@ -50,9 +50,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewConte
         ViewContext;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, MutableDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/contentSegmenter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/content_segmenter.dart'
     show IContentSegmenter, SegmentData;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme;
 
 Map<String, dynamic> _truth() => (jsonDecode(

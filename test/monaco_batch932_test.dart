@@ -15,7 +15,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/rename/browser/rename.dart';
 

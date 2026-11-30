@@ -7,9 +7,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/treeSitter/treeSitterSyntaxTokenBackend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/treeSitter/tree_sitter_syntax_token_backend.dart'
     as target;
 
 final Map<String, Object?> _truth = (jsonDecode(

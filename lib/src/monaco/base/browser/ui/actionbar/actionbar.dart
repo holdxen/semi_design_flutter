@@ -17,12 +17,12 @@
 import '../../../common/actions.dart'
     show IAction, IActionRunner, IRunEvent, Separator;
 import '../../../common/event.dart' show Emitter, EmitterOptions, Event;
-import '../../../common/keyCodes.dart' show KeyCode, KeyMod;
+import '../../../common/key_codes.dart' show KeyCode, KeyMod;
 import '../../../common/lifecycle.dart'
     show Disposable, DisposableMap, DisposableStore, IDisposable;
 import '../../../common/types.dart' show isFunction, isNumber;
 import '../../dom.dart' show EventType;
-import 'actionViewItems.dart' show ActionViewItemElement, BaseActionViewItem;
+import './action_view_items.dart' show ActionViewItemElement, BaseActionViewItem;
 
 /// 1:1: `export interface IActionViewItem extends IDisposable`.
 abstract class ActionBarViewItem implements IDisposable {

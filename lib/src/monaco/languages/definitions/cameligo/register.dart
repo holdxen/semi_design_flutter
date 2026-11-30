@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'cameligo.dart' as cameligo;
+import './cameligo.dart' as cameligo;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

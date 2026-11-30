@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/controller/nativeEditContextUtils.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/controller/native_edit_context_utils.test.dart'
     as suite;
 
 final Map<String, Object?> _truth =

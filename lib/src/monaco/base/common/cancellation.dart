@@ -13,9 +13,9 @@
 
 import 'dart:async';
 
-import 'errors.dart' as errors;
-import 'event.dart' as event;
-import 'lifecycle.dart' as lifecycle;
+import './errors.dart' as errors;
+import './event.dart' as event;
+import './lifecycle.dart' as lifecycle;
 
 /// 1:1: `export interface CancellationToken` + `export namespace CancellationToken`
 abstract class CancellationToken {

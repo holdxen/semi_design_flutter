@@ -21,7 +21,7 @@ import '../../../base/common/types.dart' as types;
 import '../../../base/parts/storage/common/storage.dart' as baseStorage;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
-import '../../userDataProfile/common/userDataProfile.dart' as userDataProfile;
+import '../../userDataProfile/common/user_data_profile.dart' as userDataProfile;
 
 /// 1:1: `export const IS_NEW_KEY`
 const String IS_NEW_KEY = '__\$__isNewStorageMarker';

@@ -15,12 +15,12 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show HoverVerbosityAction;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/contentHoverController.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverOperation.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/content_hover_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_operation.dart'
     show HoverStartMode, HoverStartSource;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverUtils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_utils.dart'
     show HoverElementRect, hoverElementRectProvider;
 
 Map<String, Object?> _loadTruth() {

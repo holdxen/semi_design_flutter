@@ -1,7 +1,7 @@
 // 1:1 translated from platform/contextkey/common/contextkeys.ts
 import '../../../base/common/platform.dart' show isIOS, isLinux, isMacintosh, isMobile, isWeb, isWindows, isChromeOS;
 import '../../../nls.dart' show localize;
-import 'contextkey.dart' show RawContextKey;
+import './contextkey.dart' show RawContextKey;
 
 final IsMacContext = RawContextKey<bool>('isMac', isMacintosh, localize('isMac', "Whether the operating system is macOS"));
 final IsLinuxContext = RawContextKey<bool>('isLinux', isLinux, localize('isLinux', "Whether the operating system is Linux"));

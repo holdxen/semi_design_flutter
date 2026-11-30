@@ -3,12 +3,12 @@
 // Translated 1:1 from TypeScript.
 // ---------------------------------------------------------------------------
 
-import 'extpath.dart' show hasDriveLetter, toSlashes;
-import 'path.dart' show IPath, posix, sep, win32;
-import 'platform.dart' show OS, OperatingSystem, isMacintosh, isWindows;
-import 'resources.dart' show extUri, extUriIgnorePathCase;
-import 'strings.dart' show rtrim, startsWithIgnoreCase;
-import 'uri.dart' show UriChange, URI;
+import './extpath.dart' show hasDriveLetter, toSlashes;
+import './path.dart' show IPath, posix, sep, win32;
+import './platform.dart' show OS, OperatingSystem, isMacintosh, isWindows;
+import './resources.dart' show extUri, extUriIgnorePathCase;
+import './strings.dart' show rtrim, startsWithIgnoreCase;
+import './uri.dart' show UriChange, URI;
 
 /// 1:1: `export interface IPathLabelFormatting`
 class IPathLabelFormatting {

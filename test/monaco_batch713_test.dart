@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/list/listPaging.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/list/list_paging.dart'
     as lp;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;

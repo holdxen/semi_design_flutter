@@ -2,13 +2,13 @@
 // trustedTypes / fonts — translated 1:1 from vscode/src/vs/base/browser.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/browser.dart' as browser;
-import 'package:semi_design_flutter/src/monaco/base/browser/canIUse.dart' as ciu;
+import 'package:semi_design_flutter/src/monaco/base/browser/can_i_use.dart' as ciu;
 import 'package:semi_design_flutter/src/monaco/base/browser/fonts.dart' as fonts;
 import 'package:semi_design_flutter/src/monaco/base/browser/iframe.dart' as iframe;
-import 'package:semi_design_flutter/src/monaco/base/browser/keyboardEvent.dart' as ke;
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart' as me;
-import 'package:semi_design_flutter/src/monaco/base/browser/trustedTypes.dart' as tt;
-import 'package:semi_design_flutter/src/monaco/base/common/keyCodes.dart' as kc;
+import 'package:semi_design_flutter/src/monaco/base/browser/keyboard_event.dart' as ke;
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart' as me;
+import 'package:semi_design_flutter/src/monaco/base/browser/trusted_types.dart' as tt;
+import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart' as kc;
 import 'package:semi_design_flutter/src/monaco/base/common/keybindings.dart' as kb;
 
 // ---- fakes ---------------------------------------------------------------

@@ -12,9 +12,9 @@
 import 'dart:async';
 
 import '../../nls.dart' as nls;
-import 'event.dart' as event;
-import 'lifecycle.dart' as lifecycle;
-import 'platform.dart' as platform;
+import './event.dart' as event;
+import './lifecycle.dart' as lifecycle;
+import './platform.dart' as platform;
 
 /// 1:1: `export interface ITelemetryData` (index signature omitted — no port
 /// code reads arbitrary keys; use a `Map<String, Object?>` carrier if needed).

@@ -5,7 +5,7 @@
 //   - `Severity.toString(...)` -> `toStringStatic(...)` (Dart static/instance clash).
 // ---------------------------------------------------------------------------
 
-import 'strings.dart' as strings;
+import './strings.dart' as strings;
 
 /// 1:1: `Severity` (enum merged with its namespace).
 class Severity {

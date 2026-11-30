@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/test/browser/defaultDocumentColorProvider.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/test/browser/default_document_color_provider.test.dart'
     as dcp;
 
 void main() {

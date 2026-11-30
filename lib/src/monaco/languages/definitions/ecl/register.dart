@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'ecl.dart' as ecl;
+import './ecl.dart' as ecl;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

@@ -12,15 +12,15 @@
 //  * `typeof link.label === 'string'` → `link.label is String`.
 import '../../../base/browser/dom.dart' as dom;
 import '../../../base/browser/event.dart' show DomEmitter;
-import '../../../base/browser/keyboardEvent.dart' as keyboard;
+import '../../../base/browser/keyboard_event.dart' as keyboard;
 import '../../../base/browser/touch.dart' as touch;
 import '../../../base/browser/ui/hover/hover.dart' show IManagedHover;
-import '../../../base/browser/ui/hover/hoverDelegate.dart' show IHoverDelegate;
-import '../../../base/browser/ui/hover/hoverDelegateFactory.dart'
+import '../../../base/browser/ui/hover/hover_delegate.dart' show IHoverDelegate;
+import '../../../base/browser/ui/hover/hover_delegate_factory.dart'
     show getDefaultHoverDelegate;
 import '../../../base/common/event.dart'
     show Event, IChainableSynthesis, eventAny, eventChain;
-import '../../../base/common/keyCodes.dart' show KeyCode;
+import '../../../base/common/key_codes.dart' show KeyCode;
 import '../../../base/common/lifecycle.dart' as lifecycle;
 import '../../hover/browser/hover.dart' show IHoverServiceType;
 import '../common/opener.dart' show IOpenerServiceType, OpenOptions;

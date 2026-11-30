@@ -5,19 +5,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/debugLocation.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/debug_location.dart'
     show DebugLocationImpl;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/logging/debugger/devToolsLogger.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/logging/debugger/dev_tools_logger.dart'
     as dl;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/logging/logging.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/logging/logging.dart'
     show IChangeInformation;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/derived.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/derived.dart'
     as d;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observableValue.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
     as ov;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/reactions/autorun.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/reactions/autorun.dart'
     as au;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/transaction.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/transaction.dart'
     show TransactionImpl;
 
 Map<String, dynamic> _truth() => jsonDecode(

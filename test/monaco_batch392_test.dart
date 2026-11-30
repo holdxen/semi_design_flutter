@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/viewLayout/lineDecorations.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/viewLayout/line_decorations.test.dart'
     as ld;
 
 void main() {

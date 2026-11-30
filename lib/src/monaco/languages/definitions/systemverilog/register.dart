@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'systemverilog.dart' as systemverilog;
+import './systemverilog.dart' as systemverilog;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

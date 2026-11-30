@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'sparql.dart' as sparql;
+import './sparql.dart' as sparql;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

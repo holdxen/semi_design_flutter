@@ -3,12 +3,12 @@
 // (182 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 
-import '../../../../base/common/keyCodes.dart' show KeyChord, KeyCode, KeyMod;
+import '../../../../base/common/key_codes.dart' show KeyChord, KeyCode, KeyMod;
 import '../../../../nls.dart' show localize, localize2;
 import '../../../../platform/actions/common/actions.dart' show MenuId;
-import '../../../../platform/keybinding/common/keybindingsRegistry.dart'
+import '../../../../platform/keybinding/common/keybindings_registry.dart'
     show IKeybindingsPlatform, KeybindingWeight;
-import '../../../browser/editorExtensions.dart'
+import '../../../browser/editor_extensions.dart'
     show
         EditorAction,
         IActionOptions,
@@ -16,14 +16,14 @@ import '../../../browser/editorExtensions.dart'
         ICommandMenuOptions,
         ServicesAccessor,
         registerEditorAction;
-import '../../../common/config/editorOptions.dart' show EditorOption;
+import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/editorContextKeys.dart' show EditorContextKeys;
-import '../../../common/languages/languageConfigurationRegistry.dart'
+import '../../../common/editor_context_keys.dart' show EditorContextKeys;
+import '../../../common/languages/language_configuration_registry.dart'
     show ILanguageConfigurationService, ILanguageConfigurationServiceForRegistry;
-import './blockCommentCommand.dart'
+import './block_comment_command.dart'
     show BlockCommentCommand, ILanguageConfigurationServiceForBlockComment;
-import './lineCommentCommand.dart' show LineCommentCommand, Type;
+import './line_comment_command.dart' show LineCommentCommand, Type;
 
 /// 1:1: `abstract class CommentLineAction extends EditorAction`.
 abstract class CommentLineAction extends EditorAction {

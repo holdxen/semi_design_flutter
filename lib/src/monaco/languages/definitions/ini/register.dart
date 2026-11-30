@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'ini.dart' as ini;
+import './ini.dart' as ini;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

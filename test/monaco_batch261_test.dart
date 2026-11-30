@@ -12,9 +12,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/text/positionToOffsetImpl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/text/position_to_offset_impl.dart'
     show PositionOffsetTransformer;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/textModelValueReference.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/text_model_value_reference.dart'
     show ITextModelForValueReference, TextModelValueReference;
 
 Map<String, dynamic> _truth() => jsonDecode(

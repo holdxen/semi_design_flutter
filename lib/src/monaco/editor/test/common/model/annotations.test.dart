@@ -10,8 +10,8 @@
 // is intentionally omitted here.
 // ---------------------------------------------------------------------------
 
-import '../../../common/core/edits/stringEdit.dart' show StringEdit;
-import '../../../common/core/ranges/offsetRange.dart' show OffsetRange;
+import '../../../common/core/edits/string_edit.dart' show StringEdit;
+import '../../../common/core/ranges/offset_range.dart' show OffsetRange;
 import '../../../common/model/tokens/annotations.dart'
     show AnnotatedString, AnnotationsUpdate, IAnnotation, IAnnotationUpdate;
 

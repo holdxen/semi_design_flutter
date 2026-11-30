@@ -8,7 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart'
     show URI;
@@ -16,7 +16,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show IPosition, Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggestController.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggest_controller.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch954_truth.json');

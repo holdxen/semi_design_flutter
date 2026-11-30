@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/selectBox/selectBox.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/selectBox/select_box.dart'
     show
         ISelectBoxOptions,
         ISelectBoxStyles,
         ISelectData,
         ISelectOptionItem;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/selectBox/selectBoxNative.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/selectBox/select_box_native.dart'
     as native;
 
 final Map<String, Object?> _truth =

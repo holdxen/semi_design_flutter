@@ -7,9 +7,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggestWidgetDetails.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggest_widget_details.dart';
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'
     show ColorScheme;
 

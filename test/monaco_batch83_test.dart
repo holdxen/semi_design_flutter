@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
-import 'package:semi_design_flutter/src/monaco/base/common/hotReloadHelpers.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/hot_reload_helpers.dart'
     as h;
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IReader, autorun;
@@ -28,7 +28,7 @@ import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contex
         IContextKeyServiceTarget,
         IContextKeyServiceType,
         IScopedContextKeyService;
-import 'package:semi_design_flutter/src/monaco/platform/observable/common/platformObservableUtils.dart'
+import 'package:semi_design_flutter/src/monaco/platform/observable/common/platform_observable_utils.dart'
     as p;
 
 Map<String, dynamic> _truth() => jsonDecode(

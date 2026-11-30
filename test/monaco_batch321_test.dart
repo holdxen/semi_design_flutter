@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/electricCharacter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/electric_character.dart'
     show BracketElectricCharacterSupport, IScopedLineTokensForElectric;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/richEditBrackets.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/rich_edit_brackets.dart'
     show RichEditBrackets;
 
 Map<String, dynamic> _truth() => jsonDecode(

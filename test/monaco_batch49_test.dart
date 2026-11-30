@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/LspConnection.dart' as C;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/languageFeatures/common.dart' as CF;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/lsp_connection.dart' as C;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/language_features/common.dart' as CF;
 
 Map<String, dynamic> _truth() =>
     jsonDecode(File('tool/ts2dart/common_truth.json').readAsStringSync()) as Map<String, dynamic>;

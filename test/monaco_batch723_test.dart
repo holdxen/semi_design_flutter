@@ -7,7 +7,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/platform/markers/common/markers.dart'
     show MarkerSeverity;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/gotoError/browser/gotoErrorWidget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/gotoError/browser/goto_error_widget.dart'
     as widget;
 
 final Map<String, Object?> _truth =

@@ -1,6 +1,6 @@
 // 1:1 port of vs/base/common/policy.ts
 import '../../nls.dart' show localize;
-import 'defaultAccount.dart' show IPolicyData;
+import './default_account.dart' show IPolicyData;
 
 /// 1:1: `export const LINUX_SYSTEM_POLICY_FILE_PATH`
 const String LINUX_SYSTEM_POLICY_FILE_PATH = '/etc/vscode/policy.json';

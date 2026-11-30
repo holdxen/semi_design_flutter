@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/insertFinalNewLine/browser/insert_final_new_line.dart'
     as ifnl;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/longLinesHelper/browser/longLinesHelper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/longLinesHelper/browser/long_lines_helper.dart'
     as llh;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;

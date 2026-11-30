@@ -8,11 +8,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/foldingRanges.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding_ranges.dart'
     show FoldingRegions;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollElement.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/sticky_scroll_element.dart'
     show StickyElement, StickyRange;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollModelProvider.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/sticky_scroll_model_provider.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch928_truth.json');

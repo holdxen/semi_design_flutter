@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart' show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart' show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/externalLinesDiffComputer.dart' as ext;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/linesDiffComputer.dart' as ldc;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/linesDiffComputers.dart' as factories;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/rangeMapping.dart' as rm;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart' show LineRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/external_lines_diff_computer.dart' as ext;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/lines_diff_computer.dart' as ldc;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/lines_diff_computers.dart' as factories;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart' as rm;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch181d_truth.json').readAsStringSync())

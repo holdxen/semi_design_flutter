@@ -8,21 +8,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/languageBracketsConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/language_brackets_configuration.dart'
     show LanguageBracketsConfiguration, OpeningBracketKind;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/beforeEditPositionMapper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart'
     show TextEditInfo;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
     show AstNode, AstNodeKind, BracketAstNode, TextAstNode;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
     show Length, lengthAdd, lengthToObj, lengthZero, toLength;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/parser.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/parser.dart'
     show parseDocument;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/smallImmutableSet.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart'
     show SmallImmutableSet, identityKeyProvider;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/tokenizer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/tokenizer.dart'
     show Token, TokenKind, Tokenizer;
 
 final Map<String, Object?> _truth =

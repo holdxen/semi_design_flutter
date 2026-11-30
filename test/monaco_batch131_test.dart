@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as events;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart' as log;
-import 'package:semi_design_flutter/src/monaco/platform/log/common/logService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/log/common/log_service.dart'
     as service;
 
 final Map<String, dynamic> _truth =

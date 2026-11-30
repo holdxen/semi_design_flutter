@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/contentHoverTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/content_hover_types.dart'
     show
       ContentHoverComputerOptions,
       ContentHoverResult,

@@ -16,9 +16,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/documentSymbols/browser/outlineModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/documentSymbols/browser/outline_model.dart'
     show
         IDocumentSymbolProvider,
         OutlineDocumentSymbol,

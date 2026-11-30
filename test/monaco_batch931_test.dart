@@ -13,8 +13,8 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/findController.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/findState.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/find_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/find_state.dart'
     show FindReplaceState, NewFindReplaceState;
 
 Map<String, Object?> _loadTruth() {

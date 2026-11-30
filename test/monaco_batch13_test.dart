@@ -5,23 +5,23 @@
 //   platform/notification/common/notificationMessage.ts
 //   editor/browser/widget/multiDiffEditor/utils.ts
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towersLayout.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towers_layout.dart'
     as towers;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimapCharSheet.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimap_char_sheet.dart'
     as sheet;
-import 'package:semi_design_flutter/src/monaco/editor/browser/config/tabFocus.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/config/tab_focus.dart'
     as tab;
-import 'package:semi_design_flutter/src/monaco/platform/notification/common/notificationMessage.dart'
+import 'package:semi_design_flutter/src/monaco/platform/notification/common/notification_message.dart'
     as nm;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multi_diff_editor/utils.dart'
     as mdu;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/size.dart'
     as size;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     as range;
 import 'package:semi_design_flutter/src/monaco/base/common/actions.dart'
     as actions;
-import 'package:semi_design_flutter/src/monaco/base/common/linkedText.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/linked_text.dart'
     as linked;
 
 /// Local mirror of `stripIcons` (iconLabels.dart is not yet ported): drops

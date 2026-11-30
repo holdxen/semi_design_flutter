@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/abstractSyntaxTokenBackend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/abstract_syntax_token_backend.dart'
     show
       AttachedViewHandler,
       AttachedViewState,

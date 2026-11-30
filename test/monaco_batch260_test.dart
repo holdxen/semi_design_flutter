@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/services/markerDecorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/marker_decorations.dart'
     show IMarkerDecorationsService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show createDecorator;
@@ -79,7 +79,7 @@ void main() {
     ]);
 
     final src = File(
-      'lib/src/monaco/editor/common/services/markerDecorations.dart',
+      'lib/src/monaco/editor/common/services/marker_decorations.dart',
     ).readAsStringSync();
     for (final name in [...limitNames, ...svcNames]) {
       expect(src.contains(name), isTrue, reason: 'missing Dart member: $name');

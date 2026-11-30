@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../common/event.dart' show Emitter, Event;
-import '../../../common/keyCodes.dart' show KeyCode;
+import '../../../common/key_codes.dart' show KeyCode;
 import '../widget.dart' show Widget;
 
 /// Minimal DOM carrier.

@@ -8,8 +8,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' as plat;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/editorFeatures.dart' as ef;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/editor_features.dart' as ef;
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/inline_completion_context_keys.dart'
     as ic;
 import 'package:semi_design_flutter/src/monaco/platform/backup/common/backup.dart' as bk;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart'
@@ -21,7 +21,7 @@ import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contex
         IContextKeyServiceType,
         IScopedContextKeyService,
         RawContextKey;
-import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/commonProperties.dart'
+import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/common_properties.dart'
     as cp;
 
 Map<String, dynamic> _truth() => jsonDecode(

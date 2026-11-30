@@ -11,16 +11,16 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event, eventNone;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/contentHoverTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/content_hover_types.dart'
     show ContentHoverComputerOptions, ContentHoverResult, IHoverPartForContentHover;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/contentHoverWidgetWrapper.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hoverTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/content_hover_widget_wrapper.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/browser/hover_types.dart'
     show HoverAnchor, IHoverPart;
 
 Map<String, Object?> _loadTruth() {

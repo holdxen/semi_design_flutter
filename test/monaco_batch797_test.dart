@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/editableTextModelAuto.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/editable_text_model_auto.test.dart'
     as sut;
 
 Object _runCase(String name) {

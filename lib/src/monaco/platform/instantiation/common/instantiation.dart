@@ -8,8 +8,8 @@
 // IInstantiationService, DI_TARGET_OBJ) become abstract type declarations.
 // ---------------------------------------------------------------------------
 
-import 'descriptors.dart';
-import 'serviceCollection.dart' show ServiceCollection;
+import './descriptors.dart';
+import './service_collection.dart' show ServiceCollection;
 import '../../../base/common/lifecycle.dart' show DisposableStore;
 
 /// 1:1: `export namespace _util { ... }`

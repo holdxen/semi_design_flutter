@@ -16,7 +16,7 @@ import '../../../base/common/path.dart' show basename, extname;
 import '../../../base/common/resources.dart'
     show basenameOrAuthority, joinPath, extUriBiasedIgnorePathCase;
 import '../../../base/common/resources.dart' as resources show extname;
-import '../../../base/common/ternarySearchTree.dart' show TernarySearchTree;
+import '../../../base/common/ternary_search_tree.dart' show TernarySearchTree;
 import '../../../base/common/uri.dart' show URI, UriComponents;
 import '../../../nls.dart' show localize;
 import '../../instantiation/common/instantiation.dart'

@@ -5,11 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollableElement.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element.dart'
     as se;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollableElementOptions.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element_options.dart'
     as seo;
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart'
     as mouse;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart'
     as platform;

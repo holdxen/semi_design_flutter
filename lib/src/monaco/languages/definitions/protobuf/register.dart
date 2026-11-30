@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'protobuf.dart' as protobuf;
+import './protobuf.dart' as protobuf;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

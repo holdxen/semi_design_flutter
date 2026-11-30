@@ -11,7 +11,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/point.dart'
     show Point;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/middleScroll/browser/middleScrollController.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/middleScroll/browser/middle_scroll_controller.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch922_truth.json');

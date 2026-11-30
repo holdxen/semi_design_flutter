@@ -3,13 +3,13 @@
 // (44 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 
-import '../../../../base/common/htmlContent.dart' show MarkdownString;
+import '../../../../base/common/html_content.dart' show MarkdownString;
 import '../../../../base/common/lifecycle.dart' show Disposable;
 import '../../../../nls.dart' show localize;
-import '../../../browser/editorExtensions.dart'
+import '../../../browser/editor_extensions.dart'
     show EditorContributionInstantiation, registerEditorContribution;
-import '../../../common/config/editorOptions.dart' show EditorOption;
-import '../../message/browser/messageController.dart' show MessageController;
+import '../../../common/config/editor_options.dart' show EditorOption;
+import '../../message/browser/message_controller.dart' show MessageController;
 
 /// 1:1: `export class ReadOnlyMessageController`.
 class ReadOnlyMessageController extends Disposable {

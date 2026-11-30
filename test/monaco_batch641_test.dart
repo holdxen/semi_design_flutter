@@ -7,15 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/editor/test/common/model/bracketPairColorizer/combineTextEditInfos.test.dart' as official;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/beforeEditPositionMapper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart'
     show TextEditInfo;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/combineTextEditInfos.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/combine_text_edit_infos.dart'
     show combineTextEditInfos;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
     show
       Length,
       lengthToObj,

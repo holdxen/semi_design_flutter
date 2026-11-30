@@ -32,34 +32,34 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Emitter, Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/encodedTokenAttributes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/encoded_token_attributes.dart'
     show StandardTokenType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show CommentRule, FoldingMarkers, FoldingRules, LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show
         IModelDeltaDecoration,
         ModelDecorationMinimapOptions,
         ModelDecorationOptions;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/findSectionHeaders.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/find_section_headers.dart'
     as fsh
     show
         FindSectionHeaderOptions,
         ISectionHeaderFinderTarget,
         SectionHeader,
         findSectionHeaders;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/sectionHeaders/browser/sectionHeaders.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/sectionHeaders/browser/section_headers.dart'
     show SectionHeaderDetector;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/sectionHeaders/test/browser/sectionHeaders.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/sectionHeaders/test/browser/section_headers.test.dart'
     as mirror;
 
 // ---------------------------------------------------------------------------

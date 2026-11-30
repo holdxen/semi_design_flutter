@@ -3,7 +3,7 @@
 // Translated 1:1 from TypeScript.
 // ---------------------------------------------------------------------------
 
-import 'strings.dart' as strings;
+import './strings.dart' as strings;
 
 /// 1:1: `buildReplaceStringWithCasePreserved`
 String buildReplaceStringWithCasePreserved(

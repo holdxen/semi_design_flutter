@@ -9,9 +9,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Emitter, Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/lightBulbWidget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/light_bulb_widget.dart'
     as lb;
 
 final Map<String, Object?> _truth = (jsonDecode(

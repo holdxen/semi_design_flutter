@@ -12,11 +12,11 @@
 
 import 'dart:async';
 
-import 'arrays.dart' as arrays;
-import 'cancellation.dart' as cancellation;
-import 'errors.dart' as errors;
-import 'event.dart' as event;
-import 'lifecycle.dart' as lifecycle;
+import './arrays.dart' as arrays;
+import './cancellation.dart' as cancellation;
+import './errors.dart' as errors;
+import './event.dart' as event;
+import './lifecycle.dart' as lifecycle;
 
 /// 1:1: `export interface IPager<T>`
 abstract class IPager<T> {

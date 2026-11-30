@@ -12,13 +12,13 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/textChange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/text_change.dart'
     show TextChange;
 import 'package:semi_design_flutter/src/monaco/editor/common/model.dart'
     show EndOfLineSequence;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/editOperation.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/editStack.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/edit_stack.dart'
     show
         EditStack,
         EditStackModelHost,
@@ -27,9 +27,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/editStack.dar
         MultiModelEditStackElement,
         SingleModelEditStackData,
         SingleModelEditStackElement;
-import 'package:semi_design_flutter/src/monaco/editor/common/textModelEditSource.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/text_model_edit_source.dart'
     show EditSources;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedo.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo.dart'
     show IUndoRedoElement, IUndoRedoServiceType, UndoRedoGroup;
 
 final Map<String, Object?> _truth =

@@ -12,11 +12,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/platform/userInteraction/browser/userInteractionService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/userInteraction/browser/user_interaction_service.dart'
     show IModifierKeyStatus;
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show IObservable, IReader, constObservable, derived, observableValue;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show
         EditorLayoutInfo,
         EditorMinimapLayoutInfo,
@@ -24,12 +24,12 @@ import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOption
         InternalEditorRenderLineNumbersOptions,
         OverviewRulerPosition,
         RenderLineNumbersType;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewInterface.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutter_indicator_view.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
     show InlineEditTabAction;
 
 Map<String, Object?> _loadTruth() {

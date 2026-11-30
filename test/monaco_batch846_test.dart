@@ -31,7 +31,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Even
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/editOperation.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -41,32 +41,32 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart
     show Selection;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/editStack.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/edit_stack.dart'
     show ICursorStateComputer, IValidEditOperationCarrier;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/piece_tree_text_buffer.dart'
     show ITextBuffer;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show ITextModelCreationOptions, TextModel, createTextBuffer;
 import 'package:semi_design_flutter/src/monaco/editor/common/services/model.dart'
     show ITextModelForModelService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/modelService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/model_service.dart'
     show ModelService;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/services/testTextResourcePropertiesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/services/test_text_resource_properties_service.dart'
     show TestTextResourcePropertiesService;
-import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/testConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/test_configuration_service.dart'
     show TestConfigurationService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

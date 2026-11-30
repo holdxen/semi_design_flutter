@@ -5,19 +5,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/globalPointerMoveMonitor.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/global_pointer_move_monitor.dart'
     as gpmm;
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart'
     as mouse;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/abstractScrollbar.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/abstract_scrollbar.dart'
     as abs;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbarArrow.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbar_arrow.dart'
     as sbarrow;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbarState.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbar_state.dart'
     as sbstate;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbarVisibilityController.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbar_visibility_controller.dart'
     as svc;
-import 'package:semi_design_flutter/src/monaco/base/browser/fastDomNode.dart' as fdn;
+import 'package:semi_design_flutter/src/monaco/base/browser/fast_dom_node.dart' as fdn;
 import 'package:semi_design_flutter/src/monaco/base/common/scrollable.dart' as scr;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import 'package:semi_design_flutter/src/monaco/base/common/themables.dart'

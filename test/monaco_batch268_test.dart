@@ -12,11 +12,11 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/wordHelper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/word_helper.dart'
     show IWordAtPosition;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeaturesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features_service.dart'
     show LanguageFeaturesService;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/textualHighlightProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/textual_highlight_provider.dart'
     show
         DocumentHighlight,
         IFindMatch,

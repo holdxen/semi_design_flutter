@@ -16,7 +16,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorDetector.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/color_detector.dart'
     as target;
 
 final Map<String, Object?> _truth = (jsonDecode(

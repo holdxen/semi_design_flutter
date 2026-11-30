@@ -12,7 +12,7 @@ import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/des
     show SyncDescriptor;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/extensions.dart'
     show InstantiationType, getSingletonServiceDescriptors;
-import 'package:semi_design_flutter/src/monaco/platform/userInteraction/browser/userInteractionServiceImpl.dart'
+import 'package:semi_design_flutter/src/monaco/platform/userInteraction/browser/user_interaction_service_impl.dart'
     as impl;
 
 

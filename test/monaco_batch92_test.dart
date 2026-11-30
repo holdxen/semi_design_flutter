@@ -4,9 +4,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/platform/defaultAccount/common/defaultAccount.dart'
+import 'package:semi_design_flutter/src/monaco/platform/defaultAccount/common/default_account.dart'
     as da;
-import 'package:semi_design_flutter/src/monaco/platform/policy/common/managedSettingsFreshness.dart'
+import 'package:semi_design_flutter/src/monaco/platform/policy/common/managed_settings_freshness.dart'
     as fresh;
 
 Map<String, dynamic> _truth() =>

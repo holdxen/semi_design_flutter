@@ -8,7 +8,7 @@ import '../../../base/common/uri.dart' as uri;
 import '../../environment/common/environment.dart' show ExtensionKind;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
-import '../../remote/common/remoteHosts.dart' as remoteHosts;
+import '../../remote/common/remote_hosts.dart' as remoteHosts;
 
 const String USER_MANIFEST_CACHE_FILE_PREFIX = 'extensions.user';
 const String BUILTIN_MANIFEST_CACHE_FILE_PREFIX = 'extensions.builtin';

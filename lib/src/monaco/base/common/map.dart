@@ -16,7 +16,7 @@
 
 import 'dart:math' as math;
 
-import 'uri.dart';
+import './uri.dart';
 
 /// Source: `interface ResourceMapKeyFn { (resource: URI): string; }`.
 typedef ResourceMapKeyFn = String Function(URI resource);

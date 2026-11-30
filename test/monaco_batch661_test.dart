@@ -11,17 +11,17 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Even
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' show IDisposable;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show FoldingRules, LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/guidesTextModelPart.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/guides_text_model_part.dart'
     show
         BracketPairGuidesClassNames,
         GuidesTextModelCarrier,
         GuidesTextModelPart,
         LanguageConfigServiceForGuides;
-import 'package:semi_design_flutter/src/monaco/editor/common/textModelBracketPairs.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/text_model_bracket_pairs.dart'
     show
         BracketInfo,
         BracketPairInfo,

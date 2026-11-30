@@ -6,28 +6,28 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/fastDomNode.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/fast_dom_node.dart'
     show numberAsPixels;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollableElementOptions.dart';
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element_options.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart' show mainWindow;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/scrollable.dart'
     show NewScrollPosition, Scrollable, ScrollableOptions;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/editorScrollbar/editorScrollbar.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/editorScrollbar/editor_scrollbar.dart'
     show EditorScrollbar, IFastDomNode;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show ConfigurationChangedEvent, EditorOption, IComputedEditorOptions;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewEvents.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_events.dart'
     show ViewConfigurationChangedEvent;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewEventHandler.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
     show IEditorConfigurationForViewContext, IViewLayoutForViewContext,
     IViewModelForViewContext, ViewContext;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'
     show ColorScheme;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme;
 
 Map<String, dynamic> _map(dynamic value) =>

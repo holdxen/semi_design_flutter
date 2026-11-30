@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/languageBracketsConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/language_brackets_configuration.dart'
     show LanguageBracketsConfiguration;
 
 void main() {

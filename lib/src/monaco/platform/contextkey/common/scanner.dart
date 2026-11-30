@@ -1,7 +1,7 @@
 // 1:1 translation of vscode/src/vs/platform/contextkey/common/scanner.ts
 // Mirrors the token types, Scanner class and helpers file-for-file.
 
-import '../../../base/common/charCode.dart' as cc;
+import '../../../base/common/char_code.dart' as cc;
 import '../../../base/common/errors.dart' show illegalState;
 import '../../../nls.dart' show localize;
 

@@ -7,14 +7,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/diff/diff.dart' as diff;
-import 'package:semi_design_flutter/src/monaco/base/common/diff/diffChange.dart' show DiffChange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart' show TextEdit, TextReplacement;
+import 'package:semi_design_flutter/src/monaco/base/common/diff/diff_change.dart' show DiffChange;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart' show TextEdit, TextReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart' show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart' show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/text/abstractText.dart' show StringText;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/legacyLinesDiffComputer.dart' as legacy;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/linesDiffComputer.dart' as ldc;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/rangeMapping.dart' as rm;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart' show LineRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/text/abstract_text.dart' show StringText;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/legacy_lines_diff_computer.dart' as legacy;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/lines_diff_computer.dart' as ldc;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart' as rm;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch180_truth.json').readAsStringSync())

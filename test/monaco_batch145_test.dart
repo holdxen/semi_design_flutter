@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/severity.dart'
     show Severity;
 import 'package:semi_design_flutter/src/monaco/platform/dialogs/common/dialogs.dart'
     as d;
-import 'package:semi_design_flutter/src/monaco/platform/dialogs/test/common/testDialogService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/dialogs/test/common/test_dialog_service.dart'
     as t;
 
 final Map<String, Object?> _truth =

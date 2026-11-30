@@ -6,9 +6,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeatureDebounce.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_feature_debounce.dart'
     show
         IDebounceEnvironmentService,
         IDebounceLogService,

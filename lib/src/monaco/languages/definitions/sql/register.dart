@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'sql.dart' as sql;
+import './sql.dart' as sql;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

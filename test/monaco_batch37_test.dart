@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/editor/common/standalone/standaloneEnums.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/standalone/standalone_enums.dart'
     as enums;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/viewModel/prefixSumComputer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/viewModel/prefix_sum_computer.test.dart'
     as psc;
 
 void main() {

@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart' as mouse;
-import 'package:semi_design_flutter/src/monaco/base/browser/keyboardEvent.dart' as keyboard;
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart' as mouse;
+import 'package:semi_design_flutter/src/monaco/base/browser/keyboard_event.dart' as keyboard;
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart' as win;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/contextview/contextview.dart'
     as cv;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/contextview/windowControlsOverlay.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/contextview/window_controls_overlay.dart'
     as wco;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     as lifecycle;

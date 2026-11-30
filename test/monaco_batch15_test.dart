@@ -9,15 +9,15 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/tokens/common.dart'
     as tok;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/linePart.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/line_part.dart'
     as lp;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/logging/debugger/utils.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/logging/debugger/utils.dart'
     as dbg;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/gpuUtils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/gpu_utils.dart'
     as gpu;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/timeApi.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/time_api.dart'
     as ta;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/globalTimeApi.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/global_time_api.dart'
     as gta;
 
 void main() {

@@ -4,9 +4,9 @@ import 'dart:math' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/browser/browser.dart' as browser;
-import 'package:semi_design_flutter/src/monaco/base/browser/fastDomNode.dart' as fdn;
+import 'package:semi_design_flutter/src/monaco/base/browser/fast_dom_node.dart' as fdn;
 import 'package:semi_design_flutter/src/monaco/base/browser/iframe.dart' as iframe;
-import 'package:semi_design_flutter/src/monaco/base/browser/indexedDB.dart' as idb;
+import 'package:semi_design_flutter/src/monaco/base/browser/indexed_db.dart' as idb;
 import 'package:semi_design_flutter/src/monaco/base/test/common/snapshot.dart' as snap;
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart'
     show CodeWindow;

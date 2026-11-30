@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/test/browser/contentHover.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/hover/test/browser/content_hover.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

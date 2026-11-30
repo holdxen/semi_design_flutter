@@ -6,8 +6,8 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/arrays.dart' as arrays;
-import '../../core/edits/stringEdit.dart' show StringEdit, StringReplacement;
-import '../../core/ranges/offsetRange.dart' show OffsetRange;
+import '../../core/edits/string_edit.dart' show StringEdit, StringReplacement;
+import '../../core/ranges/offset_range.dart' show OffsetRange;
 
 /// 1:1: `export interface IAnnotation<T>`
 class IAnnotation<T> {

@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'csharp.dart' as csharp;
+import './csharp.dart' as csharp;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart'
     as mouse;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/breadcrumbs/breadcrumbsWidget.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/breadcrumbs/breadcrumbs_widget.dart'
     as bw;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollableElementOptions.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element_options.dart'
     show ScrollableElementChangeOptions, ScrollableElementCreationOptions;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as ev;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'

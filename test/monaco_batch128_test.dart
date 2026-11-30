@@ -15,11 +15,11 @@ import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contex
     as contextkey;
 import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybinding.dart'
     as keybinding;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindingResolver.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybinding_resolver.dart'
     as resolver;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/usLayoutResolvedKeybinding.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/us_layout_resolved_keybinding.dart'
     as uslayout;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/test/common/mockKeybindingService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/test/common/mock_keybinding_service.dart'
     as mock;
 
 final Map<String, dynamic> _truth =

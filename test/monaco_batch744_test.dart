@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/hierarchicalKind.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/hierarchical_kind.dart'
     show HierarchicalKind;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
@@ -12,9 +12,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show CodeActionTriggerType;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/codeActionController.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/code_action_controller.dart'
     as ca;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/common/types.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/code_action/common/types.dart'
     show
       CodeActionAutoApply,
       CodeActionFilter,

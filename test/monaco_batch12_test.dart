@@ -6,10 +6,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'
     as theme;
-import 'package:semi_design_flutter/src/monaco/editor/common/inputMode.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/input_mode.dart'
     as im;
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart' as win;
-import 'package:semi_design_flutter/src/monaco/base/browser/cssValue.dart' as css;
+import 'package:semi_design_flutter/src/monaco/base/browser/css_value.dart' as css;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
 
 void main() {

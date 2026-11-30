@@ -12,7 +12,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/bracketMatching/browser/bracketMatching.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/bracketMatching/browser/bracket_matching.dart'
     as bm;
 
 final Map<String, Object?> _truth =

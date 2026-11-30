@@ -8,13 +8,13 @@
 
 import '../../../../base/common/arrays.dart' show numberComparator;
 import '../../../../base/common/errors.dart' show BugIndicatingError;
-import '../../../common/core/edits/stringEdit.dart' show StringEdit, StringReplacement;
-import '../../../common/core/ranges/offsetRange.dart' show OffsetRange;
+import '../../../common/core/edits/string_edit.dart' show StringEdit, StringReplacement;
+import '../../../common/core/ranges/offset_range.dart' show OffsetRange;
 import '../../../common/core/position.dart' show Position;
-import '../../../common/core/text/positionToOffset.dart' show PositionOffsetTransformer, ensureDependenciesAreSet;
+import '../../../common/core/text/position_to_offset.dart' show PositionOffsetTransformer, ensureDependenciesAreSet;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/core/edits/textEdit.dart' show TextEdit, TextReplacement;
-import '../../../common/core/text/abstractText.dart' show AbstractText;
+import '../../../common/core/edits/text_edit.dart' show TextEdit, TextReplacement;
+import '../../../common/core/text/abstract_text.dart' show AbstractText;
 
 int _u32(int x) => x & 0xFFFFFFFF;
 int _ushr(int x, int bits) => _u32(x) >> bits;

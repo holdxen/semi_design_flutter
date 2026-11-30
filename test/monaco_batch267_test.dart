@@ -6,9 +6,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, NotebookInfo;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeaturesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features_service.dart'
     show LanguageFeaturesService;
 
 Map<String, dynamic> _truth() => jsonDecode(
@@ -47,7 +47,7 @@ void main() {
     expect(names.last, 'documentPasteEditProvider');
 
     final src = File(
-      'lib/src/monaco/editor/common/services/languageFeaturesService.dart',
+      'lib/src/monaco/editor/common/services/language_features_service.dart',
     ).readAsStringSync();
     for (final name in names) {
       expect(src.contains('$name;'), isTrue, reason: 'missing registry: $name');

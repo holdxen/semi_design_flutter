@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/pixelRatio.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/pixel_ratio.dart'
     as pixelRatio;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/aria/aria.dart'
     as aria;
@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Emitter, Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show DisposableStore;
-import 'package:semi_design_flutter/src/monaco/platform/accessibility/browser/accessibilityService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/accessibility/browser/accessibility_service.dart'
     as accessibilityService;
 import 'package:semi_design_flutter/src/monaco/platform/accessibility/common/accessibility.dart'
     as accessibility;
@@ -21,7 +21,7 @@ import 'package:semi_design_flutter/src/monaco/platform/configuration/common/con
     show IConfigurationChangeEvent, IConfigurationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart'
     show IContextKey, IContextKeyServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/layout/browser/layoutService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/layout/browser/layout_service.dart'
     show AddContainerEvent, ILayoutServiceType;
 
 final Map<String, dynamic> truth =

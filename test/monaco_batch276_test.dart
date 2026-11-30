@@ -6,13 +6,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/scrollable.dart'
     show ScrollEvent;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show ConfigurationChangedEvent;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewEvents.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_events.dart'
     show
       IModelDecorationsChangedEventForView,
       VerticalRevealType,

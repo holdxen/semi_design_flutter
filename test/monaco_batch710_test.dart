@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/codeActionCommands.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/code_action_commands.dart'
     as cac;
 
 final Map<String, Object?> _truth =

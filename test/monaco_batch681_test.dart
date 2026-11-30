@@ -5,9 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/textModelEvents.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/text_model_events.dart'
     show LineInjectedText;
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/view/domLineBreaksComputer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/view/dom_line_breaks_computer.test.dart'
     as official show measure, runAll;
 
 final Map<String, Object?> _truth =

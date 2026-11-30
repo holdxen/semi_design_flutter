@@ -1,8 +1,8 @@
 // 1:1 port of vscode/src/vs/base/common/codicons.ts
 
-import 'codiconsLibrary.dart' show codiconsLibrary;
-import 'codiconsUtil.dart' show register;
-import 'themables.dart' show ThemeIcon;
+import './codicons_library.dart' show codiconsLibrary;
+import './codicons_util.dart' show register;
+import './themables.dart' show ThemeIcon;
 
 /// 1:1: `export const codiconsDerived = { ... } as const`
 // ignore: non_constant_identifier_names

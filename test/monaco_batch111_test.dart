@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart'
     show DomDocument, DomElement, DomEvent, windowCarrier;
-import 'package:semi_design_flutter/src/monaco/base/browser/pixelRatio.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/pixel_ratio.dart'
     show DomMediaQueryList, matchMediaProvider;
 import 'package:semi_design_flutter/src/monaco/base/browser/touch.dart' as touch;
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart'

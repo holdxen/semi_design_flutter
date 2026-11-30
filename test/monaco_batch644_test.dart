@@ -4,13 +4,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippetVariables.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippet_variables.dart'
     show
         ClipboardBasedVariableResolver,
         CompositeSnippetVariableResolver,
         KnownSnippetVariableNames,
         TimeBasedVariableResolver;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippetParser.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippet_parser.dart'
     show Variable, VariableResolver;
 
 final Map<String, Object?> _truth =

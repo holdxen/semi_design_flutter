@@ -40,15 +40,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/config/editorConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/config/editor_configuration.dart'
     show EditorOptionsByName;
-import 'package:semi_design_flutter/src/monaco/editor/browser/editorExtensions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/editor_extensions.dart'
     show EditorAction, ServicesAccessor;
-import 'package:semi_design_flutter/src/monaco/editor/common/commands/commandInterfaces.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/commands/command_interfaces.dart'
     show ILineTokensForCommand, ITokenizationForCommand, ITextModelForCommand;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorConfigurationSchema.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_configuration_schema.dart'
     show editorConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -56,55 +56,55 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/cursorEvents.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/cursor_events.dart'
     show CursorChangeReason;
-import 'package:semi_design_flutter/src/monaco/editor/common/cursorCommon.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/cursor_common.dart'
     show ICursorSimpleModel;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show EncodedTokenizationResult, TokenizationRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/autoIndent.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/auto_indent.dart'
     show ITextModelForAutoIndent, IVirtualModel;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageExtensionPoint, ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show
         CommentRule,
         IAutoClosingPair,
         IAutoClosingPairConditional,
         IndentationRule,
         LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         ITextModelForIndentation,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/onEnter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/on_enter.dart'
     as oe
     show IOnEnterSupportOptions, OnEnterRule, OnEnterSupport;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/indentationLineProcessor.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/indentation_line_processor.dart'
     show ITokenizationForIndentation, ITextModelForIndentationProcessor;
 import 'package:semi_design_flutter/src/monaco/editor/common/model.dart'
     show TextModelResolvedOptions;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show
         IModelDecorationOptions,
         IModelDecorationsChangeAccessor,
         IModelDeltaDecoration,
         ITextModelCreationOptions,
         TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModelTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model_tokens.dart'
     show
         IBackgroundTokenizationStoreForTokenModel,
         IStateForTokenization,
         ITextModelForTokenModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizerSyntaxTokenBackend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizer_syntax_token_backend.dart'
     show
         IBackgroundTokenizerForSyntaxTokenBackend,
         TokenizationSupportForSyntaxTokenBackend;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/abstractSyntaxTokenBackend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/abstract_syntax_token_backend.dart'
     show AttachedViews;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizationTextModelPart.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenization_text_model_part.dart'
     show
         BracketPairsHostForTokenization,
         LanguageConfigServiceForTokenization,
@@ -112,15 +112,15 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokeni
         TokenBackendHost,
         TokenTextModelHost,
         TokenizationTextModelPart;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_service.dart'
     show LanguageService;
-import 'package:semi_design_flutter/src/monaco/editor/common/textModelEditSource.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/text_model_edit_source.dart'
     show EditSources;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospaceLineBreaksComputer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospace_line_breaks_computer.dart'
     show MonospaceLineBreaksComputerFactory;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewModelImpl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_model_impl.dart'
     show IBatchableTarget, ViewModel;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/indentation/browser/indentation.dart'
     show
@@ -135,16 +135,16 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/indentation/browse
         IndentUsingTabs,
         ReindentLinesAction,
         ReindentSelectedLinesAction;
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/config/testConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/config/test_configuration.dart'
     show TestCodeEditorCreationOptions, TestConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/autoClosingPairsRules.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/auto_closing_pairs_rules.dart'
     as acp
     show
         IAutoClosingPair,
         IAutoClosingPairConditional,
         javascriptAutoClosingPairsRules,
         latexAutoClosingPairsRules;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/bracketRules.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/bracket_rules.dart'
     show
         cppBracketRules,
         goBracketRules,
@@ -155,7 +155,7 @@ import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports
         rubyBracketRules,
         typescriptBracketRules,
         vbBracketRules;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/indentationRules.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/indentation_rules.dart'
     as ind
     show
         IndentationRules,
@@ -167,7 +167,7 @@ import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports
         phpIndentationRules,
         rubyIndentationRules,
         vbIndentationRules;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/onEnterRules.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/on_enter_rules.dart'
     as enter
     show
         cppOnEnterRules,
@@ -175,15 +175,15 @@ import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports
         javascriptOnEnterRules,
         phpOnEnterRules,
         vbOnEnterRules;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/testLanguageConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/test_language_configuration_service.dart'
     show TestLanguageConfigurationService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/testThemeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_theme_service.dart'
     show TestThemeService;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedo.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo.dart'
     show IUndoRedoServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

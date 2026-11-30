@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorAutoIndentStrategy;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/onEnter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/on_enter.dart'
     show EnterAction, IOnEnterSupportOptions, IndentAction, OnEnterRule, OnEnterSupport;
 
 Map<String, dynamic> _truth() => jsonDecode(

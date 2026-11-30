@@ -12,9 +12,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/errors.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/parameterHints/browser/provideSignatureHelp.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/parameterHints/browser/provide_signature_help.dart'
     show
         Context,
         ISignatureHelpProvider,

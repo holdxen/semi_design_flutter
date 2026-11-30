@@ -28,7 +28,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -38,18 +38,18 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart
     show Selection;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show IAutoClosingPair, LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
 import 'package:semi_design_flutter/src/monaco/editor/common/model.dart'
     show TrackedRangeStickiness;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/editStack.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/edit_stack.dart'
     show IValidEditOperationCarrier;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show
         IIdentifiedSingleEditOperation,
         IModelDecorationOptions,
@@ -57,9 +57,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dar
         ITextModelUpdateOptions,
         MODEL_ID,
         TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippetParser.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippet_parser.dart'
     show
         Choice,
         FormatString,
@@ -70,15 +70,15 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/sn
         TextmateSnippet,
         Transform,
         Variable;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippetSession.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippet_session.dart'
     show ISnippetEdit, ISnippetSessionInsertOptions, OneSnippet, SnippetSession;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippetVariables.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/browser/snippet_variables.dart'
     as sv;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/label/common/label.dart'
     show ILabelService, ILabelServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 import 'package:semi_design_flutter/src/monaco/platform/workspace/common/workspace.dart'
     show IWorkspace, IWorkspaceContextService, IWorkspaceFolder;

@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/lifecycle.dart' show Disposable;
-import '../../../common/config/editorOptions.dart' show EditorOption;
+import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/core/selection.dart' show Selection;
 

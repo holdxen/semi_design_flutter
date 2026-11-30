@@ -3,8 +3,8 @@
 // interface/type is carried here 1:1 so downstream ports can reference it.
 // `readonly` -> final, optional -> nullable, `IStringDictionary<V>` -> Map,
 // unions -> Object?, `Omit<...>` -> the base type (Dart has no Omit).
-import 'platform.dart' show PlatformName;
-import 'policy.dart' show IExtensionConfigurationPolicyReference, IPolicy;
+import './platform.dart' show PlatformName;
+import './policy.dart' show IExtensionConfigurationPolicyReference, IPolicy;
 
 /// 1:1: `export interface IBuiltInExtension`
 class IBuiltInExtension {

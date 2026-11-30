@@ -45,7 +45,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/map.dart'
     show ResourceMap;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -53,46 +53,46 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/wordHelper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/word_helper.dart'
     show USUAL_WORD_SEPARATORS, IWordAtPosition;
-import 'package:semi_design_flutter/src/monaco/editor/common/cursorEvents.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/cursor_events.dart'
     show CursorChangeReason;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageSelector.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_selector.dart'
     show LanguageFilter;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show
         IModelDecorationOptions,
         IModelDecorationsChangeAccessor,
         IModelDeltaDecoration,
         ModelDecorationOptions,
         TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeaturesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features_service.dart'
     show LanguageFeaturesService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/resolverService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/resolver_service.dart'
     show
         IResolvedTextEditorModel,
         ITextModelForResolver,
         ITextModelServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/highlightDecorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/highlight_decorations.dart'
     as wh;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/textualHighlightProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/textual_highlight_provider.dart'
     as th;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/wordHighlighter.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/test/browser/wordHighlighter.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/browser/word_highlighter.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/wordHighlighter/test/browser/word_highlighter.test.dart'
     show
         WordHighlighterRegistration,
         WordHighlighterTestCase,
@@ -101,7 +101,7 @@ import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contex
     show IContextKey, IContextKeyServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 void main() {

@@ -9,9 +9,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/cancellation.dart'
     show CancellationToken;
 import 'package:semi_design_flutter/src/monaco/base/common/errors.dart'
     show setUnexpectedErrorHandler;
-import 'package:semi_design_flutter/src/monaco/base/common/hierarchicalKind.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/hierarchical_kind.dart'
     show HierarchicalKind;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/common/types.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/code_action/common/types.dart'
     show
         CodeActionAutoApply,
         CodeActionCommandArgs,

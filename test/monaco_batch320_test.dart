@@ -10,13 +10,13 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show DisposableStore;
 import 'package:semi_design_flutter/src/monaco/base/common/observable.dart'
     show observableValue;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/utils.dart'
     show
       ErrorResult,
       addPositions,

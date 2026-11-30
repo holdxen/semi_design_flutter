@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/test/browser/foldingRanges.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/test/browser/folding_ranges.test.dart'
     as folding_ranges;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/foldingRanges.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding_ranges.dart'
     as fr;
 
 void main() {

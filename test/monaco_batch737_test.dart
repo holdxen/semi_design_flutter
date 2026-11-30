@@ -9,21 +9,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, IReference;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/bufferDirtyTracker.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/buffer_dirty_tracker.dart'
     show IBufferDirtyTrackerReader;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/objectCollectionBuffer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/object_collection_buffer.dart'
     show
         IObjectCollectionBuffer,
         IObjectCollectionBufferEntry,
         ObjectCollectionBufferPropertySpec,
         ObjectCollectionPropertyValues;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/rectangleRenderer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/rectangle_renderer.dart'
     show
         IRectangleRendererContext,
         IRectangleRendererObservable,
         RectangleRenderer,
         RectangleRendererPlatform;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 
 final Map<String, Object?> _truth = (jsonDecode(

@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeatures.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features.dart'
     show ILanguageFeaturesService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show createDecorator;
@@ -54,7 +54,7 @@ void main() {
     expect(registryTyped, 32);
 
     final src = File(
-      'lib/src/monaco/editor/common/services/languageFeatures.dart',
+      'lib/src/monaco/editor/common/services/language_features.dart',
     ).readAsStringSync();
     for (final member in members) {
       final name = member['name'] as String;

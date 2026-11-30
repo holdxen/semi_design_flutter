@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/LspCapabilitiesRegistry.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/LspCommands.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/TextDocumentSynchronizer.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/monacoBridge.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/monacoEditorApi.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/typedChannel.dart' as TC;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/lsp_capabilities_registry.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/lsp_commands.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/text_document_synchronizer.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/monaco_bridge.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/monaco_editor_api.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/typed_channel.dart' as TC;
 import 'package:semi_design_flutter/src/monaco/lsp/types.dart' as T;
 import 'package:semi_design_flutter/src/monaco/lsp/utils.dart' show IDisposable;
 

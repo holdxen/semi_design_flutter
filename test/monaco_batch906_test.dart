@@ -9,15 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/point.dart'
     show Point;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement, TextEdit;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/rangeMapping.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart'
     show RangeMapping;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/view/inlineEdits/utils/utils.dart'
     as u;
 
 Map<String, Object?> _normRepl(TextReplacement r) => <String, Object?>{

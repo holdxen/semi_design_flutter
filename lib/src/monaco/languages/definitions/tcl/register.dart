@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'tcl.dart' as tcl;
+import './tcl.dart' as tcl;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../base/common/event.dart' show Event;
-import '../../../base/common/jsonSchema.dart' show IJSONSchema;
+import '../../../base/common/json_schema.dart' show IJSONSchema;
 import '../../../base/common/keybindings.dart'
     show Keybinding, ResolvedKeybinding;
 import '../../../base/common/lifecycle.dart' show IDisposable;
@@ -13,8 +13,8 @@ import '../../contextkey/common/contextkey.dart'
     show IContextKeyServiceTarget, IContextKeyServiceType;
 import '../../instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
-import 'keybindingResolver.dart' show ResolutionResult;
-import 'resolvedKeybindingItem.dart' show ResolvedKeybindingItem;
+import './keybinding_resolver.dart' show ResolutionResult;
+import './resolved_keybinding_item.dart' show ResolvedKeybindingItem;
 
 /// 1:1: `export interface IUserFriendlyKeybinding`
 class IUserFriendlyKeybinding {

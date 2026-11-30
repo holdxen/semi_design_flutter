@@ -8,9 +8,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/keyboardEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/keyboard_event.dart'
     as keyboard;
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart'
     as mouse;
 import 'package:semi_design_flutter/src/monaco/base/browser/touch.dart'
     as touch;
@@ -19,9 +19,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     as lifecycle;
 import 'package:semi_design_flutter/src/monaco/base/common/product.dart'
     as product;
-import 'package:semi_design_flutter/src/monaco/base/parts/sandbox/common/sandboxTypes.dart'
+import 'package:semi_design_flutter/src/monaco/base/parts/sandbox/common/sandbox_types.dart'
     as sandbox;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerInsertButton.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/color_picker_insert_button.dart'
     as insertButton;
 
 final Map<String, dynamic> truth =

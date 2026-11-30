@@ -8,13 +8,13 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show EncodedTokenizationResult;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModelTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model_tokens.dart'
     show
       IStateForTokenization,
       ITokenizationSupportForTokenModel,
@@ -24,11 +24,11 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/textModelToke
       TokenizerWithStateStoreAndTextModel,
       TrackingTokenizationStateStore,
       findLikelyRelevantLines;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/contiguousMultilineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/contiguous_multiline_tokens.dart'
     show ContiguousMultilineTokens;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/contiguousMultilineTokensBuilder.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/contiguous_multiline_tokens_builder.dart'
     show ContiguousMultilineTokensBuilder;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
 
 Map<String, dynamic> _truth() => jsonDecode(

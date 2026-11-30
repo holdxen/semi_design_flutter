@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/atlas.dart' as atlas;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/textureAtlas.dart' as ta;
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/texture_atlas.dart' as ta;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/raster.dart' as raster;
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/atlas/testUtil.dart' as util;
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/atlas/test_util.dart' as util;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch178b_truth.json').readAsStringSync())

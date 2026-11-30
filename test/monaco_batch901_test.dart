@@ -6,9 +6,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/stringEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/string_edit.dart'
     show StringReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show
@@ -19,9 +19,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
         InlineCompletionsProvider,
         InlineCompletionContext,
         ProviderId;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/textModelValueReference.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/text_model_value_reference.dart'
     show ITextModelForValueReference, TextModelValueReference;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/provide_inline_completions.dart'
     show
         IInlineSuggestDataActionEdit,
         InlineCompletionEditorType,
@@ -29,7 +29,7 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/
         InlineSuggestProviderRequestInfo,
         InlineSuggestRequestInfo,
         InlineSuggestionList;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineSuggestionItem.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/inline_suggestion_item.dart'
     as sut;
 
 class _FakeModel implements ITextModelForValueReference {

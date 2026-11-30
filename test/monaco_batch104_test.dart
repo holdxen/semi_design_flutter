@@ -3,8 +3,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as DOM;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/css/decorationCssRuleExtractor.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/decorationCssRulerExtractor.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/css/decoration_css_rule_extractor.dart';
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/decoration_css_ruler_extractor.test.dart'
     as src;
 
 final Map<String, dynamic> truth = src.decorationCssRulerExtractorTruth;

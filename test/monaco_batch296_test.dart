@@ -5,23 +5,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/services/semanticTokensProviderStyling.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_tokens_provider_styling.dart'
     show
         IColorThemeForSemanticStyling,
         ILanguageServiceForSemanticStyling,
         ILogServiceForSemanticStyling,
         IThemeServiceForSemanticStyling,
         SemanticTokensProviderStyling;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/semanticTokensStyling.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_tokens_styling.dart'
     show
         ISemanticTokensStylingService,
         ISemanticTokensStylingServiceType,
         isSemanticTokensStylingServiceRegistered;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/get_semantic_tokens.dart'
     show SemanticTokensLegend;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show Util;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show ITokenStyle;
 
 Map<String, dynamic> _truth() => jsonDecode(

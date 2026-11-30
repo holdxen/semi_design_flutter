@@ -9,13 +9,13 @@
 
 import 'dart:async' show FutureOr;
 
-import 'arrays.dart' show equals;
-import 'charCode.dart' show CharCode;
-import 'extpath.dart' as extpath show isEqualOrParent;
-import 'map.dart' show LRUCache;
-import 'path.dart' show basename, extname, isAbsolute, posix, sep;
-import 'platform.dart' show isLinux;
-import 'strings.dart'
+import './arrays.dart' show equals;
+import './char_code.dart' show CharCode;
+import './extpath.dart' as extpath show isEqualOrParent;
+import './map.dart' show LRUCache;
+import './path.dart' show basename, extname, isAbsolute, posix, sep;
+import './platform.dart' show isLinux;
+import './strings.dart'
     show
         endsWithIgnoreCase,
         equalsIgnoreCase,

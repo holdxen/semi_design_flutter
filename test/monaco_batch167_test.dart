@@ -4,18 +4,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/abstractScrollbar.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/abstract_scrollbar.dart'
     as abs;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/horizontalScrollbar.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/horizontal_scrollbar.dart'
     as hbar;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/verticalScrollbar.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/vertical_scrollbar.dart'
     as vbar;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollableElementOptions.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element_options.dart'
     as seo;
 import 'package:semi_design_flutter/src/monaco/base/common/scrollable.dart' as scr;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     as lifecycle;
-import 'package:semi_design_flutter/src/monaco/base/browser/mouseEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/mouse_event.dart'
     as mouse;
 
 final Map<String, dynamic> T = jsonDecode(

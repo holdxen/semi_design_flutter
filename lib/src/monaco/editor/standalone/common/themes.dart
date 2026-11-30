@@ -14,14 +14,14 @@
 //    `editorColors.dart` / `editorColorRegistry.dart` constants.
 //  * `IStandaloneThemeData` object literals → named-argument constructors.
 // ---------------------------------------------------------------------------
-import '../../../platform/theme/common/colors/editorColors.dart'
+import '../../../platform/theme/common/colors/editor_colors.dart'
     show editorBackground, editorForeground, editorInactiveSelection,
         editorSelectionHighlight;
-import '../../common/core/editorColorRegistry.dart'
+import '../../common/core/editor_color_registry.dart'
     show editorActiveIndentGuide1, editorIndentGuide1;
 import '../../common/languages/supports/tokenization.dart'
     show ITokenThemeRule;
-import './standaloneTheme.dart' show IStandaloneThemeData;
+import './standalone_theme.dart' show IStandaloneThemeData;
 
 /// 1:1: `export const vs: IStandaloneThemeData`.
 final IStandaloneThemeData vs = IStandaloneThemeData(

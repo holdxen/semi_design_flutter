@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
 import 'package:semi_design_flutter/src/monaco/platform/configuration/common/configuration.dart'
     as config;
-import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/testConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/test_configuration_service.dart'
     as tcs;
 
 final Map<String, dynamic> _truth =

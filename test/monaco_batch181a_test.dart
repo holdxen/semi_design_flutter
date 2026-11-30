@@ -6,15 +6,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart' show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart' show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart' show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.dart' as da;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/dynamicProgrammingDiffing.dart' as dp;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/linesSliceCharSequence.dart' as ls;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/utils.dart' as utils;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/linesDiffComputer.dart' as ldc;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/rangeMapping.dart' as rm;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/verifyLinesDiff.dart' as verify;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart' show LineRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart' show OffsetRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/diff_algorithm.dart' as da;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/dynamic_programming_diffing.dart' as dp;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/lines_slice_char_sequence.dart' as ls;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/default_lines_diff_computer/utils.dart' as utils;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/lines_diff_computer.dart' as ldc;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart' as rm;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/verify_lines_diff.dart' as verify;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch181a_truth.json').readAsStringSync())

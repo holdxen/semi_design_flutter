@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchTypes.dart';
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_types.dart';
 import 'package:semi_design_flutter/src/monaco/languages/definitions/_.contribution.dart';
 import 'package:semi_design_flutter/src/monaco/languages/definitions/register.all.dart';
 import 'package:semi_design_flutter/src/monaco/languages/definitions/ini/register.dart'

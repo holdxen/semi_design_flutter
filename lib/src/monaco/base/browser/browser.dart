@@ -7,7 +7,7 @@
 import '../common/event.dart' show Emitter, Event;
 import '../common/platform.dart' as platform;
 import '../common/platform.dart' show isIOS;
-import 'window.dart' show CodeWindow, mainWindow;
+import './window.dart' show CodeWindow, mainWindow;
 
 // ---- DOM carriers ---------------------------------------------------------
 

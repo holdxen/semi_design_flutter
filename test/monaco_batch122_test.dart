@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/platform/configuration/common/con
     as cfg;
 import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetry.dart'
     as telemetry;
-import 'package:semi_design_flutter/src/monaco/platform/accessibilitySignal/browser/accessibilitySignalService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/accessibilitySignal/browser/accessibility_signal_service.dart'
     as asvc;
 
 final Map<String, dynamic> _truth =

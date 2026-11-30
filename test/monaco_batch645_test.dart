@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/color.dart'
     show Color, ColorFormatCSS, RGBA;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/inspectTokens/inspectTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/inspectTokens/inspect_tokens.dart'
     show
         ILanguageIdCodec,
         decodeMetadata,

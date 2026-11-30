@@ -4,18 +4,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/encodedTokenAttributes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/encoded_token_attributes.dart'
     show LanguageId;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show EncodedTokenizationResult;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/nullTokenize.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/null_tokenize.dart'
     show NullState, nullTokenizeEncoded;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/textToHtmlTokenizer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/text_to_html_tokenizer.dart'
     show
         IReducedTokenizationSupport,
         tokenizeLineToHTML,
         tokenizeToStringInternal;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, IViewLineTokens;
 
 Map<String, dynamic> _truth() => jsonDecode(

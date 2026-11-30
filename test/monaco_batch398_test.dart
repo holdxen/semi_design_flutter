@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/services/findSectionHeaders.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/services/find_section_headers.test.dart'
     as fsh;
 
 void main() {

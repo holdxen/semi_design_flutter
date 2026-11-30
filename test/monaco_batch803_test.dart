@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/services/markerDecorationsService.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/services/marker_decorations_service.test.dart'
     as sut;
 
 class _Env {

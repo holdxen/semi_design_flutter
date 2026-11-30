@@ -11,7 +11,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange, Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/markerDecorationsService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/marker_decorations_service.dart'
     show MarkerDecorationsService;
 import 'package:semi_design_flutter/src/monaco/platform/markers/common/markers.dart'
     show IMarker, IRelatedInformation, MarkerSeverity, MarkerTag;

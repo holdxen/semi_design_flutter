@@ -34,9 +34,9 @@ import '../../../base/common/uri.dart' show URI, UriComponents;
 import '../../../nls.dart' show localize;
 import '../../dialogs/common/dialogs.dart' as dialogs;
 import '../../editor/common/editor.dart' as editor;
-import '../../files/browser/htmlFileSystemProvider.dart'
+import '../../files/browser/html_file_system_provider.dart'
     show HTMLFileSystemProvider;
-import '../../files/browser/webFileSystemAccess.dart'
+import '../../files/browser/web_file_system_access.dart'
     show WebFileSystemAccess;
 import '../../files/common/files.dart' as filesPlatform;
 import '../../instantiation/common/instantiation.dart' as instantiation;

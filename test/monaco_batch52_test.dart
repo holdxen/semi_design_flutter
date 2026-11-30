@@ -4,7 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/index.dart' as monaco;
 import 'package:semi_design_flutter/src/monaco/lsp/index.dart' as lsp;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/LspClient.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/lsp_client.dart';
 
 void main() {
   setUp(() {

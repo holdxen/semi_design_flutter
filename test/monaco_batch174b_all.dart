@@ -2,18 +2,18 @@
 // Forces lazy initialization of all color constants so registerColor runs.
 import 'dart:io';
 
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/baseColors.dart' as baseColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/miscColors.dart' as miscColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/editorColors.dart' as editorColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/chartsColors.dart' as chartsColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/listColors.dart' as listColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/confettiColors.dart' as confettiColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/inputColors.dart' as inputColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/quickpickColors.dart' as quickpickColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/searchColors.dart' as searchColors;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/menuColors.dart' as menuColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/base_colors.dart' as baseColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/misc_colors.dart' as miscColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/editor_colors.dart' as editorColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/charts_colors.dart' as chartsColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/list_colors.dart' as listColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/confetti_colors.dart' as confettiColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/input_colors.dart' as inputColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/quickpick_colors.dart' as quickpickColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/search_colors.dart' as searchColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/menu_colors.dart' as menuColors;
 import 'dart:convert';
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/minimapColors.dart' as minimapColors;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/colors/minimap_colors.dart' as minimapColors;
 
 int touchAllColors() {
   int n = 0;

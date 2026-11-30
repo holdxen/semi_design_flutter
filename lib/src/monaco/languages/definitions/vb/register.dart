@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'vb.dart' as vb;
+import './vb.dart' as vb;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

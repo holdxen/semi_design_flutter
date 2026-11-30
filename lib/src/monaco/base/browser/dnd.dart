@@ -1,7 +1,7 @@
 // 1:1 port of vs/base/browser/dnd.ts
 import 'dart:async' show Timer;
 
-import 'dom.dart' show DomEvent, DomNode, addDisposableListener;
+import './dom.dart' show DomEvent, DomNode, addDisposableListener;
 import '../common/lifecycle.dart' show Disposable;
 import '../common/mime.dart' show Mimes;
 

@@ -16,9 +16,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
         InlineCompletionsProvider,
         InlineCompletionContext,
         ProviderId;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/utils.dart'
     show ErrorResult;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/provide_inline_completions.dart'
     as sut;
 
 class _FakeWord {

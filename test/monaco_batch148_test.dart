@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/iconRegistry.dart' as ir;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/icon_registry.dart' as ir;
 
 Map<String, dynamic> _loadTruth() {
   final f = File('tool/ts2dart/batch148_truth.json');

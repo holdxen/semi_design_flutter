@@ -8,17 +8,17 @@
 // harness output (`_batch905_truth.json`).
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/common/defaultAccount.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/default_account.dart'
     show IDefaultAccount, IDefaultAccountAuthenticationProvider, IEntitlementsData;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show DisposableStore;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/inline_completions_model.dart'
     show
         DisposableCallback,
         VersionIdChangeReason,

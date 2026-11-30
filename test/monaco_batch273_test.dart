@@ -7,14 +7,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageExtensionPoint;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/modesRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/modes_registry.dart'
     show
         EditorModesRegistry,
         Extensions,
         ModesRegistry,
         PLAINTEXT_EXTENSION,
         PLAINTEXT_LANGUAGE_ID;
-import 'package:semi_design_flutter/src/monaco/platform/configuration/common/configurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/platform/configuration/common/configuration_registry.dart'
     as config show Extensions, IConfigurationRegistry;
 import 'package:semi_design_flutter/src/monaco/platform/registry/common/platform.dart'
     show Registry;

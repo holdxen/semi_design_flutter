@@ -4,7 +4,7 @@
 // TS object literals -> Dart data; typed rule/action/bracket carriers
 // mirror the ported monarchCompile. Regex flags preserved in RegExp.
 
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchTypes.dart';
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_types.dart';
 
 /// 1:1: `export const conf: languages.LanguageConfiguration = {...}`
 final Map<String, Object?> conf = <String, Object?>{

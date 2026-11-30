@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/tree/objectTreeModel.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/tree/object_tree_model.dart'
     as om;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/tree/tree.dart'
     show ObjectTreeElementCollapseState, ITreeSorter, ITreeNode, TreeError;

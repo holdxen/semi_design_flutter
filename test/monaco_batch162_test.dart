@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedo.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo.dart'
     as undoRedo;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     as service;
 
 final Map<String, dynamic> T = jsonDecode(

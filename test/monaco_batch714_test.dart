@@ -7,7 +7,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/findDecorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/find_decorations.dart'
     as fd;
 
 final Map<String, Object?> _truth =

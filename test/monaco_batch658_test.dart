@@ -7,19 +7,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/core/misc/eolCounter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/misc/eol_counter.dart'
     show countEOL;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/model.dart'
     show DefaultEndOfLine, SearchData, ValidAnnotatedEditOperation;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/piece_tree_text_buffer.dart'
     show
         IInternalModelContentChange,
         IReverseSingleEditOperation,
         IValidatedEditOperation,
         PieceTreeTextBuffer;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBufferBuilder.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/piece_tree_text_buffer_builder.dart'
     show PieceTreeTextBufferBuilder;
 
 final Map<String, Object?> _truth =

@@ -43,9 +43,9 @@ import '../../base/common/codicons.dart' show Codicon;
 import '../../base/common/themables.dart' show ThemeIcon;
 import '../../base/common/uri.dart' show URI;
 import '../../nls.dart' show localize;
-import 'core/editOperation.dart' show EditOperation, ISingleEditOperation;
-import 'core/range.dart' show IRange, Range;
-import 'tokenizationRegistry.dart' as tokenization_registry
+import './core/edit_operation.dart' show EditOperation, ISingleEditOperation;
+import './core/range.dart' show IRange, Range;
+import './tokenization_registry.dart' as tokenization_registry
     show TokenizationRegistry;
 
 // ---------------------------------------------------------------------------

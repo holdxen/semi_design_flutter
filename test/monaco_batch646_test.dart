@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/hierarchicalKind.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/hierarchical_kind.dart'
     show HierarchicalKind;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/codeAction.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/code_action.dart'
     show
         ApplyCodeActionReason,
         asMessage,
@@ -21,7 +21,7 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser
         refactorCommandId,
         refactorPreviewCommandId,
         sourceActionCommandId;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/common/types.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/code_action/common/types.dart'
     show CodeActionItem, ICodeAction;
 
 final Map<String, Object?> _truth =

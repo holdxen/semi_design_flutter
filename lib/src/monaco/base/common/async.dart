@@ -13,11 +13,11 @@
 
 import 'dart:async';
 
-import 'cancellation.dart' show CancellationToken, CancellationTokenSource;
-import 'errors.dart'
+import './cancellation.dart' show CancellationToken, CancellationTokenSource;
+import './errors.dart'
     show BugIndicatingError, CancellationError, isCancellationError;
-import 'event.dart' show Emitter, Event, eventOnce, eventToPromise;
-import 'lifecycle.dart'
+import './event.dart' show Emitter, Event, eventOnce, eventToPromise;
+import './lifecycle.dart'
     show
         Disposable,
         DisposableMap,
@@ -26,11 +26,11 @@ import 'lifecycle.dart'
         isDisposable,
         MutableDisposable,
         toDisposable;
-import 'resources.dart' as resources;
-import 'uri.dart' show URI;
-import 'platform.dart' show setTimeout0;
-import 'symbols.dart' show MicrotaskDelay;
-import 'lazy.dart' show Lazy;
+import './resources.dart' as resources;
+import './uri.dart' show URI;
+import './platform.dart' show setTimeout0;
+import './symbols.dart' show MicrotaskDelay;
+import './lazy.dart' show Lazy;
 
 /// Node/browser timer handle -> Dart `Timer`.
 typedef Timeout = Timer;

@@ -9,7 +9,7 @@ import '../../../base/common/network.dart' show AGENTS_AUTHORITY;
 import '../../../base/common/performance.dart' show PerformanceMark;
 import '../../../base/common/platform.dart' as platform;
 import '../../../base/common/uri.dart' show URI, UriChange, UriComponents;
-import '../../../base/parts/sandbox/common/sandboxTypes.dart'
+import '../../../base/parts/sandbox/common/sandbox_types.dart'
     show ISandboxConfiguration;
 import '../../configuration/common/configuration.dart'
     show IConfigurationServiceType;
@@ -18,8 +18,8 @@ import '../../files/common/files.dart' show FileType;
 import '../../log/common/log.dart' show ILoggerResource, LogLevel;
 import '../../policy/common/policy.dart'
     show PolicyDefinition, PolicyValue;
-import '../../theme/common/themeService.dart' show IPartsSplash;
-import '../../userDataProfile/common/userDataProfile.dart'
+import '../../theme/common/theme_service.dart' show IPartsSplash;
+import '../../userDataProfile/common/user_data_profile.dart'
     show IUserDataProfile;
 import '../../workspace/common/workspace.dart'
     show

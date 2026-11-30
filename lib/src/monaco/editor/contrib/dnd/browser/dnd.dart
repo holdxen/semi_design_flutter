@@ -5,9 +5,9 @@
 // platform constant are injectable seams.
 // ---------------------------------------------------------------------------
 
-import '../../../../base/common/keyCodes.dart' show KeyCode;
+import '../../../../base/common/key_codes.dart' show KeyCode;
 import '../../../../base/common/lifecycle.dart' show Disposable;
-import '../../../common/config/editorOptions.dart' show EditorOption;
+import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
 import '../../../common/core/selection.dart' show Selection;

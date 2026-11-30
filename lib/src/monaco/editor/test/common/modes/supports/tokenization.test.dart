@@ -21,10 +21,10 @@
 
 import 'dart:convert';
 
-import '../../../../../platform/theme/common/themeService.dart'
+import '../../../../../platform/theme/common/theme_service.dart'
     show IFontTokenOptions;
-import '../../../../common/config/fontInfo.dart' show EDITOR_FONT_DEFAULTS;
-import '../../../../common/encodedTokenAttributes.dart' show FontStyle;
+import '../../../../common/config/font_info.dart' show EDITOR_FONT_DEFAULTS;
+import '../../../../common/encoded_token_attributes.dart' show FontStyle;
 import '../../../../common/languages/supports/tokenization.dart'
     show
         ColorMap,

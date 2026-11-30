@@ -3,15 +3,15 @@
 //   editor/common/model/fixedArray.ts
 //   editor/.../bracketPairsTree/combineTextEditInfos.ts
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorZoom.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_zoom.dart'
     as zoom;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/fixedArray.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/fixed_array.dart'
     as fa;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/beforeEditPositionMapper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/before_edit_position_mapper.dart'
     as mapper;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/combineTextEditInfos.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/combine_text_edit_infos.dart'
     as comb;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
     as len;
 
 mapper.TextEditInfo _edit(int sLine, int sCol, int eLine, int eCol,

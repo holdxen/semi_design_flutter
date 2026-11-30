@@ -7,11 +7,11 @@
 
 import 'dart:math' as math;
 
-import 'charCode.dart';
-import 'path.dart' as path;
-import 'platform.dart' as platform;
-import 'strings.dart' as strings;
-import 'types.dart' as types;
+import './char_code.dart';
+import './path.dart' as path;
+import './platform.dart' as platform;
+import './strings.dart' as strings;
+import './types.dart' as types;
 
 /// 1:1: `isPathSeparator`
 bool isPathSeparator(int code) =>

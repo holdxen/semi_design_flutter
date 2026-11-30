@@ -15,17 +15,17 @@
 
 import 'dart:async';
 
-import 'async.dart' as async;
-import 'cancellation.dart' as cancellation;
-import 'collections.dart' as collections;
-import 'errors.dart' as errors;
-import 'functional.dart' as functional;
-import 'lifecycle.dart' as lifecycle;
-import 'linkedList.dart' as linkedList;
-import 'observable.dart' as observable;
-import 'process.dart' as process;
-import 'stopwatch.dart' as stopwatch;
-import 'symbols.dart' as symbols;
+import './async.dart' as async;
+import './cancellation.dart' as cancellation;
+import './collections.dart' as collections;
+import './errors.dart' as errors;
+import './functional.dart' as functional;
+import './lifecycle.dart' as lifecycle;
+import './linked_list.dart' as linkedList;
+import './observable.dart' as observable;
+import './process.dart' as process;
+import './stopwatch.dart' as stopwatch;
+import './symbols.dart' as symbols;
 
 const bool _enableDisposeWithListenerWarning = false;
 const bool _enableSnapshotPotentialLeakWarning = false;

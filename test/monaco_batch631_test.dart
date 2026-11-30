@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/dragScrolling.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/drag_scrolling.dart'
     show
         DragEditorMouseEvent,
         DragEditorPagePosition,
@@ -19,19 +19,19 @@ import 'package:semi_design_flutter/src/monaco/editor/browser/controller/dragScr
         PageCoordinates,
         TopBottomDragScrolling,
         TopBottomDragScrollingOperation;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
     show
         IEditorConfigurationForViewContext,
         IViewLayoutForViewContext,
         IViewModelForViewContext,
         ViewContext;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewEventHandler.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme;
 
 final List<Object?> _truth =

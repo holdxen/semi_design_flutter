@@ -10,7 +10,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;
 import 'package:semi_design_flutter/src/monaco/base/common/keybindings.dart' as keybindings;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import 'package:semi_design_flutter/src/monaco/platform/actions/common/actions.dart' as actions;
-import 'package:semi_design_flutter/src/monaco/platform/actions/common/menuService.dart' as menuService;
+import 'package:semi_design_flutter/src/monaco/platform/actions/common/menu_service.dart' as menuService;
 import 'package:semi_design_flutter/src/monaco/platform/action/common/action.dart' as action;
 import 'package:semi_design_flutter/src/monaco/platform/commands/common/commands.dart' as commands;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart' as contextkey;

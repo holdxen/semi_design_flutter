@@ -3,17 +3,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/keyCodes.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart'
     show KeyCode, KeyMod;
-import 'package:semi_design_flutter/src/monaco/editor/browser/editorExtensions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/editor_extensions.dart'
     show EditorAction;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/commandIds.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/command_ids.dart'
     as ids;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/controller/commands.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/browser/controller/commands.dart'
     as cmds;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeatures.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features.dart'
     show ILanguageFeaturesService;
-import 'package:semi_design_flutter/src/monaco/platform/clipboard/common/clipboardService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/clipboard/common/clipboard_service.dart'
     show IClipboardService;
 import 'package:semi_design_flutter/src/monaco/platform/configuration/common/configuration.dart'
     show IConfigurationService;
@@ -23,7 +23,7 @@ import 'package:semi_design_flutter/src/monaco/platform/actions/common/actions.d
     show MenuId;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, ServicesAccessor;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindingsRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindings_registry.dart'
     show KeybindingsRegistry;
 import 'package:semi_design_flutter/src/monaco/platform/notification/common/notification.dart'
     show INotificationService;

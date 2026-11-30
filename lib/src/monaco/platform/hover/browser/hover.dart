@@ -1,8 +1,8 @@
 // 1:1 port of vscode/src/vs/platform/hover/browser/hover.ts
 import '../../../base/browser/dom.dart' as dom;
 import '../../../base/browser/ui/hover/hover.dart' as h;
-import '../../../base/browser/ui/hover/hoverDelegate.dart' as d;
-import '../../../base/common/keyCodes.dart' show KeyCode;
+import '../../../base/browser/ui/hover/hover_delegate.dart' as d;
+import '../../../base/common/key_codes.dart' show KeyCode;
 import '../../../base/common/lifecycle.dart' as lifecycle;
 import '../../instantiation/common/instantiation.dart' show ServiceIdentifier, createDecorator;
 

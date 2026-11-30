@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/virtualizedItemManager.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/multiDiffEditor/virtualized_item_manager.dart'
     as target;
 
 typedef Item = Map<String, dynamic>;

@@ -1,8 +1,8 @@
 // 1:1 port of vscode/src/vs/base/common/validation.ts
 // 严格 1:1 翻译，勿改类名/API。TS 编译期类型层（mapped/conditional types）在 Dart 中
 // 用 dynamic/Map 承载；运行时的 validator 组合语义保持逐字对应。
-import 'arrays.dart' show mapFilter;
-import 'jsonSchema.dart' show IJSONSchema, IJSONSchemaMap;
+import './arrays.dart' show mapFilter;
+import './json_schema.dart' show IJSONSchema, IJSONSchemaMap;
 
 /// 1:1: `export interface ValidationError { message: string }`
 class ValidationError {

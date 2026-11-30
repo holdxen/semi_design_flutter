@@ -7,15 +7,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/singleTextEditHelpers.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/single_text_edit_helpers.dart'
     show ITextModelForSingleTextEditHelpers;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/suggestWidgetAdapter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/model/suggest_widget_adapter.dart'
     as target;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Emitter, Event;

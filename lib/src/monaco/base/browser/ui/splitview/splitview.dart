@@ -21,8 +21,8 @@ import '../../../common/scrollable.dart' as scr;
 import '../../dom.dart' as dom;
 import '../../event.dart' as browserEvent;
 import '../sash/sash.dart' as sash;
-import '../scrollbar/scrollableElement.dart' as se;
-import '../scrollbar/scrollableElementOptions.dart' as opts;
+import '../scrollbar/scrollable_element.dart' as se;
+import '../scrollbar/scrollable_element_options.dart' as opts;
 
 /// 1:1: `export interface ISplitViewStyles`.
 class SplitViewStyles {

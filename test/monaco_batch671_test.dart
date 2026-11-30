@@ -8,13 +8,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
     show AstNode, ListAstNode, TextAstNode;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/concat23Trees.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/concat23_trees.dart'
     show concat23Trees;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
     show toLength;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/concat23Trees.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/concat23_trees.test.dart'
     as official show equals, runAll;
 
 final Map<String, Object?> _truth =

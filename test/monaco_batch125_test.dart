@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/keyCodes.dart' as keyCodes;
+import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart' as keyCodes;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' as platform;
 import 'package:semi_design_flutter/src/monaco/platform/commands/common/commands.dart'
     as commands;
-import 'package:semi_design_flutter/src/monaco/platform/commands/test/common/nullCommandService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/commands/test/common/null_command_service.dart'
     as nullCommand;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindingsRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybindings_registry.dart'
     as kb;
 import 'package:semi_design_flutter/src/monaco/platform/registry/common/platform.dart'
     as registry;

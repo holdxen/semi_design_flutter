@@ -12,7 +12,7 @@
 
 import 'dart:async' show Completer, Future;
 
-import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarchTypes.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/common/monarch/monarch_types.dart'
     show IMonarchLanguage;
 
 /// 1:1: `interface ILangImpl { conf: languages.LanguageConfiguration; language: languages.IMonarchLanguage; }`

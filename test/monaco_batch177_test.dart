@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/atlas.dart' as atlas;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/textureAtlasPage.dart' as page;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/textureAtlasShelfAllocator.dart' as shelf;
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/texture_atlas_page.dart' as page;
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/texture_atlas_shelf_allocator.dart' as shelf;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/raster.dart' as raster;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart' as log;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart' as ts;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart' as ts;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch177_truth.json').readAsStringSync())

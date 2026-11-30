@@ -4,7 +4,7 @@
 // `console.error` is an injectable sink so library code has no runtime deps.
 // ---------------------------------------------------------------------------
 
-import '../common/jsonSchema.dart' show IJSONSchemaSnippet;
+import '../common/json_schema.dart' show IJSONSchemaSnippet;
 import '../common/platform.dart' show isElectron, isMacintosh, isWindows;
 
 /// 1:1: `FontData` carrier (`readonly family: string`).

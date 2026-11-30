@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart';
-import 'package:semi_design_flutter/src/monaco/platform/actionWidget/browser/actionWidgetMotion.dart';
+import 'package:semi_design_flutter/src/monaco/platform/actionWidget/browser/action_widget_motion.dart';
 
 const String truthJson = r"""
 {

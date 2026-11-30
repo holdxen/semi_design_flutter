@@ -12,9 +12,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/errors.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/get_semantic_tokens.dart'
     show
         DocumentSemanticTokensResult,
         IDocumentRangeSemanticTokensProvider,

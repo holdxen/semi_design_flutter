@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/common/color.dart'
     show Color, HSVA;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerSaturationBox.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/colorPicker/browser/colorPickerParts/color_picker_saturation_box.dart'
     show
       IColorPickerModelForSaturationBox,
       ISaturationCanvas,

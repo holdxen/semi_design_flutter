@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/richEditBrackets.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/rich_edit_brackets.test.dart'
     as reb;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/electricCharacter.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/electric_character.test.dart'
     as ec;
 
 void main() {

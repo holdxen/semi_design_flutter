@@ -24,7 +24,7 @@ import '../../../../base/common/async.dart'
 import '../../../../base/common/stopwatch.dart' show StopWatch;
 import '../../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../../base/common/errors.dart' show onUnexpectedError;
-import '../../../../base/common/htmlContent.dart'
+import '../../../../base/common/html_content.dart'
     show MarkdownString, escapeMarkdownLinkText;
 import '../../../../base/common/lifecycle.dart' show Disposable, IDisposable;
 import '../../../../base/common/platform.dart' show isMacintosh;
@@ -32,15 +32,15 @@ import '../../../../base/common/resources.dart' as resources;
 import '../../../../base/common/uri.dart' show URI;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/config/editorOptions.dart' show EditorOption;
-import '../../../common/languageFeatureRegistry.dart'
+import '../../../common/config/editor_options.dart' show EditorOption;
+import '../../../common/language_feature_registry.dart'
     show LanguageFeatureRegistry;
-import '../../gotoSymbol/browser/link/clickLinkGesture.dart'
+import '../../gotoSymbol/browser/link/click_link_gesture.dart'
     show
         ClickLinkGesture,
         ClickLinkKeyboardEvent,
         ClickLinkMouseEvent;
-import 'getLinks.dart' show ILink, ILinkProvider, Link, LinksList, getLinks;
+import './get_links.dart' show ILink, ILinkProvider, Link, LinksList, getLinks;
 
 /// 1:1: `Schemas.file`.
 const String schemaFile = 'file';

@@ -5,9 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/LspClient.dart';
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/monacoEditorApi.dart' as M;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/typedChannel.dart' as TC;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/lsp_client.dart';
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/monaco_editor_api.dart' as M;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/typed_channel.dart' as TC;
 import 'package:semi_design_flutter/src/monaco/lsp/utils.dart' show IDisposable, Disposable;
 
 Map<String, dynamic> _truth() => jsonDecode(

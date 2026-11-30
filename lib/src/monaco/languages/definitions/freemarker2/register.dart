@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'freemarker2.dart' as freemarker2;
+import './freemarker2.dart' as freemarker2;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

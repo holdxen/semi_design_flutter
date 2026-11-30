@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/inputbox/inputBox.dart';
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/inputbox/input_box.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch925_truth.json');

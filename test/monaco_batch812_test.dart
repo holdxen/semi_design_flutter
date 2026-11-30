@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextState.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/text_area_edit_context_state.dart'
     show TextAreaState;
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/controller/textAreaState.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/controller/text_area_state.test.dart'
     as sut;
 
 void main() {

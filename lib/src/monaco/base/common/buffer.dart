@@ -16,8 +16,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'lazy.dart' as lazy;
-import 'stream.dart' as streams;
+import './lazy.dart' as lazy;
+import './stream.dart' as streams;
 
 /// Dart has no Node.js `Buffer`; the source's `hasBuffer` is always false.
 const bool hasBuffer = false;

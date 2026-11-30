@@ -5,15 +5,15 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Emit
 import 'package:semi_design_flutter/src/monaco/base/common/errors.dart' show SerializedError;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;
-import 'package:semi_design_flutter/src/monaco/base/common/worker/webWorker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/worker/web_worker.dart'
     as ww;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/editContextFactory.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/native/edit_context_factory.dart'
     as ecf;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimapPreBaked.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/minimap/minimap_pre_baked.dart'
     as mpb;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/domReadingContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/dom_reading_context.dart'
     as drc;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/index.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/index.dart'
     as sched;
 
 // ---- fakes -----------------------------------------------------------------

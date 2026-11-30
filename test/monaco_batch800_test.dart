@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/standalone/test/browser/standaloneLanguages.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/test/browser/standalone_languages.test.dart'
     as sut;
 
 class _Env {

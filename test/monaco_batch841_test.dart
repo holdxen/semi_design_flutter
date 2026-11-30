@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/test/browser/snippetSession.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/test/browser/snippet_session.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

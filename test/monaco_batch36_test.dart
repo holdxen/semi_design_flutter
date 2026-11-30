@@ -1,16 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/lineEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/line_edit.dart'
     as le;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart'
     show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/test/browser/graph.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/test/browser/graph.test.dart'
     as graph;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/test/browser/layout.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inline_completions/test/browser/layout.test.dart'
     as layout;
 import 'package:semi_design_flutter/src/monaco/editor/test/common/model/annotations.test.dart'
     as ann;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/before_edit_position_mapper.test.dart'
     as bepm;
 
 void main() {

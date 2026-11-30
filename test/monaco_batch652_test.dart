@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/languages/features/css/cssWorker.dart'
+import 'package:semi_design_flutter/src/monaco/languages/features/css/css_worker.dart'
     show IWorkerContext, MirrorModel, TextDocument;
-import 'package:semi_design_flutter/src/monaco/languages/features/json/jsonWorker.dart'
+import 'package:semi_design_flutter/src/monaco/languages/features/json/json_worker.dart'
     show
         initDefaultSchemaRequestService,
         JsonLanguageServiceEnvironment,

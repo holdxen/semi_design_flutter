@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/globalPointerMoveMonitor.dart';
+import 'package:semi_design_flutter/src/monaco/base/browser/global_pointer_move_monitor.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/window.dart'
     show CodeWindow, windowCarrier;
 

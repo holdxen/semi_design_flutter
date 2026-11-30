@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/actions.dart' show IAction;
-import 'package:semi_design_flutter/src/monaco/platform/notification/common/notificationTelemetry.dart' as nt;
+import 'package:semi_design_flutter/src/monaco/platform/notification/common/notification_telemetry.dart' as nt;
 
 Map<String, dynamic> _loadTruth() {
   final f = File('tool/ts2dart/batch151_truth.json');

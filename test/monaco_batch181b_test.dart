@@ -5,14 +5,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart' show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/lineRange.dart' show LineRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart' show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.dart' as da;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/computeMovedLines.dart' as cml;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.dart' as h;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/lineSequence.dart' as ls;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/linesSliceCharSequence.dart' as lschar;
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/rangeMapping.dart' as rm;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/line_range.dart' show LineRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart' show OffsetRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/algorithms/diff_algorithm.dart' as da;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/compute_moved_lines.dart' as cml;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/heuristic_sequence_optimizations.dart' as h;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/line_sequence.dart' as ls;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/defaultLinesDiffComputer/lines_slice_char_sequence.dart' as lschar;
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/range_mapping.dart' as rm;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch181b_truth.json').readAsStringSync())

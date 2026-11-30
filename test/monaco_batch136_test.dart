@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
 import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetry.dart'
     as telemetry;
-import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetryUtils.dart'
+import 'package:semi_design_flutter/src/monaco/platform/telemetry/common/telemetry_utils.dart'
     as t;
 
 final Map<String, Object?> _truth =

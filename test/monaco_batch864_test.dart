@@ -37,13 +37,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorConfigurationSchema.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_configuration_schema.dart'
     show editorConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption, EditorWrappingInfo;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/fontInfo.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/font_info.dart'
     show FontInfo;
-import 'package:semi_design_flutter/src/monaco/editor/common/coordinatesConverter.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/coordinates_converter.dart'
     show ICoordinatesConverter;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -51,7 +51,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/cursor/cursorMoveCommands.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/cursor/cursor_move_commands.dart'
     show
         CursorMove,
         CursorMoveCommands,
@@ -59,40 +59,40 @@ import 'package:semi_design_flutter/src/monaco/editor/common/cursor/cursorMoveCo
         IViewModelForCursorMoveCommands,
         ParsedArguments,
         RawArguments;
-import 'package:semi_design_flutter/src/monaco/editor/common/cursorCommon.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/cursor_common.dart'
     show CursorConfiguration, CursorState, PartialCursorState;
-import 'package:semi_design_flutter/src/monaco/editor/common/cursorEvents.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/cursor_events.dart'
     show CursorChangeReason;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show ITextModelCreationOptions, TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_service.dart'
     show LanguageService;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospaceLineBreaksComputer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospace_line_breaks_computer.dart'
     show MonospaceLineBreaksComputerFactory;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewModelImpl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_model_impl.dart'
     show IBatchableTarget, ViewModel;
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/config/testConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/config/test_configuration.dart'
     show TestCodeEditorCreationOptions, TestConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/testLanguageConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/test_language_configuration_service.dart'
     show TestLanguageConfigurationService;
 import 'package:semi_design_flutter/src/monaco/platform/editor/common/editor.dart'
     show TextEditorSelectionSource;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/testThemeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_theme_service.dart'
     show TestThemeService;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

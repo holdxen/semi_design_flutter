@@ -40,19 +40,19 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/browser/services/editorWorkerService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/services/editor_worker_service.dart'
     show EditorWorkerService;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/wordHelper.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/word_helper.dart'
     show DEFAULT_WORD_REGEXP;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationRegistry,
@@ -60,29 +60,29 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageC
         ResolvedLanguageConfiguration;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/mirrorTextModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/mirror_text_model.dart'
     show IModelChangedEvent, IModelContentChange;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/editorWebWorker.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/editor_web_worker.dart'
     show EditorWorker;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeaturesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features_service.dart'
     show LanguageFeaturesService;
 import 'package:semi_design_flutter/src/monaco/editor/common/services/model.dart'
     show IModelServiceType, ITextModelForModelService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/textModelSync.protocol.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/textModelSync/text_model_sync.protocol.dart'
     show RawModelData;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textResourceConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_resource_configuration.dart'
     show ITextResourceConfigurationServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/wordDistance.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/word_distance.dart'
     show WordDistance;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart'
     show NullLogService;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ===========================================================================

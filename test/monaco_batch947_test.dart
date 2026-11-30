@@ -15,7 +15,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/keyboardEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/keyboard_event.dart'
     show KeyboardEvent;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Emitter, Event, eventNone;
@@ -23,13 +23,13 @@ import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show Disposable, DisposableStore;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart'
     show OperatingSystem;
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextInput.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/textAreaEditContextState.dart';
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/text_area_edit_context_input.dart';
+import 'package:semi_design_flutter/src/monaco/editor/browser/controller/editContext/textArea/text_area_edit_context_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_context.dart'
     show ViewContext;
-import 'package:semi_design_flutter/src/monaco/platform/accessibility/test/common/testAccessibilityService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/accessibility/test/common/test_accessibility_service.dart'
     show TestAccessibilityService;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart'
     show NullLogService;

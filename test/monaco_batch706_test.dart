@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/platform/contextview/browser/contextMenuHandler.dart'
+import 'package:semi_design_flutter/src/monaco/platform/contextview/browser/context_menu_handler.dart'
     as ch;
 
 final Map<String, Object?> _truth =

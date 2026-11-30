@@ -5,9 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/languages/features/common/lspLanguageFeatures.dart';
-import 'package:semi_design_flutter/src/monaco/languages/features/common/lsTypes.dart' as ls;
-import 'package:semi_design_flutter/src/monaco/lsp/adapters/monacoBridge.dart'
+import 'package:semi_design_flutter/src/monaco/languages/features/common/lsp_language_features.dart';
+import 'package:semi_design_flutter/src/monaco/languages/features/common/ls_types.dart' as ls;
+import 'package:semi_design_flutter/src/monaco/lsp/adapters/monaco_bridge.dart'
     show MonacoPosition, MonacoRange;
 
 Map<String, dynamic> _truth() => jsonDecode(

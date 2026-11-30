@@ -6,12 +6,12 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/common/dataTransfer.dart' as dt;
+import 'package:semi_design_flutter/src/monaco/base/common/data_transfer.dart' as dt;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/base/parts/storage/common/storage.dart' as st;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/stringEdit.dart' as se;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart' show OffsetRange;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/string_edit.dart' as se;
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart' show OffsetRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/annotations.dart' as an;
 
 void main() {

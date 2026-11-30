@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart'
     show FontStyle, Offset, TextDirection, TextPainter, TextSpan;
 
-import '../../render/overlays.dart';
+import '../overlays.dart';
 import 'layer.dart';
 
 /// Paints inline inlay hints (e.g. type annotations) after positions.

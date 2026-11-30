@@ -16,21 +16,21 @@ import '../common/async.dart' as async;
 import '../common/errors.dart' show BugIndicatingError, onUnexpectedError;
 import '../common/event.dart' as event;
 import '../common/hash.dart' show hash;
-import '../common/keyCodes.dart' show KeyCode;
+import '../common/key_codes.dart' show KeyCode;
 import '../common/lifecycle.dart' as lifecycle;
 import '../common/network.dart' show RemoteAuthorities;
 import '../common/numbers.dart' show isPointWithinTriangle;
 import '../common/observable.dart' as observable;
-import '../common/observableInternal/observables/derived.dart' show DerivedOpts;
+import '../common/observable_internal/observables/derived.dart' show DerivedOpts;
 import '../common/platform.dart' as platform;
 import '../common/uri.dart' show URI;
-import 'browser.dart' as browser;
-import 'canIUse.dart' show BrowserFeatures;
-import 'fastDomNode.dart' as fdn;
-import 'iframe.dart' show IframeElement, IframeLocation, IframeWindow;
-import 'keyboardEvent.dart' show KeyboardEvent, StandardKeyboardEvent, hasModifierKeys;
-import 'mouseEvent.dart' show MouseEvent, StandardMouseEvent;
-import 'window.dart' show CodeWindow, ensureCodeWindow, mainWindow;
+import './browser.dart' as browser;
+import './can_i_use.dart' show BrowserFeatures;
+import './fast_dom_node.dart' as fdn;
+import './iframe.dart' show IframeElement, IframeLocation, IframeWindow;
+import './keyboard_event.dart' show KeyboardEvent, StandardKeyboardEvent, hasModifierKeys;
+import './mouse_event.dart' show MouseEvent, StandardMouseEvent;
+import './window.dart' show CodeWindow, ensureCodeWindow, mainWindow;
 
 // ---------------------------------------------------------------------------
 // DOM carriers

@@ -9,11 +9,11 @@ import 'package:semi_design_flutter/src/monaco/base/common/errors.dart'
     show BugIndicatingError;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/atlas.dart'
     as atlas;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/textureAtlasSlabAllocator.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/texture_atlas_slab_allocator.dart'
     as slab;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/raster/raster.dart'
     as raster;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/textureAtlasShelfAllocator.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/texture_atlas_shelf_allocator.dart'
     show AtlasCanvas, AtlasContext2D;
 
 class _RecordingContext implements AtlasContext2D {

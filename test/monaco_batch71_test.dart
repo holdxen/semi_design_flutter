@@ -7,11 +7,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/browser.dart'
     show getMonacoEnvironment;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/services/standaloneWebWorkerService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/services/standalone_web_worker_service.dart'
     as m;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/webWorkerDescriptor.dart'
+import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_descriptor.dart'
     show WebWorkerDescriptor;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/webWorkerServiceImpl.dart'
+import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_service_impl.dart'
     as w;
 
 Map<String, dynamic> _truth() => jsonDecode(

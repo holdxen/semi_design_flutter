@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'csp.dart' as csp;
+import './csp.dart' as csp;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

@@ -5,17 +5,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/keyCodes.dart' as kc;
+import 'package:semi_design_flutter/src/monaco/base/common/key_codes.dart' as kc;
 import 'package:semi_design_flutter/src/monaco/base/common/keybindings.dart' as kb;
 import 'package:semi_design_flutter/src/monaco/base/common/platform.dart' as plat;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/platform/extensionManagement/common/extensionGalleryManifest.dart'
+import 'package:semi_design_flutter/src/monaco/platform/extensionManagement/common/extension_gallery_manifest.dart'
     as eg;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show createDecorator;
-import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/usLayoutResolvedKeybinding.dart'
+import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/us_layout_resolved_keybinding.dart'
     as us;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedo.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo.dart'
     as ur;
 
 Map<String, dynamic> _truth() => jsonDecode(

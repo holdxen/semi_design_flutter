@@ -10,9 +10,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'buffer.dart';
-import 'marshallingIds.dart';
-import 'uri.dart';
+import './buffer.dart';
+import './marshalling_ids.dart';
+import './uri.dart';
 
 /// 1:1: `export function stringify`
 String stringify(Object? obj) => _stringifyValue(obj);

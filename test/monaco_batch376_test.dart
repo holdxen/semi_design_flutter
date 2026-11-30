@@ -1,17 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding.dart'
     as folding;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/foldingRanges.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding_ranges.dart'
     as fr;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/foldingModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding_model.dart'
     as fm;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/indentRangeProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/indent_range_provider.dart'
     as irp;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     as sel;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show IRange;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 
 void main() {

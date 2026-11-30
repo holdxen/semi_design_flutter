@@ -14,16 +14,16 @@
 
 // 1:1: import * as lsp from '@vscode/monaco-lsp-client';
 //      (ported at lib/src/monaco/lsp/index.dart)
-import 'lsp/index.dart' show MonacoLspClient, MonacoLspClientOptions;
+import './lsp/index.dart' show MonacoLspClient, MonacoLspClientOptions;
 
 // 1:1: import './features/register.all'; (side-effect registration)
-import 'features/register.all.dart';
+import './features/register.all.dart';
 
 // 1:1: export * from './editor';
-export 'editor.dart';
+export './editor.dart';
 
 // 1:1: re-export the LSP client facade symbols.
-export 'lsp/index.dart' show MonacoLspClient, MonacoLspClientOptions;
+export './lsp/index.dart' show MonacoLspClient, MonacoLspClientOptions;
 
 /// 1:1 namespace carrier for the `@vscode/monaco-lsp-client` import.
 /// Points at the ported LSP client facade symbols.

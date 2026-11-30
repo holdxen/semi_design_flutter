@@ -1,16 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/loggingTimeApi.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/logging_time_api.dart'
     as logApi;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/timeApi.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/time_api.dart'
     as api;
-import 'package:semi_design_flutter/src/monaco/base/test/common/virtualScheduling/trace.dart'
+import 'package:semi_design_flutter/src/monaco/base/test/common/virtual_scheduling/trace.dart'
     as trace;
 import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/atlas/atlas.dart'
     as atlas;
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/rectangleRenderer.wgsl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/rectangle_renderer.wgsl.dart'
     as wgsl;
-import 'package:semi_design_flutter/src/monaco/editor/common/standaloneStrings.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/standalone_strings.dart'
     as strings;
 
 /// A minimal in-memory TimeApi for testing the logging wrapper.

@@ -8,13 +8,13 @@
 //     simply omitting that named argument.
 //   - `console.error` -> `print`.
 
-import 'charCode.dart';
-import 'extpath.dart' as extpath;
-import 'network.dart' show Schemas;
-import 'path.dart' as paths;
-import 'platform.dart' show isLinux, isWindows;
-import 'strings.dart' as strings;
-import 'uri.dart' show URI, UriChange, uriToFsPath;
+import './char_code.dart';
+import './extpath.dart' as extpath;
+import './network.dart' show Schemas;
+import './path.dart' as paths;
+import './platform.dart' show isLinux, isWindows;
+import './strings.dart' as strings;
+import './uri.dart' show URI, UriChange, uriToFsPath;
 
 /// 1:1: `export function originalFSPath`
 String originalFSPath(URI uri) => uriToFsPath(uri, true);

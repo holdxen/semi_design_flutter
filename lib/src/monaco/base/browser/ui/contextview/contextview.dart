@@ -14,17 +14,17 @@
 import 'dart:async';
 
 import '../../dom.dart' as dom;
-import '../../mouseEvent.dart' as mouse;
-import '../../keyboardEvent.dart' as keyboard;
+import '../../mouse_event.dart' as mouse;
+import '../../keyboard_event.dart' as keyboard;
 import '../../window.dart' as window;
-import '../../domStylesheets.dart' as domStylesheets;
+import '../../dom_stylesheets.dart' as domStylesheets;
 import '../../browser.dart' as browser;
-import '../../canIUse.dart' as canIUse;
+import '../../can_i_use.dart' as canIUse;
 import '../../../common/errors.dart' as errors;
 import '../../../common/lifecycle.dart' as lifecycle;
 import '../../../common/layout.dart' as lay;
 import '../../../common/platform.dart' as platform;
-import 'windowControlsOverlay.dart' as wco;
+import './window_controls_overlay.dart' as wco;
 
 export '../../../common/layout.dart'
     show AnchorAlignment, AnchorAxisAlignment, AnchorPosition, IRect;

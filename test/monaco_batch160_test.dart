@@ -12,9 +12,9 @@ import 'package:semi_design_flutter/src/monaco/platform/files/common/files.dart'
     as files;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart'
     as log;
-import 'package:semi_design_flutter/src/monaco/platform/uriIdentity/common/uriIdentity.dart'
+import 'package:semi_design_flutter/src/monaco/platform/uriIdentity/common/uri_identity.dart'
     as uriIdentity;
-import 'package:semi_design_flutter/src/monaco/platform/userDataProfile/common/userDataProfile.dart'
+import 'package:semi_design_flutter/src/monaco/platform/userDataProfile/common/user_data_profile.dart'
     as udp;
 
 final Map<String, dynamic> T =

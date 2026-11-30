@@ -9,8 +9,8 @@ import 'package:semi_design_flutter/src/monaco/base/common/color.dart' as color;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart' as theme;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/colorUtils.dart' as cu;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart' as ts;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/color_utils.dart' as cu;
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart' as ts;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch174a_truth.json').readAsStringSync())

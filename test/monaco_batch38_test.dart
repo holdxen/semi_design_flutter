@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/changeTracker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/change_tracker.dart'
     as ct;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/test/browser/snippetParser.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/snippet/test/browser/snippet_parser.test.dart'
     as sp;
 import 'package:semi_design_flutter/src/monaco/languages/features/typescript/lib/lib.dart'
     as libmap;

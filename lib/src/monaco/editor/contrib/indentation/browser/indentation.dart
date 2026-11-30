@@ -27,53 +27,53 @@ import '../../../../platform/commands/common/commands.dart'
     show ICommandMetadata;
 import '../../../../platform/instantiation/common/instantiation.dart'
     show ServicesAccessor;
-import '../../../../platform/quickinput/common/quickInput.dart'
+import '../../../../platform/quickinput/common/quick_input.dart'
     show IQuickInputService, IQuickInputServiceType;
-import '../../../browser/editorExtensions.dart'
+import '../../../browser/editor_extensions.dart'
     show
         EditorAction,
         EditorContributionInstantiation,
         IActionOptions,
         registerEditorAction,
         registerEditorContribution;
-import '../../../common/commands/commandInterfaces.dart'
+import '../../../common/commands/command_interfaces.dart'
     show ICursorStateComputerData, IEditOperationBuilder;
-import '../../../common/commands/shiftCommand.dart' show ShiftCommand;
-import '../../../common/config/editorOptions.dart'
+import '../../../common/commands/shift_command.dart' show ShiftCommand;
+import '../../../common/config/editor_options.dart'
     show EditorAutoIndentStrategy, EditorOption;
-import '../../../common/core/editOperation.dart' show ISingleEditOperation;
+import '../../../common/core/edit_operation.dart' show ISingleEditOperation;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show IRange, Range;
 import '../../../common/core/selection.dart' show Selection;
-import '../../../common/editorContextKeys.dart' show EditorContextKeys;
-import '../../../common/encodedTokenAttributes.dart' show StandardTokenType;
+import '../../../common/editor_context_keys.dart' show EditorContextKeys;
+import '../../../common/encoded_token_attributes.dart' show StandardTokenType;
 import '../../../common/languages.dart' show TextEdit;
-import '../../../common/languages/autoIndent.dart'
+import '../../../common/languages/auto_indent.dart'
     show
         IIndentConverter,
         ITextModelForAutoIndent,
         IVirtualModel,
         getGoodIndentForLine,
         getIndentMetadata;
-import '../../../common/languages/languageConfigurationRegistry.dart'
+import '../../../common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationService,
         ILanguageConfigurationServiceForRegistry;
-import '../../../common/languages/supports/indentRules.dart' show IndentConsts;
+import '../../../common/languages/supports/indent_rules.dart' show IndentConsts;
 import '../../../common/model.dart'
     show TextModelResolvedOptions;
-import '../../../common/model/textModel.dart' show ITextModelUpdateOptions;
+import '../../../common/model/text_model.dart' show ITextModelUpdateOptions;
 import '../../../common/services/model.dart'
     show IModelService, IModelServiceType;
-import '../../../common/tokens/lineTokens.dart'
+import '../../../common/tokens/line_tokens.dart'
     show
         ITextModel,
         ITokenizationTextModelPart,
         IViewLineTokens,
         getStandardTokenTypeAtPosition;
-import '../../indentation/common/indentation.dart'
+import '../common/indentation.dart'
     show ITextModelForIndentation, getReindentEditOperations;
-import '../../indentation/common/indentUtils.dart' as indentUtils;
+import '../common/indent_utils.dart' as indentUtils;
 
 // ---------------------------------------------------------------------------
 // Structural adapters over the real `TextModel`.

@@ -8,8 +8,8 @@
 //   - `_register` -> `register` (public in the Dart port of lifecycle.ts).
 // ---------------------------------------------------------------------------
 
-import 'event.dart' as event;
-import 'lifecycle.dart' as lifecycle;
+import './event.dart' as event;
+import './lifecycle.dart' as lifecycle;
 
 /// 1:1: `export const enum ScrollbarVisibility`
 class ScrollbarVisibility {

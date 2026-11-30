@@ -9,7 +9,7 @@ import 'package:semi_design_flutter/src/monaco/base/browser/ui/list/list.dart'
     show IListElementRenderDetails;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/table/table.dart'
     show ITableColumn, ITableRenderer, ITableVirtualDelegate;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/table/tableWidget.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/table/table_widget.dart'
     as target;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'

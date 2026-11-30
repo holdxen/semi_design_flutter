@@ -6,7 +6,7 @@ import '../../../common/async.dart' show RunOnceScheduler;
 import '../../../common/lifecycle.dart'
     show Disposable, IDisposable, MutableDisposable;
 import '../../../common/types.dart' show isNumber;
-import 'progressAccessibilitySignal.dart'
+import './progress_accessibility_signal.dart'
     show getProgressAccessibilitySignalScheduler;
 
 const String CSS_DONE = 'done';

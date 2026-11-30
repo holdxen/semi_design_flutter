@@ -6,13 +6,13 @@
 import 'dart:typed_data' show Uint32List;
 
 import '../../../base/common/strings.dart' as strings;
-import '../../common/encodedTokenAttributes.dart'
+import '../../common/encoded_token_attributes.dart'
     show ColorId, FontStyle, MetadataConsts;
-import '../../common/tokens/lineTokens.dart' show ILanguageIdCodec, IViewLineTokens, LineTokens;
-import '../../common/viewLayout/lineDecorations.dart' show LineDecoration;
-import '../../common/viewLayout/viewLineRenderer.dart'
+import '../../common/tokens/line_tokens.dart' show ILanguageIdCodec, IViewLineTokens, LineTokens;
+import '../../common/viewLayout/line_decorations.dart' show LineDecoration;
+import '../../common/viewLayout/view_line_renderer.dart'
     show RenderLineInput, renderViewLine2;
-import '../../common/viewModel.dart' show ViewLineRenderingData;
+import '../../common/view_model.dart' show ViewLineRenderingData;
 
 /// 1:1: `interface IColorizerOptions`.
 class IColorizerOptions {

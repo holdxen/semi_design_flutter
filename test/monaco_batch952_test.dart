@@ -9,9 +9,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/zoneWidget/browser/zoneWidget.dart';
+import 'package:semi_design_flutter/src/monaco/editor/contrib/zoneWidget/browser/zone_widget.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch952_truth.json');

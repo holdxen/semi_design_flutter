@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'twig.dart' as twig;
+import './twig.dart' as twig;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

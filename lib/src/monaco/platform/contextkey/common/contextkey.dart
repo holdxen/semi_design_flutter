@@ -10,14 +10,14 @@
 // expression behavior is captured by tool/ts2dart/_ctxkey_truth.cjs.
 // ---------------------------------------------------------------------------
 
-import '../../../base/common/charCode.dart' show CharCode;
+import '../../../base/common/char_code.dart' show CharCode;
 import '../../../base/common/platform.dart' show
     isMacintosh, isLinux, isWindows, isChromeOS, isWeb, isEdge, isFirefox, isChrome, isSafari;
 import '../../../base/common/strings.dart' show isFalsyOrWhitespace;
 import '../../../base/common/errors.dart' show illegalArgument;
 import '../../../nls.dart' show localize;
 import '../../instantiation/common/instantiation.dart' show createDecorator, ServiceIdentifier;
-import 'scanner.dart' show Scanner, LexingError, Token, TokenType;
+import './scanner.dart' show Scanner, LexingError, Token, TokenType;
 
 /// 1:1: `const CONSTANT_VALUES = new Map<string, boolean>()`
 final Map<String, bool> CONSTANT_VALUES = <String, bool>{

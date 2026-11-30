@@ -6,11 +6,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/actionbar/actionViewItems.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/actionbar/action_view_items.dart'
     as base;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/dropdown/dropdown.dart'
     show IActionProvider, IDropdownMenuOptions, ILabelRenderer;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/dropdown/dropdownActionViewItem.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/dropdown/dropdown_action_view_item.dart'
     as target;
 import 'package:semi_design_flutter/src/monaco/base/common/actions.dart'
     show Action, IAction, IActionRunner, IRunEvent;

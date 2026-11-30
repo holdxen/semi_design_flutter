@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/comment/test/browser/lineCommentCommand.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/comment/test/browser/line_comment_command.test.dart'
     as official;
 
 void main() {

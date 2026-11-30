@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/codiconsUtil.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/codicons_util.dart'
     as util;
 import 'package:semi_design_flutter/src/monaco/base/common/themables.dart'
     as themables;

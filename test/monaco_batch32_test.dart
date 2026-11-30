@@ -4,13 +4,13 @@ import 'package:semi_design_flutter/src/monaco/deprecated/editor/editor.worker.d
     as worker;
 import 'package:semi_design_flutter/src/monaco/internal/common/initialize.dart'
     as init;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/characterClassifier.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/character_classifier.test.dart'
     as classifier;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/core/positionOffsetTransformer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/core/position_offset_transformer.test.dart'
     as pot;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/small_immutable_set.test.dart'
     as sis;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracketPairColorizer/length.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/model/bracket_pair_colorizer/length.test.dart'
     as len;
 
 void main() {

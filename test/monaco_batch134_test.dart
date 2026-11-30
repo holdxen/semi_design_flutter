@@ -10,9 +10,9 @@ import 'package:semi_design_flutter/src/monaco/base/browser/window.dart' as wind
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as events;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart' as lifecycle;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' as uri;
-import 'package:semi_design_flutter/src/monaco/platform/clipboard/browser/clipboardService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/clipboard/browser/clipboard_service.dart'
     as browser;
-import 'package:semi_design_flutter/src/monaco/platform/layout/browser/layoutService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/layout/browser/layout_service.dart'
     as layout;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart' as log;
 

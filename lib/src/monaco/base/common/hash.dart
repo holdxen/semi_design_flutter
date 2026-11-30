@@ -10,9 +10,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'assert.dart';
-import 'buffer.dart';
-import 'strings.dart' as strings;
+import './assert.dart';
+import './buffer.dart';
+import './strings.dart' as strings;
 
 /// 1:1: `type NotSyncHashable`
 typedef NotSyncHashable = Object; // ArrayBufferLike | ArrayBufferView

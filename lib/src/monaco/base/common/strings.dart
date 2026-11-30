@@ -16,12 +16,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'cache.dart';
-import 'charCode.dart';
-import 'lazy.dart';
-import 'uint.dart';
+import './cache.dart';
+import './char_code.dart';
+import './lazy.dart';
+import './uint.dart';
 
-part 'strings_data.dart';
+part './strings_data.dart';
 
 /// 1:1: `isFalsyOrWhitespace`
 bool isFalsyOrWhitespace(String? str) {

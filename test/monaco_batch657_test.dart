@@ -8,11 +8,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/wordCharacterClassifier.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/word_character_classifier.dart'
     show getMapForWordSeparators, WordCharacterClassifier;
 import 'package:semi_design_flutter/src/monaco/editor/common/model.dart'
     show SearchData;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/pieceTreeBase.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/pieceTreeTextBuffer/piece_tree_base.dart'
     show
         createLineStarts,
         createLineStartsFast,

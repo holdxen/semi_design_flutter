@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/taskQueue.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/gpu/task_queue.dart'
     as q;
 import 'package:semi_design_flutter/src/monaco/platform/log/common/log.dart' as log;
 

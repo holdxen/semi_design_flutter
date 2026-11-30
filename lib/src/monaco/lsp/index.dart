@@ -10,7 +10,7 @@
 // (@hediet/json-rpc-websocket / -browser). Per the established carrier
 // convention they are re-exported as opaque function slots, preserving the
 // exact public surface. The LSP client itself is a real re-export.
-export 'adapters/LspClient.dart'
+export './adapters/lsp_client.dart'
     show MonacoLspClient, MonacoLspClientOptions;
 
 /// 1:1 carrier of `@hediet/json-rpc-websocket`'s `WebSocketTransport`.

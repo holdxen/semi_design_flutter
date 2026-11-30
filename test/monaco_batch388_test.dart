@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/services/languagesAssociations.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/services/languages_associations.test.dart'
     as la;
 
 void main() {

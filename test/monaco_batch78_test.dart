@@ -4,23 +4,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/base.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/base.dart'
     show IObservable, IObservableWithChange, IReader, ITransaction;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/changeTracker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/change_tracker.dart'
     show ChangeSummary, IChangeContext, IChangeTracker, RecordedChange;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/experimental/reducer.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/experimental/reducer.dart'
     as rr;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/experimental/utils.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/experimental/utils.dart'
     as eu;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/derived.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/derived.dart'
     as d;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observableValue.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
     as ov;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/reactions/autorun.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/reactions/autorun.dart'
     as au;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/transaction.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/transaction.dart'
     as tx;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/utils/utils.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/utils/utils.dart'
     as u;
 
 Map<String, dynamic> _truth() => jsonDecode(

@@ -9,7 +9,7 @@ import '../../../base/common/uri.dart' show URI;
 import '../../../platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
 import '../languages/language.dart' show ILanguageSelection;
-import '../textModelEditSource.dart' show TextModelEditSource;
+import '../text_model_edit_source.dart' show TextModelEditSource;
 
 /// 1:1: `export const IModelService = createDecorator<...>('modelService')`
 final ServiceIdentifier<IModelServiceType> IModelService =

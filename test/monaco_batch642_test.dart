@@ -5,15 +5,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/src/monaco/editor/test/browser/view/whitespace.test.dart' as official;
-import 'package:semi_design_flutter/src/monaco/editor/browser/view/renderingContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view/rendering_context.dart'
     show HorizontalPosition, IViewLayoutForRenderingContext, IViewLines, RenderingContext;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/whitespace/whitespace.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view_parts/whitespace/whitespace.dart'
     show
         IWhitespaceConfiguration,
         IWhitespaceEditorOptions,
         IWhitespaceViewContext,
         WhitespaceOverlay;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -21,14 +21,14 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model.dart'
     show Viewport;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
     show
         IPartialViewLinesViewportData,
         IViewModelForViewportData,
         ViewportData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewEventHandler.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_event_handler.dart'
     show ViewEventHandler;
 
 final List<Object?> _cases =

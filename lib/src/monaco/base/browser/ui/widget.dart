@@ -6,8 +6,8 @@
 
 import '../../common/lifecycle.dart' show Disposable, IDisposable;
 import '../dom.dart' as dom;
-import '../keyboardEvent.dart' as keyboard;
-import '../mouseEvent.dart' as mouse;
+import '../keyboard_event.dart' as keyboard;
+import '../mouse_event.dart' as mouse;
 import '../touch.dart' show Gesture;
 
 /// 1:1: `export abstract class Widget extends Disposable`

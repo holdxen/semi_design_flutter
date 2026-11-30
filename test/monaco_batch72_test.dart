@@ -4,13 +4,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/base.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/base.dart'
     show IObservable, IObservableWithChange, IObserver, IReader, ITransaction;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/logging/logging.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/logging/logging.dart'
     as logging;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/baseObservable.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/base_observable.dart'
     as bo;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/transaction.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/transaction.dart'
     as tx;
 
 Map<String, dynamic> _truth(String name) => jsonDecode(

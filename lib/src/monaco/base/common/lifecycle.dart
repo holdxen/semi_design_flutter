@@ -14,12 +14,12 @@
 
 import 'dart:collection';
 
-import 'arrays.dart' as arrays;
-import 'collections.dart' as collections;
-import 'map.dart' as map;
-import 'uri.dart' as uri;
-import 'functional.dart' as functional;
-import 'errors.dart' as errors;
+import './arrays.dart' as arrays;
+import './collections.dart' as collections;
+import './map.dart' as map;
+import './uri.dart' as uri;
+import './functional.dart' as functional;
+import './errors.dart' as errors;
 
 const bool TRACK_DISPOSABLES = false;
 IDisposableTracker? disposableTracker;

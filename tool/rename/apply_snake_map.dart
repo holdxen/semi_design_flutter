@@ -78,7 +78,21 @@ RenamePlan buildPlan(Map<String, String> fileRenames) {
 /// Resolves `spec` (as written in [importerOld], a monacoRoot-relative path)
 /// to a monacoRoot-relative path, or null when it points outside.
 String? resolveSpecifier(String importerOld, String spec) {
-  if (!spec.startsWith('.')) return null;
+  if (spec.contains(':')) return null; // package:/dart: schemes
+  if (!spec.startsWith('.')) {
+    // Bare relative: resolve against the importer's directory.
+    final List<String> base = importerOld.split('/')..removeLast();
+    for (final String seg in spec.split('/')) {
+      if (seg == '.' || seg.isEmpty) continue;
+      if (seg == '..') {
+        if (base.isEmpty) return null;
+        base.removeLast();
+      } else {
+        base.add(seg);
+      }
+    }
+    return base.join('/');
+  }
   final List<String> base = importerOld.split('/')..removeLast();
   for (final String seg in spec.split('/')) {
     if (seg == '.' || seg.isEmpty) continue;
@@ -121,7 +135,11 @@ String rewriteDart(
       if (mapped == rel) return m[0]!;
       return "$indent$keyword '$pkg$mapped'$rest";
     }
-    if (!spec.startsWith('.')) return m[0]!;
+    // Dart also accepts bare relative specifiers (no leading './'), e.g.
+    // `export 'observableInternal/index.dart'`. Treat anything that resolves
+    // inside the monaco tree as relative.
+    if (!spec.startsWith('.') && !importerInsideMonaco) return m[0]!;
+    if (!spec.startsWith('.') && spec.contains(':') ) return m[0]!;
 
     // Relative specifier: resolve from the importer's OLD location.
     // When the importer lives inside monaco we translate through the plan;
@@ -152,12 +170,16 @@ String rewriteDart(
           ? m[0]!
           : "${m[1]}'$pkg$mapped'${m[3]}";
     }
-    if (!spec.startsWith('.')) return m[0]!;
+    if (!spec.startsWith('.') && (!importerInsideMonaco || spec.contains(':'))) {
+      return m[0]!;
+    }
     final String? targetOld = resolveSpecifier(importerOld, spec);
     if (targetOld == null) return m[0]!;
     final String targetNew = mapRel(targetOld);
+    // Preserve the author's style: bare specifiers stay bare, './' stays './'.
     final String rebuilt = relativeSpecifier(
-        mapRel(importerOld), targetNew, false);
+        mapRel(importerOld), targetNew, false,
+        bare: !spec.startsWith('.'));
     return rebuilt == spec ? m[0]! : "${m[1]}'$rebuilt'${m[3]}";
   });
 
@@ -178,7 +200,8 @@ String rewriteDart(
 /// file path) to [toTargetNew] (monacoRoot-relative), preserving a trailing
 /// '.dart'.
 String relativeSpecifier(
-    String fromFileNew, String toTargetNew, bool wasPackage) {
+    String fromFileNew, String toTargetNew, bool wasPackage,
+    {bool bare = false}) {
   final List<String> from = fromFileNew.split('/')..removeLast();
   final List<String> to = toTargetNew.split('/');
 
@@ -192,7 +215,7 @@ String relativeSpecifier(
   final List<String> down = to.sublist(common);
   final List<String> all = <String>[...up, ...down];
   String rel = all.join('/');
-  if (!rel.startsWith('.')) rel = './$rel';
+  if (!rel.startsWith('.') && !bare) rel = './$rel';
   return rel;
 }
 
@@ -231,7 +254,13 @@ void main(List<String> args) {
     final String currentRel =
         currentParent.isEmpty ? baseName : '$currentParent/$baseName';
 
-    final String newBase = snakeSegment(baseName);
+    // Trust the plan for the segment: it already folded in the collision
+    // overrides, and re-deriving would bypass them.
+    final String newBase = plan.dirs[oldRel]!.split('/').last;
+    if (newBase == baseName) {
+      // Only an ancestor moved; this segment keeps its name.
+      continue;
+    }
     final String targetRel = currentParent.isEmpty
         ? newBase
         : '$currentParent/$newBase';
@@ -267,7 +296,12 @@ void main(List<String> args) {
     final String baseName = slash < 0 ? oldRel : oldRel.substring(slash + 1);
 
     final String currentDir = oldDir.isEmpty ? '' : plan.translate(oldDir);
-    final String newBase = snakeSegment(baseName);
+    // Trust the plan for the basename (collision overrides live there).
+    final String newBase = plan.files[oldRel]!.split('/').last;
+    if (newBase == baseName) {
+      // Only the parent directory moved; the file name is already final.
+      continue;
+    }
     final String currentRel =
         currentDir.isEmpty ? baseName : '$currentDir/$baseName';
     final String targetRel = currentDir.isEmpty ? newBase : '$currentDir/$newBase';

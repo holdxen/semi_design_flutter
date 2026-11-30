@@ -8,9 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageSelection;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/resolverService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/resolver_service.dart'
     show ITextModelContentProvider;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/inMemoryTextModelService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/in_memory_text_model_service.dart'
     show
         IInMemoryModelService,
         IInMemoryTextModel,

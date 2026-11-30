@@ -13,7 +13,7 @@
 // - JS `parseInt`/`parseFloat` (regex groups guaranteed numeric) → int.parse/double.parse.
 
 import 'dart:math' as math;
-import 'package:semi_design_flutter/src/monaco/base/common/charCode.dart';
+import 'package:semi_design_flutter/src/monaco/base/common/char_code.dart';
 
 double roundFloat(double number, int decimalPoints) {
   final double decimal = math.pow(10, decimalPoints).toDouble();

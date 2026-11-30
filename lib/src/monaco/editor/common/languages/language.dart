@@ -9,7 +9,7 @@ import '../../../base/common/lifecycle.dart' show IDisposable;
 import '../../../base/common/uri.dart' show URI;
 import '../../../platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier, createDecorator;
-import '../tokens/lineTokens.dart' show ILanguageIdCodec;
+import '../tokens/line_tokens.dart' show ILanguageIdCodec;
 
 /// 1:1: `export const ILanguageService = createDecorator<...>('languageService')`
 final ServiceIdentifier<ILanguageServiceType> ILanguageService =

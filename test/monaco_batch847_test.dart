@@ -57,7 +57,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' show Event;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/fontInfo.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/font_info.dart'
     show FontInfo, FontInfoOptions;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -67,39 +67,39 @@ import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show EncodedTokenizationResult, TokenizationRegistry;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show
         ILanguageConfigurationServiceForRegistry,
         LanguageConfigurationServiceChangeEvent,
         ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show IModelDecorationOptions, IModelDeltaDecoration, InjectedTextOptions, TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModelTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model_tokens.dart'
     show
         IBackgroundTokenizationStoreForTokenModel,
         IStateForTokenization,
         ITextModelForTokenModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizerSyntaxTokenBackend.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/tokens/tokenizer_syntax_token_backend.dart'
     show
         IBackgroundTokenizerForSyntaxTokenBackend,
         TokenizationSupportForSyntaxTokenBackend;
-import 'package:semi_design_flutter/src/monaco/editor/common/modelLineProjectionData.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model_line_projection_data.dart'
     show ModelLineProjectionData;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/modelLineProjection.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/model_line_projection.dart'
     show createModelLineProjection;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospaceLineBreaksComputer.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/monospace_line_breaks_computer.dart'
     show MonospaceLineBreaksComputerFactory;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/viewModelLines.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/view_model_lines.dart'
     show ViewModelLinesFromProjectedModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model.dart'
     show ViewLineData;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

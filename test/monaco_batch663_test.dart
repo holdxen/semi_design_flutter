@@ -9,13 +9,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/errors.dart'
     show BugIndicatingError;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/text/textLength.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/text/text_length.dart'
     show TextLength;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/languageBracketsConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/language_brackets_configuration.dart'
     show ClosingBracketKind, LanguageBracketsConfiguration, OpeningBracketKind;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
     show
         AstNode,
         AstNodeKind,
@@ -27,9 +27,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsT
         PairAstNode,
         TextAstNode,
         TwoThreeListAstNode;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/length.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/length.dart'
     show Length, lengthToObj, lengthZero, toLength;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/smallImmutableSet.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/small_immutable_set.dart'
     show DenseKeyProvider, SmallImmutableSet;
 
 final Map<String, Object?> _truth =

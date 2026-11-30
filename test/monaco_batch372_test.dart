@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/test/browser/syntaxFold.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/test/browser/syntax_fold.test.dart'
     as sf;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/syntaxRangeProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/syntax_range_provider.dart'
     as srp;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding.dart'
     as folding;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     as lifecycle;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/foldingRanges.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding_ranges.dart'
     as fr;
 
 void main() {

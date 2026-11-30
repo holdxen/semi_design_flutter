@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/gpu/browser/gpuActions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/gpu/browser/gpu_actions.dart'
     as ga;
 
 final Map<String, Object?> _truth =

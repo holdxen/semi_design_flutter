@@ -14,7 +14,7 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show CompletionItemKind;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/completionModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/completion_model.dart'
     show CompletionModel, LineContext;
 import 'package:semi_design_flutter/src/monaco/editor/contrib/suggest/browser/suggest.dart'
     show CompletionItem;

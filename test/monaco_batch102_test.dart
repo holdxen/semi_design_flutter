@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart';
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/progressbar/progressAccessibilitySignal.dart';
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/progressbar/progress_accessibility_signal.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/progressbar/progressbar.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart';
 

@@ -44,44 +44,44 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show DisposableStore;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/editOperation.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edit_operation.dart'
     show ISingleEditOperation;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/languageFeatureRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/language_feature_registry.dart'
     show ILanguageFeatureModel;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageExtensionPoint, ILanguageServiceType;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show ILanguageConfigurationServiceForRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/textModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/text_model.dart'
     show ITextModelCreationOptions, TextModel;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeatureDebounce.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_feature_debounce.dart'
     show
         IDebounceEnvironmentService,
         IDebounceLogService,
         LanguageFeatureDebounceService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageFeaturesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_features_service.dart'
     show LanguageFeaturesService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_service.dart'
     show LanguageService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/modelService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/model_service.dart'
     show ModelService;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/semanticTokensProviderStyling.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_tokens_provider_styling.dart'
     show
         IColorThemeForSemanticStyling,
         ILanguageServiceForSemanticStyling,
         ILogServiceForSemanticStyling;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/semanticTokensStylingService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/semantic_tokens_styling_service.dart'
     show
         IDocumentTokensProviderForStyling,
         IThemeServiceForSemanticStylingService,
         SemanticTokensStylingService;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/browser/documentSemanticTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/browser/document_semantic_tokens.dart'
     show DocumentSemanticTokensFeature;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/common/get_semantic_tokens.dart'
     show
         DocumentSemanticTokensResult,
         IDocumentSemanticTokensProvider,
@@ -90,26 +90,26 @@ import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/com
         SemanticTokensLegend,
         getDocumentSemanticTokens,
         isSemanticTokens;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/semanticTokens/test/browser/document_semantic_tokens.test.dart'
     show
         DocumentSemanticTokensAssertion,
         DocumentSemanticTokensCase,
         documentSemanticTokensTestCases;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/testLanguageConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/test_language_configuration_service.dart'
     show TestLanguageConfigurationService;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/services/testTextResourcePropertiesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/services/test_text_resource_properties_service.dart'
     show TestTextResourcePropertiesService;
-import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/testConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/test_configuration_service.dart'
     show TestConfigurationService;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show IInstantiationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'
     show ColorScheme;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show IColorTheme, ITokenStyle;
-import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/testThemeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/test/common/test_theme_service.dart'
     show TestColorTheme, TestThemeService;
-import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undoRedoService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/undoRedo/common/undo_redo_service.dart'
     show UndoRedoService;
 
 // ---------------------------------------------------------------------------

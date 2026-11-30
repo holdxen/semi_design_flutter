@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/keybindings.dart' as kb;
 import 'package:semi_design_flutter/src/monaco/platform/keybinding/common/keybinding.dart' as keybinding;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart' as contextkey;
-import 'package:semi_design_flutter/src/monaco/platform/history/browser/historyWidgetKeybindingHint.dart' as hint;
+import 'package:semi_design_flutter/src/monaco/platform/history/browser/history_widget_keybinding_hint.dart' as hint;
 
 final Map<String, dynamic> truth =
     jsonDecode(File('tool/ts2dart/batch173_truth.json').readAsStringSync())

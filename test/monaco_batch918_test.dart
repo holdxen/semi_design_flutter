@@ -9,9 +9,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/rect.dart'
     show Rect;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/size.dart'
     show Size2D;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/longDistanceHint/inline_edits_long_distance_hint.dart'
     show lengthsToOffsetRanges, scrollToReveal, stackSizesDown;
 
 List<Map<String, num>> _ranges(List<OffsetRange> list) => list

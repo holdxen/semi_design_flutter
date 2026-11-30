@@ -13,7 +13,7 @@
 import 'dart:collection';
 import 'dart:convert';
 
-import 'arrays.dart' as arrays;
+import './arrays.dart' as arrays;
 
 /// 1:1: `export type EqualityComparer<T> = (a: T, b: T) => boolean`
 typedef EqualityComparer<T> = bool Function(T a, T b);

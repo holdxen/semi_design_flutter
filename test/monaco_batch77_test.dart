@@ -5,15 +5,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/base.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/base.dart'
     show IObservableWithChange, IReader;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/changeTracker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/change_tracker.dart'
     show IChangeContext, IChangeTracker;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/derived.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/observables/derived.dart'
     as d;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observableValue.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
     as ov;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/reactions/autorun.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/reactions/autorun.dart'
     as au;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable, toDisposable;

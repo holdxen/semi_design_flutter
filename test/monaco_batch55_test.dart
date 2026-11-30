@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/descriptors.dart';
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/extensions.dart';
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart';
-import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/serviceCollection.dart';
+import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/service_collection.dart';
 
 class _SvcA {}
 

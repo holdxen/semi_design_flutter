@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event, eventNone;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/resolverService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/resolver_service.dart'
     show ITextEditorModel, ITextModelService, isResolvedTextEditorModel;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show createDecorator;
@@ -78,7 +78,7 @@ void main() {
       'IResolvedTextEditorModel',
     ]);
     final src = File(
-      'lib/src/monaco/editor/common/services/resolverService.dart',
+      'lib/src/monaco/editor/common/services/resolver_service.dart',
     ).readAsStringSync();
     for (final entry in interfaces.entries) {
       for (final m in entry.value as List<dynamic>) {

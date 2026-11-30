@@ -17,12 +17,12 @@ import '../../../base/common/event.dart'
     show Event, EmitterOptionsWithMerge, MicrotaskEmitter;
 import '../../../base/common/lifecycle.dart'
     show IDisposable, DisposableStore, dispose, markAsSingleton, toDisposable;
-import '../../../base/common/linkedList.dart' show LinkedList;
+import '../../../base/common/linked_list.dart' show LinkedList;
 import '../../../base/common/themables.dart' show ThemeIcon;
 import '../../action/common/action.dart'
     show ICommandAction, ICommandActionTitle, Icon, ILocalizedString;
 // ignore: unused_import
-import '../../action/common/actionCommonCategories.dart' show Categories;
+import '../../action/common/action_common_categories.dart' show Categories;
 import '../../commands/common/commands.dart'
     show
         CommandsRegistry,
@@ -33,7 +33,7 @@ import '../../contextkey/common/contextkey.dart'
     show ContextKeyExpr, ContextKeyExpression, IContextKeyServiceType;
 import '../../instantiation/common/instantiation.dart'
     show ServicesAccessor, ServiceIdentifier, createDecorator;
-import '../../keybinding/common/keybindingsRegistry.dart'
+import '../../keybinding/common/keybindings_registry.dart'
     show IKeybindingRule, KeybindingsRegistry;
 
 /// 1:1: `export interface IMenuItem`

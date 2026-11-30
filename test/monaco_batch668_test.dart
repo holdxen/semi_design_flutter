@@ -13,26 +13,26 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show IPosition, Position;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration.dart'
     show LanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/languageConfigurationRegistry.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/language_configuration_registry.dart'
     show LanguageConfigurationServiceChangeEvent, ResolvedLanguageConfiguration;
-import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/languageBracketsConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/languages/supports/language_brackets_configuration.dart'
     show BracketKindBase;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsImpl.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracket_pairs_impl.dart'
     show
         BracketPairsLanguageConfigurationService,
         BracketPairsTextModel,
         BracketPairsTextModelPart,
         IModelLanguageChangedEvent,
         IModelOptionsChangedEvent;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/ast.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/ast.dart'
     show IEditorOptionsForAst;
-import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracketPairsTree.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/model/bracketPairsTextModelPart/bracketPairsTree/bracket_pairs_tree.dart'
     show BracketPairsTreeTokenization;
-import 'package:semi_design_flutter/src/monaco/editor/common/textModelBracketPairs.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/text_model_bracket_pairs.dart'
     show BracketInfo, BracketPairWithMinIndentationInfo, IFoundBracket;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, IViewLineTokens, LineTokens;
 
 final Map<String, Object?> _truth =

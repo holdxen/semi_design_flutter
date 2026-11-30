@@ -5,9 +5,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/globalPointerMoveMonitor.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/global_pointer_move_monitor.dart'
     as gpmm;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbarArrow.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollbar_arrow.dart'
     as sa;
 import 'package:semi_design_flutter/src/monaco/base/common/themables.dart'
     as themables;

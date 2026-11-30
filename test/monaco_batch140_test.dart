@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/iconLabel/iconLabels.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/iconLabel/icon_labels.dart'
     as browser;
 import 'package:semi_design_flutter/src/monaco/base/common/filters.dart' as filters;
-import 'package:semi_design_flutter/src/monaco/base/common/iconLabels.dart' as common;
+import 'package:semi_design_flutter/src/monaco/base/common/icon_labels.dart' as common;
 import 'package:semi_design_flutter/src/monaco/base/common/themables.dart' as themables;
 
 final Map<String, Object?> _truth =

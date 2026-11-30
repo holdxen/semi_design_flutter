@@ -18,7 +18,7 @@ import '../../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../../base/common/lifecycle.dart' show Disposable;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show Range;
-import '../../../common/languageFeatureRegistry.dart'
+import '../../../common/language_feature_registry.dart'
     show ILanguageFeatureModel, LanguageFeatureRegistry;
 
 /// 1:1: `Rejection`.

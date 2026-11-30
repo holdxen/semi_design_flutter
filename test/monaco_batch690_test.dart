@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption, ShowLightbulbIconMode;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
@@ -14,9 +14,9 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart
     show Selection;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show CodeActionTriggerType;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/codeActionModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/browser/code_action_model.dart'
     as ca;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/codeAction/common/types.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/code_action/common/types.dart'
     show CodeActionTrigger, CodeActionTriggerSource;
 
 final Map<String, Object?> _truth =

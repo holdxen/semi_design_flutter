@@ -7,11 +7,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokenizationTextModelPart.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokenization_text_model_part.dart'
     show BackgroundTokenizationState, ITokenizationTextModelPart;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/lineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
-import 'package:semi_design_flutter/src/monaco/editor/common/tokens/sparseMultilineTokens.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/tokens/sparse_multiline_tokens.dart'
     show SparseMultilineTokens;
 
 Map<String, dynamic> _truth() => jsonDecode(

@@ -10,7 +10,7 @@
 
 import '../../../base/common/event.dart' show Emitter, Event;
 import '../../../base/common/lifecycle.dart' show IDisposable;
-import 'cssMode.dart' show CssLanguageServiceDefaults;
+import './css_mode.dart' show CssLanguageServiceDefaults;
 
 /// 1:1: `interface LanguageServiceDefaults`.
 abstract class LanguageServiceDefaults implements CssLanguageServiceDefaults {

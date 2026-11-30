@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'wgsl.dart' as wgsl;
+import './wgsl.dart' as wgsl;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

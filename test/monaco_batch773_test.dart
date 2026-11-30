@@ -9,7 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/diffEditor/features/moved_blocks_lines_feature.dart'
     as target;
 
 final Map<String, Object?> _truth =

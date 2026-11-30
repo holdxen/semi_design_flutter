@@ -10,9 +10,9 @@
 
 import 'dart:async';
 
-import 'cancellation.dart' as cancellation;
-import 'errors.dart' as errors;
-import 'lifecycle.dart' as lifecycle;
+import './cancellation.dart' as cancellation;
+import './errors.dart' as errors;
+import './lifecycle.dart' as lifecycle;
 
 /// 1:1: `export type ReadableStreamEventPayload<T>`
 typedef ReadableStreamEventPayload<T> = Object?;

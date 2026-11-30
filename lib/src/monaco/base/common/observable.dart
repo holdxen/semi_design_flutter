@@ -6,4 +6,4 @@
 // facade now that the entire observableInternal SCC is ported.
 // ---------------------------------------------------------------------------
 
-export 'observableInternal/index.dart';
+export './observable_internal/index.dart';

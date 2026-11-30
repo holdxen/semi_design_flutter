@@ -3,7 +3,7 @@
 // (16 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 
-export 'editor.api.dart';
+export './editor.api.dart';
 
 /// 1:1: side-effect import seam.
 typedef EditorMainImportHook = void Function(String path);

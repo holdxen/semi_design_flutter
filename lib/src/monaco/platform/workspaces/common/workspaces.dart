@@ -5,8 +5,8 @@ import 'dart:convert';
 import '../../../base/common/event.dart' as events;
 import '../../../base/common/extpath.dart' as extpath;
 import '../../../base/common/json.dart' as json;
-import '../../../base/common/jsonEdit.dart' as jsonEdit;
-import '../../../base/common/jsonFormatter.dart' as jsonFormatter;
+import '../../../base/common/json_edit.dart' as jsonEdit;
+import '../../../base/common/json_formatter.dart' as jsonFormatter;
 import '../../../base/common/labels.dart' as labels;
 import '../../../base/common/network.dart' as network;
 import '../../../base/common/path.dart' as paths;
@@ -15,7 +15,7 @@ import '../../../base/common/resources.dart' as resources;
 import '../../../base/common/uri.dart' as uriLib;
 import '../../instantiation/common/instantiation.dart' as instantiation;
 import '../../log/common/log.dart' as log;
-import '../../remote/common/remoteHosts.dart' as remoteHosts;
+import '../../remote/common/remote_hosts.dart' as remoteHosts;
 import '../../workspace/common/workspace.dart' as workspace;
 
 /// 1:1: `export const IWorkspacesService`

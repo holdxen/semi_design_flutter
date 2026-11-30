@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/common/diff/documentDiffProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/diff/document_diff_provider.dart'
     show
         DiffFallbackReason,
         IDocumentDiff,
@@ -109,7 +109,7 @@ void main() {
     ]);
 
     final src = File(
-      'lib/src/monaco/editor/common/diff/documentDiffProvider.dart',
+      'lib/src/monaco/editor/common/diff/document_diff_provider.dart',
     ).readAsStringSync();
     for (final name in <String>[
       'computeDiff',

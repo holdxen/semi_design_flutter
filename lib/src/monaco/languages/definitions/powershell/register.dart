@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'powershell.dart' as powershell;
+import './powershell.dart' as powershell;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

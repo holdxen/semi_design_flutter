@@ -20,8 +20,8 @@
 //   * `AnchorAlignment` is the port's constant holder.
 // ---------------------------------------------------------------------------
 
-import '../../../../base/common/event.dart' show Emitter, Event;
-import '../../../../base/common/lifecycle.dart' show Disposable;
+import '../../../common/event.dart' show Emitter, Event;
+import '../../../common/lifecycle.dart' show Disposable;
 import '../../../common/actions.dart' show IAction, IActionRunner;
 import '../actionbar/actionbar.dart' show ActionsOrientation;
 

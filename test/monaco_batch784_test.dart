@@ -7,9 +7,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart'
     show URI;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollElement.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/sticky_scroll_element.dart'
     as el;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/stickyScrollProvider.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/stickyScroll/browser/sticky_scroll_provider.dart'
     as sut;
 
 class _HiddenRange {

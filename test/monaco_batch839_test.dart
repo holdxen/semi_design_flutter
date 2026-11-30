@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/diff/diffComputer.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/diff/diff_computer.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

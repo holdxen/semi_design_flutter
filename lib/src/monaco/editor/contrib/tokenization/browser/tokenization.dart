@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/stopwatch.dart' show StopWatch;
-import '../../../browser/editorExtensionsContracts.dart'
+import '../../../browser/editor_extensions_contracts.dart'
     show
         EditorAction,
         ServicesAccessor,

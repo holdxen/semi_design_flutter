@@ -19,10 +19,10 @@
 import 'dart:core';
 import 'dart:core' as core;
 
-import 'charCode.dart';
-import 'marshallingIds.dart';
-import 'path.dart' as paths;
-import 'platform.dart' show isWindows;
+import './char_code.dart';
+import './marshalling_ids.dart';
+import './path.dart' as paths;
+import './platform.dart' show isWindows;
 
 final RegExp _schemePattern = RegExp(r'^\w[\w\d+.-]*$');
 final RegExp _singleSlashStart = RegExp(r'^/');

@@ -13,9 +13,9 @@ import 'package:semi_design_flutter/src/monaco/platform/commands/common/commands
     as commands;
 import 'package:semi_design_flutter/src/monaco/platform/configuration/common/configuration.dart'
     as configuration;
-import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/testConfigurationService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/configuration/test/common/test_configuration_service.dart'
     as testConfig;
-import 'package:semi_design_flutter/src/monaco/platform/contextkey/browser/contextKeyService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/contextkey/browser/context_key_service.dart'
     as service;
 import 'package:semi_design_flutter/src/monaco/platform/contextkey/common/contextkey.dart'
     as contextkey;

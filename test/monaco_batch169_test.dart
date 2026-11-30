@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/hover/hoverWidget.dart'
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/hover/hover_widget.dart'
     as hw;
 
 final Map<String, dynamic> T = jsonDecode(

@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages.dart'
     show TokenizationRegistry;
-import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/standaloneEditor.dart';
+import 'package:semi_design_flutter/src/monaco/editor/standalone/browser/standalone_editor.dart';
 
 Map<String, Object?> _loadTruth() {
   final File f = File('tool/ts2dart/_batch963_truth.json');

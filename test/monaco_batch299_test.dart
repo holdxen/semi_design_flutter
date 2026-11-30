@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModelEventDispatcher.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/view_model_event_dispatcher.dart'
     show
         ContentSizeChangedEvent,
         CursorStateChangedEvent,

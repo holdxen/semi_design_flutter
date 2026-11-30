@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/viewLayout/lineHeights.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/viewLayout/line_heights.test.dart'
     as official;
 
 final Map<String, Object?> _truth =

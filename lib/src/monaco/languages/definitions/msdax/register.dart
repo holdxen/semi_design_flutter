@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'msdax.dart' as msdax;
+import './msdax.dart' as msdax;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

@@ -12,9 +12,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event, eventNone;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/quickInput.dart';
-import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/tree/quickTree.dart';
-import 'package:semi_design_flutter/src/monaco/platform/quickinput/common/quickInput.dart'
+import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/quick_input.dart';
+import 'package:semi_design_flutter/src/monaco/platform/quickinput/browser/tree/quick_tree.dart';
+import 'package:semi_design_flutter/src/monaco/platform/quickinput/common/quick_input.dart'
     show
         IQuickInputButton,
         IQuickTreeItem,

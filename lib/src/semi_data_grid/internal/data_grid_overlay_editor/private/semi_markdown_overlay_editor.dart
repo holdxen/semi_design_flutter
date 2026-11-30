@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../cells/semi_cell_types.dart';
-import '../../../internal/growing_entry/semi_growing_entry.dart';
+import '../../growing_entry/semi_growing_entry.dart';
 
 /// `MarkdownOverlayEditor` (`markdown-overlay-editor.tsx:27-64`).
 ///

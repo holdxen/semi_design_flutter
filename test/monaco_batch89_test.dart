@@ -5,8 +5,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/amdX.dart' as amd;
-import 'package:semi_design_flutter/src/monaco/platform/product/common/productService.dart'
+import 'package:semi_design_flutter/src/monaco/amd_x.dart' as amd;
+import 'package:semi_design_flutter/src/monaco/platform/product/common/product_service.dart'
     as ps;
 
 Map<String, dynamic> _truth() =>

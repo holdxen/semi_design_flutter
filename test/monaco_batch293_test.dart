@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
 import 'package:semi_design_flutter/src/monaco/editor/common/languages/language.dart'
     show ILanguageExtensionPoint, ILanguageIcon, ILanguageSelection;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/languageService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/language_service.dart'
     show LanguageService;
 
 Map<String, dynamic> _truth() => jsonDecode(

@@ -10,7 +10,7 @@
 
 import '../../../base/common/event.dart' show Emitter, Event;
 import '../../../base/common/lifecycle.dart' show IDisposable;
-import 'jsonMode.dart' show JsonLanguageServiceDefaults;
+import './json_mode.dart' show JsonLanguageServiceDefaults;
 
 // ---- JSON service types (AST interface family) ----
 

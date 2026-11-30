@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/languages/definitions/test/testRunner.dart' as TR;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/test/test_runner.dart' as TR;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/abap/abap.test.dart' as _runLanguagesDefinitionsAbapAbapTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/apex/apex.test.dart' as _runLanguagesDefinitionsApexApexTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/azcli/azcli.test.dart' as _runLanguagesDefinitionsAzcliAzcliTestCases;
@@ -18,12 +18,12 @@ import 'package:semi_design_flutter/src/monaco/languages/definitions/dockerfile/
 import 'package:semi_design_flutter/src/monaco/languages/definitions/ecl/ecl.test.dart' as _runLanguagesDefinitionsEclEclTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/elixir/elixir.test.dart' as _runLanguagesDefinitionsElixirElixirTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/flow9/flow9.test.dart' as _runLanguagesDefinitionsFlow9Flow9TestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2-angle-bracket.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AngleBracketTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2-angle-dollar.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AngleDollarTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2-auto-bracket.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AutoBracketTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2-auto-dollar.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AutoDollarTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2-bracket-bracket.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2BracketBracketTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2-bracket-dollar.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2BracketDollarTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2_angle_bracket.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AngleBracketTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2_angle_dollar.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AngleDollarTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2_auto_bracket.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AutoBracketTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2_auto_dollar.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2AutoDollarTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2_bracket_bracket.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2BracketBracketTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/freemarker2/freemarker2_bracket_dollar.test.dart' as _runLanguagesDefinitionsFreemarker2Freemarker2BracketDollarTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/fsharp/fsharp.test.dart' as _runLanguagesDefinitionsFsharpFsharpTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/go/go.test.dart' as _runLanguagesDefinitionsGoGoTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/graphql/graphql.test.dart' as _runLanguagesDefinitionsGraphqlGraphqlTestCases;
@@ -45,7 +45,7 @@ import 'package:semi_design_flutter/src/monaco/languages/definitions/mdx/mdx.tes
 import 'package:semi_design_flutter/src/monaco/languages/definitions/mips/mips.test.dart' as _runLanguagesDefinitionsMipsMipsTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/msdax/msdax.test.dart' as _runLanguagesDefinitionsMsdaxMsdaxTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/mysql/mysql.test.dart' as _runLanguagesDefinitionsMysqlMysqlTestCases;
-import 'package:semi_design_flutter/src/monaco/languages/definitions/objective-c/objective-c.test.dart' as _runLanguagesDefinitionsObjectiveCObjectiveCTestCases;
+import 'package:semi_design_flutter/src/monaco/languages/definitions/objective-c/objective_c.test.dart' as _runLanguagesDefinitionsObjectiveCObjectiveCTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/pascal/pascal.test.dart' as _runLanguagesDefinitionsPascalPascalTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/pascaligo/pascaligo.test.dart' as _runLanguagesDefinitionsPascaligoPascaligoTestCases;
 import 'package:semi_design_flutter/src/monaco/languages/definitions/perl/perl.test.dart' as _runLanguagesDefinitionsPerlPerlTestCases;

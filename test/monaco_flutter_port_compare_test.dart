@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:semi_design_flutter/src/monaco/base/common/charCode.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/char_code.dart'
     as char_code;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/findController.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/find/browser/find_controller.dart'
     show SEARCH_STRING_MAX_LENGTH;
 
 /// Guards the values that `tool/ts2dart/port_compare.cjs` checks against the

@@ -7,9 +7,9 @@ import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show EmitterOptions;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show IDisposable;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/codeEditorContributions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_contributions.dart'
     show IEditorContributionDescriptionForCodeEditor;
-import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/codeEditorWidget.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/code_editor_widget.dart'
     show
         BooleanEventEmitter,
         CodeEditorWidget,
@@ -45,7 +45,7 @@ import 'package:semi_design_flutter/src/monaco/editor/browser/widget/codeEditor/
         configureCodeEditorWidgetWarnForReplay,
         configureCodeEditorWidgetWordAtPositionForReplay,
         configureCodeEditorWidgetConfigurationForReplay;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorOption;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show IPosition, Position;
@@ -61,7 +61,7 @@ import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/ins
     show IInstantiationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/registry/common/platform.dart'
     show Registry;
-import 'package:semi_design_flutter/src/monaco/platform/theme/common/themeService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme_service.dart'
     show
         IColorTheme,
         ICssStyleCollector,

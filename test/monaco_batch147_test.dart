@@ -6,8 +6,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/codicons.dart' as c;
-import 'package:semi_design_flutter/src/monaco/base/common/codiconsLibrary.dart' as lib;
-import 'package:semi_design_flutter/src/monaco/base/common/codiconsUtil.dart' as util;
+import 'package:semi_design_flutter/src/monaco/base/common/codicons_library.dart' as lib;
+import 'package:semi_design_flutter/src/monaco/base/common/codicons_util.dart' as util;
 import 'package:semi_design_flutter/src/monaco/base/common/themables.dart' show ThemeIcon;
 
 Map<String, dynamic> _loadTruth() {

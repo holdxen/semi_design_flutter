@@ -5,11 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/indentGuides/indentGuides.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/indentGuides/indent_guides.dart'
     show IndentGuidesOverlay;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/position.dart'
     show Position;
-import 'package:semi_design_flutter/src/monaco/editor/common/textModelGuides.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/text_model_guides.dart'
     show IndentGuide;
 
 final Map<String, Object?> _truth =

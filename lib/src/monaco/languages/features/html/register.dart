@@ -10,7 +10,7 @@
 
 import '../../../base/common/event.dart' show Emitter, Event;
 import '../../../base/common/lifecycle.dart' show IDisposable;
-import 'htmlMode.dart' show HtmlLanguageServiceDefaults;
+import './html_mode.dart' show HtmlLanguageServiceDefaults;
 
 /// 1:1: `interface LanguageServiceDefaults` (bridges htmlMode defaults).
 abstract class LanguageServiceDefaults implements HtmlLanguageServiceDefaults {

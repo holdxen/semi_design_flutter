@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import '../hash.dart' show stringHash;
 import '../strings.dart' show computeCodePoint, isHighSurrogate, isLowSurrogate;
 import '../uint.dart' show Constants;
-import 'diffChange.dart' show DiffChange;
+import './diff_change.dart' show DiffChange;
 
 // ---- JS int32 位运算适配 ----------------------------------------------------
 // Dart int 是 64 位，JS 位运算是 32 位有符号。`~`/`<<` 结果需截断为 int32；

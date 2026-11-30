@@ -3,7 +3,7 @@
 // Translated 1:1 from TypeScript.
 // ---------------------------------------------------------------------------
 
-import 'event.dart' as event;
+import './event.dart' as event;
 
 /// 1:1: `export interface ISplice<T>`
 class ISplice<T> {

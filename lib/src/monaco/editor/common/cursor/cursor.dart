@@ -20,13 +20,13 @@ import '../core/position.dart' show Position;
 import '../core/range.dart' show IRange, Range;
 import '../core/selection.dart'
     show ISelection, Selection, SelectionDirection;
-import '../commands/commandInterfaces.dart'
+import '../commands/command_interfaces.dart'
     show
         ICursorStateComputerData,
         ILineTokensForCommand,
         ITokenizationForCommand,
         ITextModelForCommand;
-import '../cursorCommon.dart'
+import '../cursor_common.dart'
     show
         CursorConfiguration,
         CursorState,
@@ -35,44 +35,44 @@ import '../cursorCommon.dart'
         IColumnSelectData,
         ICursorSimpleModel,
         PartialCursorState;
-import '../cursorEvents.dart' show CursorChangeReason;
-import '../editorCommon.dart' show ScrollType;
-import '../languages/autoIndent.dart' show ITextModelForAutoIndent;
-import '../languages/languageConfigurationRegistry.dart'
+import '../cursor_events.dart' show CursorChangeReason;
+import '../editor_common.dart' show ScrollType;
+import '../languages/auto_indent.dart' show ITextModelForAutoIndent;
+import '../languages/language_configuration_registry.dart'
     show ITextModelForIndentation;
-import '../languages/supports/indentationLineProcessor.dart'
+import '../languages/supports/indentation_line_processor.dart'
     show
         ITextModelForIndentationProcessor,
         ITokenizationForIndentation,
         IVirtualModel;
-import '../tokens/lineTokens.dart'
+import '../tokens/line_tokens.dart'
     show ILanguageIdCodec, LineTokens;
 import '../model.dart' show TrackedRangeStickiness;
-import '../model/textModel.dart' show IIdentifiedSingleEditOperation;
-import '../textModelEditSource.dart' show EditSources, TextModelEditSource;
-import '../textModelEvents.dart'
+import '../model/text_model.dart' show IIdentifiedSingleEditOperation;
+import '../text_model_edit_source.dart' show EditSources, TextModelEditSource;
+import '../text_model_events.dart'
     show
         InternalModelContentChangeEvent,
         ModelInjectedTextChangedEvent,
         RawContentChangedType;
-import '../viewEvents.dart'
+import '../view_events.dart'
     show
         VerticalRevealType,
         ViewCursorStateChangedEvent,
         ViewRevealRangeRequestEvent;
-import '../viewModelEventDispatcher.dart'
+import '../view_model_event_dispatcher.dart'
     show
         CursorStateChangedEvent,
         OutgoingViewModelEvent,
         ViewModelEventsCollector;
-import '../coordinatesConverter.dart' show ICoordinatesConverter;
-import '../commands/commandInterfaces.dart' show ICommand, IEditOperationBuilder;
-import './cursorCollection.dart' show CursorCollection;
-import './cursorContext.dart' show CursorContext;
-import './cursorDeleteOperations.dart' show DeleteOperations;
-import './cursorTypeEditOperations.dart'
+import '../coordinates_converter.dart' show ICoordinatesConverter;
+import '../commands/command_interfaces.dart' show ICommand, IEditOperationBuilder;
+import './cursor_collection.dart' show CursorCollection;
+import './cursor_context.dart' show CursorContext;
+import './cursor_delete_operations.dart' show DeleteOperations;
+import './cursor_type_edit_operations.dart'
     show BaseTypeWithAutoClosingCommand, CompositionOutcome;
-import './cursorTypeOperations.dart' show TypeOperations;
+import './cursor_type_operations.dart' show TypeOperations;
 
 /// 1:1: `interface IExecContext`
 class IExecContext {

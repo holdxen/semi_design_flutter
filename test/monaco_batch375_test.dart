@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/foldingDecorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding_decorations.dart'
     as fd;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/foldingModel.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/folding/browser/folding_model.dart'
     show IModelDecorationsChangeAccessor;
 
 void main() {

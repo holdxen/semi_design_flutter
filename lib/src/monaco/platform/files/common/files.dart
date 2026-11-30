@@ -18,7 +18,7 @@ import '../../../base/common/event.dart' show Event;
 // ignore: unused_import
 import '../../../base/common/glob.dart' show IExpression;
 // ignore: unused_import
-import '../../../base/common/htmlContent.dart' show IMarkdownString;
+import '../../../base/common/html_content.dart' show IMarkdownString;
 import '../../../base/common/lazy.dart' show Lazy;
 import '../../../base/common/lifecycle.dart' show IDisposable;
 import '../../../base/common/network.dart' show Schemas;
@@ -27,7 +27,7 @@ import '../../../base/common/platform.dart' show isWeb;
 // ignore: unused_import
 import '../../../base/common/stream.dart' show ReadableStreamEvents;
 import '../../../base/common/strings.dart' show startsWithIgnoreCase;
-import '../../../base/common/ternarySearchTree.dart' show TernarySearchTree;
+import '../../../base/common/ternary_search_tree.dart' show TernarySearchTree;
 import '../../../base/common/types.dart' show isNumber;
 import '../../../base/common/uri.dart' show URI, UriComponents;
 import '../../instantiation/common/instantiation.dart'

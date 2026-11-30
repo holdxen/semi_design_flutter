@@ -13,10 +13,10 @@ import '../../../../base/common/arrays.dart'
 import '../../../../base/common/cancellation.dart' show CancellationToken;
 import '../../../../base/common/errors.dart'
     show onUnexpectedExternalError;
-import '../../../../base/common/linkedList.dart' show LinkedList;
+import '../../../../base/common/linked_list.dart' show LinkedList;
 import '../../../../base/common/types.dart' show assertType;
 import '../../../../base/common/uri.dart' show URI;
-import '../../../../platform/accessibilitySignal/browser/accessibilitySignalService.dart'
+import '../../../../platform/accessibilitySignal/browser/accessibility_signal_service.dart'
     show AccessibilitySignal;
 import '../../../../platform/commands/common/commands.dart'
     show CommandsRegistry;
@@ -24,19 +24,19 @@ import '../../../../platform/extensions/common/extensions.dart'
     show ExtensionIdentifierSet;
 import '../../../../platform/instantiation/common/instantiation.dart'
     show IInstantiationService, ServicesAccessor;
-import '../../../browser/editorBrowser.dart' show isCodeEditor;
+import '../../../browser/editor_browser.dart' show isCodeEditor;
 import '../../../common/core/position.dart' show Position;
 import '../../../common/core/range.dart' show IRange, Range;
 import '../../../common/core/selection.dart' show Selection;
-import '../../../common/editorCommon.dart' show ScrollType;
-import '../../../common/services/languageFeatures.dart'
+import '../../../common/editor_common.dart' show ScrollType;
+import '../../../common/services/language_features.dart'
     show ILanguageFeaturesService;
-import '../../editorState/browser/editorState.dart'
+import '../../editorState/browser/editor_state.dart'
     show
         CodeEditorStateFlag,
         EditorStateCancellationTokenSource,
         TextModelCancellationTokenSource;
-import './formattingEdit.dart' show FormattingEdit;
+import './formatting_edit.dart' show FormattingEdit;
 
 /// 1:1: `getRealAndSyntheticDocumentFormattersOrdered`.
 List<dynamic> getRealAndSyntheticDocumentFormattersOrdered(

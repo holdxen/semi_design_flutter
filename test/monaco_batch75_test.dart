@@ -4,19 +4,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/base.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/base.dart'
     show IObservableWithChange, IObserver, IReader;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/changeTracker.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/change_tracker.dart'
     show IChangeContext, IChangeTracker;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/debugName.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/debug_name.dart'
     show DebugNameDataLike;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/commonFacade/deps.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/commonFacade/deps.dart'
     show Event, IValueWithChangeEvent;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observableValue.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/observables/observable_value.dart'
     as ov;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/reactions/autorun.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observable_internal/reactions/autorun.dart'
     as au;
-import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/utils/valueWithChangeEvent.dart'
+import 'package:semi_design_flutter/src/monaco/base/common/observableInternal/utils/value_with_change_event.dart'
     as vwce;
 import 'package:semi_design_flutter/src/monaco/base/common/lifecycle.dart'
     show DisposableStore, IDisposable, toDisposable;

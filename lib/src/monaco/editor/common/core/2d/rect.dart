@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 
 import '../../../../base/common/errors.dart';
-import '../ranges/offsetRange.dart';
+import '../ranges/offset_range.dart';
 import './point.dart';
 import './size.dart';
 

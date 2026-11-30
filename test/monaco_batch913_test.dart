@@ -14,13 +14,13 @@ import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/point.dart'
     show Point;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/2d/rect.dart'
     show Rect;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/textEdit.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/edits/text_edit.dart'
     show TextReplacement;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart'
     show Range;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViewInterface.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inline_edits_view_interface.dart'
     show InlineEditTabAction;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsWordReplacementView.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inline_edits_word_replacement_view.dart'
     show
         InlineEditsWordReplacementView,
         WordReplacementDom,

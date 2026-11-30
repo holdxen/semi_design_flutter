@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/autoClosingPairsRules.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/modes/supports/auto_closing_pairs_rules.dart'
     show
       IAutoClosingPair,
       IAutoClosingPairConditional,

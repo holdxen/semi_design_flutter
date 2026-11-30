@@ -32,7 +32,7 @@ import '../../../../base/common/errors.dart'
     show illegalArgument, onUnexpectedError;
 import '../../../../base/common/uri.dart' as uri;
 import '../../../../base/common/event.dart' show Emitter, Event;
-import '../../../../base/common/keyCodes.dart' show KeyChord, KeyCode, KeyMod;
+import '../../../../base/common/key_codes.dart' show KeyChord, KeyCode, KeyMod;
 import '../../../../base/common/lifecycle.dart'
     show Disposable, DisposableStore, IDisposable;
 import '../../../../base/common/stopwatch.dart' show StopWatch;
@@ -45,23 +45,23 @@ import '../../../../platform/configuration/common/configuration.dart'
     show IConfigurationService;
 import '../../../../platform/contextkey/common/contextkey.dart'
     show IContextKey, RawContextKey;
-import '../../../../platform/keybinding/common/keybindingsRegistry.dart'
+import '../../../../platform/keybinding/common/keybindings_registry.dart'
     show KeybindingWeight;
 import '../../../../platform/notification/common/notification.dart'
     show INotificationService;
-import '../../../common/config/editorOptions.dart' show EditorOption;
+import '../../../common/config/editor_options.dart' show EditorOption;
 import '../../../common/core/position.dart' show IPosition, Position;
 import '../../../common/core/range.dart' show IRange;
 import '../../../common/core/selection.dart' show Selection;
-import '../../../common/editorCommon.dart' show ScrollType;
-import '../../../common/editorContextKeys.dart' show EditorContextKeys;
+import '../../../common/editor_common.dart' show ScrollType;
+import '../../../common/editor_context_keys.dart' show EditorContextKeys;
 import '../../../common/languages.dart'
     show FoldingRangeKind;
-import '../../../common/languages/languageConfiguration.dart'
+import '../../../common/languages/language_configuration.dart'
     show FoldingMarkers;
 import '../../../common/services/model.dart' show IModelService;
-import 'foldingDecorations.dart' show FoldingDecorationProvider;
-import 'foldingModel.dart'
+import './folding_decorations.dart' show FoldingDecorationProvider;
+import './folding_model.dart'
     show
         CollapseMemento,
         FoldingModel,
@@ -76,10 +76,10 @@ import 'foldingModel.dart'
         setCollapseStateLevelsUp,
         setCollapseStateUp,
         toggleCollapseState;
-import 'foldingRanges.dart' show FoldRange, FoldSource, FoldingRegion, FoldingRegions;
-import 'hiddenRangeModel.dart' show HiddenRangeModel;
-import 'indentRangeProvider.dart' show IndentRangeProvider;
-import 'syntaxRangeProvider.dart' show FoldingRangeProvider, SyntaxRangeProvider;
+import './folding_ranges.dart' show FoldRange, FoldSource, FoldingRegion, FoldingRegions;
+import './hidden_range_model.dart' show HiddenRangeModel;
+import './indent_range_provider.dart' show IndentRangeProvider;
+import './syntax_range_provider.dart' show FoldingRangeProvider, SyntaxRangeProvider;
 
 // ---------------------------------------------------------------------------
 // Source declarations (kept verbatim for the leaf files that import them)

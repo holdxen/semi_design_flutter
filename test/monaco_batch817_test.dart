@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/atlas/textureAtlas.test.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/browser/gpu/atlas/texture_atlas.test.dart'
     as sut;
 
 Object? _norm(Object? v) {

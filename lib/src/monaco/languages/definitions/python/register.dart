@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import '../_.contribution.dart' show ILang, ILangImpl, registerLanguage;
-import 'python.dart' as python;
+import './python.dart' as python;
 
 /// 1:1: side-effect module — runs all `registerLanguage({...})` calls.
 void register() {

@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/browser/dom.dart' as dom;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/sash/sash.dart' as sash;
-import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollableElementOptions.dart' as opts;
+import 'package:semi_design_flutter/src/monaco/base/browser/ui/scrollbar/scrollable_element_options.dart' as opts;
 import 'package:semi_design_flutter/src/monaco/base/common/color.dart' as color;
 import 'package:semi_design_flutter/src/monaco/base/browser/ui/splitview/splitview.dart' as sp;
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart' as event;

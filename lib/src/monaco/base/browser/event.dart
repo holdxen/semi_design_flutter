@@ -4,7 +4,7 @@
 // when the first subscriber attaches and unbinds when the last detaches.
 // DOM event maps are TypeScript-only types, carried as [Object]/[DomEvent].
 
-import 'dom.dart' show DomEvent, DomNode;
+import './dom.dart' show DomEvent, DomNode;
 import '../common/event.dart' show Emitter, EmitterOptions, Event;
 import '../common/lifecycle.dart' show IDisposable;
 

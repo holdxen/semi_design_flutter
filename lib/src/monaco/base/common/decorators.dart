@@ -16,7 +16,7 @@
 import 'dart:async';
 import 'dart:collection';
 
-export 'decorators/cancelPreviousCalls.dart';
+export './decorators/cancel_previous_calls.dart';
 
 /// Wrapped method returned by the Dart decorator factories.
 ///

@@ -18,8 +18,8 @@ import '../../../base/common/types.dart' as types;
 import '../../log/common/log.dart' as log;
 import '../../policy/common/policy.dart' as policy;
 import '../../registry/common/platform.dart' as platform_registry;
-import 'configurationModels.dart' as models;
-import 'configurationRegistry.dart' as registry;
+import './configuration_models.dart' as models;
+import './configuration_registry.dart' as registry;
 
 /// JS `undefined` carrier for map lookups (`!== undefined` in TS).
 final Object _jsUndefined = Object();

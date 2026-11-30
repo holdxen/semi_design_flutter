@@ -5,9 +5,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/completionsEnablement.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/completions_enablement.dart'
     as ce;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/textResourceConfiguration.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/text_resource_configuration.dart'
     show ITextResourceConfigurationServiceType;
 import 'package:semi_design_flutter/src/monaco/platform/configuration/common/configuration.dart'
     show IConfigurationServiceType;

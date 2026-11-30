@@ -11,17 +11,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/event.dart'
     show Event, eventNone;
 import 'package:semi_design_flutter/src/monaco/base/common/uri.dart' show URI;
-import 'package:semi_design_flutter/src/monaco/editor/common/services/treeViewsDndService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/services/tree_views_dnd_service.dart'
     as tvds;
-import 'package:semi_design_flutter/src/monaco/editor/contrib/wordPartOperations/test/browser/utils.dart'
+import 'package:semi_design_flutter/src/monaco/editor/contrib/word_part_operations/test/browser/utils.dart'
     as utils;
-import 'package:semi_design_flutter/src/monaco/editor/test/common/services/testTextResourcePropertiesService.dart'
+import 'package:semi_design_flutter/src/monaco/editor/test/common/services/test_text_resource_properties_service.dart'
     as trps;
 import 'package:semi_design_flutter/src/monaco/platform/accessibility/common/accessibility.dart'
     show AccessibilitySupport;
-import 'package:semi_design_flutter/src/monaco/platform/accessibility/test/common/testAccessibilityService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/accessibility/test/common/test_accessibility_service.dart'
     as tas;
-import 'package:semi_design_flutter/src/monaco/platform/clipboard/test/common/testClipboardService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/clipboard/test/common/test_clipboard_service.dart'
     as tcs;
 import 'package:semi_design_flutter/src/monaco/platform/configuration/common/configuration.dart'
     show IConfigurationChangeEvent, IConfigurationOverrides,
@@ -30,11 +30,11 @@ import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/ext
     show getSingletonServiceDescriptors;
 import 'package:semi_design_flutter/src/monaco/platform/instantiation/common/instantiation.dart'
     show ServiceIdentifier;
-import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/webWorkerService.dart'
+import 'package:semi_design_flutter/src/monaco/platform/webWorker/browser/web_worker_service.dart'
     as wws;
 import 'package:semi_design_flutter/src/monaco/platform/workspace/common/workspace.dart'
     as wscore;
-import 'package:semi_design_flutter/src/monaco/platform/workspace/test/common/testWorkspace.dart'
+import 'package:semi_design_flutter/src/monaco/platform/workspace/test/common/test_workspace.dart'
     as tw;
 
 Map<String, dynamic> _truth() => jsonDecode(

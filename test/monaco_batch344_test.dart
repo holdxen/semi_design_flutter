@@ -5,11 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/domReadingContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/dom_reading_context.dart'
     show DomReadElement, DomReadingContext;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/rangeUtil.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/range_util.dart'
     show ClientRect, IDomRange, IElementNode, RangeUtil, RangeUtilEnvironment;
-import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/viewLine.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLines/view_line.dart'
     show
         CharacterMapping,
         IViewLineElement,
@@ -24,20 +24,20 @@ import 'package:semi_design_flutter/src/monaco/editor/browser/viewParts/viewLine
         setCanUseFastRenderedViewLineForReplay,
         setIsWebKitForViewLineReplay,
         setMonospaceAssumptionsForViewLineReplay;
-import 'package:semi_design_flutter/src/monaco/editor/browser/view/renderingContext.dart'
+import 'package:semi_design_flutter/src/monaco/editor/browser/view/rendering_context.dart'
     show FloatHorizontalRange, VisibleRanges;
-import 'package:semi_design_flutter/src/monaco/editor/common/config/editorOptions.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/config/editor_options.dart'
     show EditorFontLigatures;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/range.dart' show Range;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offsetRange.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/ranges/offset_range.dart'
     show OffsetRange;
 import 'package:semi_design_flutter/src/monaco/editor/common/core/selection.dart'
     show Selection;
-import 'package:semi_design_flutter/src/monaco/editor/common/core/stringBuilder.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/core/string_builder.dart'
     show StringBuilder;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/viewLinesViewportData.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewLayout/view_lines_viewport_data.dart'
     show IPartialViewLinesViewportData, IViewModelForViewportData, ViewportData;
-import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/inlineDecorations.dart'
+import 'package:semi_design_flutter/src/monaco/editor/common/viewModel/inline_decorations.dart'
     show InlineDecoration;
 import 'package:semi_design_flutter/src/monaco/platform/theme/common/theme.dart'
     show ColorScheme;
