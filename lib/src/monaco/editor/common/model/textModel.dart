@@ -3572,12 +3572,21 @@ class ModelDecorationGlyphMarginOptions {
 /// 1:1: `export class ModelDecorationMinimapOptions`.
 class ModelDecorationMinimapOptions extends DecorationOptions {
   ModelDecorationMinimapOptions(Object? options)
-      : position = (options is Map) ? (options['position'] as num).toInt() : 0,
+      : position = (options is Map)
+            ? (options['position'] as num).toInt()
+            : (options is IModelDecorationMinimapOptions
+                ? options.position
+                : 0),
         sectionHeaderStyle = (options is Map)
             ? options['sectionHeaderStyle'] as int?
-            : null,
-        sectionHeaderText =
-            (options is Map) ? options['sectionHeaderText'] as String? : null,
+            : (options is IModelDecorationMinimapOptions
+                ? options.sectionHeaderStyle
+                : null),
+        sectionHeaderText = (options is Map)
+            ? options['sectionHeaderText'] as String?
+            : (options is IModelDecorationMinimapOptions
+                ? options.sectionHeaderText
+                : null),
         super(options);
 
   final int position;

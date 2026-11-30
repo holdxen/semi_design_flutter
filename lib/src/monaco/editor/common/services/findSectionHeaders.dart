@@ -177,7 +177,7 @@ List<SectionHeader> collectMarkHeaders(
       if (blockStart != null && blockEnd != null) {
         // The comment context is determined right before the captured text.
         // 1:1: `match.indices.groups['separator'/'label']` → locate name texts.
-        final String? sepText = match.namedGroup('separator');
+        final String? sepText = _namedGroup(match, 'separator');
         final String? labelText = _namedGroup(match, 'label');
         final int separatorStart = sepText != null
             ? text.indexOf(sepText, match.start)

@@ -659,7 +659,7 @@
 | 650 | editor | `editor/contrib/readOnlyMessage/browser/contribution.ts` | `lib/src/monaco/editor/contrib/readOnlyMessage/browser/contribution.dart` | tested |
 | 651 | editor | `editor/contrib/rename/browser/rename.ts` | `lib/src/monaco/editor/contrib/rename/browser/rename.dart` | pending |
 | 652 | editor | `editor/contrib/rename/browser/renameWidget.ts` | `lib/src/monaco/editor/contrib/rename/browser/renameWidget.dart` | pending |
-| 653 | editor | `editor/contrib/sectionHeaders/browser/sectionHeaders.ts` | `lib/src/monaco/editor/contrib/sectionHeaders/browser/sectionHeaders.dart` | pending |
+| 653 | editor | `editor/contrib/sectionHeaders/browser/sectionHeaders.ts` | `lib/src/monaco/editor/contrib/sectionHeaders/browser/sectionHeaders.dart` | tested |
 | 654 | editor | `editor/contrib/semanticTokens/browser/documentSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/browser/documentSemanticTokens.dart` | tested |
 | 655 | editor | `editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/browser/viewportSemanticTokens.dart` | tested |
 | 656 | editor | `editor/contrib/semanticTokens/common/getSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart` | tested |
