@@ -62,3 +62,20 @@ result             : OK (with warnings)
 2. 重新移植差异文件；
 3. `--update-lock` 更新哈希锁（提交该文件）；
 4. `--strict` 全绿后再合并。
+
+## JS 语义对拍（已落地）
+
+- 生成器：`tool/ts2dart/_js_semantics_truth.cjs`（Node 直接计算真实 JS 行为）
+- 对拍测试：`test/monaco_flutter_js_semantics_test.dart`
+- 覆盖：`clamp` / `rot` / `formatTokenCount` / `count` / `truncate` / `truncateMiddle` /
+  `ltrim` / `rtrim` / `trim` / `splitLines` / `splitLinesIncludeSeparators` /
+  `firstNonWhitespaceIndex` / `getLeadingWhitespace` / `lastNonWhitespaceIndex` /
+  `getIndentationLength` / `escape` / `escapeRegExpCharacters` /
+  `convertSimple2RegExpPattern` / `joinStrings`。
+
+**已抓到并修复的真实 bug**：Dart `String.split(RegExp)` 不保留捕获组，而 JS `split`
+会保留；`splitLinesIncludeSeparators` 依赖 JS 语义，已改为 `allMatches` 手工拼装。
+
+```bash
+flutter test test/monaco_flutter_js_semantics_test.dart
+```

@@ -311,9 +311,21 @@ List<String> splitLines(String str) =>
     str.split(RegExp(r'\r\n|\r|\n'));
 
 /// 1:1: `splitLinesIncludeSeparators`
+///
+/// JS `String.split` with a capturing regex **keeps the captured separators**
+/// in the result; Dart's `String.split` drops them. Emulate the JS shape.
 List<String> splitLinesIncludeSeparators(String str) {
+  final RegExp sep = RegExp(r'\r\n|\r|\n');
+  final List<String> parts = <String>[];
+  int last = 0;
+  for (final Match m in sep.allMatches(str)) {
+    parts.add(str.substring(last, m.start));
+    parts.add(m.group(0)!);
+    last = m.end;
+  }
+  parts.add(str.substring(last));
+
   final List<String> linesWithSeparators = <String>[];
-  final List<String> parts = str.split(RegExp(r'(\r\n|\r|\n)'));
   for (int i = 0; i < ((parts.length / 2).ceil()); i++) {
     final String a = parts[2 * i];
     final String b = (2 * i + 1 < parts.length) ? parts[2 * i + 1] : '';
