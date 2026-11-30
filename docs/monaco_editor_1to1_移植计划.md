@@ -4151,3 +4151,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch936_truth.cjs`：抽取真实 `LayoutData.fromJSON` 执行（4 组 JSON，含非法输入），并录制 `containsPosition` 5 组、`closeWidget` 请求池 +1、`goToNextOrPrevious` 5 组守卫、`collapseToStart` 2 组。
 - [x] 测试 `test/monaco_batch936_test.dart`（6 case 全绿）。
 - [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7194 通过 / 27 skip / 0 失败**。
+
+### gotoSymbolQuickAccess.ts 翻译 + 单元验证（2026-11-30，累计 1624/1693 文件 tested；纯逻辑优先第 11 个）
+
+- [x] 1:1 翻译 `editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts`（488 行，**0 DOM 引用**）→ `gotoSymbolQuickAccess.dart`：`doGetSymbolPicks` 全量（`@:` kind-scope 判定与 `filterPos`、query 的 symbol/container 拆分（`pieceToQuery` 两处）、先用整条 query 打分命中则跳过 container 查询、icon offset（`$(icon) ` 前缀长度）参与评分、container 分数加成、deprecated tag → `strikethrough` 且无 highlights、score/kind 双比较器排序、`@:` 分支的逐 kind 分隔符与计数回填、非 kind 分支的 `symbols (N)` 总计分隔符）、`compareByScore`/`compareByKindAndScore`/`compareEntries`、`IGotoSymbolQuickPickItem`/`IQuickPickSeparator`、`NLS_SYMBOL_KIND_CACHE`（25 项复数标签）与 `FALLBACK_NLS_SYMBOL_KIND`、`getAriaLabelForSymbol`、前缀常量。
+- [x] 适配：`DocumentSymbol`/`SymbolKinds.toString` 在端口缺失 ⇒ symbol 走 dynamic 载体、kind 名用本地 `_symbolKindLabels` 表；`IPreparedQuery` 的 8 参构造用于 `{...query, values: undefined}` 副本；`Range.collapseToStart` → `Range.collapseToStartStatic`；quick pick UI/命令处理器为宿主关注点。
+- [x] **真值迭代修正 3 处**：① 初版 harness 把 `@` 前缀算进 query，源码实际在 `picker.value.substr(PREFIX.length)` 之后调用 ⇒ 改为去前缀；② 我的 kind 标签表按「直觉编号」写错，对照真实 `SymbolKind` 枚举（Method=5/Variable=12/Constant=13）重写；③ 漏掉非 kind 分支的 `symbols (N)` 总计分隔符，已补齐。
+- [x] 真值 `tool/ts2dart/_batch937_truth.cjs`：逐字抽取 `doGetSymbolPicks` 方法体（签名内联类型经「首语句反查」定位 body）并注入真实 `prepareQuery`/`scoreFuzzy2`/`SymbolKinds`/`format`，录制 6 组（空查询 / 普通查询 / `@:` / `@:be` / container 查询 / 无匹配）。
+- [x] 测试 `test/monaco_batch937_test.dart`（4 case 全绿）：逐条比对（含分隔符 label 与顺序）、`@:` 分组计数、deprecated 标记、前缀常量。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7200 通过 / 27 skip / 0 失败**。

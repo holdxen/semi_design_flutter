@@ -1,0 +1,132 @@
+# Monaco → 真正 Flutter 组件：组件化移植计划
+
+> 状态：规划（未开始实现）
+> 决策（已确认）：
+> 1. 第一阶段范围：**编辑器核心（M0–M5）**；Diff/Multi-Diff 与移动端后续（M6/M7）。
+> 2. 渲染路线：**自绘 RenderObject（RenderBox + TextPainter + CustomPainter）**。
+> 3. 平台优先级：**桌面优先（macOS/Windows/Linux）**，并**包含 Flutter Web**。
+
+---
+
+## 1. 现状与前提
+
+- `lib/src/monaco/**` 是 1:1 移植的 **纯 Dart 引擎**（无任何 `package:flutter` 引用）；
+  `base/browser/dom.dart` 为 **DOM 影子载体**，不接 `dart:html`。
+- 已有可复用逻辑：TextModel、ViewModel、Tokenization、Decorations、Commands、Keybinding、
+  Language Services、Diff、inlineCompletions 等（约 1611 个文件已 tested）。
+- `editor/browser/viewParts/**`（34 个）为 DOM 渲染部件，**不直接复用**，按"渲染语义"用 Flutter 重写。
+- 结论：**引擎不动 → 新增 Flutter 适配/渲染层（新包）驱动引擎**。
+
+---
+
+## 2. 架构（三层）
+
+```
+lib/monaco_flutter/                # 新包（Flutter 组件层）
+  controller/   MonacoEditorController / Options / Theme / Commands
+  widget/       MonacoEditor(StatefulWidget) / MonacoEditorState
+  render/       RenderMonacoEditor + 各 painter/layer
+  input/        InputAdapter / TextInputBridge(IME) / Keyboard / Mouse / Touch
+  overlays/     OverlayCoordinator + ghostText/suggest/hover/inlay/find/peek
+  services/     ThemeBridge / KeybindingBridge / Clipboard / ContextMenu / A11y / Scroll
+  host/         IMonacoHost（引擎与 Flutter 的唯一接缝）/ ViewportCoordinates
+  engine/       EngineBinding / TextModelAdapter / ViewModelAdapter
+↑ 仅通过 IMonacoHost 调用
+lib/src/monaco/**                  # 既有引擎（保留、勿改渲染语义）
+```
+
+`IMonacoHost`（核心接缝，示例签名）：
+```dart
+abstract class IMonacoHost {
+  Size get viewportSize;
+  double get lineHeight;            // 来自字号/行高配置
+  TextMeasurement measureText(String text, int startLine, TextStyle style);
+  Offset positionToViewport(Position pos);   // 行/列 → 像素
+  Position viewportToPosition(Offset px);    // 像素 → 行/列（命中测试）
+  void requestFrame();
+  void revealPosition(Position pos, RevealType type);
+  void showOverlay(OverlayRequest req);
+  void setImeEnabled(bool enabled);
+  // ...焦点/剪贴板/主题/无障碍等最小原语
+}
+```
+
+---
+
+## 3. 里程碑与文件级任务（M0–M5）
+
+### M0 契约与底座（1–2 周）
+- [ ] `host/i_monaco_host.dart`、`host/viewport_coordinates.dart`
+- [ ] `engine/engine_binding.dart`（创建 TextModel/ViewModel、订阅变更）
+- [ ] `controller/monaco_editor_controller.dart`（text/language/selection/undo/executeCommand）
+- [ ] `controller/monaco_editor_options.dart`、`monaco_theme.dart`
+- [ ] `widget/monaco_editor.dart`（骨架）+ `monaco_editor_state.dart`
+- 验收：可创建/销毁、空视口渲染、widget test 通过。
+
+### M1 只读渲染（3–4 周）
+- [ ] `render/monaco_editor_render_object.dart`（视口虚拟化、滚动、命中区域）
+- [ ] `render/monaco_editor_painter.dart` + `layers/text_layer.dart`
+- [ ] `render/line_layout_cache.dart`（行高/宽度缓存）
+- [ ] `layers/gutter_layer.dart`（行号）、`current_line_layer.dart`、`selection_cursor_layer.dart`
+- [ ] `services/scroll_bridge.dart`
+- 验收：golden 逐像素（多主题/字号）；10 万行滚动 ≥55fps（桌面/Web 记录基准）。
+
+### M2 可编辑 + IME（4–6 周）
+- [ ] `input/input_adapter.dart`（统一键盘/鼠标/触摸/IME 事件）
+- [ ] `input/text_input_bridge.dart`（隐藏输入桥：`TextInputClient`/`EditableText`，composition）
+- [ ] `input/keyboard_adapter.dart`、`mouse_adapter.dart`、`ime_composition.dart`
+- [ ] 选择/多光标、复制粘贴、撤销重做接入引擎
+- 验收：中/英 IME 组合正确；选择/撤销/粘贴 e2e 通过（桌面 + Web）。
+
+### M3 命令 / 键位 / 菜单（3–4 周）
+- [ ] `controller/monaco_commands.dart`（命令注册、executeCommand、可撤销）
+- [ ] `services/keybinding_bridge.dart`（`Shortcuts/Actions` 映射）
+- [ ] `services/clipboard_bridge.dart`、`context_menu_bridge.dart`
+- [ ] 多光标、查找交互（复用 find 逻辑）
+- 验收：快捷键/命令回归用例全绿。
+
+### M4 装饰与高级视图部件（3–5 周）
+- [ ] `layers/decoration_layer.dart`（inline/after/before/wholeLine）
+- [ ] `layers/indent_guides_layer.dart`、`bracket_pairs_layer.dart`
+- [ ] 折叠、sticky scroll、`layers/overview_ruler_layer.dart`、`layers/minimap_layer.dart`
+- 验收：装饰 golden + 折叠/粘性滚动交互测试。
+
+### M5 语言特性 / IntelliSense（4–6 周）
+- [ ] 语法高亮（接已移植 tokenizer，按行增量）
+- [ ] `overlays/suggest_overlay.dart`、`hover_overlay.dart`、`inlay_hints_overlay.dart`
+- [ ] `overlays/ghost_text_overlay.dart` + inline completions 接入（复用已移植 inlineCompletions model/view 逻辑）
+- [ ] `services/accessibility_bridge.dart`（Semantics）
+- 验收：suggest/hover/inline 交互测试；与引擎 model 状态一致。
+
+### 后续（本阶段外）
+- M6 Diff / Multi-Diff（3–4 周）
+- M7 移动端触摸/选择、性能打磨、发布（3–5 周）
+
+---
+
+## 4. 测试策略
+- 引擎：沿用现有 1611 文件单元测试（保持绿）。
+- 组件：golden（主题/字体/缩放/RTL）、widget 交互测试。
+- 集成：桌面三平台 + Flutter Web 的输入/滚动/选择。
+- 性能基准：10 万行、长行、频繁键入、minimap、折叠。
+- IME 专项矩阵：中文（拼音候选）、日文、韩文、组合取消。
+
+## 5. 风险与对策
+| 风险 | 对策 |
+|---|---|
+| IME/组合输入（桌面/Web 差异大） | 隐藏输入桥 + composition 状态机 + 专项矩阵 |
+| 文本 shaping/连字/RTL | 第一阶段限定特性；依赖 TextPainter |
+| 大文件性能（尤其 Web/CanvasKit） | 行虚拟化 + 行缓存 + 分层重绘 + 按需 tokenize |
+| 覆盖层定位 | 统一 ViewportCoordinates 坐标层 |
+| 与引擎 carrier 事件耦合 | IMonacoHost 最小原语隔离，UI 不直接调 carrier |
+| Flutter Web 文本测量差异 | 统一 TextPainter 测量层，Web 基准单独跟踪 |
+
+## 6. 预估
+- M0–M5（桌面 + Web 核心编辑器）：**约 16–25 周（1–2 人）**。
+- 关键路径：M1 渲染虚拟化 → M2 IME/选择。
+- 可提前交付：M1 完成即可发布"只读代码查看器"。
+
+## 7. 立即可做的收尾（与本计划并行）
+1. 复验 HEAD `255f6284d` 的 batch919–924（未经独立复验）。
+2. 处理未提交 WIP `base/browser/ui/inputbox/inputBox.dart`（补测试或回退）。
+3. 在 M0 开始前冻结"引擎 API 冻结清单"，避免渲染层反复改接口。

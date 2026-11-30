@@ -654,7 +654,7 @@
 | 645 | editor | `editor/contrib/quickAccess/browser/commandsQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/commandsQuickAccess.dart` | tested |
 | 646 | editor | `editor/contrib/quickAccess/browser/editorNavigationQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/editorNavigationQuickAccess.dart` | tested |
 | 647 | editor | `editor/contrib/quickAccess/browser/gotoLineQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/gotoLineQuickAccess.dart` | tested |
-| 648 | editor | `editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.dart` | pending |
+| 648 | editor | `editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts` | `lib/src/monaco/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.dart` | tested |
 | 649 | editor | `editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.ts` | `lib/src/monaco/editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.dart` | tested |
 | 650 | editor | `editor/contrib/readOnlyMessage/browser/contribution.ts` | `lib/src/monaco/editor/contrib/readOnlyMessage/browser/contribution.dart` | tested |
 | 651 | editor | `editor/contrib/rename/browser/rename.ts` | `lib/src/monaco/editor/contrib/rename/browser/rename.dart` | tested |

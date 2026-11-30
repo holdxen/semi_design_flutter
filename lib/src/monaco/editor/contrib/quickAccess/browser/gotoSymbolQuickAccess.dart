@@ -67,37 +67,37 @@ abstract final class QuickAccessSymbolPrefixes {
   static const String prefixByCategory = '@:';
 }
 
-/// 1:1: `NLS_SYMBOL_KIND_CACHE` / `FALLBACK_NLS_SYMBOL_KIND`.
-const String fallbackNlsSymbolKind = '{0}';
+/// 1:1: `FALLBACK_NLS_SYMBOL_KIND` (property → "properties ({0})").
+const String fallbackNlsSymbolKind = 'properties ({0})';
 
-/// 1:1: the kind labels used in the `@:` separators.
+/// 1:1: `NLS_SYMBOL_KIND_CACHE` — the plural `{0}` kind labels used by the
+/// `@:` separators (and by `compareByKindAndScore`).
 const Map<int, String> nlsSymbolKindCache = <int, String>{
-  1: '{0} file',
-  2: '{0} module',
-  3: '{0} namespace',
-  4: '{0} package',
-  5: '{0} class',
-  6: '{0} method',
-  7: '{0} property',
-  8: '{0} field',
-  9: '{0} constructor',
-  10: '{0} enum',
-  11: '{0} interface',
-  12: '{0} function',
-  13: '{0} variable',
-  14: '{0} constant',
-  15: '{0} string',
-  16: '{0} number',
-  17: '{0} boolean',
-  18: '{0} array',
-  19: '{0} object',
-  20: '{0} key',
-  21: '{0} null',
-  22: '{0} enum member',
-  23: '{0} struct',
-  24: '{0} event',
-  25: '{0} operator',
-  26: '{0} type parameter',
+  0: 'files ({0})',
+  1: 'modules ({0})',
+  2: 'namespaces ({0})',
+  3: 'packages ({0})',
+  4: 'classes ({0})',
+  5: 'methods ({0})',
+  6: 'properties ({0})',
+  7: 'fields ({0})',
+  8: 'constructors ({0})',
+  9: 'enumerations ({0})',
+  10: 'interfaces ({0})',
+  11: 'functions ({0})',
+  12: 'variables ({0})',
+  13: 'constants ({0})',
+  14: 'strings ({0})',
+  15: 'numbers ({0})',
+  16: 'booleans ({0})',
+  17: 'arrays ({0})',
+  18: 'objects ({0})',
+  19: 'keys ({0})',
+  21: 'enumeration members ({0})',
+  22: 'structs ({0})',
+  23: 'events ({0})',
+  24: 'operators ({0})',
+  25: 'type parameters ({0})',
 };
 
 /// 1:1: `compareByScore(symbolA, symbolB)`.
@@ -338,7 +338,10 @@ SymbolPicksResult doGetSymbolPicks(
       symbolPicks.add(symbolPick);
     }
     updateLastSeparatorLabel();
-  } else {
+  } else if (sortedFilteredSymbolPicks.isNotEmpty) {
+    // 1:1: the non-kind branch prefixes a total-count separator.
+    symbolPicks.add(IQuickPickSeparator(
+        label: 'symbols (${filteredSymbolPicks.length})'));
     symbolPicks.addAll(sortedFilteredSymbolPicks);
   }
 
@@ -373,32 +376,32 @@ String getAriaLabelForSymbol(String name, int kind) =>
 
 /// 1:1: the localized symbol-kind labels.
 const Map<int, String> _symbolKindLabels = <int, String>{
-  1: 'File',
-  2: 'Module',
-  3: 'Namespace',
-  4: 'Package',
-  5: 'Class',
-  6: 'Method',
-  7: 'Property',
-  8: 'Field',
-  9: 'Constructor',
-  10: 'Enum',
-  11: 'Interface',
-  12: 'Function',
-  13: 'Variable',
-  14: 'Constant',
-  15: 'String',
-  16: 'Number',
-  17: 'Boolean',
-  18: 'Array',
-  19: 'Object',
-  20: 'Key',
-  21: 'Null',
-  22: 'EnumMember',
-  23: 'Struct',
-  24: 'Event',
-  25: 'Operator',
-  26: 'TypeParameter',
+  0: 'File',
+  1: 'Module',
+  2: 'Namespace',
+  3: 'Package',
+  4: 'Class',
+  5: 'Method',
+  6: 'Property',
+  7: 'Field',
+  8: 'Constructor',
+  9: 'Enum',
+  10: 'Interface',
+  11: 'Function',
+  12: 'Variable',
+  13: 'Constant',
+  14: 'String',
+  15: 'Number',
+  16: 'Boolean',
+  17: 'Array',
+  18: 'Object',
+  19: 'Key',
+  20: 'Null',
+  21: 'EnumMember',
+  22: 'Struct',
+  23: 'Event',
+  24: 'Operator',
+  25: 'TypeParameter',
 };
 
 /// The readable label of a symbol kind.
