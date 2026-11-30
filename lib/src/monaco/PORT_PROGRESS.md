@@ -540,7 +540,7 @@
 | 531 | editor | `editor/contrib/hover/test/browser/markerHoverParticipant.test.ts` | `lib/src/monaco/editor/contrib/hover/test/browser/markerHoverParticipant.test.dart` | tested |
 | 532 | editor | `editor/contrib/inPlaceReplace/browser/inPlaceReplace.ts` | `lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplace.dart` | tested |
 | 533 | editor | `editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.ts` | `lib/src/monaco/editor/contrib/inPlaceReplace/browser/inPlaceReplaceCommand.dart` | tested |
-| 534 | editor | `editor/contrib/indentation/browser/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/browser/indentation.dart` | pending |
+| 534 | editor | `editor/contrib/indentation/browser/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/browser/indentation.dart` | tested |
 | 535 | editor | `editor/contrib/indentation/common/indentUtils.ts` | `lib/src/monaco/editor/contrib/indentation/common/indentUtils.dart` | tested |
 | 536 | editor | `editor/contrib/indentation/common/indentation.ts` | `lib/src/monaco/editor/contrib/indentation/common/indentation.dart` | tested |
 | 537 | editor | `editor/contrib/indentation/test/browser/indentation.test.ts` | `lib/src/monaco/editor/contrib/indentation/test/browser/indentation.test.dart` | tested |

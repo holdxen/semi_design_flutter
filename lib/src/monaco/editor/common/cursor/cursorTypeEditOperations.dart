@@ -789,9 +789,13 @@ class EnterOperation {
             .isCheapToTokenize(range.getStartPosition().lineNumber) as bool ||
         config.autoIndent == EditorAutoIndentStrategy.keep) {
       final String lineText = model.getLineContent(range.startLineNumber);
-      final String indentation = strings
-          .getLeadingWhitespace(lineText)
-          .substring(0, range.startColumn - 1);
+      // JS `substring` clamps `end` to the string length; Dart throws instead.
+      final String leadingWhitespace = strings.getLeadingWhitespace(lineText);
+      final int leadingEnd = range.startColumn - 1;
+      final String indentation = leadingWhitespace.substring(
+          0, leadingEnd < leadingWhitespace.length
+              ? leadingEnd
+              : leadingWhitespace.length);
       return typeCommand(
           range, '\n' + config.normalizeIndentationStr(indentation), keepPosition);
     }

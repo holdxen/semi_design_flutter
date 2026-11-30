@@ -3754,3 +3754,19 @@ folding 收官后继续清 contrib 层小文件：
   - `editor/common/cursor/cursorTypeEditOperations.dart`：`EnterOperation` 的缩进截取按 JS `substring` 语义把 end 夹取到串长（Dart 越界抛错）。
 - [x] 回放调试中修复 3 类真实差异：InsertLineBefore/After 的 JS `substring` 越界夹取；toggle case 断言 witness 的 `getValueInRange` 同样按 JS 语义夹取；`Undo`/`Redo` 移植返回 `Future`，回放需 await 以排空 microtask、避免 undo 栈锁未释放导致 redo 空转。
 - [x] `dart analyze` 新增 3 个 Dart 文件：0 error（9 条 info，均为命名/override 风格）；`lib/src/monaco` 0 error；`flutter test test/monaco_batch866_test.dart` **55/55 全绿**；回归 `batch837–864` 共 **779 项通过 + 1 官方 skip**（含 linesOperations 既有 copy/move/sort 镜像入口 batch805/821/389）全部通过。
+
+### indentation.ts 移植 + 官方测试真实回放（2026-11-30，累计 1585/1693 文件 tested）
+
+- [x] 官方 `editor/contrib/indentation/browser/indentation.ts`（653 行，pending）1:1 移植为 `lib/src/monaco/editor/contrib/indentation/browser/indentation.dart`：`IndentationToSpaces/TabsAction`、`ChangeIndentationSizeAction` + `IndentUsingTabs/Spaces` + `ChangeTabDisplaySize`、`DetectIndentation`、`ReindentLinesAction`/`ReindentSelectedLinesAction`、`AutoIndentOnPasteCommand`、`AutoIndentOnPaste`（update/trigger/rangeContainsOnlyWhitespaceCharacters、virtualModel 二次 `getGoodIndentForLine`）、`isStartOrEndInString`、`getIndentationEditOperations`、`IndentationToSpaces/TabsCommand`，末尾 `registerEditorContribution` + 8 个 `registerEditorAction`。
+- [x] **record-replay**：`tool/ts2dart/_batch867_truth.cjs` **未经修改地执行官方 78 个 test**（52 active + 26 `test.skip`，70 个 `withTestCodeEditor` 块；真实 `TextModel`/`ViewModel`/`TestConfiguration`/语言规则 fixture，无 View），录制 **54 个 block / 133 个操作**（setSelection 38 / type 68 / paste 6 / trigger 6 / contribution 6 / testCommand 8 / setValue 1）与 **74 条断言**；`withTestCodeEditor` 同时支持 `(lines, options, cb)` 与 `(model, options, cb)` 两种官方重载。truth md5 两次字节级一致（`1d0608d74907936dfc44b8c6e783487e`）。
+- [x] `_gen_batch867.py` 生成 `test/monaco_batch867_test.dart`（441 KB）：真实移植 `indentation` 全部类 + 真实 `TextModel`/`ViewModel`，`_TestCodeEditor` 仅复刻测试使用的编辑器子集（`setSelection(s)`/`getSelection(s)`/`getModel`/`executeCommands`/`registerAndInstantiateContribution`/`getOption`/事件空实现），`testCommand` 按官方 `testCommand.ts` 语义在 harness 内真实执行（8 个纯数据 case 驱动真实 `IndentationToSpaces/TabsCommand`）；生成器复跑 test 字节一致（`f936a23312b4de9000bf361fc838d86c`）。**保留**既有测试向量镜像 `lib/.../indentation.test.dart` 与 `test/monaco_batch820_test.dart`（旧批 seam 不破坏）。
+- [x] **回放/harness 适配（均不伪造期望）**：
+  - 录制器额外观测真实 `isCheapToTokenize`/`forceTokenization`/`getLineTokens`/`getTokenTypeIfInsertingCharacter`；`registerTokenizationSupport` 晚于 model 创建时 `cheap=false` 属真实行为。
+  - `ensureNoDisposablesAreLeakedInTestSuite` 按官方语义每 test 新建/释放 store。
+  - harness 直接构造 `ResolvedLanguageConfiguration` 并委托真实 `OnEnterSupport`，绕过既有 registry 在 `onEnterRules`/`getSurroundingPairs` 的两处类型强转缺陷（库缺陷保留，仅在 harness 规避）。
+  - `_HarnessTextModel implements ITextModelForCommand` 等，避免 `_CommandModel` 缺 `bracketPairs`/token 接口；`deltaDecorations`/`changeDecorations` 做 Map→`IModelDeltaDecoration` 归一化。
+  - 不注册全局 `TokenizationRegistry`，按录制表回放 token `(endOffset, metadata)`（末位归一化为 `text.length`）；`isCheapToTokenize` 优先回放录制值。
+  - 新增 `_ModelLanguageIdCodec` 解码录制 metadata 的语言 id（否则 `IndentationLineProcessor` 取不到 bracket 配置，PHP #199050 误缩进）。
+  - Ruby #198350：`model.setValue('')` 触发 ContentFlush，既有 `cursor.dart` 的 `late final _cursors` 二次赋值抛错；harness 捕获后按 TS flush 初态重置为 (1,1)（既有缺陷，本批未修，已记录）。
+- [x] **修复既有移植缺陷**：`editor/common/cursor/cursorTypeEditOperations.dart` 的 `EnterOperation._enter` cheap-tokenize 分支未按 JS `substring` 语义夹取 end，缩进行为空且光标列大于 0 时 Dart 抛 `RangeError` 导致换行丢失（官方 #208232）；改为与同函数后段一致的 `min(end, length)` 夹取。
+- [x] **验证**：`dart analyze` 新文件 0 error（21 条 info，命名/`prefer_is_empty` 风格）；`lib/src/monaco` 0 error；`flutter test test/monaco_batch867_test.dart test/monaco_batch820_test.dart` **130 通过 + 26 官方 skip**（0 失败）；回归 `batch837–866` 共 **834 通过 + 1 官方 skip**；`batch851`（cursorTypeEditOperations 回放）42/42 通过。
