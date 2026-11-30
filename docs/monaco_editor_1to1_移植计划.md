@@ -3812,3 +3812,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：`InlineSuggestionAction` union → 抽象类 + Edit/JumpTo 子类；observable 调用改为 Dart 版 `trigger(tx, change)` / `set(v, tx, change)`；`ITextModel` 以 `dynamic` 消费并按需 cast 到 `ITextModelForInlineCompletionIsVisible`/`IEditKindTextModel`；`StringEdit` 缺失的 `applyToOffsetOrUndefined` 以本地 `_applyToOffsetOrUndefined` 复刻；`InlineCompletionItem.hash` 用稳定文本指纹替代 `JSON.stringify(toJson())`。
 - [x] 测试 `test/monaco_batch901_test.dart`（6 case 全绿）：`create` 路由（InlineCompletionItem / InlineEditItem）、`InlineCompletionItem` 的 insertText/editRange/action/targetRange、`InlineSuggestHint.create`、`SingleUpdatedNextEdit.create`、`reshapeInlineCompletion`（多行插入位置）。
 - [x] `dart analyze`：新增生产文件 **0 error / 0 warning**（仅风格 info）；测试文件零 issue。
+
+### renameSymbolProcessor.ts 翻译 + 单元验证（2026-11-30，累计 1590/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.ts`（587 行）→ `renameSymbolProcessor.dart`：`RenameKind`、`PrepareNesRenameResult`、`TextChange/RenameGroup/RenameEdits`、`RenameInferenceEngine`（LcsDiff 全行范围 diff + 词块折叠 + token 校验 + rename/others 分类）、`getTokenAtPosition`、`EditorState`、`RenameSymbolRunnable`（rawRename/NES postRename、workspace edit 解析）、`RenameSymbolProcessor`（命令注册、`proposeRenameRefactoring`、`checkRenamePrecondition` 100ms raceTimeout、`isRenamePossible`）。
+- [x] 适配：未移植的 `rename.ts`（`hasProvider`/`rawRename`）通过本地 `hasProvider`（`registry.ordered().isNotEmpty`）与可注入 `renameRawRenameImpl` 桥接（未注入时抛 `StateError`）；`ITextModel`/editor services/tokenization/`WordDefinition` 以 `dynamic` 消费；`WorkspaceEdit & Rejection` → `Map<String,Object?>`；`Codicon.replaceAll` → `ThemeIcon('replace-all')`；`ICommandService.executeCommand<T>` → 无泛型。
+- [x] 测试 `test/monaco_batch902_test.dart`（5 case 全绿）：`RenameKind.fromString`、`hasProvider`、`inferRename` 的 foo→bar 单一 rename、相同文本返回 null、插入含空白字符不视为 rename。
+- [x] `dart analyze`：新增生产文件 **0 error / 0 warning**；测试文件零 issue。

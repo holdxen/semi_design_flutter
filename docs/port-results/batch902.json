@@ -1,0 +1,15 @@
+{
+  "batch": 902,
+  "source": "editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.ts",
+  "sourceLines": 587,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 564,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/model/renameSymbolProcessor.dart",
+  "test": "test/monaco_batch902_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings (production file); test file clean",
+  "replay": "pass: flutter test test/monaco_batch902_test.dart (5/5) covering RenameKind, hasProvider, inferRename (rename / no-op / whitespace)",
+  "note": "inlineCompletions model layer file 3/5. rename.ts (hasProvider/rawRename) not yet ported; rawRename is injectable via renameRawRenameImpl (throws when unset).",
+  "next": ["inlineCompletionsSource.ts", "inlineCompletionsModel.ts"],
+  "planSection": "### renameSymbolProcessor.ts 翻译 + 单元验证（2026-11-30，累计 1590/1693 文件 tested）"
+}
