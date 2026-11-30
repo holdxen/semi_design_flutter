@@ -5,6 +5,7 @@ import '../find/search_match.dart';
 import '../host/i_monaco_host.dart';
 import '../input/clipboard.dart';
 import '../render/decorations.dart';
+import '../render/overlays.dart';
 import '../render/tokens.dart';
 import 'editor_command.dart';
 import 'monaco_editor_options.dart';
@@ -173,6 +174,67 @@ class MonacoEditorController extends ChangeNotifier {
     if (text == _ghostText) return;
     _ghostText = text;
     notifyListeners();
+  }
+
+  // --- Overlays: inlay hints / hover / suggest ----------------------------
+
+  List<InlayHint> _inlayHints = const <InlayHint>[];
+  List<InlayHint> get inlayHints => _inlayHints;
+
+  void setInlayHints(List<InlayHint> hints) {
+    _inlayHints = hints;
+    notifyListeners();
+  }
+
+  HoverInfo? _hoverInfo;
+  HoverInfo? get hoverInfo => _hoverInfo;
+
+  void setHover(HoverInfo? info) {
+    _hoverInfo = info;
+    notifyListeners();
+  }
+
+  SuggestState? _suggestState;
+  SuggestState? get suggestState => _suggestState;
+
+  void showSuggestions(List<SuggestItem> items,
+      {required int line, required int column}) {
+    if (items.isEmpty) {
+      _suggestState = null;
+    } else {
+      _suggestState =
+          SuggestState(items: items, line: line, column: column);
+    }
+    notifyListeners();
+  }
+
+  void hideSuggestions() {
+    if (_suggestState == null) return;
+    _suggestState = null;
+    notifyListeners();
+  }
+
+  void selectNextSuggest() {
+    final SuggestState? s = _suggestState;
+    if (s == null || s.isEmpty) return;
+    _suggestState = s.copyWith(selectedIndex: (s.selectedIndex + 1) % s.items.length);
+    notifyListeners();
+  }
+
+  void selectPrevSuggest() {
+    final SuggestState? s = _suggestState;
+    if (s == null || s.isEmpty) return;
+    _suggestState = s.copyWith(
+        selectedIndex: (s.selectedIndex - 1 + s.items.length) % s.items.length);
+    notifyListeners();
+  }
+
+  void acceptSuggest() {
+    final SuggestState? s = _suggestState;
+    if (s == null || s.isEmpty) return;
+    final SuggestItem item = s.selected;
+    _suggestState = null;
+    insertText(item.insertText);
   }
 
   // --- Folding ------------------------------------------------------------

@@ -237,7 +237,14 @@ class _MonacoEditorState extends State<MonacoEditor> {
       builder: (BuildContext context, Widget? _) {
         return Stack(
           children: <Widget>[
-            Positioned.fill(child: _buildEditorCore(context)),
+            Positioned.fill(
+              child: Semantics(
+                label: 'Code editor',
+                hint: '${c.lineCount} lines',
+                textField: true,
+                child: _buildEditorCore(context),
+              ),
+            ),
             if (c.findVisible)
               Positioned(
                 top: 8,

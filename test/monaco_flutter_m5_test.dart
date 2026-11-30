@@ -82,4 +82,66 @@ void main() {
       c.dispose();
     });
   });
+
+  group('M5 overlays (inlay / hover / suggest)', () {
+    test('suggest lifecycle: navigate + accept', () {
+      final MonacoEditorController c = MonacoEditorController(text: '');
+      c.setCursor(const MonacoPosition(1, 1));
+      c.showSuggestions(const <SuggestItem>[
+        SuggestItem(label: 'alpha', insertText: 'alpha'),
+        SuggestItem(label: 'beta', insertText: 'beta'),
+      ], line: 1, column: 1);
+
+      expect(c.suggestState!.selected.label, 'alpha');
+      c.selectNextSuggest();
+      expect(c.suggestState!.selected.label, 'beta');
+      c.selectPrevSuggest();
+      expect(c.suggestState!.selected.label, 'alpha');
+
+      c.acceptSuggest();
+      expect(c.text, 'alpha');
+      expect(c.suggestState, isNull);
+      c.dispose();
+    });
+
+    test('inlay hints + hover state', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'x');
+      int n = 0;
+      c.addListener(() => n++);
+      c.setInlayHints(
+          const <InlayHint>[InlayHint(line: 1, column: 2, label: ': int')]);
+      c.setHover(const HoverInfo(line: 1, column: 1, text: 'variable'));
+      expect(c.inlayHints.length, 1);
+      expect(c.hoverInfo!.text, 'variable');
+      expect(n, 2);
+      c.dispose();
+    });
+
+    testWidgets('overlays paint safely', (WidgetTester tester) async {
+      final MonacoEditorController c =
+          MonacoEditorController(text: 'final x = 1;');
+      c.setCursor(const MonacoPosition(1, 1));
+      c.setInlayHints(
+          const <InlayHint>[InlayHint(line: 1, column: 10, label: ': int')]);
+      c.setHover(const HoverInfo(line: 1, column: 1, text: 'int variable'));
+      c.showSuggestions(const <SuggestItem>[
+        SuggestItem(label: 'final', insertText: 'final '),
+        SuggestItem(label: 'for', insertText: 'for'),
+      ], line: 1, column: 1);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 600,
+            height: 300,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      expect(find.byType(MonacoEditor), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      c.dispose();
+    });
+  });
 }

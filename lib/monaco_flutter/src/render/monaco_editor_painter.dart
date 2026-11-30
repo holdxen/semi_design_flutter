@@ -4,12 +4,15 @@ import 'layers/decoration_layer.dart';
 import 'layers/find_highlight_layer.dart';
 import 'layers/gutter_layer.dart';
 import 'layers/ghost_text_layer.dart';
+import 'layers/hover_layer.dart';
 import 'layers/indent_guides_layer.dart';
+import 'layers/inlay_hints_layer.dart';
 import 'layers/layer.dart';
 import 'layers/minimap_layer.dart';
 import 'layers/overview_ruler_layer.dart';
 import 'layers/selection_cursor_layer.dart';
 import 'layers/sticky_scroll_layer.dart';
+import 'layers/suggest_layer.dart';
 import 'layers/text_layer.dart';
 
 /// Composes the ordered set of [MonacoLayer]s that make up one editor frame.
@@ -36,11 +39,14 @@ class MonacoEditorPainter {
         FindHighlightLayer(),
         SelectionLayer(),
         TextLayer(),
+        InlayHintsLayer(),
         GutterLayer(),
         CursorLayer(),
         GhostTextLayer(),
         StickyScrollLayer(),
         MinimapLayer(),
         OverviewRulerLayer(),
+        HoverLayer(),
+        SuggestLayer(),
       ];
 }
