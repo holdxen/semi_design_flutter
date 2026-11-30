@@ -1007,6 +1007,10 @@ class Emitter<T> implements lifecycle.IDisposable {
   EventDeliveryQueuePrivate? _deliveryQueue;
   int _size = 0;
 
+  /// Replay aid: 1:1 `Emitter.listenerCount` (the official tests read the
+  /// private `_listeners.size`; Dart privacy is library-local).
+  int get listenerCount => _size;
+
   Emitter([EmitterOptions? options])
       : _options = options {
     if (_globalLeakWarningThreshold > 0 || options?.leakWarningThreshold != null) {

@@ -97,26 +97,33 @@ class DocumentSemanticTokensResult {
 }
 
 /// 1:1: `hasDocumentSemanticTokensProvider`.
+///
+/// Adaptation: the registry is typed [Object?] because `ILanguageFeaturesService`
+/// exposes `LanguageFeatureRegistry<Object?>`; the provider list is narrowed at
+/// the group level (see [_getDocProviders]). Model is narrowed to
+/// [ILanguageFeatureModel] because Dart generic downcasts (`as Reg<P>`) always
+/// fail for covariant registries.
 bool hasDocumentSemanticTokensProvider(
-  LanguageFeatureRegistry<IDocumentSemanticTokensProvider> registry,
-  ISemanticTokensModel model,
+  LanguageFeatureRegistry<Object?> registry,
+  ILanguageFeatureModel model,
 ) =>
     registry.has(model);
 
 /// 1:1: `getDocumentSemanticTokensProviders` (highest group).
 List<IDocumentSemanticTokensProvider> _getDocProviders(
-  LanguageFeatureRegistry<IDocumentSemanticTokensProvider> registry,
-  ISemanticTokensModel model,
+  LanguageFeatureRegistry<Object?> registry,
+  ILanguageFeatureModel model,
 ) {
-  final List<List<IDocumentSemanticTokensProvider>> groups =
-      registry.orderedGroups(model);
-  return groups.isNotEmpty ? groups[0] : <IDocumentSemanticTokensProvider>[];
+  final List<List<Object?>> groups = registry.orderedGroups(model);
+  return groups.isNotEmpty
+      ? groups[0].cast<IDocumentSemanticTokensProvider>()
+      : <IDocumentSemanticTokensProvider>[];
 }
 
 /// 1:1: `getDocumentSemanticTokens(...)`.
 Future<DocumentSemanticTokensResult?> getDocumentSemanticTokens(
-  LanguageFeatureRegistry<IDocumentSemanticTokensProvider> registry,
-  ISemanticTokensModel model,
+  LanguageFeatureRegistry<Object?> registry,
+  ILanguageFeatureModel model,
   IDocumentSemanticTokensProvider? lastProvider,
   String? lastResultId,
   CancellationToken token,
@@ -173,12 +180,13 @@ Future<DocumentSemanticTokensResult?> getDocumentSemanticTokens(
 
 /// 1:1: `_getDocumentSemanticTokensProviderHighestGroup`.
 List<IDocumentSemanticTokensProvider>? _getDocHighestGroup(
-  LanguageFeatureRegistry<IDocumentSemanticTokensProvider> registry,
-  ISemanticTokensModel model,
+  LanguageFeatureRegistry<Object?> registry,
+  ILanguageFeatureModel model,
 ) {
-  final List<List<IDocumentSemanticTokensProvider>> result =
-      registry.orderedGroups(model);
-  return result.isNotEmpty ? result[0] : null;
+  final List<List<Object?>> result = registry.orderedGroups(model);
+  return result.isNotEmpty
+      ? result[0].cast<IDocumentSemanticTokensProvider>()
+      : null;
 }
 
 /// 1:1: `DocumentRangeSemanticTokensResult`.
@@ -260,10 +268,8 @@ void _registerLegendCommand() {
     if (model == null) return null;
     final ILanguageFeaturesServiceType ls = accessor.get(ILanguageFeaturesService)
         as ILanguageFeaturesServiceType;
-    final List<IDocumentSemanticTokensProvider>? providers = _getDocHighestGroup(
-        ls.documentSemanticTokensProvider
-            as LanguageFeatureRegistry<IDocumentSemanticTokensProvider>,
-        model as ISemanticTokensModel);
+    final List<IDocumentSemanticTokensProvider>? providers =
+        _getDocHighestGroup(ls.documentSemanticTokensProvider, model);
     if (providers == null) {
       return (accessor.get(ICommandService) as ICommandServiceType)
           .executeCommand('_provideDocumentRangeSemanticTokensLegend', <Object?>[uri]);
@@ -284,9 +290,8 @@ void _registerSemanticTokensCommand() {
     if (model == null) return null;
     final ILanguageFeaturesServiceType ls = accessor.get(ILanguageFeaturesService)
         as ILanguageFeaturesServiceType;
-    final LanguageFeatureRegistry<IDocumentSemanticTokensProvider> registry =
-        ls.documentSemanticTokensProvider
-            as LanguageFeatureRegistry<IDocumentSemanticTokensProvider>;
+    final LanguageFeatureRegistry<Object?> registry =
+        ls.documentSemanticTokensProvider;
     if (!hasDocumentSemanticTokensProvider(registry, model)) {
       return (accessor.get(ICommandService) as ICommandServiceType).executeCommand(
           '_provideDocumentRangeSemanticTokens', <Object?>[uri, model.getFullModelRange()]);

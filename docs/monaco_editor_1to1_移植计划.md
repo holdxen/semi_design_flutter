@@ -3770,3 +3770,14 @@ folding 收官后继续清 contrib 层小文件：
   - Ruby #198350：`model.setValue('')` 触发 ContentFlush，既有 `cursor.dart` 的 `late final _cursors` 二次赋值抛错；harness 捕获后按 TS flush 初态重置为 (1,1)（既有缺陷，本批未修，已记录）。
 - [x] **修复既有移植缺陷**：`editor/common/cursor/cursorTypeEditOperations.dart` 的 `EnterOperation._enter` cheap-tokenize 分支未按 JS `substring` 语义夹取 end，缩进行为空且光标列大于 0 时 Dart 抛 `RangeError` 导致换行丢失（官方 #208232）；改为与同函数后段一致的 `min(end, length)` 夹取。
 - [x] **验证**：`dart analyze` 新文件 0 error（21 条 info，命名/`prefer_is_empty` 风格）；`lib/src/monaco` 0 error；`flutter test test/monaco_batch867_test.dart test/monaco_batch820_test.dart` **130 通过 + 26 官方 skip**（0 失败）；回归 `batch837–866` 共 **834 通过 + 1 官方 skip**；`batch851`（cursorTypeEditOperations 回放）42/42 通过。
+
+### documentSemanticTokens.test.ts 真实回放 + 1:1 镜像（2026-11-30，累计 1586/1693 文件 tested）
+
+- [x] 官方 `editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.ts`（574 行，11 case，无 View/DOM）针对已移植的真实 `documentSemanticTokens.dart` + `getSemanticTokens.dart` + `ModelService`/`TextModel`/`LanguageService`/`LanguageFeaturesService`/`SemanticTokensStylingService`/`LanguageFeatureDebounceService` 完整回放；新增 1:1 镜像 `lib/src/monaco/editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.dart`（11 case 数据表）。
+- [x] **record-replay**：`tool/ts2dart/_batch868_truth.cjs` 未经修改地执行官方 11 个 test（27 条断言），按用例内模型创建顺序把 `$modelN` 归一化为 `$model0/$model1/...`，Error 仅记录 message；truth md5 两次字节级一致（`7f7243fe153a4d69ccaebeebba7250cb`）。
+- [x] `_gen_batch868.py` 生成 `test/monaco_batch868_test.dart`（truth base64 内嵌，out_md5 `a82c1f91f1690c411380d051c5e06421`），生成器复跑 test 字节一致；回放用 `fake_async` 驱动真实 `RunOnceScheduler`/provider 定时器与 `Barrier`，无手写期望。
+- [x] **端口运行时适配（1:1 语义，均为 Dart 名义类型/事件差异）**：
+  - `getSemanticTokens.dart` 文档系列：registry 参数放宽为 `LanguageFeatureRegistry<Object?>`、模型参数改 `ILanguageFeatureModel`，组内在 `.orderedGroups(...)[0].cast<IDocumentSemanticTokensProvider>()` 收窄（Dart 协变泛型 `Reg<Object?> as Reg<P>` 必抛 TypeError）。
+  - `documentSemanticTokens.dart`：`_provider` 改 `LanguageFeatureRegistry<Object?>`；`hasDocumentSemanticTokensProvider`/`getDocumentSemanticTokens` 传 `_model as ILanguageFeatureModel`；新增 `_modelIsDisposed`（兼容 `isModelDisposed`）；新增 `_readOnDidChange`（无 `onDidChange` 的 provider 按 JS `undefined` 处理）；模型 attach/language、主题变更、registry 变更监听补 1 参闭包（本端口 `Event<T>` 即使 `void` 也传 1 参）；debounce `.get(...)` 由 `as int` 改 `(as num).toInt()`（官方为浮点毫秒）。
+  - `TextModel`：新增 `onDidChangeContentRegistrationCountForTest`（官方 `sinon.spy(model,'onDidChangeContent')` 等价）并 `implements ITextModelForSparseTokens`（`setSemanticTokens` 的名义转换）；`Emitter` 新增 `listenerCount` getter；`TestThemeService` 新增 `onThemeChangeListenerCount`。
+- [x] **验证**：`dart analyze` 新增/修改文件 0 error（仅既有 info）；`lib/src/monaco` 0 error；`flutter test test/monaco_batch868_test.dart` **11/11 全绿**（27 断言全部命中 truth 录制值）；回归 `batch283/294/296/298/463/483` **23/23 全绿**。

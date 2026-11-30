@@ -106,6 +106,10 @@ class TestThemeService implements IThemeServiceType {
   @override
   Event<IColorTheme> get onDidColorThemeChange => _onThemeChange.event;
 
+  /// Replay aid: the official semantic tokens test reads the private
+  /// `_onThemeChange.listenerCount`.
+  int get onThemeChangeListenerCount => _onThemeChange.listenerCount;
+
   @override
   IFileIconTheme getFileIconTheme() => _fileIconTheme;
 

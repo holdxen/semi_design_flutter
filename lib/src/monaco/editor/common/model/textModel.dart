@@ -171,6 +171,7 @@ import './tokens/tokenizationTextModelPart.dart'
         TokenBackendHost,
         TokenTextModelHost,
         TokenizationTextModelPart;
+import '../tokens/sparseMultilineTokens.dart' show ITextModelForSparseTokens;
 import './tokens/tokenizerSyntaxTokenBackend.dart'
     show FontTokensUpdate, TokenizerSyntaxTextModel, TokenizerSyntaxTokenBackend;
 import './tokens/treeSitter/treeSitterSyntaxTokenBackend.dart'
@@ -604,7 +605,8 @@ class TextModel extends Disposable
         ITextModelForSearch,
         ITextModelForModelService,
         ILanguageFeatureModel,
-        IDebounceModel {
+        IDebounceModel,
+        ITextModelForSparseTokens {
   static int _MODEL_SYNC_LIMIT = 50 * 1024 * 1024; // 50 MB, used in tests
   static const int LARGE_FILE_SIZE_THRESHOLD = 20 * 1024 * 1024; // 20 MB
   static const int LARGE_FILE_LINE_COUNT_THRESHOLD = 300 * 1000; // 300K lines
@@ -684,8 +686,15 @@ class TextModel extends Disposable
   Event<ModelFontChangedEvent> get onDidChangeFont => _onDidChangeFont.event;
 
   late final DidChangeContentEmitter _eventEmitter;
+
+  /// Replay aid: number of `onDidChangeContent` registrations (the official
+  /// semantic tokens test spies on `onDidChangeContent` and asserts the call
+  /// count).
+  int onDidChangeContentRegistrationCountForTest = 0;
+
   IDisposable onDidChangeContent(
       void Function(Map<String, dynamic> e) listener) {
+    onDidChangeContentRegistrationCountForTest++;
     return _eventEmitter.event((InternalModelContentChangeEvent e) =>
         listener(e.contentChangedEvent));
   }

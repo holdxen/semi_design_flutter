@@ -30,7 +30,6 @@ import '../common/getSemanticTokens.dart'
     show
         DocumentSemanticTokensResult,
         IDocumentSemanticTokensProvider,
-        ISemanticTokensModel,
         SemanticTokens,
         SemanticTokensEdits,
         getDocumentSemanticTokens,
@@ -78,7 +77,7 @@ class DocumentSemanticTokensFeature extends Disposable {
     void handleSettingOrThemeChange(bool themeChanged) {
       for (final Object model in (modelService as dynamic).getModels() as List) {
         // Updating tokens can synchronously dispose another model in this snapshot.
-        if ((model as dynamic).isDisposed() as bool) {
+        if (_modelIsDisposed(model)) {
           continue;
         }
         final ModelSemanticColoring? curr =
@@ -104,8 +103,13 @@ class DocumentSemanticTokensFeature extends Disposable {
     void bindProviderChangeListeners() {
       providerChangeListeners.clear();
       for (final Object p in (provider as dynamic).allNoModel() as List) {
-        if ((p as dynamic).onDidChange is Function) {
-          providerChangeListeners.add((p as dynamic).onDidChange(() {
+        final Object? onDidChange = _readOnDidChange(p);
+        if (onDidChange is Function) {
+          // ADAPTATION (batch868): this port's `Event<T>` delivers one
+          // argument even when `T` is `void`, so a zero-argument listener would
+          // throw `NoSuchMethodError` on fire. Accept (and ignore) it, matching
+          // the TS `() => void` listener that the event invokes without args.
+          providerChangeListeners.add(onDidChange((dynamic _) {
             for (final ModelSemanticColoring watcher in watchers.values()) {
               watcher.handleProviderDidChange(p as IDocumentSemanticTokensProvider);
             }
@@ -139,9 +143,9 @@ class DocumentSemanticTokensFeature extends Disposable {
       }
     }) as IDisposable);
     register((themeService as dynamic)
-        .onDidColorThemeChange(() => handleSettingOrThemeChange(true)) as IDisposable);
+        .onDidColorThemeChange((dynamic _) => handleSettingOrThemeChange(true)) as IDisposable);
     bindProviderChangeListeners();
-    register((provider as dynamic).onDidChange(() {
+    register((provider as dynamic).onDidChange((dynamic _) {
       bindProviderChangeListeners();
       for (final ModelSemanticColoring watcher in watchers.values()) {
         watcher.handleRegistryChange();
@@ -169,7 +173,7 @@ class ModelSemanticColoring extends Disposable {
     Object languageFeaturesService,
   ) : super() {
     _provider = (languageFeaturesService as dynamic)
-        .documentSemanticTokensProvider as LanguageFeatureRegistry<IDocumentSemanticTokensProvider>;
+        .documentSemanticTokensProvider as LanguageFeatureRegistry<Object?>;
     _debounceInformation = (languageFeatureDebounceService as dynamic).forFeature(
         _provider,
         'DocumentSemanticTokens',
@@ -184,16 +188,16 @@ class ModelSemanticColoring extends Disposable {
     register((_model as dynamic).onDidChangeContent((Object e) {
       if (!_fetchDocumentSemanticTokens.isScheduled()) {
         _fetchDocumentSemanticTokens.schedule(
-            (_debounceInformation as dynamic).get(_model) as int);
+            ((_debounceInformation as dynamic).get(_model) as num).toInt());
       }
     }) as IDisposable);
-    register((_model as dynamic).onDidChangeAttached(() {
+    register((_model as dynamic).onDidChangeAttached((dynamic _) {
       if (!_fetchDocumentSemanticTokens.isScheduled()) {
         _fetchDocumentSemanticTokens.schedule(
-            (_debounceInformation as dynamic).get(_model) as int);
+            ((_debounceInformation as dynamic).get(_model) as num).toInt());
       }
     }) as IDisposable);
-    register((_model as dynamic).onDidChangeLanguage(() {
+    register((_model as dynamic).onDidChangeLanguage((dynamic _) {
       // clear any outstanding state
       if (_currentDocumentResponse != null) {
         _currentDocumentResponse!.dispose();
@@ -216,7 +220,7 @@ class ModelSemanticColoring extends Disposable {
 
   bool _isDisposed = false;
   final Object _model;
-  late final LanguageFeatureRegistry<IDocumentSemanticTokensProvider> _provider;
+  late final LanguageFeatureRegistry<Object?> _provider;
   late final Object _debounceInformation;
   late final RunOnceScheduler _fetchDocumentSemanticTokens;
   SemanticTokensResponse? _currentDocumentResponse;
@@ -229,13 +233,13 @@ class ModelSemanticColoring extends Disposable {
   void handleThemeChange() {
     _setDocumentSemanticTokens(null, null, null, <Object?>[]);
     _fetchDocumentSemanticTokens.schedule(
-        (_debounceInformation as dynamic).get(_model) as int);
+        ((_debounceInformation as dynamic).get(_model) as num).toInt());
   }
 
   void handleRegistryChange() {
     _updateRelevantProviders();
     _fetchDocumentSemanticTokens.schedule(
-        (_debounceInformation as dynamic).get(_model) as int);
+        ((_debounceInformation as dynamic).get(_model) as num).toInt());
   }
 
   void handleProviderDidChange(IDocumentSemanticTokensProvider provider) {
@@ -276,7 +280,7 @@ class ModelSemanticColoring extends Disposable {
       return;
     }
 
-    if (!hasDocumentSemanticTokensProvider(_provider, _model as ISemanticTokensModel)) {
+    if (!hasDocumentSemanticTokensProvider(_provider, _model as ILanguageFeatureModel)) {
       // there is no provider
       if (_currentDocumentResponse != null) {
         // there are semantic tokens set
@@ -297,7 +301,7 @@ class ModelSemanticColoring extends Disposable {
     final String? lastResultId =
         _currentDocumentResponse == null ? null : _currentDocumentResponse!.resultId;
     final Future<Object?> request = getDocumentSemanticTokens(
-            _provider, _model as ISemanticTokensModel, lastProvider, lastResultId,
+            _provider, _model, lastProvider, lastResultId,
             cancellationTokenSource.token);
     _currentDocumentRequestCancellationTokenSource = cancellationTokenSource;
     _providersChangedDuringRequest = false;
@@ -339,7 +343,7 @@ class ModelSemanticColoring extends Disposable {
       if (pendingChanges.isNotEmpty || _providersChangedDuringRequest) {
         if (!_fetchDocumentSemanticTokens.isScheduled()) {
           _fetchDocumentSemanticTokens.schedule(
-              (_debounceInformation as dynamic).get(_model) as int);
+              ((_debounceInformation as dynamic).get(_model) as num).toInt());
         }
       }
     });
@@ -376,7 +380,7 @@ class ModelSemanticColoring extends Disposable {
       if ((pendingChanges.isNotEmpty || _providersChangedDuringRequest) &&
           !_fetchDocumentSemanticTokens.isScheduled()) {
         _fetchDocumentSemanticTokens.schedule(
-            (_debounceInformation as dynamic).get(_model) as int);
+            ((_debounceInformation as dynamic).get(_model) as num).toInt());
       }
     }
 
@@ -503,6 +507,27 @@ class ModelSemanticColoring extends Disposable {
     }
 
     rescheduleIfNeeded();
+  }
+}
+
+/// `ITextModel.isDisposed()`; this port's `TextModel` exposes
+/// `isModelDisposed()` (same adaptation as wordHighlighter/indentation).
+bool _modelIsDisposed(Object model) {
+  final dynamic m = model;
+  try {
+    return m.isModelDisposed() as bool;
+  } on NoSuchMethodError {
+    return m.isDisposed() as bool;
+  }
+}
+
+/// JS `obj.onDidChange` semantics: a missing member yields `undefined` instead
+/// of throwing (some providers have no `onDidChange`).
+Object? _readOnDidChange(Object obj) {
+  try {
+    return (obj as dynamic).onDidChange;
+  } on NoSuchMethodError {
+    return null;
   }
 }
 

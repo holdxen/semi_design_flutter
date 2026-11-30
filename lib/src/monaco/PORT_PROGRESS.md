@@ -664,7 +664,7 @@
 | 655 | editor | `editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/browser/viewportSemanticTokens.dart` | tested |
 | 656 | editor | `editor/contrib/semanticTokens/common/getSemanticTokens.ts` | `lib/src/monaco/editor/contrib/semanticTokens/common/getSemanticTokens.dart` | tested |
 | 657 | editor | `editor/contrib/semanticTokens/common/semanticTokensConfig.ts` | `lib/src/monaco/editor/contrib/semanticTokens/common/semanticTokensConfig.dart` | tested |
-| 658 | editor | `editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.ts` | `lib/src/monaco/editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.dart` | pending |
+| 658 | editor | `editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.ts` | `lib/src/monaco/editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.dart` | tested |
 | 659 | editor | `editor/contrib/semanticTokens/test/browser/getSemanticTokens.test.ts` | `lib/src/monaco/editor/contrib/semanticTokens/test/browser/getSemanticTokens.test.dart` | tested |
 | 660 | editor | `editor/contrib/semanticTokens/test/browser/viewportSemanticTokens.test.ts` | `lib/src/monaco/editor/contrib/semanticTokens/test/browser/viewportSemanticTokens.test.dart` | tested |
 | 661 | editor | `editor/contrib/smartSelect/browser/bracketSelections.ts` | `lib/src/monaco/editor/contrib/smartSelect/browser/bracketSelections.dart` | tested |
