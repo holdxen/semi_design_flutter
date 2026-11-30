@@ -29,6 +29,7 @@ class MonacoPaintContext {
     required this.firstRow,
     required this.lastRow,
     required this.cursorVisible,
+    this.animatedCaretRect,
   });
 
   final Canvas canvas;
@@ -59,13 +60,17 @@ class MonacoPaintContext {
   /// Whether the caret is currently visible (blink phase).
   final bool cursorVisible;
 
+  /// Interpolated caret rect while `cursorSmoothCaretAnimation` is running.
+  /// Applies to the primary selection only; null means paint statically.
+  final Rect? animatedCaretRect;
+
   TextStyle get textStyle =>
       options.textStyle.copyWith(color: theme.foreground);
 
   TextStyle get gutterTextStyle => options.textStyle.copyWith(
-        color: theme.lineNumberForeground,
-        fontSize: options.fontSize * 0.85,
-      );
+    color: theme.lineNumberForeground,
+    fontSize: options.fontSize * 0.85,
+  );
 
   /// Viewport-relative y of the top of [lineNumber] (uses the visual row).
   double lineTop(int lineNumber) {

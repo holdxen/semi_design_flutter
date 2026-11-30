@@ -8,7 +8,12 @@ class MonacoEditorOptions {
     this.readOnly = false,
     this.fontSize = 14,
     this.fontFamily = 'monospace',
-    this.fontFamilyFallback = const <String>['Menlo', 'Consolas', 'Courier New', 'monospace'],
+    this.fontFamilyFallback = const <String>[
+      'Menlo',
+      'Consolas',
+      'Courier New',
+      'monospace',
+    ],
     this.lineHeight = 1.4,
     this.tabSize = 4,
     this.showLineNumbers = true,
@@ -29,6 +34,8 @@ class MonacoEditorOptions {
     this.showCurrentLineBorder = true,
     this.renderWhitespace = false,
     this.cursorBlinking = true,
+    this.cursorSmoothCaretAnimation = false,
+    this.cursorSmoothCaretAnimationDuration = const Duration(milliseconds: 120),
   });
 
   final bool readOnly;
@@ -95,6 +102,13 @@ class MonacoEditorOptions {
   /// Whether the caret blinks while focused.
   final bool cursorBlinking;
 
+  /// Monaco `cursorSmoothCaretAnimation`: slide the caret to its new position
+  /// instead of jumping. Off by default (matches Monaco's classic behavior).
+  final bool cursorSmoothCaretAnimation;
+
+  /// Duration of the caret slide when [cursorSmoothCaretAnimation] is on.
+  final Duration cursorSmoothCaretAnimationDuration;
+
   /// Computes the gutter width using Monaco-style layout constants.
   double gutterWidthFor(double charWidth, int lineNumberDigits) {
     double width = (glyphMargin ? glyphMarginWidth : 0) + lineDecorationsWidth;
@@ -110,12 +124,12 @@ class MonacoEditorOptions {
 
   /// Base text style for painting.
   TextStyle get textStyle => TextStyle(
-        fontSize: fontSize,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        height: lineHeight,
-        letterSpacing: letterSpacing,
-      );
+    fontSize: fontSize,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    height: lineHeight,
+    letterSpacing: letterSpacing,
+  );
 
   MonacoEditorOptions copyWith({
     bool? readOnly,
@@ -142,6 +156,8 @@ class MonacoEditorOptions {
     bool? showCurrentLineBorder,
     bool? renderWhitespace,
     bool? cursorBlinking,
+    bool? cursorSmoothCaretAnimation,
+    Duration? cursorSmoothCaretAnimationDuration,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -165,9 +181,15 @@ class MonacoEditorOptions {
       glyphMargin: glyphMargin ?? this.glyphMargin,
       glyphMarginWidth: glyphMarginWidth ?? this.glyphMarginWidth,
       roundedSelection: roundedSelection ?? this.roundedSelection,
-      showCurrentLineBorder: showCurrentLineBorder ?? this.showCurrentLineBorder,
+      showCurrentLineBorder:
+          showCurrentLineBorder ?? this.showCurrentLineBorder,
       renderWhitespace: renderWhitespace ?? this.renderWhitespace,
       cursorBlinking: cursorBlinking ?? this.cursorBlinking,
+      cursorSmoothCaretAnimation:
+          cursorSmoothCaretAnimation ?? this.cursorSmoothCaretAnimation,
+      cursorSmoothCaretAnimationDuration:
+          cursorSmoothCaretAnimationDuration ??
+          this.cursorSmoothCaretAnimationDuration,
     );
   }
 }

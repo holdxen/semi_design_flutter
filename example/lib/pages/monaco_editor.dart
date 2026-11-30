@@ -96,6 +96,7 @@ class _MonacoEditorPageState extends State<MonacoEditorPage> {
       showIndentGuides: true,
       showStickyScroll: true,
       showSelectionHandles: true,
+      cursorSmoothCaretAnimation: true,
     ),
   );
 

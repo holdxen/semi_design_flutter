@@ -32,6 +32,7 @@ MonacoEditor(controller: controller)
 | 装饰 | `controller.setDecorations([MonacoDecoration(...)])` |
 | 折叠 | `setFoldingRegions([FoldingRegion(startLine:2,endLine:10)])`, `toggleFold(2)` |
 | 语法高亮 | `controller.setHighlighter(MonarchHighlighter(languageId: 'python'))` |
+| 光标平滑移动 | `MonacoEditorOptions(cursorSmoothCaretAnimation: true)`（默认关闭，120ms ease-out） |
 | 提示 | `setInlayHints`, `setHover`, `showSuggestions`, `setGhostText` |
 
 ### 多语言高亮（移植的 Monarch 定义）

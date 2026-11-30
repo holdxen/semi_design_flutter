@@ -186,5 +186,9 @@ abstract class IMonacoHost {
   ② 翻译后的 map 字面量按 key 排序，导致 `@default` 抢在 `@keywords` 前命中，
   以及 `start` 落到非 `root` 状态（定义补 `start: 'root'`，cases 中 default 后置）。
   测试：`monaco_flutter_languages_test.dart`(8)。
-- [ ] V 剩余：光标平滑移动、peek 视图等
+- [x] **V8 光标平滑移动**：`MonacoEditorOptions.cursorSmoothCaretAnimation`
+  （默认 false，`cursorSmoothCaretAnimationDuration` 默认 120ms，ease-out）。
+  渲染层缓存上一帧光标矩形，逐帧插值到新位置；滚动会取消动画；多光标只动画主光标。
+  测试：`monaco_flutter_smooth_caret_test.dart`(4)。
+- [ ] V 剩余：peek 视图等
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

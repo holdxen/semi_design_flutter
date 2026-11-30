@@ -1,5 +1,4 @@
-import 'package:flutter/rendering.dart'
-    show Paint, Radius, Rect, RRect;
+import 'package:flutter/rendering.dart' show Paint, Radius, Rect, RRect;
 
 import '../../controller/monaco_editor_controller.dart';
 import 'layer.dart';
@@ -37,7 +36,9 @@ class SelectionLayer extends MonacoLayer {
       final Rect r = Rect.fromLTRB(x1, y, x2, y + ctx.lineHeight);
       if (ctx.options.roundedSelection) {
         ctx.canvas.drawRRect(
-            RRect.fromRectAndRadius(r, const Radius.circular(2)), paint);
+          RRect.fromRectAndRadius(r, const Radius.circular(2)),
+          paint,
+        );
       } else {
         ctx.canvas.drawRect(r, paint);
       }
@@ -57,9 +58,15 @@ class CursorLayer extends MonacoLayer {
   void paint(MonacoPaintContext ctx) {
     if (!ctx.cursorVisible) return;
     final Paint paint = Paint()..color = ctx.theme.cursor;
-    for (final MonacoSelection sel in ctx.controller.selections) {
-      final MonacoPosition active = sel.active;
+    final List<MonacoSelection> selections = ctx.controller.selections;
+    for (int i = 0; i < selections.length; i++) {
+      final MonacoPosition active = selections[i].active;
       if (!ctx.isVisible(active.lineNumber)) continue;
+      final Rect? animated = i == 0 ? ctx.animatedCaretRect : null;
+      if (animated != null) {
+        ctx.canvas.drawRect(animated, paint);
+        continue;
+      }
       final double y = ctx.lineTop(active.lineNumber);
       final double x = ctx.textLeft + (active.column - 1) * ctx.charWidth;
       ctx.canvas.drawRect(Rect.fromLTWH(x, y, 1.5, ctx.lineHeight), paint);

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../controller/monaco_editor_controller.dart';
 import '../services/scroll_bridge.dart';
@@ -23,8 +25,8 @@ class RenderMonacoEditor extends RenderBox {
     required this._lineHeight,
     required this._gutterWidth,
     required this._padding,
-  })  : _controller = controller,
-        _cache = LineLayoutCache(controller.options.textStyle) {
+  }) : _controller = controller,
+       _cache = LineLayoutCache(controller.options.textStyle) {
     _controller.addListener(_onControllerChanged);
     _scroll.addListener(_onScrollChanged);
     _cacheVersion = _controller.version;
@@ -49,6 +51,16 @@ class RenderMonacoEditor extends RenderBox {
   Map<int, int> _rowOfLine = const <int, int>{};
   bool _cursorVisible = true;
 
+  /// Last painted (static) caret rect, used as the animation's start point.
+  Rect? _caretRect;
+  Rect? _caretAnimFrom;
+  Rect? _caretAnimTo;
+  Duration? _caretAnimStart;
+  bool _caretFrameScheduled = false;
+
+  /// Whether the smooth-caret animation is currently running (tests/debug).
+  bool get isCaretAnimating => _caretAnimStart != null;
+
   int get visibleRowCount => _visibleLines.length;
 
   /// Toggles caret visibility (driven by the blink ticker).
@@ -57,6 +69,7 @@ class RenderMonacoEditor extends RenderBox {
     _cursorVisible = value;
     markNeedsPaint();
   }
+
   List<int> get visibleDocumentLines => List<int>.unmodifiable(_visibleLines);
 
   MonacoEditorController get controller => _controller;
@@ -113,7 +126,94 @@ class RenderMonacoEditor extends RenderBox {
     markNeedsPaint();
   }
 
-  void _onScrollChanged() => markNeedsPaint();
+  void _onScrollChanged() {
+    // Scrolling invalidates the animation's viewport-space endpoints.
+    _cancelCaretAnimation();
+    _caretRect = null;
+    markNeedsPaint();
+  }
+
+  void _cancelCaretAnimation() {
+    _caretAnimFrom = null;
+    _caretAnimTo = null;
+    _caretAnimStart = null;
+  }
+
+  /// Current caret rect in viewport coordinates (primary selection).
+  Rect? _currentCaretRect() {
+    final List<MonacoSelection> selections = _controller.selections;
+    if (selections.isEmpty) return null;
+    final MonacoPosition active = selections.first.active;
+    final int? row = _rowOfLine[active.lineNumber];
+    if (row == null) return null;
+    return Rect.fromLTWH(
+      _padding +
+          _gutterWidth -
+          _scroll.offset.dx +
+          (active.column - 1) * _charWidth,
+      _padding + row * _lineHeight - _scroll.offset.dy,
+      1.5,
+      _lineHeight,
+    );
+  }
+
+  /// Advances the smooth-caret animation and returns the interpolated rect
+  /// (null → draw the caret statically at its target).
+  Rect? _updateCaretAnimation(Rect? caret) {
+    if (!_controller.options.cursorSmoothCaretAnimation || caret == null) {
+      _cancelCaretAnimation();
+      _caretRect = caret;
+      return null;
+    }
+
+    if (_caretAnimTo != caret) {
+      final Rect? previous = _caretAnimTo ?? _caretRect;
+      _caretAnimTo = caret;
+      if (previous != null && previous != caret) {
+        _caretAnimFrom = previous;
+        _caretAnimStart = SchedulerBinding.instance.currentFrameTimeStamp;
+      } else {
+        _cancelCaretAnimation();
+        _caretRect = caret;
+      }
+    }
+
+    final Duration? start = _caretAnimStart;
+    final Rect? from = _caretAnimFrom;
+    if (start == null || from == null) {
+      _caretRect = caret;
+      return null;
+    }
+
+    final int totalMicros =
+        _controller.options.cursorSmoothCaretAnimationDuration.inMicroseconds;
+    final int elapsedMicros =
+        (SchedulerBinding.instance.currentFrameTimeStamp - start)
+            .inMicroseconds;
+    if (totalMicros <= 0 || elapsedMicros >= totalMicros) {
+      _cancelCaretAnimation();
+      _caretRect = caret;
+      return null;
+    }
+
+    final double t = Curves.easeOutCubic.transform(
+      (elapsedMicros / totalMicros).clamp(0.0, 1.0),
+    );
+    _scheduleCaretFrame();
+    return Rect.lerp(from, caret, t);
+  }
+
+  /// Requests the next animation frame. `markNeedsPaint` is illegal while
+  /// painting, so defer it to the post-frame callback.
+  void _scheduleCaretFrame() {
+    if (_caretFrameScheduled) return;
+    _caretFrameScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _caretFrameScheduled = false;
+      if (attached && _caretAnimStart != null) markNeedsPaint();
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
 
   void _rebuildVisibleLines() {
     _visibleLines = _controller.visibleLines;
@@ -136,12 +236,12 @@ class RenderMonacoEditor extends RenderBox {
 
   /// Visible *row* window for the current scroll position.
   VisibleLineRange get visibleRange => ViewportMath.visibleLineRange(
-        scrollOffset: _scroll.offset.dy,
-        viewportHeight: size.height,
-        lineHeight: _lineHeight,
-        padding: _padding,
-        lineCount: _visibleLines.length,
-      );
+    scrollOffset: _scroll.offset.dy,
+    viewportHeight: size.height,
+    lineHeight: _lineHeight,
+    padding: _padding,
+    lineCount: _visibleLines.length,
+  );
 
   @override
   void performLayout() {
@@ -181,6 +281,8 @@ class RenderMonacoEditor extends RenderBox {
         ? const <int>[]
         : _visibleLines.sublist(fromRow - 1, toRow);
 
+    final Rect? animatedCaret = _updateCaretAnimation(_currentCaretRect());
+
     final MonacoPaintContext ctx = MonacoPaintContext(
       canvas: canvas,
       size: viewport,
@@ -198,6 +300,7 @@ class RenderMonacoEditor extends RenderBox {
       firstRow: fromRow - 1,
       lastRow: toRow - 1,
       cursorVisible: _cursorVisible,
+      animatedCaretRect: animatedCaret,
     );
     _painter.paint(ctx);
 
@@ -207,9 +310,13 @@ class RenderMonacoEditor extends RenderBox {
   /// Hit testing: viewport-local pixel → 1-based (line, column).
   MonacoPosition getPositionForOffset(Offset localPosition) {
     if (_visibleLines.isEmpty) return const MonacoPosition(1, 1);
-    final double contentX = localPosition.dx + _scroll.offset.dx - _padding - _gutterWidth;
+    final double contentX =
+        localPosition.dx + _scroll.offset.dx - _padding - _gutterWidth;
     final double contentY = localPosition.dy + _scroll.offset.dy - _padding;
-    final int row = (contentY / _lineHeight).floor().clamp(0, _visibleLines.length - 1);
+    final int row = (contentY / _lineHeight).floor().clamp(
+      0,
+      _visibleLines.length - 1,
+    );
     final int line = _visibleLines[row];
     final int col = (contentX / _charWidth).round() + 1;
     final int maxCol = _controller.lineLength(line) + 1;
