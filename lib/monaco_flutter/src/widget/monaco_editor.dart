@@ -10,6 +10,7 @@ import '../host/viewport_coordinates.dart';
 import '../input/input_adapter.dart';
 import '../input/text_input_bridge.dart';
 import '../render/monaco_editor_render_object.dart';
+import '../services/context_menu_bridge.dart';
 import '../services/scroll_bridge.dart';
 
 /// A Flutter code editor driven by a [MonacoEditorController].
@@ -45,6 +46,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
   FocusNode? _boundFocus;
   MonacoTextInputBridge? _input;
   late InputAdapter _inputAdapter;
+  late ContextMenuBridge _contextMenu;
   double _charWidth = 8;
   Size _viewportSize = Size.zero;
   late _WidgetMonacoHost _host;
@@ -73,6 +75,10 @@ class _MonacoEditorState extends State<MonacoEditor> {
       resolvePosition: _resolvePosition,
       onChanged: _revealActive,
     );
+    _contextMenu = ContextMenuBridge(
+      controller: _controller,
+      onChanged: _revealActive,
+    );
     _boundFocus = _focusNode;
     _boundFocus!.addListener(_onFocusChanged);
   }
@@ -88,6 +94,10 @@ class _MonacoEditorState extends State<MonacoEditor> {
       _inputAdapter = InputAdapter(
         controller: _controller,
         resolvePosition: _resolvePosition,
+        onChanged: _revealActive,
+      );
+      _contextMenu = ContextMenuBridge(
+        controller: _controller,
         onChanged: _revealActive,
       );
     }
@@ -243,6 +253,10 @@ class _MonacoEditorState extends State<MonacoEditor> {
               onPanEnd: editable
                   ? (DragEndDetails d) => _inputAdapter.mouse.onPanEnd()
                   : null,
+              onSecondaryTapDown: (TapDownDetails d) {
+                _controller.setCursor(_resolvePosition(d.localPosition));
+                _contextMenu.showMenuAt(context, d.globalPosition);
+              },
               onVerticalDragUpdate: !editable
                   ? (DragUpdateDetails d) =>
                       _scroll.scrollBy(Offset(0, -d.delta.dy))

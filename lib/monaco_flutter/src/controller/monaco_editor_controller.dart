@@ -1,7 +1,9 @@
-import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/foundation.dart' show ChangeNotifier, VoidCallback;
 
 import '../engine/engine_binding.dart';
 import '../host/i_monaco_host.dart';
+import '../input/clipboard.dart';
+import 'editor_command.dart';
 import 'monaco_editor_options.dart';
 import 'monaco_theme.dart';
 
@@ -85,6 +87,28 @@ class MonacoEditorController extends ChangeNotifier {
   bool get readOnly => _options.readOnly;
   bool get canUndo => _undoStack.isNotEmpty;
   bool get canRedo => _redoStack.isNotEmpty;
+
+  final EditorCommandRegistry _commands = EditorCommandRegistry.standard();
+
+  /// The command registry backing [executeCommand]; register custom commands
+  /// here (e.g. `controller.commands.register(...)`).
+  EditorCommandRegistry get commands => _commands;
+
+  /// Executes the registered command [id]. Returns false if unknown/disabled.
+  bool executeCommand(
+    String id, {
+    EditorClipboard clipboard = const PlatformEditorClipboard(),
+    VoidCallback? onChanged,
+  }) {
+    return _commands.execute(
+      id,
+      EditorCommandContext(
+        controller: this,
+        clipboard: clipboard,
+        onChanged: onChanged,
+      ),
+    );
+  }
 
   EngineBinding get engine => _binding;
   String get languageId => _languageId;

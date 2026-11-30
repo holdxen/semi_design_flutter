@@ -89,11 +89,14 @@ abstract class IMonacoHost {
   测试：`monaco_flutter_m2_test.dart`(20) + `_m2_adapters`(5) + `_m2_multicursor`(7) + `_m2_ime_matrix`(5) = **37 项全绿**（VM 与 Chrome 均通过）。
 
 ### M3 命令 / 键位 / 菜单（3–4 周）
-- [ ] `controller/monaco_commands.dart`（命令注册、executeCommand、可撤销）
-- [ ] `services/keybinding_bridge.dart`（`Shortcuts/Actions` 映射）
-- [ ] `services/clipboard_bridge.dart`、`context_menu_bridge.dart`
-- [ ] 多光标、查找交互（复用 find 逻辑）
-- 验收：快捷键/命令回归用例全绿。
+- [x] `controller/editor_command.dart`（`EditorCommand` / `EditorCommandRegistry` / `EditorCommandContext` + `standard()`）
+- [x] `controller/keybinding.dart`（`KeyBinding` / `KeybindingRegistry` + `standard()`；mod=⌘/Ctrl 折叠）
+- [x] `input/clipboard.dart`（`EditorClipboard` 抽象 + `PlatformEditorClipboard`）
+- [x] 命令接入：`controller.executeCommand(id)` + `controller.commands.register(...)`；键盘适配器优先经 keybinding→command 分发（可扩展）
+- [x] `services/context_menu_bridge.dart`（右键上下文菜单，命令驱动、按 `canRun` 启用/禁用）
+- [ ] 查找交互（复用已移植 find 逻辑）
+- 验收：快捷键/命令回归用例全绿 → 已通过（`test/monaco_flutter_m3_test.dart` 8 项，VM + Chrome）。
+- 状态（M3 核心完成）：命令系统 + 可扩展键位 + 右键菜单已落地并接入键盘/鼠标；自定义命令可注册并按键/菜单触发。查找交互留待下一步。
 
 ### M4 装饰与高级视图部件（3–5 周）
 - [ ] `layers/decoration_layer.dart`（inline/after/before/wholeLine）

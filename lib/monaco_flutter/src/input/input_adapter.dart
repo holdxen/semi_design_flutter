@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show VoidCallback;
 
 import '../controller/monaco_editor_controller.dart';
+import 'clipboard.dart';
 import 'keyboard_adapter.dart';
 import 'mouse_adapter.dart';
 

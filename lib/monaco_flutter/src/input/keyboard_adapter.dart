@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart'
     show
-        Clipboard,
-        ClipboardData,
         HardwareKeyboard,
         KeyDownEvent,
         KeyEvent,
@@ -12,43 +10,32 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart' show KeyEventResult;
 import 'package:flutter/foundation.dart' show VoidCallback;
 
+import '../controller/editor_command.dart';
+import '../controller/keybinding.dart';
 import '../controller/monaco_editor_controller.dart';
-
-/// Abstraction over the system clipboard so adapters stay testable.
-abstract class EditorClipboard {
-  Future<String?> readText();
-  Future<void> writeText(String text);
-}
-
-/// [EditorClipboard] backed by Flutter's `Clipboard` service.
-class PlatformEditorClipboard implements EditorClipboard {
-  const PlatformEditorClipboard();
-
-  @override
-  Future<String?> readText() async =>
-      (await Clipboard.getData('text/plain'))?.text;
-
-  @override
-  Future<void> writeText(String text) =>
-      Clipboard.setData(ClipboardData(text: text));
-}
+import 'clipboard.dart';
 
 /// Translates hardware [KeyEvent]s into [MonacoEditorController] operations.
 ///
-/// Handles navigation (arrows / page / home / end, with shift-extend),
-/// undo/redo, select-all and clipboard shortcuts. Printable characters and
-/// Backspace/Enter are intentionally *not* handled here — they flow through the
-/// platform text-input pipeline (see `MonacoTextInputBridge`).
+/// Resolves user-extensible chords via a [KeybindingRegistry] → [EditorCommand]
+/// first, then falls back to built-in navigation (arrows / page / home / end,
+/// with shift-extend). Printable characters and Backspace/Enter intentionally
+/// flow through the platform text-input pipeline (see `MonacoTextInputBridge`).
 class KeyboardAdapter {
   KeyboardAdapter({
     required this.controller,
     this.clipboard = const PlatformEditorClipboard(),
     this.onChanged,
-  });
+    EditorCommandRegistry? commands,
+    KeybindingRegistry? keybindings,
+  })  : commands = commands ?? EditorCommandRegistry.standard(),
+        keybindings = keybindings ?? KeybindingRegistry.standard();
 
   final MonacoEditorController controller;
   final EditorClipboard clipboard;
   final VoidCallback? onChanged;
+  final EditorCommandRegistry commands;
+  final KeybindingRegistry keybindings;
 
   KeyEventResult handleKey(
     KeyEvent event, {
@@ -58,55 +45,24 @@ class KeyboardAdapter {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+
+    // 1) User-extensible keybindings → commands.
+    final String? commandId = keybindings.resolve(event);
+    if (commandId != null) {
+      final EditorCommandContext ctx = EditorCommandContext(
+        controller: controller,
+        clipboard: clipboard,
+        onChanged: onChanged,
+      );
+      if (commands.execute(commandId, ctx)) return KeyEventResult.handled;
+    }
+
+    // 2) Built-in navigation (needs viewport geometry / shift-extend).
     final LogicalKeyboardKey key = event.logicalKey;
     final bool shift = HardwareKeyboard.instance.isShiftPressed;
-    final bool alt = HardwareKeyboard.instance.isAltPressed;
-    final bool mod = HardwareKeyboard.instance.isControlPressed ||
-        HardwareKeyboard.instance.isMetaPressed;
     final MonacoPosition active = controller.selection.active;
     final int page =
         math.max(1, (viewportHeight / lineHeight).floor() - 1);
-
-    if (mod) {
-      if (key == LogicalKeyboardKey.keyZ) {
-        shift ? controller.redo() : controller.undo();
-        onChanged?.call();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.keyY) {
-        controller.redo();
-        onChanged?.call();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.keyA) {
-        controller.selectAll();
-        onChanged?.call();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.keyC) {
-        copy();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.keyX) {
-        cut();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.keyV) {
-        paste();
-        return KeyEventResult.handled;
-      }
-    }
-
-    if (alt && key == LogicalKeyboardKey.arrowUp) {
-      controller.addCursorAbove();
-      onChanged?.call();
-      return KeyEventResult.handled;
-    }
-    if (alt && key == LogicalKeyboardKey.arrowDown) {
-      controller.addCursorBelow();
-      onChanged?.call();
-      return KeyEventResult.handled;
-    }
 
     if (key == LogicalKeyboardKey.arrowDown) return _nav(1, 0, shift);
     if (key == LogicalKeyboardKey.arrowUp) return _nav(-1, 0, shift);
