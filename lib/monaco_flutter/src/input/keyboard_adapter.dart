@@ -60,6 +60,7 @@ class KeyboardAdapter {
     }
     final LogicalKeyboardKey key = event.logicalKey;
     final bool shift = HardwareKeyboard.instance.isShiftPressed;
+    final bool alt = HardwareKeyboard.instance.isAltPressed;
     final bool mod = HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
     final MonacoPosition active = controller.selection.active;
@@ -94,6 +95,17 @@ class KeyboardAdapter {
         paste();
         return KeyEventResult.handled;
       }
+    }
+
+    if (alt && key == LogicalKeyboardKey.arrowUp) {
+      controller.addCursorAbove();
+      onChanged?.call();
+      return KeyEventResult.handled;
+    }
+    if (alt && key == LogicalKeyboardKey.arrowDown) {
+      controller.addCursorBelow();
+      onChanged?.call();
+      return KeyEventResult.handled;
     }
 
     if (key == LogicalKeyboardKey.arrowDown) return _nav(1, 0, shift);

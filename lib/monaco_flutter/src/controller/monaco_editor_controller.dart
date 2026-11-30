@@ -68,6 +68,7 @@ class MonacoEditorController extends ChangeNotifier {
   MonacoEditorOptions _options;
   MonacoTheme _theme;
   late MonacoSelection _selection;
+  final List<MonacoSelection> _extraSelections = <MonacoSelection>[];
   IMonacoHost? _host;
   int _version = 0;
   final List<_EditSnapshot> _undoStack = <_EditSnapshot>[];
@@ -90,6 +91,14 @@ class MonacoEditorController extends ChangeNotifier {
   MonacoEditorOptions get options => _options;
   MonacoTheme get theme => _theme;
   MonacoSelection get selection => _selection;
+
+  /// All selections, with the primary selection last.
+  List<MonacoSelection> get selections =>
+      <MonacoSelection>[..._extraSelections, _selection];
+
+  bool get hasMultipleSelections => _extraSelections.isNotEmpty;
+  int get selectionCount => _extraSelections.length + 1;
+
   IMonacoHost? get host => _host;
 
   String get text => _binding.text;
@@ -124,7 +133,9 @@ class MonacoEditorController extends ChangeNotifier {
 
   void setSelection(MonacoSelection selection) {
     final MonacoSelection clamped = _clampSelection(selection);
-    if (clamped == _selection) return;
+    final bool hadExtras = _extraSelections.isNotEmpty;
+    if (clamped == _selection && !hadExtras) return;
+    _extraSelections.clear();
     _selection = clamped;
     notifyListeners();
   }
@@ -210,9 +221,13 @@ class MonacoEditorController extends ChangeNotifier {
   // Editing
   // ---------------------------------------------------------------------------
 
-  /// Inserts [text] at the current selection (replacing it if non-empty).
+  /// Inserts [text] at every selection (replacing non-empty selections).
   void insertText(String text) {
     if (readOnly || text.isEmpty) return;
+    if (_extraSelections.isNotEmpty) {
+      _applyMultiInsert(text);
+      return;
+    }
     final ({int start, int end}) r = selectionOffsets;
     _applyEdit(r.start, r.end, text);
   }
@@ -221,14 +236,32 @@ class MonacoEditorController extends ChangeNotifier {
   void replaceSelection(String text) => insertText(text);
 
   /// Replaces the offset range `[start, end)` with [replacement].
+  ///
+  /// With multiple cursors, pure insertions/deletions are applied at every
+  /// cursor; other replacements fall back to the primary selection.
   void replaceRange(int start, int end, String replacement,
       {MonacoSelection? selection}) {
     if (readOnly) return;
+    if (_extraSelections.isNotEmpty) {
+      if (replacement.isNotEmpty && start == end) {
+        _applyMultiInsert(replacement);
+        return;
+      }
+      if (replacement.isEmpty && end == start + 1) {
+        _applyMultiDeleteBackward();
+        return;
+      }
+      _extraSelections.clear();
+    }
     _applyEdit(start, end, replacement, selection: selection);
   }
 
   void deleteBackward() {
     if (readOnly) return;
+    if (_extraSelections.isNotEmpty) {
+      _applyMultiDeleteBackward();
+      return;
+    }
     final ({int start, int end}) r = selectionOffsets;
     if (r.start != r.end) {
       _applyEdit(r.start, r.end, '');
@@ -248,6 +281,10 @@ class MonacoEditorController extends ChangeNotifier {
 
   void deleteForward() {
     if (readOnly) return;
+    if (_extraSelections.isNotEmpty) {
+      _applyMultiDeleteForward();
+      return;
+    }
     final ({int start, int end}) r = selectionOffsets;
     if (r.start != r.end) {
       _applyEdit(r.start, r.end, '');
@@ -262,6 +299,113 @@ class MonacoEditorController extends ChangeNotifier {
       end++;
     }
     _applyEdit(r.start, end, '');
+  }
+
+  ({int start, int end}) _offsetsOf(MonacoSelection sel) {
+    final int a = offsetAt(sel.anchor);
+    final int b = offsetAt(sel.active);
+    return (start: a < b ? a : b, end: a < b ? b : a);
+  }
+
+  void _applyMultiInsert(String text) {
+    final List<MonacoSelection> sels = selections;
+    _applyEdits(
+      <_MultiEdit>[
+        for (final MonacoSelection s in sels)
+          _MultiEdit(_offsetsOf(s).start, _offsetsOf(s).end, text),
+      ],
+      sels,
+    );
+  }
+
+  void _applyMultiDeleteBackward() {
+    final List<MonacoSelection> sels = selections;
+    final String doc = _binding.text;
+    final List<_MultiEdit> edits = <_MultiEdit>[];
+    for (final MonacoSelection s in sels) {
+      final ({int start, int end}) r = _offsetsOf(s);
+      if (r.start != r.end) {
+        edits.add(_MultiEdit(r.start, r.end, ''));
+      } else if (r.start > 0) {
+        int st = r.start - 1;
+        if (st > 0 &&
+            _isHighSurrogate(doc.codeUnitAt(st - 1)) &&
+            _isLowSurrogate(doc.codeUnitAt(st))) {
+          st--;
+        }
+        edits.add(_MultiEdit(st, r.start, ''));
+      }
+    }
+    if (edits.isNotEmpty) _applyEdits(edits, sels);
+  }
+
+  void _applyMultiDeleteForward() {
+    final List<MonacoSelection> sels = selections;
+    final String doc = _binding.text;
+    final List<_MultiEdit> edits = <_MultiEdit>[];
+    for (final MonacoSelection s in sels) {
+      final ({int start, int end}) r = _offsetsOf(s);
+      if (r.start != r.end) {
+        edits.add(_MultiEdit(r.start, r.end, ''));
+      } else if (r.end < doc.length) {
+        int en = r.end + 1;
+        if (en < doc.length &&
+            _isHighSurrogate(doc.codeUnitAt(r.end)) &&
+            _isLowSurrogate(doc.codeUnitAt(en))) {
+          en++;
+        }
+        edits.add(_MultiEdit(r.start, en, ''));
+      }
+    }
+    if (edits.isNotEmpty) _applyEdits(edits, sels);
+  }
+
+  /// Applies one edit per selection (sorted so offsets stay valid), then
+  /// replaces the selection set with carets at the new positions.
+  void _applyEdits(List<_MultiEdit> edits, List<MonacoSelection> sels) {
+    if (readOnly || edits.isEmpty) return;
+    if (!_coalescing) _pushUndo();
+
+    final MonacoSelection primarySel = _selection;
+    final List<({_MultiEdit e, MonacoSelection sel})> pairs =
+        <({_MultiEdit e, MonacoSelection sel})>[
+      for (int i = 0; i < edits.length; i++) (e: edits[i], sel: sels[i]),
+    ]..sort((a, b) => a.e.start.compareTo(b.e.start));
+
+    final String doc = _binding.text;
+    final StringBuffer sb = StringBuffer();
+    int cursor = 0;
+    final List<int> newCarets = <int>[];
+    for (final ({_MultiEdit e, MonacoSelection sel}) p in pairs) {
+      if (p.e.start < cursor) {
+        newCarets.add(cursor);
+        continue;
+      }
+      sb.write(doc.substring(cursor, p.e.start));
+      sb.write(p.e.replacement);
+      cursor = p.e.end;
+      newCarets.add(p.e.start + p.e.replacement.length);
+    }
+    sb.write(doc.substring(cursor));
+    final String newText = sb.toString();
+
+    _binding.setText(newText);
+    _version++;
+
+    final List<MonacoSelection> newSels = <MonacoSelection>[];
+    int primaryIndex = 0;
+    for (int i = 0; i < pairs.length; i++) {
+      newSels.add(MonacoSelection.caret(_positionInText(newText, newCarets[i])));
+      if (identical(pairs[i].sel, primarySel)) primaryIndex = i;
+    }
+    _selection = _clampSelection(newSels[primaryIndex]);
+    _extraSelections
+      ..clear()
+      ..addAll(<MonacoSelection>[
+        for (int i = 0; i < newSels.length; i++)
+          if (i != primaryIndex) newSels[i],
+      ]);
+    notifyListeners();
   }
 
   void _applyEdit(int start, int end, String replacement,
@@ -306,21 +450,21 @@ class MonacoEditorController extends ChangeNotifier {
   }
 
   void _pushUndo() {
-    _undoStack.add(_EditSnapshot(_binding.text, _selection));
+    _undoStack.add(_EditSnapshot(_binding.text, selections));
     if (_undoStack.length > _maxUndo) _undoStack.removeAt(0);
     _redoStack.clear();
   }
 
   void undo() {
     if (readOnly || _undoStack.isEmpty) return;
-    _redoStack.add(_EditSnapshot(_binding.text, _selection));
+    _redoStack.add(_EditSnapshot(_binding.text, selections));
     final _EditSnapshot s = _undoStack.removeLast();
     _restore(s);
   }
 
   void redo() {
     if (readOnly || _redoStack.isEmpty) return;
-    _undoStack.add(_EditSnapshot(_binding.text, _selection));
+    _undoStack.add(_EditSnapshot(_binding.text, selections));
     final _EditSnapshot s = _redoStack.removeLast();
     _restore(s);
   }
@@ -329,7 +473,21 @@ class MonacoEditorController extends ChangeNotifier {
     _coalescing = false;
     _binding.setText(s.text);
     _version++;
-    _selection = _clampSelection(s.selection);
+    final List<MonacoSelection> sels = s.selections;
+    if (sels.isEmpty) {
+      _selection = _clampSelection(const MonacoSelection(
+        MonacoPosition(1, 1),
+        MonacoPosition(1, 1),
+      ));
+      _extraSelections.clear();
+    } else {
+      _selection = _clampSelection(sels.last);
+      _extraSelections
+        ..clear()
+        ..addAll(sels
+            .sublist(0, sels.length - 1)
+            .map((MonacoSelection s) => _clampSelection(s)));
+    }
     notifyListeners();
   }
 
@@ -341,6 +499,7 @@ class MonacoEditorController extends ChangeNotifier {
   ///
   /// When [extend] is true the selection is extended (anchor kept).
   void moveCursor(int deltaLine, int deltaColumn, {bool extend = false}) {
+    _extraSelections.clear();
     final MonacoPosition active = _selection.active;
     final int line =
         (active.lineNumber + deltaLine).clamp(1, lineCount < 1 ? 1 : lineCount);
@@ -355,11 +514,52 @@ class MonacoEditorController extends ChangeNotifier {
   }
 
   void selectAll() {
+    _extraSelections.clear();
     final int last = lineCount < 1 ? 1 : lineCount;
     _selection = MonacoSelection(
       const MonacoPosition(1, 1),
       MonacoPosition(last, lineLength(last) + 1),
     );
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Multiple cursors
+  // ---------------------------------------------------------------------------
+
+  /// Adds a secondary caret at [position] (no-op if it duplicates an existing
+  /// caret).
+  void addCursorAt(MonacoPosition position) {
+    final MonacoSelection sel = MonacoSelection.caret(_clampPosition(position));
+    if (sel == _selection || _extraSelections.contains(sel)) return;
+    _extraSelections.add(sel);
+    notifyListeners();
+  }
+
+  /// Adds a secondary caret one line above the primary caret.
+  void addCursorAbove() => _addRelativeCursor(-1);
+
+  /// Adds a secondary caret one line below the primary caret.
+  void addCursorBelow() => _addRelativeCursor(1);
+
+  void _addRelativeCursor(int deltaLine) {
+    final MonacoPosition a = _selection.active;
+    final int line =
+        (a.lineNumber + deltaLine).clamp(1, lineCount < 1 ? 1 : lineCount);
+    addCursorAt(MonacoPosition(line, a.column));
+  }
+
+  /// Adds an explicit secondary selection.
+  void addSelection(MonacoSelection selection) {
+    final MonacoSelection s = _clampSelection(selection);
+    if (!_extraSelections.contains(s)) _extraSelections.add(s);
+    notifyListeners();
+  }
+
+  /// Clears all secondary cursors/selections, keeping the primary one.
+  void clearSecondarySelections() {
+    if (_extraSelections.isEmpty) return;
+    _extraSelections.clear();
     notifyListeners();
   }
 
@@ -386,8 +586,17 @@ class MonacoEditorController extends ChangeNotifier {
 
 /// Immutable snapshot for the in-memory undo stack.
 class _EditSnapshot {
-  const _EditSnapshot(this.text, this.selection);
+  const _EditSnapshot(this.text, this.selections);
 
   final String text;
-  final MonacoSelection selection;
+  final List<MonacoSelection> selections;
+}
+
+/// One range replacement used for multi-cursor edits.
+class _MultiEdit {
+  const _MultiEdit(this.start, this.end, this.replacement);
+
+  final int start;
+  final int end;
+  final String replacement;
 }

@@ -5,13 +5,18 @@ import 'package:flutter/rendering.dart' show Paint, Rect;
 import '../../controller/monaco_editor_controller.dart';
 import 'layer.dart';
 
-/// Paints the contiguous selection range (single range for M1).
+/// Paints all selection ranges (primary + secondary cursors).
 class SelectionLayer extends MonacoLayer {
   const SelectionLayer();
 
   @override
   void paint(MonacoPaintContext ctx) {
-    final MonacoSelection sel = ctx.controller.selection;
+    for (final MonacoSelection sel in ctx.controller.selections) {
+      _paintOne(ctx, sel);
+    }
+  }
+
+  void _paintOne(MonacoPaintContext ctx, MonacoSelection sel) {
     if (sel.isEmpty) return;
 
     final bool forward = _before(sel.anchor, sel.active);
@@ -39,19 +44,19 @@ class SelectionLayer extends MonacoLayer {
       (a.lineNumber == b.lineNumber && a.column < b.column);
 }
 
-/// Paints the caret for the active position.
+/// Paints a caret for every selection (primary + secondary).
 class CursorLayer extends MonacoLayer {
   const CursorLayer();
 
   @override
   void paint(MonacoPaintContext ctx) {
-    final MonacoPosition active = ctx.controller.selection.active;
-    if (!ctx.isVisible(active.lineNumber)) return;
-    final double y = ctx.lineTop(active.lineNumber);
-    final double x = ctx.textLeft + (active.column - 1) * ctx.charWidth;
-    ctx.canvas.drawRect(
-      Rect.fromLTWH(x, y, 1.5, ctx.lineHeight),
-      Paint()..color = ctx.theme.cursor,
-    );
+    final Paint paint = Paint()..color = ctx.theme.cursor;
+    for (final MonacoSelection sel in ctx.controller.selections) {
+      final MonacoPosition active = sel.active;
+      if (!ctx.isVisible(active.lineNumber)) continue;
+      final double y = ctx.lineTop(active.lineNumber);
+      final double x = ctx.textLeft + (active.column - 1) * ctx.charWidth;
+      ctx.canvas.drawRect(Rect.fromLTWH(x, y, 1.5, ctx.lineHeight), paint);
+    }
   }
 }

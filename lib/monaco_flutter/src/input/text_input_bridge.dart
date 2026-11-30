@@ -79,6 +79,26 @@ class MonacoTextInputBridge with TextInputClient {
     if (controller.readOnly) return;
 
     final String current = controller.text;
+
+    // With multiple cursors, apply pure insertions/deletions at every caret and
+    // resync the platform with our resulting document.
+    if (controller.hasMultipleSelections) {
+      _ime.updateFrom(value);
+      final EditingValueDiff diff = computeEditingValueDiff(current, value);
+      if (diff.isEmpty) return;
+      _applying = true;
+      if (diff.replacement.isNotEmpty && diff.start == diff.end) {
+        controller.insertText(diff.replacement);
+      } else if (diff.replacement.isEmpty) {
+        controller.deleteBackward();
+      } else {
+        controller.replaceRange(diff.start, diff.end, diff.replacement);
+      }
+      _applying = false;
+      _connection?.setEditingState(_buildValue());
+      return;
+    }
+
     final bool wasComposing = _ime.isComposing;
     final bool composing = _ime.updateFrom(value);
     final EditingValueDiff diff = computeEditingValueDiff(current, value);

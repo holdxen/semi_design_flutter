@@ -1,6 +1,7 @@
 import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart' show VoidCallback;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 
 import '../controller/monaco_editor_controller.dart';
 
@@ -27,7 +28,13 @@ class MouseAdapter {
   bool get isEditable => !controller.readOnly;
 
   void onTap(Offset localPosition) {
-    controller.setCursor(resolvePosition(localPosition));
+    final MonacoPosition pos = resolvePosition(localPosition);
+    if (!controller.readOnly && HardwareKeyboard.instance.isAltPressed) {
+      // Alt+click adds a secondary cursor (Monaco-style).
+      controller.addCursorAt(pos);
+    } else {
+      controller.setCursor(pos);
+    }
     onChanged?.call();
   }
 

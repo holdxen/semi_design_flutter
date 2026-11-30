@@ -80,12 +80,12 @@ abstract class IMonacoHost {
 - [x] `input/ime_composition.dart`（预编辑区间跟踪）、`input/editing_value_diff.dart`（值差分）
 - [x] `input/keyboard_adapter.dart`（独立类：方向/选区扩展/撤销重做/全选/复制剪切粘贴 + `EditorClipboard` 抽象）
 - [x] `input/mouse_adapter.dart`（独立类：点选/拖选/双击选词；只读态拖拽滚动）
-- [~] 选择/复制粘贴/撤销重做接入：撤销重做 + 剪贴板 + 点选/拖选已接；多光标待补
+- [x] 选择/复制粘贴/撤销重做接入：撤销重做 + 剪贴板 + 点选/拖选 + 多光标（Alt+↑/↓ 增删、Alt+点击；多光标编辑/撤销/渲染）
 - [x] `input/input_adapter.dart`（`InputAdapter` 聚合 keyboard + mouse）
 - 验收：中/英 IME 组合正确；选择/撤销/粘贴 e2e 通过（桌面 + Web）→ **待真机 IME 矩阵与 Web e2e**。
 - 状态（M2 进行中）：可编辑；裸 `TextInputClient` 驱动平台文本输入，预编辑合并为单次撤销；
   撤销/重做、全选、复制/剪切/粘贴快捷键、焦点自动开关键盘、caret 矩形上报 IME。
-  测试：`test/monaco_flutter_m2_test.dart`（20 项）全绿。
+  测试：`test/monaco_flutter_m2_test.dart`（20 项）+ `monaco_flutter_m2_adapters_test.dart`（5）+ `monaco_flutter_m2_multicursor_test.dart`（7）全绿。
 
 ### M3 命令 / 键位 / 菜单（3–4 周）
 - [ ] `controller/monaco_commands.dart`（命令注册、executeCommand、可撤销）
