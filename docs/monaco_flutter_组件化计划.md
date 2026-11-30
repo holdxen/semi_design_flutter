@@ -209,5 +209,13 @@ abstract class IMonacoHost {
   `relativeLineNumbers`（活动行绝对、其余为距离）；`renderLineHighlight`
   （none / gutter / line / all，默认 line，与 Monaco 一致不再默认染行号）。
   测试：`monaco_flutter_options_parity_test.dart`(5)；golden 同步更新。
-- [ ] 后续：实机 profiler 帧率基准、滚动条（scrollbar）与 word wrap
+- [x] **V12 接入移植算法（diff / find）**：`DiffModel.compute` 改用移植的
+  `LegacyLinesDiffComputer`（内部走 `LcsDiff`/Myers + pretty-diff 后处理），
+  不再自写 O(n·m) LCS；`SearchModel` 改用移植的 `TextModelSearch` +
+  `SearchParams`（大小写/正则/多行/整词 `USUAL_WORD_SEPARATORS`/零长度匹配推进），
+  并为 `ITextModelForSearch` 写了 controller 适配器。修复适配器把
+  `EndOfLinePreference` 当字符码导致多行搜索用 NUL 分隔的真实 bug。
+  测试：`monaco_flutter_find_diff_port_test.dart`(8)。
+- [ ] 后续：`TextModelEngineBinding`（TextModel/PieceTree/undo/commands）、
+  实机 profiler 帧率基准、滚动条（scrollbar）与 word wrap
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

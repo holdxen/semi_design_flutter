@@ -1,7 +1,17 @@
+import '../../../src/monaco/editor/common/core/position.dart' show Position;
+import '../../../src/monaco/editor/common/core/range.dart' show Range;
+import '../../../src/monaco/editor/common/core/wordHelper.dart'
+    show USUAL_WORD_SEPARATORS;
+import '../../../src/monaco/editor/common/model.dart'
+    show EndOfLinePreference, FindMatch;
+import '../../../src/monaco/editor/common/model/textModelSearch.dart'
+    show ITextModelForSearch, LIMIT_FIND_COUNT, SearchParams, TextModelSearch;
 import '../controller/monaco_editor_controller.dart';
 import 'search_match.dart';
 
-/// Plain-text / regex search over the editor document.
+/// Plain-text / regex search over the editor document, backed by the **ported
+/// Monaco `TextModelSearch`** (same `SearchParams` parsing, word separators,
+/// multiline handling and zero-length-match advance).
 class SearchModel {
   const SearchModel._();
 
@@ -14,86 +24,99 @@ class SearchModel {
     bool regex = false,
   }) {
     if (query.isEmpty) return const <SearchMatch>[];
-    final String text = controller.text;
-    final List<({int start, int end})> ranges = regex
-        ? _regexRanges(text, query, matchCase, wholeWord)
-        : _plainRanges(text, query, matchCase, wholeWord);
+    final _ControllerSearchModel model = _ControllerSearchModel(controller);
+    final int lastLine = model.getLineCount();
+    final Range range =
+        Range(1, 1, lastLine, model.getLineMaxColumn(lastLine));
+    final SearchParams params = SearchParams(
+      query,
+      regex,
+      matchCase,
+      wholeWord ? USUAL_WORD_SEPARATORS : null,
+    );
+    final List<FindMatch> matches = TextModelSearch.findMatches(
+      model,
+      params,
+      range,
+      false,
+      LIMIT_FIND_COUNT,
+    );
     return <SearchMatch>[
-      for (final ({int start, int end}) r in ranges) _toMatch(text, r.start, r.end),
+      for (final FindMatch m in matches)
+        SearchMatch(
+          startOffset: model.getOffsetAt(m.range.getStartPosition()),
+          endOffset: model.getOffsetAt(m.range.getEndPosition()),
+          startLine: m.range.startLineNumber,
+          startColumn: m.range.startColumn,
+          endLine: m.range.endLineNumber,
+          endColumn: m.range.endColumn,
+        ),
     ];
   }
+}
 
-  static List<({int start, int end})> _plainRanges(
-      String text, String query, bool matchCase, bool wholeWord) {
-    final String hay = matchCase ? text : text.toLowerCase();
-    final String needle = matchCase ? query : query.toLowerCase();
-    final List<({int start, int end})> out = <({int start, int end})>[];
-    int from = 0;
-    while (from <= hay.length) {
-      final int i = hay.indexOf(needle, from);
-      if (i < 0) break;
-      final int e = i + needle.length;
-      if (!wholeWord || _isBoundary(text, i, e)) {
-        out.add((start: i, end: e));
-      }
-      from = e > i ? e : i + 1;
+/// Minimal `ITextModelForSearch` over [MonacoEditorController] (the controller
+/// still uses the lightweight [EngineBinding]; the adapter supplies exactly the
+/// members `TextModelSearch` reads).
+class _ControllerSearchModel implements ITextModelForSearch {
+  _ControllerSearchModel(this.controller);
+  final MonacoEditorController controller;
+
+  @override
+  int getLineCount() => controller.lineCount;
+
+  @override
+  String getLineContent(int lineNumber) => controller.lineAt(lineNumber);
+
+  @override
+  int getLineMaxColumn(int lineNumber) => controller.lineLength(lineNumber) + 1;
+
+  @override
+  String getEOL() => '\n';
+
+  @override
+  String getValueInRange(Range range, [int? eol]) {
+    // Monaco passes an `EndOfLinePreference` (TextDefined/LF/CRLF), not a char
+    // code; misreading it as a char code produced a NUL separator and broke
+    // multiline search.
+    final int preference = eol ?? EndOfLinePreference.TextDefined;
+    final String separator = preference == EndOfLinePreference.LF
+        ? '\n'
+        : preference == EndOfLinePreference.CRLF
+            ? '\r\n'
+            : getEOL();
+    final List<String> parts = <String>[];
+    for (int line = range.startLineNumber; line <= range.endLineNumber; line++) {
+      final String content = getLineContent(line);
+      final int start = line == range.startLineNumber ? range.startColumn - 1 : 0;
+      final int end =
+          line == range.endLineNumber ? range.endColumn - 1 : content.length;
+      parts.add(content.substring(
+        start.clamp(0, content.length),
+        end.clamp(0, content.length),
+      ));
     }
-    return out;
+    return parts.join(separator);
   }
 
-  static List<({int start, int end})> _regexRanges(
-      String text, String query, bool matchCase, bool wholeWord) {
-    final List<({int start, int end})> out = <({int start, int end})>[];
-    RegExp re;
-    try {
-      re = RegExp(query, caseSensitive: matchCase, multiLine: true);
-    } on FormatException {
-      return out; // invalid regex → no matches
+  @override
+  Position getPositionAt(int offset) {
+    int remaining = offset.clamp(0, controller.text.length);
+    for (int line = 1; line <= controller.lineCount; line++) {
+      final int length = controller.lineLength(line);
+      if (remaining <= length) return Position(line, remaining + 1);
+      remaining -= length + 1;
     }
-    for (final RegExpMatch m in re.allMatches(text)) {
-      if (m.start == m.end) continue;
-      if (wholeWord && !_isBoundary(text, m.start, m.end)) continue;
-      out.add((start: m.start, end: m.end));
-    }
-    return out;
+    final int last = controller.lineCount;
+    return Position(last, controller.lineLength(last) + 1);
   }
 
-  static bool _isWord(int c) =>
-      (c >= 0x30 && c <= 0x39) ||
-      (c >= 0x41 && c <= 0x5A) ||
-      (c >= 0x61 && c <= 0x7A) ||
-      c == 0x5F;
-
-  static bool _isBoundary(String text, int start, int end) {
-    final bool beforeOk = start == 0 || !_isWord(text.codeUnitAt(start - 1));
-    final bool afterOk = end >= text.length || !_isWord(text.codeUnitAt(end));
-    return beforeOk && afterOk;
-  }
-
-  static SearchMatch _toMatch(String text, int start, int end) {
-    final ({int line, int column}) s = _position(text, start);
-    final ({int line, int column}) e = _position(text, end);
-    return SearchMatch(
-      startOffset: start,
-      endOffset: end,
-      startLine: s.line,
-      startColumn: s.column,
-      endLine: e.line,
-      endColumn: e.column,
-    );
-  }
-
-  /// 1-based (line, column) at UTF-16 [offset].
-  static ({int line, int column}) _position(String text, int offset) {
-    int line = 1;
-    int lineStart = 0;
-    final int limit = offset.clamp(0, text.length);
-    for (int i = 0; i < limit; i++) {
-      if (text.codeUnitAt(i) == 0x0A) {
-        line++;
-        lineStart = i + 1;
-      }
+  @override
+  int getOffsetAt(Position position) {
+    int offset = 0;
+    for (int line = 1; line < position.lineNumber; line++) {
+      offset += controller.lineLength(line) + 1;
     }
-    return (line: line, column: limit - lineStart + 1);
+    return offset + (position.column - 1).clamp(0, controller.lineLength(position.lineNumber));
   }
 }

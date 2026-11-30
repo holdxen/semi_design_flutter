@@ -1,3 +1,10 @@
+import '../../../src/monaco/editor/common/diff/legacyLinesDiffComputer.dart'
+    show LegacyLinesDiffComputer;
+import '../../../src/monaco/editor/common/diff/linesDiffComputer.dart'
+    show ILinesDiffComputerOptions, LinesDiff;
+import '../../../src/monaco/editor/common/diff/rangeMapping.dart'
+    show DetailedLineRangeMapping;
+
 /// Line-level diff result between an original and a modified document.
 enum DiffLineType { equal, insert, delete }
 
@@ -26,57 +33,68 @@ class DiffModel {
 
   bool get isIdentical => added == 0 && removed == 0;
 
-  /// Computes a line-level diff with an LCS dynamic program.
-  ///
-  /// Note: O(n·m) memory/time; fine for typical files. A Myers implementation
-  /// can replace this for very large documents.
+  /// Computes a line-level diff with the **ported Monaco algorithm**
+  /// (`LegacyLinesDiffComputer` → `LcsDiff`/Myers + pretty-diff post
+  /// processing), not a hand-written LCS.
   static DiffModel compute(String original, String modified) {
     final List<String> a = original.split('\n');
     final List<String> b = modified.split('\n');
-    final int n = a.length;
-    final int m = b.length;
-
-    final List<List<int>> dp =
-        List<List<int>>.generate(n + 1, (_) => List<int>.filled(m + 1, 0));
-    for (int i = n - 1; i >= 0; i--) {
-      for (int j = m - 1; j >= 0; j--) {
-        dp[i][j] = a[i] == b[j]
-            ? dp[i + 1][j + 1] + 1
-            : (dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1]);
-      }
-    }
+    final LinesDiff diff = LegacyLinesDiffComputer().computeDiff(
+      a,
+      b,
+      const ILinesDiffComputerOptions(
+        ignoreTrimWhitespace: false,
+        maxComputationTimeMs: 0,
+        computeMoves: false,
+      ),
+    );
 
     final List<DiffLine> orig = <DiffLine>[];
     final List<DiffLine> mod = <DiffLine>[];
     int added = 0;
     int removed = 0;
-    int i = 0;
-    int j = 0;
-    while (i < n && j < m) {
-      if (a[i] == b[j]) {
-        orig.add(DiffLine(DiffLineType.equal, a[i]));
-        mod.add(DiffLine(DiffLineType.equal, b[j]));
-        i++;
-        j++;
-      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-        orig.add(DiffLine(DiffLineType.delete, a[i]));
+    int oi = 0;
+    int mi = 0;
+
+    for (final DetailedLineRangeMapping change in diff.changes) {
+      final int oStart = change.original.startLineNumber - 1;
+      final int oEnd = change.original.endLineNumberExclusive - 1;
+      final int mStart = change.modified.startLineNumber - 1;
+      final int mEnd = change.modified.endLineNumberExclusive - 1;
+
+      while (oi < oStart && mi < mStart) {
+        orig.add(DiffLine(DiffLineType.equal, a[oi]));
+        mod.add(DiffLine(DiffLineType.equal, b[mi]));
+        oi++;
+        mi++;
+      }
+      while (oi < oEnd) {
+        orig.add(DiffLine(DiffLineType.delete, a[oi]));
+        oi++;
         removed++;
-        i++;
-      } else {
-        mod.add(DiffLine(DiffLineType.insert, b[j]));
+      }
+      while (mi < mEnd) {
+        mod.add(DiffLine(DiffLineType.insert, b[mi]));
+        mi++;
         added++;
-        j++;
       }
     }
-    while (i < n) {
-      orig.add(DiffLine(DiffLineType.delete, a[i]));
-      removed++;
-      i++;
+
+    while (oi < a.length && mi < b.length) {
+      orig.add(DiffLine(DiffLineType.equal, a[oi]));
+      mod.add(DiffLine(DiffLineType.equal, b[mi]));
+      oi++;
+      mi++;
     }
-    while (j < m) {
-      mod.add(DiffLine(DiffLineType.insert, b[j]));
+    while (oi < a.length) {
+      orig.add(DiffLine(DiffLineType.delete, a[oi]));
+      oi++;
+      removed++;
+    }
+    while (mi < b.length) {
+      mod.add(DiffLine(DiffLineType.insert, b[mi]));
+      mi++;
       added++;
-      j++;
     }
 
     return DiffModel(
