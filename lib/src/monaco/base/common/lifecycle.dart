@@ -501,9 +501,16 @@ abstract class Disposable implements IDisposable {
 
   final DisposableStore _store = DisposableStore();
 
-  /// Convenience accessor mirroring TS code that reads `this._store.isDisposed`
-  /// (the backing store is otherwise private to this library).
-  bool get isDisposed => _store.isDisposed;
+  /// 1:1 read of the source's `protected readonly _store` from subclasses in
+  /// another library. TS keeps `_store` protected so subclasses use it
+  /// directly; Dart library privacy hides the field, hence this accessor.
+  /// (Not named `store`: several ports declare an unrelated `store`.)
+  DisposableStore get disposableStore => _store;
+
+  /// 1:1 read of the source's `this._store.isDisposed` from such subclasses.
+  /// Not named `isDisposed` because some ports declare a real `isDisposed()`
+  /// method (`ITextEditorModel`), which cannot coexist with an inherited getter.
+  bool get storeIsDisposed => _store.isDisposed;
 
   Disposable() {
     trackDisposable(this);

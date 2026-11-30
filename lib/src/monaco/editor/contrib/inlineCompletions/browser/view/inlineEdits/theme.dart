@@ -60,16 +60,23 @@ IObservable<String> getOriginalBorderColor(
         a == InlineEditTabAction.Accept
             ? 'inlineEdit.tabWillAcceptOriginalBorder'
             : 'inlineEdit.originalBorder');
-Object? inlineEditIndicatorBackground(Object? theme, [Object? arg]) => null;
+const String inlineEditIndicatorBackground =
+    'inlineEdit.gutterIndicator.background';
 const String inlineEditIndicatorPrimaryBackground = 'inlineEdit.gutterIndicator.primaryBackground';
 const String inlineEditIndicatorPrimaryBorder = 'inlineEdit.gutterIndicator.primaryBorder';
 const String inlineEditIndicatorPrimaryForeground = 'inlineEdit.gutterIndicator.primaryForeground';
-Object? inlineEditIndicatorSecondaryBackground(Object? theme, [Object? arg]) => null;
-Object? inlineEditIndicatorSecondaryBorder(Object? theme, [Object? arg]) => null;
-Object? inlineEditIndicatorSecondaryForeground(Object? theme, [Object? arg]) => null;
-Object? inlineEditIndicatorSuccessfulBackground(Object? theme, [Object? arg]) => null;
-Object? inlineEditIndicatorSuccessfulBorder(Object? theme, [Object? arg]) => null;
-Object? inlineEditIndicatorSuccessfulForeground(Object? theme, [Object? arg]) => null;
+const String inlineEditIndicatorSecondaryBackground =
+    'inlineEdit.gutterIndicator.secondaryBackground';
+const String inlineEditIndicatorSecondaryBorder =
+    'inlineEdit.gutterIndicator.secondaryBorder';
+const String inlineEditIndicatorSecondaryForeground =
+    'inlineEdit.gutterIndicator.secondaryForeground';
+const String inlineEditIndicatorSuccessfulBackground =
+    'inlineEdit.gutterIndicator.successfulBackground';
+const String inlineEditIndicatorSuccessfulBorder =
+    'inlineEdit.gutterIndicator.successfulBorder';
+const String inlineEditIndicatorSuccessfulForeground =
+    'inlineEdit.gutterIndicator.successfulForeground';
 const String modifiedBackgroundColor = 'inlineEdit.modifiedChangedTextBackground';
 const String modifiedChangedLineBackgroundColor = 'inlineEdit.modifiedChangedLineBackground';
 const String modifiedChangedTextOverlayColor =

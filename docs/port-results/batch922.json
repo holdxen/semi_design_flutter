@@ -1,0 +1,15 @@
+{
+  "batch": 922,
+  "source": "editor/contrib/middleScroll/browser/middleScrollController.ts",
+  "sourceLines": 159,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 634,
+  "dart": "lib/src/monaco/editor/contrib/middleScroll/browser/middleScrollController.dart",
+  "test": "test/monaco_batch922_test.dart",
+  "testCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings (production + test); lib/src/monaco 0 errors",
+  "truth": "tool/ts2dart/_batch922_truth.cjs -> tool/ts2dart/_batch922_truth.json (real toScrollPosition + Point math + frame factors)",
+  "replay": "pass: flutter test test/monaco_batch922_test.dart (4/4)",
+  "note": "DOM/window listeners/rAF/dot element are host hooks (MiddleScrollHost); the session state machine and scroll math are 1:1.",
+  "next": ["editor/contrib/links/browser/links.ts", "editor/contrib/zoneWidget/browser/zoneWidget.ts", "editor/contrib/peekView/browser/peekView.ts"]
+}

@@ -126,7 +126,6 @@ class HoverWidget extends widget.Widget implements IHoverWidget {
           .document
           .documentElement;
 
-  @override
   bool get isDisposed => _isDisposed;
   bool get isMouseIn => _lockMouseTracker.isMouseIn;
   dom.DomElement get domNode => _hover.containerDomNode;

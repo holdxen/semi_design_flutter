@@ -315,7 +315,7 @@ class InlineCompletionsSource extends Disposable {
         }
 
         if (source.token.isCancellationRequested ||
-            isDisposed ||
+            storeIsDisposed ||
             _textModel.getVersionId() != request.versionId) {
           requestResponseInfo.setNoSuggestionReasonIfNotSet('canceled:beforeFetch');
           return false;
@@ -461,7 +461,7 @@ class InlineCompletionsSource extends Disposable {
           final bool didAllProvidersReturn = providerResult.didAllProvidersReturn;
           String? error;
           if (source.token.isCancellationRequested ||
-              isDisposed ||
+              storeIsDisposed ||
               _textModel.getVersionId() != request.versionId) {
             error = 'canceled';
           }
@@ -544,12 +544,12 @@ class InlineCompletionsSource extends Disposable {
         }
 
         if (source.token.isCancellationRequested ||
-            isDisposed ||
+            storeIsDisposed ||
             _textModel.getVersionId() != request.versionId ||
             userJumpedToActiveCompletion.get()) {
           final String notShownReason = source.token.isCancellationRequested
               ? 'canceled:afterMinShowDelay'
-              : isDisposed
+              : storeIsDisposed
                   ? 'canceled:disposed'
                   : _textModel.getVersionId() != request.versionId
                       ? 'canceled:documentChanged'
@@ -614,7 +614,7 @@ class InlineCompletionsSource extends Disposable {
   }
 
   void clear(ITransaction tx) {
-    if (isDisposed) {
+    if (storeIsDisposed) {
       return;
     }
     _updateOperation.clear();

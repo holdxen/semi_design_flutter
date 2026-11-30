@@ -1,0 +1,15 @@
+{
+  "batch": 921,
+  "source": "editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.ts",
+  "sourceLines": 702,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 572,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.dart",
+  "test": "test/monaco_batch921_test.dart",
+  "testCases": 3,
+  "analyze": "pass: 0 errors / 0 warnings (production + test); lib/src/monaco 0 errors",
+  "truth": "tool/ts2dart/_batch921_truth.cjs -> tool/ts2dart/_batch921_truth.json (real computeGhostTextViewData, 6 cases)",
+  "replay": "pass: flutter test test/monaco_batch921_test.dart (3/3)",
+  "note": "DOM/view-zone/renderLines are host hooks (GhostTextViewHost); the state pipeline, decorations and computeGhostTextViewData are 1:1.",
+  "next": ["ghostText/ghostTextWidget.ts", "inlineEdits/components/gutterIndicatorMenu wiring", "suggest/browser/suggestWidget.ts"]
+}

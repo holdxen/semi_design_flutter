@@ -1,0 +1,22 @@
+{
+  "batch": 919,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.ts",
+  "sourceLines": 613,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 574,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.dart",
+  "test": "test/monaco_batch919_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors (production + test); lib/src/monaco 0 errors",
+  "truth": "tool/ts2dart/_batch919_truth.cjs -> tool/ts2dart/_batch919_truth.json (real getRotationFromDirection + _lineNumberToRender + _availableWidthForIcon)",
+  "replay": "pass: flutter test test/monaco_batch919_test.dart (5/5)",
+  "sideFixes": [
+    "lifecycle.dart: removed port-only Disposable.isDisposed getter (conflicted with ITextEditorModel.isDisposed()); added disposableStore/storeIsDisposed protected accessors",
+    "inMemoryTextModelService.dart: isDisposed conflict resolved (batch279/batch857 compile again)",
+    "inlineCompletionsSource.dart: 5 isDisposed read sites -> storeIsDisposed",
+    "hoverWidget.dart: dropped stale @override on isDisposed",
+    "theme.dart: 6 inlineEditIndicator* placeholders -> real ColorIdentifier constants"
+  ],
+  "regression": "flutter test test/monaco_*_test.dart -> 7126 passed / 27 skipped / 0 failed",
+  "next": ["inlineEditsView.ts", "ghostTextView.ts", "suggest/browser/suggestWidget.ts"]
+}

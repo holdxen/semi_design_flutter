@@ -1,0 +1,15 @@
+{
+  "batch": 920,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsView.ts",
+  "sourceLines": 820,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 578,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsView.dart",
+  "test": "test/monaco_batch920_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings (production + test); lib/src/monaco 0 errors",
+  "truth": "tool/ts2dart/_batch920_truth.cjs -> tool/ts2dart/_batch920_truth.json (real _growEdits + diff predicates + createEmptyViewData)",
+  "replay": "pass: flutter test test/monaco_batch920_test.dart (5/5)",
+  "note": "Sub-views, preview TextModel and view zones are host hooks (InlineEditsViewHost); the _determineView / _determineRenderState pipeline and all module-level helpers are 1:1 and truth-replayed.",
+  "next": ["ghostText/ghostTextView.ts", "inlineSuggestionsView gutter wiring", "suggest/browser/suggestWidget.ts"]
+}

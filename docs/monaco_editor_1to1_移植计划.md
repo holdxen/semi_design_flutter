@@ -3960,3 +3960,62 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch918_truth.cjs`：真实 `lengthsToOffsetRanges`（2 组）、`stackSizesDown`（left/right）、`scrollToReveal`（4 组）运行录制。
 - [x] 测试 `test/monaco_batch918_test.dart`（5 case 全绿）。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**。
+
+### gutterIndicatorView.ts 翻译 + 单元验证（2026-11-30，累计 1606/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.ts`（613 行）→ `gutterIndicatorView.dart`：`InlineEditsGutterIndicator`（`_state`/`_layout` 三分支 pill 布局（fully docked / partially docked / 移入视口）、`_lineNumberToRender`（Off/On/Interval/Relative/Custom 五种行号渲染）、`_availableWidthForIcon`（按行号位数分桶的可用宽度查询 + `BugIndicatingError` 兜底）、`_gutterIndicatorStyles`（tab action → 三组主题标识符）、`triggerAnimation`（reduced-motion 短路 + 脉冲 keyframes）、`_indicator` DOM 树、`_showHover`）、`InlineEditsGutterIndicatorData`、`InlineSuggestionGutterMenuData.fromInlineSuggestion`、`SimpleInlineSuggestModel`、`getRotationFromDirection`、`toPx`。
+- [x] 适配：`ObservableCodeEditor`/hover/instantiation/accessibility/theme/userInteraction 服务为 dynamic 句柄；`StickyScrollController.get(editor)` 与 `Animation#finished` 为宿主钩子（默认 `constObservable(0)` / 已完成 Future）；`n` DOM builder（含 `n.ref`、`renderIcon`、`withStyles`）→ `GutterIndicatorDom`（默认 noop）；`Codicon.*` → `GutterIndicatorCodicons` 常量；`iconDirection` 字面量联合 → `GutterIndicatorIconDirection` 常量。
+- [x] **修正 `theme.dart`**：`inlineEditIndicatorBackground` / `Secondary*` / `Successful*` 六个由 `Object? Function(...)` 占位改为真实 ColorIdentifier 常量（对照 TS `registerColor` 首参）。
+- [x] **修正 `lifecycle.dart`**：删除移植时自行添加的 `Disposable.isDisposed` getter（TS `Disposable` 无此成员，只有 `DisposableStore` 有），它导致 `ITextEditorModel.isDisposed()` 方法无法实现；改为 `disposableStore` / `storeIsDisposed` 两个受保护访问器，供跨库子类读取 TS 的 `protected _store`。
+- [x] 附带修复：`inMemoryTextModelService.dart` 的 `isDisposed` 冲突（此前使 batch279/batch857 两个测试文件编译失败）、`inlineCompletionsSource.dart` 5 处 `isDisposed` → `storeIsDisposed`、`hoverWidget.dart` 去掉多余的 `@override`。
+- [x] 真值 `tool/ts2dart/_batch919_truth.cjs`：从真实 TS 逐字抽取 `getRotationFromDirection`、`_lineNumberToRender` 与 `_availableWidthForIcon` 的 derived 体（ts.transpileModule 剥离类型后绑定 fake observables/editor）运行，录制 3 组旋转、12 组行号渲染、4 组宽度分桶。
+- [x] 测试 `test/monaco_batch919_test.dart`（5 case 全绿）：直接驱动真实 `InlineEditsGutterIndicator`（fake `ObservableCodeEditor` + 真实 `EditorLayoutInfo` / `InternalEditorRenderLineNumbersOptions`），逐条比对 truth。
+- [x] `dart analyze`：生产文件与测试 **0 error**（仅风格 info/warning）；`lib/src/monaco` 全量 **0 error**。
+- [x] 全量回归：`flutter test test/monaco_*_test.dart` → **7126 通过 / 27 官方 skip / 0 失败**。
+
+### inlineEditsView.ts 翻译 + 单元验证（2026-11-30，累计 1607/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsView.ts`（820 行，inlineEdits 视图总装）→ `inlineEditsView.dart`：
+  - `InlineEditsView`：全部子视图装配（sideBySide / deletion / insertion / collapsed / custom / longDistanceHint / inlineDiff / jumpTo / wordReplacements 数组 / lineReplacement）、`_tabAction`、`_showLongDistanceHint`、`_uiState` 状态管线（RangeMapping.fromEdit → lineRangeMappingFromRangeMappings → `_determineRenderState` → 长距离提示 viewData → 跨文档标记 → SideBySide 重缩进 → preview 模型增量同步 → collapsed 覆盖 → `handleInlineEditShownNextFrame`）、`displayRange`、`inlineEditsIsHovered`、`gutterIndicatorOffset`、minEditorScrollHeight + view zone 高度补偿、点击接受（350ms 阈值）。
+  - 决策函数：`_determineView`（缓存命中 / 宽度变化重判 / WordReplacements / Custom / 单行插入 / Deletion / 多行插入 / 侧并排 / 行替换的完整优先级链）、`_determineRenderState`（八种 view kind 的 state 构造）、`_willRenderAboveCursor`、`_viewHasBeenShownLongerThan`、`_getLongDistanceHintState`。
+  - 模块级纯函数：`getViewData`、`createEmptyViewData`、`isSingleLineInsertion`、`isSingleLineInsertionAfterPosition`、`isSingleMultiLineInsertion`、`isDeletion`、`growEditsToEntireWord`、`growEditsUntilWhitespace`、`_growEdits`（含 JS 字符串越界 `undefined` 语义）。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor`/`IInstantiationService` 为 dynamic 句柄；`TextModel` 预览模型、`changeViewZones`、`$('div.minScrollHeightViewZone')`、子视图 `createInstance` 均为 `InlineEditsViewHost` 钩子（默认 stub / no-op / 直接构造）；`Event.any(...)` → 现成 `eventAny(...)`；`reader.store` → `IReaderWithStore.store`；`AbstractText.targets(...)` 按源码语义走 `inlineCompletion.originalTextRef.targets(...)`；view kind 字面量 → `InlineCompletionViewKind` 常量。
+- [x] 真值 `tool/ts2dart/_batch920_truth.cjs`：加载真实 `Range`/`LineRange`/`StringText`/`TextReplacement`/`RangeMapping`（并注入 `TextLength` 依赖），逐字抽取并执行 `_growEdits`、三个 diff 谓词与 `createEmptyViewData`，录制 4 组增长/合并 + 11 组谓词判定。
+- [x] 测试 `test/monaco_batch920_test.dart`（5 case 全绿）：驱动真实 port 的 `growEditsToEntireWord`/`growEditsUntilWhitespace`/`isSingleLineInsertion`/`isSingleMultiLineInsertion`/`isSingleLineInsertionAfterPosition`/`createEmptyViewData`，逐字段比对 truth。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。
+
+### ghostTextView.ts 翻译 + 单元验证（2026-11-30，累计 1608/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.ts`（702 行，该目录首个文件）→ `ghostTextView.dart`：
+  - `GhostTextView`（`_isDisposed`、`_warningState`、`_nonWhitespaceCount`、`_extraClassNames`（warning / short-text / syntax-highlighted 三态）、`_state`（tokenize → inlineTextsWithTokens → tokenizedAdditionalLines（含 `TokenWithTextArray` 后缀拼接）→ 光标距离遥测 → `InlineCompletionViewData`）、`_decorations`（replacedRange / hiddenRange / 每段 after 装饰（preview / clickable / 行装饰 class / attachedData））、`isHovered`、`height`、`ownsViewZone`、`getWarningWidgetContext`）、`GhostTextWidgetWarning`、`GhostTextAttachedData`、`LineData`、`AdditionalLinesData`。
+  - `AdditionalLinesWidget`（view zone 增删、`heightInLines = max(lines, minReserved)`、`onComputedHeight`、`keepCursorStable` 的滚动补偿、`hasBeenAccepted` 语义、`isHovered`）。
+  - 模块级：`computeGhostTextViewData`（inline/additional/hiddenRange/originalSuffix 四段推导，含 `addToAdditionalLines` 的末行合并与装饰偏移）、`renderLines` 控制流、`isTargetGhostText`。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor`/`ILanguageService` 动态句柄；DOM（`$`/`n.div`/`renderIcon`/`document.createElement`/`addDisposableListener`/`applyFontInfo`/`renderViewLine`）、view zone、hover 判定、mousedown/click、trusted-types 全部走 `GhostTextViewHost`（默认 no-op）；`USE_SQUIGGLES_FOR_WARNING = true` 保持源码常量与原分支；`InlineDecorationType` 从 `viewModel/inlineDecorations.dart` 取；`OffsetRangeLike` 占位删除改用真实 `OffsetRange`。
+- [x] 真值 `tool/ts2dart/_batch921_truth.cjs`：加载真实 `LineDecoration`/`InlineDecorationType`/`ColumnRange`/`RangeSingleLine`，逐字抽取并执行 `computeGhostTextViewData`，录制 6 组（单行 / 多行 / 双 part 多行 / 超出行尾 / 带行装饰 / GhostTextReplacement）。
+- [x] 修正真值构造：`GhostTextReplacement` 的 parts 由 `columnRange.endColumnExclusive + text` 派生（对照 ghostText.ts:113-119），初版手写 parts 的列号与真实实现不符。
+- [x] 测试 `test/monaco_batch921_test.dart`（3 case 全绿）：驱动真实 `computeGhostTextViewData` 逐字段比对（inlineTexts / additionalLines 及装饰 / hiddenRange / originalSuffix），常量与 `GhostTextWidgetWarning.from` 短路。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。
+
+### middleScrollController.ts 翻译 + 单元验证（2026-11-30，累计 1609/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/middleScroll/browser/middleScrollController.ts`（159 行）→ `middleScrollController.dart`：`MiddleScrollController`（`scrollOnMiddleClick` 选项门控、mousedown 会话建立（middleButton → stopPropagation/preventDefault、`Point.withThreshold(5)` 增量、宿主坐标系换算）、mouseup 仅在 `didScroll` 后取消、keydown 取消、rAF 循环的 `factor = frameDurationMs / 32` 滚动（`isZero()` 才置 `didScroll`）、`data-scroll-direction` 四向属性（n/s/w/e 拼接）、dot 元素挂载、`scroll-editor-on-middle-click-editor` class 切换）、`toScrollPosition`、`INewScrollPosition`、`MiddleScrollSession`。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor` 动态句柄；DOM/窗口监听/rAF/dot 元素/class 切换全部走 `MiddleScrollHost`（默认 no-op）；`Date.now()` → `DateTime.now().millisecondsSinceEpoch`；`AnimationFrameScheduler.instance.invalidateOnNextAnimationFrame` 为宿主钩子（保持源码的同一调用点）。
+- [x] 真值 `tool/ts2dart/_batch922_truth.cjs`：加载真实 `Point`，逐字抽取 `toScrollPosition`，录制 3 组滚动位置、7 组 Point 运算（subtract / withThreshold ×3 / scale ×3）、4 组帧时长因子（0/16/32/48ms，含 `isZero`）。
+- [x] 测试 `test/monaco_batch922_test.dart`（4 case 全绿）：驱动真实 `toScrollPosition` 与 ported `Point`/因子运算逐字段比对；contribution id 常量。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。
+
+### links.ts 翻译 + 单元验证（2026-11-30，累计 1610/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/links/browser/links.ts`（431 行）→ `links.dart`：`LinkDetector`（`computeLinks` 1s 去抖 + feature-debounce、`computeLinksNow`（无模型/选项关/超大文件/无 provider 四重短路 → `createCancelablePromise(getLinks)` → StopWatch 更新去抖信息 → model 已销毁则丢弃）、`updateDecorations`（旧装饰 id 收集 → `LinkOccurrence.decoration` 新建 → `deltaDecorations` 重建 occurrences 映射）、`_onEditorMouseMove`/`cleanUpActiveLinkDecoration`/`_onEditorMouseUp`、`openLinkOccurrence`（`file://./relative` 与 `file:///./relative` 相对路径还原 + opener 的 5 项选项 + invalid/missing 两类通知）、`getLinkOccurrence`、`isEnabled`（CONTENT_TEXT + 触发键 / 中键 openLink）、`stop`、`dispose`）、`LinkOccurrence`（`decoration`/`_getOptions`/`activate`/`deactivate`）、`getHoverMessage`（command 判定、tooltip 优先、mac 与否的 ctrl/cmd/alt/option 文案、`%20` 转义、command id 的 native label）、`LinkDecorationOptions`。
+- [x] 适配：`ICodeEditor` 与服务均为 dynamic 句柄；`ModelDecorationOptions.register` 无 headless 等价 ⇒ 两份注册选项改为不可变 `LinkDecorationOptions` 值对象（字段与源码一致，`withHover` 派生副本）；`platform.isMacintosh` 顶层 bool（可注入 `isMacintoshFn`）；`RunOnceScheduler`/`CancelablePromise`/`StopWatch` 复用已有端口；`Link`/`ILink` 取 `getLinks.dart` 的既有端口类型（`getHoverMessage`/decoration 接受 `ILink`，`openLinkOccurrence` 强转 `Link` 以调用 `resolve`）。
+- [x] 真值 `tool/ts2dart/_batch923_truth.cjs`：逐字抽取 `getHoverMessage`，注入真实 `MarkdownString`/`escapeMarkdownLinkText` 与 stub `nls`/`platform`，录制 7 组（普通 URL×meta/alt/mac、command URL×2、无 URL×2），含 `[Follow link](…) (ctrl + click)` 与 `[Execute command](command:… "Execute command …")` 的完整渲染串。
+- [x] 测试 `test/monaco_batch923_test.dart`（4 case 全绿）：驱动真实 `getHoverMessage` 逐串比对；装饰选项（general/active 的 description+className、hoverMessage、copyContent）；id 常量。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。
+
+### unicodeHighlighter.ts 翻译 + 单元验证（2026-11-30，累计 1611/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.ts`（835 行）的纯逻辑与选项层 → `unicodeHighlighter.dart`：`resolveOptions`（`inUntrustedWorkspace` 哨兵 → `!trusted` 的三项换算）、`UnicodeResolvedOptions`、`codePointToHex`、`renderCodePointAsInlineCode`（反引号特例）、`formatCodePointMarkdown`（不可见字符不渲染引号部分）、`computeReason`（委托已移植的 `UnicodeTextModelHighlighter.computeUnicodeHighlightReason`）、`UnicodeHighlighterDecorations`（按 `hideInComments`/`hideInStrings` 双键缓存 `ModelDecorationOptions.createDynamic` 的等价值对象）、`warningIcon`、五个 disable 动作的 id/shortLabel 常量、`shouldDecorateAllRanges`（`!info.hasMore`）、`expectNever`。
+- [x] 适配：`ModelDecorationOptions.createDynamic` 无 headless 等价 ⇒ `UnicodeHighlightDecorationOptions` 值对象（字段一一对应：description / className / showIfCollapsed / stickiness / hideInCommentTokens / hideInStringTokens）；`UnicodeHighlighterOptions` 复用已移植的 `unicodeTextModelHighlighter.dart` 定义（`allowedCodePoints: List<int>`）；文档/视口 highlighter、hover participant、banner、DOM 与 worker 服务保留为宿主关注点（`UnicodeHighlighterHost`）。
+- [x] 真值 `tool/ts2dart/_batch924_truth.cjs`：加载真实 `strings.InvisibleCharacters` 与 `UnicodeTextModelHighlighter`，逐字抽取并执行 `resolveOptions`、`codePointToHex`、`renderCodePointAsInlineCode`、`formatCodePointMarkdown`、`computeReason`，录制 3 组选项换算、6 组码点渲染（含反引号 ` `` ` ``、`U+00a0`、emoji）、6 组 reason。
+- [x] 测试 `test/monaco_batch924_test.dart`（8 case 全绿）：驱动真实 port 逐字段比对；装饰缓存复用/双键区分；`!hasMore` 门控；id 常量。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。

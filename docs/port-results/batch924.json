@@ -1,0 +1,14 @@
+{
+  "batch": 924,
+  "source": "editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.ts",
+  "sourceLines": 835,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.dart",
+  "test": "test/monaco_batch924_test.dart",
+  "testCases": 8,
+  "analyze": "pass: 0 errors / 0 warnings (production + test); lib/src/monaco 0 errors",
+  "truth": "tool/ts2dart/_batch924_truth.cjs -> tool/ts2dart/_batch924_truth.json (real resolveOptions/codePointToHex/renderCodePointAsInlineCode/formatCodePointMarkdown/computeReason)",
+  "replay": "pass: flutter test test/monaco_batch924_test.dart (8/8)",
+  "note": "Document/Viewport highlighters, hover participant, banner and DOM are host concerns; the option/decoration/reason layer is 1:1.",
+  "next": ["editor/contrib/zoneWidget/browser/zoneWidget.ts", "editor/contrib/peekView/browser/peekView.ts", "editor/contrib/dropOrPasteInto/browser/postEditWidget.ts"]
+}
