@@ -190,5 +190,9 @@ abstract class IMonacoHost {
   （默认 false，`cursorSmoothCaretAnimationDuration` 默认 120ms，ease-out）。
   渲染层缓存上一帧光标矩形，逐帧插值到新位置；滚动会取消动画；多光标只动画主光标。
   测试：`monaco_flutter_smooth_caret_test.dart`(4)。
-- [ ] V 剩余：peek 视图等
+- [x] **V9 Peek 视图**：`overlays/peek_view.dart` + `PeekState/PeekLocation`，
+  `controller.showPeek/peekNext/peekPrevious/hidePeek`；在光标行下方展示只读迷你
+  编辑器（语法高亮 + 目标行高亮），头部含 `n of m`、上一处/下一处/关闭，Esc 关闭并
+  归还焦点。测试：`monaco_flutter_peek_test.dart`(5)。
+- [ ] 后续：10 万行实机帧率基准（需 profiler）
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

@@ -246,6 +246,37 @@ class MonacoEditorController extends ChangeNotifier {
     insertText(item.insertText);
   }
 
+  // --- Peek view ----------------------------------------------------------
+
+  PeekState? _peek;
+  PeekState? get peek => _peek;
+
+  /// Shows the peek widget for [state] (no-op when it has no locations).
+  void showPeek(PeekState state) {
+    _peek = state.isEmpty ? null : state;
+    notifyListeners();
+  }
+
+  void hidePeek() {
+    if (_peek == null) return;
+    _peek = null;
+    notifyListeners();
+  }
+
+  void peekNext() {
+    final PeekState? p = _peek;
+    if (p == null || p.count <= 1) return;
+    _peek = p.copyWith(index: (p.index + 1) % p.count);
+    notifyListeners();
+  }
+
+  void peekPrevious() {
+    final PeekState? p = _peek;
+    if (p == null || p.count <= 1) return;
+    _peek = p.copyWith(index: (p.index - 1 + p.count) % p.count);
+    notifyListeners();
+  }
+
   // --- Folding ------------------------------------------------------------
 
   List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];

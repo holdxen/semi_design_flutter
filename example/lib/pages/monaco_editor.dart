@@ -125,6 +125,31 @@ class _MonacoEditorPageState extends State<MonacoEditorPage> {
     _controller.setFoldingRegions(const <FoldingRegion>[]);
   }
 
+  void _showPeek() {
+    final String text = _controller.text;
+    final int line = _controller.selection.active.lineNumber;
+    final int lineCount = text.split('\n').length;
+    final String ext = _languageId == 'python' ? 'py' : _languageId;
+    _controller.showPeek(
+      PeekState(
+        title: 'Peek definition',
+        locations: <PeekLocation>[
+          PeekLocation(
+            title: 'sample.$ext',
+            text: text,
+            line: line.clamp(1, lineCount),
+            column: _controller.selection.active.column,
+          ),
+          PeekLocation(
+            title: 'declarations.$ext',
+            text: _samples[_languageId] ?? text,
+            line: 1,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -132,22 +157,28 @@ class _MonacoEditorPageState extends State<MonacoEditorPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          SizedBox(
-            width: 220,
-            child: SemiSelect(
-              key: const ValueKey('monaco-language'),
-              value: _languageId,
-              options: <SemiSelectOption>[
-                for (final String id in _languages)
-                  SemiSelectOption(
-                    value: id,
-                    label: id[0].toUpperCase() + id.substring(1),
-                  ),
-              ],
-              onChanged: (Object? value) {
-                if (value is String) _selectLanguage(value);
-              },
-            ),
+          Row(
+            children: <Widget>[
+              SizedBox(
+                width: 220,
+                child: SemiSelect(
+                  key: const ValueKey('monaco-language'),
+                  value: _languageId,
+                  options: <SemiSelectOption>[
+                    for (final String id in _languages)
+                      SemiSelectOption(
+                        value: id,
+                        label: id[0].toUpperCase() + id.substring(1),
+                      ),
+                  ],
+                  onChanged: (Object? value) {
+                    if (value is String) _selectLanguage(value);
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              SemiButton('Peek definition', onPressed: _showPeek),
+            ],
           ),
           const SizedBox(height: 12),
           SizedBox(

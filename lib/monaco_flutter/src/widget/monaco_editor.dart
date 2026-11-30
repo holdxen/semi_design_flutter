@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
     show PointerDownEvent, PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,7 @@ import '../host/viewport_coordinates.dart';
 import '../input/input_adapter.dart';
 import '../input/text_input_bridge.dart';
 import '../overlays/find_bar.dart';
+import '../overlays/peek_view.dart';
 import '../render/layers/gutter_layer.dart';
 import '../render/monaco_editor_render_object.dart';
 import '../services/context_menu_bridge.dart';
@@ -403,6 +405,49 @@ class _MonacoEditorState extends State<MonacoEditor>
         ));
       }
     }
+    final PeekState? peek = _controller.peek;
+    if (peek != null && !peek.isEmpty) {
+      final RenderMonacoEditor? ro = _renderBox;
+      if (ro == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      } else {
+        final Offset anchor = ro.getOffsetForPosition(
+            MonacoPosition(_controller.selection.active.lineNumber, 1));
+        final double maxTop = math.max(0.0, ro.size.height - 120);
+        final double top = (anchor.dy + _lineHeight).clamp(0.0, maxTop);
+        final double height =
+            math.min(200.0, math.max(120.0, ro.size.height - top - 8));
+        out.add(Positioned(
+          left: 8,
+          right: 8,
+          top: top,
+          child: Focus(
+            autofocus: true,
+            descendantsAreFocusable: false,
+            onKeyEvent: (FocusNode node, KeyEvent event) {
+              if (event is KeyDownEvent &&
+                  event.logicalKey == LogicalKeyboardKey.escape) {
+                _closePeek();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: PeekView(
+              key: const ValueKey('monaco-peek'),
+              state: peek,
+              languageId: _controller.languageId,
+              theme: _controller.theme,
+              height: height,
+              onClose: _closePeek,
+              onPrevious: _controller.peekPrevious,
+              onNext: _controller.peekNext,
+            ),
+          ),
+        ));
+      }
+    }
     final HoverInfo? h = _controller.hoverInfo;
     if (h != null) {
       final Offset? off = _overlayOffsetFor(h.line, h.column);
@@ -426,6 +471,11 @@ class _MonacoEditorState extends State<MonacoEditor>
       }
     }
     return out;
+  }
+
+  void _closePeek() {
+    _controller.hidePeek();
+    if (!_controller.readOnly) _focusNode.requestFocus();
   }
 
   Offset? _overlayOffsetFor(int line, int column) {

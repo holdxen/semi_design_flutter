@@ -17,6 +17,7 @@ export 'src/find/search_match.dart';
 export 'src/find/search_model.dart';
 export 'src/find/find_controller.dart';
 export 'src/overlays/find_bar.dart';
+export 'src/overlays/peek_view.dart';
 export 'src/services/scroll_bridge.dart';
 export 'src/services/scroll_inertia.dart';
 export 'src/services/context_menu_bridge.dart';

@@ -33,6 +33,7 @@ MonacoEditor(controller: controller)
 | 折叠 | `setFoldingRegions([FoldingRegion(startLine:2,endLine:10)])`, `toggleFold(2)` |
 | 语法高亮 | `controller.setHighlighter(MonarchHighlighter(languageId: 'python'))` |
 | 光标平滑移动 | `MonacoEditorOptions(cursorSmoothCaretAnimation: true)`（默认关闭，120ms ease-out） |
+| Peek 视图 | `controller.showPeek(PeekState(...))`、`peekNext` / `peekPrevious`、Esc 或关闭按钮 |
 | 提示 | `setInlayHints`, `setHover`, `showSuggestions`, `setGhostText` |
 
 ### 多语言高亮（移植的 Monarch 定义）
@@ -59,6 +60,23 @@ Clojure、Elixir、F#、VB、Solidity（完整列表见
 - `identifier` 归一为组件层的 `variable` scope；`white` / `source` 不产生 token。
 - 编译后的 lexer 按语言缓存（`MonarchLanguageRegistry.lexerFor`），切换文件不重复编译。
 - `plaintext` / 未知语言不抛错：前者不产出 token，后者回退到内置精简定义。
+
+### Peek 视图
+
+```dart
+controller.showPeek(PeekState(
+  title: 'Peek definition',
+  locations: <PeekLocation>[
+    PeekLocation(title: 'sample.dart', text: snippet, line: 12),
+    PeekLocation(title: 'other.dart', text: other, line: 1),
+  ],
+));
+// controller.peekNext(); controller.peekPrevious(); controller.hidePeek();
+```
+
+- 在光标所在行下方展开只读迷你编辑器（复用 `MonacoEditor`，因此带语法高亮、
+  行号与目标行高亮），上方为标题 / 当前位置 / `n of m` / 上下切换 / 关闭。
+- `Esc` 关闭并归还焦点给主编辑器；无 location 时 `showPeek` 自动忽略。
 
 ## 3. 主题与选项
 
