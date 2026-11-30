@@ -1,5 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show TextEditingValue, TextRange, TextSelection;
+    show LogicalKeyboardKey, TextEditingValue, TextRange, TextSelection;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:semi_design_flutter/monaco_flutter/monaco_flutter.dart';
@@ -179,6 +180,112 @@ void main() {
 
       s.reset();
       expect(s.composingRange, TextRange.empty);
+    });
+  });
+
+  group('MonacoTextInputBridge', () {
+    test('updateEditingValue applies a minimal diff', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'ac');
+      c.setCursor(const MonacoPosition(1, 2));
+      final MonacoTextInputBridge b = MonacoTextInputBridge(controller: c);
+
+      b.updateEditingValue(const TextEditingValue(
+        text: 'abc',
+        selection: TextSelection.collapsed(offset: 2),
+      ));
+      expect(c.text, 'abc');
+      expect(c.selection.active, const MonacoPosition(1, 3));
+      c.dispose();
+    });
+
+    test('selection-only update moves caret', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'abcdef');
+      final MonacoTextInputBridge b = MonacoTextInputBridge(controller: c);
+      b.updateEditingValue(const TextEditingValue(
+        text: 'abcdef',
+        selection: TextSelection.collapsed(offset: 4),
+      ));
+      expect(c.text, 'abcdef');
+      expect(c.selection.active, const MonacoPosition(1, 5));
+      c.dispose();
+    });
+
+    test('composition coalesces into one undo step', () {
+      final MonacoEditorController c = MonacoEditorController(text: '');
+      final MonacoTextInputBridge b = MonacoTextInputBridge(controller: c);
+
+      b.updateEditingValue(const TextEditingValue(
+        text: 'n',
+        selection: TextSelection.collapsed(offset: 1),
+        composing: TextRange(start: 0, end: 1),
+      ));
+      b.updateEditingValue(const TextEditingValue(
+        text: 'ni',
+        selection: TextSelection.collapsed(offset: 2),
+        composing: TextRange(start: 0, end: 2),
+      ));
+      expect(c.text, 'ni');
+
+      // Commit: composing collapses, text becomes the committed glyph.
+      b.updateEditingValue(const TextEditingValue(
+        text: '你',
+        selection: TextSelection.collapsed(offset: 1),
+      ));
+      expect(c.text, '你');
+
+      c.undo();
+      expect(c.text, '', reason: 'whole preedit+commit undone together');
+      c.dispose();
+    });
+
+    test('performAction newline inserts a line break', () {
+      final MonacoEditorController c = MonacoEditorController(text: 'ab');
+      c.setCursor(const MonacoPosition(1, 3));
+      final MonacoTextInputBridge b = MonacoTextInputBridge(controller: c);
+      b.performAction(TextInputAction.newline);
+      expect(c.text, 'ab\n');
+      c.dispose();
+    });
+
+    test('readOnly ignores platform edits', () {
+      final MonacoEditorController c = MonacoEditorController(
+        text: 'abc',
+        options: const MonacoEditorOptions(readOnly: true),
+      );
+      final MonacoTextInputBridge b = MonacoTextInputBridge(controller: c);
+      b.updateEditingValue(const TextEditingValue(
+        text: 'abcd',
+        selection: TextSelection.collapsed(offset: 4),
+      ));
+      expect(c.text, 'abc');
+      c.dispose();
+    });
+  });
+
+  group('MonacoEditor widget (M2)', () {
+    testWidgets('focus + arrow keys navigate the caret',
+        (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(text: 'abc');
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 200,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      await tester.tap(find.byType(MonacoEditor));
+      await tester.pump();
+
+      c.setCursor(const MonacoPosition(1, 1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(c.selection.active, const MonacoPosition(1, 2));
+
+      expect(tester.takeException(), isNull);
+      c.dispose();
     });
   });
 }

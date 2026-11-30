@@ -76,11 +76,16 @@ abstract class IMonacoHost {
   测试：`test/monaco_flutter_m1_test.dart`（12 项）+ M0（7 项）全绿。
 
 ### M2 可编辑 + IME（4–6 周）
-- [ ] `input/input_adapter.dart`（统一键盘/鼠标/触摸/IME 事件）
-- [ ] `input/text_input_bridge.dart`（隐藏输入桥：`TextInputClient`/`EditableText`，composition）
-- [ ] `input/keyboard_adapter.dart`、`mouse_adapter.dart`、`ime_composition.dart`
-- [ ] 选择/多光标、复制粘贴、撤销重做接入引擎
-- 验收：中/英 IME 组合正确；选择/撤销/粘贴 e2e 通过（桌面 + Web）。
+- [x] `input/text_input_bridge.dart`（裸 `TextInputClient` 桥 + composition 状态机，选定方案）
+- [x] `input/ime_composition.dart`（预编辑区间跟踪）、`input/editing_value_diff.dart`（值差分）
+- [~] `input/keyboard_adapter.dart`（当前内联于 widget：方向/选区扩展/撤销重做/全选/复制剪切粘贴；待抽独立类）
+- [ ] `input/mouse_adapter.dart`（鼠标点选/拖选/双击选词）
+- [~] 选择/复制粘贴/撤销重做接入：撤销重做 + 剪贴板快捷键已接；多光标待补
+- [ ] `input/input_adapter.dart`（统一事件分发）
+- 验收：中/英 IME 组合正确；选择/撤销/粘贴 e2e 通过（桌面 + Web）→ **待真机 IME 矩阵与 Web e2e**。
+- 状态（M2 进行中）：可编辑；裸 `TextInputClient` 驱动平台文本输入，预编辑合并为单次撤销；
+  撤销/重做、全选、复制/剪切/粘贴快捷键、焦点自动开关键盘、caret 矩形上报 IME。
+  测试：`test/monaco_flutter_m2_test.dart`（25 项）全绿。
 
 ### M3 命令 / 键位 / 菜单（3–4 周）
 - [ ] `controller/monaco_commands.dart`（命令注册、executeCommand、可撤销）

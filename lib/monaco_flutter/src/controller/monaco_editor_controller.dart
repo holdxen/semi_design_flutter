@@ -123,7 +123,9 @@ class MonacoEditorController extends ChangeNotifier {
   }
 
   void setSelection(MonacoSelection selection) {
-    _selection = _clampSelection(selection);
+    final MonacoSelection clamped = _clampSelection(selection);
+    if (clamped == _selection) return;
+    _selection = clamped;
     notifyListeners();
   }
 

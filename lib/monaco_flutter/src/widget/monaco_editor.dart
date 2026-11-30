@@ -3,12 +3,20 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart'
-    show KeyDownEvent, KeyEvent, KeyRepeatEvent, LogicalKeyboardKey;
+    show
+        Clipboard,
+        ClipboardData,
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyEvent,
+        KeyRepeatEvent,
+        LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../controller/monaco_editor_controller.dart';
 import '../host/i_monaco_host.dart';
 import '../host/viewport_coordinates.dart';
+import '../input/text_input_bridge.dart';
 import '../render/monaco_editor_render_object.dart';
 import '../services/scroll_bridge.dart';
 
@@ -24,11 +32,15 @@ class MonacoEditor extends StatefulWidget {
     required this.controller,
     this.focusNode,
     this.autofocus = false,
+    this.onSubmit,
   });
 
   final MonacoEditorController controller;
   final FocusNode? focusNode;
   final bool autofocus;
+
+  /// Called when the platform text input reports a "done" action.
+  final ValueChanged<String>? onSubmit;
 
   @override
   State<MonacoEditor> createState() => _MonacoEditorState();
@@ -38,6 +50,8 @@ class _MonacoEditorState extends State<MonacoEditor> {
   final ScrollBridge _scroll = ScrollBridge();
   final GlobalKey _editorKey = GlobalKey();
   FocusNode? _ownedFocus;
+  FocusNode? _boundFocus;
+  MonacoTextInputBridge? _input;
   double _charWidth = 8;
   Size _viewportSize = Size.zero;
   late _WidgetMonacoHost _host;
@@ -57,6 +71,12 @@ class _MonacoEditorState extends State<MonacoEditor> {
     _host = _WidgetMonacoHost(this);
     _controller.attachHost(_host);
     _charWidth = _measureCharWidth();
+    _input = MonacoTextInputBridge(
+      controller: _controller,
+      onSubmitted: widget.onSubmit,
+    );
+    _boundFocus = _focusNode;
+    _boundFocus!.addListener(_onFocusChanged);
   }
 
   @override
@@ -66,6 +86,12 @@ class _MonacoEditorState extends State<MonacoEditor> {
       oldWidget.controller.attachHost(null);
       _controller.attachHost(_host);
       _charWidth = _measureCharWidth();
+      _recreateInputBridge();
+    }
+    if (oldWidget.focusNode != widget.focusNode) {
+      _boundFocus?.removeListener(_onFocusChanged);
+      _boundFocus = _focusNode;
+      _boundFocus!.addListener(_onFocusChanged);
     }
   }
 
@@ -77,10 +103,32 @@ class _MonacoEditorState extends State<MonacoEditor> {
 
   @override
   void dispose() {
+    _input?.close();
+    _boundFocus?.removeListener(_onFocusChanged);
     _controller.attachHost(null);
     _scroll.dispose();
     _ownedFocus?.dispose();
     super.dispose();
+  }
+
+  void _onFocusChanged() {
+    final bool focused = _boundFocus?.hasFocus ?? false;
+    if (focused && !_controller.readOnly) {
+      _input?.open();
+    } else {
+      _input?.close();
+    }
+  }
+
+  void _recreateInputBridge() {
+    _input?.close();
+    _input = MonacoTextInputBridge(
+      controller: _controller,
+      onSubmitted: widget.onSubmit,
+    );
+    if ((_boundFocus?.hasFocus ?? false) && !_controller.readOnly) {
+      _input?.open();
+    }
   }
 
   double _measureCharWidth() {
@@ -110,44 +158,109 @@ class _MonacoEditorState extends State<MonacoEditor> {
       return KeyEventResult.ignored;
     }
     final LogicalKeyboardKey key = event.logicalKey;
+    final bool shift = HardwareKeyboard.instance.isShiftPressed;
+    final bool mod = HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
     final MonacoPosition active = _controller.selection.active;
     final int page = math.max(
       1,
       (_viewportSize.height / _lineHeight).floor() - 1,
     );
 
-    if (key == LogicalKeyboardKey.arrowDown) {
-      return _moveTo(active.lineNumber + 1, active.column);
+    if (mod) {
+      if (key == LogicalKeyboardKey.keyZ) {
+        shift ? _controller.redo() : _controller.undo();
+        _revealActive();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyY) {
+        _controller.redo();
+        _revealActive();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyA) {
+        _controller.selectAll();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyC) {
+        _copySelection();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyX) {
+        _cutSelection();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyV) {
+        _paste();
+        return KeyEventResult.handled;
+      }
     }
-    if (key == LogicalKeyboardKey.arrowUp) {
-      return _moveTo(active.lineNumber - 1, active.column);
-    }
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      return _moveTo(active.lineNumber, active.column - 1);
-    }
-    if (key == LogicalKeyboardKey.arrowRight) {
-      return _moveTo(active.lineNumber, active.column + 1);
-    }
-    if (key == LogicalKeyboardKey.pageDown) {
-      return _moveTo(active.lineNumber + page, active.column);
-    }
-    if (key == LogicalKeyboardKey.pageUp) {
-      return _moveTo(active.lineNumber - page, active.column);
-    }
+
+    if (key == LogicalKeyboardKey.arrowDown) return _nav(1, 0, shift);
+    if (key == LogicalKeyboardKey.arrowUp) return _nav(-1, 0, shift);
+    if (key == LogicalKeyboardKey.arrowLeft) return _nav(0, -1, shift);
+    if (key == LogicalKeyboardKey.arrowRight) return _nav(0, 1, shift);
+    if (key == LogicalKeyboardKey.pageDown) return _nav(page, 0, shift);
+    if (key == LogicalKeyboardKey.pageUp) return _nav(-page, 0, shift);
     if (key == LogicalKeyboardKey.home) {
-      return _moveTo(active.lineNumber, 1);
+      return _navTo(active.lineNumber, 1, shift);
     }
     if (key == LogicalKeyboardKey.end) {
-      return _moveTo(
-          active.lineNumber, _controller.lineLength(active.lineNumber) + 1);
+      return _navTo(
+          active.lineNumber, _controller.lineLength(active.lineNumber) + 1, shift);
     }
+    // Printable characters and Backspace/Enter are handled by the platform
+    // text-input pipeline (see MonacoTextInputBridge).
     return KeyEventResult.ignored;
   }
 
-  KeyEventResult _moveTo(int line, int column) {
-    _controller.setCursor(MonacoPosition(line, column));
+  KeyEventResult _nav(int dLine, int dColumn, bool extend) {
+    _controller.moveCursor(dLine, dColumn, extend: extend);
     _revealActive();
     return KeyEventResult.handled;
+  }
+
+  KeyEventResult _navTo(int line, int column, bool extend) {
+    final MonacoPosition target = MonacoPosition(line, column);
+    _controller.setSelection(extend
+        ? MonacoSelection(_controller.selection.anchor, target)
+        : MonacoSelection.caret(target));
+    _revealActive();
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _copySelection() async {
+    final String text = _controller.selectedText;
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+  }
+
+  Future<void> _cutSelection() async {
+    final ({int start, int end}) r = _controller.selectionOffsets;
+    if (r.start == r.end) return;
+    await _copySelection();
+    _controller.deleteBackward();
+    _revealActive();
+  }
+
+  Future<void> _paste() async {
+    final ClipboardData? data = await Clipboard.getData('text/plain');
+    final String? text = data?.text;
+    if (text != null && text.isNotEmpty) {
+      _controller.insertText(text);
+      _revealActive();
+    }
+  }
+
+  void _scheduleImeCaretUpdate() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final RenderMonacoEditor? ro = _renderBox;
+      final MonacoTextInputBridge? input = _input;
+      if (ro == null || input == null || !input.isOpen) return;
+      final Offset off = ro.getOffsetForPosition(_controller.selection.active);
+      input.updateCaretRect(Rect.fromLTWH(off.dx, off.dy, 1, _lineHeight));
+    });
   }
 
   void _revealActive() {
@@ -171,6 +284,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
   @override
   Widget build(BuildContext context) {
     final MonacoEditorController c = _controller;
+    _scheduleImeCaretUpdate();
     final double textScale =
         MediaQuery.maybeOf(context)?.textScaler.scale(1) ?? 1;
     final double charWidth = _charWidth * textScale;

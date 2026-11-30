@@ -13,6 +13,7 @@ export 'src/controller/monaco_editor_controller.dart';
 export 'src/services/scroll_bridge.dart';
 export 'src/input/editing_value_diff.dart';
 export 'src/input/ime_composition.dart';
+export 'src/input/text_input_bridge.dart';
 export 'src/render/viewport_math.dart';
 export 'src/render/line_layout_cache.dart';
 export 'src/render/layers/layer.dart';
