@@ -3857,3 +3857,22 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch906_truth.cjs`：加载真实 TS 模块（仅 stub 浏览器/observable/服务导入），录制 `createRectangle`(3)、`createReindentEdit`(2)、`getContentRenderWidth`(3)、`classNames`、`PathBuilder`、`applyEditToModifiedRangeMappings` 的输出。
 - [x] 测试 `test/monaco_batch906_test.dart`（12 case 全绿）Truth replay。
 - [x] `dart analyze`：生产文件与测试 **0 error / 0 warning**（仅风格 info）。
+
+### inlineEditsWordInsertView.ts 翻译 + 单元验证（2026-11-30，累计 1594/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsWordInsertView.ts`（138 行）→ `inlineEditsWordInsertView.dart`：`InlineEditsWordInsertView`（`start`/`layout` derived、DOM 树 word-insert/lowerBackground/modified/background/svg 箭头、overlay widget、`isHovered`/`onDidClick`/`minEditorScrollHeight`）。
+- [x] 适配：`ObservableCodeEditor`/`ICodeEditor` 以 `dynamic` 句柄消费（便于 headless 回放）；`n` DOM builder 抽象为可注入 `WordInsertDom`（默认 noop，host 可接真实 DOM）；`Event.None` → `eventNone`；overlay 位置字面量 → `IOverlayWidgetPosition(TOP_RIGHT_CORNER)`；`InlineEditTabAction` 为 String 常量故 tabAction 用 `IObservable<String>`。
+- [x] **修正 theme.dart**：`INLINE_EDITS_BORDER_RADIUS` 由 4 改回真实 TS 值 **3**；`getModifiedBorderColor`/`getOriginalBorderColor` 由 null 占位改为 1:1 的 `IObservable<String>`（accept → tabWillAccept*，否则 modified/original）。batch628（theme）回归通过。
+- [x] 真值 `tool/ts2dart/_batch907_truth.cjs`：从真实 TS 逐字抽取 `_layout = derived(...)` 函数体，绑定 fake observables 执行，录制 2 组 layout 的 modified/background/lowerBackground/center。
+- [x] 测试 `test/monaco_batch907_test.dart`（4 case 全绿）：no scroll、scrolled+longer text（逐字段比对 Rect/Point）、start 缺失返回 null、isHovered/onDidClick/minEditorScrollHeight。
+- [x] `dart analyze`：生产文件与测试 **0 error / 0 warning**。
+
+### inlineEditsCollapsedView.ts 翻译 + 单元验证（2026-11-30，累计 1595/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsCollapsedView.ts`（140 行）→ `inlineEditsCollapsedView.dart`：`InlineEditsCollapsedView`（`firstEdit`→`startPosition`→`observePosition`→`startPoint` 链、collapsed 指示器 DOM（svg path 折角三角）、overlay widget、`isVisible`、`triggerAnimation` 脉冲动画、`createIconPath`）。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor`/`IAccessibilityService` 动态句柄 + 可选 `editorObs` 注入；`n`+`n.ref` 抽象为可注入 `CollapsedViewDom`（默认 noop）；Web Animations `Animation` → 可注入 `animateIcon` hook（reduced-motion 短路）；`Event.None`→`eventNone`；`singleTextRemoveCommonPrefix` 模型参数用转发 adapter；`createIconPath` 公开以便回放。
+- [x] **observable 模块引导**：Dart 侧 `derived` 注册为惰性（baseObservable.map 依赖），构造器先触发一次 `derived` 确保 `.map(...)` 可用（对应 TS 的模块导入副作用）。
+- [x] **theme.dart**：`inlineEditIndicatorPrimaryBorder` 由 null 函数占位改为 ColorIdentifier 常量 `'inlineEdit.gutterIndicator.primaryBorder'`（batch628 回归通过）。
+- [x] 真值 `tool/ts2dart/_batch908_truth.cjs`：逐字抽取真实 `createIconPath` 方法体 + 真实 `PathBuilder`，录制 3 组（正点/原点/null）路径字符串。
+- [x] 测试 `test/monaco_batch908_test.dart`（6 case 全绿）：createIconPath x3、isVisible（有/无 edit）、reduced-motion triggerAnimation。
+- [x] `dart analyze`：生产文件与测试 **0 error / 0 warning**。

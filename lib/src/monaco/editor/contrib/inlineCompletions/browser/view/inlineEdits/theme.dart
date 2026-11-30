@@ -3,7 +3,12 @@
 // (231 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: color identifiers are strings; registration data is replayed
-// from the real TS module.
+// from the real TS module. The observable color getters map a tab action to the
+// registered identifier (the theme service resolves it at render time).
+
+import '../../../../../../base/common/observable.dart'
+    show IObservable, IReader;
+import 'inlineEditsViewInterface.dart' show InlineEditTabAction;
 
 class InlineEditThemeRegistration {
   InlineEditThemeRegistration(this.id, this.defaults, this.description, this.needTransparency);
@@ -35,14 +40,24 @@ final List<InlineEditThemeRegistration> inlineEditThemeRegistrations = <InlineEd
   InlineEditThemeRegistration("inlineEdit.tabWillAcceptModifiedBorder", {"light": "darken(inlineEdit.modifiedBorder,0)", "dark": "darken(inlineEdit.modifiedBorder,0)", "hcDark": "darken(inlineEdit.modifiedBorder,0)", "hcLight": "darken(inlineEdit.modifiedBorder,0)"}, "Modified border color for the inline edits widget when tab will accept it.", null),
   InlineEditThemeRegistration("inlineEdit.tabWillAcceptOriginalBorder", {"light": "darken(inlineEdit.originalBorder,0)", "dark": "darken(inlineEdit.originalBorder,0)", "hcDark": "darken(inlineEdit.originalBorder,0)", "hcLight": "darken(inlineEdit.originalBorder,0)"}, "Original border color for the inline edits widget over the original text when tab will accept it.", null),
 ];
-const int INLINE_EDITS_BORDER_RADIUS = 4;
+const int INLINE_EDITS_BORDER_RADIUS = 3; // also used in CSS file
 Object? getEditorBackgroundColor(Object? theme, [Object? arg]) => null;
 Object? getEditorBlendedColor(Object? theme, [Object? arg]) => null;
-Object? getModifiedBorderColor(Object? theme, [Object? arg]) => null;
-Object? getOriginalBorderColor(Object? theme, [Object? arg]) => null;
+IObservable<String> getModifiedBorderColor(
+        IObservable<Object?> tabAction) =>
+    tabAction.map((Object? a, IReader reader) =>
+        a == InlineEditTabAction.Accept
+            ? 'inlineEdit.tabWillAcceptModifiedBorder'
+            : 'inlineEdit.modifiedBorder');
+IObservable<String> getOriginalBorderColor(
+        IObservable<Object?> tabAction) =>
+    tabAction.map((Object? a, IReader reader) =>
+        a == InlineEditTabAction.Accept
+            ? 'inlineEdit.tabWillAcceptOriginalBorder'
+            : 'inlineEdit.originalBorder');
 Object? inlineEditIndicatorBackground(Object? theme, [Object? arg]) => null;
 Object? inlineEditIndicatorPrimaryBackground(Object? theme, [Object? arg]) => null;
-Object? inlineEditIndicatorPrimaryBorder(Object? theme, [Object? arg]) => null;
+const String inlineEditIndicatorPrimaryBorder = 'inlineEdit.gutterIndicator.primaryBorder';
 Object? inlineEditIndicatorPrimaryForeground(Object? theme, [Object? arg]) => null;
 Object? inlineEditIndicatorSecondaryBackground(Object? theme, [Object? arg]) => null;
 Object? inlineEditIndicatorSecondaryBorder(Object? theme, [Object? arg]) => null;
