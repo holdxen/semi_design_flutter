@@ -1,0 +1,16 @@
+{
+  "batch": 905,
+  "source": "editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.ts",
+  "sourceLines": 1348,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 560,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.dart",
+  "test": "test/monaco_batch905_test.dart",
+  "testCases": 9,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch905_truth.cjs -> tool/ts2dart/_batch905_truth.json (real TS getSecondaryEdits + VersionIdChangeReason)",
+  "replay": "pass: flutter test test/monaco_batch905_test.dart (9/9): enum, skuFromAccount, 5 getSecondaryEdits cases, DisposableCallback/createDisposableCb",
+  "note": "inlineCompletions model layer 5/5 complete. State union carried as InlineCompletionsModelState; change trackers as classes; narrow model interfaces via forwarding adapters.",
+  "next": ["inlineEdits view layer", "inlineEdits controller integration"],
+  "planSection": "### inlineCompletionsModel.ts 翻译 + 单元验证（2026-11-30，累计 1592/1693 文件 tested）"
+}

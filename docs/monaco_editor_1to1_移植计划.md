@@ -3833,3 +3833,16 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：`StringEdit.composeStatic`；`set(v,tx,change)`；`map((v,reader))`；`derived(owner,(reader))`；`runOnChange` 三参回调；`selectedSuggestionInfo` 比较用自定义 comparer；DI `createInstance` 用字符串标识（见 changeRecorder.dart）；`AsyncIterableProducer` 用 `asyncIterator()` 消费；`InlineCompletionEndOfLifeEvent` 命名构造。
 - [x] 测试 `test/monaco_batch904_test.dart`（7 case 全绿）：UpdateRequest.satisfies（provider 子集 + trigger 规则 + position/version）、InlineCompletionsState.createEmpty/clone、isSubset/distinctByKey/moveToFront、RequestResponseData setters、UpdateOperation.dispose 取消 token。
 - [x] `dart analyze`：生产文件与测试 **0 error / 0 warning**。
+
+### inlineCompletionsModel.ts 翻译 + 单元验证（2026-11-30，累计 1592/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.ts`（1348 行，inlineCompletions model 层最大文件）→ `inlineCompletionsModel.dart`：
+  - `InlineCompletionsModel`：构造与 observable 配置（suggest/inlineSuggest 选项、suppress group ids、snippet 模式、sku、editor/diff/notebook 类型、provider change 监听、undo/accept flow）。
+  - 状态管线：`_didUndoInlineEdits`、`_fetchInlineCompletionsPromise`（两个 changeTracker）、`getAvailableProviders`、`trigger/triggerExplicitly/stop`、`_inlineSuggestionItems`/`_inlineCompletionItems`/`selectedInlineCompletion(Index)`、`state`（ghostText/inlineEdit 两态）、`status`/`inlineCompletionState`/`inlineEditState`、`ghostTexts`/`primaryGhostText`/`showCollapsed`、`_tabShouldIndent`/`tabShouldJumpToInlineEdit`/`tabShouldAcceptInlineEdit`。
+  - 接受/编辑：`accept`（跨文件 transplant、alternativeAction、snippet、多光标 edits + fadeout）、`acceptNextWord`/`acceptNextLine`/`_acceptNext`、`handleSuggestAccepted`、`extractReproSample`、`jump`、`handleInlineSuggestionShown`、`transplantCompletion`。
+  - 模块级：`VersionIdChangeReason`、`getSecondaryEdits`、`isSuggestionInViewport`、`skuFromAccount`、`DisposableCallback`/`createDisposableCb`、`FadeoutDecoration`。
+- [x] 适配：TS 状态 union → `InlineCompletionsModelState` carrier；两个 inline changeTracker → `_DidUndoChangeTracker`/`_FetchChangeTracker`；窄接口（`ITextModelForInlineUtils`、`ITextModelForSingleTextEditHelpers`、`ITextModelForValueReference`、`ITypingTextModel`、`ILanguageFeatureModel`）用转发 adapter 满足；`GhostTextOrReplacement` 空接口成员访问用 dynamic；`Date.now()` → `DateTime.now().millisecondsSinceEpoch`；`Emitter<void>.fire()` → `fire(null)`；`derived<T>` → `derived<T, void>`；options 类通过 `observableCodeEditor.getOption` 的 dynamic 字段读取。
+- [x] 真值 `tool/ts2dart/_batch905_truth.cjs`：从真实 TS 文件中逐字提取 `getSecondaryEdits` 与 `VersionIdChangeReason`，驱动真实 `TextModelText`/`TextEdit`/`StringReplacement`/`OffsetRange`，产出 5 个用例（单光标→空、上下文一致→替换、上下文不同→过滤、三光标部分匹配、公共前缀剥离）与 enum 值。
+- [x] 测试 `test/monaco_batch905_test.dart`（9 case 全绿）：enum 0..3、`skuFromAccount`（含空字符串 truthiness）、5 个 `getSecondaryEdits` truth-replay、`DisposableCallback`/`createDisposableCb` 转发与 dispose 切断。
+- [x] `dart analyze`：生产文件 **0 error / 0 warning**（仅风格 info）；测试文件零 issue。
+- [x] model 层联合回归（batch900/901/902/904/905）全绿。
