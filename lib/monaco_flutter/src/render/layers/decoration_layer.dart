@@ -34,8 +34,8 @@ class DecorationLayer extends MonacoLayer {
               : ctx.controller.lineLength(line) + 1;
           if (toCol <= fromCol) continue;
           final double y = ctx.lineTop(line);
-          final double x1 = ctx.textLeft + (fromCol - 1) * ctx.charWidth;
-          final double x2 = ctx.textLeft + (toCol - 1) * ctx.charWidth;
+          final double x1 = ctx.xForColumn(line, fromCol);
+          final double x2 = ctx.xForColumn(line, toCol);
           ctx.canvas.drawRect(
               Rect.fromLTRB(x1, y, x2, y + ctx.lineHeight), paint);
         }

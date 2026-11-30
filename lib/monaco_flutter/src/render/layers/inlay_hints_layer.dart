@@ -24,7 +24,7 @@ class InlayHintsLayer extends MonacoLayer {
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
-      final double x = ctx.textLeft + (h.column - 1) * ctx.charWidth;
+      final double x = ctx.xForColumn(h.line, h.column);
       final double y = ctx.lineTop(h.line) +
           (ctx.lineHeight - tp.height) / 2;
       tp.paint(ctx.canvas, Offset(x, y));

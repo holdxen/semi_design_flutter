@@ -38,7 +38,9 @@ class GutterLayer extends MonacoLayer {
       // Self-drawn fold chevron (crisp triangle, independent of font glyphs).
       if (ctx.controller.isFoldStart(line)) {
         final bool collapsed = ctx.controller.isFolded(line);
-        final double cx = ctx.padding + foldIconWidth / 2;
+        final double cx = ctx.padding +
+            ctx.effectiveDecorationsLeft +
+            foldIconWidth / 2;
         final double cy = y + ctx.lineHeight / 2;
         final Path path = Path();
         if (collapsed) {
@@ -64,7 +66,11 @@ class GutterLayer extends MonacoLayer {
         textDirection: TextDirection.ltr,
       )..layout();
       final double ny = y + (ctx.lineHeight - number.height) / 2;
-      final double nx = gutterRight - number.width - 6;
+      // Numbers right-align at the end of the numbers slice; folding
+      // decorations (and content) start after it.
+      final double numbersRight =
+          ctx.padding + ctx.glyphMarginWidth + ctx.effectiveLineNumbersWidth;
+      final double nx = numbersRight - number.width - 6;
       if (line == activeLine) {
         number.text = TextSpan(
           text: '$line',

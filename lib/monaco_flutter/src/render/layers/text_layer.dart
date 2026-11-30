@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart'
     show Color, Offset, TextDirection, TextPainter, TextSpan;
 
+import '../text_measurement.dart';
 import '../tokens.dart';
 import 'layer.dart';
 
@@ -24,15 +25,15 @@ class TextLayer extends MonacoLayer {
       if (content.isEmpty) continue;
       final double y = ctx.lineTop(line);
 
+      final LineTextMetrics metrics = ctx.lineMetrics(line);
       if (highlighter == null) {
-        ctx.cache
-            .painter(line, content)
-            .paint(ctx.canvas, Offset(ctx.textLeft, y));
+        metrics.painter.paint(ctx.canvas, Offset(ctx.textLeft, y));
         continue;
       }
 
       final TextPainter tp = TextPainter(
-        text: TextSpan(children: _spans(ctx, content, highlighter)),
+        text: TextSpan(
+            children: _spans(ctx, content, metrics, highlighter)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
@@ -43,8 +44,15 @@ class TextLayer extends MonacoLayer {
     ctx.canvas.restore();
   }
 
-  List<TextSpan> _spans(
-      MonacoPaintContext ctx, String content, SyntaxHighlighter highlighter) {
+  List<TextSpan> _spans(MonacoPaintContext ctx, String content,
+      LineTextMetrics metrics, SyntaxHighlighter highlighter) {
+    final String expanded = metrics.expanded;
+    String slice(int from, int to) {
+      final int a = metrics.origToExpanded[from.clamp(0, content.length)];
+      final int b = metrics.origToExpanded[to.clamp(0, content.length)];
+      return expanded.substring(a.clamp(0, expanded.length), b.clamp(0, expanded.length));
+    }
+
     final List<MonacoToken> tokens = highlighter.tokenizeLine(content);
     final List<TextSpan> spans = <TextSpan>[];
     int pos = 0;
@@ -52,11 +60,11 @@ class TextLayer extends MonacoLayer {
       final int start = t.start.clamp(0, content.length);
       final int end = t.end.clamp(0, content.length);
       if (start > pos) {
-        spans.add(TextSpan(text: content.substring(pos, start), style: ctx.textStyle));
+        spans.add(TextSpan(text: slice(pos, start), style: ctx.textStyle));
       }
       if (end > start) {
         spans.add(TextSpan(
-          text: content.substring(start, end),
+          text: slice(start, end),
           style: ctx.textStyle
               .copyWith(color: _colorFor(ctx, t.type, scope: t.scope)),
         ));
@@ -64,7 +72,7 @@ class TextLayer extends MonacoLayer {
       pos = end > pos ? end : pos;
     }
     if (pos < content.length) {
-      spans.add(TextSpan(text: content.substring(pos), style: ctx.textStyle));
+      spans.add(TextSpan(text: slice(pos, content.length), style: ctx.textStyle));
     }
     return spans;
   }

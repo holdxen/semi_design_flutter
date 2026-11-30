@@ -15,8 +15,7 @@ class MinimapLayer extends MonacoLayer {
   void paint(MonacoPaintContext ctx) {
     if (!ctx.options.showMinimap) return;
 
-    final double width =
-        math.min(ctx.options.minimapWidth, ctx.size.width * 0.3);
+    final double width = math.min(ctx.minimapWidth, ctx.size.width * 0.3);
     if (width <= 0) return;
     final double left = ctx.size.width - width;
 

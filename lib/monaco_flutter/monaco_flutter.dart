@@ -30,6 +30,8 @@ export 'src/input/input_adapter.dart';
 export 'src/input/text_input_bridge.dart';
 export 'src/render/viewport_math.dart';
 export 'src/render/line_layout_cache.dart';
+export 'src/render/editor_layout.dart';
+export 'src/render/text_measurement.dart';
 export 'src/render/decorations.dart';
 export 'src/render/tokens.dart';
 export 'src/render/monarch_highlighter.dart';

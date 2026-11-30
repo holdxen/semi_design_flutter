@@ -24,6 +24,20 @@ MonacoEditor(controller: controller)
 > `SizedBox(width:, height:)` 控制尺寸；不要放在无界约束里（例如未设高度的
 > `Column`/`ListView` 子项），否则无法计算视口。
 
+### 布局与文本度量（Monaco 公式）
+
+- **槽位布局**由移植的 `EditorLayoutInfoComputer.computeLayout` 计算：
+  `glyphMargin + lineNumbers(max(digits, lineNumbersMinChars) * maxDigitWidth)
+  + lineDecorationsWidth(含 16px 折叠控件区)` 得到 `contentLeft`；minimap 宽度也由
+  同一计算得出（`minimapWidth` 作为上限），随窗口宽度收缩。
+- **列 → 像素**不再用 `(column-1)*charWidth`：`render/text_measurement.dart` 先按
+  `tabSize` 展开 Tab（到下一个制表位），再用 `TextPainter` 的 shaping 结果取每个
+  UTF-16 边界的位置，因此 **CJK 宽字符、emoji、组合字符、非等宽字体** 的光标、
+  选区、装饰、inlay hint 都与文本对齐；命中测试用同一映射反查列号。
+- 字体度量：`charWidth` 取数字 `0` 的 advance，`maxDigitWidth` 取 0–9 中最宽者
+  （与 Monaco 的 `FontInfo` 口径一致）。
+- 折叠 chevron 位于 decorations 区（行号右侧），命中区同 position。
+
 ## 2. 常用能力
 
 | 能力 | API |

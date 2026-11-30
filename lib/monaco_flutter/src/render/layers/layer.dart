@@ -5,6 +5,7 @@ import '../../controller/monaco_editor_controller.dart';
 import '../../controller/monaco_editor_options.dart';
 import '../../controller/monaco_theme.dart';
 import '../line_layout_cache.dart';
+import '../text_measurement.dart';
 
 /// Shared, immutable state handed to every render layer for a single frame.
 ///
@@ -19,10 +20,17 @@ class MonacoPaintContext {
     required this.theme,
     required this.options,
     required this.cache,
+    required this.measurement,
     required this.scrollOffset,
     required this.charWidth,
     required this.lineHeight,
     required this.gutterWidth,
+    required this.minimapWidth,
+    this.glyphMarginWidth = 0,
+    this.lineNumbersLeft = 0,
+    this.lineNumbersWidth = 0,
+    this.decorationsLeft = 0,
+    this.decorationsWidth = 0,
     required this.padding,
     required this.visibleLines,
     required this.rowOfLine,
@@ -39,12 +47,36 @@ class MonacoPaintContext {
   final MonacoEditorOptions options;
   final LineLayoutCache cache;
 
+  /// Shaped per-line metrics (tab expansion + CJK-aware column → x).
+  final TextMeasurementCache measurement;
+
   /// 2-D scroll offset in logical pixels (content space).
   final Offset scrollOffset;
 
   final double charWidth;
   final double lineHeight;
   final double gutterWidth;
+
+  /// Painted minimap width from `EditorLayoutInfoComputer` (0 when disabled).
+  final double minimapWidth;
+
+  // Monaco gutter slices (from `EditorLayoutInfoComputer.computeLayout`).
+  // They default to 0 so hand-built paint contexts keep working.
+  final double glyphMarginWidth;
+  final double lineNumbersLeft;
+  final double lineNumbersWidth;
+  final double decorationsLeft;
+  final double decorationsWidth;
+
+  /// Width of the line-number slice (falls back to the whole gutter).
+  double get effectiveLineNumbersWidth =>
+      lineNumbersWidth > 0 ? lineNumbersWidth : gutterWidth - glyphMarginWidth;
+
+  /// Left of the folding/decorations slice.
+  double get effectiveDecorationsLeft =>
+      decorationsWidth > 0
+          ? decorationsLeft
+          : glyphMarginWidth + effectiveLineNumbersWidth;
   final double padding;
 
   /// Document line numbers visible in the current viewport slice, in order.
@@ -81,6 +113,14 @@ class MonacoPaintContext {
 
   /// Viewport-relative x where text of column 1 begins.
   double get textLeft => padding + gutterWidth - scrollOffset.dx;
+
+  /// Metrics of [lineNumber] (tab-expanded, shaped).
+  LineTextMetrics lineMetrics(int lineNumber) =>
+      measurement.metricsFor(lineNumber, controller.lineAt(lineNumber));
+
+  /// Viewport-relative x of a 1-based [column] on [lineNumber].
+  double xForColumn(int lineNumber, int column) =>
+      textLeft + lineMetrics(lineNumber).xForColumn(column);
 
   /// The text drawing area, excluding the gutter.
   Rect get textArea =>

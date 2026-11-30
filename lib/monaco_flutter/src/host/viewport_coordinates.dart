@@ -61,6 +61,20 @@ class ViewportCoordinates {
   }
 
   /// Measures a single character advance for [style] using [sample].
+  /// Widest digit advance (Monaco `maxDigitWidth`), used by gutter layout.
+  static double measureMaxDigitWidth(TextStyle style) {
+    double max = 0;
+    for (final String digit in const <String>['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']) {
+      final TextPainter tp = TextPainter(
+        text: TextSpan(text: digit, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      if (tp.width > max) max = tp.width;
+      tp.dispose();
+    }
+    return max;
+  }
+
   static double measureCharWidth(String sample, TextStyle style) {
     final TextPainter tp = TextPainter(
       text: TextSpan(text: sample, style: style),

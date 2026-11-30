@@ -196,5 +196,12 @@ abstract class IMonacoHost {
   `controller.showPeek/peekNext/peekPrevious/hidePeek`；在光标行下方展示只读迷你
   编辑器（语法高亮 + 目标行高亮），头部含 `n of m`、上一处/下一处/关闭，Esc 关闭并
   归还焦点。测试：`monaco_flutter_peek_test.dart`(5)。
-- [ ] 后续：10 万行实机帧率基准（需 profiler）
+- [x] **V10 布局/度量对齐**：`render/editor_layout.dart` 适配并调用引擎的
+  `EditorLayoutInfoComputer.computeLayout`（glyph / 行号 / 折叠装饰 / contentLeft /
+  minimap 宽度）；`render/text_measurement.dart` 实现 Tab 展开到制表位 + 基于
+  `TextPainter` shaping 的列→x 映射与反查，CJK/emoji/组合字符/非等宽字体不再依赖
+  `(column-1)*charWidth`；`charWidth`=数字 0 的 advance、`maxDigitWidth`=0–9 最宽值；
+  折叠 chevron 移到 decorations 区并同步命中区。golden 已按新布局重生成。
+  测试：`monaco_flutter_editor_layout_test.dart`(3) + `monaco_flutter_text_metrics_test.dart`(5)。
+- [ ] 后续：实机 profiler 帧率基准、peek/inline 等 DOM 部件的进一步像素对齐
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

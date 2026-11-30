@@ -110,7 +110,8 @@ void main() {
       final double pad = c.options.padding;
       final double lh = ro.lineHeight;
       final Offset chevron = origin +
-          Offset(pad + GutterLayer.foldIconWidth / 2, pad + lh * 1.5);
+          Offset(pad + ro.decorationsLeft + GutterLayer.foldIconWidth / 2,
+              pad + lh * 1.5);
 
       expect(ro.visibleRowCount, 8);
       await tester.tapAt(chevron);
@@ -155,13 +156,16 @@ void main() {
       final double gutter = ro.gutterWidth;
 
       // Line-number area (outside the chevron zone) must NOT fold.
-      await tester.tapAt(origin + Offset(pad + gutter - 18, pad + lh * 0.5));
+      await tester.tapAt(origin +
+          Offset(pad + ro.lineNumbersLeft + ro.lineNumbersWidth / 2,
+              pad + lh * 0.5));
       await tester.pump(const Duration(milliseconds: 500));
       expect(c.isFolded(1), isFalse);
 
       // Chevron toggles even though the editor is readOnly.
       await tester.tapAt(origin +
-          Offset(pad + GutterLayer.foldIconWidth / 2, pad + lh * 0.5));
+          Offset(pad + ro.decorationsLeft + GutterLayer.foldIconWidth / 2,
+              pad + lh * 0.5));
       await tester.pump(const Duration(milliseconds: 500));
       expect(c.isFolded(1), isTrue);
 
@@ -196,7 +200,8 @@ void main() {
       final Offset origin = tester.getTopLeft(find.byType(MonacoEditor));
       final double pad = c.options.padding;
       final Offset chevron = origin +
-          Offset(pad + GutterLayer.foldIconWidth / 2, pad + ro.lineHeight * 1.5);
+          Offset(pad + ro.decorationsLeft + GutterLayer.foldIconWidth / 2,
+              pad + ro.lineHeight * 1.5);
 
       final TestGesture g = await tester.startGesture(chevron);
       await tester.pump();

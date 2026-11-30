@@ -15,6 +15,7 @@ import '../input/input_adapter.dart';
 import '../input/text_input_bridge.dart';
 import '../overlays/find_bar.dart';
 import '../overlays/peek_view.dart';
+import '../render/editor_layout.dart';
 import '../render/layers/gutter_layer.dart';
 import '../render/monaco_editor_render_object.dart';
 import '../services/context_menu_bridge.dart';
@@ -72,6 +73,7 @@ class _MonacoEditorState extends State<MonacoEditor>
   ScrollInertia? _inertia;
   Duration _lastFlingElapsed = Duration.zero;
   double _charWidth = 8;
+  double _maxDigitWidth = 8;
   Size _viewportSize = Size.zero;
   late _WidgetMonacoHost _host;
 
@@ -90,6 +92,7 @@ class _MonacoEditorState extends State<MonacoEditor>
     _host = _WidgetMonacoHost(this);
     _controller.attachHost(_host);
     _charWidth = _measureCharWidth();
+    _maxDigitWidth = _measureMaxDigitWidth();
     _input = MonacoTextInputBridge(
       controller: _controller,
       onSubmitted: widget.onSubmit,
@@ -115,6 +118,7 @@ class _MonacoEditorState extends State<MonacoEditor>
       oldWidget.controller.attachHost(null);
       _controller.attachHost(_host);
       _charWidth = _measureCharWidth();
+    _maxDigitWidth = _measureMaxDigitWidth();
       _recreateInputBridge();
       _inputAdapter = InputAdapter(
         controller: _controller,
@@ -139,6 +143,7 @@ class _MonacoEditorState extends State<MonacoEditor>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _charWidth = _measureCharWidth();
+    _maxDigitWidth = _measureMaxDigitWidth();
   }
 
   @override
@@ -206,6 +211,13 @@ class _MonacoEditorState extends State<MonacoEditor>
     }
   }
 
+  double _measureMaxDigitWidth() {
+    final double measured = ViewportCoordinates.measureMaxDigitWidth(
+      _controller.options.textStyle,
+    );
+    return measured > 0 ? measured : 8;
+  }
+
   double _measureCharWidth() {
     final double measured = ViewportCoordinates.measureCharWidth(
       '0000000000',
@@ -216,10 +228,6 @@ class _MonacoEditorState extends State<MonacoEditor>
 
   double get _lineHeight => _controller.options.resolvedLineHeight;
 
-  double _gutterWidthFor(double charWidth) {
-    final int digits = _controller.lineCount.toString().length;
-    return _controller.options.gutterWidthFor(charWidth, digits);
-  }
 
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
@@ -273,9 +281,9 @@ class _MonacoEditorState extends State<MonacoEditor>
     if (ro != null) {
       final Offset local = event.localPosition;
       final double pad = _controller.options.padding;
-      final double iconRight =
-          pad + math.min(GutterLayer.foldIconWidth, ro.gutterWidth);
-      if (local.dx >= pad && local.dx <= iconRight) {
+      final double foldLeft = pad + ro.decorationsLeft;
+      final double iconRight = foldLeft + GutterLayer.foldIconWidth;
+      if (local.dx >= foldLeft && local.dx <= iconRight) {
         final MonacoPosition pos = ro.getPositionForOffset(local);
         if (_controller.isFoldStart(pos.lineNumber)) {
           // Immediate fold on pointer-down: avoids the ~300ms double-tap
@@ -306,9 +314,9 @@ class _MonacoEditorState extends State<MonacoEditor>
     if (ro == null) return;
     final double pad = _controller.options.padding;
     final MonacoPosition pos = ro.getPositionForOffset(localPosition);
-    final double iconRight =
-        pad + math.min(GutterLayer.foldIconWidth, gutterWidth);
-    if (localPosition.dx >= pad &&
+    final double foldLeft = pad + ro.decorationsLeft;
+    final double iconRight = foldLeft + GutterLayer.foldIconWidth;
+    if (localPosition.dx >= foldLeft &&
         localPosition.dx <= iconRight &&
         _controller.isFoldStart(pos.lineNumber)) {
       // Fallback for synthetic taps (no pointer-down seen).
@@ -533,7 +541,6 @@ class _MonacoEditorState extends State<MonacoEditor>
         MediaQuery.maybeOf(context)?.textScaler.scale(1) ?? 1;
     final double charWidth = _charWidth * textScale;
     final bool editable = !c.readOnly;
-    final double gutterWidth = _gutterWidthFor(charWidth);
 
     return ColoredBox(
       color: c.theme.background,
@@ -542,6 +549,22 @@ class _MonacoEditorState extends State<MonacoEditor>
           constraints.hasBoundedWidth ? constraints.maxWidth : 800,
           constraints.hasBoundedHeight ? constraints.maxHeight : 600,
         );
+        // One layout formula shared with the ported
+        // `EditorLayoutInfoComputer`: glyph margin, line numbers, folding
+        // decorations, minimap width all come from Monaco's computation.
+        final int digits = math.max(1, c.lineCount.toString().length);
+        final layoutInfo = MonacoEditorLayout.compute(
+          options: c.options,
+          viewportWidth: _viewportSize.width,
+          viewportHeight: _viewportSize.height,
+          lineHeight: _lineHeight,
+          typicalHalfwidthCharacterWidth: charWidth,
+          maxDigitWidth: _maxDigitWidth * textScale,
+          lineCount: math.max(1, c.lineCount),
+          lineNumbersDigitCount: digits,
+          pixelRatio: MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1,
+        );
+        final double gutterWidth = layoutInfo.contentLeft.toDouble();
 
         return Focus(
           focusNode: _focusNode,
@@ -616,6 +639,12 @@ class _MonacoEditorState extends State<MonacoEditor>
                 charWidth: charWidth,
                 lineHeight: _lineHeight,
                 gutterWidth: gutterWidth,
+                minimapWidth: layoutInfo.minimap.minimapWidth.toDouble(),
+                glyphMarginWidth: layoutInfo.glyphMarginWidth.toDouble(),
+                lineNumbersLeft: layoutInfo.lineNumbersLeft.toDouble(),
+                lineNumbersWidth: layoutInfo.lineNumbersWidth.toDouble(),
+                decorationsLeft: layoutInfo.decorationsLeft.toDouble(),
+                decorationsWidth: layoutInfo.decorationsWidth.toDouble(),
                 padding: c.options.padding,
               ),
             ),
@@ -648,6 +677,12 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
     required this.charWidth,
     required this.lineHeight,
     required this.gutterWidth,
+    required this.minimapWidth,
+    required this.glyphMarginWidth,
+    required this.lineNumbersLeft,
+    required this.lineNumbersWidth,
+    required this.decorationsLeft,
+    required this.decorationsWidth,
     required this.padding,
   });
 
@@ -656,6 +691,12 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
   final double charWidth;
   final double lineHeight;
   final double gutterWidth;
+  final double minimapWidth;
+  final double glyphMarginWidth;
+  final double lineNumbersLeft;
+  final double lineNumbersWidth;
+  final double decorationsLeft;
+  final double decorationsWidth;
   final double padding;
 
   @override
@@ -666,6 +707,12 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
       charWidth: charWidth,
       lineHeight: lineHeight,
       gutterWidth: gutterWidth,
+      minimapWidth: minimapWidth,
+      glyphMarginWidth: glyphMarginWidth,
+      lineNumbersLeft: lineNumbersLeft,
+      lineNumbersWidth: lineNumbersWidth,
+      decorationsLeft: decorationsLeft,
+      decorationsWidth: decorationsWidth,
       padding: padding,
     );
   }
@@ -679,6 +726,12 @@ class _RawMonacoEditor extends LeafRenderObjectWidget {
       ..charWidth = charWidth
       ..lineHeight = lineHeight
       ..gutterWidth = gutterWidth
+      ..minimapWidth = minimapWidth
+      ..glyphMarginWidth = glyphMarginWidth
+      ..lineNumbersLeft = lineNumbersLeft
+      ..lineNumbersWidth = lineNumbersWidth
+      ..decorationsLeft = decorationsLeft
+      ..decorationsWidth = decorationsWidth
       ..padding = padding;
   }
 }

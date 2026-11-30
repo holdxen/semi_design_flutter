@@ -9,6 +9,7 @@ import '../services/scroll_bridge.dart';
 import 'layers/layer.dart';
 import 'line_layout_cache.dart';
 import 'monaco_editor_painter.dart';
+import 'text_measurement.dart';
 import 'viewport_math.dart';
 
 /// The core, virtualized editor render box.
@@ -24,9 +25,19 @@ class RenderMonacoEditor extends RenderBox {
     required this._charWidth,
     required this._lineHeight,
     required this._gutterWidth,
+    required this._minimapWidth,
+    required this._glyphMarginWidth,
+    required this._lineNumbersLeft,
+    required this._lineNumbersWidth,
+    required this._decorationsLeft,
+    required this._decorationsWidth,
     required this._padding,
   }) : _controller = controller,
-       _cache = LineLayoutCache(controller.options.textStyle) {
+       _cache = LineLayoutCache(controller.options.textStyle),
+       _measurement = TextMeasurementCache(
+         style: controller.options.textStyle,
+         tabSize: controller.options.tabSize,
+       ) {
     _controller.addListener(_onControllerChanged);
     _scroll.addListener(_onScrollChanged);
     _cacheVersion = _controller.version;
@@ -35,6 +46,7 @@ class RenderMonacoEditor extends RenderBox {
 
   final MonacoEditorPainter _painter = MonacoEditorPainter();
   final LineLayoutCache _cache;
+  final TextMeasurementCache _measurement;
   int _cacheVersion = 0;
 
   MonacoEditorController _controller;
@@ -42,6 +54,12 @@ class RenderMonacoEditor extends RenderBox {
   double _charWidth;
   double _lineHeight;
   double _gutterWidth;
+  double _minimapWidth;
+  double _glyphMarginWidth;
+  double _lineNumbersLeft;
+  double _lineNumbersWidth;
+  double _decorationsLeft;
+  double _decorationsWidth;
   double _padding;
 
   /// Document lines in visual order (folded regions hidden).
@@ -79,6 +97,8 @@ class RenderMonacoEditor extends RenderBox {
     _controller = value;
     _controller.addListener(_onControllerChanged);
     _cache.ensureStyle(_controller.options.textStyle);
+    _measurement.ensure(
+        _controller.options.textStyle, _controller.options.tabSize);
     _cacheVersion = _controller.version;
     _rebuildVisibleLines();
     markNeedsLayout();
@@ -114,6 +134,48 @@ class RenderMonacoEditor extends RenderBox {
     markNeedsLayout();
   }
 
+  double get minimapWidth => _minimapWidth;
+  set minimapWidth(double value) {
+    if (value == _minimapWidth) return;
+    _minimapWidth = value;
+    markNeedsPaint();
+  }
+
+  double get glyphMarginWidth => _glyphMarginWidth;
+  set glyphMarginWidth(double value) {
+    if (value == _glyphMarginWidth) return;
+    _glyphMarginWidth = value;
+    markNeedsPaint();
+  }
+
+  double get lineNumbersLeft => _lineNumbersLeft;
+  set lineNumbersLeft(double value) {
+    if (value == _lineNumbersLeft) return;
+    _lineNumbersLeft = value;
+    markNeedsPaint();
+  }
+
+  double get lineNumbersWidth => _lineNumbersWidth;
+  set lineNumbersWidth(double value) {
+    if (value == _lineNumbersWidth) return;
+    _lineNumbersWidth = value;
+    markNeedsPaint();
+  }
+
+  double get decorationsLeft => _decorationsLeft;
+  set decorationsLeft(double value) {
+    if (value == _decorationsLeft) return;
+    _decorationsLeft = value;
+    markNeedsPaint();
+  }
+
+  double get decorationsWidth => _decorationsWidth;
+  set decorationsWidth(double value) {
+    if (value == _decorationsWidth) return;
+    _decorationsWidth = value;
+    markNeedsPaint();
+  }
+
   double get padding => _padding;
   set padding(double value) {
     if (value == _padding) return;
@@ -146,11 +208,13 @@ class RenderMonacoEditor extends RenderBox {
     final MonacoPosition active = selections.first.active;
     final int? row = _rowOfLine[active.lineNumber];
     if (row == null) return null;
+    final LineTextMetrics metrics = _measurement.metricsFor(
+        active.lineNumber, _controller.lineAt(active.lineNumber));
     return Rect.fromLTWH(
       _padding +
           _gutterWidth -
           _scroll.offset.dx +
-          (active.column - 1) * _charWidth,
+          metrics.xForColumn(active.column),
       _padding + row * _lineHeight - _scroll.offset.dy,
       1.5,
       _lineHeight,
@@ -248,8 +312,11 @@ class RenderMonacoEditor extends RenderBox {
     size = constraints.biggest;
 
     _cache.ensureStyle(_controller.options.textStyle);
+    _measurement.ensure(
+        _controller.options.textStyle, _controller.options.tabSize);
     if (_cacheVersion != _controller.version) {
       _cache.clear();
+      _measurement.clear();
       _cacheVersion = _controller.version;
     }
     _rebuildVisibleLines();
@@ -290,10 +357,17 @@ class RenderMonacoEditor extends RenderBox {
       theme: _controller.theme,
       options: _controller.options,
       cache: _cache,
+      measurement: _measurement,
       scrollOffset: _scroll.offset,
       charWidth: _charWidth,
       lineHeight: _lineHeight,
       gutterWidth: _gutterWidth,
+      minimapWidth: minimapPaintedWidth,
+      glyphMarginWidth: _glyphMarginWidth,
+      lineNumbersLeft: _lineNumbersLeft,
+      lineNumbersWidth: _lineNumbersWidth,
+      decorationsLeft: _decorationsLeft,
+      decorationsWidth: _decorationsWidth,
       padding: _padding,
       visibleLines: slice,
       rowOfLine: _rowOfLine,
@@ -313,7 +387,8 @@ class RenderMonacoEditor extends RenderBox {
   /// [MinimapLayer]'s geometry.
   double get minimapPaintedWidth {
     if (!_controller.options.showMinimap || size.width <= 0) return 0;
-    return math.min(_controller.options.minimapWidth, size.width * 0.3);
+    if (_minimapWidth <= 0) return 0;
+    return math.min(_minimapWidth, size.width * 0.3);
   }
 
   /// Whether [local] falls inside the minimap column (right edge).
@@ -374,7 +449,8 @@ class RenderMonacoEditor extends RenderBox {
       _visibleLines.length - 1,
     );
     final int line = _visibleLines[row];
-    final int col = (contentX / _charWidth).round() + 1;
+    final int col = _measurement
+        .columnForX(line, _controller.lineAt(line), contentX);
     final int maxCol = _controller.lineLength(line) + 1;
     return MonacoPosition(line, col.clamp(1, maxCol < 1 ? 1 : maxCol));
   }
@@ -382,10 +458,12 @@ class RenderMonacoEditor extends RenderBox {
   /// Inverse of [getPositionForOffset]: 1-based position → viewport-local pixel.
   Offset getOffsetForPosition(MonacoPosition position) {
     final int row = _rowOfLine[position.lineNumber] ?? 0;
+    final LineTextMetrics metrics = _measurement.metricsFor(
+        position.lineNumber, _controller.lineAt(position.lineNumber));
     return Offset(
       _padding +
           _gutterWidth +
-          (position.column - 1) * _charWidth -
+          metrics.xForColumn(position.column) -
           _scroll.offset.dx,
       _padding + row * _lineHeight - _scroll.offset.dy,
     );
@@ -396,6 +474,7 @@ class RenderMonacoEditor extends RenderBox {
     _controller.removeListener(_onControllerChanged);
     _scroll.removeListener(_onScrollChanged);
     _cache.dispose();
+    _measurement.dispose();
     super.dispose();
   }
 }
