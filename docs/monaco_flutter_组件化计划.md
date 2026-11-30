@@ -120,8 +120,10 @@ abstract class IMonacoHost {
   测试：`monaco_flutter_m5_test.dart`(8)。
 
 ### 后续（本阶段外）
-- M6 Diff / Multi-Diff（3–4 周）
-- M7 移动端触摸/选择、性能打磨、发布（3–5 周）
+- [x] **M6 Diff（基础）**：`diff/diff_model.dart`（行级 LCS）+ `DiffEditorController` + `DiffEditor`（左右双栏；删除红 / 新增绿高亮）
+- [ ] M6 Multi-Diff（多文件 diff）待补
+- [ ] M7 移动端触摸/选择、性能打磨、发布（3–5 周）
+- 状态：M6 单文件 Diff 已落地；测试 `monaco_flutter_m6_test.dart`(6)（VM + Chrome）。
 
 ---
 

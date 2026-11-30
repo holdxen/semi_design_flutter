@@ -36,3 +36,6 @@ export 'src/render/layers/bracket_pairs_layer.dart';
 export 'src/render/monaco_editor_painter.dart';
 export 'src/render/monaco_editor_render_object.dart';
 export 'src/widget/monaco_editor.dart';
+export 'src/diff/diff_model.dart';
+export 'src/diff/diff_editor_controller.dart';
+export 'src/diff/diff_editor.dart';
