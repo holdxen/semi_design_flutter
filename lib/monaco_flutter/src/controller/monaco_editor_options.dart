@@ -8,6 +8,7 @@ class MonacoEditorOptions {
     this.readOnly = false,
     this.fontSize = 14,
     this.fontFamily = 'monospace',
+    this.fontFamilyFallback = const <String>['Menlo', 'Consolas', 'Courier New', 'monospace'],
     this.lineHeight = 1.4,
     this.tabSize = 4,
     this.showLineNumbers = true,
@@ -29,6 +30,9 @@ class MonacoEditorOptions {
   final bool readOnly;
   final double fontSize;
   final String fontFamily;
+
+  /// Fallback font stack (Monaco-like) used when [fontFamily] is unavailable.
+  final List<String> fontFamilyFallback;
 
   /// Multiplier of [fontSize] used for the line height.
   final double lineHeight;
@@ -92,6 +96,7 @@ class MonacoEditorOptions {
   TextStyle get textStyle => TextStyle(
         fontSize: fontSize,
         fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
         height: lineHeight,
         letterSpacing: letterSpacing,
       );
@@ -100,6 +105,7 @@ class MonacoEditorOptions {
     bool? readOnly,
     double? fontSize,
     String? fontFamily,
+    List<String>? fontFamilyFallback,
     double? lineHeight,
     int? tabSize,
     bool? showLineNumbers,
@@ -121,6 +127,7 @@ class MonacoEditorOptions {
       readOnly: readOnly ?? this.readOnly,
       fontSize: fontSize ?? this.fontSize,
       fontFamily: fontFamily ?? this.fontFamily,
+      fontFamilyFallback: fontFamilyFallback ?? this.fontFamilyFallback,
       lineHeight: lineHeight ?? this.lineHeight,
       tabSize: tabSize ?? this.tabSize,
       showLineNumbers: showLineNumbers ?? this.showLineNumbers,

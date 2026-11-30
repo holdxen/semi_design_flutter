@@ -57,7 +57,8 @@ class TextLayer extends MonacoLayer {
       if (end > start) {
         spans.add(TextSpan(
           text: content.substring(start, end),
-          style: ctx.textStyle.copyWith(color: _colorFor(ctx, t.type)),
+          style: ctx.textStyle
+              .copyWith(color: _colorFor(ctx, t.type, scope: t.scope)),
         ));
       }
       pos = end > pos ? end : pos;
@@ -68,14 +69,10 @@ class TextLayer extends MonacoLayer {
     return spans;
   }
 
-  Color _colorFor(MonacoPaintContext ctx, MonacoTokenType type) {
-    final String scope = switch (type) {
-      MonacoTokenType.keyword => 'keyword',
-      MonacoTokenType.string => 'string',
-      MonacoTokenType.comment => 'comment',
-      MonacoTokenType.number => 'number',
-    };
-    final Color? themed = ctx.theme.tokenColors[scope];
+  Color _colorFor(MonacoPaintContext ctx, MonacoTokenType type,
+      {String? scope}) {
+    final String s = scope ?? _scopeOf(type);
+    final Color? themed = ctx.theme.tokenColors[s];
     if (themed != null) return themed;
     switch (type) {
       case MonacoTokenType.keyword:
@@ -86,6 +83,16 @@ class TextLayer extends MonacoLayer {
         return ctx.theme.tokenComment;
       case MonacoTokenType.number:
         return ctx.theme.tokenNumber;
+      case MonacoTokenType.plain:
+        return ctx.theme.foreground;
     }
   }
+
+  static String _scopeOf(MonacoTokenType type) => switch (type) {
+        MonacoTokenType.keyword => 'keyword',
+        MonacoTokenType.string => 'string',
+        MonacoTokenType.comment => 'comment',
+        MonacoTokenType.number => 'number',
+        MonacoTokenType.plain => 'plain',
+      };
 }

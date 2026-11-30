@@ -168,6 +168,7 @@ abstract class IMonacoHost {
 - [x] 布局常数：`lineNumbersMinChars` / `lineDecorationsWidth` / `glyphMargin` / `glyphMarginWidth` + `gutterWidthFor(...)`（Monaco 风格行号槽宽度）
 - [x] 字体：新增 `letterSpacing` 注入 `textStyle`
 - [x] 高亮颜色：`TextLayer` 优先使用主题 `tokenColors[scope]`（keyword/string/comment/number）
-- [ ] V1b：接移植 tokenizer 产出真实 scope（当前仍为 `SimpleRegexHighlighter`）
+- [x] **V1b**：`ScopeRegexHighlighter`（keyword/type/variable/constant/number/string/comment/operator scope）+ `FunctionSyntaxHighlighter` 接缝（可插入移植 Monarch lexer 的 scope 输出）；`fontFamilyFallback` Monaco 风格字体栈
+- 说明：移植引擎的 Monarch lexer 需语言定义（仓库未自带语言包），故以可插拔接缝提供，接入具体语言 tokenizer 时无需改渲染层
 - [ ] V2：光标闪烁、圆角选区、空白符渲染、minimap 真实缩放字形
-- 测试：`monaco_flutter_visual_test.dart`(6)；golden 已按新主题/布局重新生成并通过；全量 **112** 测试 VM 全绿，visual 6 项 Chrome 通过。
+- 测试：`monaco_flutter_visual_test.dart`(6)；golden 已按新主题/布局重新生成并通过；全量 **116** 测试 VM 全绿，visual 10 项 Chrome 通过。

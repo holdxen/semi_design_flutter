@@ -50,4 +50,40 @@ void main() {
       expect(o.textStyle.letterSpacing, 1.25);
     });
   });
+
+  group('V1b tokenizer scopes + font', () {
+    test('ScopeRegexHighlighter emits Monaco-like scopes', () {
+      const ScopeRegexHighlighter h = ScopeRegexHighlighter();
+      final List<MonacoToken> toks = h.tokenizeLine('final int x = 1; // c');
+      final Set<String?> scopes =
+          toks.map((MonacoToken t) => t.scope).toSet();
+      expect(scopes.contains('keyword'), isTrue); // final
+      expect(scopes.contains('type'), isTrue); // int
+      expect(scopes.contains('variable'), isTrue); // x
+      expect(scopes.contains('operator'), isTrue); // =
+      expect(scopes.contains('number'), isTrue); // 1
+      expect(scopes.contains('comment'), isTrue); // // c
+    });
+
+    test('FunctionSyntaxHighlighter adapts an external tokenizer', () {
+      final FunctionSyntaxHighlighter f = FunctionSyntaxHighlighter(
+        (String line) => <MonacoToken>[
+          const MonacoToken(0, 3, MonacoTokenType.keyword, scope: 'keyword'),
+        ],
+      );
+      expect(f.tokenizeLine('abc').single.scope, 'keyword');
+    });
+
+    test('theme provides type/variable token colors', () {
+      final MonacoTheme t = MonacoThemeBridge.light();
+      expect(t.tokenColors['type'], isNotNull);
+      expect(t.tokenColors['variable'], isNotNull);
+    });
+
+    test('fontFamilyFallback is a Monaco-like stack', () {
+      const MonacoEditorOptions o = MonacoEditorOptions();
+      expect(o.textStyle.fontFamilyFallback, isNotNull);
+      expect(o.textStyle.fontFamilyFallback!.contains('Menlo'), isTrue);
+    });
+  });
 }
