@@ -1,5 +1,5 @@
 name: semi_design_flutter
-description: "A new Flutter package project."
+description: "Semi Design Flutter components + a pure-Flutter Monaco code editor (lib/monaco_flutter)."
 version: 0.0.1
 homepage:
 
