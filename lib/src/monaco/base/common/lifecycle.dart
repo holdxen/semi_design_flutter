@@ -501,6 +501,10 @@ abstract class Disposable implements IDisposable {
 
   final DisposableStore _store = DisposableStore();
 
+  /// Convenience accessor mirroring TS code that reads `this._store.isDisposed`
+  /// (the backing store is otherwise private to this library).
+  bool get isDisposed => _store.isDisposed;
+
   Disposable() {
     trackDisposable(this);
     setParentOfDisposable(_store, this);

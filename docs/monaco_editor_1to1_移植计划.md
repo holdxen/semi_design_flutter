@@ -3819,3 +3819,10 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 适配：未移植的 `rename.ts`（`hasProvider`/`rawRename`）通过本地 `hasProvider`（`registry.ordered().isNotEmpty`）与可注入 `renameRawRenameImpl` 桥接（未注入时抛 `StateError`）；`ITextModel`/editor services/tokenization/`WordDefinition` 以 `dynamic` 消费；`WorkspaceEdit & Rejection` → `Map<String,Object?>`；`Codicon.replaceAll` → `ThemeIcon('replace-all')`；`ICommandService.executeCommand<T>` → 无泛型。
 - [x] 测试 `test/monaco_batch902_test.dart`（5 case 全绿）：`RenameKind.fromString`、`hasProvider`、`inferRename` 的 foo→bar 单一 rename、相同文本返回 null、插入含空白字符不视为 rename。
 - [x] `dart analyze`：新增生产文件 **0 error / 0 warning**；测试文件零 issue。
+
+### inlineCompletionsSource 依赖审计与基础 API 准备（2026-11-30，累计仍 1590/1693 文件 tested）
+
+- [x] 审计 `inlineCompletionsSource.ts`（740 行）的全部依赖，确认已有 Dart 实现：`observableReducerSettable`/`IReducerOptions`、`recordChangesLazy`/`ChangeSummary`、`derived`、`runOnChange`、`transaction`、`RunOnceScheduler`、`MutableDisposable`、`toDisposable`（lifecycle）、`offsetEditFromContentChanges`、`isCompletionsEnabledFromObject`、`IFeatureDebounceInformation`、`StructuredLogger`（DI 以字符串标识创建，见 changeRecorder.dart）、`InlineCompletionEndOfLifeEvent`（命名构造）、`DataChannelForwardingTelemetryService`、`observableConfigValue`、`ITextModelService`、`wait`（inlineCompletions/utils.dart）。
+- [x] **修正 API 适配认知**：`StringEdit.compose` → `composeStatic`；`value.set(v, tx)` → `set(v, tx, change)`；`obs.map(owner, fn)` → `map((v, reader) => ...)`；`derived(owner, fn)` → `derived(owner, (reader) => ...)`；`createInstance(Class, args)` 在 Dart 侧沿用 changeRecorder 的字符串标识形式；`runOnChange` 回调需接受 `(value, previous, deltas)`。
+- [x] 补齐 `Disposable.isDisposed`（读取内部 `_store.isDisposed`，对应 TS `this._store.isDisposed`）；`dart analyze lifecycle.dart` 0 error/0 warning。
+- [ ] 下一步：按修正后的映射整体移植 `inlineCompletionsSource.dart`（纯逻辑类 UpdateRequest/RequestResponseData/UpdateOperation/InlineCompletionsState 精确移植 + `_state` reducer + `fetch()` 编排）。

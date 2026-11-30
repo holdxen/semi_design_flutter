@@ -1,0 +1,13 @@
+{
+  "batch": 903,
+  "kind": "prep",
+  "source": "editor/contrib/inlineCompletions/browser/model/inlineCompletionsSource.ts (dependency audit)",
+  "sourceLines": 740,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/base/common/lifecycle.dart",
+  "change": "add Disposable.isDisposed (reads backing store)",
+  "analyze": "pass: 0 errors / 0 warnings (dart analyze lifecycle.dart)",
+  "note": "Dependency audit for inlineCompletionsSource: all major APIs already ported; corrected API-name/signature mapping. No ledger change.",
+  "next": ["inlineCompletionsSource.dart full port", "inlineCompletionsModel.ts"],
+  "planSection": "### inlineCompletionsSource 依赖审计与基础 API 准备（2026-11-30，累计仍 1590/1693 文件 tested）"
+}
