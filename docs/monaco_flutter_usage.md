@@ -19,6 +19,10 @@ MonacoEditor(controller: controller)
 ```
 
 > 组件需置于 `MaterialApp` / `Scaffold` 内（查找栏/右键菜单/IME 需要 Material 环境）。
+>
+> `MonacoEditor` 会铺满父级给它的约束：用 `Expanded`（有界高度）或
+> `SizedBox(width:, height:)` 控制尺寸；不要放在无界约束里（例如未设高度的
+> `Column`/`ListView` 子项），否则无法计算视口。
 
 ## 2. 常用能力
 

@@ -155,9 +155,10 @@ class _MonacoEditorPageState extends State<MonacoEditorPage> {
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
+            mainAxisSize: MainAxisSize.max,
             children: <Widget>[
               SizedBox(
                 width: 220,
@@ -181,8 +182,9 @@ class _MonacoEditorPageState extends State<MonacoEditorPage> {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 560,
+          // Expanded so the editor follows the window size instead of a fixed
+          // 560px box (the demo shell gives this page a bounded height).
+          Expanded(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border.all(color: const Color(0x33000000)),
