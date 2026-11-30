@@ -88,4 +88,89 @@ c.escapeRegExp = escapeRe('a+b*c?');
 c.convertSimple = simple2re('foo*bar.baz');
 c.joinStrings = joinStrings([1, null, 'a', false, 0], ',');
 
-console.log(JSON.stringify(c, null, 2));
+
+// --- arrays / maps / collections ---
+const a = {};
+const range = (fromOrTo, to) => {
+  const from = to === undefined ? 0 : fromOrTo;
+  const end = to === undefined ? fromOrTo : to;
+  const res = [];
+  if (from <= end) { for (let i = from; i < end; i++) res.push(i); }
+  else { for (let i = from; i > end; i--) res.push(i); }
+  return res;
+};
+const binarySearch2 = (length, compareToKey) => {
+  let low = 0, high = length - 1;
+  while (low <= high) {
+    const mid = Math.trunc((low + high) / 2);
+    const comp = compareToKey(mid);
+    if (comp < 0) low = mid + 1;
+    else if (comp > 0) high = mid - 1;
+    else return mid;
+  }
+  return -(low + 1);
+};
+const move = (arr, from, to) => { const [v] = arr.splice(from, 1); arr.splice(to, 0, v); };
+const distinct = (arr, keyFn = (x) => x) => {
+  const seen = new Set();
+  return arr.filter((e) => { const k = keyFn(e); if (seen.has(k)) return false; seen.add(k); return true; });
+};
+const uniqueFilterKeys = (arr, keyFn) => {
+  const seen = new Set();
+  return arr.filter((e) => { const k = keyFn(e); if (seen.has(k)) return false; seen.add(k); return true; });
+};
+const sum = (arr) => arr.reduce((x, y) => x + y, 0);
+const isFalsyOrEmpty = (o) => !Array.isArray(o) || o.length === 0;
+const commonPrefixLength = (one, other, eq = (x, y) => x === y) => {
+  let r = 0;
+  for (let i = 0; i < Math.min(one.length, other.length) && eq(one[i], other[i]); i++) r++;
+  return r;
+};
+a.range3 = range(3);
+a.range2_5 = range(2, 5);
+a.range5_2 = range(5, 2);
+a.binary_found = binarySearch2(5, (i) => [1, 3, 5, 7, 9][i] - 7);
+a.binary_missing = binarySearch2(5, (i) => [1, 3, 5, 7, 9][i] - 4);
+const moved = ['a', 'b', 'c']; move(moved, 0, 2); a.move = moved;
+a.distinct = distinct([1, 2, 1, 3, 2]);
+a.uniqueFilter = uniqueFilterKeys([1, 2, 3, 4, 5], (x) => x % 2);
+a.sum = sum([1, 2, 3]);
+a.sumEmpty = sum([]);
+a.falsyNull = isFalsyOrEmpty(null);
+a.falsyEmpty = isFalsyOrEmpty([]);
+a.falsyNonEmpty = isFalsyOrEmpty([1]);
+a.commonPrefix = commonPrefixLength([1, 2, 3], [1, 2, 4]);
+
+const getOrSet = (m, k, v) => {
+  let r = m[k];
+  if (r == null) { r = v; m[k] = v; }
+  return r;
+};
+a.getOrSet_existing = getOrSet({ a: 0 }, 'a', 5);
+const gm = {}; a.getOrSet_missing = getOrSet(gm, 'x', 7);
+a.getOrSet_mapAfter = gm;
+const mapToString = (m) => `Map(${m.size}) {${[...m.entries()].map(([k, v]) => `${k} => ${v}`).join(', ')}}`;
+const setToString = (s) => `Set(${s.size}) {${[...s].map(String).join(', ')}}`;
+a.mapToString = mapToString(new Map([['a', 1], ['b', true]]));
+a.setToString = setToString(new Set(['x', 2]));
+const mapsStrictEqualIgnoreOrder = (x, y) => {
+  if (x === y) return true;
+  const kx = Object.keys(x), ky = Object.keys(y);
+  if (kx.length !== ky.length) return false;
+  return kx.every((k) => Object.prototype.hasOwnProperty.call(y, k) && y[k] === x[k]);
+};
+a.mapEqualOrder = mapsStrictEqualIgnoreOrder({ a: 1, b: 2 }, { b: 2, a: 1 });
+a.mapNotEqual = mapsStrictEqualIgnoreOrder({ a: 1 }, { a: 2 });
+const equalSets = (x, y) => {
+  if (x === y) return true;
+  if (x.size !== y.size) return false;
+  for (const v of x) if (!y.has(v)) return false;
+  return true;
+};
+a.setsEqual = equalSets(new Set([1, 2]), new Set([2, 1]));
+a.setsNotEqual = equalSets(new Set([1]), new Set([2]));
+const intersection = (setA, setB) => { const r = new Set(); for (const e of setB) if (setA.has(e)) r.add(e); return [...r]; };
+a.intersection = intersection(new Set([1, 2, 3]), [3, 2, 4]);
+
+console.log(JSON.stringify({ ...c, arrays: a }, null, 2));
+

@@ -73,6 +73,8 @@ result             : OK (with warnings)
   `getIndentationLength` / `escape` / `escapeRegExpCharacters` /
   `convertSimple2RegExpPattern` / `joinStrings`。
 
+扩展：`arrays`（range/binarySearch2/move/distinct/uniqueFilter/sum/commonPrefixLength/isFalsyOrEmpty）、`map`（getOrSet/mapToString/setToString/mapsStrictEqualIgnoreOrder）、`collections`（equalSets/intersection）也已对拍（`test/monaco_flutter_js_semantics_collections_test.dart`）。
+
 **已抓到并修复的真实 bug**：Dart `String.split(RegExp)` 不保留捕获组，而 JS `split`
 会保留；`splitLinesIncludeSeparators` 依赖 JS 语义，已改为 `allMatches` 手工拼装。
 
