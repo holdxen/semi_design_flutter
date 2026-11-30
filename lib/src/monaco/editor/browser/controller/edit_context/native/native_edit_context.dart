@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/browser/controller/edit_context/native/nativeEditContext.ts @bfbf12b (624 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/browser/controller/editContext/native/nativeEditContext.ts @bfbf12b (624 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (mechanical only; no refactoring of the algorithm):
 //   - Browser DOM, `EditContext`, `FastDomNode`, focus tracker, screen reader

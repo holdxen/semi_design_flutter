@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/margin_decorations/
+// Port of vscode/src/vs/editor/browser/viewParts/marginDecorations/
 //   marginDecorations.ts
 // Translated 1:1 from TypeScript.
 //

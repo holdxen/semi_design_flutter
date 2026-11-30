@@ -1,5 +1,5 @@
 // batch908: focused verification of
-// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/
+// editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsViews/
 // inlineEditsCollapsedView.ts
 //
 // Truth source: tool/ts2dart/_batch908_truth.cjs, which extracts the REAL

@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/code_action/common/types.ts
+// 1:1 port of vs/editor/contrib/codeAction/common/types.ts
 // Erased TS interfaces (CodeAction / CodeActionProvider / ...) are local
 // carriers; runtime enums/classes are ported verbatim.
 // Runtime truth: tool/ts2dart/_batch269_truth.cjs (recursive TS transpile+vm).

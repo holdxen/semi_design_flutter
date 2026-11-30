@@ -1,4 +1,4 @@
-// 1:1 replay of bracketPairsTextModelPart/bracket_pairs_tree/parser.ts:
+// 1:1 replay of bracketPairsTextModelPart/bracketPairsTree/parser.ts:
 // parseDocument over fake token streams (plain text, simple/unclosed/nested
 // pairs, unmatched/mismatched close brackets, multiple closure sets, empty
 // input/pair), old-node cache reuse identity, the unsupported

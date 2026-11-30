@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/view_parts/word_wrap_indicator/wordWrapIndicator.ts`.
+//   `editor/browser/view_parts/wordWrapIndicator/wordWrapIndicator.ts`.
 // Truth: `tool/ts2dart/_batch403_truth.cjs` -> `batch403_truth.json`.
 import 'dart:convert';
 import 'dart:io';

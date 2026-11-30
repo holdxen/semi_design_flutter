@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/contrib/document_symbols/test/browser/outlineModel.test.ts
+// 1:1 port of vs/editor/contrib/documentSymbols/test/browser/outlineModel.test.ts
 // @bfbf12b (226 lines). Test-file port: the 3 synchronous `updateMarker` cases
 // are translated 1:1 against the already-tested outlineModel.dart (real
 // OutlineElement / OutlineGroup / OutlineMarker / OutlineDocumentSymbol). The 2

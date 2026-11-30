@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/cursor_undo/test/browser/cursorUndo.test.ts
+// Port of vscode/src/vs/editor/contrib/cursorUndo/test/browser/cursorUndo.test.ts
 // @bfbf12b (62 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: `withTestCodeEditor` and the editor commands are headless

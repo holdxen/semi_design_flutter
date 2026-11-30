@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/browser/widget/diff_editor/diffProviderFactoryService.ts
+// 1:1 port of vscode/src/vs/editor/browser/widget/diffEditor/diffProviderFactoryService.ts
 // File-local carriers and replay configurators mirror the truth harness seams.
 // Dart has no top-level statements, so the module-level decorator/singleton
 // side effects are exposed through the idempotent `ensureRegistered()` gate.

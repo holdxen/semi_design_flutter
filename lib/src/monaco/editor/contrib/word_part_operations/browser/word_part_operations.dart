@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/word_part_operations/browser/
+// Port of vscode/src/vs/editor/contrib/wordPartOperations/browser/
 // wordPartOperations.ts @bfbf12b (157 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: base commands come from wordOperationsContracts.dart carrier;

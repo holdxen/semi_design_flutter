@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_model/viewModelDecoration.ts
+// Port of vscode/src/vs/editor/common/viewModel/viewModelDecoration.ts
 // Translated 1:1 from TypeScript.
 //
 // `ViewModelDecoration` is already declared in `viewModel.dart` (the port's

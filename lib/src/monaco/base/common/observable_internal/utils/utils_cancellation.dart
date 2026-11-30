@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/utils/utilsCancellation.ts
+// Port of vscode/src/vs/base/common/observableInternal/utils/utilsCancellation.ts
 // Translated 1:1. TS `new Promise((resolve, reject) => ...)` maps to a
 // Completer; the ignore-early-dispose logic (`isImmediateRun`/`shouldDispose`)
 // is preserved verbatim.

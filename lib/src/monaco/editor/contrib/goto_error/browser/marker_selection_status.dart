@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/goto_error/browser/markerSelectionStatus.ts
+// Port of vscode/src/vs/editor/contrib/gotoError/browser/markerSelectionStatus.ts
 // (71 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased TS interfaces (`ICodeEditor`, `IContextKeyService`,

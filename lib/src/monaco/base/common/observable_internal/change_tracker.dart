@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/changeTracker.ts
+// Port of vscode/src/vs/base/common/observableInternal/changeTracker.ts
 // Translated 1:1. TypeScript generic mapped/conditional types (which only
 // shape compile-time summaries) are represented with `Object?` carriers and
 // `Map<String, Object?>`; runtime behavior is preserved exactly.

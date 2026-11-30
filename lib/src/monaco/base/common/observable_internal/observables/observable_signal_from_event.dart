@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/observables/observableSignalFromEvent.ts
+// Port of vscode/src/vs/base/common/observableInternal/observables/observableSignalFromEvent.ts
 // Translated 1:1. `Event<any>` is the callable listener-registration typedef;
 // `undefined` change is carried as Dart `null`.
 // ---------------------------------------------------------------------------

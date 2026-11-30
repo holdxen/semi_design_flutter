@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_model/modelLineProjection.ts
+// Port of vscode/src/vs/editor/common/viewModel/modelLineProjection.ts
 // (438 lines). Translated 1:1. Do not refactor.
 // Adaptations: `ISimpleModel` and view-line data are dynamic carriers.
 //  * `getViewLineData` pre-sizes its result list (JS arrays grow, Dart lists do

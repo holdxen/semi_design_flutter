@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/utils/valueWithChangeEvent.ts
+// Port of vscode/src/vs/base/common/observableInternal/utils/valueWithChangeEvent.ts
 // Translated 1:1. `Event.fromObservableLight` -> top-level
 // `eventFromObservableLight`; `instanceof` -> Dart `is`.
 // ---------------------------------------------------------------------------

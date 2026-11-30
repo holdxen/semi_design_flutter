@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/view_lines/rangeUtil.ts
+// Port of vscode/src/vs/editor/browser/viewParts/view_lines/rangeUtil.ts
 // Translated 1:1. Structure, members and semantics preserved.
 // Verified against the TypeScript transpile truth (batch439).
 //

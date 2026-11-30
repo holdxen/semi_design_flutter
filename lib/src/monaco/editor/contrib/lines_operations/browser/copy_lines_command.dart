@@ -1,4 +1,4 @@
-// 1:1 port of `editor/contrib/lines_operations/browser/copyLinesCommand.ts`.
+// 1:1 port of `editor/contrib/linesOperations/browser/copyLinesCommand.ts`.
 import '../../../common/commands/command_interfaces.dart';
 import '../../../common/core/range.dart';
 import '../../../common/core/selection.dart';

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/base.ts
+// Port of vscode/src/vs/base/common/observableInternal/base.ts
 // Translated 1:1. TypeScript interfaces become Dart abstract classes; the
 // type-only `readonly TChange` marker member is omitted (compile-time only).
 // `console.error` is injected via `consoleError` to keep the port platform

@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/color_picker/browser/standalone_color_picker/standaloneColorPickerWidget.ts @bfbf12b (230 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerWidget.ts @bfbf12b (230 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - DOM, Emitter, MutableDisposable, context keys, instantiation service,

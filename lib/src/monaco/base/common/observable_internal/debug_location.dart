@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/base/common/observable_internal/debugLocation.ts
+// vscode/src/vs/base/common/observableInternal/debugLocation.ts
 // Mirrors the DebugLocation namespace, DebugLocationImpl, ILocation and
 // parseLine file-for-file. In TS `DebugLocation` is both a type alias and a
 // namespace; Dart cannot have a typedef and a class with the same name, so the

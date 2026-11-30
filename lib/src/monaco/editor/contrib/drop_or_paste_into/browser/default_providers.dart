@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/drop_or_paste_into/browser/defaultProviders.ts
+// Port of vscode/src/vs/editor/contrib/dropOrPasteInto/browser/defaultProviders.ts
 // (266 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased TS interfaces (`DocumentPasteEdit`, sessions,

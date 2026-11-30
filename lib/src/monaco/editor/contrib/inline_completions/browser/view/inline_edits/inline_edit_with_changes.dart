@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/inlineEditWithChanges.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditWithChanges.ts
 // (47 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: inline suggestion item / action / command are opaque carriers.

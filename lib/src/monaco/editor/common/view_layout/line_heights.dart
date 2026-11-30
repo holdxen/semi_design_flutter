@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_layout/lineHeights.ts
+// Port of vscode/src/vs/editor/common/viewLayout/lineHeights.ts
 // Translated 1:1 from TypeScript. `const enum PendingChangeKind` -> class with
 // static const int; TS `Infinity` -> double.infinity (num); `ArrayMap<K,T>` ->
 // Map<K,List<T>>; `splice`/`reduce`/`Set` mapped to Dart equivalents.

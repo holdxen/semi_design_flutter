@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/browser/widget/diff_editor/delegatingEditorImpl.ts
+// 1:1 port of vscode/src/vs/editor/browser/widget/diffEditor/delegatingEditorImpl.ts
 // File-local carriers and replay configurators mirror the truth harness seams.
 
 import '../../../../base/common/event.dart' show Emitter, Event;

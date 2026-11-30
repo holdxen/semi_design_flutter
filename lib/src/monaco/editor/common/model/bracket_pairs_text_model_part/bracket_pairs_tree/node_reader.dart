@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/nodeReader.ts
+// Port of vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/nodeReader.ts
 // (136 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

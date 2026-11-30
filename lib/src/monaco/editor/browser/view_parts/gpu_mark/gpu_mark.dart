@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/gpu_mark/gpuMark.ts
+// Port of vscode/src/vs/editor/browser/viewParts/gpuMark/gpuMark.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // 1:1 port of
-// vscode/src/vs/editor/contrib/drop_or_paste_into/browser/pasteEditSession.ts
+// vscode/src/vs/editor/contrib/dropOrPasteInto/browser/pasteEditSession.ts
 // (22 lines).
 //
 // Adaptations:

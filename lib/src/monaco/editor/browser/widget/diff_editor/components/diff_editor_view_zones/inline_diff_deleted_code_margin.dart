@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diff_editor/components/diff_editor_view_zones/inlineDiffDeletedCodeMargin.ts
+// vscode/src/vs/editor/browser/widget/diffEditor/components/diffEditorViewZones/inlineDiffDeletedCodeMargin.ts
 //
 // File-local carriers reproduce the DOM/style/listener, Action/Codicon/ThemeIcon,
 // platform, editor/widget/model/service and mouse event boundaries; replay

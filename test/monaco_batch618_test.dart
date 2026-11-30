@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/unicode_highlighter/browser/bannerController.ts.
+// 1:1 replay of editor/contrib/unicodeHighlighter/browser/bannerController.ts.
 // Truth: tool/ts2dart/_batch618_truth.cjs -> batch618_truth.json.
 import 'dart:convert';
 import 'dart:io';

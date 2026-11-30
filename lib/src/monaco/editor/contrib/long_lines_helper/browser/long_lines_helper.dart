@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/long_lines_helper/browser/longLinesHelper.ts
+// Port of vscode/src/vs/editor/contrib/longLinesHelper/browser/longLinesHelper.ts
 // @bfbf12b
 // Translated 1:1. `EditorAction`/contribution registration carrier from
 // editorExtensionsContracts.dart (editorExtensions.ts pending); ICodeEditor

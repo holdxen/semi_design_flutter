@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/utils/runOnChange.ts
+// Port of vscode/src/vs/base/common/observableInternal/utils/runOnChange.ts
 // Translated 1:1. TS conditional type `RemoveUndefined<T>` -> `Object?`
 // carrier; `Promise<void>` -> `Future<void>`; the inline change-tracker object
 // literal -> a private carrier implementing IChangeTracker.

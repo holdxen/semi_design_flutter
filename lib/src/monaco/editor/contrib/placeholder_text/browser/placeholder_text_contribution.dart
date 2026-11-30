@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/placeholder_text/browser/placeholderTextContribution.ts
+// Port of vscode/src/vs/editor/contrib/placeholderText/browser/placeholderTextContribution.ts
 // (85 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: DOM/observable/code-editor layers are injectable narrow carriers

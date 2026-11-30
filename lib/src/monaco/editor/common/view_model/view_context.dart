@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_model/viewContext.ts
+// Port of vscode/src/vs/editor/common/viewModel/viewContext.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Carriers:

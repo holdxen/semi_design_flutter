@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/standalone/browser/toggle_high_contrast/toggleHighContrast.ts
+// Port of vscode/src/vs/editor/standalone/browser/toggleHighContrast/toggleHighContrast.ts
 // (42 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

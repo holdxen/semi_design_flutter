@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/code_action/browser/
+// Port of vscode/src/vs/editor/contrib/codeAction/browser/
 // codeActionKeybindingResolver.ts
 // Translated 1:1. Erased keybinding/code-action interfaces are local carriers;
 // command ids are the exported constants from codeAction.ts (that file is not

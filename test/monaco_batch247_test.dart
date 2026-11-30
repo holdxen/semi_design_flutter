@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/contrib/goto_error/browser/markerNavigationService.ts` (254 lines).
+// `editor/contrib/gotoError/browser/markerNavigationService.ts` (254 lines).
 //
 // `tool/ts2dart/_batch247_truth.cjs` runs the real module with the two injected
 // services scripted (marker snapshots, `problems.sortOrder`) and the real

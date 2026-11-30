@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/controller/edit_context/editContext.ts
+// Port of vscode/src/vs/editor/browser/controller/editContext/editContext.ts
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c (31 lines)
 // Translated 1:1 from TypeScript. Structure and member semantics preserved.
 //

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/color_picker/browser/colorPickerModel.ts
+// Port of vscode/src/vs/editor/contrib/colorPicker/browser/colorPickerModel.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // TS `IColorPresentation` is an erased interface; a minimal carrier is kept

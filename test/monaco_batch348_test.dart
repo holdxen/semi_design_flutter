@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/widget/code_editor/codeEditorContributions.ts` (165 lines).
+//   `editor/browser/widget/codeEditor/codeEditorContributions.ts` (165 lines).
 // Truth: `tool/ts2dart/_batch348_truth.cjs` -> `batch348_truth.json`.
 import 'dart:convert';
 import 'dart:io';

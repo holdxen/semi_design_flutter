@@ -1,5 +1,5 @@
 // batch913: focused verification of
-// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inlineEditsWordReplacementView.ts
+// editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsViews/inlineEditsWordReplacementView.ts
 //
 // Truth source: tool/ts2dart/_batch913_truth.cjs, which extracts the REAL
 // `_layout` derived body (no alternative-action branch). Values below are the

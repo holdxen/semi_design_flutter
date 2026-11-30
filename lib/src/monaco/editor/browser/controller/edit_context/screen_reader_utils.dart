@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/controller/edit_context/screenReaderUtils.ts
+// vscode/src/vs/editor/browser/controller/editContext/screenReaderUtils.ts
 //
 // The paged screen reader strategy plus the localized aria-label helper.
 //

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of
-// vscode/src/vs/editor/browser/controller/edit_context/native/screenReaderContentRich.ts
+// vscode/src/vs/editor/browser/controller/editContext/native/screenReaderContentRich.ts
 // @bfbf12b (399 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/color_picker/browser/standalone_color_picker/standaloneColorPickerActions.ts.
+// 1:1 replay of editor/contrib/color_picker/browser/standaloneColorPicker/standaloneColorPickerActions.ts.
 // Truth: tool/ts2dart/_batch562_truth.cjs -> batch562_truth.json.
 import 'dart:convert';
 import 'dart:io';

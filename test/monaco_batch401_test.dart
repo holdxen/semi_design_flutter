@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/contrib/document_symbols/browser/documentSymbols.ts` (26 lines).
+// `editor/contrib/documentSymbols/browser/documentSymbols.ts` (26 lines).
 // Truth: `tool/ts2dart/_batch401_truth.cjs` -> `batch401_truth.json`.
 import 'dart:convert';
 import 'dart:io';

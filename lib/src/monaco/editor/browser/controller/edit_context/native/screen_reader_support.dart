@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of
-// vscode/src/vs/editor/browser/controller/edit_context/native/screenReaderSupport.ts
+// vscode/src/vs/editor/browser/controller/editContext/native/screenReaderSupport.ts
 // @bfbf12b (194 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

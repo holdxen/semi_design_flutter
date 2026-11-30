@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/view_layout/lineHeights.test.ts
+// Port of vscode/src/vs/editor/test/common/viewLayout/lineHeights.test.ts
 // Translated 1:1. The 37 mocha cases become Dart functions with `assert`.
 // `ensureNoDisposablesAreLeakedInTestSuite()` is a suite-level harness hook and
 // is intentionally omitted here (the outer runner performs that check).

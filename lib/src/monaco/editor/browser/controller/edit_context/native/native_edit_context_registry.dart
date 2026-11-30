@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/controller/edit_context/native/nativeEditContextRegistry.ts
+// vscode/src/vs/editor/browser/controller/editContext/native/nativeEditContextRegistry.ts
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c
 //
 // Adaptations:

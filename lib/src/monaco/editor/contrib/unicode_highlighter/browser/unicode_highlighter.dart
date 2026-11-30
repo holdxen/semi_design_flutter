@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/unicode_highlighter/browser/
+// Port of vscode/src/vs/editor/contrib/unicodeHighlighter/browser/
 //   unicodeHighlighter.ts @bfbf12b (835 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

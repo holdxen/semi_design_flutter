@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/
-//   inlineEdits/inline_edits_views/inlineEditsLineReplacementView.ts @bfbf12b
+//   inlineEdits/inlineEditsViews/inlineEditsLineReplacementView.ts @bfbf12b
 //   (389 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

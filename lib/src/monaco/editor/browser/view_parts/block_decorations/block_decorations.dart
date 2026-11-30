@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/block_decorations/
+// Port of vscode/src/vs/editor/browser/viewParts/blockDecorations/
 //   blockDecorations.ts
 // Translated 1:1. Structure, members and semantics preserved.
 // Verified against the TypeScript transpile truth (batch437).

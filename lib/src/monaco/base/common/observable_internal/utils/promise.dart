@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/utils/promise.ts
+// Port of vscode/src/vs/base/common/observableInternal/utils/promise.ts
 // Translated 1:1. TS `Promise` -> `Future`; the `.then(onOk, onErr)` dual
 // handler maps to `then(...).catchError(...)` with the error rethrown, matching
 // the source's `throw error` in the rejection branch.

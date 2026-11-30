@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/overview_ruler/overviewRuler.ts
+// Port of vscode/src/vs/editor/browser/viewParts/overviewRuler/overviewRuler.ts
 // (173 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

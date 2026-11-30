@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/quick_access/browser/gotoLineQuickAccess.ts
+// Port of vscode/src/vs/editor/contrib/quickAccess/browser/gotoLineQuickAccess.ts
 // (245 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

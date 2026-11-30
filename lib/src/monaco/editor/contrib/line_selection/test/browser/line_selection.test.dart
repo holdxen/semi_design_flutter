@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/line_selection/test/browser/lineSelection.test.ts
+// Port of vscode/src/vs/editor/contrib/lineSelection/test/browser/lineSelection.test.ts
 // Truth: tool/ts2dart/_batch557_truth.cjs -> batch557_truth.json
 // ---------------------------------------------------------------------------
 

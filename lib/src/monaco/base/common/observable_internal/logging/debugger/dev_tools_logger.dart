@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/logging/debugger/devToolsLogger.ts
+// Port of vscode/src/vs/base/common/observableInternal/logging/debugger/devToolsLogger.ts
 // Translated 1:1. The debug channel's `createClient` callback installs the
 // notification/request handlers; those mirror the source object literals via
 // the value classes in debuggerApi.d.dart. State updates are `Map<String,Object?>`

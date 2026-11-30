@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/color_picker/browser/color.ts @bfbf12b
+// Port of vscode/src/vs/editor/contrib/colorPicker/browser/color.ts @bfbf12b
 // (115 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased interfaces are local carriers; `ITextModel` is read via

@@ -1,4 +1,4 @@
-// 1:1 port of `editor/contrib/caret_operations/browser/moveCaretCommand.ts`.
+// 1:1 port of `editor/contrib/caretOperations/browser/moveCaretCommand.ts`.
 // Interfaces ICommand / IEditOperationBuilder / ICursorStateComputerData /
 // ITextModel are erased per repo convention; their runtime contracts live in
 // `editor/common/commands/commandInterfaces.dart`.

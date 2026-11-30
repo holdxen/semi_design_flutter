@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/minimap/minimap.ts @bfbf12b
+// Port of vscode/src/vs/editor/browser/viewParts/minimap/minimap.ts @bfbf12b
 // (2437 lines). Translated 1:1 for the pure geometry/logic parts that do not
 // need the canvas rendering stack:
 //   * `MinimapLayout` (`getDesiredScrollTopFromDelta`,

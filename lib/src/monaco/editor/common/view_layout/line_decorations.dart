@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_layout/lineDecorations.ts
+// Port of vscode/src/vs/editor/common/viewLayout/lineDecorations.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

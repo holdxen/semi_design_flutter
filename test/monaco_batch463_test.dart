@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/semantic_tokens/test/browser/documentSemanticTokens.test.ts
+// 1:1 replay of editor/contrib/semanticTokens/test/browser/documentSemanticTokens.test.ts
 // (edit-application subset). Truth: tool/ts2dart/_batch463_truth.cjs.
 import 'dart:convert';
 import 'dart:io';

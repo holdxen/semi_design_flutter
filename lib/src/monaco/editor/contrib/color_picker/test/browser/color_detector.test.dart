@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/color_picker/test/browser/colorDetector.test.ts @bfbf12b (110 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/colorPicker/test/browser/colorDetector.test.ts @bfbf12b (110 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the official suite bodies run against headless fakes for the
 // test editor, text model, styled container, language-feature registry and

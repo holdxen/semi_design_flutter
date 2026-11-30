@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/semantic_tokens/browser/
+// Port of vscode/src/vs/editor/contrib/semanticTokens/browser/
 // viewportSemanticTokens.ts @bfbf12b (183 lines). Translated 1:1.
 //
 // Adaptations: erased services/editor/model are read via `as dynamic`.

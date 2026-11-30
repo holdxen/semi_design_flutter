@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/observables/lazyObservableValue.ts
+// Port of vscode/src/vs/base/common/observableInternal/observables/lazyObservableValue.ts
 // Translated 1:1.
 // ---------------------------------------------------------------------------
 

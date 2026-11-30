@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/current_line_highlight/
+// Port of vscode/src/vs/editor/browser/viewParts/currentLineHighlight/
 //   currentLineHighlight.ts
 // Translated 1:1. Structure, members and semantics preserved.
 // Verified against the TypeScript transpile truth (batch436).

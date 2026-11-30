@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/reactions/autorunImpl.ts
+// Port of vscode/src/vs/base/common/observableInternal/reactions/autorunImpl.ts
 // Translated 1:1. `const enum AutorunState` -> static const ints (with the
 // state-to-string helper preserved); `Set<IObservable<any>>` ->
 // Set<IObservableWithChange<Object?, Object?>>; the inline IChangeContext

@@ -1,4 +1,4 @@
-// 1:1 replay of `editor/common/view_model/viewModelDecoration.ts`.
+// 1:1 replay of `editor/common/viewModel/viewModelDecoration.ts`.
 // Truth: `tool/ts2dart/_batch417_truth.cjs` -> `batch417_truth.json`.
 import 'dart:convert';
 import 'dart:io';

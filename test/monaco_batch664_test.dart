@@ -1,4 +1,4 @@
-// 1:1 replay of bracketPairsTextModelPart/bracket_pairs_tree/concat23Trees.ts:
+// 1:1 replay of bracketPairsTextModelPart/bracketPairsTree/concat23Trees.ts:
 // empty/single identities, same-height concatenation (2/3/4/5 items),
 // height-halving structure, input-array mutation, immutable lists, mixed
 // height binary merge (append/prepend paths) and height balancing.

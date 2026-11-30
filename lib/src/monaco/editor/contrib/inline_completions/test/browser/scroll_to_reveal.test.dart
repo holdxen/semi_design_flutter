@@ -3,7 +3,7 @@
 // scrollToReveal.test.ts
 // Runtime truth: tool/ts2dart/_batch633_truth.cjs
 // `scrollToReveal` is inlined 1:1 from the pending source file
-// inlineEditsViews/long_distance_hint/inlineEditsLongDistanceHint.ts.
+// inlineEditsViews/longDistanceHint/inlineEditsLongDistanceHint.ts.
 // ---------------------------------------------------------------------------
 
 import '../../../../common/core/ranges/offset_range.dart' show OffsetRange;

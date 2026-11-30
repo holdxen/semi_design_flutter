@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/quick_access/test/browser/gotoLineQuickAccess.test.ts
+// Port of vscode/src/vs/editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.ts
 // Truth: tool/ts2dart/_batch623_truth.cjs -> batch623_truth.json
 // ---------------------------------------------------------------------------
 

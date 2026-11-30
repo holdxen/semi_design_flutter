@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/view_parts/view_zones/viewZones.ts (423 lines)
+// vscode/src/vs/editor/browser/viewParts/viewZones/viewZones.ts (423 lines)
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c
 //
 // Adaptations:

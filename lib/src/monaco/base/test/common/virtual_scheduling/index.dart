@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/test/common/virtual_scheduling/index.ts
+// Port of vscode/src/vs/base/test/common/virtualScheduling/index.ts
 // Greenfield virtual scheduling primitives barrel.
 //
 // The TS source is a pure re-export barrel. Dart expresses the same

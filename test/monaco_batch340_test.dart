@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/view_parts/editor_scrollbar/editorScrollbar.ts` (189 lines).
+//   `editor/browser/view_parts/editorScrollbar/editorScrollbar.ts` (189 lines).
 // Truth: `tool/ts2dart/_batch340_truth.cjs` -> `batch340_truth.json`.
 import 'dart:convert';
 import 'dart:io';

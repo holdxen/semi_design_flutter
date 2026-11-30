@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/color_picker/browser/standalone_color_picker/standaloneColorPickerController.ts
+// Port of vscode/src/vs/editor/contrib/colorPicker/browser/standaloneColorPicker/standaloneColorPickerController.ts
 // (63 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the widget / editor / contribution interfaces are opaque

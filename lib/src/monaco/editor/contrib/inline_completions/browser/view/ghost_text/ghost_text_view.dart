@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/ghost_text/
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/ghostText/
 //   ghostTextView.ts @bfbf12b (702 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

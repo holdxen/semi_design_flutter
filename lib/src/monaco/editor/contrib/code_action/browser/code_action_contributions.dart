@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/code_action/browser/codeActionContributions.ts
+// Port of vscode/src/vs/editor/contrib/codeAction/browser/codeActionContributions.ts
 // (60 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: registries are injected as narrow callbacks so the registration

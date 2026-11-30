@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/experimental/reducer.ts
+// Port of vscode/src/vs/base/common/observableInternal/experimental/reducer.ts
 // Translated 1:1. TS union `T | (() => T)` is carried as Object? and
 // dispatched with `is Function`; the `SimplifyObservableWithChange` conditional
 // type collapses to IObservableWithChange at runtime.

@@ -1,5 +1,5 @@
 // 1:1 replay of
-// `editor/contrib/drop_or_paste_into/test/browser/editSort.test.ts` (69 lines).
+// `editor/contrib/dropOrPasteInto/test/browser/editSort.test.ts` (69 lines).
 // Truth: `tool/ts2dart/_batch452_truth.cjs` -> `batch452_truth.json`.
 import 'dart:convert';
 import 'dart:io';

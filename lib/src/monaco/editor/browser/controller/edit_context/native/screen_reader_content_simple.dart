@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of
-// vscode/src/vs/editor/browser/controller/edit_context/native/screenReaderContentSimple.ts
+// vscode/src/vs/editor/browser/controller/editContext/native/screenReaderContentSimple.ts
 // @bfbf12b (215 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

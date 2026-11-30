@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inlineEditsDeletionView.ts @bfbf12b (209 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsViews/inlineEditsDeletionView.ts @bfbf12b (209 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - DOM nodes (`n.div`), editor observables, theme colors and all browser

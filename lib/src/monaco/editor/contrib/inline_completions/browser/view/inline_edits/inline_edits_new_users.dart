@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/inlineEditsNewUsers.ts @bfbf12b (173 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsNewUsers.ts @bfbf12b (173 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ModelPerInlineEdit`, `InlineEditsGutterIndicator` and

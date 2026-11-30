@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_layout/linesLayout.ts
+// Port of vscode/src/vs/editor/common/viewLayout/linesLayout.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Adaptations (documented inline):

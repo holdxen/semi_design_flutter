@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/base/test/common/virtual_scheduling/runWithFakedTimers.ts
+// 1:1 port of vscode/src/vs/base/test/common/virtualScheduling/runWithFakedTimers.ts
 // Promise -> Future; global time API swap -> pushGlobalTimeApi bridge already
 // ported. `try/finally` + `didThrow` control flow preserved verbatim so that a
 // throwing `fn` never drains the virtual queue and never surfaces a rejection

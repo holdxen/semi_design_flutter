@@ -1,5 +1,5 @@
 // 1:1 translation of
-// vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/bracket_pairs_tree/smallImmutableSet.ts
+// vscode/src/vs/editor/common/model/bracket_pairs_text_model_part/bracketPairsTree/smallImmutableSet.ts
 
 const List<int> emptyArr = <int>[];
 

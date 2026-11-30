@@ -1,4 +1,4 @@
-/// 1:1 translation of `vs/editor/common/view_model/monospaceLineBreaksComputer.ts`.
+/// 1:1 translation of `vs/editor/common/viewModel/monospaceLineBreaksComputer.ts`.
 ///
 /// Adaptations (documented inline):
 ///  * `const enum CharacterClass` -> class with static const int members.

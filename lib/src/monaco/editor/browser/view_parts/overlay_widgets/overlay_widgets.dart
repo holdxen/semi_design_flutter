@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/overlay_widgets/overlayWidgets.ts
+// Port of vscode/src/vs/editor/browser/viewParts/overlayWidgets/overlayWidgets.ts
 // (241 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: FastDomNode / DOM element creation and `getDomNodePagePosition`

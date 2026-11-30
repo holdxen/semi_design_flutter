@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/transaction.ts
+// Port of vscode/src/vs/base/common/observableInternal/transaction.ts
 // Translated 1:1.
 // ---------------------------------------------------------------------------
 

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/color_picker/browser/standalone_color_picker/standaloneColorPickerParticipant.ts
+// 1:1 replay of editor/contrib/color_picker/browser/standaloneColorPicker/standaloneColorPickerParticipant.ts
 // (139 lines) against truth produced by tool/ts2dart/_batch774_truth.cjs (real
 // TS + fake editor / hover context / color picker / color utils / services).
 // Each case starts from a fresh _State; numbers are normalized with `toDouble()`

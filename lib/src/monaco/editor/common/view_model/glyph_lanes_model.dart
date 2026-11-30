@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_model/glyphLanesModel.ts
+// Port of vscode/src/vs/editor/common/viewModel/glyphLanesModel.ts
 // (70 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

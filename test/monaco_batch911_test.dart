@@ -1,5 +1,5 @@
 // batch911: focused verification of
-// editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inlineEditsInsertionView.ts
+// editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsViews/inlineEditsInsertionView.ts
 //
 // Truth source: tool/ts2dart/_batch911_truth.cjs, which extracts the REAL
 // `_state` and `_trimVertically` derived bodies and runs them against a fake

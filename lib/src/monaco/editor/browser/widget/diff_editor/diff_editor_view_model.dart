@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diff_editor/diffEditorViewModel.ts
+// vscode/src/vs/editor/browser/widget/diffEditor/diffEditorViewModel.ts
 //
 // File-local carriers reproduce the observable, async/scheduler/cancellation,
 // diff-provider, hot-reload, line-range/range-mapping and text-edit boundaries;

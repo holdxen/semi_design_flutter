@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/test/common/virtual_scheduling/virtualClock.ts
+// 1:1 port of vs/base/test/common/virtualScheduling/virtualClock.ts
 
 import '../../../common/arrays.dart' show compareBy, tieBreakComparators;
 import '../../../common/event.dart' show Emitter, Event;

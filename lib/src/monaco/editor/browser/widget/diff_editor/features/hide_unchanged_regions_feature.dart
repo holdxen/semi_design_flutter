@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diff_editor/features/hideUnchangedRegionsFeature.ts
+// vscode/src/vs/editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature.ts
 //
 // File-local carriers/replay configurators mirror the truth harness seams:
 // DOM/h/$/reset/listeners/hover/icons/MarkdownString/Codicon/ThemeIcon/localize,

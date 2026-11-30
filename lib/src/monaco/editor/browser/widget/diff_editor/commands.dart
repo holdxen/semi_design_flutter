@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diff_editor/commands.ts
+// vscode/src/vs/editor/browser/widget/diffEditor/commands.ts
 //
 // Adaptations:
 //   - `EditorAction2` and `DiffEditorWidget` are not ported yet; narrow

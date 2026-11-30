@@ -1,4 +1,4 @@
-// 1:1 port of `editor/contrib/lines_operations/browser/sortLinesCommand.ts`.
+// 1:1 port of `editor/contrib/linesOperations/browser/sortLinesCommand.ts`.
 import '../../../../base/common/date.dart' show safeIntl;
 import '../../../../base/common/lazy.dart';
 import '../../../common/commands/command_interfaces.dart';

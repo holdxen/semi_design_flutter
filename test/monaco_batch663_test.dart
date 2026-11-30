@@ -1,4 +1,4 @@
-// 1:1 replay of bracketPairsTextModelPart/bracket_pairs_tree/ast.ts: leaf
+// 1:1 replay of bracketPairsTextModelPart/bracketPairsTree/ast.ts: leaf
 // nodes (text/bracket/invalid), pair composition and canBeReused semantics,
 // list create/create23, 2-3 tree mutations, immutability throws,
 // computeMinIndentation caching, flattenLists and deepClone.

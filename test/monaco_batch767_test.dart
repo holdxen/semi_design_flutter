@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/inlineEditsDeletionView.ts (209 lines)
+// 1:1 replay of editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsViews/inlineEditsDeletionView.ts (209 lines)
 // against truth produced by tool/ts2dart/_batch767_truth.cjs (real TS + fake
 // DOM / editor / observable / theme / service modules).
 import 'dart:convert';

@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/view_parts/view_cursors/viewCursors.ts` (417 lines).
+//   `editor/browser/view_parts/viewCursors/viewCursors.ts` (417 lines).
 // Truth: `tool/ts2dart/_batch342_truth.cjs` -> `batch342_truth.json`.
 import 'dart:convert';
 import 'dart:io';

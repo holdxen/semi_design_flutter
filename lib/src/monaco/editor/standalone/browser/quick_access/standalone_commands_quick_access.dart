@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/standalone/browser/quick_access/standaloneCommandsQuickAccess.ts
+// Port of vscode/src/vs/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.ts
 // (86 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

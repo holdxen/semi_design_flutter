@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // 1:1 port of
-// vscode/src/vs/editor/contrib/goto_error/browser/markerNavigationService.ts
+// vscode/src/vs/editor/contrib/gotoError/browser/markerNavigationService.ts
 // (254 lines).
 //
 // Runtime surface: `MarkerCoordinate`, `MarkerList`,

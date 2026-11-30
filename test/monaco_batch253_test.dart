@@ -1,5 +1,5 @@
 // 1:1 replay of the batch253 viewModel subsystem:
-//   - editor/common/view_model/glyphLanesModel.ts
+//   - editor/common/viewModel/glyphLanesModel.ts
 //   - editor/common/coordinatesConverter.ts
 //
 // `tool/ts2dart/_batch253_truth.cjs` recursively transpiles and executes the

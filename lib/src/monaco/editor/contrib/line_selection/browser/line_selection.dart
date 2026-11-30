@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/line_selection/browser/lineSelection.ts
+// Port of vscode/src/vs/editor/contrib/lineSelection/browser/lineSelection.ts
 // (35 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

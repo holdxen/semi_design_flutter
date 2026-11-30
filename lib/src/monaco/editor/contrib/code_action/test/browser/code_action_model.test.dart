@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/code_action/test/browser/codeActionModel.test.ts @bfbf12b (269 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/codeAction/test/browser/codeActionModel.test.ts @bfbf12b (269 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the official suite bodies run against headless fakes for the
 // editor, text model, marker/configuration services, language registry and

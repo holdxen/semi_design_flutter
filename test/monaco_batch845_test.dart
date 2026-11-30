@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Generated 1:1 from vscode/src/vs/editor/test/browser/view_model/viewModelImpl.test.ts
+// Generated 1:1 from vscode/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts
 // @bfbf12b (batch845, record-replay).
 // Do not edit by hand — regenerate with tool/ts2dart/_gen_batch845.py.
 //

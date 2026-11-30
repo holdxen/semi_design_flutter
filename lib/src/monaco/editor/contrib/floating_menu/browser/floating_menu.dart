@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/floating_menu/browser/floatingMenu.ts
+// Port of vscode/src/vs/editor/contrib/floatingMenu/browser/floatingMenu.ts
 // (152 lines). Translated 1:1. Do not refactor.
 // Adaptations: observables, DOM and services are injectable hooks/carriers.
 // ---------------------------------------------------------------------------

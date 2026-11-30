@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/lines_operations/test/browser/sortLinesCommand.test.ts
+// Port of vscode/src/vs/editor/contrib/linesOperations/test/browser/sortLinesCommand.test.ts
 // @bfbf12b — all seven cases preserved.
 // `testCommand` (test/browser/testCommand.ts, pending) is replaced by a minimal
 // model/builder double mirroring the moveCaretCommand test harness.

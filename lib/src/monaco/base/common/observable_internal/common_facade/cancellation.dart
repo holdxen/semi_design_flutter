@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/common_facade/cancellation.ts
+// Port of vscode/src/vs/base/common/observableInternal/common_facade/cancellation.ts
 // Translated 1:1 from TypeScript.
 //
 // Source is a pure re-export facade:

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_layout/viewLineRenderer.ts @bfbf12b
+// Port of vscode/src/vs/editor/common/viewLayout/viewLineRenderer.ts @bfbf12b
 // (1267 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations:

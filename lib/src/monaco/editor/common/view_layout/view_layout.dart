@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/common/view_layout/viewLayout.ts
+// 1:1 port of vscode/src/vs/editor/common/viewLayout/viewLayout.ts
 // Adaptations (documented inline):
 //   - erased `IViewLayout` is not declared (viewModel.dart carries it as an
 //     opaque interface); the public member surface is preserved verbatim.

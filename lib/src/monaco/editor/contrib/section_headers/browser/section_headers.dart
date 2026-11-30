@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/section_headers/browser/sectionHeaders.ts
+// Port of vscode/src/vs/editor/contrib/sectionHeaders/browser/sectionHeaders.ts
 // (220 lines) @bfbf12b. Translated 1:1. Do not refactor.
 //
 // Adaptations:

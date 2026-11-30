@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inline_completions/browser/hints_widget/inlineCompletionsHintsWidget.ts @bfbf12b (432 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/hintsWidget/inlineCompletionsHintsWidget.ts @bfbf12b (432 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `ICodeEditor`, the platform services, `InlineCompletionsModel`, the

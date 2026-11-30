@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/browser/view_model/testViewModel.ts
+// Port of vscode/src/vs/editor/test/browser/viewModel/testViewModel.ts
 // (35 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: editor services are injected as narrow carriers.

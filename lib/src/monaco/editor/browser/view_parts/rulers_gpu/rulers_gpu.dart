@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/rulers_gpu/rulersGpu.ts
+// Port of vscode/src/vs/editor/browser/viewParts/rulersGpu/rulersGpu.ts
 // (80 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: GPU shape/renderer types are opaque carriers.

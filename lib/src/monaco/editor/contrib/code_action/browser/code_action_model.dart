@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/code_action/browser/codeActionModel.ts
+// Port of vscode/src/vs/editor/contrib/codeAction/browser/codeActionModel.ts
 // (445 lines). Translated 1:1. Do not refactor.
 // Adaptations: erased services, providers and editor are dynamic carriers;
 // async helpers are called through `dynamic` to keep signatures loose.

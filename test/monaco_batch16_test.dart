@@ -2,7 +2,7 @@
 //   base/common/fuzzyScorer.ts
 //   base/common/labels.ts
 //   editor/test/common/core/random.ts
-//   base/common/observable_internal/common_facade/cancellation.ts
+//   base/common/observableInternal/common_facade/cancellation.ts
 //   platform/actionWidget/common/actionWidget.ts
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/base/common/fuzzy_scorer.dart' as fz;

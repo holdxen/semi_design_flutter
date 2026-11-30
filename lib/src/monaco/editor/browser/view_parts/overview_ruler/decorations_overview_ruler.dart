@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/overview_ruler/
+// Port of vscode/src/vs/editor/browser/viewParts/overviewRuler/
 // decorationsOverviewRuler.ts (522 lines). Translated 1:1. Do not refactor.
 // Adaptations: DOM/canvas, theme, configuration and view context are dynamic
 // carriers so the lane layout and render logic can be replayed headlessly.

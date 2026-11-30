@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/browser/widget/diff_editor/components/diffEditorSash.ts
+// vscode/src/vs/editor/browser/widget/diffEditor/components/diffEditorSash.ts
 //
 // File-local carriers reproduce the observable (including derivedWithSetter),
 // autorun, event/emitter/disposable, sash, diff editor option and dimension

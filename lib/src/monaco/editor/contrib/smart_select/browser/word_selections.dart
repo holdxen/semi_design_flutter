@@ -1,4 +1,4 @@
-// 1:1 port of `editor/contrib/smart_select/browser/wordSelections.ts`.
+// 1:1 port of `editor/contrib/smartSelect/browser/wordSelections.ts`.
 // `SelectionRange` / `SelectionRangeProvider` / `ITextModel` are erased TS
 // interfaces (per repo convention); only the runtime class is ported. The
 // model members the provider reads are carried as a minimal contract so the

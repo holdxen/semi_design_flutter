@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/observables/observableValueOpts.ts
+// Port of vscode/src/vs/base/common/observableInternal/observables/observableValueOpts.ts
 // Translated 1:1. `IDebugNameData & { equalsFn?, lazy? }` is expressed as a
 // concrete options carrier implementing IDebugNameData (Dart has no structural
 // object-literal intersection types).

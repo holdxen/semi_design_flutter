@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/view_parts/margin_decorations/marginDecorations.ts`.
+//   `editor/browser/view_parts/marginDecorations/marginDecorations.ts`.
 // Truth: `tool/ts2dart/_batch440_truth.cjs` -> `batch440_truth.json`.
 import 'dart:convert';
 import 'dart:io';

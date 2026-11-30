@@ -1,4 +1,4 @@
-// 1:1 replay of editor/test/browser/view_model/testViewModel.ts.
+// 1:1 replay of editor/test/browser/viewModel/testViewModel.ts.
 // Truth: tool/ts2dart/_batch620_truth.cjs -> batch620_truth.json.
 import 'dart:convert';
 import 'dart:io';

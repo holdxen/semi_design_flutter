@@ -1,3 +1,3 @@
-// 1:1 translation of monaco-editor/src/features/drop_or_paste_into/register.d.ts
+// 1:1 translation of monaco-editor/src/features/dropOrPasteInto/register.d.ts
 // Source is `export { };` — an empty ambient module that declares no API.
 // Dart expresses the same as an empty library: no symbols are added.

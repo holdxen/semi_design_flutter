@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inline_completions/browser/view/inline_edits/inlineEditsModel.ts.
+// 1:1 replay of editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsModel.ts.
 // Truth: tool/ts2dart/_batch554_truth.cjs -> batch554_truth.json.
 import 'dart:convert';
 import 'dart:io';

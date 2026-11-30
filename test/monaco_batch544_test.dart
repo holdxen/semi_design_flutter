@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/line_selection/browser/lineSelection.ts.
+// 1:1 replay of editor/contrib/lineSelection/browser/lineSelection.ts.
 // Truth: tool/ts2dart/_batch544_truth.cjs -> batch544_truth.json.
 import 'dart:convert';
 import 'dart:io';

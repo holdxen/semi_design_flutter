@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/rulers/rulers.ts
+// Port of vscode/src/vs/editor/browser/viewParts/rulers/rulers.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

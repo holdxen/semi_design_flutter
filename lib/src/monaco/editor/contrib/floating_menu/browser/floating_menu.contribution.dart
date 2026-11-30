@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/floating_menu/browser/floatingMenu.contribution.ts
+// Port of vscode/src/vs/editor/contrib/floatingMenu/browser/floatingMenu.contribution.ts
 // (11 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

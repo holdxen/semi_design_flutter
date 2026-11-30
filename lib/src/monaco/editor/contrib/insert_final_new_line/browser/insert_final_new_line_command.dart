@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/insert_final_new_line/browser/insertFinalNewLineCommand.ts
+// vscode/src/vs/editor/contrib/insertFinalNewLine/browser/insertFinalNewLineCommand.ts
 // @bfbf12b35b9978b92b2d341e81ade49f2b18c68c
 //
 // Adaptations:

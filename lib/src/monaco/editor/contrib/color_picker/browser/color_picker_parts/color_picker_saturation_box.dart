@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/color_picker/browser/color_picker_parts/
+// Port of vscode/src/vs/editor/contrib/colorPicker/browser/colorPickerParts/
 // colorPickerSaturationBox.ts
 //
 // Adaptations (documented inline):

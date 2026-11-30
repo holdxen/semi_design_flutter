@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/common_facade/deps.ts
+// Port of vscode/src/vs/base/common/observableInternal/common_facade/deps.ts
 // Translated 1:1 from TypeScript. Source is a pure re-export facade; Dart
 // expresses the same with export directives (type-only re-exports need no
 // separate directive in Dart).

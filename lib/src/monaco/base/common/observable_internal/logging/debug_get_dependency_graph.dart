@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/logging/debugGetDependencyGraph.ts
+// Port of vscode/src/vs/base/common/observableInternal/logging/debugGetDependencyGraph.ts
 // Translated 1:1. `instanceof` checks map to Dart `is` on the ported classes;
 // debug state comes from each class's `debugGetState()` / `debugGetObservers()`.
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/index.ts (1:1).
+// Port of vscode/src/vs/base/common/observableInternal/index.ts (1:1).
 // This is the observable implementation facade: a single re-export surface.
 // Each `show` list mirrors one TS `export { ... } from '...'` statement, so
 // the exact public names (58 in observable.ts) are preserved. Module-load side

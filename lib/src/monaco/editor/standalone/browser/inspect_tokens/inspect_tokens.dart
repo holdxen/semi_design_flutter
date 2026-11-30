@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/standalone/browser/inspect_tokens/inspectTokens.ts
+// Port of vscode/src/vs/editor/standalone/browser/inspectTokens/inspectTokens.ts
 // (331 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased interfaces (ICodeEditor, ITextModel, ILanguageService,

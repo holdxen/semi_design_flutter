@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/multiDiffEditorWidget.ts @bfbf12b (285 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/browser/widget/multi_diffEditor/multiDiffEditorWidget.ts @bfbf12b (285 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (platform only, no logic changes):
 //   - Erased editor / model / service interfaces and DOM elements are carried

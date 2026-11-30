@@ -1,4 +1,4 @@
-// 1:1 port of `editor/contrib/smart_select/browser/bracketSelections.ts`.
+// 1:1 port of `editor/contrib/smartSelect/browser/bracketSelections.ts`.
 // Erased TS contracts (ITextModel / bracket pair types) are local carriers;
 // `SelectionRange` is reused from the already-ported wordSelections.dart.
 // The source's async time-slicing is preserved as round/duration checks; since

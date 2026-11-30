@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/standalone/browser/quick_access/standaloneGotoSymbolQuickAccess.ts
+// Port of vscode/src/vs/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts
 // (76 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: the abstract provider / registries are local carriers so the

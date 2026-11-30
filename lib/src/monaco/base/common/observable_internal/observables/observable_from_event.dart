@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/observables/observableFromEvent.ts
+// Port of vscode/src/vs/base/common/observableInternal/observables/observableFromEvent.ts
 // Translated 1:1. The two TS overloads are merged into one function that
 // dispatches on argument count; `namespace observableFromEvent` members become
 // top-level helpers (Observer typedef + batchEventsGlobally), matching the

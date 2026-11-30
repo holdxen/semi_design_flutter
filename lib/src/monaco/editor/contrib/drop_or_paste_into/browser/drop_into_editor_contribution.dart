@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/drop_or_paste_into/browser/dropIntoEditorContribution.ts
+// Port of vscode/src/vs/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts
 // (52 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: registries are injected as narrow callbacks for replay.

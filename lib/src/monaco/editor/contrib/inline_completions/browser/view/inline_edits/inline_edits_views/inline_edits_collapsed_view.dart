@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/
-//   inlineEdits/inline_edits_views/inlineEditsCollapsedView.ts @bfbf12b
+//   inlineEdits/inlineEditsViews/inlineEditsCollapsedView.ts @bfbf12b
 //   (140 lines). Translated 1:1.
 //
 // Adaptations (no algorithm/control-flow change):

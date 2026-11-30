@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_model/viewModelDecorations.ts
+// Port of vscode/src/vs/editor/common/viewModel/viewModelDecorations.ts
 // (83 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: IViewModelLines / ITextModel / IEditorConfiguration are opaque

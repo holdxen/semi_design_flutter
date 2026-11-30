@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/color_picker/test/browser/defaultDocumentColorProvider.test.ts
+// Port of vscode/src/vs/editor/contrib/colorPicker/test/browser/defaultDocumentColorProvider.test.ts
 // @bfbf12b — all five cases preserved.
 // ---------------------------------------------------------------------------
 

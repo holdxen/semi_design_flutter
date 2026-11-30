@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/model.ts
+// Port of vscode/src/vs/editor/browser/widget/multi_diffEditor/model.ts
 // Translated 1:1. Erased interfaces are carried locally; `IValueWithChangeEvent`
 // and option/model types remain opaque as in the surrounding ported layers.
 // ---------------------------------------------------------------------------

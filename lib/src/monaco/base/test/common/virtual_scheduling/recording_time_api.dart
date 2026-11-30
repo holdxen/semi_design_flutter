@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/test/common/virtual_scheduling/recordingTimeApi.ts
+// 1:1 port of vs/base/test/common/virtualScheduling/recordingTimeApi.ts
 //
 // Dart has no `new Error().stack`, so the captured stack is carried as an opaque
 // string from [debugStackProvider] (loggingTimeApi.dart). The `Date.now()` call

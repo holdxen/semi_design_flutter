@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/lines_operations/browser/linesOperations.ts
+// Port of vscode/src/vs/editor/contrib/linesOperations/browser/linesOperations.ts
 // @bfbf12b (1416 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (erased upstream interfaces, no behaviour change):

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inline_completions/browser/view/inline_edits/inlineEditsNewUsers.ts
+// 1:1 replay of editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsNewUsers.ts
 // (173 lines) against truth produced by tool/ts2dart/_batch772_truth.cjs (real
 // TS + fake storage / configuration / observable / lifecycle / indicator /
 // collapsed-view modules). Each case starts from a fresh _State; numbers are

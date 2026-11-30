@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/drop_or_paste_into/browser/edit.ts.
+// 1:1 replay of editor/contrib/dropOrPasteInto/browser/edit.ts.
 // Truth: tool/ts2dart/_batch571_truth.cjs -> batch571_truth.json.
 import 'dart:convert';
 import 'dart:io';

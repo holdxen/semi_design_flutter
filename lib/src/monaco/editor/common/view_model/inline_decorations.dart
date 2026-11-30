@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/common/view_model/inlineDecorations.ts
+// Port of vscode/src/vs/editor/common/viewModel/inlineDecorations.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

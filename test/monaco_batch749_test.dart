@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/code_action/browser/lightBulbWidget.ts against
+// 1:1 replay of editor/contrib/codeAction/browser/lightBulbWidget.ts against
 // truth produced by tool/ts2dart/_batch749_truth.cjs (real TS source + fake
 // editor/DOM/services/code actions). Every case builds fresh fakes.
 import 'dart:convert';

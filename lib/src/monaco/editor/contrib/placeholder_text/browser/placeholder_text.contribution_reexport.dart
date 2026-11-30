@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/placeholder_text/browser/placeholderText.contribution.ts
+// Port of vscode/src/vs/editor/contrib/placeholderText/browser/placeholderText.contribution.ts
 // (17 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

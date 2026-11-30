@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/test/common/view_layout/lineDecorations.test.ts
+// Port of vscode/src/vs/editor/test/common/viewLayout/lineDecorations.test.ts
 // @bfbf12b — all eight cases preserved.
 // ---------------------------------------------------------------------------
 

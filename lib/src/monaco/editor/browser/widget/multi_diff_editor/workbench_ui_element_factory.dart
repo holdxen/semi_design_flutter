@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/workbenchUIElementFactory.ts
+// Port of vscode/src/vs/editor/browser/widget/multi_diffEditor/workbenchUIElementFactory.ts
 // (51 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased interfaces are file-local carriers.

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/middle_scroll/browser/middleScroll.contribution.ts
+// Port of vscode/src/vs/editor/contrib/middleScroll/browser/middleScroll.contribution.ts
 // (10 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

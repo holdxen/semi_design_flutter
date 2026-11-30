@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/test/common/virtual_scheduling/loggingTimeApi.ts
+// 1:1 port of vs/base/test/common/virtualScheduling/loggingTimeApi.ts
 //
 // Dart has no `new Error().stack`, so the stack argument passed to [onCall] is
 // an opaque string supplied by the embedder (null when unavailable). The

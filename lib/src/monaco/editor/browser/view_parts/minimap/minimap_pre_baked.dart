@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/minimap/minimapPreBaked.ts
+// Port of vscode/src/vs/editor/browser/viewParts/minimap/minimapPreBaked.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 // ---------------------------------------------------------------------------
 

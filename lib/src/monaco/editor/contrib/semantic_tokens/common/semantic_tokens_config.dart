@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // 1:1 port of
-// vscode/src/vs/editor/contrib/semantic_tokens/common/semanticTokensConfig.ts
+// vscode/src/vs/editor/contrib/semanticTokens/common/semanticTokensConfig.ts
 // (22 lines).
 //
 // Adaptations:

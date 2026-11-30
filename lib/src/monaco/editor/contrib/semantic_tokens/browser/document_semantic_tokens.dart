@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/semantic_tokens/browser/
+// Port of vscode/src/vs/editor/contrib/semanticTokens/browser/
 // documentSemanticTokens.ts @bfbf12b (446 lines). Translated 1:1.
 //
 // Adaptations:

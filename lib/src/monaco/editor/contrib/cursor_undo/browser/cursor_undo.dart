@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/cursor_undo/browser/cursorUndo.ts
+// Port of vscode/src/vs/editor/contrib/cursorUndo/browser/cursorUndo.ts
 // @bfbf12b (163 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations: erased `IEditorContribution` is a local carrier; EditorAction

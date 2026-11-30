@@ -1,4 +1,4 @@
-// 1:1 replay of editor/test/common/view_layout/viewLineRenderer.test.ts (subset).
+// 1:1 replay of editor/test/common/viewLayout/viewLineRenderer.test.ts (subset).
 // Truth: tool/ts2dart/_batch467_truth.cjs -> batch467_truth.json.
 import 'dart:convert';
 import 'dart:io';

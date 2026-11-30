@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/read_only_message/browser/contribution.ts
+// Port of vscode/src/vs/editor/contrib/readOnlyMessage/browser/contribution.ts
 // (44 lines). Translated 1:1. Do not refactor.
 // ---------------------------------------------------------------------------
 

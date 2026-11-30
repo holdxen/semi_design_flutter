@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inline_progress/browser/inlineProgress.ts
+// Port of vscode/src/vs/editor/contrib/inlineProgress/browser/inlineProgress.ts
 // (171 lines). Translated 1:1. Do not refactor.
 // Adaptations: DOM node creation and click listeners go through injectable
 // hooks; erased editor/services are dynamic carriers.

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/inline_completions/browser/view/inline_edits/components/gutterIndicatorMenu.ts (300 lines)
+// 1:1 replay of editor/contrib/inline_completions/browser/view/inlineEdits/components/gutterIndicatorMenu.ts (300 lines)
 // against truth produced by tool/ts2dart/_batch762_truth.cjs (real TS + fake
 // DOM / editor / menu / action / services).
 import 'dart:convert';

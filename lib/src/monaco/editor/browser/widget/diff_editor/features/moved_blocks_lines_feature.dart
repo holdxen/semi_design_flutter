@@ -1,4 +1,4 @@
-// Port of vscode/src/vs/editor/browser/widget/diff_editor/features/movedBlocksLinesFeature.ts @bfbf12b (377 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/browser/widget/diffEditor/features/movedBlocksLinesFeature.ts @bfbf12b (377 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (no algorithm/control-flow change):
 //   - `SVGElement`, `HTMLElement`, editors, diff model, view zones, action bar,

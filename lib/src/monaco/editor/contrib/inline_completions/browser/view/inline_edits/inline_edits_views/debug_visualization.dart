@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inline_edits/inline_edits_views/debugVisualization.ts
+// Port of vscode/src/vs/editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsViews/debugVisualization.ts
 // Translated 1:1 from TypeScript. The browser DOM (document.createElement,
 // ResizeObserver) has no Dart equivalent; bridged through replaceable
 // top-level carriers (same convention as other `globalThis` bridges). The

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/contrib/toggle_tab_focus_mode/browser/toggleTabFocusMode.ts
+// Port of vscode/src/vs/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts
 // Translated 1:1. Action2 subclass. Runtime truth:
 // tool/ts2dart/_batch155_truth.cjs (real transpiled source, stubbed deps).
 // ---------------------------------------------------------------------------

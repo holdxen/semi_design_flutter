@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/color_picker/browser/color_picker_parts/colorPickerInsertButton.ts
+// vscode/src/vs/editor/contrib/colorPicker/browser/colorPickerParts/colorPickerInsertButton.ts
 
 import '../../../../../base/browser/dom.dart' as dom;
 import '../../../../../base/common/event.dart' show Emitter, Event;

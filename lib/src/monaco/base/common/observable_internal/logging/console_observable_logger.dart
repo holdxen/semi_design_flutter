@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/logging/consoleObservableLogger.ts
+// Port of vscode/src/vs/base/common/observableInternal/logging/consoleObservableLogger.ts
 // Translated 1:1. JS console.log with %c styling is mapped to a structured
 // `ConsoleLine` (format string + styles + data), captured via `consoleLog`
 // so tests (and hosts) can observe what would be printed.

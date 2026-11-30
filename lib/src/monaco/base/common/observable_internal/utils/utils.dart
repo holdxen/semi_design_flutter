@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/base/common/observable_internal/utils/utils.ts
+// Port of vscode/src/vs/base/common/observableInternal/utils/utils.ts
 // Translated 1:1. JS setTimeout/clearTimeout map to dart:async Timer;
 // `Object.assign(observable, {...})` becomes a delegating wrapper exposing the
 // extra methods; module-side-effect setters use idempotent registration.

@@ -1,4 +1,4 @@
-// 1:1 port of vs/editor/test/browser/view_model/viewModelDecorations.test.ts @bfbf12b (246 lines).
+// 1:1 port of vs/editor/test/browser/viewModel/viewModelDecorations.test.ts @bfbf12b (246 lines).
 // The test body (3 cases, 15 decorations, all inline-decoration assertions) is
 // translated verbatim. testViewModel / viewModel / model are headless fakes
 // injected via [ViewModelDecorationsTestEnv] so the body's fingerprint can be

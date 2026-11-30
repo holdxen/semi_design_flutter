@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/controller/edit_context/clipboardUtils.ts
+// Port of vscode/src/vs/editor/browser/controller/editContext/clipboardUtils.ts
 // Translated 1:1 from TypeScript. Structure, members and semantics preserved.
 //
 // Carriers:

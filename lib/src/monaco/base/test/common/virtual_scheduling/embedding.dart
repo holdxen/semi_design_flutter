@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/test/common/virtual_scheduling/embedding.ts
+// 1:1 port of vs/base/test/common/virtualScheduling/embedding.ts
 
 import '../../../common/platform.dart'
     show setTimeout0, setTimeout0IsFaster;

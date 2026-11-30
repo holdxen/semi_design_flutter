@@ -1,5 +1,5 @@
 // 1:1 port of
-// vs/editor/contrib/inline_completions/browser/view/inline_edits/inlineEditsViewInterface.ts
+// vs/editor/contrib/inline_completions/browser/view/inlineEdits/inlineEditsViewInterface.ts
 //
 // The TS module's runtime surface is two string enums, a click event wrapper
 // and a plain data class. DOM traces are carried via the existing `getWindow`

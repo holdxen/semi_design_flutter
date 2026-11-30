@@ -1,4 +1,4 @@
-// 1:1 replay of editor/contrib/read_only_message/browser/contribution.ts.
+// 1:1 replay of editor/contrib/readOnlyMessage/browser/contribution.ts.
 // Truth: tool/ts2dart/_batch529_truth.cjs -> batch529_truth.json.
 import 'dart:convert';
 import 'dart:io';

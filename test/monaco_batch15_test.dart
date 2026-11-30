@@ -1,9 +1,9 @@
 // 1:1 port parity tests for batch 15:
 //   editor/common/tokens/common.ts (RateLimiter)
-//   editor/common/view_layout/linePart.ts
-//   base/common/observable_internal/logging/debugger/utils.ts
+//   editor/common/viewLayout/linePart.ts
+//   base/common/observableInternal/logging/debugger/utils.ts
 //   editor/browser/gpu/gpuUtils.ts
-//   base/test/common/virtual_scheduling/globalTimeApi.ts
+//   base/test/common/virtualScheduling/globalTimeApi.ts
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';

@@ -1,4 +1,4 @@
-// 1:1 replay of editor/browser/view_parts/rulers_gpu/rulersGpu.ts.
+// 1:1 replay of editor/browser/view_parts/rulersGpu/rulersGpu.ts.
 // Truth: tool/ts2dart/_batch574_truth.cjs -> batch574_truth.json.
 import 'dart:convert';
 import 'dart:io';

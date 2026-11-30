@@ -1,4 +1,4 @@
-// 1:1 port of vs/base/test/common/virtual_scheduling/traceLogger.ts
+// 1:1 port of vs/base/test/common/virtualScheduling/traceLogger.ts
 //
 // Dart has no `fn.toString()` returning source text, so [_describeFn] reads a
 // replaceable [functionSourceProvider]; the regex parsing is otherwise 1:1.

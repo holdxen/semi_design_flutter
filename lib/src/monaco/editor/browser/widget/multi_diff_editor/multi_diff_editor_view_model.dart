@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/widget/multi_diff_editor/multiDiffEditorViewModel.ts @bfbf12b (242 lines). Translated 1:1. Do not refactor.
+// Port of vscode/src/vs/editor/browser/widget/multi_diffEditor/multiDiffEditorViewModel.ts @bfbf12b (242 lines). Translated 1:1. Do not refactor.
 //
 // Adaptations (platform only, no logic changes):
 //   - TS interfaces/observables/services are carried dynamically; constructor

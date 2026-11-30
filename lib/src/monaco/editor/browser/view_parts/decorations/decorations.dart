@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Port of vscode/src/vs/editor/browser/view_parts/decorations/decorations.ts
+// Port of vscode/src/vs/editor/browser/viewParts/decorations/decorations.ts
 // Translated 1:1 from TypeScript.
 //
 // Adaptations (documented inline):

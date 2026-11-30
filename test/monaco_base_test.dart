@@ -2774,7 +2774,7 @@ void main() {
     });
   });
 
-  group('editor/common/view_model/overviewZoneManager.ts', () {
+  group('editor/common/viewModel/overviewZoneManager.ts', () {
     // Mirrors overviewZoneManager.test.ts exactly.
     void expectZones(List<ozm.ColorZone> a, List<ozm.ColorZone> b) {
       expect(a.length, b.length);
@@ -3091,7 +3091,7 @@ void main() {
       expect(hist.events[1].parent, same(hist.events[0]));
       expect(hist.events[2].label, 'log: hi');
       expect(hist.events[2].time, 16);
-      expect(eg.extractCallerFrame('  at foo.ts:1\n  at /virtual_scheduling/x\n  at bar.ts:2'),
+      expect(eg.extractCallerFrame('  at foo.ts:1\n  at /virtualScheduling/x\n  at bar.ts:2'),
           'foo.ts:1\nbar.ts:2');
       expect(eg.extractCallerFrame(null), isNull);
     });

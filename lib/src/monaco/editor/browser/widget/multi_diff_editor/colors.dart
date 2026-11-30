@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/browser/widget/multi_diff_editor/colors.ts
+// 1:1 port of vscode/src/vs/editor/browser/widget/multi_diffEditor/colors.ts
 // Generated from tool/ts2dart/batch176_truth.json (executed TS truth).
 
 import '../../../../platform/theme/common/color_utils.dart' show ColorDefaults, registerColor;

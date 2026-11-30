@@ -1,4 +1,4 @@
-// 1:1 replay of editor/common/view_model/glyphLanesModel.ts.
+// 1:1 replay of editor/common/viewModel/glyphLanesModel.ts.
 // Truth: tool/ts2dart/_batch546_truth.cjs -> batch546_truth.json.
 import 'dart:convert';
 import 'dart:io';

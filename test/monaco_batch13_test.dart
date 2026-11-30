@@ -1,5 +1,5 @@
 // 1:1 port parity tests for batch 13:
-//   editor/contrib/inline_completions/browser/view/inline_edits/utils/towersLayout.ts
+//   editor/contrib/inline_completions/browser/view/inlineEdits/utils/towersLayout.ts
 //   editor/browser/view_parts/minimap/minimapCharSheet.ts
 //   editor/browser/config/tabFocus.ts
 //   platform/notification/common/notificationMessage.ts

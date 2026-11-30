@@ -1,4 +1,4 @@
-// 1:1 port of vscode/src/vs/editor/browser/view_parts/selections/selections.ts @bfbf12b
+// 1:1 port of vscode/src/vs/editor/browser/viewParts/selections/selections.ts @bfbf12b
 // Adaptations (documented inline):
 //   - TS interfaces/enums are small Dart classes with int constants
 //     (`CornerStyle`, `_IVisibleRangeEndPointStyle`).

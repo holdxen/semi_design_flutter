@@ -1,5 +1,5 @@
 // 1:1 replay of
-//   `editor/browser/view_parts/view_lines_gpu/viewLinesGpu.ts` (797 lines).
+//   `editor/browser/view_parts/viewLinesGpu/viewLinesGpu.ts` (797 lines).
 // Truth: `tool/ts2dart/_batch346_truth.cjs` -> `batch346_truth.json`.
 import 'dart:convert';
 import 'dart:io';

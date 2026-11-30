@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/drop_or_paste_into/test/browser/editSort.test.ts
+// vscode/src/vs/editor/contrib/dropOrPasteInto/test/browser/editSort.test.ts
 // (69 lines).
 //
 // Official mocha suite -> Dart functions with the same assertions; `runAll()`

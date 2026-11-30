@@ -1,5 +1,5 @@
 // 1:1 port of
-// vscode/src/vs/editor/contrib/quick_access/browser/commandsQuickAccess.ts
+// vscode/src/vs/editor/contrib/quickAccess/browser/commandsQuickAccess.ts
 //
 // The editor-side base class for the command palette: it turns the active
 // editor's supported actions into command picks.
