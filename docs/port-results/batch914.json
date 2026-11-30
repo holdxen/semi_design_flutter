@@ -1,0 +1,16 @@
+{
+  "batch": 914,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsSideBySideView.ts",
+  "sourceLines": 634,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 587,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsSideBySideView.dart",
+  "test": "test/monaco_batch914_test.dart",
+  "testCases": 1,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch914_truth.cjs -> tool/ts2dart/_batch914_truth.json (real fitsInsideViewport + _previewEditorLayoutInfo body)",
+  "replay": "pass: flutter test test/monaco_batch914_test.dart (1/1) + view-layer regression 906-913 = 45/45",
+  "note": "Largest view so far. Embedded preview editor, sticky scroll, hover, DOM painting and getWindow are host hooks; overlay sub-nodes delegated to SideBySideDom. Geometry truth-replayed.",
+  "next": ["gutterIndicatorView.ts", "inlineEditsView.ts", "ghostTextView.ts"],
+  "planSection": "### inlineEditsSideBySideView.ts 翻译 + 单元验证（2026-11-30，累计 1601/1693 文件 tested）"
+}

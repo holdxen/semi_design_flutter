@@ -3919,3 +3919,12 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch913_truth.cjs`：真实 `_layout` derived 体（无 alt 分支）2 组运行录制。
 - [x] 测试 `test/monaco_batch913_test.dart`（3 case 全绿）：layout basic/scrolled + WordReplacementsViewData.equals。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–913 + theme 628）**45/45**。
+
+### inlineEditsSideBySideView.ts 翻译 + 单元验证（2026-11-30，累计 1601/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsSideBySideView.ts`（634 行）→ `inlineEditsSideBySideView.dart`：`fitsInsideViewport`（静态）、`InlineEditsSideBySideView`（display、previewEditorWidth、cursorPos、original start/end + vertical 位置、editorMaxContentWidthInRange、`previewEditorLayoutInfo`、preview 编辑器 update、hover、overlay widget），以及 `computePreviewEditorLayout`（纯几何）、`SideBySideDom`/`SideBySideNode`。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor`/`IInstantiationService`/`IThemeService`/`IUserInteractionService` 动态句柄 + `editorObs` 注入；`EmbeddedCodeEditorWidget`（嵌入预览编辑器）/StickyScrollController/hover/DOM/`getWindow` 均为宿主钩子（默认 none/noop/0）；`_previewEditorLayoutInfo` 体抽为 `computePreviewEditorLayout` 便于真值回放；overlay 子节点绘制委托 `SideBySideDom`（布局值仍在 derived 中计算）。
+- [x] 真值 `tool/ts2dart/_batch914_truth.cjs`：真实 `fitsInsideViewport`（2 case：fit / 不 fit）+ 真实 `_previewEditorLayoutInfo` 体（1 case）运行录制。
+- [x] 测试 `test/monaco_batch914_test.dart`（1 case 全绿）：computePreviewEditorLayout（codeRect/editRect/… 逐字段）。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–914）**45/45**。
+- [ ] 说明：嵌入预览编辑器（`EmbeddedCodeEditorWidget`）与 overlay 具体绘制以宿主钩子承载，待其依赖模块移植后可接真实实现。

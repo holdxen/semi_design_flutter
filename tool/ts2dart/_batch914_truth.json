@@ -1,0 +1,40 @@
+{
+  "fits": [
+    {
+      "name": "fits",
+      "fits": true
+    },
+    {
+      "name": "does not fit",
+      "fits": false
+    }
+  ],
+  "layout": [
+    {
+      "name": "basic",
+      "codeRect": {
+        "left": 100,
+        "top": 20,
+        "right": 420,
+        "bottom": 50,
+        "width": 320,
+        "height": 30
+      },
+      "editRect": {
+        "left": 421,
+        "top": 20,
+        "right": 553,
+        "bottom": 50,
+        "width": 132,
+        "height": 30
+      },
+      "isInsertion": false,
+      "maxContentWidth": 510,
+      "shouldShowShadow": false,
+      "desiredPreviewEditorScrollLeft": 0,
+      "previewEditorWidth": 132,
+      "codeScrollLeft": 0,
+      "contentLeft": 100
+    }
+  ]
+}
