@@ -4019,3 +4019,29 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch924_truth.cjs`：加载真实 `strings.InvisibleCharacters` 与 `UnicodeTextModelHighlighter`，逐字抽取并执行 `resolveOptions`、`codePointToHex`、`renderCodePointAsInlineCode`、`formatCodePointMarkdown`、`computeReason`，录制 3 组选项换算、6 组码点渲染（含反引号 ` `` ` ``、`U+00a0`、emoji）、6 组 reason。
 - [x] 测试 `test/monaco_batch924_test.dart`（8 case 全绿）：驱动真实 port 逐字段比对；装饰缓存复用/双键区分；`!hasMore` 门控；id 常量。
 - [x] `dart analyze`：新文件 **0 error / 0 warning**；`lib/src/monaco` 全量 **0 error**。
+
+### inputBox.ts 翻译 + 单元验证（2026-11-30，累计 1612/1693 文件 tested；base/browser/ui 地基第 1 个）
+
+- [x] 1:1 翻译 `base/browser/ui/inputbox/inputBox.ts`（868 行）→ `inputBox.dart`：
+  - `InputBox extends Widget`：`value`/`step`/`height`/`width`/`paddingRight` 访问器、`focus`/`blur`/`hasFocus`/`select(range)`/`isSelectionAtEnd`/`getSelection`、`enable`/`disable`/`setEnabled`、`setPlaceHolder`/`setTooltip`/`setAriaLabel`、消息状态机（`showMessage`/`hideMessage` 的 idle/info/warning/error class 翻转与边框色、`_showMessage` 的 ARIA alert 文案三态、`_hideMessage` 的 context-view 收起、`state` 的 idle/open/closed 迁移）、`isInputValid`/`validate`（aria-invalid 置位/清除）、`stylesForType`/`classForType`、`applyStyles`、`layout`（mirror 高度测量 → `maxHeight` 夹取 → `onDidHeightChange`）、`insertAtCursor`、`dispose`。
+  - `HistoryInputBox`：`HistoryNavigator` 包装、历史提示后缀（`or ⇅ for history` / ` (⇅ for history)` 两态 + `)` 结尾判定 + `showPlaceholderOnFocus` 分支）、`addToHistory`（`value` 真值门控 + `getCurrentValue` 去重）、`prependHistory`（旧历史重建顺序）、`showPreviousValue`/`showNextValue`（`previous===value` 时二次取值、空值清空）、`getCurrentValue`/`getPreviousValue`/`getNextValue`、`clearHistory`、`setPlaceHolder` 同步 tooltip、focus/blur 事件。
+- [x] 适配：DOM（`$`/`dom.append`/`getTotalHeight`/`getTotalWidth`/`isActiveElement`/classList/内联样式/`MutationObserver`/`DisposableResizeObserver`）、`ActionBar`、`ScrollableElement`、hover delegate、context-view provider、`aria.alert`/`aria.status` 全部走 `InputBoxHost`（默认内存 stub）；`InputBoxElement` 抽象出输入元素的可变面（value/step/selection/scrollTop/disabled/attributes），默认 `InMemoryInputBoxElement`。
+- [x] 真值 `tool/ts2dart/_batch925_truth.cjs`：逐字抽取 `stylesForType`/`classForType`/`validate`/`isInputValid`/`getSelection`/`isSelectionAtEnd`/`insertAtCursor` 的**方法体**（平衡花括号定位，跳过内联对象返回类型）绑定 fake `this` 执行；`HistoryInputBox` 导航由真实 `HistoryNavigator` 驱动，并**逐字复刻 `addToHistory` 的 `value` 真值门控**（初版漏该门控导致真值 `['one','one','two']` 与真实实现 `['three','two','three']` 不符，已修正）。
+- [x] 测试 `test/monaco_batch925_test.dart`（6 case 全绿）：样式三态、class 三态、校验三态（含 aria-invalid）、选择区间/末尾判定、光标插入、历史导航 + `prependHistory`。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**。
+
+### findInput.ts 翻译 + 单元验证（2026-11-30，累计 1613/1693 文件 tested；base/browser/ui 地基第 2 个）
+
+- [x] 1:1 翻译 `base/browser/ui/findinput/findInput.ts`（416 行）→ `findInput.dart`：`FindInput extends Widget` 全量（`HistoryInputBox` 装配、三个 common toggle（case/wholeWords/regex）的 onChange/onKeyDown 接线与"点击后回焦输入框"、`navigateToggles` 方向键/ESC 导航、`controls` 容器显隐、additionalToggles 的增删与事件绑定、IME `compositionstart`/`compositionend` 会话标记、`enable`/`disable`/`setEnabled`、`setFocusInputOnOptionClick`、`setActions`、`updateInputBoxPadding`（`controlsHidden` 与宽度求和）、`clear`/`getValue`/`setValue`/`onSearchSubmit`/`select`/`focus`、三个 toggle 的 getter/setter（`setRegex` 额外 `validate()`）、`focusOnCaseSensitive`/`focusOnRegex`、`highlightFindOptions` 的 1↔0 class 轮转、`validate`/`showMessage`/`clearMessage`）。
+- [x] **修正 `findInputToggles.dart`**：`FindInputToggle` 原为不完整的值载体（无 `domNode`/`enable`/`checked`），按 TS `extends Toggle` 补成真正继承，三个具体 toggle 的样式选项经 `IToggleOpts` 传入（此前 `toggleStyles` 命名参数不存在）。
+- [x] **补 `inputBox.dart`**：增加 `setActions` / `actionsWidth`（`findInput` 的两处调用点此前无对应成员）。
+- [x] 适配：DOM（`document.createElement`/classList/append/style.display/`input`/`mousedown`/composition 监听）与 `navigateToggles` 导航走 `FindInputHost`；`toggle.width()` 为 `toggleWidth` 钩子（端口 `Toggle` 无 widget 测量）；`onKeyDown` 事件改名 `onKeyDownEvent`（`Widget` 已占用同名 helper）。
+- [x] 真值 `tool/ts2dart/_batch926_truth.cjs`：逐字执行 `navigateToggles`（7 组：右移/右环绕/左移/左环绕/ESC/未处理键/无 active），并抽取 `get/setCaseSensitive`、`get/setWholeWords`、`get/setRegex`、`highlightFindOptions` 方法体绑定 fake `this`（3 组 toggle 状态 + 缺省 false + class 轮转）。
+- [x] 测试 `test/monaco_batch926_test.dart`（3 case 全绿）：`navigateToggles` 七组逐字段（focused/blurred/focusInputCalled）、KeyCode 常量对齐、toggle 缺省 false。
+- [x] `dart analyze`：新文件与改动文件 **0 error / 0 warning**。
+
+### 附带修复：`Toggle` 的环境注入变为可选（2026-11-30）
+
+- [x] `toggle.dart`：`Toggle` 构造原先无条件读取模块级 `toggleEnvironment`，未注入时抛 `StateError`。batch926 把 `FindInputToggle` 改为真正 `extends Toggle` 后，batch588 的 `toggle labels match real TS truth`（只读 `title`）随之失败——这是本轮引入的回归。
+- [x] 修复：新增 `_maybeToggleEnvironment()` / `toggleEnvironmentInstalled`；无环境时只装配值字段（`title`/`checked`/`icon`）后返回，DOM 装配仍要求宿主注入（读取 `domNode` 会显式失败）。
+- [x] 回归确认：`batch588`（2）+ `batch925`（6）+ `batch926`（3）= 11 项全绿。

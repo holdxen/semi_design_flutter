@@ -1,0 +1,17 @@
+{
+  "batch": 926,
+  "source": "base/browser/ui/findinput/findInput.ts",
+  "sourceLines": 416,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/base/browser/ui/findinput/findInput.dart",
+  "test": "test/monaco_batch926_test.dart",
+  "testCases": 3,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch926_truth.cjs -> tool/ts2dart/_batch926_truth.json (real navigateToggles + FindInput toggle methods)",
+  "replay": "pass: flutter test test/monaco_batch926_test.dart (3/3)",
+  "sideFixes": [
+    "findInputToggles.dart: FindInputToggle now truly extends Toggle (was an incomplete value carrier)",
+    "inputBox.dart: added setActions / actionsWidth"
+  ],
+  "next": ["base/browser/ui/toolbar/toolbar.ts", "base/browser/ui/menu/menu.ts", "base/browser/ui/dialog/dialog.ts"]
+}

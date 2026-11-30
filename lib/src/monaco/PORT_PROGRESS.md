@@ -939,7 +939,7 @@
 | 930 | base | `base/browser/ui/dnd/dnd.ts` | `lib/src/monaco/base/browser/ui/dnd/dnd.dart` | tested |
 | 931 | base | `base/browser/ui/dropdown/dropdown.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdown.dart` | tested |
 | 932 | base | `base/browser/ui/dropdown/dropdownActionViewItem.ts` | `lib/src/monaco/base/browser/ui/dropdown/dropdownActionViewItem.dart` | tested |
-| 933 | base | `base/browser/ui/findinput/findInput.ts` | `lib/src/monaco/base/browser/ui/findinput/findInput.dart` | pending |
+| 933 | base | `base/browser/ui/findinput/findInput.ts` | `lib/src/monaco/base/browser/ui/findinput/findInput.dart` | tested |
 | 934 | base | `base/browser/ui/findinput/findInputToggles.ts` | `lib/src/monaco/base/browser/ui/findinput/findInputToggles.dart` | tested |
 | 935 | base | `base/browser/ui/findinput/replaceInput.ts` | `lib/src/monaco/base/browser/ui/findinput/replaceInput.dart` | tested |
 | 936 | base | `base/browser/ui/highlightedlabel/highlightedLabel.ts` | `lib/src/monaco/base/browser/ui/highlightedlabel/highlightedLabel.dart` | tested |
@@ -950,7 +950,7 @@
 | 941 | base | `base/browser/ui/hover/hoverWidget.ts` | `lib/src/monaco/base/browser/ui/hover/hoverWidget.dart` | tested |
 | 942 | base | `base/browser/ui/iconLabel/iconLabel.ts` | `lib/src/monaco/base/browser/ui/iconLabel/iconLabel.dart` | tested |
 | 943 | base | `base/browser/ui/iconLabel/iconLabels.ts` | `lib/src/monaco/base/browser/ui/iconLabel/iconLabels.dart` | tested |
-| 944 | base | `base/browser/ui/inputbox/inputBox.ts` | `lib/src/monaco/base/browser/ui/inputbox/inputBox.dart` | pending |
+| 944 | base | `base/browser/ui/inputbox/inputBox.ts` | `lib/src/monaco/base/browser/ui/inputbox/inputBox.dart` | tested |
 | 945 | base | `base/browser/ui/keybindingLabel/keybindingLabel.ts` | `lib/src/monaco/base/browser/ui/keybindingLabel/keybindingLabel.dart` | tested |
 | 946 | base | `base/browser/ui/list/list.ts` | `lib/src/monaco/base/browser/ui/list/list.dart` | tested |
 | 947 | base | `base/browser/ui/list/listPaging.ts` | `lib/src/monaco/base/browser/ui/list/listPaging.dart` | tested |

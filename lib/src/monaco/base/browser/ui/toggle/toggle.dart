@@ -185,6 +185,29 @@ class ToggleEnvironment {
 /// 1:1: module environment (mutable seam used by truth replay).
 ToggleEnvironment toggleEnvironment = _defaultToggleEnvironment();
 
+/// 1:1: the source always has a browser `toggleEnvironment`. The Dart port lets
+/// headless consumers (option/label inspection, pure-logic replays) construct a
+/// `Toggle` before the host installs one: in that case the environmental setup
+/// is skipped and only the value fields (`title`/`checked`/`icon`) are wired.
+/// Any code that needs `domNode` still fails loudly when reading it.
+ToggleEnvironment? _maybeToggleEnvironment() {
+  try {
+    return toggleEnvironment;
+  } on StateError {
+    return null;
+  }
+}
+
+/// Whether a host has installed a real [toggleEnvironment].
+bool get toggleEnvironmentInstalled {
+  try {
+    toggleEnvironment;
+    return true;
+  } on StateError {
+    return false;
+  }
+}
+
 ToggleEnvironment _defaultToggleEnvironment() => throw StateError(
     'toggleEnvironment must be injected by the host before constructing Toggle types');
 
@@ -273,9 +296,18 @@ class ToggleDisposable {
 /// 1:1: `export class Toggle extends Widget`.
 class Toggle extends ToggleDisposable {
   Toggle(this._opts) {
-    final ToggleEnvironment env = toggleEnvironment;
     _title = _opts.title;
     _checked = _opts.isChecked;
+    if (_opts.icon != null) {
+      _icon = _opts.icon;
+    }
+
+    final ToggleEnvironment? maybeEnv = _maybeToggleEnvironment();
+    if (maybeEnv == null) {
+      // Headless construction: keep the value surface only (see doc above).
+      return;
+    }
+    final ToggleEnvironment env = maybeEnv;
 
     final List<String> classes = <String>['monaco-custom-toggle'];
     if (_opts.icon != null) {

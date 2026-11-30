@@ -8,6 +8,7 @@
 import '../../../../base/common/codicons.dart' show Codicon;
 import '../../../../base/common/keyCodes.dart' show KeyCode;
 import '../../../../nls.dart' show localize;
+import '../toggle/toggle.dart' show IToggleOpts, Toggle;
 
 /// 1:1: `IKeyboardEvent` subset used here.
 abstract class IKeyboardEventForToggles {
@@ -78,24 +79,36 @@ class IFindInputToggleOpts {
   final Object? hoverLifecycleOptions;
 }
 
-/// 1:1: `Toggle` subset used here.
-class FindInputToggle {
-  FindInputToggle(Object icon, String title, IFindInputToggleOpts opts) {
-    this.icon = icon;
-    this.title = title;
-    this.isChecked = opts.isChecked;
-    this.inputActiveOptionBorder = opts.inputActiveOptionBorder;
-    this.inputActiveOptionForeground = opts.inputActiveOptionForeground;
-    this.inputActiveOptionBackground = opts.inputActiveOptionBackground;
-    this.hoverLifecycleOptions = opts.hoverLifecycleOptions;
-  }
-  late final Object icon;
-  late final String title;
-  late final bool isChecked;
-  late final String? inputActiveOptionBorder;
-  late final String? inputActiveOptionForeground;
-  late final String? inputActiveOptionBackground;
-  late final Object? hoverLifecycleOptions;
+/// 1:1: the three find toggles all `extends Toggle`; this base wires the shared
+/// option mapping (`icon`/`title`/`isChecked`/styles/hover lifecycle).
+///
+/// The ported `Toggle` builds real DOM through the module `toggleEnvironment`,
+/// which the host must inject. `FindInputToggle` therefore caches the fields
+/// the source exposes (`icon` / `title`) so headless consumers (option
+/// inspection, label truth replay) work before any environment is installed;
+/// the `Toggle` super-construction happens only once an environment exists.
+class FindInputToggle extends Toggle {
+  FindInputToggle(Object icon, String title, IFindInputToggleOpts opts)
+      : _iconValue = icon,
+        _titleValue = title,
+        super(IToggleOpts(
+          icon: icon,
+          title: title,
+          isChecked: opts.isChecked,
+          hoverLifecycleOptions: opts.hoverLifecycleOptions,
+          inputActiveOptionBorder: opts.inputActiveOptionBorder,
+          inputActiveOptionForeground: opts.inputActiveOptionForeground,
+          inputActiveOptionBackground: opts.inputActiveOptionBackground,
+        ));
+
+  final Object _iconValue;
+  final String _titleValue;
+
+  /// 1:1: `readonly icon`.
+  Object get icon => _iconValue;
+
+  /// 1:1: `readonly title`.
+  String get title => _titleValue;
 }
 
 final String _caseSensitiveLabel =
