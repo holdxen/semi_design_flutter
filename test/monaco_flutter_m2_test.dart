@@ -277,13 +277,56 @@ void main() {
       ));
 
       await tester.tap(find.byType(MonacoEditor));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
       c.setCursor(const MonacoPosition(1, 1));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
       expect(c.selection.active, const MonacoPosition(1, 2));
 
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+      c.dispose();
+    });
+
+    testWidgets('tap sets caret, drag selects text',
+        (WidgetTester tester) async {
+      final MonacoEditorController c =
+          MonacoEditorController(text: 'hello world');
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 200,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      final RenderMonacoEditor ro =
+          tester.allRenderObjects.whereType<RenderMonacoEditor>().first;
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditor));
+      final double pad = c.options.padding;
+      final double gx = pad + ro.gutterWidth;
+      final double midY = pad + ro.lineHeight * 0.5;
+
+      await tester.tapAt(origin + Offset(gx, midY));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(c.selection.active.lineNumber, 1);
+      expect(c.selection.active.column, 1);
+
+      final Offset start = origin + Offset(gx, midY);
+      await tester.dragFrom(start, Offset(ro.charWidth * 6, 0));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final ({int start, int end}) range = c.selectionOffsets;
+      expect(range.end, greaterThan(range.start));
+      expect(range.end - range.start, greaterThan(2));
+      expect(c.selection.isEmpty, isFalse);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
       expect(tester.takeException(), isNull);
       c.dispose();
     });

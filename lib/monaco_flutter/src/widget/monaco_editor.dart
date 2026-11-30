@@ -52,6 +52,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
   FocusNode? _ownedFocus;
   FocusNode? _boundFocus;
   MonacoTextInputBridge? _input;
+  MonacoPosition? _dragAnchor;
   double _charWidth = 8;
   Size _viewportSize = Size.zero;
   late _WidgetMonacoHost _host;
@@ -281,6 +282,47 @@ class _MonacoEditorState extends State<MonacoEditor> {
     if (newY != viewTop) _scroll.scrollToY(newY);
   }
 
+  bool get _editable => !_controller.readOnly;
+
+  void _selectAt(Offset localPosition, {MonacoPosition? anchor}) {
+    final RenderMonacoEditor? ro = _renderBox;
+    if (ro == null) return;
+    final MonacoPosition pos = ro.getPositionForOffset(localPosition);
+    if (anchor != null) {
+      _controller.setSelection(MonacoSelection(anchor, pos));
+    } else {
+      _controller.setCursor(pos);
+    }
+    _revealActive();
+  }
+
+  /// Returns the word (identifier-ish run) around [pos], or null if none.
+  ({MonacoPosition start, MonacoPosition end})? _wordRangeAt(MonacoPosition pos) {
+    final String line = _controller.lineAt(pos.lineNumber);
+    bool isWord(int c) =>
+        (c >= 0x30 && c <= 0x39) ||
+        (c >= 0x41 && c <= 0x5A) ||
+        (c >= 0x61 && c <= 0x7A) ||
+        c == 0x5F;
+
+    int i = (pos.column - 1).clamp(0, line.length);
+    if (i > 0 && (i == line.length || !isWord(line.codeUnitAt(i)))) i--;
+    if (line.isEmpty || !isWord(line.codeUnitAt(i))) return null;
+
+    int start = i;
+    while (start > 0 && isWord(line.codeUnitAt(start - 1))) {
+      start--;
+    }
+    int end = i;
+    while (end < line.length && isWord(line.codeUnitAt(end))) {
+      end++;
+    }
+    return (
+      start: MonacoPosition(pos.lineNumber, start + 1),
+      end: MonacoPosition(pos.lineNumber, end + 1),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final MonacoEditorController c = _controller;
@@ -306,10 +348,47 @@ class _MonacoEditorState extends State<MonacoEditor> {
             onPointerDown: (_) => _focusNode.requestFocus(),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (DragUpdateDetails d) =>
-                  _scroll.scrollBy(Offset(0, -d.delta.dy)),
-              onHorizontalDragUpdate: (DragUpdateDetails d) =>
-                  _scroll.scrollBy(Offset(-d.delta.dx, 0)),
+              onTapUp: _editable
+                  ? (TapUpDetails d) => _selectAt(d.localPosition)
+                  : null,
+              onDoubleTapDown: _editable
+                  ? (TapDownDetails d) {
+                      final RenderMonacoEditor? ro = _renderBox;
+                      if (ro == null) return;
+                      final MonacoPosition pos =
+                          ro.getPositionForOffset(d.localPosition);
+                      final ({MonacoPosition start, MonacoPosition end})? word =
+                          _wordRangeAt(pos);
+                      if (word != null) {
+                        _controller
+                            .setSelection(MonacoSelection(word.start, word.end));
+                      } else {
+                        _selectAt(d.localPosition);
+                      }
+                    }
+                  : null,
+              onPanStart: _editable
+                  ? (DragStartDetails d) {
+                      final RenderMonacoEditor? ro = _renderBox;
+                      if (ro == null) return;
+                      _dragAnchor = ro.getPositionForOffset(d.localPosition);
+                      _controller.setCursor(_dragAnchor!);
+                      _revealActive();
+                    }
+                  : null,
+              onPanUpdate: _editable
+                  ? (DragUpdateDetails d) =>
+                      _selectAt(d.localPosition, anchor: _dragAnchor)
+                  : null,
+              onPanEnd: _editable ? (DragEndDetails d) => _dragAnchor = null : null,
+              onVerticalDragUpdate: !_editable
+                  ? (DragUpdateDetails d) =>
+                      _scroll.scrollBy(Offset(0, -d.delta.dy))
+                  : null,
+              onHorizontalDragUpdate: !_editable
+                  ? (DragUpdateDetails d) =>
+                      _scroll.scrollBy(Offset(-d.delta.dx, 0))
+                  : null,
               child: _RawMonacoEditor(
                 key: _editorKey,
                 controller: c,
