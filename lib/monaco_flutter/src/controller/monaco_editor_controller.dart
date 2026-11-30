@@ -52,14 +52,11 @@ class MonacoSelection {
 class MonacoEditorController extends ChangeNotifier {
   MonacoEditorController({
     String text = '',
-    String languageId = 'plaintext',
-    MonacoEditorOptions options = const MonacoEditorOptions(),
-    MonacoTheme theme = MonacoTheme.light,
+    this._languageId = 'plaintext',
+    this._options = const MonacoEditorOptions(),
+    this._theme = MonacoTheme.light,
     EngineBinding? binding,
-  })  : _languageId = languageId,
-        _options = options,
-        _theme = theme,
-        _binding = binding ?? InMemoryEngineBinding(text) {
+  }) : _binding = binding ?? InMemoryEngineBinding(text) {
     if (binding != null) {
       _binding.setText(text);
     }
@@ -72,6 +69,13 @@ class MonacoEditorController extends ChangeNotifier {
   MonacoTheme _theme;
   late MonacoSelection _selection;
   IMonacoHost? _host;
+  int _version = 0;
+
+  /// Monotonically increasing counter bumped on every content edit.
+  ///
+  /// Rendering caches (e.g. [LineLayoutCache]) compare against this to know
+  /// when to invalidate laid-out line painters.
+  int get version => _version;
 
   EngineBinding get engine => _binding;
   String get languageId => _languageId;
@@ -102,6 +106,7 @@ class MonacoEditorController extends ChangeNotifier {
   void setText(String text) {
     if (text == _binding.text) return;
     _binding.setText(text);
+    _version++;
     _selection = _clampSelection(_selection);
     notifyListeners();
   }

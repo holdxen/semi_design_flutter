@@ -98,7 +98,11 @@ void main() {
       ));
 
       expect(find.byType(MonacoEditor), findsOneWidget);
-      expect(find.byType(CustomPaint), findsWidgets);
+      expect(
+        tester.allRenderObjects.whereType<RenderMonacoEditor>(),
+        isNotEmpty,
+        reason: 'M1 renders through a virtualized RenderMonacoEditor',
+      );
 
       c.setText('a\nb\nc\nd');
       c.setCursor(const MonacoPosition(2, 2));

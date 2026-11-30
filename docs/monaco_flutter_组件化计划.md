@@ -56,20 +56,24 @@ abstract class IMonacoHost {
 ## 3. 里程碑与文件级任务（M0–M5）
 
 ### M0 契约与底座（1–2 周）
-- [ ] `host/i_monaco_host.dart`、`host/viewport_coordinates.dart`
-- [ ] `engine/engine_binding.dart`（创建 TextModel/ViewModel、订阅变更）
-- [ ] `controller/monaco_editor_controller.dart`（text/language/selection/undo/executeCommand）
-- [ ] `controller/monaco_editor_options.dart`、`monaco_theme.dart`
-- [ ] `widget/monaco_editor.dart`（骨架）+ `monaco_editor_state.dart`
-- 验收：可创建/销毁、空视口渲染、widget test 通过。
+- [x] `host/i_monaco_host.dart`、`host/viewport_coordinates.dart`
+- [~] `engine/engine_binding.dart`（当前为 `InMemoryEngineBinding` 桩；TextModel/ViewModel 订阅接入 → M2）
+- [x] `controller/monaco_editor_controller.dart`（text/language/selection；undo/executeCommand → M2/M3）
+- [x] `controller/monaco_editor_options.dart`、`monaco_theme.dart`
+- [x] `widget/monaco_editor.dart`（骨架）
+- 验收：可创建/销毁、空视口渲染、widget test 通过。**已通过（7 项测试）**。
 
 ### M1 只读渲染（3–4 周）
-- [ ] `render/monaco_editor_render_object.dart`（视口虚拟化、滚动、命中区域）
-- [ ] `render/monaco_editor_painter.dart` + `layers/text_layer.dart`
-- [ ] `render/line_layout_cache.dart`（行高/宽度缓存）
-- [ ] `layers/gutter_layer.dart`（行号）、`current_line_layer.dart`、`selection_cursor_layer.dart`
-- [ ] `services/scroll_bridge.dart`
-- 验收：golden 逐像素（多主题/字号）；10 万行滚动 ≥55fps（桌面/Web 记录基准）。
+- [x] `render/monaco_editor_render_object.dart`（视口虚拟化、滚动、命中区域）
+- [x] `render/monaco_editor_painter.dart` + `layers/text_layer.dart`
+- [x] `render/line_layout_cache.dart`（行宽缓存 + 版本失效）
+- [x] `layers/gutter_layer.dart`（行号）、`current_line_layer.dart`、`selection_cursor_layer.dart`、`minimap_layer.dart`（占位）
+- [x] `services/scroll_bridge.dart`
+- [x] `render/viewport_math.dart`（可见行窗口/内容高度，纯函数可测）
+- 验收：golden 逐像素（多主题/字号）→ **待补 golden 基线**；10 万行滚动 ≥55fps（桌面/Web）→ **待基准测试**。
+- 状态（M1 已完成基础实现）：只读虚拟化渲染可用；鼠标滚轮/触控板/拖拽滚动、键盘导航（方向/翻页/Home/End）、
+  行号槽、当前行高亮、选区/光标、minimap 占位；`RenderMonacoEditor` 命中测试（像素↔行列）。
+  测试：`test/monaco_flutter_m1_test.dart`（12 项）+ M0（7 项）全绿。
 
 ### M2 可编辑 + IME（4–6 周）
 - [ ] `input/input_adapter.dart`（统一键盘/鼠标/触摸/IME 事件）

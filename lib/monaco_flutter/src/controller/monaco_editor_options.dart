@@ -10,6 +10,8 @@ class MonacoEditorOptions {
     this.tabSize = 4,
     this.showLineNumbers = true,
     this.padding = 4,
+    this.showMinimap = false,
+    this.minimapWidth = 64,
   });
 
   final bool readOnly;
@@ -24,6 +26,12 @@ class MonacoEditorOptions {
 
   /// Uniform padding around the text content.
   final double padding;
+
+  /// Whether to draw a minimap placeholder on the right edge.
+  final bool showMinimap;
+
+  /// Width of the minimap strip in logical pixels.
+  final double minimapWidth;
 
   /// Resolved line height in logical pixels.
   double get resolvedLineHeight => fontSize * lineHeight;
@@ -43,6 +51,8 @@ class MonacoEditorOptions {
     int? tabSize,
     bool? showLineNumbers,
     double? padding,
+    bool? showMinimap,
+    double? minimapWidth,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -52,6 +62,8 @@ class MonacoEditorOptions {
       tabSize: tabSize ?? this.tabSize,
       showLineNumbers: showLineNumbers ?? this.showLineNumbers,
       padding: padding ?? this.padding,
+      showMinimap: showMinimap ?? this.showMinimap,
+      minimapWidth: minimapWidth ?? this.minimapWidth,
     );
   }
 }

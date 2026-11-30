@@ -1,0 +1,57 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show Paint, Rect;
+
+import '../../controller/monaco_editor_controller.dart';
+import 'layer.dart';
+
+/// Paints the contiguous selection range (single range for M1).
+class SelectionLayer extends MonacoLayer {
+  const SelectionLayer();
+
+  @override
+  void paint(MonacoPaintContext ctx) {
+    final MonacoSelection sel = ctx.controller.selection;
+    if (sel.isEmpty) return;
+
+    final bool forward = _before(sel.anchor, sel.active);
+    final MonacoPosition start = forward ? sel.anchor : sel.active;
+    final MonacoPosition end = forward ? sel.active : sel.anchor;
+
+    final Paint paint = Paint()..color = ctx.theme.selection;
+    final int from = math.max(ctx.firstLine, start.lineNumber);
+    final int to = math.min(ctx.lastLine, end.lineNumber);
+    for (int line = from; line <= to; line++) {
+      final int fromCol = line == start.lineNumber ? start.column : 1;
+      final int toCol = line == end.lineNumber
+          ? end.column
+          : ctx.controller.lineLength(line) + 1;
+      if (toCol <= fromCol) continue;
+      final double y = ctx.lineTop(line);
+      final double x1 = ctx.textLeft + (fromCol - 1) * ctx.charWidth;
+      final double x2 = ctx.textLeft + (toCol - 1) * ctx.charWidth;
+      ctx.canvas.drawRect(Rect.fromLTRB(x1, y, x2, y + ctx.lineHeight), paint);
+    }
+  }
+
+  static bool _before(MonacoPosition a, MonacoPosition b) =>
+      a.lineNumber < b.lineNumber ||
+      (a.lineNumber == b.lineNumber && a.column < b.column);
+}
+
+/// Paints the caret for the active position.
+class CursorLayer extends MonacoLayer {
+  const CursorLayer();
+
+  @override
+  void paint(MonacoPaintContext ctx) {
+    final MonacoPosition active = ctx.controller.selection.active;
+    if (!ctx.isVisible(active.lineNumber)) return;
+    final double y = ctx.lineTop(active.lineNumber);
+    final double x = ctx.textLeft + (active.column - 1) * ctx.charWidth;
+    ctx.canvas.drawRect(
+      Rect.fromLTWH(x, y, 1.5, ctx.lineHeight),
+      Paint()..color = ctx.theme.cursor,
+    );
+  }
+}

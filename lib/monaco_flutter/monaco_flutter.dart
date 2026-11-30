@@ -1,8 +1,8 @@
-// Monaco for Flutter — M0 public API barrel.
+// Monaco for Flutter — public API barrel.
 //
-// This package is the Flutter-facing layer that will drive the ported Monaco
-// engine (`lib/src/monaco/**`). M0 establishes the contracts, controller,
-// theme/options and a minimal renderable editor skeleton.
+// This package is the Flutter-facing layer that drives the ported Monaco engine
+// (`lib/src/monaco/**`). M0 established the contracts/controller/theme and a
+// minimal renderable editor; M1 adds a virtualized RenderBox renderer.
 
 export 'src/host/i_monaco_host.dart';
 export 'src/host/viewport_coordinates.dart';
@@ -10,5 +10,10 @@ export 'src/engine/engine_binding.dart';
 export 'src/controller/monaco_editor_options.dart';
 export 'src/controller/monaco_theme.dart';
 export 'src/controller/monaco_editor_controller.dart';
-export 'src/widget/monaco_editor.dart';
+export 'src/services/scroll_bridge.dart';
+export 'src/render/viewport_math.dart';
+export 'src/render/line_layout_cache.dart';
+export 'src/render/layers/layer.dart';
 export 'src/render/monaco_editor_painter.dart';
+export 'src/render/monaco_editor_render_object.dart';
+export 'src/widget/monaco_editor.dart';
