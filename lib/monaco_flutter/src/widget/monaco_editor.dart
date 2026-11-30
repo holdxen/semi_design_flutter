@@ -52,6 +52,10 @@ class _MonacoEditorState extends State<MonacoEditor>
   late ContextMenuBridge _contextMenu;
   late FindController _find;
   Ticker? _flingTicker;
+  Ticker? _cursorTicker;
+  Duration _lastBlinkElapsed = Duration.zero;
+  Duration _blinkAccum = Duration.zero;
+  bool _cursorVisible = true;
   ScrollInertia? _inertia;
   Duration _lastFlingElapsed = Duration.zero;
   double _charWidth = 8;
@@ -127,6 +131,7 @@ class _MonacoEditorState extends State<MonacoEditor>
   @override
   void dispose() {
     _stopFling();
+    _stopBlink();
     _find.dispose();
     _input?.close();
     _boundFocus?.removeListener(_onFocusChanged);
@@ -140,9 +145,41 @@ class _MonacoEditorState extends State<MonacoEditor>
     final bool focused = _boundFocus?.hasFocus ?? false;
     if (focused && !_controller.readOnly) {
       _input?.open();
+      if (_controller.options.cursorBlinking) _startBlink();
     } else {
       _input?.close();
+      _stopBlink();
+      _setCursorVisible(true);
     }
+  }
+
+  void _startBlink() {
+    if (_cursorTicker != null) return;
+    _lastBlinkElapsed = Duration.zero;
+    _blinkAccum = Duration.zero;
+    _cursorTicker = createTicker(_onBlinkTick)..start();
+  }
+
+  void _stopBlink() {
+    _cursorTicker?.stop();
+    _cursorTicker?.dispose();
+    _cursorTicker = null;
+  }
+
+  void _onBlinkTick(Duration elapsed) {
+    final Duration dt = elapsed - _lastBlinkElapsed;
+    _lastBlinkElapsed = elapsed;
+    _blinkAccum += dt;
+    if (_blinkAccum >= const Duration(milliseconds: 530)) {
+      _blinkAccum = Duration.zero;
+      _setCursorVisible(!_cursorVisible);
+    }
+  }
+
+  void _setCursorVisible(bool visible) {
+    if (visible == _cursorVisible) return;
+    _cursorVisible = visible;
+    _renderBox?.setCursorVisible(visible);
   }
 
   void _recreateInputBridge() {

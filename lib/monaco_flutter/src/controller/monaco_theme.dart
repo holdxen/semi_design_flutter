@@ -17,6 +17,7 @@ class MonacoTheme {
     this.findMatchCurrent = const Color(0x99FF9632),
     this.indentGuide = const Color(0x22000000),
     this.bracketMatch = const Color(0x5533AAFF),
+    this.activeLineBorder = const Color(0x22000000),
     this.tokenKeyword = const Color(0xFF0000CC),
     this.tokenString = const Color(0xFFA31515),
     this.tokenComment = const Color(0xFF008000),
@@ -40,6 +41,9 @@ class MonacoTheme {
 
   /// Colour of indentation guides.
   final Color indentGuide;
+
+  /// Border colour around the current line.
+  final Color activeLineBorder;
 
   /// Background colour for matched bracket pairs.
   final Color bracketMatch;
@@ -72,5 +76,6 @@ class MonacoTheme {
     selection: Color(0x66264F78),
     activeLine: Color(0x0AFFFFFF),
     indentGuide: Color(0x33FFFFFF),
+    activeLineBorder: Color(0x22FFFFFF),
   );
 }

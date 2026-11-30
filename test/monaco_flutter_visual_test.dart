@@ -86,4 +86,37 @@ void main() {
       expect(o.textStyle.fontFamilyFallback!.contains('Menlo'), isTrue);
     });
   });
+
+  group('V2 visual details', () {
+    test('sensible defaults', () {
+      const MonacoEditorOptions o = MonacoEditorOptions();
+      expect(o.roundedSelection, isTrue);
+      expect(o.showCurrentLineBorder, isTrue);
+      expect(o.renderWhitespace, isFalse);
+      expect(o.cursorBlinking, isTrue);
+    });
+
+    testWidgets('whitespace + rounded selection paint safely',
+        (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(
+        text: '  a\tb\n    indented',
+        options: const MonacoEditorOptions(renderWhitespace: true),
+      );
+      c.setSelection(const MonacoSelection(
+        MonacoPosition(1, 1),
+        MonacoPosition(1, 4),
+      ));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 420,
+            height: 200,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+      expect(tester.takeException(), isNull);
+      c.dispose();
+    });
+  });
 }

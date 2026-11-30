@@ -28,6 +28,7 @@ class MonacoPaintContext {
     required this.rowOfLine,
     required this.firstRow,
     required this.lastRow,
+    required this.cursorVisible,
   });
 
   final Canvas canvas;
@@ -54,6 +55,9 @@ class MonacoPaintContext {
   /// Visible row window (0-based, inclusive).
   final int firstRow;
   final int lastRow;
+
+  /// Whether the caret is currently visible (blink phase).
+  final bool cursorVisible;
 
   TextStyle get textStyle =>
       options.textStyle.copyWith(color: theme.foreground);

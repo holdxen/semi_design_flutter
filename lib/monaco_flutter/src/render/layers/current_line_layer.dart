@@ -1,8 +1,8 @@
-import 'package:flutter/rendering.dart' show Paint, Rect;
+import 'package:flutter/rendering.dart' show Paint, PaintingStyle, Rect;
 
 import 'layer.dart';
 
-/// Fills the current (caret) line with the theme's active-line colour.
+/// Fills the current line and optionally draws its 1px border.
 class CurrentLineLayer extends MonacoLayer {
   const CurrentLineLayer();
 
@@ -11,9 +11,16 @@ class CurrentLineLayer extends MonacoLayer {
     final int activeLine = ctx.controller.selection.active.lineNumber;
     if (!ctx.isVisible(activeLine)) return;
     final double y = ctx.lineTop(activeLine);
-    ctx.canvas.drawRect(
-      Rect.fromLTWH(0, y, ctx.size.width, ctx.lineHeight),
-      Paint()..color = ctx.theme.activeLine,
-    );
+    final Rect r = Rect.fromLTWH(0, y, ctx.size.width, ctx.lineHeight);
+    ctx.canvas.drawRect(r, Paint()..color = ctx.theme.activeLine);
+    if (ctx.options.showCurrentLineBorder) {
+      ctx.canvas.drawRect(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = ctx.theme.activeLineBorder,
+      );
+    }
   }
 }

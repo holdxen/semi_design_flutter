@@ -25,6 +25,10 @@ class MonacoEditorOptions {
     this.lineDecorationsWidth = 10,
     this.glyphMargin = false,
     this.glyphMarginWidth = 20,
+    this.roundedSelection = true,
+    this.showCurrentLineBorder = true,
+    this.renderWhitespace = false,
+    this.cursorBlinking = true,
   });
 
   final bool readOnly;
@@ -79,6 +83,18 @@ class MonacoEditorOptions {
   /// Width reserved for the glyph margin when enabled.
   final double glyphMarginWidth;
 
+  /// Whether selection highlights use rounded corners.
+  final bool roundedSelection;
+
+  /// Whether to draw a 1px border around the current line.
+  final bool showCurrentLineBorder;
+
+  /// Whether to render whitespace (space dots / tab arrows).
+  final bool renderWhitespace;
+
+  /// Whether the caret blinks while focused.
+  final bool cursorBlinking;
+
   /// Computes the gutter width using Monaco-style layout constants.
   double gutterWidthFor(double charWidth, int lineNumberDigits) {
     double width = (glyphMargin ? glyphMarginWidth : 0) + lineDecorationsWidth;
@@ -122,6 +138,10 @@ class MonacoEditorOptions {
     double? lineDecorationsWidth,
     bool? glyphMargin,
     double? glyphMarginWidth,
+    bool? roundedSelection,
+    bool? showCurrentLineBorder,
+    bool? renderWhitespace,
+    bool? cursorBlinking,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -144,6 +164,10 @@ class MonacoEditorOptions {
       lineDecorationsWidth: lineDecorationsWidth ?? this.lineDecorationsWidth,
       glyphMargin: glyphMargin ?? this.glyphMargin,
       glyphMarginWidth: glyphMarginWidth ?? this.glyphMarginWidth,
+      roundedSelection: roundedSelection ?? this.roundedSelection,
+      showCurrentLineBorder: showCurrentLineBorder ?? this.showCurrentLineBorder,
+      renderWhitespace: renderWhitespace ?? this.renderWhitespace,
+      cursorBlinking: cursorBlinking ?? this.cursorBlinking,
     );
   }
 }

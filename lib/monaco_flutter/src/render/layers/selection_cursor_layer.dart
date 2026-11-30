@@ -1,9 +1,11 @@
-import 'package:flutter/rendering.dart' show Paint, Rect;
+import 'package:flutter/rendering.dart'
+    show Paint, Radius, Rect, RRect;
 
 import '../../controller/monaco_editor_controller.dart';
 import 'layer.dart';
 
-/// Paints all selection ranges (primary + secondary cursors).
+/// Paints all selection ranges (primary + secondary cursors), optionally
+/// rounded like Monaco.
 class SelectionLayer extends MonacoLayer {
   const SelectionLayer();
 
@@ -32,7 +34,13 @@ class SelectionLayer extends MonacoLayer {
       final double y = ctx.lineTop(line);
       final double x1 = ctx.textLeft + (fromCol - 1) * ctx.charWidth;
       final double x2 = ctx.textLeft + (toCol - 1) * ctx.charWidth;
-      ctx.canvas.drawRect(Rect.fromLTRB(x1, y, x2, y + ctx.lineHeight), paint);
+      final Rect r = Rect.fromLTRB(x1, y, x2, y + ctx.lineHeight);
+      if (ctx.options.roundedSelection) {
+        ctx.canvas.drawRRect(
+            RRect.fromRectAndRadius(r, const Radius.circular(2)), paint);
+      } else {
+        ctx.canvas.drawRect(r, paint);
+      }
     }
   }
 
@@ -41,12 +49,13 @@ class SelectionLayer extends MonacoLayer {
       (a.lineNumber == b.lineNumber && a.column < b.column);
 }
 
-/// Paints a caret for every selection (primary + secondary).
+/// Paints a caret for every selection (respects the blink phase).
 class CursorLayer extends MonacoLayer {
   const CursorLayer();
 
   @override
   void paint(MonacoPaintContext ctx) {
+    if (!ctx.cursorVisible) return;
     final Paint paint = Paint()..color = ctx.theme.cursor;
     for (final MonacoSelection sel in ctx.controller.selections) {
       final MonacoPosition active = sel.active;

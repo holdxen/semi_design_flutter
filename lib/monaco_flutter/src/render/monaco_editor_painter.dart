@@ -15,6 +15,7 @@ import 'layers/selection_handles_layer.dart';
 import 'layers/sticky_scroll_layer.dart';
 import 'layers/suggest_layer.dart';
 import 'layers/text_layer.dart';
+import 'layers/whitespace_layer.dart';
 
 /// Composes the ordered set of [MonacoLayer]s that make up one editor frame.
 ///
@@ -40,6 +41,7 @@ class MonacoEditorPainter {
         FindHighlightLayer(),
         SelectionLayer(),
         TextLayer(),
+        WhitespaceLayer(),
         InlayHintsLayer(),
         GutterLayer(),
         CursorLayer(),

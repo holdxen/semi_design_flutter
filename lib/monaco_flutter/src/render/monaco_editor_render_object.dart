@@ -47,8 +47,16 @@ class RenderMonacoEditor extends RenderBox {
 
   /// Document line → 0-based visual row.
   Map<int, int> _rowOfLine = const <int, int>{};
+  bool _cursorVisible = true;
 
   int get visibleRowCount => _visibleLines.length;
+
+  /// Toggles caret visibility (driven by the blink ticker).
+  void setCursorVisible(bool value) {
+    if (value == _cursorVisible) return;
+    _cursorVisible = value;
+    markNeedsPaint();
+  }
   List<int> get visibleDocumentLines => List<int>.unmodifiable(_visibleLines);
 
   MonacoEditorController get controller => _controller;
@@ -189,6 +197,7 @@ class RenderMonacoEditor extends RenderBox {
       rowOfLine: _rowOfLine,
       firstRow: fromRow - 1,
       lastRow: toRow - 1,
+      cursorVisible: _cursorVisible,
     );
     _painter.paint(ctx);
 
