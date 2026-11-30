@@ -3885,3 +3885,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch909_truth.cjs`：逐字抽取真实 `_layout` 方法体，fake observables 运行，录制 3 组（basic/scrolled/no data）widgetRect。
 - [x] 测试 `test/monaco_batch909_test.dart`（4 case 全绿）：layout 3 组、decoration content + blink 初值。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**；batch628（theme）/batch908 回归通过。
+
+### inlineEditsCustomView.ts 翻译 + 单元验证（2026-11-30，累计 1597/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsCustomView.ts`（267 行）→ `inlineEditsCustomView.dart`：`InlineEditsCustomView`（`styles` tabAction→border/background、`state`=displayLocation→`getState`、`minEditorScrollHeight`、overlay widget + 动态 minContentWidth、hover autorun）、`fitsInsideViewport`、`getState`（contentState + rect 三态 end/below/above 布局与 textRect 变换）、`getRendering`。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor`/`IThemeService`/`ILanguageService` 动态句柄 + 可选 `editorObs` 注入；`n` builder → `CustomViewDom`（默认 noop）；tokenization/`renderLines` 度量 → 可注入 `renderLinesHook`（默认 minWidth 0，host 负责）；`wireHover` 可在纯几何测试时关闭；`getState` 增加 `contentStateOverride`/`fitsOverride` 测试缝（仅回放纯几何，生产路径不变）；observable 模块引导（`derived` + `recomputeInitiallyAndOnChange`）确保 `.map`/`.recompute...` 可用。
+- [x] 真值 `tool/ts2dart/_batch910_truth.cjs`：逐字抽取真实 `getState` 的 `rect` derived 方法体（去 TS 标注/重绑 `this._editorObs`），注入 contentState 运行 end/below/above 三态，录制 widgetRect/rect。
+- [x] 测试 `test/monaco_batch910_test.dart`（3 case 全绿）：end / below / above 三态 Rect 逐字段比对。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–910 + theme 628）**30/30**。

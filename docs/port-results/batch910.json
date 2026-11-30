@@ -1,0 +1,16 @@
+{
+  "batch": 910,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsCustomView.ts",
+  "sourceLines": 267,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 583,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsCustomView.dart",
+  "test": "test/monaco_batch910_test.dart",
+  "testCases": 3,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch910_truth.cjs -> tool/ts2dart/_batch910_truth.json (real TS getState rect body, end/below/above)",
+  "replay": "pass: flutter test test/monaco_batch910_test.dart (3/3) + view-layer regression 906-909 + theme = 30/30",
+  "note": "getState has contentStateOverride/fitsOverride test seams; renderLines/tokenization is a host hook; observable bootstrap for map/recompute.",
+  "next": ["inlineEditsInsertionView.ts", "inlineEditsLineReplacementView.ts"],
+  "planSection": "### inlineEditsCustomView.ts 翻译 + 单元验证（2026-11-30，累计 1597/1693 文件 tested）"
+}
