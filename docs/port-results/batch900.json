@@ -1,15 +1,21 @@
 {
-  "batch": 845,
+  "batch": 900,
   "source": "editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.ts",
   "sourceLines": 694,
   "sourceCommit": "bfbf12b",
   "ledgerRow": 563,
   "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.dart",
-  "test": "test/monaco_batch845_test.dart",
+  "test": "test/monaco_batch900_test.dart",
   "testCases": 8,
   "analyze": "pass: 0 errors / 0 warnings (new dart + test); style info only",
   "replay": "pass: flutter test test/monaco_batch845_test.dart (8/8) covering runWhenCancelled, InlineSuggestionList refcount, getDefaultRange, toInlineSuggestData edit/jumpTo/hint/error branches",
   "note": "inlineCompletions model layer file 1/5. ITextModel/tokenization consumed via dynamic (erased-interface convention); closeBrackets compiles but is only exercised when a language configuration service is supplied.",
-  "next": ["inlineSuggestionItem.ts", "renameSymbolProcessor.ts", "inlineCompletionsSource.ts", "inlineCompletionsModel.ts"],
-  "planSection": "### provideInlineCompletions.ts 翻译 + 单元验证（2026-11-30，累计 1588/1693 文件 tested）"
+  "next": [
+    "inlineSuggestionItem.ts",
+    "renameSymbolProcessor.ts",
+    "inlineCompletionsSource.ts",
+    "inlineCompletionsModel.ts"
+  ],
+  "planSection": "### provideInlineCompletions.ts \u7ffb\u8bd1 + \u5355\u5143\u9a8c\u8bc1\uff082026-11-30\uff0c\u7d2f\u8ba1 1588/1693 \u6587\u4ef6 tested\uff09",
+  "alsoIncludes": "inlineCompletions language types groundwork (languages.dart)"
 }
