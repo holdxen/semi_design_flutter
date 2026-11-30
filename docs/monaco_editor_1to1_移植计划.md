@@ -4529,3 +4529,21 @@ folding 收官后继续清 contrib 层小文件：
 - [x] **修正**：harness 的 `fallbackCases` 是 `Array.map` 结果未赋值（真值落成 `{}`）；改为显式 `{ state, oneLine }` 对象。
 - [x] 测试 `test/monaco_batch963_test.dart`（6 case 全绿）。
 - [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7379 通过 / 27 skip / 1 既有 flake**（`monaco_batch850` wordDistance，单跑通过）。
+
+### hoverService.ts（纯逻辑部分）翻译 + 单元验证（2026-12-01，累计 1651/1693 文件 tested；纯逻辑优先第 38 个）
+
+- [x] 1:1 翻译 `platform/hover/browser/hoverService.ts`（871 行，33 处 DOM）中**不依赖未移植 HoverWidget/ContextView 栈的全部逻辑** → `hover_service.dart`：
+  - **`getHoverOptionsIdentity(options)`**：`options?.id ?? options`（返回 id 字符串或对象本身）。
+  - **`getHoverIdFromContent(content)`**：元素 → null；字符串 → 自身；markdown → `.value`。
+  - **`getStringContent(contentOrFactory)`**：函数则调用；字符串则 `stripIcons`（图标不在原生 tooltip 渲染）；可降级 markdown 则取 `markdownNotSupportedFallback`。
+  - **`eventIsRelatedToTarget`** / **`getHoverTargetElement`**：沿 `parentElement` 上溯到 `custom-hover` 或 stop 元素（默认 body）。
+  - **`resolveMouseStyleHoverTarget`**：`{ targetElements: [target], x: e.x + 10 }`。
+  - **`setupNativeHover`**：`title` 属性的设置/移除维护。
+  - **`_showHover` 的位置改写**：`position.hoverPosition` 非数值时，把 target 换成 `{ targetElements, x: hoverPosition.x + 10 }`。
+  - **`onDispose` 的 hover 栈回退**：按引用找到自身 → 若曾聚焦则还给 `lastFocusedElementBeforeOpen` → 从尾部逐个 dispose 嵌套项 → 移除自身并 dispose 其 contextView。
+- [x] 适配：`HTMLElement` → `Object?` 结构读取；`isHTMLElement` / `isManagedHoverTooltipMarkdownString` / `getWindow` 为注入缝；新增 `_prop()` 辅助同时支持 Map 与对象载体（与项目其它适配惯例一致）。
+- [x] 真值 `tool/ts2dart/_batch964_truth.cjs`：抽取真实模块函数执行，录制 4 组 identity、3 组 idFromContent、5 组 stringContent、3 组 related、3 组 targetElement、1 组 mouseTarget、4 组位置改写、3 组栈回退。
+- [x] **修正（真值抓到 harness 语义错误 ×3）**：① `isHTMLElement` 桩把所有对象当元素 → `{ targetElements: [...] }` 未被展开（count 1 vs 2）；② `identity` 返回值是 id 字符串而非"对象"标签；③ `adjust` 的深拷贝把数组变成不可展开结构。
+- [x] **修正（真值抓到端口 bug）**：`adjustHoverPosition` 有两处仍用 `opts.target` 动态访问，遇到 Map 载体抛 `NoSuchMethodError`。
+- [x] 测试 `test/monaco_batch964_test.dart`（9 case 全绿）。
+- [x] `dart analyze`：0 error / 0 warning（含改名适配的 `is!` lint 修正）。

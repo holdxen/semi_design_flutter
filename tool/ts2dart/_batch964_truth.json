@@ -1,0 +1,147 @@
+{
+  "hoverOptionsIdentity": [
+    {
+      "name": "undefined",
+      "isNull": true,
+      "returnsId": false,
+      "id": null
+    },
+    {
+      "name": "with-id",
+      "isNull": false,
+      "returnsId": true,
+      "id": "h1"
+    },
+    {
+      "name": "without-id",
+      "isNull": false,
+      "returnsId": false,
+      "id": null
+    },
+    {
+      "name": "id-null",
+      "isNull": false,
+      "returnsId": false,
+      "id": null
+    }
+  ],
+  "hoverIdFromContent": [
+    {
+      "name": "string",
+      "result": "abc"
+    },
+    {
+      "name": "markdown",
+      "result": "md"
+    },
+    {
+      "name": "element",
+      "result": null
+    }
+  ],
+  "stringContent": [
+    {
+      "name": "plain",
+      "result": "abc"
+    },
+    {
+      "name": "with-icon",
+      "result": " abc"
+    },
+    {
+      "name": "factory",
+      "result": "from factory"
+    },
+    {
+      "name": "markdown-string",
+      "result": "fb"
+    },
+    {
+      "name": "unsupported",
+      "result": null
+    }
+  ],
+  "eventIsRelatedToTarget": [
+    {
+      "name": "direct-target",
+      "result": true
+    },
+    {
+      "name": "ancestor-target",
+      "result": false
+    },
+    {
+      "name": "non-element",
+      "result": false
+    }
+  ],
+  "getHoverTargetElement": [
+    {
+      "name": "self-has-attr",
+      "result": "hoverA"
+    },
+    {
+      "name": "walk-up",
+      "result": "root"
+    },
+    {
+      "name": "no-attr-to-stop",
+      "result": "root"
+    }
+  ],
+  "mouseStyleTarget": [
+    {
+      "x": 110,
+      "count": 1
+    }
+  ],
+  "hoverPositionAdjust": [
+    {
+      "name": "mouse-position",
+      "x": 60,
+      "count": null
+    },
+    {
+      "name": "numeric-position",
+      "x": null,
+      "count": null
+    },
+    {
+      "name": "no-position",
+      "x": null,
+      "count": null
+    },
+    {
+      "name": "target-elements",
+      "x": 17,
+      "count": 2
+    }
+  ],
+  "unwindHoverStack": [
+    {
+      "name": "pop-middle-focus",
+      "log": [
+        "restoreFocus",
+        "disposeNested",
+        "disposeSelf"
+      ],
+      "remaining": [
+        "a"
+      ]
+    },
+    {
+      "name": "pop-only-nofocus",
+      "log": [
+        "disposeSelf"
+      ],
+      "remaining": []
+    },
+    {
+      "name": "not-in-stack",
+      "log": [],
+      "remaining": [
+        "a"
+      ]
+    }
+  ]
+}

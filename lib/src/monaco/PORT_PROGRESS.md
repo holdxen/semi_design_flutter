@@ -1199,7 +1199,7 @@
 | 1190 | platform | `platform/history/browser/contextScopedHistoryWidget.ts` | `lib/src/monaco/platform/history/browser/context_scoped_history_widget.dart` | tested |
 | 1191 | platform | `platform/history/browser/historyWidgetKeybindingHint.ts` | `lib/src/monaco/platform/history/browser/history_widget_keybinding_hint.dart` | tested |
 | 1192 | platform | `platform/hover/browser/hover.ts` | `lib/src/monaco/platform/hover/browser/hover.dart` | tested |
-| 1193 | platform | `platform/hover/browser/hoverService.ts` | `lib/src/monaco/platform/hover/browser/hover_service.dart` | pending |
+| 1193 | platform | `platform/hover/browser/hoverService.ts` | `lib/src/monaco/platform/hover/browser/hover_service.dart` | tested |
 | 1194 | platform | `platform/hover/browser/hoverWidget.ts` | `lib/src/monaco/platform/hover/browser/hover_widget.dart` | tested |
 | 1195 | platform | `platform/hover/browser/updatableHoverWidget.ts` | `lib/src/monaco/platform/hover/browser/updatable_hover_widget.dart` | tested |
 | 1196 | platform | `platform/hover/test/browser/nullHoverService.ts` | `lib/src/monaco/platform/hover/test/browser/null_hover_service.dart` | tested |

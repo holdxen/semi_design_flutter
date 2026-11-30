@@ -18,9 +18,38 @@
 import '../../../base/common/icon_labels.dart' show stripIcons;
 import '../../../base/common/types.dart' show isNumber;
 
+/// Reads `key` from either a Map-shaped carrier or an object with that member.
+Object? _prop(Object? carrier, String key) {
+  if (carrier == null) return null;
+  if (carrier is Map) return carrier[key];
+  final dynamic o = carrier;
+  switch (key) {
+    case 'id':
+      return o.id;
+    case 'value':
+      return o.value;
+    case 'x':
+      return o.x;
+    case 'target':
+      return o.target;
+    case 'targetElements':
+      return o.targetElements;
+    case 'position':
+      return o.position;
+    case 'hoverPosition':
+      return o.hoverPosition;
+    case 'markdownNotSupportedFallback':
+      return o.markdownNotSupportedFallback;
+  }
+  return null;
+}
+
 /// 1:1: `isHTMLElement(x)` seam (the user agent's element test).
 bool Function(Object? value) isHTMLElementLike = (Object? value) =>
-    value != null && !(value is String) && !(value is num) && !(value is bool);
+    value != null &&
+    value is! String &&
+    value is! num &&
+    value is! bool;
 
 /// 1:1: `isManagedHoverTooltipMarkdownString(x)` seam.
 bool Function(Object? value) isManagedHoverTooltipMarkdownStringLike =
@@ -32,7 +61,7 @@ Object? getHoverOptionsIdentity(Object? options) {
   if (options == null) {
     return null;
   }
-  final Object? id = (options as dynamic).id;
+  final Object? id = _prop(options, 'id');
   return id ?? options;
 }
 
@@ -44,7 +73,7 @@ String? getHoverIdFromContent(Object? content) {
   if (content is String) {
     return content;
   }
-  return (content as dynamic).value as String?;
+  return _prop(content, 'value') as String?;
 }
 
 /// 1:1: `getStringContent(contentOrFactory)`.
@@ -56,14 +85,14 @@ String? getStringContent(Object? contentOrFactory) {
     return stripIcons(content);
   }
   if (isManagedHoverTooltipMarkdownStringLike(content)) {
-    return (content as dynamic).markdownNotSupportedFallback as String?;
+    return _prop(content, 'markdownNotSupportedFallback') as String?;
   }
   return null;
 }
 
 /// 1:1: `eventIsRelatedToTarget(event, target)`.
 bool eventIsRelatedToTarget(Object? event, Object? target) {
-  final Object? eventTarget = (event as dynamic).target;
+  final Object? eventTarget = _prop(event, 'target');
   return isHTMLElementLike(eventTarget) &&
       identical(hoverTargetElement(eventTarget, target), target);
 }
@@ -93,7 +122,7 @@ Map<String, Object?> resolveMouseStyleHoverTarget(
         Object? target, Object? e) =>
     <String, Object?>{
       'targetElements': <Object?>[target],
-      'x': ((e as dynamic).x as num) + 10,
+      'x': ((_prop(e, 'x') as num)) + 10,
     };
 
 /// 1:1: `setupNativeHover(targetElement, content)` — the `title` attribute
@@ -128,24 +157,23 @@ class NativeHover {
 ({Object? target, Map<String, Object?>? adjusted}) adjustHoverPosition(
   Object? options,
 ) {
-  final dynamic opts = options;
-  final Object? position = opts?.position;
+  final Object? position = _prop(options, 'position');
   if (position == null) {
-    return (target: opts?.target, adjusted: null);
+    return (target: _prop(options, 'target'), adjusted: null);
   }
-  final Object? hoverPosition = (position as dynamic).hoverPosition;
+  final Object? hoverPosition = _prop(position, 'hoverPosition');
   if (hoverPosition == null || isNumber(hoverPosition)) {
-    return (target: opts.target, adjusted: null);
+    return (target: _prop(options, 'target'), adjusted: null);
   }
 
-  final Object? target = opts.target;
+  final Object? target = _prop(options, 'target');
   final List<Object?> targetElements = isHTMLElementLike(target)
       ? <Object?>[target]
-      : ((target as dynamic).targetElements as List<Object?>);
+      : (_prop(target, 'targetElements') as List<Object?>);
   return (
     target: <String, Object?>{
       'targetElements': targetElements,
-      'x': ((hoverPosition as dynamic).x as num) + 10,
+      'x': ((_prop(hoverPosition, 'x') as num)) + 10,
     },
     adjusted: null,
   );

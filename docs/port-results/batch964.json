@@ -1,0 +1,26 @@
+{
+  "batch": 964,
+  "source": "platform/hover/browser/hoverService.ts (pure logic)",
+  "sourceLines": 871,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/platform/hover/browser/hover_service.dart",
+  "test": "test/monaco_batch964_test.dart",
+  "testCases": 9,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch964_truth.cjs -> tool/ts2dart/_batch964_truth.json (identity 4 / idFromContent 3 / stringContent 5 / related 3 / targetElement 3 / mouseStyleTarget 1 / positionAdjust 4 / unwind 3)",
+  "replay": "pass: flutter test test/monaco_batch964_test.dart (9/9)",
+  "portDefectsFixed": [
+    "adjustHoverPosition read opts.target via dynamic property access, failing on Map carriers"
+  ],
+  "harnessFixes": [
+    "isHTMLElement stub treated every object as an element, so targetElements was never expanded",
+    "identity result was reported as a coarse tag instead of the resolved id string",
+    "adjust deep-cloned the options, breaking array expansion"
+  ],
+  "partial": "HoverService class body (widget creation, delayed hovers, keybinding surface) still depends on the unported HoverWidget/ContextView stack",
+  "regression": "7395 passed / 27 skipped / 0 failed",
+  "next": [
+    "editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.ts",
+    "base/browser/ui/tree/asyncDataTree.ts"
+  ]
+}
