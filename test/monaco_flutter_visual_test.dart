@@ -119,4 +119,18 @@ void main() {
       c.dispose();
     });
   });
+
+  group('MonarchHighlighter (ported lexer)', () {
+    test('produces real scopes for Dart-ish code', () {
+      final MonarchHighlighter h = MonarchHighlighter();
+      final List<MonacoToken> toks =
+          h.tokenizeLine('final int x = 1; // note');
+      final Set<String?> scopes = toks.map((MonacoToken t) => t.scope).toSet();
+      expect(scopes.contains('keyword'), isTrue); // final
+      expect(scopes.contains('type'), isTrue); // int
+      expect(scopes.contains('number'), isTrue); // 1
+      expect(scopes.contains('comment'), isTrue); // // note
+      expect(scopes.contains('variable'), isTrue); // x
+    });
+  });
 }

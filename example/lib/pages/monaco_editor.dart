@@ -30,7 +30,7 @@ class _MonacoEditorPageState extends State<MonacoEditorPage> {
   @override
   void initState() {
     super.initState();
-    _controller.setHighlighter(const ScopeRegexHighlighter());
+    _controller.setHighlighter(MonarchHighlighter());
     _controller.setFoldingRegions(const <FoldingRegion>[
       FoldingRegion(startLine: 1, endLine: 6),
     ]);

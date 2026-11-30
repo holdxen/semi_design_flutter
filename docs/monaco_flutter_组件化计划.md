@@ -171,5 +171,6 @@ abstract class IMonacoHost {
 - [x] **V1b**：`ScopeRegexHighlighter`（keyword/type/variable/constant/number/string/comment/operator scope）+ `FunctionSyntaxHighlighter` 接缝（可插入移植 Monarch lexer 的 scope 输出）；`fontFamilyFallback` Monaco 风格字体栈
 - 说明：移植引擎的 Monarch lexer 需语言定义（仓库未自带语言包），故以可插拔接缝提供，接入具体语言 tokenizer 时无需改渲染层
 - [x] **V2**：光标闪烁（Ticker，聚焦时）、圆角选区（`roundedSelection`）、当前行边框（`showCurrentLineBorder`）、空白符渲染（`renderWhitespace`：空格点 / Tab 箭头）
-- [ ] V2 剩余：minimap 真实缩放字形、suggest/hover 原生 Material 弹层、内置某语言 Monarch 定义
-- 测试：`monaco_flutter_visual_test.dart`(6)；golden 已按新主题/布局重新生成并通过；全量 **118** 测试 VM 全绿，visual 12 项 Chrome 通过。
+- [x] **V3 真·移植 tokenizer**：`render/monarch_highlighter.dart` 使用引擎的 `monarchCompile.compile` + `MonarchTokenizer`（最小服务桩）+ 内置 Dart 语言定义，产出真实 token scope（keyword/type/constant/number/string/comment/variable/operator/delimiter）；`TextLayer` 依 scope 取主题色
+- [ ] V2/V3 剩余：minimap 真实缩放字形、suggest/hover 原生 Material 弹层、更多语言 Monarch 定义
+- 测试：`monaco_flutter_visual_test.dart`(6)；golden 已按新主题/布局重新生成并通过；全量 **119** 测试 VM 全绿，visual 13 项 Chrome 通过。

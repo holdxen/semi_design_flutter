@@ -1,0 +1,131 @@
+import '../../../src/monaco/editor/common/languages.dart'
+    show Token, TokenizationResult;
+import '../../../src/monaco/editor/standalone/common/monarch/monarchCommon.dart'
+    show ILexer;
+import '../../../src/monaco/editor/standalone/common/monarch/monarchCompile.dart'
+    show compile;
+import '../../../src/monaco/editor/standalone/common/monarch/monarchLexer.dart'
+    show
+        IColorThemeForMonarch,
+        IConfigurationForMonarch,
+        ILanguageServiceForMonarch,
+        IStandaloneThemeForMonarch,
+        MonarchTokenizer;
+import '../../../src/monaco/editor/standalone/common/monarch/monarchTypes.dart'
+    show
+        IMonarchLanguage,
+        IMonarchLanguageRule,
+        IShortActionCarrier,
+        IShortMonarchLanguageRule1;
+import 'tokens.dart';
+
+class _LangService implements ILanguageServiceForMonarch {
+  _LangService(this.languageId);
+  final String languageId;
+  @override
+  int encodeLanguageId(String id) => 1;
+  @override
+  String? getLanguageIdByLanguageName(String languageName) => languageId;
+  @override
+  String? getLanguageIdByMimeType(String? mimeType) => null;
+  @override
+  bool isRegisteredLanguageId(String? id) => id == languageId;
+  @override
+  void requestBasicLanguageFeatures(String id) {}
+}
+
+class _ColorTheme implements IColorThemeForMonarch {
+  const _ColorTheme();
+  @override
+  int matchToken(int languageId, String type) => 0;
+}
+
+class _Theme implements IStandaloneThemeForMonarch {
+  const _Theme();
+  @override
+  Object getColorTheme() => const _ColorTheme();
+}
+
+class _Config implements IConfigurationForMonarch {
+  const _Config();
+  @override
+  int getMaxTokenizationLineLength(String languageId) => 1 << 20;
+}
+
+/// A [SyntaxHighlighter] backed by the **ported Monarch lexer** with a built-in
+/// Dart language definition. Produces real token scopes (keyword/type/…).
+class MonarchHighlighter implements SyntaxHighlighter {
+  MonarchHighlighter({this.languageId = 'dart'});
+
+  final String languageId;
+  MonarchTokenizer? _tokenizer;
+
+  MonarchTokenizer _ensureTokenizer() {
+    final MonarchTokenizer? existing = _tokenizer;
+    if (existing != null) return existing;
+    final ILexer lexer = compile(languageId, _dartLanguage());
+    final MonarchTokenizer tokenizer = MonarchTokenizer(
+      _LangService(languageId),
+      const _Theme(),
+      languageId,
+      lexer,
+      const _Config(),
+    );
+    _tokenizer = tokenizer;
+    return tokenizer;
+  }
+
+  @override
+  List<MonacoToken> tokenizeLine(String line) {
+    final MonarchTokenizer t = _ensureTokenizer();
+    final TokenizationResult result =
+        t.tokenize(line, true, t.getInitialState());
+    final List<Token> toks = result.tokens;
+    final List<MonacoToken> out = <MonacoToken>[];
+    for (int i = 0; i < toks.length; i++) {
+      final int start = toks[i].offset;
+      final int end = i + 1 < toks.length ? toks[i + 1].offset : line.length;
+      final String rawScope = toks[i].type;
+      if (rawScope.isEmpty || end <= start) continue;
+      final String scope = rawScope.split('.').first;
+      out.add(MonacoToken(start, end, _typeFor(scope), scope: scope));
+    }
+    return out;
+  }
+
+  static MonacoTokenType _typeFor(String scope) => switch (scope) {
+        'comment' => MonacoTokenType.comment,
+        'string' => MonacoTokenType.string,
+        'number' => MonacoTokenType.number,
+        _ => MonacoTokenType.keyword,
+      };
+
+  static IMonarchLanguageRule _rule(String regex, String token) =>
+      IShortMonarchLanguageRule1(regex, IShortActionCarrier(token));
+
+  /// A compact Dart tokenizer (comments / strings / numbers / keywords / types
+  /// / constants / identifiers / operators / delimiters).
+  static IMonarchLanguage _dartLanguage() {
+    final List<IMonarchLanguageRule> root = <IMonarchLanguageRule>[
+      _rule(r'//.*$', 'comment'),
+      _rule(r'/\*.*?\*/', 'comment'),
+      _rule(r'"(?:\\.|[^"\\])*"', 'string'),
+      _rule(r"'(?:\\.|[^'\\])*'", 'string'),
+      _rule(
+          r'(if|else|for|while|do|switch|case|break|continue|return|class|enum|extends|implements|with|new|static|final|const|late|async|await|yield|import|export|library|part|try|catch|finally|throw|in|is|as|get|set|factory|mixin|required)\b',
+          'keyword'),
+      _rule(
+          r'(int|double|num|String|bool|dynamic|void|Object|List|Map|Set|Future|Stream|var|Function|Never)\b',
+          'type'),
+      _rule(r'(true|false|null|this|super)\b', 'constant'),
+      _rule(r'\d+(\.\d+)?', 'number'),
+      _rule(r'[A-Za-z_]\w*', 'variable'),
+      _rule(r'[+\-*/%=<>!&|^~?:]+', 'operator'),
+      _rule(r'[()\[\]{},.;]', 'delimiter'),
+      _rule(r'\s+', ''),
+    ];
+    return IMonarchLanguage(tokenizer: <String, List<IMonarchLanguageRule>>{
+      'root': root,
+    }, start: 'root');
+  }
+}
