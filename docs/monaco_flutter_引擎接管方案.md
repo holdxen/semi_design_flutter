@@ -349,3 +349,146 @@ MonacoEditor(
 ## 附录 B：**不需要**移植的（P3 采用 `FlutterView` 后）
 
 `view.ts`(995) / `viewLines.ts` / `viewLayer.ts` / `viewContentWidgets` 之外的 viewParts、`mouseHandler.ts`、`textAreaEditContext.ts`(922)、`contentWidgets` 之外的 DOM 层——即台账里剩余 43 个 DOM 视图文件中的绝大多数。这是本方案相对"先把 43 个文件全移植完再做组件"能省下的主要工作量。
+
+---
+
+# 第二阶段：文件名蛇形化（snake_case）
+
+> 追加要求：把移植的 Dart 代码文件改成符合 Dart 规范的 snake_case 文件名。
+
+## A1. 现状实测
+
+`analysis_options.yaml` 引入 `package:flutter_lints/flutter.yaml` → `package:lints/recommended.yaml` → `core.yaml`，其中 `file_names` 规则**已启用**。因此 `dart analyze lib/src/monaco` 当前报告 **871 条** `file_names` info（不计入 error/warning，所以一直没被当作阻塞项）。
+
+| 分类 | 数量 | 示例 |
+|---|---|---|
+| **已是 snake_case** | 598 | `port_baseline.dart`、`configurations.dart` |
+| `lowerCamel` | **847** | `fastDomNode` → `fast_dom_node`、`mockKeybindingService` → `mock_keybinding_service` |
+| `PascalCase` | **30** | `TestCodeEditor` 目录下的 `lsp/adapters/TextDocumentSynchronizer` |
+| 带点的复合名 | **186** | `typescriptServices.d`、`register.all`、`ts.worker`、`freemarker2-angle-dollar.test` |
+| **合计需重命名** | **1,063** | 目标文件名全部可推导，**无前导数字冲突** |
+
+### A1.1 必须特殊处理的 5 处同名冲突
+
+朴素规则会把两个不同文件映射到同一个名字：
+
+| 现有 A | 现有 B | 都会变成 | 处理 |
+|---|---|---|---|
+| `css/cssWorker.dart`（269L，worker host） | `css/css.worker.dart`（26L，`register.d` 风格入口） | `css_worker.dart` | B 改名 `css_worker_entry.dart`，并在文件头注明与 A 的对应关系 |
+| `typescript/tsWorker.dart`（576L） | `typescript/ts.worker.dart`（44L） | `ts_worker.dart` | B → `ts_worker_entry.dart` |
+| `html/htmlWorker.dart` | `html/html.worker.dart` | `html_worker.dart` | B → `html_worker_entry.dart` |
+| `json/jsonWorker.dart` | `json/json.worker.dart` | `json_worker.dart` | B → `json_worker_entry.dart` |
+| `placeholderTextContribution.dart`（89L，真实现） | `placeholderText.contribution.dart`（33L，re-export 门面） | `placeholder_text_contribution.dart` | B → `placeholder_text_contribution_reexport.dart` |
+
+**为什么不统一把两两合并？** 它们的内容完全不同（一个是 576 行的 worker 主实现，一个是 44 行的注册入口 / 一个是 89 行实现，一个是 33 行 `export` 门面）。合并等于重写，违反"1:1 不重构"。
+
+### A1.2 带点名字的保留语义
+
+`.` 在 Dart 文件名里没有语义，但本项目用它编码了 TS 的来源形态：
+
+| 后缀 | 含义 | 保留？ |
+|---|---|---|
+| `*.test.dart` | 对应上游 `*.test.ts`（262 个） | **保留**，只蛇形化主体：`postiats.test.dart` 不变；`freemarker2-angle-dollar.test.dart` → `freemarker2_angle_dollar.test.dart` |
+| `*.d.dart` | 对应上游 `*.d.ts` 类型声明（69 个） | **保留**：`typescriptServices.d.dart` → `typescript_services.d.dart` |
+| `*.all.dart` | `register.all.ts` 聚合器 | **保留**：`register.all.dart` 不变 |
+| `*.wgsl.dart` | WGSL 着色器源码载体（2 个） | **保留**：`fullFileRenderStrategy.wgsl.dart` 不变 |
+| `*.worker.dart` | monaco 的 worker 入口 | 见 A1.1，改名 `*_worker_entry.dart` |
+
+## A2. 影响面
+
+| 面 | 数量 | 说明 |
+|---|---|---|
+| 需改名的文件 | **1,063** | 引擎 1,661 个 Dart 文件中的 64% |
+| 需要改写的 `import` 语句 | **~15,556** 条 | 分布在 `lib/`、`test/`、`example/`、`tool/` |
+| `export` 指令 | 80 条 | 引擎内部 barrel |
+| `part` / `part of` | 各 1 条 | 需同步 |
+| 台账 `PORT_PROGRESS.md` 路径列 | **1,693** 行 | 全表重写 |
+| 计划文档 `monaco_editor_1to1_移植计划.md` | 43 处路径 | 仅历史记录，**不改**（见 A4） |
+| `docs/port-results/*.json` | 173 个文件的 `dart` 字段 | 仅历史记录，**不改** |
+
+## A3. 执行方案（一次性机械迁移，非分批）
+
+**不要用 IDE 重命名**（1656 个文件、万级 import，逐个会漏）。用一次性脚本 + 两次全量验证：
+
+### 步骤
+
+1. **生成映射表**（冻结）
+   ```
+   tool/rename/gen_snake_map.dart
+   → 输出 tool/rename/snake_map.json  { "旧相对路径": "新相对路径", ... }
+   ```
+   含 A1.1 的 5 条手工覆盖。人工 review 该 JSON（1,063 条，可 5 分钟扫完）。
+
+2. **预检**
+   - 断言所有新路径在文件系统上不存在（除自身）；
+   - 断言映射是双射；
+   - 记录 `git status` 干净（要求先提交或 stash，见 A5）。
+
+3. **执行改名 + 改写引用**
+   ```
+   tool/rename/apply_snake_map.dart --dry-run   # 先出报告
+   tool/rename/apply_snake_map.dart
+   ```
+   逻辑：
+   - `git mv` 每个文件（保留 history）；
+   - 遍历 `lib/ test/ example/ tool/` 下所有 `.dart`，把 `import '…'`、`export '…'`、`part '…'`、`part of '…'` 中的**相对路径**按映射替换（解析后匹配，不用字符串前缀匹配，避免 `foo.dart` 误伤 `foo.dart.bak`）；
+   - 绝对 `package:` 路径按映射替换；
+   - **不动** 文件内的 `// Port of vscode/src/vs/...` 注释（那是 TS 源路径，与 Dart 文件名无关）。
+
+4. **更新台账**
+   - `PORT_PROGRESS.md`：只重写 `dart 路径` 列（第 4 列），其余列不动；
+   - `docs/port-results/*.json`：**不改**（历史快照，记录的是当时状态）；
+   - `docs/monaco_editor_1to1_移植计划.md`：**不改**（历史记录）。
+
+5. **验证（三重）**
+   ```
+   dart analyze lib test example        # 期望：0 error / 0 warning，file_names info 从 871 → 0（除保留后缀外）
+   flutter test test/monaco_*_test.dart # 期望：7386 passed 不变
+   flutter test                         # 全量，含 monaco_flutter
+   ```
+   再核对：`grep -c "file_names" <(dart analyze lib/src/monaco)` 应为 0。
+
+6. **回滚点**
+   整个迁移是**单一 commit**，`git revert` 即完全回退。
+
+### 为什么一次性而不是分批
+
+分批会让映射表在中间状态不完整（A 批改完 B 批未改时，跨批 import 指向哪个名字不明确）。而这一步是纯机械变换、无逻辑改动，一次性做 + 单一 commit 反而是最容易审计和回滚的。
+
+## A4. 明确不改的东西
+
+| 项 | 原因 |
+|---|---|
+| 文件内的**类名/函数名/变量名** | 这是 Dart 代码元素命名（`PascalCase` 类、`lowerCamel` 成员），符合 lint；只改**文件名**。 |
+| `// Port of vscode/src/vs/...` 注释 | 记录的是 TS 源路径，与 Dart 文件名无关。 |
+| `docs/` 下的历史文档与 `port-results/*.json` | 历史快照，改写会失真。 |
+| `*.test.dart` / `*.d.dart` / `*.all.dart` / `*.wgsl.dart` 的**后缀** | 编码了上游来源形态，有信息价值（见 A1.2）。 |
+| `lib/monaco_flutter/` 与 `test/` | 实测**已经是 100% snake_case**（非蛇形文件数 = 0），无需处理。 |
+
+## A5. 前置条件与冲突处理
+
+1. **必须先提交当前工作区。** 当前有大量未提交改动（本会话批次 943–964 的产物 + 并发的 `monaco_flutter` 改动）。建议：
+   ```
+   git add -A && git commit -m "wip: batches 943-964 + monaco_flutter V14"
+   ```
+   迁移本身再单独一个 commit。
+2. **与并发的 `monaco_flutter` 改动竞争。** 观察到有另一路进程在改 `lib/monaco_flutter/`（时间戳 22:28–22:29）。虽然本次改名不碰 `monaco_flutter/`，但若对方在同一时间提交包含 `lib/src/monaco/` 的 import 改写，会产生冲突。**建议：改名期间暂停该路，或改名后立即 rebase 并跑全量。**
+3. **`tool/ts2dart/*.cjs` 里的路径**：这些是 TS 真值脚本，读写的是 `vscode/src/vs/` 与 `tool/ts2dart/_batchNNN_truth.json`，与 Dart 文件名无关；只有 `port_compare.cjs` / `port_verify.cjs` / `_js_semantics_diff_truth.cjs` 里可能硬编码 `lib/src/monaco/...`，需按映射替换（脚本内已有路径常量）。
+
+## A6. 工作量
+
+| 步骤 | 估算 |
+|---|---|
+| 映射脚本 + 预检 | 2–3 小时 |
+| 人工 review 映射表（1,063 条） | 0.5 小时 |
+| 执行 + import 改写 | 0.5 小时（脚本） |
+| 台账重写 | 0.5 小时 |
+| 三重验证 + 修漏（预计 5–15 处） | 2–4 小时 |
+| **合计** | **1–1.5 人天** |
+
+## A7. 与主方案的顺序建议
+
+**先做文件名蛇形化，再做引擎接管（P0–P6）。** 理由：
+- 改名是纯机械变换，**零逻辑风险**，越早做，之后写的新代码（P0–P6 的适配层）就都建在正确命名上，不必二次改；
+- 若先做接管，接管过程会产生大量新 import，之后再改名要额外处理这些新文件；
+- 唯一代价是：改名后 `PORT_PROGRESS.md` 的路径列与 `port-results/*.json` 会不一致（前者已更新、后者是历史快照）。建议在 `PORT_PROGRESS.md` 顶部加一行说明：**"2026-12-01 起 dart 路径列已蛇形化；`docs/port-results/*.json` 为历史快照，保留旧名。"**
