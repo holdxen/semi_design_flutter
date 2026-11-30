@@ -11,10 +11,10 @@ import 'viewport_math.dart';
 
 /// The core, virtualized editor render box.
 ///
-/// It paints only the lines intersecting the viewport (using [ViewportMath])
-/// and lays out just those lines (via [LineLayoutCache]). Scrolling is driven
-/// externally through [ScrollBridge]; the render box never owns a
-/// [ScrollPosition]. This is what makes 100k-line documents cheap to paint.
+/// Painting is driven by the controller's *visible lines* (folded regions
+/// hidden), so a collapsed fold shrinks both the painted rows and the scroll
+/// content height. Each visible row maps back to a document line for text and
+/// hit testing.
 class RenderMonacoEditor extends RenderBox {
   RenderMonacoEditor({
     required MonacoEditorController controller,
@@ -28,6 +28,7 @@ class RenderMonacoEditor extends RenderBox {
     _controller.addListener(_onControllerChanged);
     _scroll.addListener(_onScrollChanged);
     _cacheVersion = _controller.version;
+    _rebuildVisibleLines();
   }
 
   final MonacoEditorPainter _painter = MonacoEditorPainter();
@@ -41,6 +42,15 @@ class RenderMonacoEditor extends RenderBox {
   double _gutterWidth;
   double _padding;
 
+  /// Document lines in visual order (folded regions hidden).
+  List<int> _visibleLines = const <int>[];
+
+  /// Document line → 0-based visual row.
+  Map<int, int> _rowOfLine = const <int, int>{};
+
+  int get visibleRowCount => _visibleLines.length;
+  List<int> get visibleDocumentLines => List<int>.unmodifiable(_visibleLines);
+
   MonacoEditorController get controller => _controller;
   set controller(MonacoEditorController value) {
     if (identical(value, _controller)) return;
@@ -49,6 +59,7 @@ class RenderMonacoEditor extends RenderBox {
     _controller.addListener(_onControllerChanged);
     _cache.ensureStyle(_controller.options.textStyle);
     _cacheVersion = _controller.version;
+    _rebuildVisibleLines();
     markNeedsLayout();
   }
 
@@ -96,46 +107,50 @@ class RenderMonacoEditor extends RenderBox {
 
   void _onScrollChanged() => markNeedsPaint();
 
+  void _rebuildVisibleLines() {
+    _visibleLines = _controller.visibleLines;
+    _rowOfLine = <int, int>{
+      for (int i = 0; i < _visibleLines.length; i++) _visibleLines[i]: i,
+    };
+  }
+
   /// Total scrollable content size (never smaller than the viewport).
   Size get contentSize {
     final double w =
         _padding * 2 + _gutterWidth + _controller.widestLineLength * _charWidth;
     final double h = ViewportMath.contentHeight(
-      lineCount: _controller.lineCount,
+      lineCount: math.max(1, _visibleLines.length),
       lineHeight: _lineHeight,
       padding: _padding,
     );
     return Size(math.max(w, size.width), math.max(h, size.height));
   }
 
-  /// Visible line window for the current scroll position.
+  /// Visible *row* window for the current scroll position.
   VisibleLineRange get visibleRange => ViewportMath.visibleLineRange(
         scrollOffset: _scroll.offset.dy,
         viewportHeight: size.height,
         lineHeight: _lineHeight,
         padding: _padding,
-        lineCount: _controller.lineCount,
+        lineCount: _visibleLines.length,
       );
 
   @override
   void performLayout() {
     size = constraints.biggest;
 
-    // Invalidate laid-out lines when content (version) or style changed.
     _cache.ensureStyle(_controller.options.textStyle);
     if (_cacheVersion != _controller.version) {
       _cache.clear();
       _cacheVersion = _controller.version;
     }
+    _rebuildVisibleLines();
 
     _scroll.applyMetrics(size, contentSize);
   }
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
-
-  @override
-  bool get sizedByParent => false;
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -146,13 +161,18 @@ class RenderMonacoEditor extends RenderBox {
     final Size viewport = size;
     _scroll.applyMetrics(viewport, contentSize);
 
-    // Base background.
     canvas.drawRect(
       Offset.zero & viewport,
       Paint()..color = _controller.theme.background,
     );
 
-    final VisibleLineRange range = visibleRange;
+    final VisibleLineRange rows = visibleRange;
+    final int fromRow = math.max(1, rows.firstLine);
+    final int toRow = math.min(_visibleLines.length, rows.lastLine);
+    final List<int> slice = (fromRow > toRow)
+        ? const <int>[]
+        : _visibleLines.sublist(fromRow - 1, toRow);
+
     final MonacoPaintContext ctx = MonacoPaintContext(
       canvas: canvas,
       size: viewport,
@@ -165,8 +185,10 @@ class RenderMonacoEditor extends RenderBox {
       lineHeight: _lineHeight,
       gutterWidth: _gutterWidth,
       padding: _padding,
-      firstLine: range.firstLine,
-      lastLine: range.lastLine,
+      visibleLines: slice,
+      rowOfLine: _rowOfLine,
+      firstRow: fromRow - 1,
+      lastRow: toRow - 1,
     );
     _painter.paint(ctx);
 
@@ -175,27 +197,25 @@ class RenderMonacoEditor extends RenderBox {
 
   /// Hit testing: viewport-local pixel → 1-based (line, column).
   MonacoPosition getPositionForOffset(Offset localPosition) {
+    if (_visibleLines.isEmpty) return const MonacoPosition(1, 1);
     final double contentX = localPosition.dx + _scroll.offset.dx - _padding - _gutterWidth;
     final double contentY = localPosition.dy + _scroll.offset.dy - _padding;
-    final int line = (contentY / _lineHeight).floor() + 1;
-    final int clampedLine =
-        line.clamp(1, _controller.lineCount < 1 ? 1 : _controller.lineCount);
+    final int row = (contentY / _lineHeight).floor().clamp(0, _visibleLines.length - 1);
+    final int line = _visibleLines[row];
     final int col = (contentX / _charWidth).round() + 1;
-    final int maxCol = _controller.lineLength(clampedLine) + 1;
-    return MonacoPosition(
-      clampedLine,
-      col.clamp(1, maxCol < 1 ? 1 : maxCol),
-    );
+    final int maxCol = _controller.lineLength(line) + 1;
+    return MonacoPosition(line, col.clamp(1, maxCol < 1 ? 1 : maxCol));
   }
 
   /// Inverse of [getPositionForOffset]: 1-based position → viewport-local pixel.
   Offset getOffsetForPosition(MonacoPosition position) {
+    final int row = _rowOfLine[position.lineNumber] ?? 0;
     return Offset(
       _padding +
           _gutterWidth +
           (position.column - 1) * _charWidth -
           _scroll.offset.dx,
-      _padding + (position.lineNumber - 1) * _lineHeight - _scroll.offset.dy,
+      _padding + row * _lineHeight - _scroll.offset.dy,
     );
   }
 

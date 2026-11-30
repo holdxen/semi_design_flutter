@@ -103,10 +103,11 @@ abstract class IMonacoHost {
 - [x] `layers/indent_guides_layer.dart`（缩进参考线，按 tabSize）
 - [x] `layers/overview_ruler_layer.dart`（右侧概览标尺：装饰标记 + 当前行）
 - [ ] `layers/bracket_pairs_layer.dart`（括号配对高亮）
-- [ ] 折叠（folding model + 可见行映射）、sticky scroll、minimap 实体化（当前为占位）
-- 验收：装饰 golden + 折叠/粘性滚动交互测试 → **待补 golden/折叠**。
-- 状态（M4 进行中）：装饰层 / 缩进参考线 / 概览标尺已落地；装饰经 `controller.setDecorations(...)` 驱动。
-  测试：`test/monaco_flutter_m4_test.dart`（3 项，VM + Chrome）。
+- [x] 折叠：`FoldingRegion` + `setFoldingRegions/collapse/expand/toggleFold`；`visibleLines` 可见行映射；渲染按可见行虚拟化（内容高度/命中测试同步）；行号槽 chevron + 点击折叠
+- [ ] sticky scroll、minimap 实体化（当前为占位）
+- 验收：装饰 golden + 折叠/粘性滚动交互测试 → 折叠交互用例已通过；golden 与 sticky scroll 待补。
+- 状态（M4 进行中）：装饰层 / 缩进参考线 / 概览标尺 / **折叠** 已落地。
+  测试：`monaco_flutter_m4_test.dart`(3) + `monaco_flutter_folding_test.dart`(3)，VM + Chrome。
 
 ### M5 语言特性 / IntelliSense（4–6 周）
 - [ ] 语法高亮（接已移植 tokenizer，按行增量）

@@ -5,7 +5,8 @@ import 'package:flutter/rendering.dart'
 
 import 'layer.dart';
 
-/// Paints the line-number gutter (background, separator and numbers).
+/// Paints the line-number gutter (background, separator, numbers and fold
+/// chevrons).
 class GutterLayer extends MonacoLayer {
   const GutterLayer();
 
@@ -28,22 +29,37 @@ class GutterLayer extends MonacoLayer {
     );
 
     final int activeLine = ctx.controller.selection.active.lineNumber;
-    for (int line = ctx.firstLine; line <= ctx.lastLine; line++) {
+    for (final int line in ctx.visibleLines) {
+      final double y = ctx.lineTop(line);
+
+      // Fold chevron for foldable region headers.
+      if (ctx.controller.isFoldStart(line)) {
+        final String glyph = ctx.controller.isFolded(line) ? '▸' : '▾';
+        final TextPainter chevron = TextPainter(
+          text: TextSpan(text: glyph, style: ctx.gutterTextStyle),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        chevron.paint(
+          ctx.canvas,
+          Offset(ctx.padding + 1, y + (ctx.lineHeight - chevron.height) / 2),
+        );
+        chevron.dispose();
+      }
+
       final TextPainter number = TextPainter(
         text: TextSpan(text: '$line', style: ctx.gutterTextStyle),
         textDirection: TextDirection.ltr,
       )..layout();
-      final double y = ctx.lineTop(line) + (ctx.lineHeight - number.height) / 2;
-      final double x = gutterRight - number.width - 6;
+      final double ny = y + (ctx.lineHeight - number.height) / 2;
+      final double nx = gutterRight - number.width - 6;
       if (line == activeLine) {
-        // Slightly brighter number for the active line.
         number.text = TextSpan(
           text: '$line',
           style: ctx.gutterTextStyle.copyWith(color: ctx.theme.cursor),
         );
         number.layout();
       }
-      number.paint(ctx.canvas, Offset(x, y));
+      number.paint(ctx.canvas, Offset(nx, ny));
       number.dispose();
     }
   }

@@ -1,4 +1,4 @@
-import 'package:flutter/rendering.dart' show Paint, Offset;
+import 'package:flutter/rendering.dart' show Offset, Paint;
 
 import 'layer.dart';
 
@@ -25,14 +25,14 @@ class IndentGuidesLayer extends MonacoLayer {
 
   @override
   void paint(MonacoPaintContext ctx) {
-    if (!ctx.options.showIndentGuides || ctx.lastLine < ctx.firstLine) return;
+    if (!ctx.options.showIndentGuides || ctx.visibleLines.isEmpty) return;
 
     final int tabSize = ctx.options.tabSize;
     final Paint paint = Paint()
       ..color = ctx.theme.indentGuide
       ..strokeWidth = 1;
 
-    for (int line = ctx.firstLine; line <= ctx.lastLine; line++) {
+    for (final int line in ctx.visibleLines) {
       final int levels = indentLevels(ctx.controller.lineAt(line), tabSize);
       if (levels <= 0) continue;
       final double y = ctx.lineTop(line);

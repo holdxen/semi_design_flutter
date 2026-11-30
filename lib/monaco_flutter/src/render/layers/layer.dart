@@ -7,6 +7,10 @@ import '../../controller/monaco_theme.dart';
 import '../line_layout_cache.dart';
 
 /// Shared, immutable state handed to every render layer for a single frame.
+///
+/// With folding, painting is driven by [visibleLines] (document line numbers in
+/// visual order) rather than a contiguous document range; [rowOfLine] maps a
+/// document line to its visual row so vertical positions stay correct.
 class MonacoPaintContext {
   MonacoPaintContext({
     required this.canvas,
@@ -20,8 +24,10 @@ class MonacoPaintContext {
     required this.lineHeight,
     required this.gutterWidth,
     required this.padding,
-    required this.firstLine,
-    required this.lastLine,
+    required this.visibleLines,
+    required this.rowOfLine,
+    required this.firstRow,
+    required this.lastRow,
   });
 
   final Canvas canvas;
@@ -39,9 +45,15 @@ class MonacoPaintContext {
   final double gutterWidth;
   final double padding;
 
-  /// Visible line window `[firstLine, lastLine]` (1-based, inclusive).
-  final int firstLine;
-  final int lastLine;
+  /// Document line numbers visible in the current viewport slice, in order.
+  final List<int> visibleLines;
+
+  /// Document line → global visual row (0-based) for the whole document.
+  final Map<int, int> rowOfLine;
+
+  /// Visible row window (0-based, inclusive).
+  final int firstRow;
+  final int lastRow;
 
   TextStyle get textStyle =>
       options.textStyle.copyWith(color: theme.foreground);
@@ -51,9 +63,12 @@ class MonacoPaintContext {
         fontSize: options.fontSize * 0.85,
       );
 
-  /// Viewport-relative y of the top of [lineNumber].
-  double lineTop(int lineNumber) =>
-      padding + (lineNumber - 1) * lineHeight - scrollOffset.dy;
+  /// Viewport-relative y of the top of [lineNumber] (uses the visual row).
+  double lineTop(int lineNumber) {
+    final int? row = rowOfLine[lineNumber];
+    if (row == null) return -1e9;
+    return padding + row * lineHeight - scrollOffset.dy;
+  }
 
   /// Viewport-relative x where text of column 1 begins.
   double get textLeft => padding + gutterWidth - scrollOffset.dx;
@@ -63,8 +78,10 @@ class MonacoPaintContext {
       Rect.fromLTRB(padding + gutterWidth, 0, size.width, size.height);
 
   /// Whether [lineNumber] is inside the visible window.
-  bool isVisible(int lineNumber) =>
-      lineNumber >= firstLine && lineNumber <= lastLine;
+  bool isVisible(int lineNumber) {
+    final int? row = rowOfLine[lineNumber];
+    return row != null && row >= firstRow && row <= lastRow;
+  }
 }
 
 /// A single painting pass over the editor viewport (gutter, text, selection…).

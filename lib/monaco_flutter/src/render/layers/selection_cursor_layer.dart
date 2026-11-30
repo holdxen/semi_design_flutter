@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/rendering.dart' show Paint, Rect;
 
 import '../../controller/monaco_editor_controller.dart';
@@ -24,9 +22,8 @@ class SelectionLayer extends MonacoLayer {
     final MonacoPosition end = forward ? sel.active : sel.anchor;
 
     final Paint paint = Paint()..color = ctx.theme.selection;
-    final int from = math.max(ctx.firstLine, start.lineNumber);
-    final int to = math.min(ctx.lastLine, end.lineNumber);
-    for (int line = from; line <= to; line++) {
+    for (final int line in ctx.visibleLines) {
+      if (line < start.lineNumber || line > end.lineNumber) continue;
       final int fromCol = line == start.lineNumber ? start.column : 1;
       final int toCol = line == end.lineNumber
           ? end.column

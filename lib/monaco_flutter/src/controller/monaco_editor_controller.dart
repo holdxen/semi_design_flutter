@@ -154,6 +154,81 @@ class MonacoEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --- Folding ------------------------------------------------------------
+
+  List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];
+  final Set<int> _collapsedStarts = <int>{};
+
+  List<FoldingRegion> get foldingRegions => _foldingRegions;
+  Set<int> get collapsedFoldStarts => Set<int>.unmodifiable(_collapsedStarts);
+
+  void setFoldingRegions(List<FoldingRegion> regions) {
+    _foldingRegions = regions;
+    final Set<int> valid = regions.map((FoldingRegion r) => r.startLine).toSet();
+    _collapsedStarts.retainWhere(valid.contains);
+    notifyListeners();
+  }
+
+  bool isFoldStart(int lineNumber) =>
+      _foldingRegions.any((FoldingRegion r) => r.startLine == lineNumber);
+
+  FoldingRegion? foldAt(int lineNumber) {
+    for (final FoldingRegion r in _foldingRegions) {
+      if (r.startLine == lineNumber) return r;
+    }
+    return null;
+  }
+
+  bool isFolded(int startLine) => _collapsedStarts.contains(startLine);
+
+  void toggleFold(int startLine) {
+    if (!isFoldStart(startLine)) return;
+    if (!_collapsedStarts.remove(startLine)) {
+      _collapsedStarts.add(startLine);
+    }
+    notifyListeners();
+  }
+
+  void collapse(int startLine) {
+    if (!isFoldStart(startLine) || _collapsedStarts.contains(startLine)) return;
+    _collapsedStarts.add(startLine);
+    notifyListeners();
+  }
+
+  void expand(int startLine) {
+    if (_collapsedStarts.remove(startLine)) notifyListeners();
+  }
+
+  void expandAll() {
+    if (_collapsedStarts.isEmpty) return;
+    _collapsedStarts.clear();
+    notifyListeners();
+  }
+
+  /// Document lines currently visible (folded regions hidden).
+  List<int> get visibleLines {
+    if (_collapsedStarts.isEmpty || _foldingRegions.isEmpty) {
+      return List<int>.generate(lineCount, (int i) => i + 1);
+    }
+    final Map<int, FoldingRegion> byStart = <int, FoldingRegion>{
+      for (final FoldingRegion r in _foldingRegions) r.startLine: r,
+    };
+    final List<int> out = <int>[];
+    int line = 1;
+    while (line <= lineCount) {
+      out.add(line);
+      final FoldingRegion? r = byStart[line];
+      if (r != null && _collapsedStarts.contains(line) && r.endLine > line) {
+        line = r.endLine + 1;
+      } else {
+        line++;
+      }
+    }
+    return out;
+  }
+
+  int get visibleLineCount => visibleLines.length;
+
   EngineBinding get engine => _binding;
   String get languageId => _languageId;
   MonacoEditorOptions get options => _options;
@@ -667,4 +742,23 @@ class _MultiEdit {
   final int start;
   final int end;
   final String replacement;
+}
+
+/// A foldable range `[startLine, endLine]` (1-based, inclusive).
+class FoldingRegion {
+  const FoldingRegion({
+    required this.startLine,
+    required this.endLine,
+    this.collapsed = false,
+  });
+
+  final int startLine;
+  final int endLine;
+  final bool collapsed;
+
+  FoldingRegion copyWith({bool? collapsed}) => FoldingRegion(
+        startLine: startLine,
+        endLine: endLine,
+        collapsed: collapsed ?? this.collapsed,
+      );
 }

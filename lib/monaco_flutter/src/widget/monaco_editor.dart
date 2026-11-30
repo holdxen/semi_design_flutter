@@ -181,6 +181,19 @@ class _MonacoEditorState extends State<MonacoEditor> {
     );
   }
 
+  void _handleTap(Offset localPosition, double gutterWidth) {
+    final RenderMonacoEditor? ro = _renderBox;
+    if (ro == null) return;
+    final double pad = _controller.options.padding;
+    final MonacoPosition pos = ro.getPositionForOffset(localPosition);
+    if (localPosition.dx <= pad + gutterWidth &&
+        _controller.isFoldStart(pos.lineNumber)) {
+      _controller.toggleFold(pos.lineNumber);
+      return;
+    }
+    _inputAdapter.mouse.onTap(localPosition);
+  }
+
   MonacoPosition _resolvePosition(Offset localPosition) {
     final RenderMonacoEditor? ro = _renderBox;
     if (ro == null) return const MonacoPosition(1, 1);
@@ -247,6 +260,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
         MediaQuery.maybeOf(context)?.textScaler.scale(1) ?? 1;
     final double charWidth = _charWidth * textScale;
     final bool editable = !c.readOnly;
+    final double gutterWidth = _gutterWidthFor(charWidth);
 
     return ColoredBox(
       color: c.theme.background,
@@ -266,7 +280,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: editable
-                  ? (TapUpDetails d) => _inputAdapter.mouse.onTap(d.localPosition)
+                  ? (TapUpDetails d) => _handleTap(d.localPosition, gutterWidth)
                   : null,
               onDoubleTapDown: editable
                   ? (TapDownDetails d) =>
@@ -301,7 +315,7 @@ class _MonacoEditorState extends State<MonacoEditor> {
                 scroll: _scroll,
                 charWidth: charWidth,
                 lineHeight: _lineHeight,
-                gutterWidth: _gutterWidthFor(charWidth),
+                gutterWidth: gutterWidth,
                 padding: c.options.padding,
               ),
             ),
