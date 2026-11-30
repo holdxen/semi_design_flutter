@@ -1,0 +1,62 @@
+{
+  "state": [
+    {
+      "name": "normal",
+      "state": {
+        "lineNumber": 2,
+        "column": 2,
+        "text": "abc"
+      }
+    },
+    {
+      "name": "column 1 ending with eol moves up",
+      "state": {
+        "lineNumber": 2,
+        "column": 5,
+        "text": "\na"
+      }
+    },
+    {
+      "name": "no input",
+      "state": null
+    }
+  ],
+  "trim": [
+    {
+      "name": "simple two lines",
+      "trim": {
+        "topOffset": 0,
+        "contentHeight": 36,
+        "linesTop": 0,
+        "linesBottom": 0
+      }
+    },
+    {
+      "name": "leading + trailing blank lines",
+      "trim": {
+        "topOffset": 40,
+        "contentHeight": 20,
+        "linesTop": 2,
+        "linesBottom": 1
+      }
+    },
+    {
+      "name": "only blank lines",
+      "trim": {
+        "topOffset": 0,
+        "contentHeight": 45,
+        "linesTop": 0,
+        "linesBottom": 0
+      }
+    },
+    {
+      "name": "no state",
+      "trim": {
+        "topOffset": 0,
+        "contentHeight": 0,
+        "linesTop": 0,
+        "linesBottom": 0
+      }
+    }
+  ]
+}

@@ -3893,3 +3893,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch910_truth.cjs`：逐字抽取真实 `getState` 的 `rect` derived 方法体（去 TS 标注/重绑 `this._editorObs`），注入 contentState 运行 end/below/above 三态，录制 widgetRect/rect。
 - [x] 测试 `test/monaco_batch910_test.dart`（3 case 全绿）：end / below / above 三态 Rect 逐字段比对。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–910 + theme 628）**30/30**。
+
+### inlineEditsInsertionView.ts 翻译 + 单元验证（2026-11-30，累计 1598/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/inlineEditsInsertionView.ts`（334 行）→ `inlineEditsInsertionView.dart`：`InlineEditsInsertionView`（`_state` 归一化、`_trimVertically` 首尾空行裁剪、`_maxPrefixTrim`、`_ghostText` inline decorations、`_editorMaxContentWidthInRange`、`startLineOffset`/`originalLines`、`_overlayLayout`（overlay 矩形 + minContentWidth）、`_modifiedOverlay`/`_view` DOM、GhostTextView 接入）。
+- [x] 适配：`ICodeEditor`/`ObservableCodeEditor`/`IInstantiationService`/`ILanguageService` 动态句柄 + 可选 `editorObs` 注入；`GhostTextView`（未移植）→ 可注入 `ghostTextViewFactory`（默认无 widget）；`n` → `InsertionViewDom`（默认 noop）；tokenization/`renderLines` 度量 → `maxContentWidthInRangeHook`（默认行宽近似）；`wireOverlay` 可在纯逻辑测试时关闭；`reader.store` 订阅 → 本地 store；`modifiedBackgroundColor` 改为 ColorIdentifier 常量。
+- [x] 真值 `tool/ts2dart/_batch911_truth.cjs`：逐字抽取真实 `_state` 与 `_trimVertically` derived 体（去 TS 非空断言/重绑 this），fake editor/model 运行，录制 state 归一化 3 组 + trim 4 组。
+- [x] 测试 `test/monaco_batch911_test.dart`（7 case 全绿）：_state x3、_trimVertically x4。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**；view 层回归（906–911 + theme 628）**37/37**。
