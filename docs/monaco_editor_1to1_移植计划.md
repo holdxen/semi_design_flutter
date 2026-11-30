@@ -3846,3 +3846,14 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 测试 `test/monaco_batch905_test.dart`（9 case 全绿）：enum 0..3、`skuFromAccount`（含空字符串 truthiness）、5 个 `getSecondaryEdits` truth-replay、`DisposableCallback`/`createDisposableCb` 转发与 dispose 切断。
 - [x] `dart analyze`：生产文件 **0 error / 0 warning**（仅风格 info）；测试文件零 issue。
 - [x] model 层联合回归（batch900/901/902/904/905）全绿。
+
+### inlineEdits/utils/utils.ts 翻译 + 单元验证（2026-11-30，累计 1593/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.ts`（448 行，view 层基础工具，全部 view 文件依赖）→ `utils.dart`：
+  - 纯函数：`getContentRenderWidth`、`classNames`、`createReindentEdit`（`getIndentationSize`/`indentSizeToIndentLength`/`offsetRangeToRange`）、`PathBuilder`、`createRectangle`、`applyEditToModifiedRangeMappings`、`UniqueUriGenerator`。
+  - 编辑器/observable 辅助：`maxContentWidthInRange`、`getContentSizeOfLines`、`getOffsetForPos`、`getPrefixTrim`、`getEditorValidOverlayRect`、`mapOutFalsy`、`rectToProps`、`observeElementPosition`、`observeEditorBoundingClientRect`。
+  - `StatusBarViewItem`（`updateLabel`/`updateTooltip` 控制流保留）。
+- [x] 适配：`ObservableCodeEditor`/`ICodeEditor`/`ITextModel`/`DomElement` 与平台/DOM 服务以 `dynamic` 句柄消费；`derived({name}, fn)` → `derived<T, void>`；`Math.min(...)` → `_minAll`、`Math.max` → `math.max`；Padding/Radius 联合类型 → `RectanglePadding`/`RectangleBorderRadius` carrier；`PathBuilder` 增加 JS 数字格式（`13` 而非 `13.0`）；`ResizeObserver` 用可注入 `resizeObserverFactory` 测试缝；`StatusBarViewItem` 因基类是 env-carrier 而改为独立 carrier + 注入 `hFactory`/`keybindingLabelFactory`。
+- [x] 真值 `tool/ts2dart/_batch906_truth.cjs`：加载真实 TS 模块（仅 stub 浏览器/observable/服务导入），录制 `createRectangle`(3)、`createReindentEdit`(2)、`getContentRenderWidth`(3)、`classNames`、`PathBuilder`、`applyEditToModifiedRangeMappings` 的输出。
+- [x] 测试 `test/monaco_batch906_test.dart`（12 case 全绿）Truth replay。
+- [x] `dart analyze`：生产文件与测试 **0 error / 0 warning**（仅风格 info）。

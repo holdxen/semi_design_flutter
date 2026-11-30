@@ -1,0 +1,16 @@
+{
+  "batch": 906,
+  "source": "editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.ts",
+  "sourceLines": 448,
+  "sourceCommit": "bfbf12b",
+  "ledgerRow": 598,
+  "dart": "lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.dart",
+  "test": "test/monaco_batch906_test.dart",
+  "testCases": 12,
+  "analyze": "pass: 0 errors / 0 warnings (production + test)",
+  "truth": "tool/ts2dart/_batch906_truth.cjs -> tool/ts2dart/_batch906_truth.json (real TS helpers with browser/observable stubs)",
+  "replay": "pass: flutter test test/monaco_batch906_test.dart (12/12): createRectangle x3, createReindentEdit x2, getContentRenderWidth x3, classNames, PathBuilder, applyEditToModifiedRangeMappings, UniqueUriGenerator",
+  "note": "First inlineEdits view-layer file; foundation used by every view. Pure helpers truth-replayed; editor/DOM helpers carried via dynamic handles.",
+  "next": ["inlineEditsWordInsertView.ts", "inlineEditsCollapsedView.ts", "jumpToView.ts"],
+  "planSection": "### inlineEdits/utils/utils.ts 翻译 + 单元验证（2026-11-30，累计 1593/1693 文件 tested）"
+}

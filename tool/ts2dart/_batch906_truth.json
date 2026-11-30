@@ -1,0 +1,121 @@
+{
+  "rectangles": [
+    {
+      "name": "uniform padding + radius",
+      "path": "M 6 39 L 6 19 Q 6 16 9 16 L 111 16 Q 114 16 114 19 L 114 39 Q 114 42 111 42 L 9 42 Q 6 42 6 39 "
+    },
+    {
+      "name": "hide top and right",
+      "path": "M -2 12 L -2 0 M 0 -2 M 42 0 M 40 14 L 0 14 Q -2 14 -2 12 "
+    },
+    {
+      "name": "asymmetric padding + radius",
+      "path": "M -9 18 L -9 7 Q -9 6 -8 6 L 28 6 Q 30 6 30 8 L 30 17 Q 30 21 26 21 L -6 21 Q -9 21 -9 18 "
+    }
+  ],
+  "reindent": [
+    {
+      "name": "strip common indentation (tabs=4)",
+      "edits": [
+        {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 5,
+          "text": ""
+        },
+        {
+          "startLineNumber": 2,
+          "startColumn": 1,
+          "endLineNumber": 2,
+          "endColumn": 5,
+          "text": ""
+        },
+        {
+          "startLineNumber": 3,
+          "startColumn": 1,
+          "endLineNumber": 3,
+          "endColumn": 2,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "name": "tabs and spaces mix",
+      "edits": [
+        {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 3,
+          "text": ""
+        },
+        {
+          "startLineNumber": 2,
+          "startColumn": 1,
+          "endLineNumber": 2,
+          "endColumn": 3,
+          "text": ""
+        }
+      ]
+    }
+  ],
+  "renderWidth": [
+    {
+      "name": "no tabs",
+      "width": 32
+    },
+    {
+      "name": "one tab",
+      "width": 56
+    },
+    {
+      "name": "two tabs",
+      "width": 80
+    }
+  ],
+  "classNames": [
+    {
+      "name": "filters non-strings",
+      "input": [
+        "a",
+        false,
+        "b",
+        null,
+        null
+      ],
+      "expected": "a b"
+    }
+  ],
+  "pathBuilder": "M 1 2 L 3.5 4 Q 5 6 7 8 C 9 10 11.5 12 13 14 ",
+  "applyEdits": [
+    {
+      "original": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 4
+      },
+      "modified": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 5
+      }
+    },
+    {
+      "original": {
+        "startLineNumber": 2,
+        "startColumn": 1,
+        "endLineNumber": 2,
+        "endColumn": 3
+      },
+      "modified": {
+        "startLineNumber": 2,
+        "startColumn": 1,
+        "endLineNumber": 2,
+        "endColumn": 3
+      }
+    }
+  ]
+}
