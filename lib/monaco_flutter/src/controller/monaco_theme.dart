@@ -1,0 +1,45 @@
+import 'package:flutter/painting.dart' show Color;
+
+/// Flutter-side theme for the Monaco editor.
+///
+/// M1 will map the engine's `IThemeService` tokens onto this; M0 ships a small
+/// explicit palette so rendering can be validated with golden tests.
+class MonacoTheme {
+  const MonacoTheme({
+    required this.background,
+    required this.foreground,
+    required this.lineNumberForeground,
+    required this.gutterBackground,
+    required this.cursor,
+    required this.selection,
+    required this.activeLine,
+  });
+
+  final Color background;
+  final Color foreground;
+  final Color lineNumberForeground;
+  final Color gutterBackground;
+  final Color cursor;
+  final Color selection;
+  final Color activeLine;
+
+  static const MonacoTheme light = MonacoTheme(
+    background: Color(0xFFFFFFFF),
+    foreground: Color(0xFF1E1E1E),
+    lineNumberForeground: Color(0xFF237893),
+    gutterBackground: Color(0xFFFFFFFF),
+    cursor: Color(0xFF000000),
+    selection: Color(0x66264F78),
+    activeLine: Color(0x0A000000),
+  );
+
+  static const MonacoTheme dark = MonacoTheme(
+    background: Color(0xFF1E1E1E),
+    foreground: Color(0xFFD4D4D4),
+    lineNumberForeground: Color(0xFF858585),
+    gutterBackground: Color(0xFF1E1E1E),
+    cursor: Color(0xFFAEAFAD),
+    selection: Color(0x66264F78),
+    activeLine: Color(0x0AFFFFFF),
+  );
+}

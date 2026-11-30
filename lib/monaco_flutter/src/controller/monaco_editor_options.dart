@@ -1,0 +1,57 @@
+import 'package:flutter/painting.dart' show TextStyle;
+
+/// Editor behaviour and layout options (subset for M0).
+class MonacoEditorOptions {
+  const MonacoEditorOptions({
+    this.readOnly = false,
+    this.fontSize = 14,
+    this.fontFamily = 'monospace',
+    this.lineHeight = 1.4,
+    this.tabSize = 4,
+    this.showLineNumbers = true,
+    this.padding = 4,
+  });
+
+  final bool readOnly;
+  final double fontSize;
+  final String fontFamily;
+
+  /// Multiplier of [fontSize] used for the line height.
+  final double lineHeight;
+
+  final int tabSize;
+  final bool showLineNumbers;
+
+  /// Uniform padding around the text content.
+  final double padding;
+
+  /// Resolved line height in logical pixels.
+  double get resolvedLineHeight => fontSize * lineHeight;
+
+  /// Base text style for painting.
+  TextStyle get textStyle => TextStyle(
+        fontSize: fontSize,
+        fontFamily: fontFamily,
+        height: lineHeight,
+      );
+
+  MonacoEditorOptions copyWith({
+    bool? readOnly,
+    double? fontSize,
+    String? fontFamily,
+    double? lineHeight,
+    int? tabSize,
+    bool? showLineNumbers,
+    double? padding,
+  }) {
+    return MonacoEditorOptions(
+      readOnly: readOnly ?? this.readOnly,
+      fontSize: fontSize ?? this.fontSize,
+      fontFamily: fontFamily ?? this.fontFamily,
+      lineHeight: lineHeight ?? this.lineHeight,
+      tabSize: tabSize ?? this.tabSize,
+      showLineNumbers: showLineNumbers ?? this.showLineNumbers,
+      padding: padding ?? this.padding,
+    );
+  }
+}
