@@ -605,7 +605,7 @@
 | 596 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/flexBoxLayout.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/flexBoxLayout.dart` | tested |
 | 597 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towersLayout.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/towersLayout.dart` | tested |
 | 598 | editor | `editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.dart` | tested |
-| 599 | editor | `editor/contrib/inlineCompletions/browser/view/inlineSuggestionsView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineSuggestionsView.dart` | pending |
+| 599 | editor | `editor/contrib/inlineCompletions/browser/view/inlineSuggestionsView.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/browser/view/inlineSuggestionsView.dart` | tested |
 | 600 | editor | `editor/contrib/inlineCompletions/test/browser/computeGhostText.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/computeGhostText.test.dart` | tested |
 | 601 | editor | `editor/contrib/inlineCompletions/test/browser/editKind.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/editKind.test.dart` | tested |
 | 602 | editor | `editor/contrib/inlineCompletions/test/browser/getSecondaryEdits.test.ts` | `lib/src/monaco/editor/contrib/inlineCompletions/test/browser/getSecondaryEdits.test.dart` | tested |

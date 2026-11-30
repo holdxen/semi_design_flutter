@@ -3944,3 +3944,11 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch916_truth.cjs`：真实 `expandLineRangeWithContext`（3 组：不扩展/上界夹取/下界夹取）与 `growUntilVariableBoundaries`（3 组：变量内/上限/边界）运行录制。
 - [x] 测试 `test/monaco_batch916_test.dart`（6 case 全绿）。
 - [x] `dart analyze`：生产与测试 **0 error / 0 warning**。
+
+### inlineSuggestionsView.ts 翻译 + 单元验证（2026-11-30，累计 1604/1693 文件 tested）
+
+- [x] 1:1 翻译 `editor/contrib/inlineCompletions/browser/view/inlineSuggestionsView.ts`（233 行）→ `inlineSuggestionsView.dart`：`InlineSuggestionsView`（ghostTexts / stabilized ghost texts / ghostTextWidgets / inlineEditWidget / fontFamily 样式 / gutterIndicatorState 双分支（ghostText / inlineEdit）/ shouldShowHoverAtViewZone）、`countPrefixRepeats`、`getGhostTextTopOffset`。
+- [x] 适配：`ICodeEditor`/`InlineCompletionsModel`/`IInstantiationService` 动态句柄；`GhostTextView`/`InlineCompletionsHintsWidget`/`InlineEditsGutterIndicator`/`InlineEditsViewAndDiffProducer`/Onboarding 均宿主钩子（默认 none/noop）；`createStyleSheetFromObservable` → `styleSheetHook`。
+- [x] 真值 `tool/ts2dart/_batch917_truth.cjs`：真实 `countPrefixRepeats`（4 组）与 `getGhostTextTopOffset`（3 组）。
+- [x] 测试 `test/monaco_batch917_test.dart`（4 case 全绿）。
+- [x] `dart analyze`：生产与测试 **0 error / 0 warning**。
