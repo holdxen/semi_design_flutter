@@ -69,6 +69,14 @@ class TextLayer extends MonacoLayer {
   }
 
   Color _colorFor(MonacoPaintContext ctx, MonacoTokenType type) {
+    final String scope = switch (type) {
+      MonacoTokenType.keyword => 'keyword',
+      MonacoTokenType.string => 'string',
+      MonacoTokenType.comment => 'comment',
+      MonacoTokenType.number => 'number',
+    };
+    final Color? themed = ctx.theme.tokenColors[scope];
+    if (themed != null) return themed;
     switch (type) {
       case MonacoTokenType.keyword:
         return ctx.theme.tokenKeyword;

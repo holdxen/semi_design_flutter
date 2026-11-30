@@ -162,3 +162,12 @@ abstract class IMonacoHost {
 1. 复验 HEAD `255f6284d` 的 batch919–924（未经独立复验）。
 2. 处理未提交 WIP `base/browser/ui/inputbox/inputBox.dart`（补测试或回退）。
 3. 在 M0 开始前冻结"引擎 API 冻结清单"，避免渲染层反复改接口。
+
+### 视觉对齐 V1（Monaco 真实主题/布局）
+- [x] 主题桥接：`theme/monaco_theme_bridge.dart` 读取引擎 `vs / vs_dark`（`IStandaloneThemeData` 的 colors + token rules）→ `MonacoTheme` + `tokenColors`；`MonacoEditorController` 默认使用 `MonacoThemeBridge.light()`（即 Monaco `vs`）
+- [x] 布局常数：`lineNumbersMinChars` / `lineDecorationsWidth` / `glyphMargin` / `glyphMarginWidth` + `gutterWidthFor(...)`（Monaco 风格行号槽宽度）
+- [x] 字体：新增 `letterSpacing` 注入 `textStyle`
+- [x] 高亮颜色：`TextLayer` 优先使用主题 `tokenColors[scope]`（keyword/string/comment/number）
+- [ ] V1b：接移植 tokenizer 产出真实 scope（当前仍为 `SimpleRegexHighlighter`）
+- [ ] V2：光标闪烁、圆角选区、空白符渲染、minimap 真实缩放字形
+- 测试：`monaco_flutter_visual_test.dart`(6)；golden 已按新主题/布局重新生成并通过；全量 **112** 测试 VM 全绿，visual 6 项 Chrome 通过。

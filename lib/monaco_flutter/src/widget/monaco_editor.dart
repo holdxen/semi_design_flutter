@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, Ticker;
@@ -169,9 +167,8 @@ class _MonacoEditorState extends State<MonacoEditor>
   double get _lineHeight => _controller.options.resolvedLineHeight;
 
   double _gutterWidthFor(double charWidth) {
-    if (!_controller.options.showLineNumbers) return 0;
     final int digits = _controller.lineCount.toString().length;
-    return math.max(24, digits * charWidth + 12);
+    return _controller.options.gutterWidthFor(charWidth, digits);
   }
 
   void _onPointerSignal(PointerSignalEvent event) {

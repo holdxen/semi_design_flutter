@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart' show TextStyle;
 
 /// Editor behaviour and layout options (subset for M0).
@@ -17,6 +19,11 @@ class MonacoEditorOptions {
     this.showStickyScroll = false,
     this.showGhostText = true,
     this.showSelectionHandles = false,
+    this.letterSpacing = 0,
+    this.lineNumbersMinChars = 3,
+    this.lineDecorationsWidth = 10,
+    this.glyphMargin = false,
+    this.glyphMarginWidth = 20,
   });
 
   final bool readOnly;
@@ -53,6 +60,31 @@ class MonacoEditorOptions {
   /// Whether to paint touch selection handles at selection endpoints.
   final bool showSelectionHandles;
 
+  /// Extra letter spacing (logical px), matching Monaco's `letterSpacing`.
+  final double letterSpacing;
+
+  /// Monaco `lineNumbersMinChars` (minimum gutter digits).
+  final int lineNumbersMinChars;
+
+  /// Monaco `lineDecorationsWidth`.
+  final double lineDecorationsWidth;
+
+  /// Monaco `glyphMargin` toggle.
+  final bool glyphMargin;
+
+  /// Width reserved for the glyph margin when enabled.
+  final double glyphMarginWidth;
+
+  /// Computes the gutter width using Monaco-style layout constants.
+  double gutterWidthFor(double charWidth, int lineNumberDigits) {
+    double width = (glyphMargin ? glyphMarginWidth : 0) + lineDecorationsWidth;
+    if (showLineNumbers) {
+      final int chars = math.max(lineNumbersMinChars, lineNumberDigits);
+      width += chars * charWidth;
+    }
+    return width;
+  }
+
   /// Resolved line height in logical pixels.
   double get resolvedLineHeight => fontSize * lineHeight;
 
@@ -61,6 +93,7 @@ class MonacoEditorOptions {
         fontSize: fontSize,
         fontFamily: fontFamily,
         height: lineHeight,
+        letterSpacing: letterSpacing,
       );
 
   MonacoEditorOptions copyWith({
@@ -78,6 +111,11 @@ class MonacoEditorOptions {
     bool? showStickyScroll,
     bool? showGhostText,
     bool? showSelectionHandles,
+    double? letterSpacing,
+    int? lineNumbersMinChars,
+    double? lineDecorationsWidth,
+    bool? glyphMargin,
+    double? glyphMarginWidth,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -94,6 +132,11 @@ class MonacoEditorOptions {
       showStickyScroll: showStickyScroll ?? this.showStickyScroll,
       showGhostText: showGhostText ?? this.showGhostText,
       showSelectionHandles: showSelectionHandles ?? this.showSelectionHandles,
+      letterSpacing: letterSpacing ?? this.letterSpacing,
+      lineNumbersMinChars: lineNumbersMinChars ?? this.lineNumbersMinChars,
+      lineDecorationsWidth: lineDecorationsWidth ?? this.lineDecorationsWidth,
+      glyphMargin: glyphMargin ?? this.glyphMargin,
+      glyphMarginWidth: glyphMarginWidth ?? this.glyphMarginWidth,
     );
   }
 }

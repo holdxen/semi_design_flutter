@@ -9,6 +9,7 @@ export 'src/host/viewport_coordinates.dart';
 export 'src/engine/engine_binding.dart';
 export 'src/controller/monaco_editor_options.dart';
 export 'src/controller/monaco_theme.dart';
+export 'src/theme/monaco_theme_bridge.dart';
 export 'src/controller/monaco_editor_controller.dart';
 export 'src/controller/editor_command.dart';
 export 'src/controller/keybinding.dart';

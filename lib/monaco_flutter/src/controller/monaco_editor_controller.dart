@@ -10,6 +10,7 @@ import '../render/tokens.dart';
 import 'editor_command.dart';
 import 'monaco_editor_options.dart';
 import 'monaco_theme.dart';
+import '../theme/monaco_theme_bridge.dart';
 
 /// 1-based position inside the editor.
 class MonacoPosition {
@@ -60,9 +61,10 @@ class MonacoEditorController extends ChangeNotifier {
     String text = '',
     this._languageId = 'plaintext',
     this._options = const MonacoEditorOptions(),
-    this._theme = MonacoTheme.light,
+    MonacoTheme? theme,
     EngineBinding? binding,
-  }) : _binding = binding ?? InMemoryEngineBinding(text) {
+  })  : _theme = theme ?? MonacoThemeBridge.light(),
+        _binding = binding ?? InMemoryEngineBinding(text) {
     if (binding != null) {
       _binding.setText(text);
     }

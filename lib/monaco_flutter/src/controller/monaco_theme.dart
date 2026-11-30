@@ -21,6 +21,7 @@ class MonacoTheme {
     this.tokenString = const Color(0xFFA31515),
     this.tokenComment = const Color(0xFF008000),
     this.tokenNumber = const Color(0xFF098658),
+    this.tokenColors = const <String, Color>{},
   });
 
   final Color background;
@@ -47,6 +48,10 @@ class MonacoTheme {
   final Color tokenString;
   final Color tokenComment;
   final Color tokenNumber;
+
+  /// Exact scope → colour overrides sourced from a Monaco theme's token rules
+  /// (e.g. `keyword`, `string`, `type`, `variable`, `constant`).
+  final Map<String, Color> tokenColors;
 
   static const MonacoTheme light = MonacoTheme(
     background: Color(0xFFFFFFFF),
