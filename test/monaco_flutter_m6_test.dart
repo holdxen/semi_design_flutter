@@ -60,4 +60,35 @@ void main() {
       c.dispose();
     });
   });
+
+  group('MultiDiffModel', () {
+    test('aggregates per-file totals', () {
+      final MultiDiffModel m = MultiDiffModel.compute(const <FileDiffEntry>[
+        FileDiffEntry(fileName: 'a.txt', original: 'a\nb', modified: 'a'),
+        FileDiffEntry(fileName: 'b.txt', original: 'a', modified: 'a\nx'),
+      ]);
+      expect(m.results.length, 2);
+      expect(m.totalRemoved, 1);
+      expect(m.totalAdded, 1);
+    });
+
+    testWidgets('MultiDiffEditor renders one DiffEditor per file',
+        (WidgetTester tester) async {
+      const List<FileDiffEntry> files = <FileDiffEntry>[
+        FileDiffEntry(fileName: 'a.txt', original: 'a', modified: 'a\nb'),
+        FileDiffEntry(fileName: 'b.txt', original: 'x\ny', modified: 'x'),
+      ];
+      await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 900,
+            height: 600,
+            child: MultiDiffEditor(files: files),
+          ),
+        ),
+      ));
+      expect(find.byType(DiffEditor), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

@@ -39,3 +39,5 @@ export 'src/widget/monaco_editor.dart';
 export 'src/diff/diff_model.dart';
 export 'src/diff/diff_editor_controller.dart';
 export 'src/diff/diff_editor.dart';
+export 'src/diff/multi_diff.dart';
+export 'src/diff/multi_diff_editor.dart';
