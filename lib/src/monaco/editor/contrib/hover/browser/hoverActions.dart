@@ -30,6 +30,21 @@ abstract final class HoverFocusBehavior {
   ];
 }
 
+/// JS property read for object-or-map shaped carriers.
+Object? _prop(Object? target, String name) {
+  if (target == null) {
+    return null;
+  }
+  if (target is Map) {
+    return target[name];
+  }
+  try {
+    return (target as dynamic).toJson()[name];
+  } catch (_) {
+    return null;
+  }
+}
+
 /// 1:1: `HoverStartMode`.
 abstract final class HoverStartMode {
   static const int delayed = 0;
@@ -121,12 +136,11 @@ HoverActionOutcome runShowOrFocusHover({
   }
 
   HoverActionOutcome showContentHover(bool focus) {
-    final dynamic position = (editor as dynamic).getPosition();
-    final Range range = Range(
-        position.lineNumber as int,
-        position.column as int,
-        position.lineNumber as int,
-        position.column as int);
+    final Object? position = (editor as dynamic).getPosition();
+    final int lineNumber = _prop(position, 'lineNumber') as int;
+    final int column = _prop(position, 'column') as int;
+    final Range range =
+        Range(lineNumber, column, lineNumber, column);
     return HoverActionOutcome(
       showContentHover: true,
       showRange: range,
@@ -162,15 +176,13 @@ HoverActionOutcome? runShowDefinitionPreviewHover({
   if (controller == null) {
     return null;
   }
-  final dynamic position = (editor as dynamic).getPosition();
+  final Object? position = (editor as dynamic).getPosition();
   if (position == null) {
     return null;
   }
-  final Range range = Range(
-      position.lineNumber as int,
-      position.column as int,
-      position.lineNumber as int,
-      position.column as int);
+  final int lineNumber = _prop(position, 'lineNumber') as int;
+  final int column = _prop(position, 'column') as int;
+  final Range range = Range(lineNumber, column, lineNumber, column);
   if (gotoContribution == null) {
     return null;
   }

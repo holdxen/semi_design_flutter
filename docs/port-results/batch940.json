@@ -1,0 +1,14 @@
+{
+  "batch": 940,
+  "source": "editor/browser/coreCommands.ts",
+  "sourceLines": 2178,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/browser/coreCommands.dart",
+  "test": "test/monaco_batch940_test.dart",
+  "testCases": 5,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch940_truth.cjs -> tool/ts2dart/_batch940_truth.json (real determineScrollMethod + _computeDesiredScrollTop 11 cases + _computeDesiredScrollLeft 2 cases)",
+  "replay": "pass: flutter test test/monaco_batch940_test.dart (5/5)",
+  "regression": "7212 passed / 27 skipped / 0 failed (previous run)",
+  "next": ["contrib/suggest/browser/suggestModel.ts", "browser/services/abstractCodeEditorService.ts", "standalone/browser/standaloneLanguages.ts"]
+}

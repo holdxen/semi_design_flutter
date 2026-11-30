@@ -4160,3 +4160,63 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch937_truth.cjs`：逐字抽取 `doGetSymbolPicks` 方法体（签名内联类型经「首语句反查」定位 body）并注入真实 `prepareQuery`/`scoreFuzzy2`/`SymbolKinds`/`format`，录制 6 组（空查询 / 普通查询 / `@:` / `@:be` / container 查询 / 无匹配）。
 - [x] 测试 `test/monaco_batch937_test.dart`（4 case 全绿）：逐条比对（含分隔符 label 与顺序）、`@:` 分组计数、deprecated 标记、前缀常量。
 - [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7200 通过 / 27 skip / 0 失败**。
+
+### hoverActions.ts 翻译 + 单元验证（2026-11-30，累计 1625/1693 文件 tested；纯逻辑优先第 12 个）
+
+- [x] 1:1 翻译 `editor/contrib/hover/browser/hoverActions.ts`（472 行，**0 DOM 引用**）→ `hoverActions.dart`：
+  - `ShowOrFocusHoverAction.run` 全量决策链：`editor.hasModel()` 早退 → controller 缺失早退 → `focus` 参数归一化（`HoverFocusBehavior` 三值字符串 / `true` 布尔 / 其它 → 默认 `focusIfVisible`）→ `accessibilitySupport === Enabled` 读取 → `isHoverVisible` 双分支（可见：非 `noAutoFocus` 则 `controller.focus()`，否则按无障碍支持决定 `showContentHover(focus)`；不可见：`showContentHover(a11y || autoFocusImmediately)`）。
+  - `ShowDefinitionPreviewHoverAction.run`（position/goto 双守卫 + `showContentHover(..., focus=true)`）、`HideContentHoverAction.run`、滚动家族（up/down/left/right/pageUp/pageDown/top/bottom）、`Increase/DecreaseHoverVerbosityLevel` 与 `resolveHoverVerbosityActionTargetIndex`（聚焦 part 支持则用之，否则首个支持者）。
+  - 13 个 action 的 id/label 表、`showOrFocusHover` 的 `CtrlCmd+K CtrlCmd+I` 键位描述、`HoverStartMode`/`HoverStartSource`/`HoverVerbosityAction` 常量。
+- [x] 适配：`ContentHoverController`（仍 pending）与 goto 贡献为 dynamic 句柄；action 的 `run` 决策以 [HoverActionOutcome] 表达（宿主据此调用真实 controller）；`getPosition()` 支持对象与 map 两种载体（`_prop`）。
+- [x] 真值 `tool/ts2dart/_batch938_truth.cjs`：逐字抽取 `ShowOrFocusHoverAction.run` 方法体（以 `): void {` 定位 body、`ContentHoverController` 经 ref 注入）并录制 9 组（隐藏/可见 × a11y 开关 × focus 参数三形态 × 非法字符串）。
+- [x] 测试 `test/monaco_batch938_test.dart`（4 case 全绿）：9 组决策结果按源码调用序列比对 + 滚动/隐藏/verbosity + 目标索引解析 + id 表。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7204 通过 / 27 skip / 0 失败**。
+
+### copyPasteController.ts 翻译 + 单元验证（2026-11-30，累计 1626/1693 文件 tested；纯逻辑优先第 13 个）
+
+- [x] 1:1 翻译 `editor/contrib/dropOrPasteInto/browser/copyPasteController.ts`（677 行，**0 DOM 引用**）→ `copyPasteController.dart`：
+  - 纯判定面：`isPasteAsEnabled`（`EditorOption.pasteAs.enabled`）、`isSupportedPasteProvider`（mime 类型匹配 + 偏好过滤双层）、`providerMatchesPreference`（`only` / `preferences` / `providerId` 三分支，`HierarchicalKind.contains` 语义）、`getInitialActiveEditIndex`（配置数组逐项构造 `HierarchicalKind` 并找首个包含的 edit，否则 0）。
+  - 控制器骨架：`ID`/`get`/`setConfigureDefaultAction`（静态默认动作）、静态 `_currentCopyOperation`（跨编辑器共享的复制操作槽）、`changePasteType`（转发 post-paste widget）、`finishedPaste`（`(await op) ?? true`）、`handleCopy`（`hasTextFocus` 门控 + `clearInternalState`）。
+  - 常量：`changePasteTypeCommandId`、`pasteAsPreferenceConfig`、`pasteWidgetVisible` context key、`vscodeClipboardMime`；载体：`PastePreference`/`CopyOperation`/`CopyMetadata`/`IDocumentPasteEditProvider`/`DocumentPasteEditLike`/`PreferredPasteConfiguration`。
+- [x] 适配：editor 与 clipboard/bulk-edit/command/config/quick-input/progress 服务为 dynamic 句柄；`InlineProgressManager`/`PostEditWidgetManager`（`postEditWidget.ts` 仍 pending）经 `setPostPasteWidgetManager` 宿主钩子注入。
+- [x] **保留上游怪癖**：`getInitialActiveEditIndex` 里源码写成 `new HierarchicalKind(config)`（整个配置对象而非 `config.kind`），导致运行时永不匹配、恒返回 0。真值确认了这一点（5 组全部为 0），端口按原样保留而非"顺手修 bug"，并在注释中标注。
+- [x] 真值 `tool/ts2dart/_batch939_truth.cjs`：逐字抽取四个方法绑定 fake `this` 执行，录制 3 组 pasteAs、9 组 provider 支持判定（mime / only / preferences / providerId）、5 组初始索引。
+- [x] 测试 `test/monaco_batch939_test.dart`（4 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7208 通过 / 27 skip / 0 失败**。
+
+### coreCommands.ts 翻译 + 单元验证（2026-11-30，累计 1627/1693 文件 tested；纯逻辑优先第 14 个）
+
+- [x] 1:1 翻译 `editor/browser/coreCommands.ts`（2178 行，**0 DOM 引用**）→ `coreCommands.dart`：
+  - `determineScrollMethod`（horizontal/vertical unit×direction 四组常量表 + 双分支判定，不兼容返回 null）。
+  - `_computeDesiredScrollTop` 五分支全量：`Line`（model 行 → view 行换算 + `max(1, start-value)` / `min(lineCount, start+value)` 夹取）、`Editor`（down 时 `lineCount - pageSize`）、`Page`（`pageSize * value`）、`HalfPage`（`round(pageSize/2) * value`）、其余（`value`），统一乘方向符号后叠加 `currentScrollTop + delta * lineHeight`。
+  - `_computeDesiredScrollLeft`（列数 × `typicalHalfwidthCharacterWidth` 叠加 `currentScrollLeft`）。
+  - `_move` 的方向分派（11 个 `simpleMove` 方向 + 4 个 `viewportMove` 方向 + 默认 null）、`_runCursorMove` 的 `noHistory → PROGRAMMATIC` 源覆盖、`CursorMoveBasedCommand` 的 `PAGE_SIZE_MARKER(-1)` 展开（动态 pageSize 优先，否则配置值）。
+  - 命令表：31 个 `cursor*` id、5 个 scroll id、6 个 column-selection id、`scrollCommandForward` 的固定参数（to/by/value=1/revealCursor=false/select=false）、`columnSelectionCondition`。
+- [x] 适配：`IViewModel`/`ColumnSelection`/`CursorMoveCommands`/`TypeOperations` 为 dynamic 句柄或已移植模块；`registerEditorCommand`/`registerColumnSelection`/`registerOverwritableCommand` 由贡献层执行，端口只暴露描述符；view 模型返回值支持对象与 map 两种载体（`_prop`）。
+- [x] 真值 `tool/ts2dart/_batch940_truth.cjs`：抽取 `determineScrollMethod`、`_computeDesiredScrollTop`、`_computeDesiredScrollLeft` 方法体（「方法名 → 首个 `{`」定位，避开多行签名与内联类型）并绑定 fake view model，录制 5 组滚动方法判定、11 组 scrollTop（含上下夹取）、2 组 scrollLeft。
+- [x] 测试 `test/monaco_batch940_test.dart`（5 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7212 通过 / 27 skip / 0 失败**。
+
+### suggestModel.ts 翻译 + 单元验证（2026-11-30，累计 1628/1693 文件 tested；纯逻辑优先第 15 个）
+
+- [x] 1:1 翻译 `editor/contrib/suggest/browser/suggestModel.ts`（844 行，**0 DOM 引用**）→ `suggestModel.dart`：
+  - `LineContext`：`shouldAutoTrigger`（无模型/无单词/光标位置与单词边界关系（`endColumn == column` 或 `startColumn + 1 == column`）/数值单词 `isNaN(Number(word))` 四重判定）、构造（`getLineContent(...).substr(0, column-1)` + `getWordUntilPosition`）。
+  - `canShowQuickSuggest` / `canShowSuggestOnTriggerCharacters`（可见性键 → `suppressSuggestions` 键非 undefined 时取反 → 否则回落 `EditorOption.inlineSuggest.suppressSuggestions`；两者一致，源码在后者用字符串字面量键，端口原样保留）。
+  - `State` 常量（Idle/Manual/Auto）、`shouldAcceptNewContext`（leadingText 或 selection 变化才接受）、`SuggestModel` 骨架（`onCursorChange` 无上下文即回 Idle、`onCompositionEnd`）。
+- [x] 适配：editor/DI 为 dynamic 句柄；`InlineCompletionContextKeys` 复用于端口 `inlineCompletionContextKeys.dart`（`RawContextKey.key`）；JS truthiness 用 `_truthy` 复刻（含 `0`/`''`/`NaN`）。
+- [x] 真值 `tool/ts2dart/_batch941_truth.cjs`：逐字抽取三个函数执行，录制 8 组 auto-trigger、5 组 quick-suggest（含 suppress 键三态）。
+- [x] **修正**：初版 harness 把 `suppressSuggestions` 的上下文键写成 `inlineCompletionSuppressSuggestions`，真实是 `inlineSuggestionSuppressSuggestions`；改正后真值由"抑制无效"翻转为正确语义。
+- [x] 测试 `test/monaco_batch941_test.dart`（4 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**。
+
+### abstractCodeEditorService.ts 翻译 + 单元验证（2026-11-30，累计 1629/1693 文件 tested；纯逻辑优先第 16 个）
+
+- [x] 1:1 翻译 `editor/browser/services/abstractCodeEditorService.ts`（889 行，**0 DOM 引用**）→ `abstractCodeEditorService.dart`：
+  - `ModelTransientSettingWatcher`（`set`/`get`/`keys` + 注册 `model.onWillDispose` → `owner._removeWatcher(this)`）。
+  - `RefCountedStyleSheet`（`ref`/`unref` 计数；归零时 `styleSheet.remove()` + `parent._removeEditorStyleSheets(editorId)`；`insertRule`/`removeRulesContainingSelector`）。
+  - `GlobalStyleSheet`（`ref`/`unref` 为空操作；规则增删转发）。
+  - `AbstractCodeEditorService` 骨架（`onDecorationTypeRegistered` 事件、`_createGlobalStyleSheet`、`removeEditorStyleSheets`、watcher 注册表、`getActiveCodeEditor` 抽象）。
+- [x] 适配：DOM（`HTMLStyleElement`/`CSSStyleSheet`/`createCSSRule`/`removeCSSRulesContainingSelector`）经 `StyleSheetHost`（默认内存宿主，**结构类型**读取 `rules`/`removed`，便于回放替换载体）；`IModelDecorationOptions` 为 `Object?` 载体；主题服务/编辑器为 dynamic 句柄。
+- [x] 真值 `tool/ts2dart/_batch942_truth.cjs`：**直接实例化真实类**（`ModelTransientSettingWatcher`/`RefCountedStyleSheet`/`GlobalStyleSheet`，DOM 与 `Disposable` 打桩），录制 5 步 watcher 行为、4 步 ref-count 生命周期（含 unref 归零的 remove + parent 回调）、1 步全局表。
+- [x] 测试 `test/monaco_batch942_test.dart`（4 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7221 通过 / 27 skip / 0 失败**。

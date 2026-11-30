@@ -1,0 +1,14 @@
+{
+  "batch": 942,
+  "source": "editor/browser/services/abstractCodeEditorService.ts",
+  "sourceLines": 889,
+  "sourceCommit": "bfbf12b",
+  "dart": "lib/src/monaco/editor/browser/services/abstractCodeEditorService.dart",
+  "test": "test/monaco_batch942_test.dart",
+  "testCases": 4,
+  "analyze": "pass: 0 errors / 0 warnings",
+  "truth": "tool/ts2dart/_batch942_truth.cjs -> tool/ts2dart/_batch942_truth.json (real ModelTransientSettingWatcher / RefCountedStyleSheet / GlobalStyleSheet instances)",
+  "replay": "pass: flutter test test/monaco_batch942_test.dart (4/4)",
+  "regression": "7221 passed / 27 skipped / 0 failed (previous run)",
+  "next": ["standalone/browser/standaloneLanguages.ts", "gpu/renderStrategy/viewportRenderStrategy.ts", "dropOrPasteInto/browser/postEditWidget.ts"]
+}

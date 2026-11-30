@@ -34,7 +34,7 @@
 | 25 | editor | `editor/browser/controller/mouseHandler.ts` | `lib/src/monaco/editor/browser/controller/mouseHandler.dart` | pending |
 | 26 | editor | `editor/browser/controller/mouseTarget.ts` | `lib/src/monaco/editor/browser/controller/mouseTarget.dart` | pending |
 | 27 | editor | `editor/browser/controller/pointerHandler.ts` | `lib/src/monaco/editor/browser/controller/pointerHandler.dart` | tested |
-| 28 | editor | `editor/browser/coreCommands.ts` | `lib/src/monaco/editor/browser/coreCommands.dart` | pending |
+| 28 | editor | `editor/browser/coreCommands.ts` | `lib/src/monaco/editor/browser/coreCommands.dart` | tested |
 | 29 | editor | `editor/browser/dataTransfer.ts` | `lib/src/monaco/editor/browser/dataTransfer.dart` | tested |
 | 30 | editor | `editor/browser/editorBrowser.ts` | `lib/src/monaco/editor/browser/editorBrowser.dart` | tested |
 | 31 | editor | `editor/browser/editorDom.ts` | `lib/src/monaco/editor/browser/editorDom.dart` | tested |
@@ -64,7 +64,7 @@
 | 55 | editor | `editor/browser/gpu/taskQueue.ts` | `lib/src/monaco/editor/browser/gpu/taskQueue.dart` | tested |
 | 56 | editor | `editor/browser/gpu/viewGpuContext.ts` | `lib/src/monaco/editor/browser/gpu/viewGpuContext.dart` | tested |
 | 57 | editor | `editor/browser/observableCodeEditor.ts` | `lib/src/monaco/editor/browser/observableCodeEditor.dart` | tested |
-| 58 | editor | `editor/browser/services/abstractCodeEditorService.ts` | `lib/src/monaco/editor/browser/services/abstractCodeEditorService.dart` | pending |
+| 58 | editor | `editor/browser/services/abstractCodeEditorService.ts` | `lib/src/monaco/editor/browser/services/abstractCodeEditorService.dart` | tested |
 | 59 | editor | `editor/browser/services/bulkEditService.ts` | `lib/src/monaco/editor/browser/services/bulkEditService.dart` | tested |
 | 60 | editor | `editor/browser/services/codeEditorService.ts` | `lib/src/monaco/editor/browser/services/codeEditorService.dart` | tested |
 | 61 | editor | `editor/browser/services/contribution.ts` | `lib/src/monaco/editor/browser/services/contribution.dart` | tested |
@@ -452,7 +452,7 @@
 | 443 | editor | `editor/contrib/documentSymbols/browser/outlineModel.ts` | `lib/src/monaco/editor/contrib/documentSymbols/browser/outlineModel.dart` | tested |
 | 444 | editor | `editor/contrib/documentSymbols/test/browser/outlineModel.test.ts` | `lib/src/monaco/editor/contrib/documentSymbols/test/browser/outlineModel.test.dart` | tested |
 | 445 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.dart` | tested |
-| 446 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteController.dart` | pending |
+| 446 | editor | `editor/contrib/dropOrPasteInto/browser/copyPasteController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/copyPasteController.dart` | tested |
 | 447 | editor | `editor/contrib/dropOrPasteInto/browser/defaultProviders.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/defaultProviders.dart` | tested |
 | 448 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.dart` | tested |
 | 449 | editor | `editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.ts` | `lib/src/monaco/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.dart` | tested |
@@ -525,7 +525,7 @@
 | 516 | editor | `editor/contrib/hover/browser/glyphHoverWidget.ts` | `lib/src/monaco/editor/contrib/hover/browser/glyphHoverWidget.dart` | tested |
 | 517 | editor | `editor/contrib/hover/browser/hoverAccessibleViews.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverAccessibleViews.dart` | tested |
 | 518 | editor | `editor/contrib/hover/browser/hoverActionIds.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverActionIds.dart` | tested |
-| 519 | editor | `editor/contrib/hover/browser/hoverActions.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverActions.dart` | pending |
+| 519 | editor | `editor/contrib/hover/browser/hoverActions.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverActions.dart` | tested |
 | 520 | editor | `editor/contrib/hover/browser/hoverContribution.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverContribution.dart` | tested |
 | 521 | editor | `editor/contrib/hover/browser/hoverCopyButton.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverCopyButton.dart` | tested |
 | 522 | editor | `editor/contrib/hover/browser/hoverOperation.ts` | `lib/src/monaco/editor/contrib/hover/browser/hoverOperation.dart` | tested |
@@ -698,7 +698,7 @@
 | 689 | editor | `editor/contrib/suggest/browser/suggestController.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestController.dart` | pending |
 | 690 | editor | `editor/contrib/suggest/browser/suggestInlineCompletions.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestInlineCompletions.dart` | tested |
 | 691 | editor | `editor/contrib/suggest/browser/suggestMemory.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestMemory.dart` | tested |
-| 692 | editor | `editor/contrib/suggest/browser/suggestModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestModel.dart` | pending |
+| 692 | editor | `editor/contrib/suggest/browser/suggestModel.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestModel.dart` | tested |
 | 693 | editor | `editor/contrib/suggest/browser/suggestOvertypingCapturer.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestOvertypingCapturer.dart` | tested |
 | 694 | editor | `editor/contrib/suggest/browser/suggestWidget.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidget.dart` | pending |
 | 695 | editor | `editor/contrib/suggest/browser/suggestWidgetDetails.ts` | `lib/src/monaco/editor/contrib/suggest/browser/suggestWidgetDetails.dart` | pending |
