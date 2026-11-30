@@ -16,6 +16,7 @@ class MonacoEditorOptions {
     this.showOverviewRuler = false,
     this.showStickyScroll = false,
     this.showGhostText = true,
+    this.showSelectionHandles = false,
   });
 
   final bool readOnly;
@@ -49,6 +50,9 @@ class MonacoEditorOptions {
   /// Whether to paint ghost text (inline completion preview).
   final bool showGhostText;
 
+  /// Whether to paint touch selection handles at selection endpoints.
+  final bool showSelectionHandles;
+
   /// Resolved line height in logical pixels.
   double get resolvedLineHeight => fontSize * lineHeight;
 
@@ -73,6 +77,7 @@ class MonacoEditorOptions {
     bool? showOverviewRuler,
     bool? showStickyScroll,
     bool? showGhostText,
+    bool? showSelectionHandles,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -88,6 +93,7 @@ class MonacoEditorOptions {
       showOverviewRuler: showOverviewRuler ?? this.showOverviewRuler,
       showStickyScroll: showStickyScroll ?? this.showStickyScroll,
       showGhostText: showGhostText ?? this.showGhostText,
+      showSelectionHandles: showSelectionHandles ?? this.showSelectionHandles,
     );
   }
 }

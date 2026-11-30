@@ -61,5 +61,73 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       c.dispose();
     });
+
+    testWidgets('selection handles paint safely',
+        (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(
+        text: 'hello world',
+        options: const MonacoEditorOptions(
+          fontSize: 14,
+          showSelectionHandles: true,
+        ),
+      );
+      c.setSelection(const MonacoSelection(
+        MonacoPosition(1, 1),
+        MonacoPosition(1, 6),
+      ));
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 240,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      expect(tester.takeException(), isNull);
+      c.dispose();
+    });
+  });
+
+  group('Performance benchmark', () {
+    test('100k-line visible line viewport math is fast', () {
+      final Stopwatch sw = Stopwatch()..start();
+      for (int i = 0; i < 10000; i++) {
+        final VisibleLineRange r = ViewportMath.visibleLineRange(
+          scrollOffset: (i * 7) % 100000.0,
+          viewportHeight: 600,
+          lineHeight: 18,
+          padding: 4,
+          lineCount: 100000,
+        );
+        expect(r.firstLine, greaterThanOrEqualTo(1));
+      }
+      sw.stop();
+      expect(sw.elapsedMilliseconds, lessThan(2000),
+          reason: 'viewport math should be O(1): ${sw.elapsedMilliseconds}ms');
+    });
+
+    test('100k-line visibleLines is cached after first computation', () {
+      final String text =
+          List<String>.generate(100000, (int i) => 'line $i').join('\n');
+      final MonacoEditorController c = MonacoEditorController(text: text);
+      expect(c.lineCount, 100000);
+
+      final Stopwatch first = Stopwatch()..start();
+      final List<int> a = c.visibleLines;
+      first.stop();
+      expect(a.length, 100000);
+
+      final Stopwatch cached = Stopwatch()..start();
+      for (int i = 0; i < 1000; i++) {
+        c.visibleLines;
+      }
+      cached.stop();
+      expect(cached.elapsedMicroseconds, lessThan(first.elapsedMicroseconds + 1));
+      expect(identical(a, c.visibleLines), isTrue);
+      c.dispose();
+    });
   });
 }
