@@ -231,6 +231,13 @@ class MonacoEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void selectSuggestIndex(int index) {
+    final SuggestState? s = _suggestState;
+    if (s == null || s.isEmpty) return;
+    _suggestState = s.copyWith(selectedIndex: index.clamp(0, s.items.length - 1));
+    notifyListeners();
+  }
+
   void acceptSuggest() {
     final SuggestState? s = _suggestState;
     if (s == null || s.isEmpty) return;

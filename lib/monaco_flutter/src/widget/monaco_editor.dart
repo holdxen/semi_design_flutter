@@ -14,6 +14,10 @@ import '../render/monaco_editor_render_object.dart';
 import '../services/context_menu_bridge.dart';
 import '../services/scroll_bridge.dart';
 import '../services/scroll_inertia.dart';
+import '../../../src/components/semi_popover.dart' show SemiPopover;
+import '../../../src/components/semi_tooltip.dart' show SemiTooltipTrigger;
+import '../../../src/overlay/tooltip_positioning.dart' show SemiTooltipPosition;
+import '../render/overlays.dart';
 
 /// A Flutter code editor driven by a [MonacoEditorController].
 ///
@@ -325,10 +329,75 @@ class _MonacoEditorState extends State<MonacoEditor>
                   onClose: () => c.setFindVisible(false),
                 ),
               ),
+            ..._buildOverlays(context),
           ],
         );
       },
     );
+  }
+
+  List<Widget> _buildOverlays(BuildContext context) {
+    final List<Widget> out = <Widget>[];
+    final SuggestState? st = _controller.suggestState;
+    if (st != null && !st.isEmpty) {
+      final Offset? off = _overlayOffsetFor(st.line, st.column);
+      if (off != null) {
+        out.add(Positioned(
+          left: off.dx,
+          top: off.dy,
+          child: SemiPopover(
+            trigger: SemiTooltipTrigger.custom,
+            visible: true,
+            showArrow: false,
+            position: SemiTooltipPosition.bottom,
+            closeOnEsc: true,
+            onVisibleChange: (bool v) {
+              if (!v) _controller.hideSuggestions();
+            },
+            content: _SuggestPopup(controller: _controller),
+            child: const SizedBox(width: 1, height: 1),
+          ),
+        ));
+      }
+    }
+    final HoverInfo? h = _controller.hoverInfo;
+    if (h != null) {
+      final Offset? off = _overlayOffsetFor(h.line, h.column);
+      if (off != null) {
+        out.add(Positioned(
+          left: off.dx,
+          top: off.dy,
+          child: SemiPopover(
+            trigger: SemiTooltipTrigger.custom,
+            visible: true,
+            showArrow: false,
+            position: SemiTooltipPosition.top,
+            closeOnEsc: true,
+            onVisibleChange: (bool v) {
+              if (!v) _controller.setHover(null);
+            },
+            content: _HoverPopup(text: h.text),
+            child: const SizedBox(width: 1, height: 1),
+          ),
+        ));
+      }
+    }
+    return out;
+  }
+
+  Offset? _overlayOffsetFor(int line, int column) {
+    final RenderMonacoEditor? ro = _renderBox;
+    if (ro == null) {
+      // First frame: schedule a rebuild once the render box is laid out.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return null;
+    }
+    final Offset off = ro.getOffsetForPosition(MonacoPosition(line, column));
+    if (off.dy < -_lineHeight || off.dy > ro.size.height) return null;
+    final double dx = off.dx.clamp(0.0, ro.size.width);
+    return Offset(dx, off.dy + _lineHeight);
   }
 
   Widget _buildEditorCore(BuildContext context) {
@@ -519,5 +588,71 @@ class _WidgetMonacoHost implements IMonacoHost {
   @override
   void setImeEnabled(bool enabled) {
     // M2: wire to the text input bridge.
+  }
+}
+
+class _SuggestPopup extends StatelessWidget {
+  const _SuggestPopup({required this.controller});
+
+  final MonacoEditorController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final SuggestState? state = controller.suggestState;
+    if (state == null) return const SizedBox.shrink();
+    final int count = state.items.length > 8 ? 8 : state.items.length;
+    return Container(
+      width: 240,
+      constraints: BoxConstraints(maxHeight: 26.0 * count + 8),
+      decoration: BoxDecoration(
+        color: controller.theme.background,
+        border: Border.all(
+          color: controller.theme.lineNumberForeground.withValues(alpha: 0.3),
+        ),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: ListView.builder(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        itemCount: count,
+        itemBuilder: (BuildContext ctx, int i) {
+          final bool selected = i == state.selectedIndex;
+          return GestureDetector(
+            onTap: () {
+              controller.selectSuggestIndex(i);
+              controller.acceptSuggest();
+            },
+            child: Container(
+              color: selected ? controller.theme.selection : null,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Text(
+                state.items[i].label,
+                style: TextStyle(fontSize: 13, color: controller.theme.foreground),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HoverPopup extends StatelessWidget {
+  const _HoverPopup({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 360),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8FA),
+        border: Border.all(color: const Color(0x33000000)),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(text, style: const TextStyle(fontSize: 13)),
+    );
   }
 }

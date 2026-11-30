@@ -46,6 +46,33 @@ class KeyboardAdapter {
       return KeyEventResult.ignored;
     }
 
+    // 0) Suggestion popup captures Up/Down/Enter/Esc while visible.
+    final LogicalKeyboardKey key0 = event.logicalKey;
+    final suggest = controller.suggestState;
+    if (suggest != null && !suggest.isEmpty) {
+      if (key0 == LogicalKeyboardKey.arrowDown) {
+        controller.selectNextSuggest();
+        onChanged?.call();
+        return KeyEventResult.handled;
+      }
+      if (key0 == LogicalKeyboardKey.arrowUp) {
+        controller.selectPrevSuggest();
+        onChanged?.call();
+        return KeyEventResult.handled;
+      }
+      if (key0 == LogicalKeyboardKey.enter ||
+          key0 == LogicalKeyboardKey.numpadEnter) {
+        controller.acceptSuggest();
+        onChanged?.call();
+        return KeyEventResult.handled;
+      }
+      if (key0 == LogicalKeyboardKey.escape) {
+        controller.hideSuggestions();
+        onChanged?.call();
+        return KeyEventResult.handled;
+      }
+    }
+
     // 1) User-extensible keybindings → commands.
     final String? commandId = keybindings.resolve(event);
     if (commandId != null) {

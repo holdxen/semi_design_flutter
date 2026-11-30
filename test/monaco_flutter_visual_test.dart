@@ -154,4 +154,35 @@ void main() {
       c.dispose();
     });
   });
+
+  group('Semi popover overlays', () {
+    testWidgets('suggest + hover render inside SemiPopover',
+        (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(text: 'x');
+      c.setCursor(const MonacoPosition(1, 1));
+      c.setHover(const HoverInfo(line: 1, column: 1, text: 'int variable'));
+      c.showSuggestions(const <SuggestItem>[
+        SuggestItem(label: 'final', insertText: 'final '),
+        SuggestItem(label: 'for', insertText: 'for'),
+      ], line: 1, column: 1);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 240,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('final'), findsWidgets);
+      expect(find.text('int variable'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    });
+  });
 }
