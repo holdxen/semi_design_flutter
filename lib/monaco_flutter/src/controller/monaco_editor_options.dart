@@ -1,9 +1,22 @@
 import 'dart:math' as math;
 
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/painting.dart' show TextStyle;
+
+/// Monaco `cursorStyle`.
+enum MonacoCursorStyle { line, block, underline, lineThin, blockOutline, underlineThin }
+
+/// Monaco `renderLineHighlight`.
+enum MonacoLineHighlight { none, gutter, line, all }
 
 /// Editor behaviour and layout options (subset for M0).
 class MonacoEditorOptions {
+  static final List<FontFeature> _ligatureFeatures = <FontFeature>[
+    FontFeature.enable('liga'),
+    FontFeature.enable('calt'),
+  ];
+
   const MonacoEditorOptions({
     this.readOnly = false,
     this.fontSize = 14,
@@ -34,6 +47,11 @@ class MonacoEditorOptions {
     this.showCurrentLineBorder = true,
     this.renderWhitespace = false,
     this.cursorBlinking = true,
+    this.cursorStyle = MonacoCursorStyle.line,
+    this.cursorWidth = 0,
+    this.fontLigatures = false,
+    this.relativeLineNumbers = false,
+    this.renderLineHighlight = MonacoLineHighlight.line,
     this.cursorSmoothCaretAnimation = false,
     this.cursorSmoothCaretAnimationDuration = const Duration(milliseconds: 120),
   });
@@ -102,6 +120,21 @@ class MonacoEditorOptions {
   /// Whether the caret blinks while focused.
   final bool cursorBlinking;
 
+  /// Monaco `cursorStyle`: line / block / underline (+ thin variants).
+  final MonacoCursorStyle cursorStyle;
+
+  /// Monaco `cursorWidth` in logical pixels; `0` means auto (1 or 2 by DPR).
+  final double cursorWidth;
+
+  /// Monaco `fontLigatures`: enable `liga` / `calt` font features.
+  final bool fontLigatures;
+
+  /// Monaco `lineNumbers: 'relative'`: distance from the active line.
+  final bool relativeLineNumbers;
+
+  /// Monaco `renderLineHighlight`: which parts get the current-line colour.
+  final MonacoLineHighlight renderLineHighlight;
+
   /// Monaco `cursorSmoothCaretAnimation`: slide the caret to its new position
   /// instead of jumping. Off by default (matches Monaco's classic behavior).
   final bool cursorSmoothCaretAnimation;
@@ -129,6 +162,7 @@ class MonacoEditorOptions {
     fontFamilyFallback: fontFamilyFallback,
     height: lineHeight,
     letterSpacing: letterSpacing,
+    fontFeatures: fontLigatures ? _ligatureFeatures : null,
   );
 
   MonacoEditorOptions copyWith({
@@ -156,6 +190,11 @@ class MonacoEditorOptions {
     bool? showCurrentLineBorder,
     bool? renderWhitespace,
     bool? cursorBlinking,
+    MonacoCursorStyle? cursorStyle,
+    double? cursorWidth,
+    bool? fontLigatures,
+    bool? relativeLineNumbers,
+    MonacoLineHighlight? renderLineHighlight,
     bool? cursorSmoothCaretAnimation,
     Duration? cursorSmoothCaretAnimationDuration,
   }) {
@@ -185,6 +224,11 @@ class MonacoEditorOptions {
           showCurrentLineBorder ?? this.showCurrentLineBorder,
       renderWhitespace: renderWhitespace ?? this.renderWhitespace,
       cursorBlinking: cursorBlinking ?? this.cursorBlinking,
+      cursorStyle: cursorStyle ?? this.cursorStyle,
+      cursorWidth: cursorWidth ?? this.cursorWidth,
+      fontLigatures: fontLigatures ?? this.fontLigatures,
+      relativeLineNumbers: relativeLineNumbers ?? this.relativeLineNumbers,
+      renderLineHighlight: renderLineHighlight ?? this.renderLineHighlight,
       cursorSmoothCaretAnimation:
           cursorSmoothCaretAnimation ?? this.cursorSmoothCaretAnimation,
       cursorSmoothCaretAnimationDuration:

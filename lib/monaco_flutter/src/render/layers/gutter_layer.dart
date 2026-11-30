@@ -3,6 +3,7 @@ import 'dart:ui' show TextDirection;
 import 'package:flutter/rendering.dart'
     show Offset, Paint, Path, Rect, TextPainter, TextSpan;
 
+import '../../controller/monaco_editor_options.dart';
 import 'layer.dart';
 
 /// Paints the line-number gutter (background, separator, numbers and fold
@@ -12,6 +13,13 @@ class GutterLayer extends MonacoLayer {
 
   /// Width of the fold chevron hit / paint zone (left side of the gutter).
   static const double foldIconWidth = 14;
+
+  /// Monaco `lineNumbers: 'relative'` label (absolute on the active line).
+  static String labelFor(int line, int activeLine, bool relative) {
+    if (!relative) return '$line';
+    if (line == activeLine) return '$line';
+    return '${(line - activeLine).abs()}';
+  }
 
   @override
   void paint(MonacoPaintContext ctx) {
@@ -32,6 +40,11 @@ class GutterLayer extends MonacoLayer {
     );
 
     final int activeLine = ctx.controller.selection.active.lineNumber;
+    final bool highlightGutter = ctx.options.renderLineHighlight ==
+            MonacoLineHighlight.gutter ||
+        ctx.options.renderLineHighlight == MonacoLineHighlight.all;
+    String label(int line) =>
+        GutterLayer.labelFor(line, activeLine, ctx.options.relativeLineNumbers);
     for (final int line in ctx.visibleLines) {
       final double y = ctx.lineTop(line);
 
@@ -61,8 +74,9 @@ class GutterLayer extends MonacoLayer {
         );
       }
 
+      final String text = label(line);
       final TextPainter number = TextPainter(
-        text: TextSpan(text: '$line', style: ctx.gutterTextStyle),
+        text: TextSpan(text: text, style: ctx.gutterTextStyle),
         textDirection: TextDirection.ltr,
       )..layout();
       final double ny = y + (ctx.lineHeight - number.height) / 2;
@@ -71,9 +85,9 @@ class GutterLayer extends MonacoLayer {
       final double numbersRight =
           ctx.padding + ctx.glyphMarginWidth + ctx.effectiveLineNumbersWidth;
       final double nx = numbersRight - number.width - 6;
-      if (line == activeLine) {
+      if (line == activeLine && highlightGutter) {
         number.text = TextSpan(
-          text: '$line',
+          text: text,
           style: ctx.gutterTextStyle.copyWith(color: ctx.theme.cursor),
         );
         number.layout();

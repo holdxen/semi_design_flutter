@@ -203,5 +203,11 @@ abstract class IMonacoHost {
   `(column-1)*charWidth`；`charWidth`=数字 0 的 advance、`maxDigitWidth`=0–9 最宽值；
   折叠 chevron 移到 decorations 区并同步命中区。golden 已按新布局重生成。
   测试：`monaco_flutter_editor_layout_test.dart`(3) + `monaco_flutter_text_metrics_test.dart`(5)。
-- [ ] 后续：实机 profiler 帧率基准、peek/inline 等 DOM 部件的进一步像素对齐
+- [x] **V11 选项对齐（光标/字体/行号/当前行）**：`cursorStyle`（line / block /
+  blockOutline / underline / lineThin / underlineThin）+ `cursorWidth`（0=自动，平滑光标
+  动画同几何）；`fontLigatures`（liga/calt，接入 `TextStyle.fontFeatures`）；
+  `relativeLineNumbers`（活动行绝对、其余为距离）；`renderLineHighlight`
+  （none / gutter / line / all，默认 line，与 Monaco 一致不再默认染行号）。
+  测试：`monaco_flutter_options_parity_test.dart`(5)；golden 同步更新。
+- [ ] 后续：实机 profiler 帧率基准、滚动条（scrollbar）与 word wrap
 - 测试：全量 **127** 测试 VM 全绿，visual 17 项 + folding 6 项 + m2 21 项 Chrome 通过。

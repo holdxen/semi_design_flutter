@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import '../controller/monaco_editor_controller.dart';
 import '../services/scroll_bridge.dart';
 import 'layers/layer.dart';
+import 'layers/selection_cursor_layer.dart';
 import 'line_layout_cache.dart';
 import 'monaco_editor_painter.dart';
 import 'text_measurement.dart';
@@ -210,14 +211,17 @@ class RenderMonacoEditor extends RenderBox {
     if (row == null) return null;
     final LineTextMetrics metrics = _measurement.metricsFor(
         active.lineNumber, _controller.lineAt(active.lineNumber));
-    return Rect.fromLTWH(
-      _padding +
-          _gutterWidth -
-          _scroll.offset.dx +
-          metrics.xForColumn(active.column),
-      _padding + row * _lineHeight - _scroll.offset.dy,
-      1.5,
-      _lineHeight,
+    final double columnX = metrics.xForColumn(active.column);
+    final double nextX = metrics.xForColumn(active.column + 1);
+    final double advance =
+        nextX - columnX > 0.5 ? nextX - columnX : _charWidth;
+    return CursorLayer.caretRect(
+      style: _controller.options.cursorStyle,
+      x: _padding + _gutterWidth - _scroll.offset.dx + columnX,
+      y: _padding + row * _lineHeight - _scroll.offset.dy,
+      lineHeight: _lineHeight,
+      advance: advance,
+      cursorWidth: _controller.options.cursorWidth,
     );
   }
 

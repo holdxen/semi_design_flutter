@@ -53,6 +53,9 @@ MonacoEditor(controller: controller)
 | 光标平滑移动 | `MonacoEditorOptions(cursorSmoothCaretAnimation: true)`（默认关闭，120ms ease-out） |
 | Peek 视图 | `controller.showPeek(PeekState(...))`、`peekNext` / `peekPrevious`、Esc 或关闭按钮 |
 | Minimap 交互 | `showMinimap: true` 时点击右侧 minimap 跳转视口、拖动滑块连续滚动（不移动光标） |
+| 光标样式 | `cursorStyle: MonacoCursorStyle.line / block / blockOutline / underline / lineThin / underlineThin`，`cursorWidth`（0=自动） |
+| 字体连字 | `fontLigatures: true`（启用 `liga` / `calt`，`letterSpacing` 仍生效） |
+| 行号 / 当前行 | `relativeLineNumbers: true`；`renderLineHighlight: none / gutter / line / all` |
 | 提示 | `setInlayHints`, `setHover`, `showSuggestions`, `setGhostText` |
 
 ### 多语言高亮（移植的 Monarch 定义）

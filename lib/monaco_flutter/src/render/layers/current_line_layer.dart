@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart' show Paint, PaintingStyle, Rect;
 
+import '../../controller/monaco_editor_options.dart';
 import 'layer.dart';
 
 /// Fills the current line and optionally draws its 1px border.
@@ -8,6 +9,10 @@ class CurrentLineLayer extends MonacoLayer {
 
   @override
   void paint(MonacoPaintContext ctx) {
+    final MonacoLineHighlight mode = ctx.options.renderLineHighlight;
+    if (mode == MonacoLineHighlight.none || mode == MonacoLineHighlight.gutter) {
+      return;
+    }
     final int activeLine = ctx.controller.selection.active.lineNumber;
     if (!ctx.isVisible(activeLine)) return;
     final double y = ctx.lineTop(activeLine);
