@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/gestures.dart'
+    show PointerDownEvent, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
@@ -63,6 +64,7 @@ class _MonacoEditorState extends State<MonacoEditor>
   Duration _lastBlinkElapsed = Duration.zero;
   Duration _blinkAccum = Duration.zero;
   bool _cursorVisible = true;
+  bool _suppressTap = false;
   ScrollInertia? _inertia;
   Duration _lastFlingElapsed = Duration.zero;
   double _charWidth = 8;
@@ -230,16 +232,44 @@ class _MonacoEditorState extends State<MonacoEditor>
     );
   }
 
+  void _onPointerDown(PointerDownEvent event) {
+    _suppressTap = false;
+    final RenderMonacoEditor? ro = _renderBox;
+    if (ro != null) {
+      final Offset local = event.localPosition;
+      final double pad = _controller.options.padding;
+      final double iconRight =
+          pad + math.min(GutterLayer.foldIconWidth, ro.gutterWidth);
+      if (local.dx >= pad && local.dx <= iconRight) {
+        final MonacoPosition pos = ro.getPositionForOffset(local);
+        if (_controller.isFoldStart(pos.lineNumber)) {
+          // Immediate fold on pointer-down: avoids the ~300ms double-tap
+          // arbitration delay of onTapUp, and avoids focusing/opening IME.
+          _controller.toggleFold(pos.lineNumber);
+          _suppressTap = true;
+          return;
+        }
+      }
+    }
+    _focusNode.requestFocus();
+  }
+
   void _handleTap(Offset localPosition, double gutterWidth) {
+    if (_suppressTap) {
+      // Fold already handled on pointer-down; swallow the delayed tap.
+      _suppressTap = false;
+      return;
+    }
     final RenderMonacoEditor? ro = _renderBox;
     if (ro == null) return;
     final double pad = _controller.options.padding;
     final MonacoPosition pos = ro.getPositionForOffset(localPosition);
-    final double iconRight = pad + math.min(GutterLayer.foldIconWidth, gutterWidth);
+    final double iconRight =
+        pad + math.min(GutterLayer.foldIconWidth, gutterWidth);
     if (localPosition.dx >= pad &&
         localPosition.dx <= iconRight &&
         _controller.isFoldStart(pos.lineNumber)) {
-      // Folding is a view operation: allowed even when the editor is readOnly.
+      // Fallback for synthetic taps (no pointer-down seen).
       _controller.toggleFold(pos.lineNumber);
       return;
     }
@@ -429,7 +459,7 @@ class _MonacoEditorState extends State<MonacoEditor>
           onKeyEvent: _onKeyEvent,
           child: Listener(
             onPointerSignal: _onPointerSignal,
-            onPointerDown: (_) => _focusNode.requestFocus(),
+            onPointerDown: _onPointerDown,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (TapUpDetails d) =>

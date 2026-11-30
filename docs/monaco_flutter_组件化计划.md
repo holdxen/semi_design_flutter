@@ -103,7 +103,7 @@ abstract class IMonacoHost {
 - [x] `layers/indent_guides_layer.dart`（缩进参考线，按 tabSize）
 - [x] `layers/overview_ruler_layer.dart`（右侧概览标尺：装饰标记 + 当前行）
 - [x] `layers/bracket_pairs_layer.dart`（括号配对高亮，光标邻接括号）
-- [x] 折叠：`FoldingRegion` + `setFoldingRegions/collapse/expand/toggleFold`；`visibleLines` 可见行映射；渲染按可见行虚拟化（内容高度/命中测试同步）；行号槽 chevron + 点击折叠。**修复**：chevron 改为自绘三角（不依赖字体字形）、独立 14px 图标命中区（点行号不再误折叠）、只读模式也可折叠
+- [x] 折叠：`FoldingRegion` + `setFoldingRegions/collapse/expand/toggleFold`；`visibleLines` 可见行映射；渲染按可见行虚拟化（内容高度/命中测试同步）；行号槽 chevron + 点击折叠。**修复**：chevron 改为自绘三角（不依赖字体字形）、独立 14px 图标命中区（点行号不再误折叠）、只读模式也可折叠；**延迟修复**：pointer-down 立即折叠（不再等 `onTapUp` 的双击仲裁 ~300ms），并跳过聚焦/IME
 - [x] sticky scroll（`layers/sticky_scroll_layer.dart`，按折叠区间夹紧作用域表头）
 - [x] minimap 实体化增强（逐行条形 + 装饰 overview 标记 + 视口框）
 - 验收：装饰 golden + 折叠/粘性滚动交互测试 → 折叠/括号/sticky/minimap 交互用例已通过；golden 待补。
@@ -177,4 +177,4 @@ abstract class IMonacoHost {
 - [x] **V5 suggest/hover 用 SemiPopover**：受控 `visible` + `trigger: custom`，锚定光标处（1x1 anchor）；suggest 列表项点击接受，键盘 ↑/↓/Enter/Esc 导航；移除 Canvas 自绘弹层
 - [x] **V6 JS/TS Monarch 定义**：`MonarchHighlighter(languageId: 'javascript' / 'typescript')` 复用移植 lexer，产出 keyword/type/string/number/comment/variable/operator/delimiter scope
 - [ ] V 剩余：Python 等更多语言定义、光标平滑移动、peek 视图等
-- 测试：全量 **125** 测试 VM 全绿，visual 17 项 + folding 5 项 Chrome 通过。
+- 测试：全量 **126** 测试 VM 全绿，visual 17 项 + folding 6 项 Chrome 通过。

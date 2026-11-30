@@ -170,4 +170,47 @@ void main() {
       c.dispose();
     });
   });
+
+  group('Fold latency', () {
+    testWidgets('fold toggles on pointer-down (before tap-up)',
+        (WidgetTester tester) async {
+      final MonacoEditorController c = MonacoEditorController(
+        text: List<String>.generate(8, (int i) => 'l$i').join('\n'),
+        options: const MonacoEditorOptions(fontSize: 14),
+      );
+      c.setFoldingRegions(
+          const <FoldingRegion>[FoldingRegion(startLine: 2, endLine: 4)]);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 240,
+            child: MonacoEditor(controller: c),
+          ),
+        ),
+      ));
+
+      final RenderMonacoEditor ro =
+          tester.allRenderObjects.whereType<RenderMonacoEditor>().first;
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditor));
+      final double pad = c.options.padding;
+      final Offset chevron = origin +
+          Offset(pad + GutterLayer.foldIconWidth / 2, pad + ro.lineHeight * 1.5);
+
+      final TestGesture g = await tester.startGesture(chevron);
+      await tester.pump();
+      // Immediate: no double-tap arbitration wait.
+      expect(c.isFolded(2), isTrue);
+
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 500));
+      // The delayed tap must not toggle again.
+      expect(c.isFolded(2), isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
+      c.dispose();
+    });
+  });
 }
