@@ -4220,3 +4220,19 @@ folding 收官后继续清 contrib 层小文件：
 - [x] 真值 `tool/ts2dart/_batch942_truth.cjs`：**直接实例化真实类**（`ModelTransientSettingWatcher`/`RefCountedStyleSheet`/`GlobalStyleSheet`，DOM 与 `Disposable` 打桩），录制 5 步 watcher 行为、4 步 ref-count 生命周期（含 unref 归零的 remove + parent 回调）、1 步全局表。
 - [x] 测试 `test/monaco_batch942_test.dart`（4 case 全绿）。
 - [x] `dart analyze`：新文件 **0 error / 0 warning**；上一轮全量回归 **7221 通过 / 27 skip / 0 失败**。
+
+### standaloneLanguages.ts 翻译 + 单元验证（2026-11-30，累计 1630/1693 文件 tested；纯逻辑优先第 17 个）
+
+- [x] 1:1 翻译 `editor/standalone/browser/standaloneLanguages.ts`（864 行，**0 DOM 引用**）→ `standaloneLanguages.dart`：
+  - `IToken`/`ILineTokens`/`IEncodedLineTokens` 数据载体；`TokensProvider`/`EncodedTokensProvider`/`TokensProviderFactory` 接口；`ITokenizationSupport`（本地擦除接口）。
+  - `EncodedTokenizationSupportAdapter`（`tokenize` 不支持时抛 `UnsupportedError`，`tokenizeEncoded` 直通）。
+  - `TokenizationSupportAdapter`：静态 `toClassicTokens`（首 token 强制 offset=0、递减夹取 + `languages.Token` 组装）、静态 `adaptTokenize`（end-state identity 节省）、实例 `tokenize`（endState 与入参相等时复用）、`toBinaryTokens`（`themeMatch` 钩子 → `tokenTheme.match` 回落，`MetadataConsts.balancedBracketsMask` 按位或，同 metadata 去重 + 起始下标单调/夹取，首 token 强制 0）。
+  - `isATokensProvider`/`isEncodedTokensProvider`/`isThenable` 三个类型守卫。
+  - `StandaloneLanguagesEnvironment` 服务定位缝（`StandaloneServices` 未移植）+ `configureStandaloneLanguages()`；`register`/`getLanguages`/`getEncodedLanguageId`/`scoreLanguageSelector`（import 前缀避开同名）/`onLanguage`/`onLanguageEncountered`/`setLanguageConfiguration`。
+  - `createTokenizationSupportAdapter`/`registerTokensProviderFactory`/`setTokensProvider`/`setMonarchTokensProvider`；26 个 `register*Provider` 经 `_registerLanguageFeature(property, selector, provider)` 委托（含 `registerCodeActionProvider` 的 `markerService.read` + `Range.areIntersectingOrTouching` 包装）。
+  - `setColorMap`（index 0 占位 `Color.transparentColor`，对应 TS `null!`——Dart 服务签名 `List<Color>?` 元素非空）；`createMonacoLanguagesAPI()` 58 键 facade。
+- [x] 适配：`IState` 擦除为 `typedef IState = dynamic`；`IStandaloneThemeServiceType`/`ILanguageServiceType`/`ILanguageFeaturesServiceType` 为注入接口；`MetadataConsts.balancedBracketsMask`（Dart 小写）；`languageSelector` import 前缀。
+- [x] 真值 `tool/ts2dart/_batch943_truth.cjs`（`sliceBody` 首 `{` 定位 + `compile`）：录制 `score` 8 组（精确/通配/不匹配/过滤+scheme/过滤通配/未同步拒绝/未同步全模型/数组取 max，值 10/5/0/10/5/0/10/5）、守卫 3 组、`_toClassicTokens` 4 组偏移、`_toBinaryTokens` 4 组 metadata 数组（1124 = 100 | 1024）。
+- [x] **修正**：初版 harness 用 `indexOf('{')` 抽取带 `[]` 参数的签名导致 `SyntaxError`；改用「marker 后首个 `{` 平衡括号」的 `sliceBody` 后通过。facade 初版漏 `registerCompletionItemProvider`（TS 622 行），补齐后与源 58 键完全一致（测试断言键集合相等而非 ≥60）。
+- [x] 测试 `test/monaco_batch943_test.dart`（5 case 全绿）。
+- [x] `dart analyze`：新文件 **0 error / 0 warning**。

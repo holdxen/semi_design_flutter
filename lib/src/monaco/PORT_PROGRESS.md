@@ -749,7 +749,7 @@
 | 740 | editor | `editor/standalone/browser/standaloneCodeEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditor.dart` | tested |
 | 741 | editor | `editor/standalone/browser/standaloneCodeEditorService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneCodeEditorService.dart` | tested |
 | 742 | editor | `editor/standalone/browser/standaloneEditor.ts` | `lib/src/monaco/editor/standalone/browser/standaloneEditor.dart` | pending |
-| 743 | editor | `editor/standalone/browser/standaloneLanguages.ts` | `lib/src/monaco/editor/standalone/browser/standaloneLanguages.dart` | pending |
+| 743 | editor | `editor/standalone/browser/standaloneLanguages.ts` | `lib/src/monaco/editor/standalone/browser/standaloneLanguages.dart` | tested |
 | 744 | editor | `editor/standalone/browser/standaloneLayoutService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneLayoutService.dart` | tested |
 | 745 | editor | `editor/standalone/browser/standaloneServices.ts` | `lib/src/monaco/editor/standalone/browser/standaloneServices.dart` | pending |
 | 746 | editor | `editor/standalone/browser/standaloneThemeService.ts` | `lib/src/monaco/editor/standalone/browser/standaloneThemeService.dart` | tested |
