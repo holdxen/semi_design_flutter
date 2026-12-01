@@ -24,7 +24,7 @@ class LineRange {
   static LineRange fromRangeInclusive(IRange range) =>
       LineRange(range.startLineNumber, range.endLineNumber + 1);
 
-  static LineRange join(List<LineRange> lineRanges) {
+  static LineRange joinAll(List<LineRange> lineRanges) {
     if (lineRanges.isEmpty) {
       throw BugIndicatingError('lineRanges cannot be empty');
     }

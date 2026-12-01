@@ -4,7 +4,7 @@
 // `BugIndicatingError` 用 StateError 表达（Dart 无同名类型）。
 
 class BugIndicatingError extends StateError {
-  BugIndicatingError([String message = 'Bug']) : super(message);
+  BugIndicatingError([super.message = 'Bug']);
 }
 
 /// VSCode `CharCode` 里 diff 用到的常量。

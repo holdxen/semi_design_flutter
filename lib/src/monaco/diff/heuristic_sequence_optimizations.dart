@@ -263,7 +263,7 @@ List<SequenceDiff> _mergeSequenceDiffs(
 }
 
 List<SequenceDiff> removeVeryShortMatchingLinesBetweenDiffs(
-    LineSequence sequence1, LineSequence _sequence2, List<SequenceDiff> sequenceDiffs) {
+    LineSequence sequence1, LineSequence sequence2, List<SequenceDiff> sequenceDiffs) {
   List<SequenceDiff> diffs = sequenceDiffs;
   if (diffs.isEmpty) return diffs;
 
@@ -346,7 +346,7 @@ List<SequenceDiff> removeVeryShortMatchingTextBetweenLongDiffs(LinesSliceCharSeq
         const int max = 2 * 40 + 50;
         double cap(num v) => math.min(v.toDouble(), max.toDouble());
 
-        final double value = math.pow(
+        final num value = math.pow(
                 math.pow(cap(beforeLineCount1 * 40 + beforeSeq1Length), 1.5) +
                     math.pow(cap(beforeLineCount2 * 40 + beforeSeq2Length), 1.5),
                 1.5) +
