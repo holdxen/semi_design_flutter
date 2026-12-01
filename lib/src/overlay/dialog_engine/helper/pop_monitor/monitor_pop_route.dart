@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/helper/dialog_proxy.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/helper/route_record.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/kit/view_utils.dart';
+import 'package:semi_design_flutter/src/logging/semi_logger.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../flutter_smart_dialog.dart';
@@ -120,7 +121,7 @@ class MonitorPopRoute with WidgetsBindingObserver {
       }
     } catch (e) {
       shouldHandle = false;
-      debugPrint('SmartDialog back event error:${e.toString()}');
+      SemiLogger.e('SmartDialog back event error', error: e);
     }
 
     return shouldHandle;

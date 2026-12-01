@@ -29,6 +29,7 @@ import 'position.dart';
 import 'range.dart';
 import 'selection.dart';
 import 'text_change.dart';
+import '../../logging/semi_logger.dart';
 
 /// One content change, as reported to listeners.
 class DocumentContentChange {
@@ -347,12 +348,10 @@ class Document implements DecorationHost, UndoRedoModelHost {
         ));
       }
 
-      // ignore: avoid_print
-      print('DBG applyUndoRedo isUndoing=$isUndoing ops=${operations.length} '
+      SemiLogger.d('applyUndoRedo isUndoing=$isUndoing ops=${operations.length} '
           'changes=${changes.length}');
       for (final op in operations) {
-        // ignore: avoid_print
-        print('  op range=${op.range} text=${op.text}');
+        SemiLogger.d('  op range=${op.range} text=${op.text}');
       }
       // Undo/redo must not create a new history entry.
       final ApplyEditsResult result =

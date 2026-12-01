@@ -15,6 +15,7 @@ dependencies:
   oniguruma_dart: ^1.0.1
   flutter:
     sdk: flutter
+  logger: ^2.8.0
 
 dev_dependencies:
   flutter_test:

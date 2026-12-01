@@ -23,6 +23,7 @@
 
 import 'encoded_token_attributes.dart' show FontStyle;
 import 'utils.dart';
+import '../../logging/semi_logger.dart';
 
 /// 1:1: `theme.ts`'s `StyleAttributes` — see the file header on the rename.
 class ThemeStyleAttributes {
@@ -456,8 +457,8 @@ class ThemeTrieElementRule {
     if (this.scopeDepth > scopeDepth) {
       // 1:1: TS logs 'how did this happen?'. Not reachable for well-formed themes.
       if (DebugFlagsForTheme.inDebugMode) {
-        // ignore: avoid_print
-        print('how did this happen?');
+        SemiLogger.w(
+            'theme: acceptOverwrite with a shallower scope (how did this happen?)');
       }
     } else {
       this.scopeDepth = scopeDepth;

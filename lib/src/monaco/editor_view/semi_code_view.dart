@@ -520,16 +520,25 @@ class _LineNumberGutter extends StatelessWidget {
                 pressed.contains(LogicalKeyboardKey.shiftRight);
             registerWheelScroll(event, scroll, shiftPressed: shift);
           },
-          child: CustomPaint(
-            painter: _GutterPainter(
-              document: document,
-              metrics: metrics,
-              scrollTop: scroll.scrollTop,
-              padding: padding,
-              color: colors.foreground.withValues(alpha: 0.55),
-              textStyle: textStyle.copyWith(
-                  color: colors.foreground.withValues(alpha: 0.55)),
-            ),
+          child: ListenableBuilder(
+            // 行号区是 `MonacoEditorView` 的兄弟节点，滚动的 `setState` 只重建 view 自身，
+            // 不会带着 gutter 一起重建 —— 所以这里必须自己监听 `scroll`，否则行号会一直
+            // 停在首屏（滚动时文字走了，行号却不动）。
+            listenable: scroll,
+            builder: (BuildContext context, Widget? child) {
+              return CustomPaint(
+                key: const ValueKey<String>('editor-line-number-gutter'),
+                painter: _GutterPainter(
+                  document: document,
+                  metrics: metrics,
+                  scrollTop: scroll.scrollTop,
+                  padding: padding,
+                  color: colors.foreground.withValues(alpha: 0.55),
+                  textStyle: textStyle.copyWith(
+                      color: colors.foreground.withValues(alpha: 0.55)),
+                ),
+              );
+            },
           ),
         ),
       ),

@@ -1,3 +1,4 @@
+export 'src/logging/semi_logger.dart';
 export 'src/components/semi_tag.dart';
 export 'src/components/semi_tag_group.dart';
 export 'src/theme/semi_tag_theme.dart';
