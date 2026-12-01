@@ -338,3 +338,107 @@ int _firstNonWhitespaceColumn(Document document, int line) {
 }
 
 
+
+/// The word around [position], or null when there is no word there.
+///
+/// Used by double-click. "Around" is decided by the character the caret sits *on or
+/// after*: clicking a glyph selects that glyph's word, which is what makes a double click
+/// on the right half of a letter still select it.
+///
+/// A position on whitespace or punctuation selects that run, not a neighbouring word.
+/// VS Code does the same: double-clicking a space selects the space, and clicking `.` in
+/// `foo.bar` selects the dot.
+///
+/// Returns null when the position is past the end of a line, where there is no character
+/// to belong to.
+PositionRange? wordRangeAt(
+  Document document,
+  Position position, {
+  String wordSeparators = usualWordSeparators,
+}) {
+  final int lineCount = document.getLineCount();
+  final int line = position.lineNumber.clamp(1, lineCount);
+  final String text = document.getLineContent(line);
+
+  // The character looked at: the one the caret is on. Column N indexes text[N-1], and a
+  // caret at maxColumn sits past the last character.
+  int index = position.column.clamp(1, text.length + 1) - 1;
+  if (index >= text.length) return null;
+
+  final WordCharacterClassifier classifier =
+      getMapForWordSeparators(wordSeparators);
+
+  // A selection must not span two classes: `foo` and `.` are separate runs even though
+  // both are non-whitespace.
+  final int targetClass = classifier.get(text.codeUnitAt(index));
+  if (targetClass == WordCharacterClass.whitespace) {
+    // Select the whole whitespace run.
+    int start = index;
+    int end = index;
+    while (start > 0 &&
+        classifier.get(text.codeUnitAt(start - 1)) ==
+            WordCharacterClass.whitespace) {
+      start--;
+    }
+    while (end + 1 < text.length &&
+        classifier.get(text.codeUnitAt(end + 1)) ==
+            WordCharacterClass.whitespace) {
+      end++;
+    }
+    return PositionRange(Position(line, start + 1), Position(line, end + 2));
+  }
+
+  int start = index;
+  int end = index;
+  while (start > 0 &&
+      classifier.get(text.codeUnitAt(start - 1)) == targetClass) {
+    start--;
+  }
+  while (end + 1 < text.length &&
+      classifier.get(text.codeUnitAt(end + 1)) == targetClass) {
+    end++;
+  }
+
+  return PositionRange(Position(line, start + 1), Position(line, end + 2));
+}
+
+/// The whole line around [position], including its line break.
+///
+/// Used by triple-click. The end is the *next* line's start when a next line exists, so the
+/// newline is included — selecting a line and copying it must produce a newline, or pasting
+/// would splice two lines together.
+PositionRange lineRangeAt(Document document, Position position) {
+  final int lineCount = document.getLineCount();
+  final int line = position.lineNumber.clamp(1, lineCount);
+
+  if (line < lineCount) {
+    return PositionRange(Position(line, 1), Position(line + 1, 1));
+  }
+  // The last line has no break to include.
+  return PositionRange(
+    Position(line, 1),
+    Position(line, document.getLineMaxColumn(line)),
+  );
+}
+
+/// A pair of positions with a start and an end, in document order.
+///
+/// Deliberately not a `Range`: a `Range` collapses to its two corners and forgets which one
+/// the caret should be at. A word selection puts the caret at the *end* (so typing replaces
+/// the word), while the anchor stays at the start.
+class PositionRange {
+  const PositionRange(this.start, this.end);
+
+  final Position start;
+  final Position end;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PositionRange && other.start == start && other.end == end;
+
+  @override
+  int get hashCode => Object.hash(start, end);
+
+  @override
+  String toString() => 'PositionRange($start..$end)';
+}

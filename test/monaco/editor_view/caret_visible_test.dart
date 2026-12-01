@@ -62,7 +62,7 @@ void main() {
       await tester.pump();
 
       final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byType(EditorLayerStackView));
+          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
 
       // The point of `showCaretWhenUnfocused`: no focus has ever been given, and the
       // caret layer must still be willing to paint.
@@ -83,7 +83,7 @@ void main() {
       await tester.pump();
 
       final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byType(EditorLayerStackView));
+          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
       // With no caret the view is given no selection, so the caret layer's loop over
       // selections finds nothing to draw.
       expect(stack.selections, hasLength(1));
@@ -101,7 +101,7 @@ void main() {
       await tester.pump();
 
       final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byType(EditorLayerStackView));
+          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
       expect(stack.selection.startLineNumber, 2);
       expect(stack.selection.startColumn, 3);
     });
@@ -165,7 +165,7 @@ void main() {
       await tester.pump();
 
       final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byType(EditorLayerStackView));
+          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
       expect(stack.selection.startLineNumber, 1);
       expect(stack.selection.startColumn, 2);
     });

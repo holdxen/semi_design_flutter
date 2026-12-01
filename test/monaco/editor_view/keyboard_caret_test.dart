@@ -25,7 +25,7 @@ Widget _host(Widget child, {double width = 500, double height = 240}) =>
 /// The caret the view is painting, read back from the layer stack.
 Position _caret(WidgetTester tester) {
   final EditorLayerStackView stack =
-      tester.widget<EditorLayerStackView>(find.byType(EditorLayerStackView));
+      tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
   return Position(stack.selection.startLineNumber, stack.selection.startColumn);
 }
 

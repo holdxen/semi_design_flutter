@@ -63,6 +63,7 @@ class SemiCodeView extends StatefulWidget {
     this.showCaret = true,
     this.initialCaret,
     this.onCaretChanged,
+    this.onSelectionChanged,
   });
 
   /// The document text. Rendered verbatim; no re-indentation.
@@ -152,6 +153,12 @@ class SemiCodeView extends StatefulWidget {
   /// a host can store it without knowing about the projection.
   final ValueChanged<Position>? onCaretChanged;
 
+  /// Called when the selection changes: Shift+arrow, or a drag across text.
+  ///
+  /// The range is normalised and in model coordinates. Null means the selection collapsed.
+  /// A host implements copy by reading this and calling `document.getValueInRange`.
+  final ValueChanged<Range?>? onSelectionChanged;
+
   /// Wrap column in characters; `0` disables wrapping.
   ///
   /// Monaco derives this from the viewport width and the measured character width; a
@@ -171,6 +178,13 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   /// The caret, in model coordinates.
   late Position _caret;
 
+  /// The selection handed to the view on the first build only.
+  ///
+  /// A separate field from [_caret] precisely so that moving the caret does not re-seed the
+  /// view's selection. `null` after the first frame would also work, but keeping the initial
+  /// value makes a hot reload of the host page behave the same as a fresh mount.
+  Range? _seedSelection;
+
   /// The projection into view lines.
   ///
   /// Always created, even with no folds and no wrap: the identity projection is O(lines)
@@ -186,6 +200,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   void initState() {
     super.initState();
     _caret = widget.initialCaret ?? const Position(1, 1);
+    _seedSelection = Range(_caret.lineNumber, _caret.column,
+        _caret.lineNumber, _caret.column);
     _rebuildDocument();
   }
 
@@ -205,6 +221,12 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       _rebuildDocument();
       // The document changed wholesale, so no cached line state is trustworthy.
       widget.highlighter?.invalidateAll();
+      // The view was seeded from the *old* document's coordinates. Re-seed it from the
+      // clamped caret so a shrunken document does not leave the caret on a line that no
+      // longer exists — the document-size check in `_clampCaret` is not enough on its own,
+      // because the view keeps its own copy of the selection.
+      _seedSelection = Range(_caret.lineNumber, _caret.column,
+          _caret.lineNumber, _caret.column);
     } else if (styleChanged) {
       _measureMetrics();
     }
@@ -213,6 +235,9 @@ class _SemiCodeViewState extends State<SemiCodeView> {
         widget.initialCaret != null) {
       _caret = widget.initialCaret!;
       _clampCaret();
+      // An externally moved caret *does* re-seed: the host asked for it.
+      _seedSelection = Range(_caret.lineNumber, _caret.column,
+          _caret.lineNumber, _caret.column);
     }
 
     final bool projectionChanged = !_sameFolds(oldWidget.folds, widget.folds) ||
@@ -411,11 +436,12 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               // The viewer has no text input, so the caret must be drawn without
               // focus; blinking without focus would read as "this editor is active".
               showCaretWhenUnfocused: widget.showCaret,
-              selection: widget.showCaret
-                  ? Range(_caret.lineNumber, _caret.column,
-                      _caret.lineNumber, _caret.column)
-                  : null,
+              // The seed is only consulted on the first build (and when the host passes a
+              // new `initialCaret`); the view owns the selection afterwards. Passing the
+              // live caret here every frame would overwrite a drag on the next rebuild.
+              selection: widget.showCaret ? _seedSelection : null,
               onCaretMoved: widget.showCaret ? _onCaretMoved : null,
+              onSelectionChanged: widget.onSelectionChanged,
             ),
           ),
         ],

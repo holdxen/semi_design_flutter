@@ -73,7 +73,7 @@ void main() {
       await tester.pumpWidget(_view(doc));
 
       expect(find.byType(EditorViewport), findsOneWidget);
-      expect(find.byType(EditorLayerStackView), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('editor-underlays')), findsOneWidget);
       expect(_rowCount(tester), greaterThan(0));
       expect(tester.takeException(), isNull);
     });
@@ -88,23 +88,35 @@ void main() {
           reason: 'the overlay must not force every row to build');
     });
 
-    testWidgets('the overlay is on top of the rows', (WidgetTester tester) async {
+    testWidgets('the rows sit between the underlays and the overlays',
+        (WidgetTester tester) async {
       final Document doc = _doc(10);
       addTearDown(doc.dispose);
 
       await tester.pumpWidget(_view(doc));
 
-      // Stack paints children in order; the overlay is the last child.
+      // Three children now: underlays, rows, overlays. This test used to assert two, with
+      // the whole overlay stack above the rows — which painted the opaque current-line
+      // highlight over the caret's line and hid its text. See
+      // `layer_paint_order_test.dart` for the full ordering contract.
       final Stack stack = tester.widget<Stack>(find.byType(Stack).first);
-      expect(stack.children.length, 2);
-      expect(stack.children.last, isA<Positioned>());
+      expect(stack.children, hasLength(3));
+
       expect(
         find.descendant(
-          of: find.byType(EditorLayerStackView),
+          of: find.byKey(const ValueKey<String>('editor-underlays')),
           matching: find.byType(EditorViewport),
         ),
         findsNothing,
-        reason: 'the overlay does not wrap the rows',
+        reason: 'the underlays must not wrap the rows',
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('editor-overlays')),
+          matching: find.byType(EditorViewport),
+        ),
+        findsNothing,
+        reason: 'the overlays must not wrap the rows',
       );
     });
   });
@@ -247,7 +259,7 @@ void main() {
       expect(tester.takeException(), isNull);
       // The layer is rebuilt from the options on every build; a type check is
       // enough to prove the value reached it.
-      expect(find.byType(EditorLayerStackView), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('editor-underlays')), findsOneWidget);
     });
   });
 }

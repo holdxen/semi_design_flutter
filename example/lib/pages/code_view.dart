@@ -269,8 +269,8 @@ class _CodeViewPageState extends State<CodeViewPage> {
             title: 'Syntax highlighting',
             subtitle: _jsonTheme == null
                 ? 'grammar failed to compile'
-                : 'grammar + theme · folding · click or arrow keys · caret '
-                    '${_caret.lineNumber}:${_caret.column}',
+                : 'grammar + theme · folding · drag / shift+arrows / double-click '
+                    'a word · caret ${_caret.lineNumber}:${_caret.column}',
             theme: theme,
             controls: <Widget>[
               _Toggle(

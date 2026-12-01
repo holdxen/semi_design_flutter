@@ -30,6 +30,7 @@ import '../textbuffer/range.dart';
 import 'editor_cursor_style.dart';
 import 'caret_animation.dart';
 import 'cursor_movement.dart';
+import 'selection_controller.dart';
 import 'editor_layer.dart';
 import 'editor_layer_stack.dart';
 import 'editor_layer_metrics_bridge.dart' show LayerGeometryFromScroll;
@@ -78,6 +79,7 @@ class MonacoEditorView extends StatefulWidget {
     this.highlighter,
     this.viewModel,
     this.onCaretMoved,
+    this.onSelectionChanged,
   });
 
   final Document document;
@@ -89,7 +91,15 @@ class MonacoEditorView extends StatefulWidget {
   /// widget in that case).
   final EditorScrollState? scrollState;
 
-  /// Primary selection, when the host tracks one.
+  /// Initial selection, taken once when the widget is created.
+  ///
+  /// Not a binding: after the first frame the view owns its selection, because a selection
+  /// changes from input (drag, Shift+arrow) and a parent rebuild must not erase it. A host
+  /// that needs the live value reads it from [onSelectionChanged].
+  ///
+  /// (An earlier version treated this as a binding and read it on every paint, which made
+  /// every Shift+arrow render as a collapsed caret: the parent rebuilt with the old range
+  /// and overwrote the new one.)
   final Range? selection;
 
   /// All selections; defaults to `[selection]`.
@@ -143,6 +153,14 @@ class MonacoEditorView extends StatefulWidget {
   /// click on a folded body reports the fold's head line rather than a hidden one.
   final ValueChanged<Position>? onCaretMoved;
 
+  /// Called when the *selection* changes — a drag, Shift+arrow, or a click that clears one.
+  ///
+  /// Separated from [onCaretMoved] because the two answer different questions: a host that
+  /// shows a caret readout only wants the caret, while a host that implements copy needs
+  /// the range. The range is normalised, so a backwards selection reports the same range as
+  /// the equivalent forwards one.
+  final ValueChanged<Range?>? onSelectionChanged;
+
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
 }
@@ -158,6 +176,19 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   /// The vertical goal column for up/down, per 1:1: `CursorState`'s column memory.
   final CursorColumnMemory _columnMemory = CursorColumnMemory();
+
+  /// Layers painted below the glyphs this frame.
+  List<EditorLayer> _underlayLayers = const <EditorLayer>[];
+
+  /// Layers painted above the glyphs this frame.
+  List<EditorLayer> _overlayLayers = const <EditorLayer>[];
+
+  /// The selection: anchor plus caret.
+  ///
+  /// The widget owns it because it is the thing the keyboard and pointer both manipulate.
+  /// A host that needs to read the selection without waiting for a callback can pass one in
+  /// through [SemiCodeView.selectionController]; this default is used otherwise.
+  late SelectionController _selection = SelectionController();
 
   /// Viewport height from the last layout, for page moves.
   double _lastViewportHeight = 0;
@@ -176,6 +207,21 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     _scroll.addListener(_onScrollChanged);
     _blinkTicker = createTicker(_onBlinkTick);
     _syncBlinkTicker();
+    _seedSelectionFromWidget();
+  }
+
+  /// Takes the widget's incoming selection as the starting state.
+  ///
+  /// A collapsed `Range` becomes a bare caret; a real range becomes a forward selection.
+  /// This runs once because the widget owns the selection afterwards — an editor's
+  /// selection changes from input, not from its parent.
+  void _seedSelectionFromWidget() {
+    final Range? given = widget.selection;
+    if (given == null) return;
+    _selection.set(SelectionState(
+      anchor: Position(given.startLineNumber, given.startColumn),
+      caret: Position(given.endLineNumber, given.endColumn),
+    ));
   }
 
   void _onBlinkTick(Duration _) {
@@ -205,6 +251,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       _scroll.addListener(_onScrollChanged);
     }
     _syncBlinkTicker();
+    if (!identical(oldWidget.selection, widget.selection) &&
+        widget.selection != null) {
+      _seedSelectionFromWidget();
+    }
   }
 
   @override
@@ -264,10 +314,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         shift: shift, control: control, meta: meta);
     if (move == null) return KeyEventResult.ignored;
 
-    final Position current = widget.selection != null &&
-            widget.selection!.isEmptyRange()
-        ? Position(widget.selection!.startLineNumber, widget.selection!.startColumn)
-        : const Position(1, 1);
+    // The caret, not the range's start: a backwards selection's caret is the range's
+    // *end*, and reading `startLineNumber` would make Shift+Left jump to the other side.
+    final Position current = _selection.caret;
 
     final int viewportLines = widget.metrics.lineHeight <= 0
         ? 0
@@ -286,7 +335,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       // ancestor that might scroll the page.
       return KeyEventResult.handled;
     }
-    callback(next);
+    // Shift keeps the anchor, which is what turns a move into a selection.
+    _selection.moveTo(next, extend: shift);
+    callback(_selection.caret);
+    widget.onSelectionChanged?.call(_selection.selectionRange);
     return KeyEventResult.handled;
   }
 
@@ -332,13 +384,125 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Click counting
+  //
+  // Flutter's `onDoubleTap`/`onTripleTap` cannot be used here. `onDoubleTap` is only called
+  // after the double-tap timeout resolves, and it *and* `onTapDown` both fire for two
+  // clicks; a triple click fires two double-tap candidates. Counting inside `onTapDown` is
+  // what Monaco does (its `clickCount` in `mouseHandler`) and it gives the right result on
+  // the first press rather than a frame later.
+  // ---------------------------------------------------------------------------
+
+  /// How many taps make a sequence, and where the last one landed.
+  int _clickCount = 0;
+  Offset _lastClickPosition = Offset.zero;
+  DateTime _lastClickTime = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 1:1: `ViewOptions`' `multiCursorModifier` pacing — the platform double-click interval.
+  static const Duration _multiClickInterval = Duration(milliseconds: 400);
+
+  /// 1:1: the slop a second click may drift and still count as the same target.
+  static const double _multiClickSlop = 6;
+
+  /// Handles a press, promoting it to a word or line selection on repeat clicks.
+  void _handleTapDown(Offset localPosition) {
+    final DateTime now = DateTime.now();
+    final bool sameSpot =
+        (localPosition - _lastClickPosition).distance <= _multiClickSlop;
+    final bool inTime = now.difference(_lastClickTime) <= _multiClickInterval;
+
+    // A click sequence continues only if it is close in both space and time.
+    _clickCount = sameSpot && inTime ? (_clickCount % 3) + 1 : 1;
+    _lastClickPosition = localPosition;
+    _lastClickTime = now;
+
+    switch (_clickCount) {
+      case 2:
+        _selectWordAt(localPosition);
+      case 3:
+        _selectLineAt(localPosition);
+      default:
+        // A single click collapses the selection: the anchor moves to the click point.
+        _reportCaretAt(localPosition, extend: false);
+    }
+  }
+
+  /// Double-click: select the word under the pointer.
+  void _selectWordAt(Offset localPosition) {
+    final Position? position = _modelPositionAt(localPosition);
+    if (position == null) return;
+
+    final PositionRange? range = wordRangeAt(widget.document, position);
+    if (range == null) {
+      // No word there (past the end of a line): fall back to placing the caret rather than
+      // leaving the previous selection.
+      _reportCaretAt(localPosition, extend: false);
+      return;
+    }
+    _applyRange(range);
+  }
+
+  /// Triple-click: select the whole line, including its line break.
+  void _selectLineAt(Offset localPosition) {
+    final Position? position = _modelPositionAt(localPosition);
+    if (position == null) return;
+    _applyRange(lineRangeAt(widget.document, position));
+  }
+
+  /// Puts the selection on [range] with the caret at its end, and reports it.
+  ///
+  /// The caret goes to the *end* so that typing would replace the selection, matching
+  /// Monaco. A reversed selection is not produced by a double click, so the anchor is the
+  /// start.
+  ///
+  /// No `setState` here, deliberately: the view repaints because the host rebuilds in
+  /// response to [MonacoEditorView.onCaretMoved], exactly as it does for a single click.
+  /// Repainting locally as well would make a double click cost two frames and would hide a
+  /// host that forgot to listen.
+  void _applyRange(PositionRange range) {
+    _selection.set(SelectionState(anchor: range.start, caret: range.end));
+    widget.onCaretMoved?.call(range.end);
+    widget.onSelectionChanged?.call(_selection.selectionRange);
+  }
+
+  /// The model position under a local offset, or null when the pointer is off-content.
+  ///
+  /// Shared by the click handlers; `_reportCaretAt` does the same conversion but also
+  /// mutates the selection, which the word/line paths do not want.
+  Position? _modelPositionAt(Offset localPosition) {
+    final ViewModel? viewModel = widget.viewModel;
+    final int totalRows =
+        viewModel?.viewLineCount ?? widget.document.getLineCount();
+    if (totalRows <= 0) return null;
+
+    final double contentY = localPosition.dy + _scroll.scrollTop;
+    final int row = widget.metrics
+        .rowAtContentY(contentY)
+        .clamp(1, totalRows);
+    final String rowText = viewModel?.getLine(row).content ??
+        widget.document.getLineContent(row);
+
+    final double contentX = localPosition.dx + _scroll.scrollLeft;
+    final int column =
+        (contentX / widget.metrics.charWidth).round().clamp(0, rowText.length) + 1;
+
+    if (viewModel == null) return Position(row, column);
+    return viewModel.viewToModelPosition(Position(row, column));
+  }
+
   /// Converts a local tap position to a model position and reports it.
   ///
   /// The row container positions rows from the scroll offset, so the hit test has to
   /// undo both scroll axes to land in content coordinates.
-  void _reportCaretAt(Offset localPosition) {
+  ///
+  /// With [extend] the selection's anchor is kept, which is what makes a drag paint a
+  /// growing rectangle. Without it the selection collapses onto the point, which is a
+  /// click.
+  void _reportCaretAt(Offset localPosition, {bool extend = false}) {
     final ValueChanged<Position>? callback = widget.onCaretMoved;
-    if (callback == null) return;
+    final ValueChanged<Range?>? selectionCallback = widget.onSelectionChanged;
+    if (callback == null && selectionCallback == null) return;
 
     final double contentY = localPosition.dy + _scroll.scrollTop;
     final EditorLineMetrics metrics = widget.metrics;
@@ -357,14 +521,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final int column =
         (contentX / metrics.charWidth).round().clamp(0, rowText.length) + 1;
 
-    if (viewModel == null) {
-      callback(Position(row, column));
-      return;
-    }
+    final Position modelPosition = viewModel == null
+        ? Position(row, column)
+        // In view space the row is not the model line, and the column is relative to the
+        // wrap segment. `viewToModelPosition` performs both translations.
+        : viewModel.viewToModelPosition(Position(row, column));
 
-    // In view space the row is not the model line, and the column is relative to the
-    // wrap segment. `viewToModelPosition` performs both translations.
-    callback(viewModel.viewToModelPosition(Position(row, column)));
+    _selection.moveTo(modelPosition, extend: extend);
+    callback?.call(_selection.caret);
+    selectionCallback?.call(_selection.selectionRange);
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
@@ -397,13 +562,27 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     );
   }
 
-  Range get _primarySelection =>
-      widget.selection ?? Range(1, 1, 1, 1);
-
+  /// The ranges the layers paint.
+  ///
+  /// `widget.selections` is an explicit override for a host that paints its own ranges (a
+  /// multi-cursor host, say); otherwise this is the live selection, expressed as one range
+  /// that is collapsed when nothing is selected.
+  ///
+  /// A collapsed range is what makes the caret layer draw (`isEmptyRange` is its test) and
+  /// the selection layer skip (`!isEmptyRange` is its test), so both read the same value and
+  /// cannot disagree.
   List<Range> get _selections {
     final List<Range>? given = widget.selections;
     if (given != null && given.isNotEmpty) return given;
     return <Range>[_primarySelection];
+  }
+
+  Range get _primarySelection {
+    final List<Range>? given = widget.selections;
+    if (given != null && given.isNotEmpty) return given.first;
+    return _selection.selectionRange ??
+        Range(_selection.caret.lineNumber, _selection.caret.column,
+            _selection.caret.lineNumber, _selection.caret.column);
   }
 
   @override
@@ -441,7 +620,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         document: widget.document,
       );
 
-      final List<EditorLayer> layers = <EditorLayer>[
+      final List<EditorLayer> allLayers = <EditorLayer>[
         if (widget.showCurrentLine)
           EditorCurrentLineLayer(
             color: widget.colors.currentLine,
@@ -462,19 +641,56 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         ),
       ];
 
+      // Split at `viewLines`: before it paints under the glyphs, from it on paints over.
+      _underlayLayers = <EditorLayer>[
+        for (final EditorLayer layer in allLayers)
+          if (layer.kind.index < EditorLayerKind.viewLines.index) layer,
+      ];
+      _overlayLayers = <EditorLayer>[
+        for (final EditorLayer layer in allLayers)
+          if (layer.kind.index >= EditorLayerKind.viewLines.index) layer,
+      ];
+
       final Widget content = Listener(
         onPointerSignal: _handlePointerSignal,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (TapDownDetails details) {
             if (widget.focusable) _focus.requestFocus();
-            _reportCaretAt(details.localPosition);
+            _handleTapDown(details.localPosition);
+          },
+          onPanStart: (DragStartDetails details) {
+            if (widget.focusable) _focus.requestFocus();
+            // A drag begins a selection at the press point.
+            _reportCaretAt(details.localPosition, extend: false);
           },
           onPanUpdate: (DragUpdateDetails details) {
-            _reportCaretAt(details.localPosition);
+            // …and every subsequent move extends it.
+            _reportCaretAt(details.localPosition, extend: true);
           },
           child: Stack(
               children: <Widget>[
+                // The overlay stack is split at `viewLines` and the rows sit between the
+                // halves. Monaco's order (`view.ts`) is
+                //     background -> selections -> indentGuides -> ViewLines -> ViewCursors
+                // — some overlays paint *under* the text and the rest *over* it. An earlier
+                // version put the whole stack above the rows, so the current-line highlight
+                // (an opaque colour) covered the caret's line and hid its text entirely.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: EditorLayerStackView(
+                      // A named key so tests and diagnostics can tell the two stacks
+                      // apart: they carry identical selection state, but different layers.
+                      key: const ValueKey<String>('editor-underlays'),
+                      layers: _underlayLayers,
+                      geometry: geometry,
+                      document: widget.document,
+                      selection: _primarySelection,
+                      selections: _selections,
+                      focused: _focus.hasFocus,
+                    ),
+                  ),
+                ),
                 // The document's own background, then the rows.
                 Positioned.fill(
                   child: ColoredBox(
@@ -493,19 +709,21 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                     ),
                   ),
                 ),
-                // Overlays above the rows.
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: EditorLayerStackView(
-                      layers: layers,
-                      geometry: geometry,
-                      document: widget.document,
-                      selection: _primarySelection,
-                      selections: _selections,
-                      focused: _focus.hasFocus,
+                // Overlays that belong above the glyphs — the caret.
+                if (_overlayLayers.isNotEmpty)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: EditorLayerStackView(
+                        key: const ValueKey<String>('editor-overlays'),
+                        layers: _overlayLayers,
+                        geometry: geometry,
+                        document: widget.document,
+                        selection: _primarySelection,
+                        selections: _selections,
+                        focused: _focus.hasFocus,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -703,9 +921,22 @@ class _CaretLayer extends EditorLayer {
           context.canvas.drawRect(
               Rect.fromLTWH(left, top, 1, g.lineHeight), paint);
         case EditorCursorStyle.block:
-        case EditorCursorStyle.blockOutline:
+          // A filled block covers the character it sits on. Monaco redraws the glyph
+          // inverted; that needs the shaped text, which this layer does not have — so the
+          // character is covered. `EditorCursorStyle.block` is therefore not usable until
+          // the caret layer is given a text painter; `line` (the default) is.
           context.canvas.drawRect(
               Rect.fromLTWH(left, top, g.charWidth, g.lineHeight), paint);
+        case EditorCursorStyle.blockOutline:
+          // An outline, not a fill: the character stays visible.
+          final Paint outline = Paint()
+            ..color = color.withValues(alpha: color.a * frame.opacity)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1;
+          context.canvas.drawRect(
+            Rect.fromLTWH(left, top, g.charWidth, g.lineHeight).deflate(0.5),
+            outline,
+          );
         case EditorCursorStyle.underline:
           context.canvas.drawRect(
               Rect.fromLTWH(left, top + g.lineHeight - 2, g.charWidth, 2),

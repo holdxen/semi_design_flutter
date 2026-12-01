@@ -158,5 +158,6 @@ class SelectionController {
     return true;
   }
 
-  override String toString() => 'SelectionController($_selection)';
+  @override
+  String toString() => 'SelectionController($_selection)';
 }

@@ -27,6 +27,8 @@ export 'view_model.dart';
 export 'lib_text_metrics.dart';
 export 'monaco_editor_view.dart';
 export 'semi_code_view.dart';
+export 'selection_controller.dart';
+export 'cursor_movement.dart';
 export 'syntax_highlighter.dart';
 export 'textmate_code_theme.dart';
 export 'editor_lines_viewport.dart';
