@@ -156,6 +156,7 @@ class SyntaxHighlightingPage extends StatefulWidget {
 class _SyntaxHighlightingPageState extends State<SyntaxHighlightingPage> {
   bool _dark = true;
   bool _highlight = true;
+  bool _brackets = true;
 
   /// 每种模式编译一次；grammar 编译是这里的昂贵开销。
   late final TextMateCodeTheme? _darkTheme = _buildTheme(_darkThemeJson);
@@ -212,7 +213,7 @@ class _SyntaxHighlightingPageState extends State<SyntaxHighlightingPage> {
           Text(
             tm == null
                 ? 'grammar failed to compile'
-                : '手写 Dart grammar + 主题 · 滚动条 / 滚轮 / 拖拽选中',
+                : '手写 Dart grammar + 主题 · 括号对着色 · 滚动条 / 滚轮 / 拖拽选中',
             style: TextStyle(fontSize: 12, color: muted),
           ),
           const SizedBox(height: 12),
@@ -232,6 +233,12 @@ class _SyntaxHighlightingPageState extends State<SyntaxHighlightingPage> {
                 dark: _dark,
                 onChanged: (bool v) => setState(() => _highlight = v),
               ),
+              _Toggle(
+                label: 'Brackets',
+                value: _brackets,
+                dark: _dark,
+                onChanged: (bool v) => setState(() => _brackets = v),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -244,6 +251,7 @@ class _SyntaxHighlightingPageState extends State<SyntaxHighlightingPage> {
                 languageId: 'dart',
                 theme: chrome,
                 highlighter: highlighting ? tm.highlighter : null,
+                bracketPairColorization: _brackets,
               ),
             ),
           ),
