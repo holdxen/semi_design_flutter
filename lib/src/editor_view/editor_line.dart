@@ -20,10 +20,7 @@ import 'package:flutter/widgets.dart';
 /// Immutable description of one row.
 @immutable
 class EditorLine {
-  const EditorLine({
-    required this.lineNumber,
-    required this.text,
-  });
+  const EditorLine({required this.lineNumber, required this.text});
 
   /// 1-based model line this row renders.
   final int lineNumber;
@@ -33,7 +30,9 @@ class EditorLine {
 
   @override
   bool operator ==(Object other) =>
-      other is EditorLine && other.lineNumber == lineNumber && other.text == text;
+      other is EditorLine &&
+      other.lineNumber == lineNumber &&
+      other.text == text;
 
   @override
   int get hashCode => Object.hash(lineNumber, text);
@@ -62,16 +61,15 @@ class EditorLineWidget extends LeafRenderObjectWidget {
 
   @override
   RenderEditorLine createRenderObject(BuildContext context) => RenderEditorLine(
-        line: line,
-        style: style,
-        lineHeight: lineHeight,
-        textAlign: textAlign,
-        textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-      );
+    line: line,
+    style: style,
+    lineHeight: lineHeight,
+    textAlign: textAlign,
+    textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+  );
 
   @override
-  void updateRenderObject(
-      BuildContext context, RenderEditorLine renderObject) {
+  void updateRenderObject(BuildContext context, RenderEditorLine renderObject) {
     renderObject
       ..line = line
       ..style = style
@@ -84,16 +82,12 @@ class EditorLineWidget extends LeafRenderObjectWidget {
 /// The render object behind [EditorLineWidget].
 class RenderEditorLine extends RenderBox {
   RenderEditorLine({
-    required EditorLine line,
-    required TextStyle style,
-    required double lineHeight,
-    TextAlign textAlign = TextAlign.left,
-    TextDirection textDirection = TextDirection.ltr,
-  })  : _line = line,
-        _style = style,
-        _lineHeight = lineHeight,
-        _textAlign = textAlign,
-        _textDirection = textDirection;
+    required this._line,
+    required this._style,
+    required this._lineHeight,
+    this._textAlign = TextAlign.left,
+    this._textDirection = TextDirection.ltr,
+  });
 
   EditorLine _line;
   EditorLine get line => _line;
@@ -224,7 +218,9 @@ class RenderEditorLine extends RenderBox {
     if (painter == null) return 0;
     final int index = (column - 1).clamp(0, _line.text.length);
     final Offset caret = painter.getOffsetForCaret(
-        TextPosition(offset: index), Rect.zero);
+      TextPosition(offset: index),
+      Rect.zero,
+    );
     return caret.dx;
   }
 
@@ -242,8 +238,9 @@ class RenderEditorLine extends RenderBox {
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties.add(IntProperty('lineNumber', _line.lineNumber));
-    properties.add(StringProperty('text', _line.text,
-        defaultValue: '', quoted: true));
+    properties.add(
+      StringProperty('text', _line.text, defaultValue: '', quoted: true),
+    );
     properties.add(DoubleProperty('lineHeight', _lineHeight));
   }
 }
