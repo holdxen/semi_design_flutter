@@ -227,3 +227,5 @@ export 'src/theme/semi_commit_graph_theme_data.dart';
 // Code editor. Everything from the text buffer up to the rendered view lives in
 // `lib/src/monaco/`, mirroring the upstream layout this port follows.
 export 'src/monaco/editor_view/editor_view.dart';
+// VSCode / Monaco 的 Myers diff 算法移植。
+export 'src/monaco/diff/diff.dart';
