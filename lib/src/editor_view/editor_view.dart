@@ -1,0 +1,21 @@
+// The layered view: one layer per visual concern, painted in a fixed order.
+//
+// Port of the layer breakdown in vscode `src/vs/editor/browser/view.ts`:
+//
+//   contentViewOverlays:  CurrentLineHighlight → Selections → IndentGuides
+//                         (→ Decorations → Whitespace → WordWrapIndicator)
+//   ViewLines
+//   ViewCursors
+//
+// Paint order is declared once in [EditorLayerKind] and enforced by
+// [EditorLayerStack], because Flutter has no z-index to fall back on.
+
+export 'editor_layer.dart';
+export 'editor_line.dart';
+export 'editor_lines_viewport.dart';
+export 'editor_layer_stack.dart';
+export 'layers/background_layer.dart';
+export 'layers/indent_guides_layer.dart';
+export 'layers/selections_layer.dart';
+export 'layers/view_cursors_layer.dart';
+export 'layers/view_lines_layer.dart';

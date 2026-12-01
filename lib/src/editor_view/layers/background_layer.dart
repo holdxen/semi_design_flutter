@@ -8,9 +8,9 @@
 // — but the current-line strip must stay above the plain surface. Two layers, not
 // one, so each stays replaceable on its own.
 
-import 'dart:ui' as ui show Color, PaintingStyle;
+import 'dart:ui' as ui show Color;
 
-import 'package:flutter/painting.dart' show Paint;
+import 'package:flutter/painting.dart' show Paint, PaintingStyle, Rect;
 
 import '../../textbuffer/range.dart';
 import '../editor_layer.dart';
