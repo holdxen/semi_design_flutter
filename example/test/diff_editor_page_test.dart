@@ -14,11 +14,14 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(DiffPane), findsNWidgets(2));
-    expect(find.byKey(const ValueKey<String>('diff-overview-ruler')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('diff-overview-ruler')),
+      findsOneWidget,
+    );
 
-    expect(find.textContaining('unchanged lines'), findsOneWidget);
-    await tester.tap(find.textContaining('unchanged lines'));
+    // One band per pane, at the same vertical position.
+    expect(find.textContaining('unchanged lines'), findsNWidgets(2));
+    await tester.tap(find.textContaining('unchanged lines').first);
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('unchanged lines'), findsNothing);
     expect(tester.takeException(), isNull);

@@ -113,19 +113,52 @@ void main() {
     );
     await tester.pump();
 
-    final Finder label = find.text('16 unchanged lines');
-    final Finder chevron = find.byKey(
-      const ValueKey<String>('diff-unchanged-chevron'),
+    // Monaco adds the unchanged-region widget to *each* editor at the same
+    // vertical position; it is not one band spanning both views.
+    final Finder labels = find.text('16 unchanged lines');
+    expect(labels, findsNWidgets(2));
+
+    final Finder originalChevron = find.byKey(
+      const ValueKey<String>('diff-unchanged-chevron-original'),
     );
-    expect(label, findsOneWidget);
-    expect(chevron, findsOneWidget);
+    final Finder modifiedChevron = find.byKey(
+      const ValueKey<String>('diff-unchanged-chevron-modified'),
+    );
+    expect(originalChevron, findsOneWidget);
+    expect(modifiedChevron, findsOneWidget);
     // The chevron is painted in a square the same height as the label and
     // shares its centre, instead of relying on the '⌄' glyph's baseline.
-    expect(tester.getSize(chevron), const Size(12, 12));
-    expect(tester.getCenter(chevron).dy, tester.getCenter(label).dy);
+    expect(tester.getSize(originalChevron), const Size(12, 12));
+    expect(
+      tester.getCenter(originalChevron).dy,
+      tester.getCenter(labels.first).dy,
+    );
+    expect(
+      tester.getCenter(modifiedChevron).dy,
+      tester.getCenter(labels.last).dy,
+    );
+
+    final Rect originalBand = tester.getRect(
+      find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
+    );
+    final Rect modifiedBand = tester.getRect(
+      find.byKey(const ValueKey<String>('diff-unchanged-band-modified')),
+    );
+    expect(
+      originalBand.top,
+      modifiedBand.top,
+      reason: 'both sides show the band at the same position',
+    );
+    expect(originalBand.left, 0);
+    expect(modifiedBand.left, greaterThan(0));
+    expect(
+      originalBand.right,
+      lessThanOrEqualTo(modifiedBand.left),
+      reason: 'each band stays inside its own pane',
+    );
     expect(tester.takeException(), isNull);
 
-    await tester.tap(label);
+    await tester.tap(labels.first);
     await tester.pump();
 
     expect(find.textContaining('unchanged lines'), findsNothing);

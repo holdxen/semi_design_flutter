@@ -353,17 +353,36 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
                       listenable: _scroll,
                       builder: (BuildContext context, Widget? child) {
                         final double scrollTop = _scroll.scrollTop;
+                        final double contentWidth = math.max(
+                          0,
+                          constraints.maxWidth - rulerWidth - 1,
+                        );
+                        final double paneWidth = contentWidth / 2;
                         return Stack(
                           children: <Widget>[
                             for (final DiffCollapsedBand band
-                                in _render.collapsedBands)
+                                in _render.collapsedBands) ...<Widget>[
                               _buildBand(
                                 band,
                                 diffTheme,
                                 scrollTop,
                                 constraints.maxHeight,
-                                rulerWidth,
+                                left: 0,
+                                width: paneWidth,
+                                gutterWidth: gutterWidth,
+                                side: 'original',
                               ),
+                              _buildBand(
+                                band,
+                                diffTheme,
+                                scrollTop,
+                                constraints.maxHeight,
+                                left: paneWidth + 1,
+                                width: paneWidth,
+                                gutterWidth: gutterWidth,
+                                side: 'modified',
+                              ),
+                            ],
                           ],
                         );
                       },
@@ -382,18 +401,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     DiffCollapsedBand band,
     SemiDiffTheme diffTheme,
     double scrollTop,
-    double viewportHeight,
-    double rulerWidth,
-  ) {
+    double viewportHeight, {
+    required double left,
+    required double width,
+    required double gutterWidth,
+    required String side,
+  }) {
     final double top = band.displayRowIndex * _metrics.lineHeight - scrollTop;
     if (top + _metrics.lineHeight < 0 || top > viewportHeight) {
       return const SizedBox.shrink();
     }
 
     return Positioned(
-      left: 0,
-      right: rulerWidth,
+      left: left,
       top: top,
+      width: width,
       height: _metrics.lineHeight,
       child: Listener(
         onPointerSignal: (PointerSignalEvent event) {
@@ -405,6 +427,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
           behavior: HitTestBehavior.opaque,
           onTap: () => _expand(band.expandId),
           child: Container(
+            key: ValueKey<String>('diff-unchanged-band-$side'),
             decoration: BoxDecoration(
               color: diffTheme.unchangedRegionBackground,
               border: Border.symmetric(
@@ -412,42 +435,48 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               ),
             ),
             alignment: Alignment.center,
-            child: Builder(
-              builder: (BuildContext context) {
-                final double labelFontSize = math.max(
-                  10,
-                  _metrics.fontSize - 1,
-                );
-                final TextStyle labelStyle = _textStyle.copyWith(
-                  color: diffTheme.unchangedRegionForeground,
-                  fontSize: labelFontSize,
-                );
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      '${band.hiddenLineCount} unchanged lines',
-                      style: labelStyle,
-                    ),
-                    const SizedBox(width: 6),
-                    // The old implementation used the text glyph "⌄". Its
-                    // baseline differs from the label's, so the arrow sat a
-                    // couple of pixels high. A painted chevron in a square the
-                    // same height as the label is geometrically centred instead.
-                    SizedBox(
-                      width: labelFontSize,
-                      height: labelFontSize,
-                      child: CustomPaint(
-                        key: const ValueKey<String>('diff-unchanged-chevron'),
-                        painter: _ChevronPainter(
-                          diffTheme.unchangedRegionForeground,
+            // Monaco centres the label in the editor's *content* area: the
+            // margin column is reserved for the fold control. Without the left
+            // inset the label would drift left by half a gutter.
+            child: Padding(
+              padding: EdgeInsets.only(left: gutterWidth),
+              child: Builder(
+                builder: (BuildContext context) {
+                  final double labelFontSize = math.max(
+                    10,
+                    _metrics.fontSize - 1,
+                  );
+                  final TextStyle labelStyle = _textStyle.copyWith(
+                    color: diffTheme.unchangedRegionForeground,
+                    fontSize: labelFontSize,
+                  );
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        '${band.hiddenLineCount} unchanged lines',
+                        style: labelStyle,
+                      ),
+                      const SizedBox(width: 6),
+                      // The old implementation used the text glyph "⌄". Its
+                      // baseline differs from the label's, so the arrow sat a
+                      // couple of pixels high. A painted chevron in a square the
+                      // same height as the label is geometrically centred instead.
+                      SizedBox(
+                        width: labelFontSize,
+                        height: labelFontSize,
+                        child: CustomPaint(
+                          key: ValueKey<String>('diff-unchanged-chevron-$side'),
+                          painter: _ChevronPainter(
+                            diffTheme.unchangedRegionForeground,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
