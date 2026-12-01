@@ -602,6 +602,10 @@ class PieceTreeTextBuffer implements SearchableModel {
       final int length = op.rangeLength;
       final String text = op.text;
 
+      // A zero-length edit that inserts nothing is a no-op and must not appear
+      // as a content change (nor fire an event).
+      if (length == 0 && text.isEmpty) continue;
+
       if (start > _pieceTree.getLength()) {
         // Out-of-range edits are clamped by the caller; treat as append.
         _pieceTree.insert(_pieceTree.getLength(), text);

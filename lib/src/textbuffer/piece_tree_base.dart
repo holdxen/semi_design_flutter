@@ -156,9 +156,17 @@ class PieceTreeSearchCache {
     list.add(value);
   }
 
+  /// 1:1: `validate(offset)` — drops entries whose node was detached or that
+  /// start at/after [offset].
+  ///
+  /// The `parent == null` half is essential: a deleted node keeps a stale
+  /// `nodeStartOffset`, so an offset-only check would hand back a node that is no
+  /// longer in the tree and every later walk would loop on it.
   void validate(int offset) {
-    _byOffset.removeWhere((_CacheEntry c) => offset < c.nodeStartOffset);
-    _byLine.removeWhere((_CacheEntry c) => offset < c.nodeStartOffset);
+    _byOffset.removeWhere((_CacheEntry c) =>
+        !c.node.isLinked || c.nodeStartOffset >= offset);
+    _byLine.removeWhere((_CacheEntry c) =>
+        !c.node.isLinked || c.nodeStartOffset >= offset);
   }
 
   void reset() {
