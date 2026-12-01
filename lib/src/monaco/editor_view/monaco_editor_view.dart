@@ -17,6 +17,8 @@
 // The text layer of the stack is *not* used: the rows already paint the text, so
 // including `EditorViewLinesLayer` would draw every glyph twice.
 
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
@@ -73,6 +75,7 @@ class MonacoEditorView extends StatefulWidget {
     this.showCurrentLine = true,
     this.showIndentGuides = true,
     this.showScrollbars = true,
+    this.scrollBeyondLastLine = true,
     this.scrollBy = const Offset(0, 60),
     this.overscanRows = 2,
     this.focusable = true,
@@ -119,6 +122,14 @@ class MonacoEditorView extends StatefulWidget {
   /// They appear only on an axis whose content actually overflows. A host that draws its
   /// own scrollbars sets this false.
   final bool showScrollbars;
+
+  /// 1:1: `editor.scrollBeyondLastLine`.
+  ///
+  /// When true and the content is taller than the viewport, the scroll extent gets an extra
+  /// page, so the last line can be scrolled up to the top of the viewport and the text can
+  /// leave the view instead of stopping with the last line pinned to the bottom. This is the
+  /// blank space Monaco lets you scroll into past the end of a file.
+  final bool scrollBeyondLastLine;
 
   /// Pixels scrolled per wheel notch.
   final Offset scrollBy;
@@ -752,6 +763,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       final int rowCount =
           widget.viewModel?.viewLineCount ?? widget.document.getLineCount();
       final double contentHeight = widget.metrics.contentHeight(rowCount);
+      // 1:1: Monaco's `_getContentHeight` adds `scrollBeyondLastLine` extra space so the
+      // last line can be scrolled to the top (blank space below). Only when the content
+      // already overflows: otherwise a short document would become pointlessly scrollable.
+      final double scrollHeight =
+          widget.scrollBeyondLastLine && contentHeight > height
+              ? contentHeight +
+                  math.max(0, height - widget.metrics.lineHeight)
+              : contentHeight;
       // `contentWidth` is the widest measured row, not the viewport width. Using the
       // viewport width (an earlier version did) makes `maxScrollLeft` permanently 0,
       // so horizontal scrolling silently does nothing.
@@ -760,7 +779,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           : width;
       _scroll.applyMetrics(
         contentWidth: contentWidth,
-        contentHeight: contentHeight,
+        contentHeight: scrollHeight,
         viewportWidth: width,
         viewportHeight: height,
       );

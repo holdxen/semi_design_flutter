@@ -54,6 +54,7 @@ class SemiCodeView extends StatefulWidget {
     this.showIndentGuides = true,
     this.showCurrentLine = true,
     this.showScrollbars = true,
+    this.scrollBeyondLastLine = true,
     this.theme = SemiCodeTheme.light,
     this.lineNumberPadding = 12,
     this.minGutterWidth = 40,
@@ -91,6 +92,10 @@ class SemiCodeView extends StatefulWidget {
 
   /// Whether the editor draws overlay scrollbars on its right and bottom edges.
   final bool showScrollbars;
+
+  /// 1:1: `editor.scrollBeyondLastLine`。允许滚动超过最后一行，把文本滚到视口之外，
+  /// 末行可到达顶部并在下方留白（Monaco 默认开启）。
+  final bool scrollBeyondLastLine;
 
   final SemiCodeTheme theme;
 
@@ -460,6 +465,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               showCurrentLine: widget.showCurrentLine,
               showIndentGuides: widget.showIndentGuides,
               showScrollbars: widget.showScrollbars,
+              scrollBeyondLastLine: widget.scrollBeyondLastLine,
               // Read-only: taking focus would register the platform text-input
               // client and offer a keyboard for a document nobody can edit.
               focusable: true,
