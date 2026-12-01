@@ -15,6 +15,9 @@
 //
 // Reference: `ViewLines` (content) + `Margin`/`LineNumbersOverlay` (gutter).
 
+import 'package:flutter/gestures.dart' show PointerSignalEvent;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import 'lib_text_metrics.dart';
@@ -504,15 +507,29 @@ class _LineNumberGutter extends StatelessWidget {
       width: width,
       child: ColoredBox(
         color: colors.background,
-        child: CustomPaint(
-          painter: _GutterPainter(
-            document: document,
-            metrics: metrics,
-            scrollTop: scroll.scrollTop,
-            padding: padding,
-            color: colors.foreground.withValues(alpha: 0.55),
-            textStyle: textStyle.copyWith(
-                color: colors.foreground.withValues(alpha: 0.55)),
+        // The gutter accepts the wheel too. It sits to the left of the text and is a natural
+        // place to scroll from, but it is a separate widget from `MonacoEditorView`, so
+        // without this a wheel over the line numbers did nothing at all. Registration goes
+        // through the resolver so the wheel scrolls the editor rather than the page it is
+        // embedded in.
+        child: Listener(
+          onPointerSignal: (PointerSignalEvent event) {
+            final Set<LogicalKeyboardKey> pressed =
+                HardwareKeyboard.instance.logicalKeysPressed;
+            final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+                pressed.contains(LogicalKeyboardKey.shiftRight);
+            registerWheelScroll(event, scroll, shiftPressed: shift);
+          },
+          child: CustomPaint(
+            painter: _GutterPainter(
+              document: document,
+              metrics: metrics,
+              scrollTop: scroll.scrollTop,
+              padding: padding,
+              color: colors.foreground.withValues(alpha: 0.55),
+              textStyle: textStyle.copyWith(
+                  color: colors.foreground.withValues(alpha: 0.55)),
+            ),
           ),
         ),
       ),

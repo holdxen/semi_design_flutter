@@ -17,8 +17,7 @@
 // The text layer of the stack is *not* used: the rows already paint the text, so
 // including `EditorViewLinesLayer` would draw every glyph twice.
 
-import 'package:flutter/gestures.dart'
-    show PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -598,32 +597,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) return;
-
-    double dy = event.scrollDelta.dy;
-    double dx = event.scrollDelta.dx;
-
-    // 1:1: `View`'s wheel handler. A plain wheel reports only `dy`; the horizontal
-    // axis comes from a trackpad's `dx`, or from Shift + wheel, which every desktop
-    // editor maps to horizontal. Without the Shift rule a conventional mouse could not
-    // reach a long line at all.
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
     final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
-    if (shift && dx == 0) {
-      dx = dy;
-      dy = 0;
-    }
-
-    final double stepY = widget.scrollBy.dy == 0 ? 0 : dy / widget.scrollBy.dy;
-    final double stepX = widget.scrollBy.dx == 0 ? 0 : dx / widget.scrollBy.dx;
-
-    // Wheel deltas arrive in pixels; the multiplier only matters for hosts that
-    // want "one notch = N lines" instead of pixel-exact scrolling.
-    _scroll.scrollBy(
-      dx: stepX == 0 ? dx : stepX * widget.scrollBy.dx,
-      dy: stepY == 0 ? dy : stepY * widget.scrollBy.dy,
+    registerWheelScroll(
+      event,
+      _scroll,
+      shiftPressed: shift,
+      stepX: widget.scrollBy.dx,
+      stepY: widget.scrollBy.dy,
     );
   }
 

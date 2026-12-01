@@ -11,6 +11,8 @@
 // `EditorLinesViewport` deliberately has no scroll view inside it.
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 
 import 'editor_line_metrics.dart';
 
@@ -137,4 +139,72 @@ class EditorScrollState extends ChangeNotifier {
   String toString() => 'EditorScrollState(top: $scrollTop, left: $scrollLeft, '
       'viewport: ${viewportWidth}x$viewportHeight, '
       'content: ${contentWidth}x$contentHeight)';
+}
+
+/// Registers a wheel handler for [event] with Flutter's [PointerSignalResolver].
+///
+/// Handling a [PointerScrollEvent] directly from `Listener.onPointerSignal` is wrong when
+/// the viewer is nested in another scrollable — the demo page wraps every editor in a
+/// `ListView`, so a wheel over the editor would scroll the page *as well as* the editor.
+/// Multiple listeners in the hit-test path all receive the signal; the resolver lets only
+/// the deepest interested handler act. Registering here makes the editor win over the
+/// surrounding page, which is what "the wheel scrolls the code" means.
+///
+/// [shiftPressed] is read by the caller (from [HardwareKeyboard]) because the viewer should
+/// not depend on the keyboard service.
+void registerWheelScroll(
+  PointerSignalEvent event,
+  EditorScrollState scroll, {
+  required bool shiftPressed,
+  double stepX = 0,
+  double stepY = 60,
+}) {
+  if (event is! PointerScrollEvent) return;
+  GestureBinding.instance.pointerSignalResolver.register(
+    event,
+    (PointerSignalEvent resolved) {
+      if (resolved is! PointerScrollEvent) return;
+      applyWheelScroll(
+        scroll,
+        dx: resolved.scrollDelta.dx,
+        dy: resolved.scrollDelta.dy,
+        shiftPressed: shiftPressed,
+        stepX_: stepX,
+        stepY_: stepY,
+      );
+    },
+  );
+}
+
+/// Applies a wheel event's deltas to [scroll].
+///
+/// Shared by the content area and the line-number gutter: a wheel over the gutter has to
+/// scroll the text, and it used to do nothing at all because only the content area had a
+/// `Listener`.
+///
+/// 1:1: `View`'s wheel handler. A plain wheel reports only `dy`; the horizontal axis comes
+/// from a trackpad's `dx`, or from Shift + wheel, which every desktop editor maps to
+/// horizontal.
+void applyWheelScroll(
+  EditorScrollState scroll, {
+  required double dx,
+  required double dy,
+  required bool shiftPressed,
+  double stepX_ = 0,
+  double stepY_ = 60,
+}) {
+  double dxValue = dx;
+  double dyValue = dy;
+  if (shiftPressed && dxValue == 0) {
+    dxValue = dyValue;
+    dyValue = 0;
+  }
+  // Wheel deltas arrive in pixels; the multiplier only matters for hosts that want
+  // "one notch = N lines" instead of pixel-exact scrolling.
+  final double stepsY = stepY_ == 0 ? 0 : dyValue / stepY_;
+  final double stepsX = stepX_ == 0 ? 0 : dxValue / stepX_;
+  scroll.scrollBy(
+    dx: stepsX == 0 ? dxValue : stepsX * stepX_,
+    dy: stepsY == 0 ? dyValue : stepsY * stepY_,
+  );
 }

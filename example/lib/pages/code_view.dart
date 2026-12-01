@@ -67,6 +67,41 @@ Short line above and below.
 ${'x' * 400}
 ''';
 
+/// How many lines the "large document" demo renders.
+///
+/// Sized so scrolling is unmistakably virtualised — 20,000 lines would be ~1.3MB of text and
+/// several million layout operations if every row were built.
+const int _largeDocumentLineCount = 5000;
+
+/// A generated document of [_largeDocumentLineCount] lines.
+///
+/// Generated rather than pasted so the file stays readable, and `late final` so it is built
+/// on first use: a `const` literal of this size would be inlined into the binary.
+final String _largeDocument = () {
+  final StringBuffer sb = StringBuffer();
+  for (int i = 1; i <= _largeDocumentLineCount; i++) {
+    // A rotating shape so the text is not one repeated line: the eye needs landmarks when
+    // scrolling to tell that rows are actually being recycled.
+    switch (i % 7) {
+      case 1:
+        sb.writeln('// section $i');
+      case 2:
+        sb.writeln('final int value$i = $i * 3;');
+      case 3:
+        sb.writeln('void handler$i(int input) {');
+      case 4:
+        sb.writeln('  if (input > $i) return;');
+      case 5:
+        sb.writeln("  print('line \$i of $_largeDocumentLineCount');");
+      case 6:
+        sb.writeln('}');
+      default:
+        sb.writeln('//  \u2500\u2500 divider \u2500\u2500');
+    }
+  }
+  return sb.toString();
+}();
+
 /// A minimal, self-contained JSON grammar.
 ///
 /// The real `json.json` fixture is 100KB and lives outside this repository, and an
@@ -303,6 +338,25 @@ class _CodeViewPageState extends State<CodeViewPage> {
                   folds: _folds,
                   initialCaret: _caret,
                   onCaretChanged: (Position p) => setState(() => _caret = p),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 32),
+          _section(
+            title: 'Large document',
+            subtitle: '$_largeDocumentLineCount lines \u00b7 virtualised \u00b7 '
+                'drag the scrollbar or use the wheel',
+            theme: theme,
+            child: SizedBox(
+              height: 360,
+              child: _Frame(
+                color: _dark ? const Color(0xFF333333) : const Color(0xFFE0E0E0),
+                child: SemiCodeView(
+                  text: _largeDocument,
+                  languageId: 'dart',
+                  theme: theme,
+                  showIndentGuides: false,
                 ),
               ),
             ),
