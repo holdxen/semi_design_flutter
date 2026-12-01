@@ -17,6 +17,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'caret_animation.dart';
 import 'editor_cursor_style.dart';
 
 /// One caret to draw.
@@ -32,6 +33,9 @@ class EditorCaret {
     required this.lineHeight,
     required this.charWidth,
     this.isPrimary = true,
+    this.text = '',
+    this.caretHeight,
+    this.textStyle,
   });
 
   /// Left edge of the caret, in content coordinates.
@@ -49,6 +53,22 @@ class EditorCaret {
   /// Whether this is the primary caret (drawn last, wins overlaps).
   final bool isPrimary;
 
+  /// The character under the caret.
+  ///
+  /// Monaco draws it inside a block caret (`textContent` in `ViewCursor`) and as
+  /// a 1px "shadow" inside a wide line caret, so the glyph stays readable under
+  /// the bar.
+  final String text;
+
+  /// `lineCursorHeight` when `editor.cursorHeight` is smaller than the line.
+  ///
+  /// Null means the caret takes the full line height, which is Monaco's `0`
+  /// sentinel. When set, the caret is centred vertically inside the line.
+  final double? caretHeight;
+
+  /// Style for the character painted inside a block caret.
+  final TextStyle? textStyle;
+
   @override
   bool operator ==(Object other) =>
       other is EditorCaret &&
@@ -56,11 +76,14 @@ class EditorCaret {
       other.top == top &&
       other.lineHeight == lineHeight &&
       other.charWidth == charWidth &&
-      other.isPrimary == isPrimary;
+      other.isPrimary == isPrimary &&
+      other.text == text &&
+      other.caretHeight == caretHeight &&
+      other.textStyle == textStyle;
 
   @override
-  int get hashCode =>
-      Object.hash(left, top, lineHeight, charWidth, isPrimary);
+  int get hashCode => Object.hash(left, top, lineHeight, charWidth, isPrimary,
+      text, caretHeight, textStyle);
 
   @override
   String toString() =>
@@ -78,6 +101,9 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
     this.visible = true,
     this.scrollTop = 0,
     this.scrollLeft = 0,
+    this.blinking = EditorCursorBlinking.blink,
+    this.blinkEpoch,
+    this.blinkElapsed,
   });
 
   final List<EditorCaret> carets;
@@ -88,10 +114,27 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
   final double caretWidth;
 
   /// Whether carets are currently in their visible blink phase (and focused).
+  ///
+  /// When [blinkElapsed] is supplied the animation decides visibility instead and
+  /// this flag only gates focus.
   final bool visible;
 
   final double scrollTop;
   final double scrollLeft;
+
+  /// 1:1: `EditorOption.cursorBlinking`.
+  final EditorCursorBlinking blinking;
+
+  /// When the current blink cycle started.
+  ///
+  /// Resetting it restarts the animation — which is what happens on every
+  /// keystroke in Monaco (the CSS class is removed and re-added). Unused when
+  /// [blinkElapsed] is given.
+  final DateTime? blinkEpoch;
+
+  /// Explicit elapsed time into the blink cycle, for tests and for hosts that
+  /// drive time themselves.
+  final Duration? blinkElapsed;
 
   @override
   RenderEditorCursors createRenderObject(BuildContext context) =>
@@ -103,6 +146,9 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
         visible: visible,
         scrollTop: scrollTop,
         scrollLeft: scrollLeft,
+        blinking: blinking,
+        blinkEpoch: blinkEpoch,
+        blinkElapsed: blinkElapsed,
       );
 
   @override
@@ -115,7 +161,10 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
       ..caretWidth = caretWidth
       ..visible = visible
       ..scrollTop = scrollTop
-      ..scrollLeft = scrollLeft;
+      ..scrollLeft = scrollLeft
+      ..blinking = blinking
+      ..blinkEpoch = blinkEpoch
+      ..blinkElapsed = blinkElapsed;
   }
 }
 
@@ -129,13 +178,19 @@ class RenderEditorCursors extends RenderBox {
     bool visible = true,
     double scrollTop = 0,
     double scrollLeft = 0,
+    EditorCursorBlinking blinking = EditorCursorBlinking.blink,
+    DateTime? blinkEpoch,
+    Duration? blinkElapsed,
   })  : _carets = carets,
         _color = color,
         _style = style,
         _caretWidth = caretWidth,
         _visible = visible,
         _scrollTop = scrollTop,
-        _scrollLeft = scrollLeft;
+        _scrollLeft = scrollLeft,
+        _blinking = blinking,
+        _blinkEpoch = blinkEpoch,
+        _blinkElapsed = blinkElapsed;
 
   List<EditorCaret> _carets;
   List<EditorCaret> get carets => _carets;
@@ -194,27 +249,93 @@ class RenderEditorCursors extends RenderBox {
     markNeedsPaint();
   }
 
+  EditorCursorBlinking _blinking;
+  EditorCursorBlinking get blinking => _blinking;
+  set blinking(EditorCursorBlinking value) {
+    if (value == _blinking) return;
+    _blinking = value;
+    markNeedsPaint();
+  }
+
+  DateTime? _blinkEpoch;
+  DateTime? get blinkEpoch => _blinkEpoch;
+  set blinkEpoch(DateTime? value) {
+    if (value == _blinkEpoch) return;
+    _blinkEpoch = value;
+    markNeedsPaint();
+  }
+
+  Duration? _blinkElapsed;
+  Duration? get blinkElapsed => _blinkElapsed;
+  set blinkElapsed(Duration? value) {
+    if (value == _blinkElapsed) return;
+    _blinkElapsed = value;
+    markNeedsPaint();
+  }
+
+  /// The animation frame to paint right now.
+  ///
+  /// [blinkElapsed] wins when set (tests, and hosts that drive their own clock);
+  /// otherwise the offset from [blinkEpoch] is used, and with neither the legacy
+  /// boolean [visible] applies.
+  CaretFrame get _frame {
+    final Duration? explicit = _blinkElapsed;
+    if (explicit != null) {
+      return CaretAnimation.frameAt(explicit,
+          blinking: _blinking, focused: _visible);
+    }
+    final DateTime? epoch = _blinkEpoch;
+    if (epoch != null) {
+      return CaretAnimation.frameAt(
+          DateTime.now().difference(epoch),
+          blinking: _blinking,
+          focused: _visible);
+    }
+    return CaretFrame(opacity: _visible ? 1 : 0);
+  }
+
+  /// The caret's current opacity / scale, exposed for tests.
+  CaretFrame get animationFrame => _frame;
+
   /// The box a caret occupies, in this render object's coordinates.
   ///
-  /// Exposed so the widget layer can place the platform text-input caret and so
-  /// tests can assert geometry without recording canvas calls.
+  /// Follows `ViewCursor._prepareRender` exactly:
+  ///   * a line caret is `editor.cursorWidth` wide, and when that is >= 2 it is
+  ///     shifted 1px left so it sits *between* the characters rather than on the
+  ///     glyph's left edge;
+  ///   * a caret height smaller than the line is centred vertically;
+  ///   * underline carets occupy the last 2px of the line;
+  ///   * block carets are one character wide.
   Rect caretRect(EditorCaret caret) {
     final double x = caret.left - _scrollLeft;
-    final double y = caret.top - _scrollTop;
+    final double lineTop = caret.top - _scrollTop;
+
+    final double caretHeight = caret.caretHeight == null
+        ? caret.lineHeight
+        : (caret.caretHeight! > caret.lineHeight
+            ? caret.lineHeight
+            : caret.caretHeight!);
+    // Centre a short caret inside the line.
+    final double y = lineTop + (caret.lineHeight - caretHeight) / 2;
+
     switch (_style) {
       case EditorCursorStyle.line:
-        return Rect.fromLTWH(x, y, _caretWidth, caret.lineHeight);
+        final double width = _caretWidth > 0 ? _caretWidth : 2;
+        // `if (width >= 2 && left >= 1) { paddingLeft = 1; left -= 1; }`
+        final double left = width >= 2 && x >= 1 ? x - 1 : x;
+        return Rect.fromLTWH(left, y, width, caretHeight);
       case EditorCursorStyle.lineThin:
-        return Rect.fromLTWH(x, y, _caretWidth / 2, caret.lineHeight);
+        return Rect.fromLTWH(x, y, 1, caretHeight);
       case EditorCursorStyle.block:
       case EditorCursorStyle.blockOutline:
-        return Rect.fromLTWH(x, y, caret.charWidth, caret.lineHeight);
+        return Rect.fromLTWH(x, lineTop, caret.charWidth, caret.lineHeight);
       case EditorCursorStyle.underline:
+        // `top += lineHeight - 2; height = 2;`
         return Rect.fromLTWH(
-            x, y + caret.lineHeight - _caretWidth, caret.charWidth, _caretWidth);
+            x, lineTop + caret.lineHeight - 2, caret.charWidth, 2);
       case EditorCursorStyle.underlineThin:
-        return Rect.fromLTWH(x, y + caret.lineHeight - _caretWidth / 2,
-            caret.charWidth, _caretWidth / 2);
+        return Rect.fromLTWH(
+            x, lineTop + caret.lineHeight - 1, caret.charWidth, 1);
     }
   }
 
@@ -234,13 +355,16 @@ class RenderEditorCursors extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_visible || _carets.isEmpty) return;
+    if (_carets.isEmpty) return;
+
+    final CaretFrame frame = _frame;
+    if (frame.isInvisible) return;
 
     final Paint fill = Paint()
-      ..color = _color
+      ..color = _color.withValues(alpha: _color.a * frame.opacity)
       ..style = PaintingStyle.fill;
     final Paint stroke = Paint()
-      ..color = _color
+      ..color = _color.withValues(alpha: _color.a * frame.opacity)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -250,14 +374,42 @@ class RenderEditorCursors extends RenderBox {
       for (final EditorCaret caret in _carets) {
         if (caret.isPrimary != wantPrimary) continue;
 
-        final Rect rect = caretRect(caret);
-        // Skip carets scrolled out of the box.
+        Rect rect = caretRect(caret);
         if (!rect.overlaps(Offset.zero & size)) continue;
 
+        // `monaco-cursor-expand`: scale vertically about the centre.
+        if (frame.scaleY < 1) {
+          final double centre = rect.center.dy;
+          final double scaledHeight = rect.height * frame.scaleY;
+          rect = Rect.fromLTWH(
+              rect.left, centre - scaledHeight / 2, rect.width, scaledHeight);
+        }
+
+        final Rect drawn = rect.shift(offset);
         context.canvas.drawRect(
-          rect.shift(offset),
+          drawn,
           _style == EditorCursorStyle.blockOutline ? stroke : fill,
         );
+
+        // Monaco paints the character inside a block caret (and as a 1px
+        // "shadow" inside a wide line caret) so the glyph stays readable.
+        final String text = caret.text;
+        final TextStyle? textStyle = caret.textStyle;
+        if (text.isNotEmpty && textStyle != null) {
+          final bool isBlock = _style == EditorCursorStyle.block ||
+              _style == EditorCursorStyle.blockOutline;
+          final bool isWideLine = _style == EditorCursorStyle.line &&
+              _caretWidth >= 2;
+          if (!isBlock && !isWideLine) continue;
+
+          final TextPainter painter = TextPainter(
+            text: TextSpan(text: text, style: textStyle),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout();
+          painter.paint(context.canvas, drawn.topLeft);
+          painter.dispose();
+        }
       }
     }
   }

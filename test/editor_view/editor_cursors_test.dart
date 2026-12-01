@@ -103,10 +103,24 @@ void main() {
       return _findCursors(tester).caretRect(_caret());
     }
 
-    testWidgets('line is caretWidth wide, one line tall',
+    testWidgets('line is caretWidth wide, shifted 1px left to sit between chars',
         (WidgetTester tester) async {
+      // 1:1: `ViewCursor._prepareRender` — `if (width >= 2 && left >= 1) {
+      // paddingLeft = 1; left -= 1; }` so a 2px bar straddles the gap instead of
+      // covering the glyph's first pixel.
       final Rect r = await rectFor(tester, EditorCursorStyle.line);
-      expect(r, const Rect.fromLTWH(50, 0, 2, 20));
+      expect(r, const Rect.fromLTWH(49, 0, 2, 20));
+    });
+
+    testWidgets('lineThin does not shift (width < 2)',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_host(EditorCursorsWidget(
+        carets: <EditorCaret>[_caret()],
+        color: _black,
+        style: EditorCursorStyle.lineThin,
+      )));
+      expect(_findCursors(tester).caretRect(_caret()),
+          const Rect.fromLTWH(50, 0, 1, 20));
     });
 
     testWidgets('lineThin is half of caretWidth', (WidgetTester tester) async {
@@ -148,8 +162,9 @@ void main() {
         scrollLeft: 10,
       )));
 
+      // left 50 - scrollLeft 10 = 40, then the 1px line-caret shift -> 39.
       final Rect r = _findCursors(tester).caretRect(_caret(left: 50, top: 40));
-      expect(r, const Rect.fromLTWH(40, 20, 2, 20));
+      expect(r, const Rect.fromLTWH(39, 20, 2, 20));
     });
 
     testWidgets('scrolling marks paint, not layout',
@@ -177,8 +192,9 @@ void main() {
         color: _black,
       )));
 
+      // 1px left shift applies to the primary line caret too.
       expect(_findCursors(tester).primaryCaretRect,
-          const Rect.fromLTWH(200, 0, 2, 20));
+          const Rect.fromLTWH(199, 0, 2, 20));
     });
 
     testWidgets('primaryCaretRect is null with no carets',
@@ -211,7 +227,7 @@ void main() {
       )));
       final RenderEditorCursors box = _findCursors(tester);
 
-      // Exact hit.
+      // A 1px caret is not shifted, so it sits exactly at `left`.
       expect(box.hitTestSelf(const Offset(50.5, 10)), isTrue);
       // Just under two pixels away still hits (inflate 2; the rect's right edge
       // is exclusive, so 52.5 is inside and 53 is not).
