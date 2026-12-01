@@ -1,8 +1,8 @@
-// scrollBeyondLastLine：内容超过视口时多给一页滚动范围，让文本可以滚出视口。
+// scrollBeyondLastLine：允许滚动越过最后一行，但**保留最后一行可见**。
 //
-// 回归：之前 maxScrollTop = contentHeight - viewportHeight，滚到底时最后一行被钉在底部，
-// 文本无法继续上移。Monaco 的 `scrollBeyondLastLine` 会补一页空间，使最后一行可以到达
-// 顶部（下方留白，之前的文本完全滚出视口）。
+// Monaco 的行为：补 `viewportHeight - lineHeight` 的空白，使 `maxScrollTop ==
+// contentHeight - lineHeight`。滚到底时最后一行停在视口顶部（仍可见），其下方留白——
+// 而不是把文本全部滚没。并且该增量无条件补，所以原本不超过视口的短文本也能滚起来。
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_view.dart';
@@ -65,7 +65,7 @@ List<int> _visibleLines(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('开启后滚动范围多出一页，文本可完全滚出视口', (WidgetTester tester) async {
+  testWidgets('长文本：滚到底保留最后一行可见', (WidgetTester tester) async {
     final Document doc = _doc(100); // 100 * 20 = 2000px 内容，200px 视口
     addTearDown(doc.dispose);
     final EditorScrollState scroll = EditorScrollState();
@@ -74,16 +74,48 @@ void main() {
     await tester.pumpWidget(_view(doc, scroll));
     await tester.pump();
 
-    // contentHeight - lineHeight = 2000 - 20 = 1980（比 contentHeight - viewportHeight = 1800
-    // 多出一页减去一行）。
     expect(scroll.maxScrollTop, 1980,
-        reason: 'scrollBeyondLastLine 应补一页滚动空间');
+        reason: 'maxScrollTop = contentHeight - lineHeight = 2000 - 20');
 
     scroll.setScrollPosition(top: scroll.maxScrollTop);
     await tester.pump();
 
+    // 最后一行停在视口顶部、仍然可见（不是把文本全部滚没）。
     expect(_visibleLines(tester), <int>[100],
-        reason: '滚到最大时只剩末行在顶部，之前的文本全部滚出视口');
+        reason: '最后一行应保留在视口顶部');
+  });
+
+  testWidgets('短文本（未超过视口）也能滚动，且最后一行可见', (WidgetTester tester) async {
+    // 10 行 = 200px，正好等于视口高度：原本没有垂直滚动条。
+    final Document doc = _doc(10);
+    addTearDown(doc.dispose);
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(scroll.dispose);
+
+    await tester.pumpWidget(_view(doc, scroll));
+    await tester.pump();
+
+    expect(scroll.maxScrollTop, 180,
+        reason: '短文本也应可 scroll beyond：maxScrollTop = contentHeight - lineHeight');
+
+    scroll.setScrollPosition(top: scroll.maxScrollTop);
+    await tester.pump();
+    expect(_visibleLines(tester), <int>[10],
+        reason: '滚到底时第 10 行（最后一行）仍停在顶部可见');
+  });
+
+  testWidgets('单行文本已位于顶部，无法再向上滚（最后一行必须保留）',
+      (WidgetTester tester) async {
+    final Document doc = _doc(1); // 20px 内容，200px 视口
+    addTearDown(doc.dispose);
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(scroll.dispose);
+
+    await tester.pumpWidget(_view(doc, scroll));
+    await tester.pump();
+
+    expect(scroll.maxScrollTop, 0,
+        reason: '单行已占据顶部，保留最后一行可见 => 不能再滚');
   });
 
   testWidgets('关闭后 scroll extent 只到末行贴底', (WidgetTester tester) async {
@@ -97,17 +129,15 @@ void main() {
 
     expect(scroll.maxScrollTop, 1800,
         reason: '关掉后 max = contentHeight - viewportHeight');
-  });
 
-  testWidgets('内容不超过视口时不会因此变得可滚动', (WidgetTester tester) async {
-    final Document doc = _doc(10); // 200px == 视口 200px
-    addTearDown(doc.dispose);
-    final EditorScrollState scroll = EditorScrollState();
-    addTearDown(scroll.dispose);
-
-    await tester.pumpWidget(_view(doc, scroll)); // scrollBeyond 默认 true
+    // 关闭时短文本不可滚动。
+    final Document short = _doc(10);
+    addTearDown(short.dispose);
+    final EditorScrollState shortScroll = EditorScrollState();
+    addTearDown(shortScroll.dispose);
+    await tester
+        .pumpWidget(_view(short, shortScroll, scrollBeyondLastLine: false));
     await tester.pump();
-
-    expect(scroll.maxScrollTop, 0, reason: '内容刚好放下时不应产生额外滚动');
+    expect(shortScroll.maxScrollTop, 0);
   });
 }

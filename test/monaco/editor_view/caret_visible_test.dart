@@ -138,8 +138,9 @@ void main() {
       await tester.pump();
 
       final Rect editor = tester.getRect(find.byType(MonacoEditorView));
-      // Far to the right of a two-character line.
-      await tester.tapAt(Offset(editor.right - 4, editor.top + 4));
+      // Far to the right of a two-character line, but left of the overlay vertical
+      // scrollbar (it covers the rightmost ~10px now that short docs can scroll).
+      await tester.tapAt(Offset(editor.right - 30, editor.top + 4));
       await tester.pump();
 
       expect(reported, isNotNull);

@@ -53,7 +53,25 @@ void main() {
         reason: '拖动垂直滚动条应改变 scrollTop');
   });
 
-  testWidgets('内容不溢出时不显示滚动条', (WidgetTester tester) async {
+  testWidgets('关闭 scrollBeyondLastLine 且内容不溢出时不显示滚动条',
+      (WidgetTester tester) async {
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(scroll.dispose);
+
+    await tester.pumpWidget(_host(SemiCodeView(
+      text: _document(3),
+      scrollState: scroll,
+      scrollBeyondLastLine: false,
+    )));
+    await tester.pump();
+
+    expect(_verticalBar, findsNothing);
+    expect(_horizontalBar, findsNothing);
+  });
+
+  testWidgets('短文本默认即可滚动并出现垂直滚动条', (WidgetTester tester) async {
+    // scrollBeyondLastLine 默认开启：即使 3 行没有超过视口，也能向下滚动把文本滚出，
+    // 因此会出现垂直滚动条。
     final EditorScrollState scroll = EditorScrollState();
     addTearDown(scroll.dispose);
 
@@ -63,8 +81,9 @@ void main() {
     )));
     await tester.pump();
 
-    expect(_verticalBar, findsNothing);
-    expect(_horizontalBar, findsNothing);
+    expect(_verticalBar, findsOneWidget);
+    expect(scroll.maxScrollTop, greaterThan(0),
+        reason: '短文本在 scrollBeyond 下也应可滚动');
   });
 
   testWidgets('长行溢出时出现水平滚动条，拖动可滚动', (WidgetTester tester) async {

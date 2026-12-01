@@ -45,7 +45,8 @@ Widget _host(Widget child, {double width = 400, double height = 200}) {
 Widget _view(Document doc,
     {EditorScrollState? scroll,
     double height = 200,
-    bool showGuides = false}) {
+    bool showGuides = false,
+    bool scrollBeyondLastLine = true}) {
   return _host(
     MonacoEditorView(
       document: doc,
@@ -54,6 +55,7 @@ Widget _view(Document doc,
       colors: EditorLayerPalettes.light,
       scrollState: scroll,
       showIndentGuides: showGuides,
+      scrollBeyondLastLine: scrollBeyondLastLine,
       selection: Range(1, 1, 1, 1),
     ),
     height: height,
@@ -181,7 +183,8 @@ void main() {
       final EditorScrollState scroll = EditorScrollState();
       addTearDown(scroll.dispose);
 
-      await tester.pumpWidget(_view(doc, scroll: scroll));
+      await tester.pumpWidget(
+          _view(doc, scroll: scroll, scrollBeyondLastLine: false));
       scroll.setScrollPosition(top: 9999);
       await tester.pump();
 

@@ -763,14 +763,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       final int rowCount =
           widget.viewModel?.viewLineCount ?? widget.document.getLineCount();
       final double contentHeight = widget.metrics.contentHeight(rowCount);
-      // 1:1: Monaco's `_getContentHeight` adds `scrollBeyondLastLine` extra space so the
-      // last line can be scrolled to the top (blank space below). Only when the content
-      // already overflows: otherwise a short document would become pointlessly scrollable.
-      final double scrollHeight =
-          widget.scrollBeyondLastLine && contentHeight > height
-              ? contentHeight +
-                  math.max(0, height - widget.metrics.lineHeight)
-              : contentHeight;
+      // 1:1: Monaco `_getContentHeight` —— `scrollBeyondLastLine` 时补
+      // `viewportHeight - lineHeight` 的空白，使 `maxScrollTop == contentHeight - lineHeight`：
+      // 滚到底时**最后一行停在视口顶部、仍然可见**，其下方留白，而不是把文本全部滚没。
+      // 无条件补（不限于已溢出），这样原本不超过视口的短文本也能滚起来；但最后一行始终
+      // 不会消失（单行文本因已位于顶部，maxScrollTop 为 0）。
+      final double scrollHeight = widget.scrollBeyondLastLine
+          ? contentHeight + math.max(0, height - widget.metrics.lineHeight)
+          : contentHeight;
       // `contentWidth` is the widest measured row, not the viewport width. Using the
       // viewport width (an earlier version did) makes `maxScrollLeft` permanently 0,
       // so horizontal scrolling silently does nothing.
