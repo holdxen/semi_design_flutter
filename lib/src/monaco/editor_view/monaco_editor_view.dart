@@ -384,6 +384,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     }
     // Shift keeps the anchor, which is what turns a move into a selection.
     _selection.moveTo(next, extend: shift);
+    restartCaretBlink();
     callback(_selection.caret);
     widget.onSelectionChanged?.call(_selection.selectionRange);
     return KeyEventResult.handled;
@@ -587,7 +588,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // wrap segment. `viewToModelPosition` performs both translations.
         : viewModel.viewToModelPosition(Position(row, column));
 
-    _selection.moveTo(modelPosition, extend: extend);
+    final bool moved =
+        _selection.moveTo(modelPosition, extend: extend);
+    // A caret that just arrived should be solid, not mid-fade — CSS restarts the animation
+    // when the class is re-applied, which is what a caret move is.
+    if (moved) restartCaretBlink();
     callback?.call(_selection.caret);
     selectionCallback?.call(_selection.selectionRange);
   }
@@ -1008,18 +1013,35 @@ class _CaretLayer extends EditorLayer {
   @override
   void paint(EditorLayerContext context) {
     if (!context.focused && !alwaysVisible) return;
+
+    // A caret that is drawn without focus (`alwaysVisible`) still blinks.
+    //
+    // `frameAt` treats "not focused" as "invisible", which is right for an editor that lost
+    // focus but wrong for a viewer that never had it: passing `context.focused` here made the
+    // frame's opacity 0, `isInvisible` true, and the loop skip every selection — so the
+    // viewer drew no caret at all. (Earlier the same call site was fixed to not *return*
+    // early, which was only half the bug.)
+    final bool blinkAsFocused = context.focused || alwaysVisible;
+
     final EditorLayerGeometry g = context.geometry;
     for (final Range selection in context.selections) {
       if (!selection.isEmptyRange()) continue;
       final int line = selection.startLineNumber;
       if (!g.isLineVisible(line)) continue;
 
-      // Blinking implies focus; an unfocused caret stays solid so it does not read as
-      // "this editor is active".
+      // Wrap into the animation's span. `frameAt` treats `elapsed >= total` as "the
+      // animation has finished, show it solid", which is right for a CSS animation that runs
+      // once and wrong for a caret: after ten seconds the caret stopped blinking and stayed
+      // lit. Wrapping keeps the cycle going indefinitely.
+      final Duration elapsed = DateTime.now().difference(_blinkEpoch);
+      final Duration phase = Duration(
+        microseconds: elapsed.inMicroseconds %
+            CaretAnimationTiming.total.inMicroseconds,
+      );
       final CaretFrame frame = CaretAnimation.frameAt(
-          DateTime.now().difference(_epoch),
+          phase,
           blinking: blinking,
-          focused: context.focused);
+          focused: blinkAsFocused);
       if (frame.isInvisible) continue;
 
       // Same reasoning as the selection layer: exact offsets when available.
@@ -1067,8 +1089,21 @@ class _CaretLayer extends EditorLayer {
   }
 }
 
-/// The blink epoch, shared by every caret layer.
-final DateTime _epoch = DateTime.now();
+/// When the current blink sequence started.
+///
+/// Mutable and reset by [restartCaretBlink]. The CSS original starts its animation when the
+/// class is applied and *stops after 20 half-cycles*; reproducing that literally means a
+/// caret stops blinking ten seconds after the editor appears, which is not what anyone wants
+/// from an editor. So the animation is restarted whenever the caret moves — the same moments
+/// CSS restarts it (focus, typing, moving) — and the phase is wrapped against
+/// `CaretAnimationTiming.total` below so it never runs off the end.
+DateTime _blinkEpoch = DateTime.now();
+
+/// Restarts the blink from the visible phase.
+///
+/// Called when the caret moves: a caret that is mid-fade should be solid again as soon as it
+/// arrives somewhere new, which is also Monaco's behaviour.
+void restartCaretBlink() => _blinkEpoch = DateTime.now();
 
 /// Convenience: a default light/dark palette.
 abstract final class EditorLayerPalettes {
