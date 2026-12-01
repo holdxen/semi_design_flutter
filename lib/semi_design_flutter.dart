@@ -223,5 +223,6 @@ export 'src/components/semi_commit_graph.dart';
 export 'src/theme/semi_commit_graph_theme.dart';
 export 'src/theme/semi_commit_graph_theme_data.dart';
 
-// Code editor (read-only viewer for now; the engine lives in lib/src/textbuffer).
-export 'src/editor_view/editor_view.dart';
+// Code editor. Everything from the text buffer up to the rendered view lives in
+// `lib/src/monaco/`, mirroring the upstream layout this port follows.
+export 'src/monaco/editor_view/editor_view.dart';

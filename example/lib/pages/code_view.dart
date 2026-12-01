@@ -8,8 +8,8 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-import 'package:semi_design_flutter/src/editor_view/editor_view.dart';
-import 'package:semi_design_flutter/src/textmate/textmate.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_view.dart';
+import 'package:semi_design_flutter/src/monaco/textmate/textmate.dart';
 
 const String _dartSample = '''import 'dart:async';
 
