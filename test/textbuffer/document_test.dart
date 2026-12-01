@@ -170,8 +170,9 @@ void main() {
 
     test('a multi-line edit undoes correctly', () {
       final Document d = Document.create('aaa\nbbb');
+      // Deleting (1,2)-(2,2) removes "aa\nb", leaving "a" + "bb".
       d.pushEditOperations(null, deleteOp(1, 2, 2, 2), null);
-      expect(d.getValue(), 'aabb');
+      expect(d.getValue(), 'abb');
       d.undo();
       expect(d.getValue(), 'aaa\nbbb');
     });

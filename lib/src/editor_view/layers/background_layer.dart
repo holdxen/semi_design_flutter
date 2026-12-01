@@ -1,0 +1,132 @@
+// Background layers: the editor surface and the current-line highlight.
+//
+// 1:1 reference: `viewParts/viewBackground` + `viewParts/currentLineHighlight`
+// (`CurrentLineHighlightOverlay`, the first dynamic overlay of
+// `contentViewOverlays`).
+//
+// Both paint *under* everything else, so they live in [EditorLayerKind.background]
+// — but the current-line strip must stay above the plain surface. Two layers, not
+// one, so each stays replaceable on its own.
+
+import 'dart:ui' as ui show Color, PaintingStyle;
+
+import 'package:flutter/painting.dart' show Paint;
+
+import '../../textbuffer/range.dart';
+import '../editor_layer.dart';
+
+/// The plain editor surface.
+///
+/// Paints the whole viewport once. Kept as a layer (rather than a canvas
+/// `drawColor` before the stack runs) so the background is part of the snapshot,
+/// which matters once layers are painted to an intermediate image for caching.
+class EditorBackgroundLayer extends EditorLayer {
+  const EditorBackgroundLayer({required this.color});
+
+  /// 1:1: `editor.background`.
+  final ui.Color color;
+
+  @override
+  EditorLayerKind get kind => EditorLayerKind.background;
+
+  @override
+  String get debugName => 'background';
+
+  @override
+  void paint(EditorLayerContext context) {
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    context.canvas.drawRect(context.geometry.fullArea, paint);
+  }
+}
+
+/// The current line's highlight strip.
+///
+/// 1:1: `CurrentLineHighlightOverlay.prepareRender` — only painted when the
+/// option is on, the editor is focused, and the cursor line is visible.
+class EditorCurrentLineLayer extends EditorLayer {
+  const EditorCurrentLineLayer({
+    required this.color,
+    this.renderOnFocus = true,
+    this.borderColor,
+  });
+
+  /// `editor.lineHighlightBackground`.
+  final ui.Color color;
+
+  /// `editor.renderLineHighlight`: `'all'` when false.
+  final bool renderOnFocus;
+
+  /// `editor.lineHighlightBorder`, when the theme sets one.
+  final ui.Color? borderColor;
+
+  @override
+  EditorLayerKind get kind => EditorLayerKind.background;
+
+  @override
+  String get debugName => 'currentLine';
+
+  @override
+  bool get repaintsOnCaretOnly => true;
+
+  @override
+  void paint(EditorLayerContext context) {
+    if (renderOnFocus && !context.focused) return;
+
+    final int line = context.selection.startLineNumber;
+    if (!context.geometry.isLineVisible(line)) return;
+
+    final EditorLayerGeometry g = context.geometry;
+    final double top = g.lineTop(line);
+    final double width = g.viewport.width - g.contentLeft;
+
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    context.canvas.drawRect(
+        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight), paint);
+
+    final ui.Color? border = borderColor;
+    if (border != null) {
+      final Paint borderPaint = Paint()
+        ..color = border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      context.canvas.drawRect(
+        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight)
+            .deflate(0.5),
+        borderPaint,
+      );
+    }
+  }
+}
+
+/// A theme colour carrier so this file does not depend on the theme system.
+///
+/// 1:1: the theme resolves `editor.lineHighlightBackground` etc.; the skeleton
+/// only needs the resulting colour, so the resolution stays outside.
+class EditorLayerColors {
+  const EditorLayerColors({
+    required this.background,
+    required this.foreground,
+    required this.selection,
+    required this.currentLine,
+    this.currentLineBorder,
+    this.indentGuide,
+    this.indentGuideActive,
+  });
+
+  final ui.Color background;
+  final ui.Color foreground;
+  final ui.Color selection;
+  final ui.Color currentLine;
+  final ui.Color? currentLineBorder;
+  final ui.Color? indentGuide;
+  final ui.Color? indentGuideActive;
+}
+
+/// Convenience: the current line for a caret-only selection.
+///
+/// 1:1: `ViewCursor.getPosition()`'s line.
+int caretLine(Range selection) => selection.startLineNumber;

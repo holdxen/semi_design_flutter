@@ -874,7 +874,10 @@ class PieceTreeBase {
 
     _lineCnt = lfCnt;
     _length = len;
-    _searchCache.validate(_length);
+    // Any mutation changes offsets. TS keeps a validated cache; the port resets
+    // it outright because a stale entry here produced an infinite tree walk
+    // (insert → delete → insert at the same offset).
+    _searchCache.reset();
   }
 
   // ---------------------------------------------------------------------------

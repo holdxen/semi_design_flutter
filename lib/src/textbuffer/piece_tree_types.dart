@@ -149,9 +149,6 @@ FindMatch createFindMatch(Range range, List<String>? captures,
   return FindMatch(range, captures);
 }
 
-/// 1:1: `isValidMatch` — a match must advance the cursor.
-bool isValidMatch(String? match) => match != null && match.isNotEmpty;
-
 /// 1:1: `ITextBuffer`'s disposable half, without importing a DI framework.
 abstract class IDisposableLike {
   void dispose();

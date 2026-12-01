@@ -240,10 +240,14 @@ class Document implements DecorationHost, UndoRedoModelHost {
           change.rangeOffset, change.rangeLength, change.text.length, false);
     }
 
+    // Only a real content change advances the version; a no-op edit must not
+    // invalidate caches or look like an edit to listeners.
+    if (result.changes.isEmpty) return;
+
     _versionId++;
     _undoStack.setVersionId(_versionId);
 
-    if (result.changes.isNotEmpty) {
+    {
       final DocumentContentChangedEvent event = DocumentContentChangedEvent(
         changes: <DocumentContentChange>[
           for (final InternalModelContentChange change in result.changes)
