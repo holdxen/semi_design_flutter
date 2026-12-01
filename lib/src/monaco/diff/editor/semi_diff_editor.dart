@@ -423,7 +423,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         // own `MouseRegion` already uses the same cursor; this makes the
         // non-text parts match instead of falling back to the arrow.
         cursor: SystemMouseCursors.text,
-        child: ColoredBox(color: widget.theme.colors.background, child: body),
+        child: ColoredBox(
+          color: widget.theme.colors.background,
+          // Last-resort clip: a scroll thumb must never paint outside the
+          // diff editor's box, whatever the surrounding layout does.
+          child: ClipRect(child: body),
+        ),
       ),
     );
   }

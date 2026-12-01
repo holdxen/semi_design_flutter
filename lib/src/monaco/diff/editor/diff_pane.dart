@@ -199,16 +199,27 @@ class _DiffPaneState extends State<DiffPane> {
             ),
             if (pane.showScrollbars)
               Positioned.fill(
-                child: ListenableBuilder(
-                  listenable: pane.scroll,
-                  builder: (BuildContext context, Widget? child) {
-                    return _PaneScrollbars(
-                      scroll: pane.scroll,
-                      colors: pane.colors,
-                      gutterWidth: pane.gutterWidth,
-                      side: side,
-                    );
-                  },
+                // Clip the bars to the pane even if a stale metric would put a
+                // thumb past the bottom edge, and build them from a
+                // `LayoutBuilder` so the content has already applied the current
+                // `contentHeight/viewportHeight` (the editor applies its metrics
+                // during layout, after the build phase).
+                child: ClipRect(
+                  child: LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints c) {
+                      return ListenableBuilder(
+                        listenable: pane.scroll,
+                        builder: (BuildContext context, Widget? child) {
+                          return _PaneScrollbars(
+                            scroll: pane.scroll,
+                            colors: pane.colors,
+                            gutterWidth: pane.gutterWidth,
+                            side: side,
+                          );
+                        },
+                      );
+                    },
+                  ),
                 ),
               ),
           ],

@@ -32,18 +32,26 @@ class DiffOverviewRuler extends StatelessWidget {
     return ListenableBuilder(
       listenable: scroll,
       builder: (BuildContext context, Widget? child) {
-        return CustomPaint(
-          key: const ValueKey<String>('diff-overview-ruler'),
-          painter: DiffOverviewPainter(
-            rows: rows,
-            metrics: metrics,
-            scrollTop: scroll.scrollTop,
-            contentHeight: scroll.contentHeight,
-            viewportHeight: scroll.viewportHeight,
-            theme: theme,
-            background: background,
-            foreground: foreground,
-          ),
+        // `LayoutBuilder` defers the painter until the panes have laid out and
+        // applied the current content/viewport metrics; building it directly
+        // would read the previous frame's values.
+        return LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return CustomPaint(
+              key: const ValueKey<String>('diff-overview-ruler'),
+              size: constraints.biggest,
+              painter: DiffOverviewPainter(
+                rows: rows,
+                metrics: metrics,
+                scrollTop: scroll.scrollTop,
+                contentHeight: scroll.contentHeight,
+                viewportHeight: scroll.viewportHeight,
+                theme: theme,
+                background: background,
+                foreground: foreground,
+              ),
+            );
+          },
         );
       },
     );
