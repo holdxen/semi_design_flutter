@@ -2,6 +2,7 @@ import 'package:example/pages/anchor.dart';
 import 'package:example/pages/backtop.dart';
 import 'package:example/pages/autocomplete.dart';
 import 'package:example/pages/code_view.dart';
+import 'package:example/pages/syntax_highlighting.dart';
 import 'package:example/pages/avatar.dart';
 import 'package:example/pages/badge.dart';
 import 'package:example/pages/banner.dart';
@@ -152,6 +153,12 @@ const List<DemoGroup> demoGroups = [
       'CodeView 只读代码查看器',
       'doc-input.svg',
       CodeViewPage(),
+    ),
+    DemoSpec(
+      'syntaxHighlight',
+      'SyntaxHighlight 语法高亮',
+      'doc-highlight.svg',
+      SyntaxHighlightingPage(),
     ),
   ]),
   DemoGroup('输入类', [
