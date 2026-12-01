@@ -102,7 +102,11 @@ void main() {
       // (underlays, rows, overlays) — which hid the *selection*, because the rows still
       // carried their own opaque background between the underlays and the glyphs. Now four,
       // with exactly one surface at the bottom.
-      final Stack stack = tester.widget<Stack>(find.byType(Stack).first);
+      // The scrollbar overlay adds an outer Stack; this test is about the *content* Stack,
+      // which is the nearest Stack ancestor of the rows.
+      final Stack stack = tester.widget<Stack>(find
+          .ancestor(of: find.byType(EditorViewport), matching: find.byType(Stack))
+          .first);
       expect(stack.children, hasLength(4));
       expect(
         find.descendant(

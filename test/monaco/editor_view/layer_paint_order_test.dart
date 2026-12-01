@@ -32,7 +32,7 @@ Widget _host(Widget child) => Directionality(
 List<({bool hasSurface, bool hasRows, List<String> layerNames})> _paintOrder(
     WidgetTester tester) {
   final Stack stack = tester.widget<Stack>(find
-      .descendant(of: find.byType(MonacoEditorView), matching: find.byType(Stack))
+      .ancestor(of: find.byType(EditorViewport), matching: find.byType(Stack))
       .first);
 
   final List<({bool hasSurface, bool hasRows, List<String> layerNames})> order =

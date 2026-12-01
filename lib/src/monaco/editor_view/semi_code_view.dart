@@ -53,6 +53,7 @@ class SemiCodeView extends StatefulWidget {
     this.showLineNumbers = true,
     this.showIndentGuides = true,
     this.showCurrentLine = true,
+    this.showScrollbars = true,
     this.theme = SemiCodeTheme.light,
     this.lineNumberPadding = 12,
     this.minGutterWidth = 40,
@@ -87,6 +88,9 @@ class SemiCodeView extends StatefulWidget {
   final bool showLineNumbers;
   final bool showIndentGuides;
   final bool showCurrentLine;
+
+  /// Whether the editor draws overlay scrollbars on its right and bottom edges.
+  final bool showScrollbars;
 
   final SemiCodeTheme theme;
 
@@ -455,6 +459,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               scrollState: _scroll,
               showCurrentLine: widget.showCurrentLine,
               showIndentGuides: widget.showIndentGuides,
+              showScrollbars: widget.showScrollbars,
               // Read-only: taking focus would register the platform text-input
               // client and offer a keyboard for a document nobody can edit.
               focusable: true,

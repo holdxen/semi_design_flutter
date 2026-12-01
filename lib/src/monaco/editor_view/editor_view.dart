@@ -20,6 +20,7 @@ export 'editor_row_source.dart';
 export 'editor_row_window.dart';
 export 'editor_layer_metrics_bridge.dart';
 export 'editor_scroll_state.dart';
+export 'editor_scrollbar.dart';
 export 'editor_viewport.dart';
 export 'text_model.dart';
 export 'view_layout.dart';

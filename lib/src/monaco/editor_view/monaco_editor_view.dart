@@ -36,6 +36,7 @@ import 'editor_layer_metrics_bridge.dart' show LayerGeometryFromScroll;
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
+import 'editor_scrollbar.dart';
 import 'syntax_highlighter.dart';
 import 'view_model.dart';
 import 'editor_viewport.dart';
@@ -71,6 +72,7 @@ class MonacoEditorView extends StatefulWidget {
     this.cursorWidth = 2,
     this.showCurrentLine = true,
     this.showIndentGuides = true,
+    this.showScrollbars = true,
     this.scrollBy = const Offset(0, 60),
     this.overscanRows = 2,
     this.focusable = true,
@@ -111,6 +113,12 @@ class MonacoEditorView extends StatefulWidget {
 
   final bool showCurrentLine;
   final bool showIndentGuides;
+
+  /// Whether overlay scrollbars are drawn on the right and bottom edges.
+  ///
+  /// They appear only on an axis whose content actually overflows. A host that draws its
+  /// own scrollbars sets this false.
+  final bool showScrollbars;
 
   /// Pixels scrolled per wheel notch.
   final Offset scrollBy;
@@ -840,6 +848,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         child: content,
       );
 
+      // Scrollbars sit above the text surface but outside its gesture detector, so a
+      // drag on a thumb moves the viewport rather than starting a text selection.
+      final Widget withScrollbars =
+          widget.showScrollbars ? _wrapWithScrollbars(pointed) : pointed;
+
       // A Focus node is attached whenever the widget can take focus, which includes a
       // read-only viewer: it needs focus for the caret to be visible and for the
       // keyboard to scroll it. What it must *not* do is register a text-input client,
@@ -848,10 +861,78 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           ? Focus(
               focusNode: _focus,
               onKeyEvent: _handleKeyEvent,
-              child: pointed,
+              child: withScrollbars,
             )
-          : pointed;
+          : withScrollbars;
     });
+  }
+
+  /// Overlays vertical / horizontal scrollbars on [child].
+  ///
+  /// A bar is only added on an axis whose content actually overflows. Each bar drives the
+  /// shared [EditorScrollState] directly, so it stays in sync with the wheel, the keyboard
+  /// and programmatic scrolling.
+  Widget _wrapWithScrollbars(Widget child) {
+    const double thickness = 10;
+    final bool showVertical = _scroll.canScrollVertically;
+    final bool showHorizontal = _scroll.canScrollHorizontally;
+    // Adapt to the editor palette: a light theme gets a dark thumb, a dark theme a light
+    // one. Matching `foreground` keeps the bars legible against the code background.
+    final Color thumb = widget.colors.foreground.withValues(alpha: 0.32);
+    final Color thumbHover = widget.colors.foreground.withValues(alpha: 0.62);
+
+    return Listener(
+      // Catch the wheel even when the pointer is over a bar (the bar absorbs the hit test,
+      // so the content's own listener below it would not fire).
+      onPointerSignal: _handlePointerSignal,
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(child: child),
+          if (showVertical)
+            Positioned(
+              top: 0,
+              bottom: showHorizontal ? thickness : 0,
+              right: 0,
+              width: thickness,
+              child: EditorScrollbar(
+                key: const ValueKey<String>('editor-vertical-scrollbar'),
+                axis: Axis.vertical,
+                scrollOffset: _scroll.scrollTop,
+                maxScrollOffset: _scroll.maxScrollTop,
+                thumbFraction: _scroll.contentHeight <= 0
+                    ? 1
+                    : _scroll.viewportHeight / _scroll.contentHeight,
+                visible: true,
+                thumbColor: thumb,
+                thumbHoverColor: thumbHover,
+                onScrollTo: (double target) =>
+                    _scroll.setScrollPosition(top: target),
+              ),
+            ),
+          if (showHorizontal)
+            Positioned(
+              left: 0,
+              right: showVertical ? thickness : 0,
+              bottom: 0,
+              height: thickness,
+              child: EditorScrollbar(
+                key: const ValueKey<String>('editor-horizontal-scrollbar'),
+                axis: Axis.horizontal,
+                scrollOffset: _scroll.scrollLeft,
+                maxScrollOffset: _scroll.maxScrollLeft,
+                thumbFraction: _scroll.contentWidth <= 0
+                    ? 1
+                    : _scroll.viewportWidth / _scroll.contentWidth,
+                visible: true,
+                thumbColor: thumb,
+                thumbHoverColor: thumbHover,
+                onScrollTo: (double target) =>
+                    _scroll.setScrollPosition(left: target),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
