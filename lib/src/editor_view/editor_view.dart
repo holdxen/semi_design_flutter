@@ -10,6 +10,8 @@
 // Paint order is declared once in [EditorLayerKind] and enforced by
 // [EditorLayerStack], because Flutter has no z-index to fall back on.
 
+export 'editor_cursor_style.dart';
+export 'editor_cursors.dart';
 export 'editor_layer.dart';
 export 'editor_line.dart';
 export 'editor_lines_viewport.dart';

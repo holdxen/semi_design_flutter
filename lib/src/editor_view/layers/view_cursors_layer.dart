@@ -20,26 +20,10 @@ import 'package:flutter/painting.dart'
     show Paint, PaintingStyle, Rect;
 
 import '../../textbuffer/range.dart';
+import '../editor_cursor_style.dart';
 import '../editor_layer.dart';
 
-/// 1:1: `EditorOption.cursorStyle`.
-enum EditorCursorStyle {
-  line,
-  lineThin,
-  block,
-  blockOutline,
-  underline,
-  underlineThin,
-}
-
-/// 1:1: `EditorOption.cursorBlinking`.
-enum EditorCursorBlinking {
-  blink,
-  smooth,
-  phase,
-  expand,
-  solid,
-}
+export '../editor_cursor_style.dart' show EditorCursorBlinking, EditorCursorStyle;
 
 /// Paints carets.
 class EditorViewCursorsLayer extends EditorLayer {
