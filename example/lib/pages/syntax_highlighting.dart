@@ -198,7 +198,7 @@ class _SyntaxHighlightingPageState extends State<SyntaxHighlightingPage> {
     // 有高亮时，编辑器 chrome 跟着 grammar 主题的底色走；否则用编辑器自带调色板。
     final SemiCodeTheme chrome = highlighting
         ? tm.semiTheme
-        : (_dark ? SemiCodeTheme.dark : SemiCodeTheme.light);
+        : (_dark ? SemiCodeTheme.vsDark : SemiCodeTheme.vs);
 
     final Color fg = _dark ? const Color(0xFFE8E8E8) : const Color(0xFF1C1C1E);
     final Color muted = _dark ? const Color(0xFF9A9A9A) : const Color(0xFF6B6B6B);

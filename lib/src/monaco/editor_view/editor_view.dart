@@ -28,6 +28,7 @@ export 'view_layout.dart';
 export 'view_model.dart';
 export 'lib_text_metrics.dart';
 export 'monaco_editor_view.dart';
+export 'monaco_builtin_themes.dart';
 export 'semi_code_view.dart';
 export 'selection_controller.dart';
 export 'cursor_movement.dart';

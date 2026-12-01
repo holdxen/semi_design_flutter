@@ -237,16 +237,17 @@ class _CodeViewPageState extends State<CodeViewPage> {
 
   @override
   Widget build(BuildContext context) {
-    final SemiCodeTheme theme = _dark ? SemiCodeTheme.dark : SemiCodeTheme.light;
+    final SemiCodeTheme theme =
+        _dark ? SemiCodeTheme.vsDark : SemiCodeTheme.vs;
 
     return ColoredBox(
-      color: _dark ? const Color(0xFF1E1E1E) : const Color(0xFFFFFFFF),
+      color: theme.colors.background,
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: <Widget>[
           _section(
             title: 'Read-only code view',
-            subtitle: _dark ? 'SemiCodeTheme.dark' : 'SemiCodeTheme.light',
+            subtitle: _dark ? 'Monaco theme vs-dark' : 'Monaco theme vs',
             theme: theme,
             controls: <Widget>[
               _Toggle(

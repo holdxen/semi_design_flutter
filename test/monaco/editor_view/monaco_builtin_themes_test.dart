@@ -1,0 +1,134 @@
+// Port fidelity for Monaco's two built-in themes.
+//
+// Reference: vscode `src/vs/editor/standalone/common/themes.ts` (`vs`, `vs_dark`).
+// The chrome half must match the editor layers 1:1; the token half is replayed
+// through the TextMate theme resolver, which is the same path the highlighter uses.
+
+import 'package:flutter/widgets.dart' show Brightness, Color;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/textmate/encoded_token_attributes.dart'
+    show FontStyle;
+import 'package:semi_design_flutter/src/monaco/textmate/theme.dart';
+
+void main() {
+  group('SemiCodeTheme.vs', () {
+    test('matches Monaco vs chrome colours', () {
+      final EditorLayerColors c = SemiCodeTheme.vs.colors;
+      expect(c.background, const Color(0xFFFFFFFE));
+      expect(c.foreground, const Color(0xFF000000));
+      expect(c.selection, const Color(0xFFADD6FF));
+      expect(c.currentLine, const Color(0xFFF3F3F3));
+      expect(c.indentGuide, const Color(0xFFD3D3D3));
+      expect(c.indentGuideActive, const Color(0xFF939393));
+    });
+
+    test('light is an alias', () {
+      expect(identical(SemiCodeTheme.light, SemiCodeTheme.vs), isTrue);
+    });
+  });
+
+  group('SemiCodeTheme.vsDark', () {
+    test('matches Monaco vs-dark chrome colours', () {
+      final EditorLayerColors c = SemiCodeTheme.vsDark.colors;
+      expect(c.background, const Color(0xFF1E1E1E));
+      expect(c.foreground, const Color(0xFFD4D4D4));
+      expect(c.selection, const Color(0xFF264F78));
+      expect(c.currentLine, const Color(0xFF282828));
+      expect(c.indentGuide, const Color(0xFF404040));
+      expect(c.indentGuideActive, const Color(0xFF707070));
+    });
+
+    test('dark is an alias', () {
+      expect(identical(SemiCodeTheme.dark, SemiCodeTheme.vsDark), isTrue);
+    });
+  });
+
+  test('SemiCodeTheme.of follows brightness', () {
+    expect(SemiCodeTheme.of(Brightness.light), SemiCodeTheme.vs);
+    expect(SemiCodeTheme.of(Brightness.dark), SemiCodeTheme.vsDark);
+    expect(SemiCodeTheme.of(Brightness.dark), SemiCodeTheme.dark);
+  });
+
+  test('SemiCodeView defaults to vs', () {
+    const SemiCodeView view = SemiCodeView(text: 'abc');
+    expect(identical(view.theme, SemiCodeTheme.vs), isTrue);
+  });
+
+  group('MonacoThemes', () {
+    test('exposes both built-in themes', () {
+      expect(MonacoThemes.vs.id, 'vs');
+      expect(MonacoThemes.vs.isDark, isFalse);
+      expect(MonacoThemes.vs.semiTheme, SemiCodeTheme.vs);
+
+      expect(MonacoThemes.vsDark.id, 'vs-dark');
+      expect(MonacoThemes.vsDark.isDark, isTrue);
+      expect(MonacoThemes.vsDark.semiTheme, SemiCodeTheme.vsDark);
+
+      expect(MonacoThemes.of(Brightness.light), MonacoThemes.vs);
+      expect(MonacoThemes.of(Brightness.dark), MonacoThemes.vsDark);
+    });
+
+    test('vs token theme resolves defaults and token rules', () {
+      final Theme theme =
+          Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme);
+      final List<String?> colors = theme.getColorMap();
+      final ThemeStyleAttributes defaults = theme.getDefaults();
+
+      expect(colors[defaults.backgroundId], '#FFFFFE');
+      expect(colors[defaults.foregroundId], '#000000');
+
+      final ScopeStack keyword =
+          ScopeStack.from(<String>['source.dart', 'keyword.control.dart'])!;
+      expect(colors[theme.match(keyword)!.foregroundId], '#0000FF');
+
+      final ScopeStack comment =
+          ScopeStack.from(<String>['source.dart', 'comment.line.dart'])!;
+      expect(colors[theme.match(comment)!.foregroundId], '#008000');
+
+      final ScopeStack string =
+          ScopeStack.from(<String>['source.dart', 'string.quoted.dart'])!;
+      expect(colors[theme.match(string)!.foregroundId], '#A31515');
+    });
+
+    test('vs-dark token theme resolves defaults and token rules', () {
+      final Theme theme =
+          Theme.createFromRawTheme(MonacoThemes.vsDark.tokenTheme);
+      final List<String?> colors = theme.getColorMap();
+      final ThemeStyleAttributes defaults = theme.getDefaults();
+
+      expect(colors[defaults.backgroundId], '#1E1E1E');
+      expect(colors[defaults.foregroundId], '#D4D4D4');
+
+      final ScopeStack keyword =
+          ScopeStack.from(<String>['source.dart', 'keyword.control.dart'])!;
+      expect(colors[theme.match(keyword)!.foregroundId], '#569CD6');
+
+      final ScopeStack comment =
+          ScopeStack.from(<String>['source.dart', 'comment.line.dart'])!;
+      expect(colors[theme.match(comment)!.foregroundId], '#608B4E');
+
+      final ScopeStack string =
+          ScopeStack.from(<String>['source.dart', 'string.quoted.dart'])!;
+      expect(colors[theme.match(string)!.foregroundId], '#CE9178');
+    });
+
+    test('font style rules are ported', () {
+      final Theme theme =
+          Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme);
+      final ScopeStack strong =
+          ScopeStack.from(<String>['source.dart', 'strong'])!;
+      final ScopeStack emphasis =
+          ScopeStack.from(<String>['source.dart', 'emphasis'])!;
+
+      expect(
+        theme.match(strong)!.fontStyle & FontStyle.bold,
+        FontStyle.bold,
+      );
+      expect(
+        theme.match(emphasis)!.fontStyle & FontStyle.italic,
+        FontStyle.italic,
+      );
+    });
+  });
+}

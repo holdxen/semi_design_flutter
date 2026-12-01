@@ -57,7 +57,7 @@ class SemiCodeView extends StatefulWidget {
     this.showScrollbars = true,
     this.scrollBeyondLastLine = true,
     this.bracketPairColorization = false,
-    this.theme = SemiCodeTheme.light,
+    this.theme = SemiCodeTheme.vs,
     this.lineNumberPadding = 12,
     this.minGutterWidth = 40,
     this.scrollState,
@@ -670,27 +670,42 @@ class SemiCodeTheme {
 
   final EditorLayerColors colors;
 
-  /// 1:1: `vs` — Monaco's default light theme.
-  static const SemiCodeTheme light = SemiCodeTheme(
+  /// 1:1: `vs` — VSCode / Monaco's default light theme.
+  ///
+  /// Colours are the ones `src/vs/editor/standalone/common/themes.ts` sets,
+  /// combined with the `vs` base defaults: `editor.background` `#FFFFFE`,
+  /// `editor.selectionBackground` `#ADD6FF` and `editor.lineHighlightBackground`
+  /// `#F3F3F3`. Selections paint *under* the glyphs, so the background is opaque.
+  static const SemiCodeTheme vs = SemiCodeTheme(
     colors: EditorLayerColors(
-      background: Color(0xFFFFFFFF),
+      background: Color(0xFFFFFFFE),
       foreground: Color(0xFF000000),
-      selection: Color(0x6681C7E8),
+      selection: Color(0xFFADD6FF),
       currentLine: Color(0xFFF3F3F3),
       indentGuide: Color(0xFFD3D3D3),
       indentGuideActive: Color(0xFF939393),
     ),
   );
 
-  /// 1:1: `vs-dark`.
-  static const SemiCodeTheme dark = SemiCodeTheme(
+  /// 1:1: `vs-dark` — Monaco's default dark theme.
+  static const SemiCodeTheme vsDark = SemiCodeTheme(
     colors: EditorLayerColors(
       background: Color(0xFF1E1E1E),
       foreground: Color(0xFFD4D4D4),
-      selection: Color(0x66264F78),
+      selection: Color(0xFF264F78),
       currentLine: Color(0xFF282828),
       indentGuide: Color(0xFF404040),
       indentGuideActive: Color(0xFF707070),
     ),
   );
+
+  /// Backwards-compatible alias for [vs].
+  static const SemiCodeTheme light = vs;
+
+  /// Backwards-compatible alias for [vsDark].
+  static const SemiCodeTheme dark = vsDark;
+
+  /// The built-in theme matching a [Brightness].
+  static SemiCodeTheme of(Brightness brightness) =>
+      brightness == Brightness.dark ? vsDark : vs;
 }
