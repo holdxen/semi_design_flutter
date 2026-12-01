@@ -278,94 +278,101 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
           'Diff, ${widget.languageId}, '
               '${_model.originalSource.length} lines to '
               '${_model.modifiedSource.length} lines',
-      child: ColoredBox(
-        color: widget.theme.colors.background,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            return Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Expanded(
-                        child: DiffPane(
-                          document: original,
-                          metrics: _metrics,
-                          textStyle: _textStyle,
-                          colors: widget.theme.colors,
-                          scroll: _scroll,
-                          gutterWidth: gutterWidth,
-                          decorations: _render.originalDecorations,
-                          lineNumbers: _render.originalLineNumbers,
-                          rows: _render.rows,
-                          isOriginal: true,
-                          theme: diffTheme,
-                          showLineNumbers: widget.showLineNumbers,
-                          showIndentGuides: widget.showIndentGuides,
-                          showScrollbars: widget.showScrollbars,
-                          highlighter: widget.originalHighlighter,
-                        ),
-                      ),
-                      Container(width: 1, color: diffTheme.border),
-                      Expanded(
-                        child: DiffPane(
-                          document: modified,
-                          metrics: _metrics,
-                          textStyle: _textStyle,
-                          colors: widget.theme.colors,
-                          scroll: _scroll,
-                          gutterWidth: gutterWidth,
-                          decorations: _render.modifiedDecorations,
-                          lineNumbers: _render.modifiedLineNumbers,
-                          rows: _render.rows,
-                          isOriginal: false,
-                          theme: diffTheme,
-                          showLineNumbers: widget.showLineNumbers,
-                          showIndentGuides: widget.showIndentGuides,
-                          showScrollbars: widget.showScrollbars,
-                          highlighter: widget.modifiedHighlighter,
-                        ),
-                      ),
-                      if (rulerWidth > 0)
-                        SizedBox(
-                          width: rulerWidth,
-                          child: DiffOverviewRuler(
-                            rows: _render.rows,
+      child: MouseRegion(
+        // The whole diff surface behaves like a text input: the I-beam cursor,
+        // including over the gutters and the unchanged-region band. The panes'
+        // own `MouseRegion` already uses the same cursor; this makes the
+        // non-text parts match instead of falling back to the arrow.
+        cursor: SystemMouseCursors.text,
+        child: ColoredBox(
+          color: widget.theme.colors.background,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              return Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Expanded(
+                          child: DiffPane(
+                            document: original,
                             metrics: _metrics,
+                            textStyle: _textStyle,
+                            colors: widget.theme.colors,
                             scroll: _scroll,
+                            gutterWidth: gutterWidth,
+                            decorations: _render.originalDecorations,
+                            lineNumbers: _render.originalLineNumbers,
+                            rows: _render.rows,
+                            isOriginal: true,
                             theme: diffTheme,
-                            background: widget.theme.colors.background,
-                            foreground: widget.theme.colors.foreground,
+                            showLineNumbers: widget.showLineNumbers,
+                            showIndentGuides: widget.showIndentGuides,
+                            showScrollbars: widget.showScrollbars,
+                            highlighter: widget.originalHighlighter,
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                Positioned.fill(
-                  child: ListenableBuilder(
-                    listenable: _scroll,
-                    builder: (BuildContext context, Widget? child) {
-                      final double scrollTop = _scroll.scrollTop;
-                      return Stack(
-                        children: <Widget>[
-                          for (final DiffCollapsedBand band
-                              in _render.collapsedBands)
-                            _buildBand(
-                              band,
-                              diffTheme,
-                              scrollTop,
-                              constraints.maxHeight,
-                              rulerWidth,
+                        Container(width: 1, color: diffTheme.border),
+                        Expanded(
+                          child: DiffPane(
+                            document: modified,
+                            metrics: _metrics,
+                            textStyle: _textStyle,
+                            colors: widget.theme.colors,
+                            scroll: _scroll,
+                            gutterWidth: gutterWidth,
+                            decorations: _render.modifiedDecorations,
+                            lineNumbers: _render.modifiedLineNumbers,
+                            rows: _render.rows,
+                            isOriginal: false,
+                            theme: diffTheme,
+                            showLineNumbers: widget.showLineNumbers,
+                            showIndentGuides: widget.showIndentGuides,
+                            showScrollbars: widget.showScrollbars,
+                            highlighter: widget.modifiedHighlighter,
+                          ),
+                        ),
+                        if (rulerWidth > 0)
+                          SizedBox(
+                            width: rulerWidth,
+                            child: DiffOverviewRuler(
+                              rows: _render.rows,
+                              metrics: _metrics,
+                              scroll: _scroll,
+                              theme: diffTheme,
+                              background: widget.theme.colors.background,
+                              foreground: widget.theme.colors.foreground,
                             ),
-                        ],
-                      );
-                    },
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
+                  Positioned.fill(
+                    child: ListenableBuilder(
+                      listenable: _scroll,
+                      builder: (BuildContext context, Widget? child) {
+                        final double scrollTop = _scroll.scrollTop;
+                        return Stack(
+                          children: <Widget>[
+                            for (final DiffCollapsedBand band
+                                in _render.collapsedBands)
+                              _buildBand(
+                                band,
+                                diffTheme,
+                                scrollTop,
+                                constraints.maxHeight,
+                                rulerWidth,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

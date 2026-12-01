@@ -3,6 +3,11 @@
 // The pane reuses `MonacoEditorView` (the same renderer as `SemiCodeView`); the
 // only diff-specific part is the gutter, which numbers **model** lines while the
 // document being rendered uses **display** rows (spacers + collapsed rows included).
+//
+// The pane behaves like a text input: clicking focuses it, places a blinking
+// caret and lets the user drag a selection. The ancestor `Focus` only exists to
+// rebuild this pane when focus moves to the other side, so the unfocused pane
+// stops drawing its caret.
 
 import 'package:flutter/widgets.dart';
 
@@ -19,7 +24,7 @@ import 'diff_theme.dart';
 /// Matches Monaco's line-decorations margin: the `+` / `-` sign column.
 const double diffSignColumnWidth = 14;
 
-class DiffPane extends StatelessWidget {
+class DiffPane extends StatefulWidget {
   const DiffPane({
     super.key,
     required this.document,
@@ -56,53 +61,71 @@ class DiffPane extends StatelessWidget {
   final SyntaxHighlighter? highlighter;
 
   @override
+  State<DiffPane> createState() => _DiffPaneState();
+}
+
+class _DiffPaneState extends State<DiffPane> {
+  @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (showLineNumbers)
-          SizedBox(
-            width: gutterWidth,
-            child: ListenableBuilder(
-              listenable: scroll,
-              builder: (BuildContext context, Widget? child) {
-                return CustomPaint(
-                  key: ValueKey<String>(
-                    isOriginal
-                        ? 'diff-gutter-original'
-                        : 'diff-gutter-modified',
-                  ),
-                  painter: DiffGutterPainter(
-                    metrics: metrics,
-                    scrollTop: scroll.scrollTop,
-                    rows: rows,
-                    lineNumbers: lineNumbers,
-                    isOriginal: isOriginal,
-                    theme: theme,
-                    textStyle: textStyle,
-                    padding: 10,
-                  ),
-                );
-              },
+    final DiffPane pane = widget;
+
+    return Focus(
+      // Not a traversal target itself: the `MonacoEditorView` focus node inside
+      // is. `hasFocus` includes descendants, so this fires when the caret enters
+      // or leaves the pane and the layer stack can hide/show the caret.
+      canRequestFocus: false,
+      onFocusChange: (_) => setState(() {}),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (pane.showLineNumbers)
+            SizedBox(
+              width: pane.gutterWidth,
+              child: ListenableBuilder(
+                listenable: pane.scroll,
+                builder: (BuildContext context, Widget? child) {
+                  return CustomPaint(
+                    key: ValueKey<String>(
+                      pane.isOriginal
+                          ? 'diff-gutter-original'
+                          : 'diff-gutter-modified',
+                    ),
+                    painter: DiffGutterPainter(
+                      metrics: pane.metrics,
+                      scrollTop: pane.scroll.scrollTop,
+                      rows: pane.rows,
+                      lineNumbers: pane.lineNumbers,
+                      isOriginal: pane.isOriginal,
+                      theme: pane.theme,
+                      textStyle: pane.textStyle,
+                      padding: 10,
+                    ),
+                  );
+                },
+              ),
+            ),
+          Expanded(
+            child: MonacoEditorView(
+              document: pane.document,
+              metrics: pane.metrics,
+              textStyle: pane.textStyle,
+              colors: pane.colors,
+              scrollState: pane.scroll,
+              showCurrentLine: false,
+              showIndentGuides: pane.showIndentGuides,
+              showScrollbars: pane.showScrollbars,
+              // Input-like: a focused pane draws the same vertical caret an
+              // editable text field uses, and clicks/drags move the selection.
+              focusable: true,
+              showCaretWhenUnfocused: false,
+              highlighter: pane.highlighter,
+              decorations: pane.decorations,
+              onCaretMoved: (_) => setState(() {}),
+              onSelectionChanged: (_) => setState(() {}),
             ),
           ),
-        Expanded(
-          child: MonacoEditorView(
-            document: document,
-            metrics: metrics,
-            textStyle: textStyle,
-            colors: colors,
-            scrollState: scroll,
-            showCurrentLine: false,
-            showIndentGuides: showIndentGuides,
-            showScrollbars: showScrollbars,
-            focusable: false,
-            showCaretWhenUnfocused: false,
-            highlighter: highlighter,
-            decorations: decorations,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
