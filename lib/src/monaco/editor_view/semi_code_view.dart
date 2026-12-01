@@ -654,12 +654,17 @@ class SemiCodeTheme {
     final Color fg = Color(foreground);
     final bool isDark = bg.computeLuminance() < 0.5;
 
+    final Color selection =
+        isDark ? const Color(0xFF264F78) : const Color(0xFFADD6FF);
+
     return SemiCodeTheme(
       colors: EditorLayerColors(
         background: bg,
         foreground: fg,
-        selection: (isDark ? const Color(0xFF264F78) : const Color(0xFFADD6FF))
-            .withValues(alpha: 0.6),
+        selection: selection.withValues(alpha: 0.6),
+        // 1:1: `editor.inactiveSelectionBackground` is the selection colour at
+        // half opacity (`transparent(editorSelectionBackground, 0.5)`).
+        inactiveSelection: selection.withValues(alpha: 0.3),
         currentLine:
             isDark ? const Color(0xFF282828) : const Color(0xFFF3F3F3),
         indentGuide: fg.withValues(alpha: isDark ? 0.16 : 0.20),
@@ -681,6 +686,7 @@ class SemiCodeTheme {
       background: Color(0xFFFFFFFE),
       foreground: Color(0xFF000000),
       selection: Color(0xFFADD6FF),
+      inactiveSelection: Color(0xFFE5EBF1),
       currentLine: Color(0xFFF3F3F3),
       indentGuide: Color(0xFFD3D3D3),
       indentGuideActive: Color(0xFF939393),
@@ -693,6 +699,7 @@ class SemiCodeTheme {
       background: Color(0xFF1E1E1E),
       foreground: Color(0xFFD4D4D4),
       selection: Color(0xFF264F78),
+      inactiveSelection: Color(0xFF3A3D41),
       currentLine: Color(0xFF282828),
       indentGuide: Color(0xFF404040),
       indentGuideActive: Color(0xFF707070),

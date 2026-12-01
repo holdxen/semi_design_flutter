@@ -113,6 +113,7 @@ class EditorLayerColors {
     required this.selection,
     required this.currentLine,
     this.currentLineBorder,
+    this.inactiveSelection,
     this.indentGuide,
     this.indentGuideActive,
   });
@@ -120,6 +121,10 @@ class EditorLayerColors {
   final ui.Color background;
   final ui.Color foreground;
   final ui.Color selection;
+
+  /// 1:1: `editor.inactiveSelectionBackground` — used while the editor is unfocused.
+  final ui.Color? inactiveSelection;
+
   final ui.Color currentLine;
   final ui.Color? currentLineBorder;
   final ui.Color? indentGuide;

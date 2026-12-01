@@ -4,7 +4,7 @@
 // the text, carets over it, and the caret-only path must skip the expensive text
 // layer. Those are the invariants that Monaco encodes in DOM append order and
 // that a `CustomPainter` gets wrong silently.
-import 'dart:ui' show Canvas, ClipOp, Offset, Paint, Rect, Size;
+import 'dart:ui' show Canvas, ClipOp, Offset, Paint, Path, Rect, Size;
 
 import 'package:flutter/painting.dart' show Color, TextStyle;
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +28,18 @@ class _Recorder implements Canvas {
           '${rect.top.toStringAsFixed(0)},'
           '${rect.width.toStringAsFixed(0)},'
           '${rect.height.toStringAsFixed(0)})');
+
+  final List<Color> fillColors = <Color>[];
+
+  @override
+  void drawPath(Path path, Paint paint) {
+    fillColors.add(paint.color);
+    final Rect bounds = path.getBounds();
+    calls.add('path(${bounds.left.toStringAsFixed(0)},'
+        '${bounds.top.toStringAsFixed(0)},'
+        '${bounds.width.toStringAsFixed(0)},'
+        '${bounds.height.toStringAsFixed(0)})');
+  }
 
   @override
   void drawLine(Offset p1, Offset p2, Paint paint) =>
@@ -284,7 +296,7 @@ void main() {
           selection: Range(1, 2, 1, 3)));
 
       // column 2 -> x = 50 + 1*8 = 58; width = 8.
-      expect(recorder.calls, contains('rect(58,0,8,20)'));
+      expect(recorder.calls, contains('path(58,0,8,20)'));
     });
 
     test('a multi-line selection paints one rect per line', () {
@@ -296,11 +308,30 @@ void main() {
       layer.paint(_context(recorder, doc,
           selection: Range(1, 2, 3, 2)));
 
-      final int rects =
-          recorder.calls.where((String c) => c.startsWith('rect')).length;
+      final int pieces =
+          recorder.calls.where((String c) => c.startsWith('path')).length;
       // Line 1: the text + a line-break stub; line 2: full width + stub;
       // line 3: up to column 2.
-      expect(rects, greaterThanOrEqualTo(3));
+      expect(pieces, 3);
+    });
+
+    test('an unfocused editor uses the inactive selection colour', () {
+      final _Recorder recorder = _Recorder();
+      final Document doc = Document.create('abcdef');
+      const EditorSelectionsLayer layer = EditorSelectionsLayer(
+        color: Color(0xFF0000FF),
+        inactiveColor: Color(0xFF00FF00),
+      );
+
+      layer.paint(_context(recorder, doc,
+          selection: Range(1, 1, 1, 3), focused: false));
+      expect(recorder.fillColors, isNotEmpty);
+      expect(recorder.fillColors, everyElement(const Color(0xFF00FF00)));
+
+      recorder.fillColors.clear();
+      layer.paint(_context(recorder, doc, selection: Range(1, 1, 1, 3)));
+      expect(recorder.fillColors, isNotEmpty);
+      expect(recorder.fillColors, everyElement(const Color(0xFF0000FF)));
     });
   });
 

@@ -481,6 +481,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final bool meta = pressed.contains(LogicalKeyboardKey.metaLeft) ||
         pressed.contains(LogicalKeyboardKey.metaRight);
 
+    // 1:1: Cmd/Ctrl+A → `selectAll` (the default keybinding in
+    // `coreCommands.ts`). A fourth click reaches the same handler.
+    if ((control || meta) && event.logicalKey == LogicalKeyboardKey.keyA) {
+      _selectAll();
+      return KeyEventResult.handled;
+    }
+
     final CursorMove? move = _moveForKey(event.logicalKey,
         shift: shift, control: control, meta: meta);
     if (move == null) return KeyEventResult.ignored;
@@ -595,20 +602,41 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final bool sameTarget = target != null && target == _lastClickTarget;
     final bool inTime = now.difference(_lastClickTime) <= _multiClickInterval;
 
-    // A click sequence continues only when it retargets the same character in time.
-    _clickCount = sameTarget && inTime ? (_clickCount % 3) + 1 : 1;
+    // 1:1: `MouseDownState.trySetCount` — a sequence continues only when it
+    // retargets the same character in time. Four or more clicks mean "select all"
+    // (`ViewController.onMouseDown` dispatches `mouseDownCount >= 4` to
+    // `_selectAll`), so the counter must keep growing instead of wrapping.
+    _clickCount = sameTarget && inTime ? _clickCount + 1 : 1;
     _lastClickTarget = target;
     _lastClickTime = now;
 
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+
     switch (_clickCount) {
-      case 2:
-        if (target != null) _selectWordAt(target);
+      case >= 4:
+        _selectAll();
       case 3:
         if (target != null) _selectLineAt(target);
+      case 2:
+        if (target != null) _selectWordAt(target);
       default:
-        // A single click collapses the selection: the anchor moves to the click point.
-        _reportCaretAt(localPosition, extend: false);
+        // A plain click collapses the selection; Shift+click keeps the anchor and
+        // extends to the click point, which is Monaco's `inSelectionMode`.
+        _reportCaretAt(localPosition, extend: shift);
     }
+  }
+
+  /// Selects the whole document.
+  ///
+  /// 1:1: `ViewController._selectAll` — reached by a fourth click or Cmd/Ctrl+A.
+  void _selectAll() {
+    if (!_selection.selectAll(widget.document)) return;
+    restartCaretBlink();
+    widget.onCaretMoved?.call(_selection.caret);
+    widget.onSelectionChanged?.call(_selection.selectionRange);
   }
 
   /// Double-click: select the word at [position].
@@ -837,7 +865,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             color: widget.colors.currentLine,
             borderColor: widget.colors.currentLineBorder,
           ),
-        EditorSelectionsLayer(color: widget.colors.selection),
+        EditorSelectionsLayer(
+          color: widget.colors.selection,
+          inactiveColor: widget.colors.inactiveSelection,
+        ),
         if (widget.showIndentGuides)
           EditorIndentGuidesLayer(
             guideColor: widget.colors.indentGuide,
@@ -1313,9 +1344,10 @@ void restartCaretBlink() => _blinkEpoch = DateTime.now();
 /// Convenience: a default light/dark palette.
 abstract final class EditorLayerPalettes {
   static const EditorLayerColors light = EditorLayerColors(
-    background: Color(0xFFFFFFFF),
+    background: Color(0xFFFFFFFE),
     foreground: Color(0xFF000000),
-    selection: Color(0x6681C7E8),
+    selection: Color(0xFFADD6FF),
+    inactiveSelection: Color(0xFFE5EBF1),
     currentLine: Color(0xFFF3F3F3),
     indentGuide: Color(0xFFD3D3D3),
     indentGuideActive: Color(0xFF939393),
@@ -1324,7 +1356,8 @@ abstract final class EditorLayerPalettes {
   static const EditorLayerColors dark = EditorLayerColors(
     background: Color(0xFF1E1E1E),
     foreground: Color(0xFFD4D4D4),
-    selection: Color(0x66264F78),
+    selection: Color(0xFF264F78),
+    inactiveSelection: Color(0xFF3A3D41),
     currentLine: Color(0xFF282828),
     indentGuide: Color(0xFF404040),
     indentGuideActive: Color(0xFF707070),

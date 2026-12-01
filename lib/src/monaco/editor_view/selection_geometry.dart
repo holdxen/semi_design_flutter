@@ -1,0 +1,187 @@
+// Geometry for the selection layer.
+//
+// 1:1 reference: `SelectionsOverlay._getVisibleRangesWithStyle` +
+// `_enrichVisibleRangesWithStyle` in
+// `src/vs/editor/browser/viewParts/selections/selections.ts`, together with the
+// range construction in `ViewLines.linesVisibleRangesForRange(..., includeNewLines: true)`.
+//
+// Two things are easy to get subtly wrong, and both are visible as soon as the
+// selection colour is opaque:
+//
+//   * a line break is one *full* character wide, not a sliver;
+//   * the corners are classified per side (convex / concave / flat) relative to the
+//     neighbouring lines, so a stepped selection joins up with a fillet instead of a
+//     hard notch.
+//
+// The classification is computed against the real neighbouring lines (including the
+// ones just outside the viewport), which is what Monaco's previous-frame cache
+// converges to. Doing it directly avoids a one-frame hiccup when scrolling into a
+// selection.
+
+import 'dart:math' as math;
+import 'dart:ui' show Rect;
+
+import '../textbuffer/document.dart';
+import '../textbuffer/range.dart';
+import 'editor_layer.dart';
+
+/// 1:1: `CornerStyle` in `selections.ts`.
+enum SelectionCornerStyle {
+  /// Render a normal, convex rounded corner.
+  extern,
+
+  /// Render a concave fillet (the selection steps outward on this side).
+  intern,
+
+  /// No rounding: the edge continues straight into the neighbouring line.
+  flat,
+}
+
+/// One line's selection rectangle, with the style of each of its four corners.
+class SelectionPiece {
+  const SelectionPiece({
+    required this.lineNumber,
+    required this.rect,
+    required this.topLeft,
+    required this.topRight,
+    required this.bottomLeft,
+    required this.bottomRight,
+  });
+
+  final int lineNumber;
+  final Rect rect;
+
+  final SelectionCornerStyle topLeft;
+  final SelectionCornerStyle topRight;
+  final SelectionCornerStyle bottomLeft;
+  final SelectionCornerStyle bottomRight;
+
+  @override
+  String toString() =>
+      'SelectionPiece(line: $lineNumber, rect: $rect, '
+      'tl: $topLeft, tr: $topRight, bl: $bottomLeft, br: $bottomRight)';
+}
+
+/// Builds the visible pieces for [selection].
+///
+/// [geometry] supplies the scroll offsets, line height and column metrics;
+/// [document] supplies the line contents (the last line's end column and the
+/// newline width of lines that continue).
+List<SelectionPiece> selectionPieces({
+  required EditorLayerGeometry geometry,
+  required Document document,
+  required Range selection,
+}) {
+  if (selection.isEmptyRange()) return const <SelectionPiece>[];
+
+  final int firstVisibleLine = math.max(
+    selection.startLineNumber,
+    geometry.firstVisibleLine,
+  );
+  final int lastVisibleLine = math.min(
+    selection.endLineNumber,
+    geometry.lastVisibleLine,
+  );
+  if (firstVisibleLine > lastVisibleLine) return const <SelectionPiece>[];
+
+  // 1:1: `epsilon = typicalHalfwidthCharacterWidth / 4`. It absorbs sub-pixel
+  // differences so a column that "lines up" is treated as the same edge.
+  final double epsilon = geometry.charWidth / 4;
+
+  _LineRange rangeFor(int lineNumber) {
+    final bool isFirst = lineNumber == selection.startLineNumber;
+    final bool continues = lineNumber < selection.endLineNumber;
+    final int startColumn = isFirst ? selection.startColumn : 1;
+    final int endColumn = continues
+        ? document.getLineMaxColumn(lineNumber)
+        : selection.endColumn;
+
+    final double left = geometry.columnLeft(
+      startColumn,
+      lineNumber: lineNumber,
+    );
+    double right = geometry.columnLeft(endColumn, lineNumber: lineNumber);
+    if (continues) {
+      // 1:1: `ViewLines.getVisibleRangesForRange` adds
+      // `typicalHalfwidthCharacterWidth` when the line break belongs to the
+      // selection. The break is a whole character, not a fraction of one.
+      right += geometry.charWidth;
+    }
+    return _LineRange(left, right);
+  }
+
+  final List<SelectionPiece> pieces = <SelectionPiece>[];
+
+  for (
+    int lineNumber = firstVisibleLine;
+    lineNumber <= lastVisibleLine;
+    lineNumber++
+  ) {
+    final _LineRange cur = rangeFor(lineNumber);
+
+    SelectionCornerStyle topLeft = SelectionCornerStyle.extern;
+    SelectionCornerStyle topRight = SelectionCornerStyle.extern;
+    SelectionCornerStyle bottomLeft = SelectionCornerStyle.extern;
+    SelectionCornerStyle bottomRight = SelectionCornerStyle.extern;
+
+    // 1:1: look above.
+    if (lineNumber > selection.startLineNumber) {
+      final _LineRange prev = rangeFor(lineNumber - 1);
+      if ((cur.left - prev.left).abs() < epsilon) {
+        topLeft = SelectionCornerStyle.flat;
+      } else if (cur.left > prev.left) {
+        topLeft = SelectionCornerStyle.intern;
+      }
+
+      if ((cur.right - prev.right).abs() < epsilon) {
+        topRight = SelectionCornerStyle.flat;
+      } else if (prev.left < cur.right && cur.right < prev.right) {
+        topRight = SelectionCornerStyle.intern;
+      }
+    }
+
+    // 1:1: look below. Note the asymmetry: the left check requires the corner to
+    // sit inside the next line's range, the right one only needs the next line to
+    // extend further right. That is upstream's condition, not a transcription bug.
+    if (lineNumber < selection.endLineNumber) {
+      final _LineRange next = rangeFor(lineNumber + 1);
+      if ((cur.left - next.left).abs() < epsilon) {
+        bottomLeft = SelectionCornerStyle.flat;
+      } else if (next.left < cur.left && cur.left < next.right) {
+        bottomLeft = SelectionCornerStyle.intern;
+      }
+
+      if ((cur.right - next.right).abs() < epsilon) {
+        bottomRight = SelectionCornerStyle.flat;
+      } else if (cur.right < next.right) {
+        bottomRight = SelectionCornerStyle.intern;
+      }
+    }
+
+    final double top = geometry.lineTop(lineNumber);
+    pieces.add(
+      SelectionPiece(
+        lineNumber: lineNumber,
+        rect: Rect.fromLTRB(
+          cur.left,
+          top,
+          cur.right,
+          top + geometry.lineHeight,
+        ),
+        topLeft: topLeft,
+        topRight: topRight,
+        bottomLeft: bottomLeft,
+        bottomRight: bottomRight,
+      ),
+    );
+  }
+
+  return pieces;
+}
+
+class _LineRange {
+  const _LineRange(this.left, this.right);
+
+  final double left;
+  final double right;
+}

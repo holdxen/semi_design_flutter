@@ -330,7 +330,7 @@ void main() {
           reason: 'the range must end at the next line start so the newline is included');
     });
 
-    testWidgets('a fourth click starts a new sequence',
+    testWidgets('a fourth click selects all',
         (WidgetTester tester) async {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'abc\ndef')));
       await tester.pump();
@@ -348,11 +348,55 @@ void main() {
       }
       expect(_paintedRange(tester), Range(1, 1, 2, 1));
 
-      // The fourth click of a sequence is a single click again.
+      // 1:1: `ViewController` sends `mouseDownCount >= 4` to `selectAll`.
       await tester.tapAt(target);
       await tester.pump();
-      expect(_paintedRange(tester).isEmptyRange(), isTrue,
-          reason: 'click 4 restarts at a plain caret');
+      expect(_paintedRange(tester), Range(1, 1, 2, 4),
+          reason: 'click 4 selects the whole document');
     });
   });
+
+  group('shift click', () {
+    testWidgets('extends from the existing anchor', (WidgetTester tester) async {
+      await tester.pumpWidget(_host(const SemiCodeView(
+        text: 'abcdefgh',
+        initialCaret: Position(1, 3),
+      )));
+      await tester.pump();
+      await _focus(tester);
+
+      final Rect editor = tester.getRect(find.byType(MonacoEditorView));
+      final double charWidth = tester
+          .widget<MonacoEditorView>(find.byType(MonacoEditorView))
+          .metrics
+          .charWidth;
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tapAt(
+          Offset(editor.left + charWidth * 5 + 2, editor.top + 8));
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+
+      expect(_paintedRange(tester), Range(1, 3, 1, 6),
+          reason: 'the anchor stays at column 3; the click moves the caret to 6');
+    });
+  });
+
+  group('select all', () {
+    testWidgets('Cmd/Ctrl+A selects the whole document',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_host(const SemiCodeView(text: 'abc\ndef')));
+      await tester.pump();
+      await _focus(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+
+      expect(_paintedRange(tester), Range(1, 1, 2, 4));
+    });
+  });
+
 }

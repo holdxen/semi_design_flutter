@@ -18,6 +18,7 @@ void main() {
       expect(c.background, const Color(0xFFFFFFFE));
       expect(c.foreground, const Color(0xFF000000));
       expect(c.selection, const Color(0xFFADD6FF));
+      expect(c.inactiveSelection, const Color(0xFFE5EBF1));
       expect(c.currentLine, const Color(0xFFF3F3F3));
       expect(c.indentGuide, const Color(0xFFD3D3D3));
       expect(c.indentGuideActive, const Color(0xFF939393));
@@ -34,6 +35,7 @@ void main() {
       expect(c.background, const Color(0xFF1E1E1E));
       expect(c.foreground, const Color(0xFFD4D4D4));
       expect(c.selection, const Color(0xFF264F78));
+      expect(c.inactiveSelection, const Color(0xFF3A3D41));
       expect(c.currentLine, const Color(0xFF282828));
       expect(c.indentGuide, const Color(0xFF404040));
       expect(c.indentGuideActive, const Color(0xFF707070));
