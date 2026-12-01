@@ -1,6 +1,7 @@
 import 'package:example/pages/anchor.dart';
 import 'package:example/pages/backtop.dart';
 import 'package:example/pages/autocomplete.dart';
+import 'package:example/pages/code_view.dart';
 import 'package:example/pages/avatar.dart';
 import 'package:example/pages/badge.dart';
 import 'package:example/pages/banner.dart';
@@ -144,6 +145,14 @@ const List<DemoGroup> demoGroups = [
   // 官方侧栏 itemsArr：基础 → Plus 组件 → 输入类。
   DemoGroup('Plus 组件', [
     DemoSpec('cropper', 'Cropper 图片裁切', 'doc-cropper.svg', CropperPage()),
+  ]),
+  DemoGroup('编辑器', [
+    DemoSpec(
+      'codeView',
+      'CodeView 只读代码查看器',
+      'doc-input.svg',
+      CodeViewPage(),
+    ),
   ]),
   DemoGroup('输入类', [
     DemoSpec(

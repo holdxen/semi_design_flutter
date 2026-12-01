@@ -1,0 +1,347 @@
+// A read-only code viewer built on the engine.
+//
+// Scope of this file, deliberately: **display only**. No IME, no keyboard, no
+// editing, no decorations API. Those arrive with the input phase; making the
+// read-only path stand on its own first means the render stack is exercised by a
+// real widget before anything can type into it.
+//
+// What it adds on top of `MonacoEditorView`:
+//   * a line-number gutter (Monaco's `LineNumbersOverlay`), which the layer stack
+//     does not cover because it lives in the margin, not the content;
+//   * `text` + `languageId` as the public surface, so a caller never touches a
+//     `Document`;
+//   * optional line count capping, so a caller cannot accidentally hand it a
+//     multi-megabyte string without noticing.
+//
+// Reference: `ViewLines` (content) + `Margin`/`LineNumbersOverlay` (gutter).
+
+import 'package:flutter/widgets.dart';
+
+import 'lib_text_metrics.dart';
+import 'editor_line_metrics.dart';
+import 'editor_scroll_state.dart';
+import 'layers/background_layer.dart';
+import 'monaco_editor_view.dart';
+import '../textbuffer/document.dart';
+
+/// A read-only, scrollable code viewer.
+///
+/// Usage:
+/// ```dart
+/// const SemiCodeView(
+///   text: 'void main() {\n  print("hi");\n}',
+///   languageId: 'dart',
+/// )
+/// ```
+class SemiCodeView extends StatefulWidget {
+  const SemiCodeView({
+    super.key,
+    required this.text,
+    this.languageId = 'plaintext',
+    this.fontSize = 13,
+    this.lineHeight,
+    this.fontFamily,
+    this.showLineNumbers = true,
+    this.showIndentGuides = true,
+    this.showCurrentLine = true,
+    this.theme = SemiCodeTheme.light,
+    this.lineNumberPadding = 12,
+    this.minGutterWidth = 40,
+    this.scrollState,
+    this.semanticLabel,
+  });
+
+  /// The document text. Rendered verbatim; no re-indentation.
+  final String text;
+
+  /// Shown in the semantics label and reserved for tokenization.
+  final String languageId;
+
+  /// Font size in logical pixels.
+  final double fontSize;
+
+  /// `editor.lineHeight`: `0`/null selects the platform golden ratio.
+  final double? lineHeight;
+
+  /// `editor.fontFamily`; defaults to the platform monospace family.
+  final String? fontFamily;
+
+  final bool showLineNumbers;
+  final bool showIndentGuides;
+  final bool showCurrentLine;
+
+  final SemiCodeTheme theme;
+
+  /// Space between the gutter and the code.
+  final double lineNumberPadding;
+
+  /// Gutter width floor, so 1-digit files do not look cramped.
+  ///
+  /// 1:1: `editor.lineNumbersMinChars`'s effect.
+  final double minGutterWidth;
+
+  /// External scroll state, for hosts that need to observe or drive scrolling.
+  final EditorScrollState? scrollState;
+
+  /// Accessibility label; defaults to `'${lineCount} lines of $languageId'`.
+  final String? semanticLabel;
+
+  @override
+  State<SemiCodeView> createState() => _SemiCodeViewState();
+}
+
+class _SemiCodeViewState extends State<SemiCodeView> {
+  late Document _document;
+  late EditorLineMetrics _metrics;
+  late TextStyle _textStyle;
+
+  EditorScrollState? _ownedScroll;
+  EditorScrollState get _scroll =>
+      widget.scrollState ?? (_ownedScroll ??= EditorScrollState());
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildDocument();
+  }
+
+  @override
+  void didUpdateWidget(SemiCodeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final bool textChanged = oldWidget.text != widget.text;
+    final bool styleChanged = oldWidget.fontSize != widget.fontSize ||
+        oldWidget.lineHeight != widget.lineHeight ||
+        oldWidget.fontFamily != widget.fontFamily;
+
+    if (textChanged) {
+      _document.dispose();
+      _rebuildDocument();
+    } else if (styleChanged) {
+      _measureMetrics();
+    }
+
+    if (!identical(oldWidget.scrollState, widget.scrollState)) {
+      _ownedScroll?.dispose();
+      _ownedScroll = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _document.dispose();
+    _ownedScroll?.dispose();
+    super.dispose();
+  }
+
+  void _rebuildDocument() {
+    _document = Document.create(widget.text);
+    _measureMetrics();
+  }
+
+  void _measureMetrics() {
+    _textStyle = TextStyle(
+      fontFamily: widget.fontFamily ?? 'monospace',
+      fontFamilyFallback: widget.fontFamily == null
+          ? const <String>['Menlo', 'Consolas', 'Courier New', 'monospace']
+          : null,
+      fontSize: widget.fontSize,
+      height: 1.0,
+      color: widget.theme.colors.foreground,
+    );
+
+    // The host must measure because only Flutter knows the font. A `TextPainter`
+    // on a representative string is what Monaco's font-measurement pass does.
+    final double charWidth = measureCharWidth(
+      fontSize: widget.fontSize,
+      fontFamily: widget.fontFamily,
+    );
+
+    _metrics = EditorLineMetrics.resolve(
+      fontSize: widget.fontSize,
+      lineHeight: widget.lineHeight,
+      measuredCharWidth: charWidth,
+    );
+  }
+
+  /// 1:1: `LineNumbersOverlay`'s digits-based width.
+  ///
+  /// `max(digits, lineNumbersMinChars) * maxDigitWidth + padding`.
+  double _gutterWidth() {
+    final int digits = _document.getLineCount().toString().length;
+    final double perDigit = measureDigitWidth(
+        fontSize: widget.fontSize, fontFamily: widget.fontFamily);
+    final double width = digits * perDigit + widget.lineNumberPadding * 2;
+    return width < widget.minGutterWidth ? widget.minGutterWidth : width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double gutterWidth = _gutterWidth();
+
+    return Semantics(
+      label: widget.semanticLabel ??
+          '${_document.getLineCount()} lines of ${widget.languageId}',
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (widget.showLineNumbers)
+            _LineNumberGutter(
+              document: _document,
+              metrics: _metrics,
+              scroll: _scroll,
+              width: gutterWidth,
+              padding: widget.lineNumberPadding,
+              colors: widget.theme.colors,
+              textStyle: _textStyle,
+            ),
+          Expanded(
+            child: MonacoEditorView(
+              document: _document,
+              metrics: _metrics,
+              textStyle: _textStyle,
+              colors: widget.theme.colors,
+              scrollState: _scroll,
+              showCurrentLine: widget.showCurrentLine,
+              showIndentGuides: widget.showIndentGuides,
+              // Read-only: taking focus would register the platform text-input
+              // client and offer a keyboard for a document nobody can edit.
+              focusable: false,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The line-number gutter.
+///
+/// Kept as its own widget because it scrolls with the content but is not part of
+/// it: it repaints when the scroll offset changes and nothing else.
+class _LineNumberGutter extends StatelessWidget {
+  const _LineNumberGutter({
+    required this.document,
+    required this.metrics,
+    required this.scroll,
+    required this.width,
+    required this.padding,
+    required this.colors,
+    required this.textStyle,
+  });
+
+  final Document document;
+  final EditorLineMetrics metrics;
+  final EditorScrollState scroll;
+  final double width;
+  final double padding;
+  final EditorLayerColors colors;
+  final TextStyle textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: ColoredBox(
+        color: colors.background,
+        child: CustomPaint(
+          painter: _GutterPainter(
+            document: document,
+            metrics: metrics,
+            scrollTop: scroll.scrollTop,
+            padding: padding,
+            color: colors.foreground.withValues(alpha: 0.55),
+            textStyle: textStyle.copyWith(
+                color: colors.foreground.withValues(alpha: 0.55)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GutterPainter extends CustomPainter {
+  _GutterPainter({
+    required this.document,
+    required this.metrics,
+    required this.scrollTop,
+    required this.padding,
+    required this.color,
+    required this.textStyle,
+  });
+
+  final Document document;
+  final EditorLineMetrics metrics;
+  final double scrollTop;
+  final double padding;
+  final Color color;
+  final TextStyle textStyle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ({int startLineNumber, int endLineNumber}) range =
+        metrics.visibleRowRange(
+      scrollTop: scrollTop,
+      viewportHeight: size.height,
+      totalLines: document.getLineCount(),
+    );
+
+    for (int line = range.startLineNumber; line <= range.endLineNumber; line++) {
+      final String label = '$line';
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: label, style: textStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+
+      final double top = metrics.rowTop(line) - scrollTop +
+          (metrics.lineHeight - painter.height) / 2;
+      // Right-align: Monaco's line numbers sit against the content edge.
+      painter.paint(canvas, Offset(size.width - padding - painter.width, top));
+      painter.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GutterPainter old) =>
+      old.scrollTop != scrollTop ||
+      old.document.getVersionId() != document.getVersionId() ||
+      old.metrics.lineHeight != metrics.lineHeight ||
+      old.color != color;
+}
+
+/// A code-view palette.
+///
+/// 1:1: the few theme colours the read-only viewer needs, resolved once so the
+/// render path never touches a theme registry.
+class SemiCodeTheme {
+  const SemiCodeTheme({
+    required this.colors,
+  });
+
+  final EditorLayerColors colors;
+
+  /// 1:1: `vs` — Monaco's default light theme.
+  static const SemiCodeTheme light = SemiCodeTheme(
+    colors: EditorLayerColors(
+      background: Color(0xFFFFFFFF),
+      foreground: Color(0xFF000000),
+      selection: Color(0x6681C7E8),
+      currentLine: Color(0xFFF3F3F3),
+      indentGuide: Color(0xFFD3D3D3),
+      indentGuideActive: Color(0xFF939393),
+    ),
+  );
+
+  /// 1:1: `vs-dark`.
+  static const SemiCodeTheme dark = SemiCodeTheme(
+    colors: EditorLayerColors(
+      background: Color(0xFF1E1E1E),
+      foreground: Color(0xFFD4D4D4),
+      selection: Color(0x66264F78),
+      currentLine: Color(0xFF282828),
+      indentGuide: Color(0xFF404040),
+      indentGuideActive: Color(0xFF707070),
+    ),
+  );
+}

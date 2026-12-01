@@ -53,6 +53,7 @@ class MonacoEditorView extends StatefulWidget {
     this.showIndentGuides = true,
     this.scrollBy = const Offset(0, 60),
     this.overscanRows = 2,
+    this.focusable = true,
   });
 
   final Document document;
@@ -81,6 +82,12 @@ class MonacoEditorView extends StatefulWidget {
   final Offset scrollBy;
 
   final int overscanRows;
+
+  /// Whether tapping the view takes focus.
+  ///
+  /// A read-only viewer sets this false: taking focus would register the platform
+  /// text-input client and offer a keyboard for a document nobody can type into.
+  final bool focusable;
 
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
@@ -190,14 +197,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView> {
         ),
       ];
 
-      return Focus(
-        focusNode: _focus,
-        child: Listener(
-          onPointerSignal: _handlePointerSignal,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _focus.requestFocus(),
-            child: Stack(
+      final Widget content = Listener(
+        onPointerSignal: _handlePointerSignal,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.focusable ? () => _focus.requestFocus() : null,
+          child: Stack(
               children: <Widget>[
                 // The document's own background, then the rows.
                 Positioned.fill(
@@ -228,8 +233,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView> {
               ],
             ),
           ),
-        ),
-      );
+        );
+
+      return widget.focusable
+          ? Focus(focusNode: _focus, child: content)
+          : content;
     });
   }
 }
