@@ -304,10 +304,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   void _seedSelectionFromWidget() {
     final Range? given = widget.selection;
     if (given == null) return;
-    _selection.set(SelectionState(
-      anchor: Position(given.startLineNumber, given.startColumn),
-      caret: Position(given.endLineNumber, given.endColumn),
-    ));
+    _selection.set(
+      SelectionState(
+        anchor: Position(given.startLineNumber, given.startColumn),
+        caret: Position(given.endLineNumber, given.endColumn),
+      ),
+    );
   }
 
   void _onBlinkTick(Duration _) {
@@ -349,10 +351,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final bool selectionValueChanged = oldRange == null
         ? newRange != null
         : newRange == null ||
-            oldRange.startLineNumber != newRange.startLineNumber ||
-            oldRange.startColumn != newRange.startColumn ||
-            oldRange.endLineNumber != newRange.endLineNumber ||
-            oldRange.endColumn != newRange.endColumn;
+              oldRange.startLineNumber != newRange.startLineNumber ||
+              oldRange.startColumn != newRange.startColumn ||
+              oldRange.endLineNumber != newRange.endLineNumber ||
+              oldRange.endColumn != newRange.endColumn;
     if (selectionValueChanged && newRange != null) {
       _seedSelectionFromWidget();
     }
@@ -382,15 +384,19 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// in the middle. The speed grows with how far past the edge the pointer is.
   static double _autoScrollDelta(double position, double extent) {
     if (extent <= 0) return 0;
-    final double edge = _autoScrollEdge < extent / 2 ? _autoScrollEdge : extent / 2;
+    final double edge = _autoScrollEdge < extent / 2
+        ? _autoScrollEdge
+        : extent / 2;
     if (edge <= 0) return 0;
     if (position < edge) {
       final double intensity = ((edge - position) / edge).clamp(0.0, 1.0);
       return -_autoScrollMaxStep * (0.25 + 0.75 * intensity);
     }
     if (position > extent - edge) {
-      final double intensity =
-          ((position - (extent - edge)) / edge).clamp(0.0, 1.0);
+      final double intensity = ((position - (extent - edge)) / edge).clamp(
+        0.0,
+        1.0,
+      );
       return _autoScrollMaxStep * (0.25 + 0.75 * intensity);
     }
     return 0;
@@ -403,7 +409,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       _stopAutoScroll();
       return;
     }
-    final bool wants = _autoScrollDelta(position.dx, _lastViewportWidth) != 0 ||
+    final bool wants =
+        _autoScrollDelta(position.dx, _lastViewportWidth) != 0 ||
         _autoScrollDelta(position.dy, _lastViewportHeight) != 0;
     if (wants) {
       if (!_autoScrollTicker.isActive) _autoScrollTicker.start();
@@ -481,13 +488,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
-    final bool control = pressed.contains(LogicalKeyboardKey.controlLeft) ||
+    final bool control =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
         pressed.contains(LogicalKeyboardKey.controlRight);
     // `meta` matters on macOS, where Ctrl+Left is word-left on Windows but Cmd+Left is
     // line-start. Both are accepted so the editor behaves the same on either platform.
-    final bool meta = pressed.contains(LogicalKeyboardKey.metaLeft) ||
+    final bool meta =
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
         pressed.contains(LogicalKeyboardKey.metaRight);
 
     // 1:1: Cmd/Ctrl+A → `selectAll` (the default keybinding in
@@ -497,8 +507,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       return KeyEventResult.handled;
     }
 
-    final CursorMove? move = _moveForKey(event.logicalKey,
-        shift: shift, control: control, meta: meta);
+    final CursorMove? move = _moveForKey(
+      event.logicalKey,
+      shift: shift,
+      control: control,
+      meta: meta,
+    );
     if (move == null) return KeyEventResult.ignored;
 
     // The caret, not the range's start: a backwards selection's caret is the range's
@@ -621,7 +635,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
 
     switch (_clickCount) {
@@ -687,18 +702,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (totalRows <= 0) return null;
 
     final double contentY = localPosition.dy + _scroll.scrollTop;
-    final int row = widget.metrics
-        .rowAtContentY(contentY)
-        .clamp(1, totalRows);
-    final String rowText = viewModel?.getLine(row).content ??
-        widget.document.getLineContent(row);
+    final int row = widget.metrics.rowAtContentY(contentY).clamp(1, totalRows);
+    final String rowText =
+        viewModel?.getLine(row).content ?? widget.document.getLineContent(row);
 
     final double contentX = localPosition.dx + _scroll.scrollLeft;
     // `floor`, for the same reason as `_reportCaretAt`: character `i` spans
     // `[i * charWidth, (i + 1) * charWidth)` and column `i + 1` is the caret before it.
-    final int column = (contentX / widget.metrics.charWidth)
-            .floor()
-            .clamp(0, rowText.length) +
+    final int column =
+        (contentX / widget.metrics.charWidth).floor().clamp(0, rowText.length) +
         1;
 
     if (viewModel == null) return Position(row, column);
@@ -722,12 +734,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final EditorLineMetrics metrics = widget.metrics;
 
     final ViewModel? viewModel = widget.viewModel;
-    final int totalRows = viewModel?.viewLineCount ?? widget.document.getLineCount();
+    final int totalRows =
+        viewModel?.viewLineCount ?? widget.document.getLineCount();
     if (totalRows <= 0) return;
 
     final int row = metrics.rowAtContentY(contentY).clamp(1, totalRows);
-    final String rowText = viewModel?.getLine(row).content ??
-        widget.document.getLineContent(row);
+    final String rowText =
+        viewModel?.getLine(row).content ?? widget.document.getLineContent(row);
 
     // Column from the horizontal offset.
     //
@@ -749,8 +762,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // wrap segment. `viewToModelPosition` performs both translations.
         : viewModel.viewToModelPosition(Position(row, column));
 
-    final bool moved =
-        _selection.moveTo(modelPosition, extend: extend);
+    final bool moved = _selection.moveTo(modelPosition, extend: extend);
     // A caret that just arrived should be solid, not mid-fade — CSS restarts the animation
     // when the class is re-applied, which is what a caret move is.
     if (moved) restartCaretBlink();
@@ -761,7 +773,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   void _handlePointerSignal(PointerSignalEvent event) {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
     registerWheelScroll(
       event,
@@ -791,231 +804,207 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final List<Range>? given = widget.selections;
     if (given != null && given.isNotEmpty) return given.first;
     return _selection.selectionRange ??
-        Range(_selection.caret.lineNumber, _selection.caret.column,
-            _selection.caret.lineNumber, _selection.caret.column);
+        Range(
+          _selection.caret.lineNumber,
+          _selection.caret.column,
+          _selection.caret.lineNumber,
+          _selection.caret.column,
+        );
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (BuildContext context, BoxConstraints c) {
-      final double width = c.maxWidth.isFinite ? c.maxWidth : 0;
-      final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
-      _lastViewportHeight = height;
-      _lastViewportWidth = width;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints c) {
+        final double width = c.maxWidth.isFinite ? c.maxWidth : 0;
+        final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
+        _lastViewportHeight = height;
+        _lastViewportWidth = width;
 
-      // In view space the row count differs from the model line count (folds remove
-      // rows, wrapping adds them), and the scroll extent must follow the rows or the
-      // content would scroll past its end or stop short.
-      final int rowCount =
-          widget.viewModel?.viewLineCount ?? widget.document.getLineCount();
-      final double contentHeight = widget.metrics.contentHeight(rowCount);
-      // 1:1: Monaco `_getContentHeight` —— `scrollBeyondLastLine` 时补
-      // `viewportHeight - lineHeight` 的空白，使 `maxScrollTop == contentHeight - lineHeight`：
-      // 滚到底时**最后一行停在视口顶部、仍然可见**，其下方留白，而不是把文本全部滚没。
-      // 无条件补（不限于已溢出），这样原本不超过视口的短文本也能滚起来；但最后一行始终
-      // 不会消失（单行文本因已位于顶部，maxScrollTop 为 0）。
-      final double scrollHeight = widget.scrollBeyondLastLine
-          ? contentHeight + math.max(0, height - widget.metrics.lineHeight)
-          : contentHeight;
-      // `contentWidth` is the widest measured row, not the viewport width. Using the
-      // viewport width (an earlier version did) makes `maxScrollLeft` permanently 0,
-      // so horizontal scrolling silently does nothing.
-      final double contentWidth = _measuredContentWidth > width
-          ? _measuredContentWidth
-          : width;
-      _scroll.applyMetrics(
-        contentWidth: contentWidth,
-        contentHeight: scrollHeight,
-        viewportWidth: width,
-        viewportHeight: height,
-      );
+        // In view space the row count differs from the model line count (folds remove
+        // rows, wrapping adds them), and the scroll extent must follow the rows or the
+        // content would scroll past its end or stop short.
+        final int rowCount =
+            widget.viewModel?.viewLineCount ?? widget.document.getLineCount();
+        final double contentHeight = widget.metrics.contentHeight(rowCount);
+        // 1:1: Monaco `_getContentHeight` —— `scrollBeyondLastLine` 时补
+        // `viewportHeight - lineHeight` 的空白，使 `maxScrollTop == contentHeight - lineHeight`：
+        // 滚到底时**最后一行停在视口顶部、仍然可见**，其下方留白，而不是把文本全部滚没。
+        // 无条件补（不限于已溢出），这样原本不超过视口的短文本也能滚起来；但最后一行始终
+        // 不会消失（单行文本因已位于顶部，maxScrollTop 为 0）。
+        final double scrollHeight = widget.scrollBeyondLastLine
+            ? contentHeight + math.max(0, height - widget.metrics.lineHeight)
+            : contentHeight;
+        // `contentWidth` is the widest measured row, not the viewport width. Using the
+        // viewport width (an earlier version did) makes `maxScrollLeft` permanently 0,
+        // so horizontal scrolling silently does nothing.
+        final double contentWidth = _measuredContentWidth > width
+            ? _measuredContentWidth
+            : width;
+        _scroll.applyMetrics(
+          contentWidth: contentWidth,
+          contentHeight: scrollHeight,
+          viewportWidth: width,
+          viewportHeight: height,
+        );
 
-      final EditorLayerGeometry baseGeometry = LayerGeometryFromScroll.build(
-        metrics: widget.metrics,
-        scrollTop: _scroll.scrollTop,
-        scrollLeft: _scroll.scrollLeft,
-        viewport: Size(width, height),
-        contentLeft: 0,
-        document: widget.document,
-      );
+        final EditorLayerGeometry baseGeometry = LayerGeometryFromScroll.build(
+          metrics: widget.metrics,
+          scrollTop: _scroll.scrollTop,
+          scrollLeft: _scroll.scrollLeft,
+          viewport: Size(width, height),
+          contentLeft: 0,
+          document: widget.document,
+        );
 
-      // Enable the exact path when a built row's shaped width disagrees with
-      // `charWidth * length`. This costs one comparison per built row and makes the
-      // rectangles right for proportional fonts without paying for the lookup when the font
-      // is monospaced.
-      for (final MapEntry<int, RenderEditorLine> entry
-          in _rowRenderObjects.entries) {
-        final RenderEditorLine row = entry.value;
-        final int length = row.line.text.length;
-        if (length == 0) continue;
-        final double shaped = row.localOffsetOfColumn(length + 1);
-        if ((shaped - length * widget.metrics.charWidth).abs() > 0.5) {
-          _needsExactColumns = true;
-          break;
+        // Enable the exact path when a built row's shaped width disagrees with
+        // `charWidth * length`. This costs one comparison per built row and makes the
+        // rectangles right for proportional fonts without paying for the lookup when the font
+        // is monospaced.
+        for (final MapEntry<int, RenderEditorLine> entry
+            in _rowRenderObjects.entries) {
+          final RenderEditorLine row = entry.value;
+          final int length = row.line.text.length;
+          if (length == 0) continue;
+          final double shaped = row.localOffsetOfColumn(length + 1);
+          if ((shaped - length * widget.metrics.charWidth).abs() > 0.5) {
+            _needsExactColumns = true;
+            break;
+          }
         }
-      }
 
-      final EditorLayerGeometry geometry = EditorLayerGeometry(
-        viewport: baseGeometry.viewport,
-        scrollTop: baseGeometry.scrollTop,
-        scrollLeft: baseGeometry.scrollLeft,
-        lineHeight: baseGeometry.lineHeight,
-        charWidth: baseGeometry.charWidth,
-        contentLeft: baseGeometry.contentLeft,
-        paddingTop: baseGeometry.paddingTop,
-        firstVisibleLine: baseGeometry.firstVisibleLine,
-        lastVisibleLine: baseGeometry.lastVisibleLine,
-        columnOffset: _needsExactColumns ? _columnOffsetFor : null,
-      );
+        final EditorLayerGeometry geometry = EditorLayerGeometry(
+          viewport: baseGeometry.viewport,
+          scrollTop: baseGeometry.scrollTop,
+          scrollLeft: baseGeometry.scrollLeft,
+          lineHeight: baseGeometry.lineHeight,
+          charWidth: baseGeometry.charWidth,
+          contentLeft: baseGeometry.contentLeft,
+          paddingTop: baseGeometry.paddingTop,
+          firstVisibleLine: baseGeometry.firstVisibleLine,
+          lastVisibleLine: baseGeometry.lastVisibleLine,
+          columnOffset: _needsExactColumns ? _columnOffsetFor : null,
+        );
 
-      final List<EditorLayer> allLayers = <EditorLayer>[
-        if (widget.showCurrentLine)
-          EditorCurrentLineLayer(
-            color: widget.colors.currentLine,
-            borderColor: widget.colors.currentLineBorder,
+        final List<EditorLayer> allLayers = <EditorLayer>[
+          if (widget.showCurrentLine)
+            EditorCurrentLineLayer(
+              color: widget.colors.currentLine,
+              borderColor: widget.colors.currentLineBorder,
+            ),
+          EditorSelectionsLayer(
+            color: widget.colors.selection,
+            inactiveColor: widget.colors.inactiveSelection,
           ),
-        EditorSelectionsLayer(
-          color: widget.colors.selection,
-          inactiveColor: widget.colors.inactiveSelection,
-        ),
-        if (widget.showIndentGuides)
-          EditorIndentGuidesLayer(
-            guideColor: widget.colors.indentGuide,
-            activeGuideColor: widget.colors.indentGuideActive,
+          if (widget.showIndentGuides)
+            EditorIndentGuidesLayer(
+              guideColor: widget.colors.indentGuide,
+              activeGuideColor: widget.colors.indentGuideActive,
+            ),
+          if (widget.decorations.isNotEmpty)
+            EditorContentDecorationsLayer(decorations: widget.decorations),
+          _CaretLayer(
+            color: widget.colors.foreground,
+            style: widget.cursorStyle,
+            blinking: widget.cursorBlinking,
+            caretWidth: widget.cursorWidth,
+            alwaysVisible: widget.showCaretWhenUnfocused,
           ),
-        if (widget.decorations.isNotEmpty)
-          EditorContentDecorationsLayer(decorations: widget.decorations),
-        _CaretLayer(
-          color: widget.colors.foreground,
-          style: widget.cursorStyle,
-          blinking: widget.cursorBlinking,
-          caretWidth: widget.cursorWidth,
-          alwaysVisible: widget.showCaretWhenUnfocused,
-        ),
-      ];
+        ];
 
-      // Split at `viewLines`: before it paints under the glyphs, from it on paints over.
-      _underlayLayers = <EditorLayer>[
-        for (final EditorLayer layer in allLayers)
-          if (layer.kind.index < EditorLayerKind.viewLines.index) layer,
-      ];
-      _overlayLayers = <EditorLayer>[
-        for (final EditorLayer layer in allLayers)
-          if (layer.kind.index >= EditorLayerKind.viewLines.index) layer,
-      ];
+        // Split at `viewLines`: before it paints under the glyphs, from it on paints over.
+        _underlayLayers = <EditorLayer>[
+          for (final EditorLayer layer in allLayers)
+            if (layer.kind.index < EditorLayerKind.viewLines.index) layer,
+        ];
+        _overlayLayers = <EditorLayer>[
+          for (final EditorLayer layer in allLayers)
+            if (layer.kind.index >= EditorLayerKind.viewLines.index) layer,
+        ];
 
-      final Widget content = Listener(
-        onPointerSignal: _handlePointerSignal,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (TapDownDetails details) {
-            if (widget.focusable) _focus.requestFocus();
-            _pressPosition = details.localPosition;
-            _handleTapDown(details.localPosition);
-          },
-          // The pan recogniser's own press callback.
-          //
-          // `onTapDown` and `onPanStart` compete for the same pointer, and when the pan wins
-          // the tap gesture is cancelled — so a drag could not rely on `onTapDown` having run.
-          // `onPanDown` fires inside the pan recogniser, so the press point is always known
-          // here. Without it the anchor landed at the post-slop position, one character cell
-          // past where the user pressed.
-          //
-          // Overwrite, never `??=`: a plain click that ended in `onTapDown` leaves
-          // `_pressPosition` behind, and the next fast drag does not fire `onTapDown` at all
-          // (the tap recogniser is rejected before its 100ms deadline). Keeping the stale
-          // value anchored that drag at the *previous* click.
-          onPanDown: (DragDownDetails details) {
-            _pressPosition = details.localPosition;
-          },
-          onPanStart: (DragStartDetails details) {
-            if (widget.focusable) _focus.requestFocus();
-            // Anchor at the press point, then extend to where the pan actually began, so the
-            // first swept cell is already part of the selection.
-            _isDragging = true;
-            _dragPosition = details.localPosition;
-            _reportCaretAt(_pressPosition ?? details.localPosition, extend: false);
-            _reportCaretAt(details.localPosition, extend: true);
-            _updateAutoScroll();
-          },
-          onPanEnd: (DragEndDetails details) {
-            _pressPosition = null;
-            _endDrag();
-          },
-          onPanCancel: () {
-            _pressPosition = null;
-            _endDrag();
-          },
-          onPanUpdate: (DragUpdateDetails details) {
-            // …and every subsequent move extends it. A position past the viewport keeps
-            // scrolling (see `_updateAutoScroll`), which is what makes a selection drag
-            // able to reach lines that are off-screen.
-            _dragPosition = details.localPosition;
-            _reportCaretAt(details.localPosition, extend: true);
-            _updateAutoScroll();
-          },
-          child: Stack(
-              children: <Widget>[
-                // The editor surface, at the very bottom. Everything else composites over
-                // it: the underlays need something opaque below them, and the glyphs need
-                // something opaque below *them* — but only one such layer, or it would hide
-                // whatever was painted in between.
-                Positioned.fill(
-                  child: ColoredBox(color: widget.colors.background),
-                ),
-                // The overlay stack is split at `viewLines` and the rows sit between the
-                // halves. Monaco's order (`view.ts`) is
-                //     background -> selections -> indentGuides -> ViewLines -> ViewCursors
-                // — some overlays paint *under* the text and the rest *over* it. An earlier
-                // version put the whole stack above the rows, so the current-line highlight
-                // (an opaque colour) covered the caret's line and hid its text entirely.
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: EditorLayerStackView(
-                      // A named key so tests and diagnostics can tell the two stacks
-                      // apart: they carry identical selection state, but different layers.
-                      key: const ValueKey<String>('editor-underlays'),
-                      layers: _underlayLayers,
-                      geometry: geometry,
-                      document: widget.document,
-                      selection: _primarySelection,
-                      selections: _selections,
-                      focused: _focus.hasFocus,
-                    ),
+        final Widget content = Listener(
+          onPointerSignal: _handlePointerSignal,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (TapDownDetails details) {
+              if (widget.focusable) _focus.requestFocus();
+              _pressPosition = details.localPosition;
+              _handleTapDown(details.localPosition);
+            },
+            // The pan recogniser's own press callback.
+            //
+            // `onTapDown` and `onPanStart` compete for the same pointer, and when the pan wins
+            // the tap gesture is cancelled — so a drag could not rely on `onTapDown` having run.
+            // `onPanDown` fires inside the pan recogniser, so the press point is always known
+            // here. Without it the anchor landed at the post-slop position, one character cell
+            // past where the user pressed.
+            //
+            // Overwrite, never `??=`: a plain click that ended in `onTapDown` leaves
+            // `_pressPosition` behind, and the next fast drag does not fire `onTapDown` at all
+            // (the tap recogniser is rejected before its 100ms deadline). Keeping the stale
+            // value anchored that drag at the *previous* click.
+            onPanDown: (DragDownDetails details) {
+              _pressPosition = details.localPosition;
+            },
+            onPanStart: (DragStartDetails details) {
+              if (widget.focusable) _focus.requestFocus();
+              // Anchor at the press point, then extend to where the pan actually began, so the
+              // first swept cell is already part of the selection.
+              _isDragging = true;
+              _dragPosition = details.localPosition;
+              _reportCaretAt(
+                _pressPosition ?? details.localPosition,
+                extend: false,
+              );
+              _reportCaretAt(details.localPosition, extend: true);
+              _updateAutoScroll();
+            },
+            onPanEnd: (DragEndDetails details) {
+              _pressPosition = null;
+              _endDrag();
+            },
+            onPanCancel: () {
+              _pressPosition = null;
+              _endDrag();
+            },
+            onPanUpdate: (DragUpdateDetails details) {
+              // …and every subsequent move extends it. A position past the viewport keeps
+              // scrolling (see `_updateAutoScroll`), which is what makes a selection drag
+              // able to reach lines that are off-screen.
+              _dragPosition = details.localPosition;
+              _reportCaretAt(details.localPosition, extend: true);
+              _updateAutoScroll();
+            },
+            // Everything the editor paints is clipped to its own box.
+            //
+            // The rows already clip themselves (`EditorViewport`), but the overlay stacks
+            // are plain `Positioned.fill` children: a `Stack` only clips layout overflow,
+            // not a `CustomPaint` that draws outside its bounds. With horizontal scrolling a
+            // selection at column 1 starts at `-scrollLeft`, so without this it painted over
+            // the line-number gutter (which is a sibling to the left, not part of this box).
+            child: ClipRect(
+              child: Stack(
+                children: <Widget>[
+                  // The editor surface, at the very bottom. Everything else composites over
+                  // it: the underlays need something opaque below them, and the glyphs need
+                  // something opaque below *them* — but only one such layer, or it would hide
+                  // whatever was painted in between.
+                  Positioned.fill(
+                    child: ColoredBox(color: widget.colors.background),
                   ),
-                ),
-                // The rows, deliberately *without* a background of their own.
-                //
-                // The surface is painted first, behind everything (see the `ColoredBox`
-                // above the underlay stack). Giving the row layer its own opaque
-                // `ColoredBox` — as an earlier version did — put it between the underlays
-                // and the glyphs, so it erased the selection rectangles and the current-line
-                // strip: they were painted, then covered. Selection "did not work" because it
-                // was invisible, not because it was never computed.
-                Positioned.fill(
-                  child: EditorViewport(
-                    document: widget.document,
-                    metrics: widget.metrics,
-                    textStyle: widget.textStyle,
-                    scrollOffset:
-                        Offset(_scroll.scrollLeft, _scroll.scrollTop),
-                    overscanRows: widget.overscanRows,
-                    highlighter: widget.highlighter,
-                    horizontalScrollOffset: _scroll.scrollLeft,
-                    onContentWidthMeasured: _onContentWidthMeasured,
-                    viewModel: widget.viewModel,
-                    onRowRenderObject: _onRowRenderObject,
-                    bracketColorizer: widget.bracketColorizer,
-                    bracketColorPalette: widget.bracketColorPalette,
-                  ),
-                ),
-                // Overlays that belong above the glyphs — the caret.
-                if (_overlayLayers.isNotEmpty)
+                  // The overlay stack is split at `viewLines` and the rows sit between the
+                  // halves. Monaco's order (`view.ts`) is
+                  //     background -> selections -> indentGuides -> ViewLines -> ViewCursors
+                  // — some overlays paint *under* the text and the rest *over* it. An earlier
+                  // version put the whole stack above the rows, so the current-line highlight
+                  // (an opaque colour) covered the caret's line and hid its text entirely.
                   Positioned.fill(
                     child: IgnorePointer(
                       child: EditorLayerStackView(
-                        key: const ValueKey<String>('editor-overlays'),
-                        layers: _overlayLayers,
+                        // A named key so tests and diagnostics can tell the two stacks
+                        // apart: they carry identical selection state, but different layers.
+                        key: const ValueKey<String>('editor-underlays'),
+                        layers: _underlayLayers,
                         geometry: geometry,
                         document: widget.document,
                         selection: _primarySelection,
@@ -1024,35 +1013,80 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       ),
                     ),
                   ),
-              ],
+                  // The rows, deliberately *without* a background of their own.
+                  //
+                  // The surface is painted first, behind everything (see the `ColoredBox`
+                  // above the underlay stack). Giving the row layer its own opaque
+                  // `ColoredBox` — as an earlier version did — put it between the underlays
+                  // and the glyphs, so it erased the selection rectangles and the current-line
+                  // strip: they were painted, then covered. Selection "did not work" because it
+                  // was invisible, not because it was never computed.
+                  Positioned.fill(
+                    child: EditorViewport(
+                      document: widget.document,
+                      metrics: widget.metrics,
+                      textStyle: widget.textStyle,
+                      scrollOffset: Offset(
+                        _scroll.scrollLeft,
+                        _scroll.scrollTop,
+                      ),
+                      overscanRows: widget.overscanRows,
+                      highlighter: widget.highlighter,
+                      horizontalScrollOffset: _scroll.scrollLeft,
+                      onContentWidthMeasured: _onContentWidthMeasured,
+                      viewModel: widget.viewModel,
+                      onRowRenderObject: _onRowRenderObject,
+                      bracketColorizer: widget.bracketColorizer,
+                      bracketColorPalette: widget.bracketColorPalette,
+                    ),
+                  ),
+                  // Overlays that belong above the glyphs — the caret.
+                  if (_overlayLayers.isNotEmpty)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: EditorLayerStackView(
+                          key: const ValueKey<String>('editor-overlays'),
+                          layers: _overlayLayers,
+                          geometry: geometry,
+                          document: widget.document,
+                          selection: _primarySelection,
+                          selections: _selections,
+                          focused: _focus.hasFocus,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );
 
-      // 1:1: the editor root carries `cursor: text` by default (Monaco adds a
-      // `mouse-default` / `mouse-copy` class for the other two styles).
-      final Widget pointed = MouseRegion(
-        cursor: _cursorFor(widget.mouseStyle),
-        child: content,
-      );
+        // 1:1: the editor root carries `cursor: text` by default (Monaco adds a
+        // `mouse-default` / `mouse-copy` class for the other two styles).
+        final Widget pointed = MouseRegion(
+          cursor: _cursorFor(widget.mouseStyle),
+          child: content,
+        );
 
-      // Scrollbars sit above the text surface but outside its gesture detector, so a
-      // drag on a thumb moves the viewport rather than starting a text selection.
-      final Widget withScrollbars =
-          widget.showScrollbars ? _wrapWithScrollbars(pointed) : pointed;
+        // Scrollbars sit above the text surface but outside its gesture detector, so a
+        // drag on a thumb moves the viewport rather than starting a text selection.
+        final Widget withScrollbars = widget.showScrollbars
+            ? _wrapWithScrollbars(pointed)
+            : pointed;
 
-      // A Focus node is attached whenever the widget can take focus, which includes a
-      // read-only viewer: it needs focus for the caret to be visible and for the
-      // keyboard to scroll it. What it must *not* do is register a text-input client,
-      // and that comes from `EditableText`, which this tree has none of.
-      return widget.focusable
-          ? Focus(
-              focusNode: _focus,
-              onKeyEvent: _handleKeyEvent,
-              child: withScrollbars,
-            )
-          : withScrollbars;
-    });
+        // A Focus node is attached whenever the widget can take focus, which includes a
+        // read-only viewer: it needs focus for the caret to be visible and for the
+        // keyboard to scroll it. What it must *not* do is register a text-input client,
+        // and that comes from `EditableText`, which this tree has none of.
+        return widget.focusable
+            ? Focus(
+                focusNode: _focus,
+                onKeyEvent: _handleKeyEvent,
+                child: withScrollbars,
+              )
+            : withScrollbars;
+      },
+    );
   }
 
   /// Overlays vertical / horizontal scrollbars on [child].
@@ -1214,14 +1248,16 @@ class _LayerStackPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    stack.paint(EditorLayerContext(
-      canvas: canvas,
-      document: document,
-      geometry: geometry,
-      selection: selection,
-      selections: selections,
-      focused: focused,
-    ));
+    stack.paint(
+      EditorLayerContext(
+        canvas: canvas,
+        document: document,
+        geometry: geometry,
+        selection: selection,
+        selections: selections,
+        focused: focused,
+      ),
+    );
   }
 
   @override
@@ -1287,13 +1323,14 @@ class _CaretLayer extends EditorLayer {
       // lit. Wrapping keeps the cycle going indefinitely.
       final Duration elapsed = DateTime.now().difference(_blinkEpoch);
       final Duration phase = Duration(
-        microseconds: elapsed.inMicroseconds %
-            CaretAnimationTiming.total.inMicroseconds,
+        microseconds:
+            elapsed.inMicroseconds % CaretAnimationTiming.total.inMicroseconds,
       );
       final CaretFrame frame = CaretAnimation.frameAt(
-          phase,
-          blinking: blinking,
-          focused: blinkAsFocused);
+        phase,
+        blinking: blinking,
+        focused: blinkAsFocused,
+      );
       if (frame.isInvisible) continue;
 
       // Same reasoning as the selection layer: exact offsets when available.
@@ -1306,18 +1343,28 @@ class _CaretLayer extends EditorLayer {
       switch (style) {
         case EditorCursorStyle.line:
           context.canvas.drawRect(
-              Rect.fromLTWH(left, top, caretWidth < 1 ? 2 : caretWidth, g.lineHeight),
-              paint);
+            Rect.fromLTWH(
+              left,
+              top,
+              caretWidth < 1 ? 2 : caretWidth,
+              g.lineHeight,
+            ),
+            paint,
+          );
         case EditorCursorStyle.lineThin:
           context.canvas.drawRect(
-              Rect.fromLTWH(left, top, 1, g.lineHeight), paint);
+            Rect.fromLTWH(left, top, 1, g.lineHeight),
+            paint,
+          );
         case EditorCursorStyle.block:
           // A filled block covers the character it sits on. Monaco redraws the glyph
           // inverted; that needs the shaped text, which this layer does not have — so the
           // character is covered. `EditorCursorStyle.block` is therefore not usable until
           // the caret layer is given a text painter; `line` (the default) is.
           context.canvas.drawRect(
-              Rect.fromLTWH(left, top, g.charWidth, g.lineHeight), paint);
+            Rect.fromLTWH(left, top, g.charWidth, g.lineHeight),
+            paint,
+          );
         case EditorCursorStyle.blockOutline:
           // An outline, not a fill: the character stays visible.
           final Paint outline = Paint()
@@ -1330,12 +1377,14 @@ class _CaretLayer extends EditorLayer {
           );
         case EditorCursorStyle.underline:
           context.canvas.drawRect(
-              Rect.fromLTWH(left, top + g.lineHeight - 2, g.charWidth, 2),
-              paint);
+            Rect.fromLTWH(left, top + g.lineHeight - 2, g.charWidth, 2),
+            paint,
+          );
         case EditorCursorStyle.underlineThin:
           context.canvas.drawRect(
-              Rect.fromLTWH(left, top + g.lineHeight - 1, g.charWidth, 1),
-              paint);
+            Rect.fromLTWH(left, top + g.lineHeight - 1, g.charWidth, 1),
+            paint,
+          );
       }
     }
   }

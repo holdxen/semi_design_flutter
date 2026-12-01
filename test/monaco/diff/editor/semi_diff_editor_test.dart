@@ -209,4 +209,28 @@ void main() {
     );
     expect(focusedFor(views[1]), isTrue);
   });
+
+  testWidgets('overlay layers are clipped to the pane content box', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const SemiDiffEditor(
+          originalText: 'a long line that can scroll horizontally 1234567890',
+          modifiedText: 'a long line that can scroll horizontally 1234567890!',
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // The selection and caret stacks paint outside their bounds when the view is
+    // scrolled horizontally; the clip stops them from covering the gutter.
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey<String>('editor-underlays')).first,
+        matching: find.byType(ClipRect),
+      ),
+      findsWidgets,
+    );
+  });
 }
