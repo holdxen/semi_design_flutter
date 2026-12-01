@@ -909,8 +909,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           // `onPanDown` fires inside the pan recogniser, so the press point is always known
           // here. Without it the anchor landed at the post-slop position, one character cell
           // past where the user pressed.
+          //
+          // Overwrite, never `??=`: a plain click that ended in `onTapDown` leaves
+          // `_pressPosition` behind, and the next fast drag does not fire `onTapDown` at all
+          // (the tap recogniser is rejected before its 100ms deadline). Keeping the stale
+          // value anchored that drag at the *previous* click.
           onPanDown: (DragDownDetails details) {
-            _pressPosition ??= details.localPosition;
+            _pressPosition = details.localPosition;
           },
           onPanStart: (DragStartDetails details) {
             if (widget.focusable) _focus.requestFocus();

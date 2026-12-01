@@ -148,12 +148,7 @@ const List<DemoGroup> demoGroups = [
     DemoSpec('cropper', 'Cropper 图片裁切', 'doc-cropper.svg', CropperPage()),
   ]),
   DemoGroup('编辑器', [
-    DemoSpec(
-      'codeView',
-      'CodeView 只读代码查看器',
-      'doc-input.svg',
-      CodeViewPage(),
-    ),
+    DemoSpec('codeView', 'CodeView 只读代码查看器', 'doc-input.svg', CodeViewPage()),
     DemoSpec(
       'syntaxHighlight',
       'SyntaxHighlight 语法高亮',
