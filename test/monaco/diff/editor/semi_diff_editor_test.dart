@@ -275,4 +275,31 @@ void main() {
       findsWidgets,
     );
   });
+
+  testWidgets('renders a single inline pane when renderSideBySide is false', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const SemiDiffEditor(
+          originalText: 'a\nc',
+          modifiedText: 'a\nb\nc',
+          renderSideBySide: false,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(DiffPane), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('diff-gutter-unified')),
+      findsOneWidget,
+    );
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    expect(view.document.getLineCount(), 3);
+    expect(view.document.getLineContent(2), 'b');
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -38,6 +38,8 @@ class DiffOverviewRuler extends StatelessWidget {
             rows: rows,
             metrics: metrics,
             scrollTop: scroll.scrollTop,
+            contentHeight: scroll.contentHeight,
+            viewportHeight: scroll.viewportHeight,
             theme: theme,
             background: background,
             foreground: foreground,
@@ -53,6 +55,8 @@ class DiffOverviewPainter extends CustomPainter {
     required this.rows,
     required this.metrics,
     required this.scrollTop,
+    required this.contentHeight,
+    required this.viewportHeight,
     required this.theme,
     required this.background,
     required this.foreground,
@@ -61,9 +65,38 @@ class DiffOverviewPainter extends CustomPainter {
   final List<DiffRow> rows;
   final EditorLineMetrics metrics;
   final double scrollTop;
+
+  /// Total content height **as the scroll model sees it** (it includes the
+  /// `scrollBeyondLastLine` padding). Using `rows * lineHeight` here made the
+  /// slider taller than the track at the bottom of the document.
+  final double contentHeight;
+
+  /// Visible height of the editor.
+  final double viewportHeight;
+
   final SemiDiffTheme theme;
   final Color background;
   final Color foreground;
+
+  /// The slider rectangle for the current scroll position.
+  ///
+  /// Exposed for tests: at the maximum scroll offset its bottom edge must equal
+  /// the ruler's bottom (`size.height`), never exceed it.
+  static Rect sliderRect({
+    required Size size,
+    required double contentHeight,
+    required double viewportHeight,
+    required double scrollTop,
+  }) {
+    if (contentHeight <= 0) return Rect.zero;
+    final double scale = size.height / contentHeight;
+    final double top = (scrollTop * scale).clamp(0.0, size.height);
+    final double height = (viewportHeight * scale).clamp(
+      8.0,
+      size.height - top,
+    );
+    return Rect.fromLTWH(0, top, size.width, height);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -124,6 +157,8 @@ class DiffOverviewPainter extends CustomPainter {
   @override
   bool shouldRepaint(DiffOverviewPainter oldDelegate) =>
       oldDelegate.scrollTop != scrollTop ||
+      oldDelegate.contentHeight != contentHeight ||
+      oldDelegate.viewportHeight != viewportHeight ||
       !identical(oldDelegate.rows, rows) ||
       oldDelegate.theme != theme ||
       oldDelegate.background != background ||

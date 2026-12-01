@@ -93,6 +93,29 @@ class DiffRender {
   final List<DiffCollapsedBand> collapsedBands;
 }
 
+/// A single-column (inline) rendering of the diff.
+///
+/// `deleted` rows are original lines shown above the `inserted` rows that
+/// replace them; `unchanged` rows appear once. Monaco's `renderSideBySide:
+/// false` shows the same information with deleted content in inline view zones.
+class UnifiedDiffRender {
+  const UnifiedDiffRender({
+    required this.rows,
+    required this.text,
+    required this.lineNumbers,
+    required this.decorations,
+    required this.collapsedBands,
+  });
+
+  final List<DiffRow> rows;
+  final List<String> text;
+
+  /// Source model line per display row; `0` for a collapsed row.
+  final List<int> lineNumbers;
+  final List<EditorDecoration> decorations;
+  final List<DiffCollapsedBand> collapsedBands;
+}
+
 /// The computed diff, before collapse/rendering.
 class DiffModel {
   DiffModel._(
@@ -334,6 +357,145 @@ class DiffModel {
       modifiedLineNumbers: modifiedLineNumbers,
       originalDecorations: originalDecorations,
       modifiedDecorations: modifiedDecorations,
+      collapsedBands: bands,
+    );
+  }
+
+  /// Renders the inline / unified variant: one column, with removed rows shown
+  /// above the modified rows that replace them.
+  UnifiedDiffRender renderUnified({
+    required SemiDiffTheme theme,
+    bool hideUnchangedRegions = false,
+    int contextLineCount = 3,
+    int minimumLineCount = 3,
+    Set<int> expanded = const <int>{},
+  }) {
+    final List<DiffRow> base = <DiffRow>[];
+    for (final DiffRow row in rows) {
+      switch (row.kind) {
+        case DiffRowKind.unchanged:
+        case DiffRowKind.deleted:
+        case DiffRowKind.inserted:
+          base.add(row);
+        case DiffRowKind.modified:
+          base.add(DiffRow(row.originalLine, null, DiffRowKind.deleted));
+          base.add(DiffRow(null, row.modifiedLine, DiffRowKind.inserted));
+        case DiffRowKind.collapsed:
+          break;
+      }
+    }
+
+    final List<_UnchangedRun> runs = hideUnchangedRegions
+        ? _unchangedRuns(base, contextLineCount, minimumLineCount)
+        : const <_UnchangedRun>[];
+    final Map<int, _UnchangedRun> collapseAt = <int, _UnchangedRun>{};
+    for (final _UnchangedRun run in runs) {
+      if (!expanded.contains(run.id)) collapseAt[run.hiddenStart] = run;
+    }
+
+    final List<DiffRow> display = <DiffRow>[];
+    final List<DiffCollapsedBand> bands = <DiffCollapsedBand>[];
+    int i = 0;
+    while (i < base.length) {
+      final _UnchangedRun? run = collapseAt[i];
+      if (run != null) {
+        bands.add(
+          DiffCollapsedBand(
+            displayRowIndex: display.length,
+            hiddenLineCount: run.hiddenEnd - run.hiddenStart,
+            expandId: run.id,
+          ),
+        );
+        display.add(const DiffRow(null, null, DiffRowKind.collapsed));
+        i = run.hiddenEnd;
+      } else {
+        display.add(base[i]);
+        i++;
+      }
+    }
+
+    final List<String> text = <String>[];
+    final List<int> lineNumbers = <int>[];
+    final Map<int, int> originalToDisplay = <int, int>{};
+    final Map<int, int> modifiedToDisplay = <int, int>{};
+
+    for (int index = 0; index < display.length; index++) {
+      final DiffRow row = display[index];
+      final int displayLine = index + 1;
+      if (row.originalLine != null) {
+        text.add(originalSource[row.originalLine! - 1]);
+      } else if (row.modifiedLine != null) {
+        text.add(modifiedSource[row.modifiedLine! - 1]);
+      } else {
+        text.add('');
+      }
+      lineNumbers.add(
+        row.kind == DiffRowKind.deleted
+            ? (row.originalLine ?? 0)
+            : (row.modifiedLine ?? row.originalLine ?? 0),
+      );
+      if (row.originalLine != null) {
+        originalToDisplay[row.originalLine!] = displayLine;
+      }
+      if (row.modifiedLine != null) {
+        modifiedToDisplay[row.modifiedLine!] = displayLine;
+      }
+    }
+
+    final List<EditorDecoration> decorations = <EditorDecoration>[];
+    for (final DetailedLineRangeMapping change in changes) {
+      if (change.original.length > 0) {
+        final int start =
+            originalToDisplay[change.original.startLineNumber] ?? 0;
+        final int end =
+            originalToDisplay[change.original.endLineNumberExclusive - 1] ?? 0;
+        if (start > 0 && end > 0) {
+          decorations.add(
+            EditorDecoration.line(
+              range: Range(start, 1, end, 1),
+              color: theme.removedLine,
+            ),
+          );
+        }
+      }
+      if (change.modified.length > 0) {
+        final int start =
+            modifiedToDisplay[change.modified.startLineNumber] ?? 0;
+        final int end =
+            modifiedToDisplay[change.modified.endLineNumberExclusive - 1] ?? 0;
+        if (start > 0 && end > 0) {
+          decorations.add(
+            EditorDecoration.line(
+              range: Range(start, 1, end, 1),
+              color: theme.insertedLine,
+            ),
+          );
+        }
+      }
+      for (final RangeMapping mapping
+          in change.innerChanges ?? const <RangeMapping>[]) {
+        _addInline(
+          mapping.originalRange,
+          originalSource,
+          originalToDisplay,
+          theme.removedText,
+          decorations,
+        );
+        _addInline(
+          mapping.modifiedRange,
+          modifiedSource,
+          modifiedToDisplay,
+          theme.insertedText,
+          decorations,
+        );
+      }
+    }
+
+    return UnifiedDiffRender(
+      rows: display,
+      text: text,
+      lineNumbers: lineNumbers,
+      decorations: decorations,
       collapsedBands: bands,
     );
   }

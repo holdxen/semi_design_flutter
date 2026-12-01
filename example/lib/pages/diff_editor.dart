@@ -92,11 +92,14 @@ class DiffEditorPage extends StatefulWidget {
 class _DiffEditorPageState extends State<DiffEditorPage> {
   bool _dark = true;
   bool _collapse = true;
+  bool _sideBySide = true;
 
   @override
   Widget build(BuildContext context) {
     final Color fg = _dark ? const Color(0xFFE8E8E8) : const Color(0xFF1C1C1E);
-    final Color muted = _dark ? const Color(0xFF9A9A9A) : const Color(0xFF6B6B6B);
+    final Color muted = _dark
+        ? const Color(0xFF9A9A9A)
+        : const Color(0xFF6B6B6B);
 
     return ColoredBox(
       color: _dark ? const Color(0xFF1E1E1E) : const Color(0xFFFFFFFF),
@@ -126,6 +129,12 @@ class _DiffEditorPageState extends State<DiffEditorPage> {
                 dark: _dark,
                 onChanged: (bool v) => setState(() => _collapse = v),
               ),
+              _Toggle(
+                label: 'Side by side',
+                value: _sideBySide,
+                dark: _dark,
+                onChanged: (bool v) => setState(() => _sideBySide = v),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -139,6 +148,7 @@ class _DiffEditorPageState extends State<DiffEditorPage> {
                 languageId: 'dart',
                 theme: _dark ? SemiCodeTheme.vsDark : SemiCodeTheme.vs,
                 hideUnchangedRegions: _collapse,
+                renderSideBySide: _sideBySide,
                 showOverviewRuler: true,
               ),
             ),
@@ -183,9 +193,13 @@ class _Toggle extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border.all(color: fg.withValues(alpha: 0.4)),
               borderRadius: BorderRadius.circular(4),
-              color: value ? fg.withValues(alpha: 0.12) : const Color(0x00000000),
+              color: value
+                  ? fg.withValues(alpha: 0.12)
+                  : const Color(0x00000000),
             ),
-            child: value ? Text('✓', style: TextStyle(fontSize: 12, color: fg)) : null,
+            child: value
+                ? Text('✓', style: TextStyle(fontSize: 12, color: fg))
+                : null,
           ),
           const SizedBox(width: 6),
           Text(label, style: TextStyle(fontSize: 13, color: fg)),

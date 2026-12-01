@@ -24,6 +24,19 @@ void main() {
     await tester.tap(find.textContaining('unchanged lines').first);
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('unchanged lines'), findsNothing);
+
+    // Monaco's `renderSideBySide: false` is a single inline column.
+    await tester.tap(find.text('Side by side'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(DiffPane), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('diff-gutter-unified')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Side by side'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(DiffPane), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 }

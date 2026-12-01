@@ -50,6 +50,8 @@ class DiffPane extends StatefulWidget {
     required this.collapsedBands,
     required this.onExpand,
     required this.isOriginal,
+    this.unified = false,
+    this.sideLabel,
     required this.theme,
     required this.showLineNumbers,
     required this.showIndentGuides,
@@ -69,6 +71,15 @@ class DiffPane extends StatefulWidget {
   final List<DiffCollapsedBand> collapsedBands;
   final ValueChanged<int> onExpand;
   final bool isOriginal;
+
+  /// Inline / unified pane: markers come from the row kind (deleted/inserted)
+  /// instead of which side the pane represents.
+  final bool unified;
+
+  /// Key suffix for tests ('original' / 'modified' / 'unified'); defaults from
+  /// [isOriginal].
+  final String? sideLabel;
+
   final SemiDiffTheme theme;
   final bool showLineNumbers;
   final bool showIndentGuides;
@@ -98,7 +109,8 @@ class _DiffPaneState extends State<DiffPane> {
   @override
   Widget build(BuildContext context) {
     final DiffPane pane = widget;
-    final String side = pane.isOriginal ? 'original' : 'modified';
+    final String side =
+        pane.sideLabel ?? (pane.isOriginal ? 'original' : 'modified');
 
     return Focus(
       // Not a traversal target itself: the `MonacoEditorView` focus node inside
@@ -130,6 +142,7 @@ class _DiffPaneState extends State<DiffPane> {
                               rows: pane.rows,
                               lineNumbers: pane.lineNumbers,
                               isOriginal: pane.isOriginal,
+                              unified: pane.unified,
                               theme: pane.theme,
                               textStyle: pane.textStyle,
                               padding: 10,
@@ -360,6 +373,7 @@ class DiffGutterPainter extends CustomPainter {
     required this.rows,
     required this.lineNumbers,
     required this.isOriginal,
+    this.unified = false,
     required this.theme,
     required this.textStyle,
     required this.padding,
@@ -370,6 +384,11 @@ class DiffGutterPainter extends CustomPainter {
   final List<DiffRow> rows;
   final List<int> lineNumbers;
   final bool isOriginal;
+
+  /// Inline / unified pane: markers come from the row kind (deleted/inserted)
+  /// instead of which side the pane represents.
+  final bool unified;
+
   final SemiDiffTheme theme;
   final TextStyle textStyle;
   final double padding;
@@ -399,14 +418,16 @@ class DiffGutterPainter extends CustomPainter {
       final DiffRow diffRow = rows[row - 1];
       if (diffRow.kind == DiffRowKind.collapsed) continue;
 
-      final bool removed =
-          isOriginal &&
-          (diffRow.kind == DiffRowKind.deleted ||
-              diffRow.kind == DiffRowKind.modified);
-      final bool inserted =
-          !isOriginal &&
-          (diffRow.kind == DiffRowKind.inserted ||
-              diffRow.kind == DiffRowKind.modified);
+      final bool removed = unified
+          ? diffRow.kind == DiffRowKind.deleted
+          : isOriginal &&
+                (diffRow.kind == DiffRowKind.deleted ||
+                    diffRow.kind == DiffRowKind.modified);
+      final bool inserted = unified
+          ? diffRow.kind == DiffRowKind.inserted
+          : !isOriginal &&
+                (diffRow.kind == DiffRowKind.inserted ||
+                    diffRow.kind == DiffRowKind.modified);
 
       final double top = metrics.rowTop(row) - scrollTop;
 
@@ -460,6 +481,7 @@ class DiffGutterPainter extends CustomPainter {
       oldDelegate.scrollTop != scrollTop ||
       !identical(oldDelegate.rows, rows) ||
       !identical(oldDelegate.lineNumbers, lineNumbers) ||
+      oldDelegate.unified != unified ||
       oldDelegate.theme != theme ||
       oldDelegate.metrics != metrics ||
       oldDelegate.textStyle != textStyle;

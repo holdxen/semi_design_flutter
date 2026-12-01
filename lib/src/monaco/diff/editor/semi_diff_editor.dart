@@ -52,6 +52,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.showIndentGuides = true,
     this.showScrollbars = true,
     this.showOverviewRuler = true,
+    this.renderSideBySide = true,
     this.scrollState,
     this.originalHighlighter,
     this.modifiedHighlighter,
@@ -82,6 +83,11 @@ class SemiDiffEditor extends StatefulWidget {
   final bool showScrollbars;
   final bool showOverviewRuler;
 
+  /// 1:1: `diffEditor.renderSideBySide` (default `true`).
+  ///
+  /// `false` renders the inline / unified single-column variant.
+  final bool renderSideBySide;
+
   final EditorScrollState? scrollState;
   final SyntaxHighlighter? originalHighlighter;
   final SyntaxHighlighter? modifiedHighlighter;
@@ -105,10 +111,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
 
   Document? _originalDocument;
   Document? _modifiedDocument;
+  Document? _unifiedDocument;
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
   late DiffModel _model;
-  late DiffRender _render;
+  DiffRender? _sideRender;
+  UnifiedDiffRender? _unifiedRender;
 
   final Set<int> _expanded = <int>{};
 
@@ -148,6 +156,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     final bool themeChanged =
         oldWidget.theme != widget.theme ||
         oldWidget.diffTheme != widget.diffTheme;
+    final bool modeChanged =
+        oldWidget.renderSideBySide != widget.renderSideBySide;
 
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       _ownedScroll?.dispose();
@@ -160,12 +170,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
       _rebuild();
     } else if (styleChanged || themeChanged) {
       if (styleChanged || themeChanged) _measure();
-      if (themeChanged || collapseChanged) {
-        if (collapseChanged) _expanded.clear();
+      if (themeChanged || collapseChanged || modeChanged) {
+        if (collapseChanged || modeChanged) _expanded.clear();
         _applyRender();
       }
-    } else if (collapseChanged || themeChanged) {
-      if (collapseChanged) _expanded.clear();
+    } else if (collapseChanged || themeChanged || modeChanged) {
+      if (collapseChanged || modeChanged) _expanded.clear();
       _applyRender();
     }
   }
@@ -174,6 +184,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   void dispose() {
     _originalDocument?.dispose();
     _modifiedDocument?.dispose();
+    _unifiedDocument?.dispose();
     _ownedScroll?.dispose();
     super.dispose();
   }
@@ -215,18 +226,37 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   }
 
   void _applyRender() {
-    _render = _model.render(
-      theme: _diffTheme,
-      hideUnchangedRegions: widget.hideUnchangedRegions,
-      contextLineCount: widget.contextLineCount,
-      minimumLineCount: widget.minimumLineCount,
-      expanded: _expanded,
-    );
-
     _originalDocument?.dispose();
     _modifiedDocument?.dispose();
-    _originalDocument = Document.create(_render.originalText.join('\n'));
-    _modifiedDocument = Document.create(_render.modifiedText.join('\n'));
+    _unifiedDocument?.dispose();
+    _originalDocument = null;
+    _modifiedDocument = null;
+    _unifiedDocument = null;
+
+    if (widget.renderSideBySide) {
+      final DiffRender render = _model.render(
+        theme: _diffTheme,
+        hideUnchangedRegions: widget.hideUnchangedRegions,
+        contextLineCount: widget.contextLineCount,
+        minimumLineCount: widget.minimumLineCount,
+        expanded: _expanded,
+      );
+      _sideRender = render;
+      _unifiedRender = null;
+      _originalDocument = Document.create(render.originalText.join('\n'));
+      _modifiedDocument = Document.create(render.modifiedText.join('\n'));
+    } else {
+      final UnifiedDiffRender render = _model.renderUnified(
+        theme: _diffTheme,
+        hideUnchangedRegions: widget.hideUnchangedRegions,
+        contextLineCount: widget.contextLineCount,
+        minimumLineCount: widget.minimumLineCount,
+        expanded: _expanded,
+      );
+      _unifiedRender = render;
+      _sideRender = null;
+      _unifiedDocument = Document.create(render.text.join('\n'));
+    }
   }
 
   /// 1:1: the model normalises every line ending to `\n`.
@@ -260,15 +290,126 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final Document? original = _originalDocument;
-    final Document? modified = _modifiedDocument;
-    if (original == null || modified == null) {
-      return const SizedBox.shrink();
-    }
-
     final SemiDiffTheme diffTheme = _diffTheme;
     final double gutterWidth = _gutterWidth();
     final double rulerWidth = widget.showOverviewRuler ? _overviewWidth : 0;
+
+    final Widget body;
+    if (widget.renderSideBySide) {
+      final DiffRender? render = _sideRender;
+      final Document? original = _originalDocument;
+      final Document? modified = _modifiedDocument;
+      if (render == null || original == null || modified == null) {
+        return const SizedBox.shrink();
+      }
+      body = Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: DiffPane(
+              document: original,
+              metrics: _metrics,
+              textStyle: _textStyle,
+              colors: widget.theme.colors,
+              scroll: _scroll,
+              gutterWidth: gutterWidth,
+              decorations: render.originalDecorations,
+              lineNumbers: render.originalLineNumbers,
+              rows: render.rows,
+              collapsedBands: render.collapsedBands,
+              onExpand: _expand,
+              isOriginal: true,
+              theme: diffTheme,
+              showLineNumbers: widget.showLineNumbers,
+              showIndentGuides: widget.showIndentGuides,
+              showScrollbars: widget.showScrollbars,
+              highlighter: widget.originalHighlighter,
+            ),
+          ),
+          Container(width: 1, color: diffTheme.border),
+          Expanded(
+            child: DiffPane(
+              document: modified,
+              metrics: _metrics,
+              textStyle: _textStyle,
+              colors: widget.theme.colors,
+              scroll: _scroll,
+              gutterWidth: gutterWidth,
+              decorations: render.modifiedDecorations,
+              lineNumbers: render.modifiedLineNumbers,
+              rows: render.rows,
+              collapsedBands: render.collapsedBands,
+              onExpand: _expand,
+              isOriginal: false,
+              theme: diffTheme,
+              showLineNumbers: widget.showLineNumbers,
+              showIndentGuides: widget.showIndentGuides,
+              showScrollbars: widget.showScrollbars,
+              highlighter: widget.modifiedHighlighter,
+            ),
+          ),
+          if (rulerWidth > 0)
+            SizedBox(
+              width: rulerWidth,
+              child: DiffOverviewRuler(
+                rows: render.rows,
+                metrics: _metrics,
+                scroll: _scroll,
+                theme: diffTheme,
+                background: widget.theme.colors.background,
+                foreground: widget.theme.colors.foreground,
+              ),
+            ),
+        ],
+      );
+    } else {
+      final UnifiedDiffRender? render = _unifiedRender;
+      final Document? document = _unifiedDocument;
+      if (render == null || document == null) {
+        return const SizedBox.shrink();
+      }
+      body = Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: DiffPane(
+              document: document,
+              metrics: _metrics,
+              textStyle: _textStyle,
+              colors: widget.theme.colors,
+              scroll: _scroll,
+              gutterWidth: gutterWidth,
+              decorations: render.decorations,
+              lineNumbers: render.lineNumbers,
+              rows: render.rows,
+              collapsedBands: render.collapsedBands,
+              onExpand: _expand,
+              isOriginal: true,
+              unified: true,
+              sideLabel: 'unified',
+              theme: diffTheme,
+              showLineNumbers: widget.showLineNumbers,
+              showIndentGuides: widget.showIndentGuides,
+              showScrollbars: widget.showScrollbars,
+              highlighter:
+                  widget.modifiedHighlighter ?? widget.originalHighlighter,
+            ),
+          ),
+          if (rulerWidth > 0)
+            SizedBox(
+              width: rulerWidth,
+              child: DiffOverviewRuler(
+                rows: render.rows,
+                metrics: _metrics,
+                scroll: _scroll,
+                theme: diffTheme,
+                background: widget.theme.colors.background,
+                foreground: widget.theme.colors.foreground,
+              ),
+            ),
+        ],
+      );
+    }
 
     return Semantics(
       label:
@@ -282,69 +423,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         // own `MouseRegion` already uses the same cursor; this makes the
         // non-text parts match instead of falling back to the arrow.
         cursor: SystemMouseCursors.text,
-        child: ColoredBox(
-          color: widget.theme.colors.background,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: DiffPane(
-                  document: original,
-                  metrics: _metrics,
-                  textStyle: _textStyle,
-                  colors: widget.theme.colors,
-                  scroll: _scroll,
-                  gutterWidth: gutterWidth,
-                  decorations: _render.originalDecorations,
-                  lineNumbers: _render.originalLineNumbers,
-                  rows: _render.rows,
-                  collapsedBands: _render.collapsedBands,
-                  onExpand: _expand,
-                  isOriginal: true,
-                  theme: diffTheme,
-                  showLineNumbers: widget.showLineNumbers,
-                  showIndentGuides: widget.showIndentGuides,
-                  showScrollbars: widget.showScrollbars,
-                  highlighter: widget.originalHighlighter,
-                ),
-              ),
-              Container(width: 1, color: diffTheme.border),
-              Expanded(
-                child: DiffPane(
-                  document: modified,
-                  metrics: _metrics,
-                  textStyle: _textStyle,
-                  colors: widget.theme.colors,
-                  scroll: _scroll,
-                  gutterWidth: gutterWidth,
-                  decorations: _render.modifiedDecorations,
-                  lineNumbers: _render.modifiedLineNumbers,
-                  rows: _render.rows,
-                  collapsedBands: _render.collapsedBands,
-                  onExpand: _expand,
-                  isOriginal: false,
-                  theme: diffTheme,
-                  showLineNumbers: widget.showLineNumbers,
-                  showIndentGuides: widget.showIndentGuides,
-                  showScrollbars: widget.showScrollbars,
-                  highlighter: widget.modifiedHighlighter,
-                ),
-              ),
-              if (rulerWidth > 0)
-                SizedBox(
-                  width: rulerWidth,
-                  child: DiffOverviewRuler(
-                    rows: _render.rows,
-                    metrics: _metrics,
-                    scroll: _scroll,
-                    theme: diffTheme,
-                    background: widget.theme.colors.background,
-                    foreground: widget.theme.colors.foreground,
-                  ),
-                ),
-            ],
-          ),
-        ),
+        child: ColoredBox(color: widget.theme.colors.background, child: body),
       ),
     );
   }
