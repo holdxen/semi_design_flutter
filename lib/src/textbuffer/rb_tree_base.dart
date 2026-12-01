@@ -14,6 +14,7 @@
 //    [sentinel] so the `late` fields stay non-null (a detached node is never
 //    traversed again, so either choice is equivalent in behaviour).
 
+import 'piece_tree_base.dart';
 import 'piece_tree_types.dart';
 
 /// 1:1: `export const enum NodeColor`.
@@ -24,16 +25,30 @@ abstract final class NodeColor {
 
 /// 1:1: `export class TreeNode`.
 class TreeNode {
+  /// 1:1: the TS constructor sets `parent/left/right = this`. The port leaves
+  /// them null until the node is linked, because referencing [sentinel] here
+  /// would recurse while the sentinel itself is being constructed (Dart
+  /// initialises top-level finals lazily on first read).
   TreeNode(this.piece, this.color)
       : size_left = 0,
-        lf_left = 0,
-        parent = sentinel,
-        left = sentinel,
-        right = sentinel;
+        lf_left = 0;
 
-  TreeNode parent;
-  TreeNode left;
-  TreeNode right;
+  TreeNode? _parent;
+  TreeNode? _left;
+  TreeNode? _right;
+
+  TreeNode get parent => _parent!;
+  set parent(TreeNode value) => _parent = value;
+
+  TreeNode get left => _left!;
+  set left(TreeNode value) => _left = value;
+
+  TreeNode get right => _right!;
+  set right(TreeNode value) => _right = value;
+
+  /// Whether this node has been linked yet.
+  bool get isLinked => _parent != null;
+
   int color;
 
   // Piece
@@ -94,9 +109,10 @@ final TreeNode sentinel = _createSentinel();
 
 TreeNode _createSentinel() {
   final TreeNode node = TreeNode(Piece.empty(), NodeColor.black);
-  node.parent = node;
-  node.left = node;
-  node.right = node;
+  node
+    .._parent = node
+    .._left = node
+    .._right = node;
   return node;
 }
 
