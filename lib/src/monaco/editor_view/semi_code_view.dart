@@ -23,6 +23,7 @@ import 'package:flutter/widgets.dart';
 import 'lib_text_metrics.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
+import 'bracket_pair_colorizer.dart';
 import 'layers/background_layer.dart';
 import 'monaco_editor_view.dart';
 import 'syntax_highlighter.dart';
@@ -55,6 +56,7 @@ class SemiCodeView extends StatefulWidget {
     this.showCurrentLine = true,
     this.showScrollbars = true,
     this.scrollBeyondLastLine = true,
+    this.bracketPairColorization = false,
     this.theme = SemiCodeTheme.light,
     this.lineNumberPadding = 12,
     this.minGutterWidth = 40,
@@ -96,6 +98,10 @@ class SemiCodeView extends StatefulWidget {
   /// 1:1: `editor.scrollBeyondLastLine`。允许滚动超过最后一行，把文本滚到视口之外，
   /// 末行可到达顶部并在下方留白（Monaco 默认开启）。
   final bool scrollBeyondLastLine;
+
+  /// 1:1: `editor.bracketPairColorization.enabled`。按嵌套深度给括号对着色
+  /// （rainbow brackets）。默认关闭；示例页可开启。
+  final bool bracketPairColorization;
 
   final SemiCodeTheme theme;
 
@@ -208,12 +214,24 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   EditorScrollState get _scroll =>
       widget.scrollState ?? (_ownedScroll ??= EditorScrollState());
 
+  /// 括号着色器；仅在 `bracketPairColorization` 开启时非空。
+  BracketColorizer? _bracketColorizer;
+
+  void _syncBracketColorizer() {
+    if (widget.bracketPairColorization) {
+      _bracketColorizer ??= BracketColorizer();
+    } else {
+      _bracketColorizer = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _caret = widget.initialCaret ?? const Position(1, 1);
     _seedSelection = Range(_caret.lineNumber, _caret.column,
         _caret.lineNumber, _caret.column);
+    _syncBracketColorizer();
     _rebuildDocument();
   }
 
@@ -233,6 +251,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       _rebuildDocument();
       // The document changed wholesale, so no cached line state is trustworthy.
       widget.highlighter?.invalidateAll();
+      _bracketColorizer?.invalidateAll();
       // The view was seeded from the *old* document's coordinates. Re-seed it from the
       // clamped caret so a shrunken document does not leave the caret on a line that no
       // longer exists — the document-size check in `_clampCaret` is not enough on its own,
@@ -263,6 +282,11 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       _ownedScroll?.dispose();
       _ownedScroll = null;
+    }
+
+    // The flag can be toggled at runtime; create or drop the colorizer accordingly.
+    if (oldWidget.bracketPairColorization != widget.bracketPairColorization) {
+      _syncBracketColorizer();
     }
   }
 
@@ -471,6 +495,9 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               focusable: true,
               mouseStyle: widget.mouseStyle,
               highlighter: widget.highlighter,
+              bracketColorizer: _bracketColorizer,
+              bracketColorPalette:
+                  bracketPaletteFor(widget.theme.colors.background),
               viewModel: _viewModel,
               // The viewer has no text input, so the caret must be drawn without
               // focus; blinking without focus would read as "this editor is active".

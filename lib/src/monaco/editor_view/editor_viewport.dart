@@ -17,6 +17,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../textbuffer/document.dart';
+import 'bracket_pair_colorizer.dart';
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_lines_viewport.dart';
@@ -39,6 +40,8 @@ class EditorViewport extends StatefulWidget {
     this.onContentWidthMeasured,
     this.viewModel,
     this.onRowRenderObject,
+    this.bracketColorizer,
+    this.bracketColorPalette = const <int>[],
   });
 
   final Document document;
@@ -86,6 +89,12 @@ class EditorViewport extends StatefulWidget {
   /// behaviour every existing caller relies on.
   final ViewModel? viewModel;
 
+  /// 括号着色器（可选）。为 null 时不做括号着色。
+  final BracketColorizer? bracketColorizer;
+
+  /// 括号着色使用的 ARGB 调色板（按主题切换时只需换它，不必清缓存）。
+  final List<int> bracketColorPalette;
+
   /// Current scroll position; only `dy` affects which rows exist.
   final Offset scrollOffset;
 
@@ -120,12 +129,14 @@ class _EditorViewportState extends State<EditorViewport> {
       return ViewModelRowSource(
         viewModel: viewModel,
         highlighter: widget.highlighter,
+        bracketColorizer: widget.bracketColorizer,
       );
     }
     return ModelLineRowSource(
       lineCount: widget.document.getLineCount(),
       lineText: widget.document.getLineContent,
       highlighter: widget.highlighter,
+      bracketColorizer: widget.bracketColorizer,
     );
   }
 
@@ -142,7 +153,8 @@ class _EditorViewportState extends State<EditorViewport> {
     // have been swapped, so it is rebuilt whenever any of its inputs changes identity.
     if (!identical(oldWidget.document, widget.document) ||
         !identical(oldWidget.viewModel, widget.viewModel) ||
-        !identical(oldWidget.highlighter, widget.highlighter)) {
+        !identical(oldWidget.highlighter, widget.highlighter) ||
+        !identical(oldWidget.bracketColorizer, widget.bracketColorizer)) {
       _rows = _buildRowSource();
     }
   }
@@ -176,6 +188,16 @@ class _EditorViewportState extends State<EditorViewport> {
         }
       }
       highlighter.invalidateFrom(earliest);
+    }
+    // 括号深度是跨行顺序计算的，编辑后的行同样要重新计算。
+    if (widget.bracketColorizer != null && event.changes.isNotEmpty) {
+      int earliest = event.changes.first.range.startLineNumber;
+      for (final DocumentContentChange change in event.changes) {
+        if (change.range.startLineNumber < earliest) {
+          earliest = change.range.startLineNumber;
+        }
+      }
+      widget.bracketColorizer!.invalidateFrom(earliest);
     }
     // A model-space source caches the line count; rebuild it so the row count follows
     // an insertion or deletion. A view-space source reads through the `ViewModel`,
@@ -233,31 +255,7 @@ class _EditorViewportState extends State<EditorViewport> {
                     for (int row = window.firstBuilt;
                         row <= window.lastBuilt;
                         row++)
-                      EditorLineSlot(
-                        // Keyed by row, not by model line: a wrapped model line
-                        // occupies several rows and the keys must stay unique.
-                        key: ValueKey<int>(row),
-                        offsetY: widget.metrics.rowTop(row),
-                        child: _RowBinding(
-                          rowNumber: row,
-                          onRenderObject: widget.onRowRenderObject,
-                          child: EditorLineWidget.fromMetrics(
-                          line: EditorLine(
-                            // In view space this is the row number; the gutter and
-                            // hit-testing use `modelLineOf` when they need the model
-                            // line. Naming it `lineNumber` keeps `EditorLine`
-                            // unchanged for callers that do not fold.
-                            lineNumber: _rows.isViewSpace
-                                ? _rows.modelLineOf(row)
-                                : row,
-                            text: _rows.textOf(row),
-                            spans: _rows.spansOf(row),
-                          ),
-                          style: widget.textStyle,
-                          metrics: widget.metrics,
-                        ),
-                        ),
-                      ),
+                      _buildEditorLineSlot(row),
                   ],
                 ),
               ),
@@ -266,6 +264,46 @@ class _EditorViewportState extends State<EditorViewport> {
         ),
       );
     });
+  }
+
+  /// Builds one row slot, applying bracket colors on top of the syntax spans when enabled.
+  Widget _buildEditorLineSlot(int row) {
+    final String text = _rows.textOf(row);
+    List<SyntaxSpan> spans = _rows.spansOf(row);
+    final Map<int, int> brackets = _rows.bracketColorsOf(row);
+    if (brackets.isNotEmpty && widget.bracketColorPalette.isNotEmpty) {
+      final int baseColor =
+          (widget.textStyle.color ?? const Color(0xFF000000)).toARGB32();
+      spans = applyBracketColors(
+        spans,
+        text.length,
+        brackets,
+        widget.bracketColorPalette,
+        baseColor,
+      );
+    }
+    return EditorLineSlot(
+      // Keyed by row, not by model line: a wrapped model line occupies several rows and
+      // the keys must stay unique.
+      key: ValueKey<int>(row),
+      offsetY: widget.metrics.rowTop(row),
+      child: _RowBinding(
+        rowNumber: row,
+        onRenderObject: widget.onRowRenderObject,
+        child: EditorLineWidget.fromMetrics(
+          line: EditorLine(
+            // In view space this is the row number; the gutter and hit-testing use
+            // `modelLineOf` when they need the model line. Naming it `lineNumber` keeps
+            // `EditorLine` unchanged for callers that do not fold.
+            lineNumber: _rows.isViewSpace ? _rows.modelLineOf(row) : row,
+            text: text,
+            spans: spans,
+          ),
+          style: widget.textStyle,
+          metrics: widget.metrics,
+        ),
+      ),
+    );
   }
 
   /// Width of the widest visible row, reported once per build when it changed.

@@ -39,6 +39,7 @@ import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
+import 'bracket_pair_colorizer.dart';
 import 'syntax_highlighter.dart';
 import 'view_model.dart';
 import 'editor_viewport.dart';
@@ -76,6 +77,8 @@ class MonacoEditorView extends StatefulWidget {
     this.showIndentGuides = true,
     this.showScrollbars = true,
     this.scrollBeyondLastLine = true,
+    this.bracketColorizer,
+    this.bracketColorPalette = const <int>[],
     this.scrollBy = const Offset(0, 60),
     this.overscanRows = 2,
     this.focusable = true,
@@ -130,6 +133,12 @@ class MonacoEditorView extends StatefulWidget {
   /// leave the view instead of stopping with the last line pinned to the bottom. This is the
   /// blank space Monaco lets you scroll into past the end of a file.
   final bool scrollBeyondLastLine;
+
+  /// 可选的括号着色器；非空且 [bracketColorPalette] 非空时启用括号对着色。
+  final BracketColorizer? bracketColorizer;
+
+  /// 括号着色的 ARGB 调色板。
+  final List<int> bracketColorPalette;
 
   /// Pixels scrolled per wheel notch.
   final Offset scrollBy;
@@ -949,6 +958,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                     onContentWidthMeasured: _onContentWidthMeasured,
                     viewModel: widget.viewModel,
                     onRowRenderObject: _onRowRenderObject,
+                    bracketColorizer: widget.bracketColorizer,
+                    bracketColorPalette: widget.bracketColorPalette,
                   ),
                 ),
                 // Overlays that belong above the glyphs — the caret.

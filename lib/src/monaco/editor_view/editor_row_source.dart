@@ -19,6 +19,7 @@
 // different line counts, different text, and different spans, and a null check at each
 // of those three points is exactly the kind of duplication that drifts.
 
+import 'bracket_pair_colorizer.dart';
 import 'syntax_highlighter.dart';
 import 'view_model.dart';
 
@@ -32,6 +33,9 @@ abstract class EditorRowSource {
 
   /// Syntax spans for row [rowNumber], in row-local offsets.
   List<SyntaxSpan> spansOf(int rowNumber);
+
+  /// 括号颜色槽位（row-local 字符偏移 → colorIndex），没有括号着色时为空。
+  Map<int, int> bracketColorsOf(int rowNumber);
 
   /// The model line this row came from, for a line-number gutter and for hit-testing.
   int modelLineOf(int rowNumber);
@@ -63,6 +67,7 @@ class ModelLineRowSource implements EditorRowSource {
     required this.lineCount,
     required this.lineText,
     this.highlighter,
+    this.bracketColorizer,
   });
 
   final int lineCount;
@@ -71,6 +76,8 @@ class ModelLineRowSource implements EditorRowSource {
   final String Function(int lineNumber) lineText;
 
   final SyntaxHighlighter? highlighter;
+
+  final BracketColorizer? bracketColorizer;
 
   @override
   int get rowCount => lineCount;
@@ -83,6 +90,13 @@ class ModelLineRowSource implements EditorRowSource {
     final SyntaxHighlighter? h = highlighter;
     if (h == null) return const <SyntaxSpan>[];
     return h.spansFor(rowNumber, lineText, totalLines: lineCount);
+  }
+
+  @override
+  Map<int, int> bracketColorsOf(int rowNumber) {
+    final BracketColorizer? c = bracketColorizer;
+    if (c == null) return const <int, int>{};
+    return c.colorsFor(rowNumber, lineText, totalLines: lineCount);
   }
 
   @override
@@ -107,10 +121,12 @@ class ViewModelRowSource implements EditorRowSource {
   ViewModelRowSource({
     required this.viewModel,
     this.highlighter,
+    this.bracketColorizer,
   });
 
   final ViewModel viewModel;
   final SyntaxHighlighter? highlighter;
+  final BracketColorizer? bracketColorizer;
 
   @override
   int get rowCount => viewModel.viewLineCount;
@@ -198,6 +214,33 @@ class ViewModelRowSource implements EditorRowSource {
         fontStyle: span.fontStyle,
       ));
     }
+    return clipped;
+  }
+
+  @override
+  Map<int, int> bracketColorsOf(int rowNumber) {
+    final BracketColorizer? c = bracketColorizer;
+    if (c == null) return const <int, int>{};
+    final ViewLine viewLine = viewModel.getLine(rowNumber);
+    final Map<int, int> modelColors = c.colorsFor(
+      viewLine.modelLineNumber,
+      _modelLineText,
+      totalLines: _modelLineCount,
+    );
+    if (modelColors.isEmpty) return const <int, int>{};
+
+    final int windowStart = viewLine.startColumn - 1;
+    final int windowEnd = viewLine.endColumn;
+    if (windowStart == 0 &&
+        windowEnd >= _modelLineLength(viewLine.modelLineNumber)) {
+      return modelColors;
+    }
+    final Map<int, int> clipped = <int, int>{};
+    modelColors.forEach((int offset, int colorIndex) {
+      if (offset >= windowStart && offset < windowEnd) {
+        clipped[offset - windowStart] = colorIndex;
+      }
+    });
     return clipped;
   }
 

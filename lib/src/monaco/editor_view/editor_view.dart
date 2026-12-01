@@ -11,6 +11,7 @@
 // [EditorLayerStack], because Flutter has no z-index to fall back on.
 
 export 'caret_animation.dart';
+export 'bracket_pair_colorizer.dart';
 export 'editor_cursor_style.dart';
 export 'editor_cursors.dart';
 export 'editor_layer.dart';
