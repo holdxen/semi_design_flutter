@@ -404,9 +404,23 @@ class Document implements DecorationHost, UndoRedoModelHost {
           void Function(DocumentContentChangedEvent event) listener) =>
       _contentListeners.add(listener);
 
+  /// Removes a content listener added with [addContentListener].
+  ///
+  /// Not in the TS source (`Event` handles unsubscription via `IDisposable`); the
+  /// port uses plain callback lists, so removal is explicit. A widget that
+  /// subscribes in `initState` must unsubscribe in `dispose`, otherwise the
+  /// document keeps it (and its element) alive.
+  void removeContentListener(
+          void Function(DocumentContentChangedEvent event) listener) =>
+      _contentListeners.remove(listener);
+
   /// 1:1: `onDidChangeDecorations`.
   void addDecorationListener(void Function() listener) =>
       _decorationListeners.add(listener);
+
+  /// Removes a decoration listener added with [addDecorationListener].
+  void removeDecorationListener(void Function() listener) =>
+      _decorationListeners.remove(listener);
 
   /// Releases listener registrations.
   void dispose() {
