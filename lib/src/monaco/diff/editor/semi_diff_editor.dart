@@ -18,8 +18,6 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart'
-    show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/widgets.dart';
 
 import '../../textbuffer/document.dart';
@@ -286,227 +284,68 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         cursor: SystemMouseCursors.text,
         child: ColoredBox(
           color: widget.theme.colors.background,
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              return Stack(
-                children: <Widget>[
-                  Positioned.fill(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Expanded(
-                          child: DiffPane(
-                            document: original,
-                            metrics: _metrics,
-                            textStyle: _textStyle,
-                            colors: widget.theme.colors,
-                            scroll: _scroll,
-                            gutterWidth: gutterWidth,
-                            decorations: _render.originalDecorations,
-                            lineNumbers: _render.originalLineNumbers,
-                            rows: _render.rows,
-                            isOriginal: true,
-                            theme: diffTheme,
-                            showLineNumbers: widget.showLineNumbers,
-                            showIndentGuides: widget.showIndentGuides,
-                            showScrollbars: widget.showScrollbars,
-                            highlighter: widget.originalHighlighter,
-                          ),
-                        ),
-                        Container(width: 1, color: diffTheme.border),
-                        Expanded(
-                          child: DiffPane(
-                            document: modified,
-                            metrics: _metrics,
-                            textStyle: _textStyle,
-                            colors: widget.theme.colors,
-                            scroll: _scroll,
-                            gutterWidth: gutterWidth,
-                            decorations: _render.modifiedDecorations,
-                            lineNumbers: _render.modifiedLineNumbers,
-                            rows: _render.rows,
-                            isOriginal: false,
-                            theme: diffTheme,
-                            showLineNumbers: widget.showLineNumbers,
-                            showIndentGuides: widget.showIndentGuides,
-                            showScrollbars: widget.showScrollbars,
-                            highlighter: widget.modifiedHighlighter,
-                          ),
-                        ),
-                        if (rulerWidth > 0)
-                          SizedBox(
-                            width: rulerWidth,
-                            child: DiffOverviewRuler(
-                              rows: _render.rows,
-                              metrics: _metrics,
-                              scroll: _scroll,
-                              theme: diffTheme,
-                              background: widget.theme.colors.background,
-                              foreground: widget.theme.colors.foreground,
-                            ),
-                          ),
-                      ],
-                    ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: DiffPane(
+                  document: original,
+                  metrics: _metrics,
+                  textStyle: _textStyle,
+                  colors: widget.theme.colors,
+                  scroll: _scroll,
+                  gutterWidth: gutterWidth,
+                  decorations: _render.originalDecorations,
+                  lineNumbers: _render.originalLineNumbers,
+                  rows: _render.rows,
+                  collapsedBands: _render.collapsedBands,
+                  onExpand: _expand,
+                  isOriginal: true,
+                  theme: diffTheme,
+                  showLineNumbers: widget.showLineNumbers,
+                  showIndentGuides: widget.showIndentGuides,
+                  showScrollbars: widget.showScrollbars,
+                  highlighter: widget.originalHighlighter,
+                ),
+              ),
+              Container(width: 1, color: diffTheme.border),
+              Expanded(
+                child: DiffPane(
+                  document: modified,
+                  metrics: _metrics,
+                  textStyle: _textStyle,
+                  colors: widget.theme.colors,
+                  scroll: _scroll,
+                  gutterWidth: gutterWidth,
+                  decorations: _render.modifiedDecorations,
+                  lineNumbers: _render.modifiedLineNumbers,
+                  rows: _render.rows,
+                  collapsedBands: _render.collapsedBands,
+                  onExpand: _expand,
+                  isOriginal: false,
+                  theme: diffTheme,
+                  showLineNumbers: widget.showLineNumbers,
+                  showIndentGuides: widget.showIndentGuides,
+                  showScrollbars: widget.showScrollbars,
+                  highlighter: widget.modifiedHighlighter,
+                ),
+              ),
+              if (rulerWidth > 0)
+                SizedBox(
+                  width: rulerWidth,
+                  child: DiffOverviewRuler(
+                    rows: _render.rows,
+                    metrics: _metrics,
+                    scroll: _scroll,
+                    theme: diffTheme,
+                    background: widget.theme.colors.background,
+                    foreground: widget.theme.colors.foreground,
                   ),
-                  Positioned.fill(
-                    child: ListenableBuilder(
-                      listenable: _scroll,
-                      builder: (BuildContext context, Widget? child) {
-                        final double scrollTop = _scroll.scrollTop;
-                        final double contentWidth = math.max(
-                          0,
-                          constraints.maxWidth - rulerWidth - 1,
-                        );
-                        final double paneWidth = contentWidth / 2;
-                        return Stack(
-                          children: <Widget>[
-                            for (final DiffCollapsedBand band
-                                in _render.collapsedBands) ...<Widget>[
-                              _buildBand(
-                                band,
-                                diffTheme,
-                                scrollTop,
-                                constraints.maxHeight,
-                                left: 0,
-                                width: paneWidth,
-                                gutterWidth: gutterWidth,
-                                side: 'original',
-                              ),
-                              _buildBand(
-                                band,
-                                diffTheme,
-                                scrollTop,
-                                constraints.maxHeight,
-                                left: paneWidth + 1,
-                                width: paneWidth,
-                                gutterWidth: gutterWidth,
-                                side: 'modified',
-                              ),
-                            ],
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              );
-            },
+                ),
+            ],
           ),
         ),
       ),
     );
   }
-
-  Widget _buildBand(
-    DiffCollapsedBand band,
-    SemiDiffTheme diffTheme,
-    double scrollTop,
-    double viewportHeight, {
-    required double left,
-    required double width,
-    required double gutterWidth,
-    required String side,
-  }) {
-    final double top = band.displayRowIndex * _metrics.lineHeight - scrollTop;
-    if (top + _metrics.lineHeight < 0 || top > viewportHeight) {
-      return const SizedBox.shrink();
-    }
-
-    return Positioned(
-      left: left,
-      top: top,
-      width: width,
-      height: _metrics.lineHeight,
-      child: Listener(
-        onPointerSignal: (PointerSignalEvent event) {
-          if (event is PointerScrollEvent) {
-            _scroll.scrollBy(dy: event.scrollDelta.dy);
-          }
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _expand(band.expandId),
-          child: Container(
-            key: ValueKey<String>('diff-unchanged-band-$side'),
-            decoration: BoxDecoration(
-              color: diffTheme.unchangedRegionBackground,
-              border: Border.symmetric(
-                horizontal: BorderSide(color: diffTheme.border),
-              ),
-            ),
-            alignment: Alignment.center,
-            // Monaco centres the label in the editor's *content* area: the
-            // margin column is reserved for the fold control. Without the left
-            // inset the label would drift left by half a gutter.
-            child: Padding(
-              padding: EdgeInsets.only(left: gutterWidth),
-              child: Builder(
-                builder: (BuildContext context) {
-                  final double labelFontSize = math.max(
-                    10,
-                    _metrics.fontSize - 1,
-                  );
-                  final TextStyle labelStyle = _textStyle.copyWith(
-                    color: diffTheme.unchangedRegionForeground,
-                    fontSize: labelFontSize,
-                  );
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      Text(
-                        '${band.hiddenLineCount} unchanged lines',
-                        style: labelStyle,
-                      ),
-                      const SizedBox(width: 6),
-                      // The old implementation used the text glyph "⌄". Its
-                      // baseline differs from the label's, so the arrow sat a
-                      // couple of pixels high. A painted chevron in a square the
-                      // same height as the label is geometrically centred instead.
-                      SizedBox(
-                        width: labelFontSize,
-                        height: labelFontSize,
-                        child: CustomPaint(
-                          key: ValueKey<String>('diff-unchanged-chevron-$side'),
-                          painter: _ChevronPainter(
-                            diffTheme.unchangedRegionForeground,
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A down chevron centred in its box, used by the unchanged-region band.
-class _ChevronPainter extends CustomPainter {
-  const _ChevronPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final Path path = Path()
-      ..moveTo(size.width * 0.2, size.height * 0.38)
-      ..lineTo(size.width * 0.5, size.height * 0.62)
-      ..lineTo(size.width * 0.8, size.height * 0.38);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_ChevronPainter oldDelegate) => oldDelegate.color != color;
 }

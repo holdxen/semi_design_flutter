@@ -4,11 +4,21 @@
 // only diff-specific part is the gutter, which numbers **model** lines while the
 // document being rendered uses **display** rows (spacers + collapsed rows included).
 //
-// The pane behaves like a text input: clicking focuses it, places a blinking
-// caret and lets the user drag a selection. The ancestor `Focus` only exists to
-// rebuild this pane when focus moves to the other side, so the unfocused pane
-// stops drawing its caret.
+// Stacking order inside a pane (bottom to top):
+//
+//   content (gutter + text)
+//     → unchanged-region bands
+//     → scrollbars
+//
+// Monaco places the collapsed-region overlay inside the editor and the editor's
+// scrollbars above it, so the thumb is never hidden by a band. The pane keeps that
+// order instead of drawing one band spanning both panes at the diff-editor level.
 
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show PointerSignalEvent;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../../textbuffer/document.dart';
@@ -17,6 +27,7 @@ import '../../editor_view/editor_decoration.dart';
 import '../../editor_view/layers/background_layer.dart' show EditorLayerColors;
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
+import '../../editor_view/editor_scrollbar.dart';
 import '../../editor_view/monaco_editor_view.dart';
 import '../../editor_view/syntax_highlighter.dart';
 import 'diff_theme.dart';
@@ -36,6 +47,8 @@ class DiffPane extends StatefulWidget {
     required this.decorations,
     required this.lineNumbers,
     required this.rows,
+    required this.collapsedBands,
+    required this.onExpand,
     required this.isOriginal,
     required this.theme,
     required this.showLineNumbers,
@@ -53,6 +66,8 @@ class DiffPane extends StatefulWidget {
   final List<EditorDecoration> decorations;
   final List<int> lineNumbers;
   final List<DiffRow> rows;
+  final List<DiffCollapsedBand> collapsedBands;
+  final ValueChanged<int> onExpand;
   final bool isOriginal;
   final SemiDiffTheme theme;
   final bool showLineNumbers;
@@ -65,9 +80,25 @@ class DiffPane extends StatefulWidget {
 }
 
 class _DiffPaneState extends State<DiffPane> {
+  void _handlePointerSignal(PointerSignalEvent event) {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    registerWheelScroll(
+      event,
+      widget.scroll,
+      shiftPressed: shift,
+      stepX: 0,
+      stepY: 60,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final DiffPane pane = widget;
+    final String side = pane.isOriginal ? 'original' : 'modified';
 
     return Focus(
       // Not a traversal target itself: the `MonacoEditorView` focus node inside
@@ -75,57 +106,248 @@ class _DiffPaneState extends State<DiffPane> {
       // or leaves the pane and the layer stack can hide/show the caret.
       canRequestFocus: false,
       onFocusChange: (_) => setState(() {}),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (pane.showLineNumbers)
-            SizedBox(
-              width: pane.gutterWidth,
+      child: Listener(
+        // Catches the wheel over the scrollbars and the bands, which absorb the
+        // hit test before the content's own listener below them.
+        onPointerSignal: _handlePointerSignal,
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (pane.showLineNumbers)
+                    SizedBox(
+                      width: pane.gutterWidth,
+                      child: ListenableBuilder(
+                        listenable: pane.scroll,
+                        builder: (BuildContext context, Widget? child) {
+                          return CustomPaint(
+                            key: ValueKey<String>('diff-gutter-$side'),
+                            painter: DiffGutterPainter(
+                              metrics: pane.metrics,
+                              scrollTop: pane.scroll.scrollTop,
+                              rows: pane.rows,
+                              lineNumbers: pane.lineNumbers,
+                              isOriginal: pane.isOriginal,
+                              theme: pane.theme,
+                              textStyle: pane.textStyle,
+                              padding: 10,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  Expanded(
+                    child: MonacoEditorView(
+                      document: pane.document,
+                      metrics: pane.metrics,
+                      textStyle: pane.textStyle,
+                      colors: pane.colors,
+                      scrollState: pane.scroll,
+                      showCurrentLine: false,
+                      showIndentGuides: pane.showIndentGuides,
+                      // The pane owns the scrollbars so they can sit above the
+                      // unchanged-region bands.
+                      showScrollbars: false,
+                      // Input-like: a focused pane draws the same vertical caret
+                      // an editable text field uses, and clicks/drags move the
+                      // selection.
+                      focusable: true,
+                      showCaretWhenUnfocused: false,
+                      highlighter: pane.highlighter,
+                      decorations: pane.decorations,
+                      onCaretMoved: (_) => setState(() {}),
+                      onSelectionChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Unchanged-region bands, below the scrollbars.
+            Positioned.fill(
               child: ListenableBuilder(
                 listenable: pane.scroll,
                 builder: (BuildContext context, Widget? child) {
-                  return CustomPaint(
-                    key: ValueKey<String>(
-                      pane.isOriginal
-                          ? 'diff-gutter-original'
-                          : 'diff-gutter-modified',
-                    ),
-                    painter: DiffGutterPainter(
-                      metrics: pane.metrics,
-                      scrollTop: pane.scroll.scrollTop,
-                      rows: pane.rows,
-                      lineNumbers: pane.lineNumbers,
-                      isOriginal: pane.isOriginal,
-                      theme: pane.theme,
-                      textStyle: pane.textStyle,
-                      padding: 10,
-                    ),
+                  final double scrollTop = pane.scroll.scrollTop;
+                  return LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints c) {
+                      return Stack(
+                        children: <Widget>[
+                          for (final DiffCollapsedBand band
+                              in pane.collapsedBands)
+                            _buildBand(band, scrollTop, side, c.maxHeight),
+                        ],
+                      );
+                    },
                   );
                 },
               ),
             ),
-          Expanded(
-            child: MonacoEditorView(
-              document: pane.document,
-              metrics: pane.metrics,
-              textStyle: pane.textStyle,
-              colors: pane.colors,
-              scrollState: pane.scroll,
-              showCurrentLine: false,
-              showIndentGuides: pane.showIndentGuides,
-              showScrollbars: pane.showScrollbars,
-              // Input-like: a focused pane draws the same vertical caret an
-              // editable text field uses, and clicks/drags move the selection.
-              focusable: true,
-              showCaretWhenUnfocused: false,
-              highlighter: pane.highlighter,
-              decorations: pane.decorations,
-              onCaretMoved: (_) => setState(() {}),
-              onSelectionChanged: (_) => setState(() {}),
+            if (pane.showScrollbars)
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: pane.scroll,
+                  builder: (BuildContext context, Widget? child) {
+                    return _PaneScrollbars(
+                      scroll: pane.scroll,
+                      colors: pane.colors,
+                      gutterWidth: pane.gutterWidth,
+                      side: side,
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBand(
+    DiffCollapsedBand band,
+    double scrollTop,
+    String side,
+    double viewportHeight,
+  ) {
+    final double top =
+        band.displayRowIndex * widget.metrics.lineHeight - scrollTop;
+    if (top + widget.metrics.lineHeight < 0 || top > viewportHeight) {
+      return const SizedBox.shrink();
+    }
+
+    final double labelFontSize = math.max(10, widget.metrics.fontSize - 1);
+    final TextStyle labelStyle = widget.textStyle.copyWith(
+      color: widget.theme.unchangedRegionForeground,
+      fontSize: labelFontSize,
+    );
+
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: top,
+      height: widget.metrics.lineHeight,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onExpand(band.expandId),
+        child: Container(
+          key: ValueKey<String>('diff-unchanged-band-$side'),
+          decoration: BoxDecoration(
+            color: widget.theme.unchangedRegionBackground,
+            border: Border.symmetric(
+              horizontal: BorderSide(color: widget.theme.border),
             ),
           ),
-        ],
+          alignment: Alignment.center,
+          // Monaco centres the label in the editor's *content* area: the margin
+          // column is reserved for the fold control. Without the left inset the
+          // label would drift left by half a gutter.
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: widget.showLineNumbers ? widget.gutterWidth : 0,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Text(
+                  '${band.hiddenLineCount} unchanged lines',
+                  style: labelStyle,
+                ),
+                const SizedBox(width: 6),
+                // A painted chevron in a square the same height as the label is
+                // geometrically centred; the text glyph "⌄" sat on a different
+                // baseline and looked a couple of pixels high.
+                SizedBox(
+                  width: labelFontSize,
+                  height: labelFontSize,
+                  child: CustomPaint(
+                    key: ValueKey<String>('diff-unchanged-chevron-$side'),
+                    painter: _ChevronPainter(
+                      widget.theme.unchangedRegionForeground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
+    );
+  }
+}
+
+/// Vertical + horizontal scrollbars for one pane.
+///
+/// Mirrors `MonacoEditorView`'s internal wrapping (track-less thumbs, 10px thick,
+/// tied to the shared `EditorScrollState`) but is layered above the diff bands.
+class _PaneScrollbars extends StatelessWidget {
+  const _PaneScrollbars({
+    required this.scroll,
+    required this.colors,
+    required this.gutterWidth,
+    required this.side,
+  });
+
+  static const double thickness = 10;
+
+  final EditorScrollState scroll;
+  final EditorLayerColors colors;
+  final double gutterWidth;
+  final String side;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool showVertical = scroll.canScrollVertically;
+    final bool showHorizontal = scroll.canScrollHorizontally;
+    final Color thumb = colors.foreground.withValues(alpha: 0.32);
+    final Color thumbHover = colors.foreground.withValues(alpha: 0.62);
+
+    return Stack(
+      children: <Widget>[
+        if (showVertical)
+          Positioned(
+            top: 0,
+            bottom: showHorizontal ? thickness : 0,
+            right: 0,
+            width: thickness,
+            child: EditorScrollbar(
+              key: ValueKey<String>('diff-vertical-scrollbar-$side'),
+              axis: Axis.vertical,
+              scrollOffset: scroll.scrollTop,
+              maxScrollOffset: scroll.maxScrollTop,
+              thumbFraction: scroll.contentHeight <= 0
+                  ? 1
+                  : scroll.viewportHeight / scroll.contentHeight,
+              visible: true,
+              thumbColor: thumb,
+              thumbHoverColor: thumbHover,
+              onScrollTo: (double target) =>
+                  scroll.setScrollPosition(top: target),
+            ),
+          ),
+        if (showHorizontal)
+          Positioned(
+            left: gutterWidth,
+            right: showVertical ? thickness : 0,
+            bottom: 0,
+            height: thickness,
+            child: EditorScrollbar(
+              key: ValueKey<String>('diff-horizontal-scrollbar-$side'),
+              axis: Axis.horizontal,
+              scrollOffset: scroll.scrollLeft,
+              maxScrollOffset: scroll.maxScrollLeft,
+              thumbFraction: scroll.contentWidth <= 0
+                  ? 1
+                  : scroll.viewportWidth / scroll.contentWidth,
+              visible: true,
+              thumbColor: thumb,
+              thumbHoverColor: thumbHover,
+              onScrollTo: (double target) =>
+                  scroll.setScrollPosition(left: target),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -244,4 +466,30 @@ class DiffGutterPainter extends CustomPainter {
 
   @override
   bool shouldRebuildSemantics(DiffGutterPainter oldDelegate) => false;
+}
+
+/// A down chevron centred in its box, used by the unchanged-region band.
+class _ChevronPainter extends CustomPainter {
+  const _ChevronPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final Path path = Path()
+      ..moveTo(size.width * 0.2, size.height * 0.38)
+      ..lineTo(size.width * 0.5, size.height * 0.62)
+      ..lineTo(size.width * 0.8, size.height * 0.38);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ChevronPainter oldDelegate) => oldDelegate.color != color;
 }
