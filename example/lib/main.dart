@@ -1,5 +1,4 @@
 import 'package:example/pages/anchor.dart';
-import 'package:example/pages/monaco_editor.dart';
 import 'package:example/pages/backtop.dart';
 import 'package:example/pages/autocomplete.dart';
 import 'package:example/pages/avatar.dart';
@@ -140,14 +139,6 @@ const List<DemoGroup> demoGroups = [
       'FloatButton 悬浮按钮',
       'doc-floatButton.svg',
       FloatButtonPage(),
-    ),
-  ]),
-  DemoGroup('编辑器', [
-    DemoSpec(
-      'monacoEditor',
-      'Monaco 代码编辑器',
-      'doc-input.svg',
-      MonacoEditorPage(),
     ),
   ]),
   // 官方侧栏 itemsArr：基础 → Plus 组件 → 输入类。
