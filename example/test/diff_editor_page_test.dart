@@ -39,4 +39,23 @@ void main() {
     expect(find.byType(DiffPane), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the diff editor follows the window height', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1600));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const SemiApp(home: DiffEditorPage()));
+    await tester.pump(const Duration(milliseconds: 100));
+    final double tall = tester.getSize(find.byType(SemiDiffEditor)).height;
+
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    await tester.pump(const Duration(milliseconds: 100));
+    final double short = tester.getSize(find.byType(SemiDiffEditor)).height;
+
+    expect(short, lessThan(tall));
+    expect(short, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -103,63 +103,69 @@ class _DiffEditorPageState extends State<DiffEditorPage> {
 
     return ColoredBox(
       color: _dark ? const Color(0xFF1E1E1E) : const Color(0xFFFFFFFF),
-      child: ListView(
+      child: Padding(
         padding: const EdgeInsets.all(24),
-        children: <Widget>[
-          Text('Diff editor', style: TextStyle(fontSize: 20, color: fg)),
-          const SizedBox(height: 4),
-          Text(
-            'side-by-side · 行/字符级高亮 · 空行对齐 · overview ruler · 折叠未修改区域',
-            style: TextStyle(fontSize: 12, color: muted),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 16,
-            runSpacing: 8,
-            children: <Widget>[
-              _Toggle(
-                label: 'Dark',
-                value: _dark,
-                dark: _dark,
-                onChanged: (bool v) => setState(() => _dark = v),
-              ),
-              _Toggle(
-                label: 'Collapse unchanged',
-                value: _collapse,
-                dark: _dark,
-                onChanged: (bool v) => setState(() => _collapse = v),
-              ),
-              _Toggle(
-                label: 'Side by side',
-                value: _sideBySide,
-                dark: _dark,
-                onChanged: (bool v) => setState(() => _sideBySide = v),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 560,
-            child: _Frame(
-              color: _dark ? const Color(0xFF333333) : const Color(0xFFE0E0E0),
-              child: SemiDiffEditor(
-                originalText: _original,
-                modifiedText: _modified,
-                languageId: 'dart',
-                theme: _dark ? SemiCodeTheme.vsDark : SemiCodeTheme.vs,
-                hideUnchangedRegions: _collapse,
-                renderSideBySide: _sideBySide,
-                showOverviewRuler: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('Diff editor', style: TextStyle(fontSize: 20, color: fg)),
+            const SizedBox(height: 4),
+            Text(
+              'side-by-side · 行/字符级高亮 · 空行对齐 · overview ruler · 折叠未修改区域',
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: <Widget>[
+                _Toggle(
+                  label: 'Dark',
+                  value: _dark,
+                  dark: _dark,
+                  onChanged: (bool v) => setState(() => _dark = v),
+                ),
+                _Toggle(
+                  label: 'Collapse unchanged',
+                  value: _collapse,
+                  dark: _dark,
+                  onChanged: (bool v) => setState(() => _collapse = v),
+                ),
+                _Toggle(
+                  label: 'Side by side',
+                  value: _sideBySide,
+                  dark: _dark,
+                  onChanged: (bool v) => setState(() => _sideBySide = v),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            // Follow the window: the diff editor takes the remaining height and
+            // resizes with it instead of being locked to a fixed 560px.
+            Expanded(
+              child: _Frame(
+                color: _dark
+                    ? const Color(0xFF333333)
+                    : const Color(0xFFE0E0E0),
+                child: SemiDiffEditor(
+                  originalText: _original,
+                  modifiedText: _modified,
+                  languageId: 'dart',
+                  theme: _dark ? SemiCodeTheme.vsDark : SemiCodeTheme.vs,
+                  hideUnchangedRegions: _collapse,
+                  renderSideBySide: _sideBySide,
+                  showOverviewRuler: true,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '左右两栏共用同一个滚动偏移，插入/删除用空行补齐，因此对应行始终水平对齐。'
-            '点击中间的折叠条可以展开未修改区域。',
-            style: TextStyle(fontSize: 12, color: muted),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Text(
+              '左右两栏共用同一个滚动偏移，插入/删除用空行补齐，因此对应行始终水平对齐。'
+              '点击中间的折叠条可以展开未修改区域。',
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
+          ],
+        ),
       ),
     );
   }
