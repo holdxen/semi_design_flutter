@@ -113,10 +113,19 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.textContaining('16 unchanged lines'), findsOneWidget);
+    final Finder label = find.text('16 unchanged lines');
+    final Finder chevron = find.byKey(
+      const ValueKey<String>('diff-unchanged-chevron'),
+    );
+    expect(label, findsOneWidget);
+    expect(chevron, findsOneWidget);
+    // The chevron is painted in a square the same height as the label and
+    // shares its centre, instead of relying on the '⌄' glyph's baseline.
+    expect(tester.getSize(chevron), const Size(12, 12));
+    expect(tester.getCenter(chevron).dy, tester.getCenter(label).dy);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.textContaining('16 unchanged lines'));
+    await tester.tap(label);
     await tester.pump();
 
     expect(find.textContaining('unchanged lines'), findsNothing);

@@ -412,29 +412,72 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               ),
             ),
             alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  '${band.hiddenLineCount} unchanged lines',
-                  style: _textStyle.copyWith(
-                    color: diffTheme.unchangedRegionForeground,
-                    fontSize: math.max(10, _metrics.fontSize - 1),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  '⌄',
-                  style: _textStyle.copyWith(
-                    color: diffTheme.unchangedRegionForeground,
-                    fontSize: math.max(10, _metrics.fontSize - 1),
-                  ),
-                ),
-              ],
+            child: Builder(
+              builder: (BuildContext context) {
+                final double labelFontSize = math.max(
+                  10,
+                  _metrics.fontSize - 1,
+                );
+                final TextStyle labelStyle = _textStyle.copyWith(
+                  color: diffTheme.unchangedRegionForeground,
+                  fontSize: labelFontSize,
+                );
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      '${band.hiddenLineCount} unchanged lines',
+                      style: labelStyle,
+                    ),
+                    const SizedBox(width: 6),
+                    // The old implementation used the text glyph "⌄". Its
+                    // baseline differs from the label's, so the arrow sat a
+                    // couple of pixels high. A painted chevron in a square the
+                    // same height as the label is geometrically centred instead.
+                    SizedBox(
+                      width: labelFontSize,
+                      height: labelFontSize,
+                      child: CustomPaint(
+                        key: const ValueKey<String>('diff-unchanged-chevron'),
+                        painter: _ChevronPainter(
+                          diffTheme.unchangedRegionForeground,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A down chevron centred in its box, used by the unchanged-region band.
+class _ChevronPainter extends CustomPainter {
+  const _ChevronPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final Path path = Path()
+      ..moveTo(size.width * 0.2, size.height * 0.38)
+      ..lineTo(size.width * 0.5, size.height * 0.62)
+      ..lineTo(size.width * 0.8, size.height * 0.38);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ChevronPainter oldDelegate) => oldDelegate.color != color;
 }
