@@ -174,7 +174,7 @@ class MonacoEditorView extends StatefulWidget {
 }
 
 class _MonacoEditorViewState extends State<MonacoEditorView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   EditorScrollState? _ownedScroll;
   EditorScrollState get _scroll =>
       widget.scrollState ?? (_ownedScroll ??= EditorScrollState());
@@ -232,6 +232,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// Viewport height from the last layout, for page moves.
   double _lastViewportHeight = 0;
 
+  /// Viewport width from the last layout, for edge auto-scroll while selecting.
+  double _lastViewportWidth = 0;
+
   /// Drives caret repaints.
   ///
   /// The caret's opacity is a function of wall-clock time (`CaretAnimation.frameAt`), so
@@ -240,11 +243,26 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// with `showCaret: false` costs nothing.
   late final Ticker _blinkTicker;
 
+  /// Drives edge auto-scroll while a selection drag is outside the viewport.
+  ///
+  /// A pan keeps reporting `localPosition` even after the pointer leaves the widget, so
+  /// holding the mouse below (or above / beside) the content should keep scrolling to
+  /// extend the selection — Monaco's `autoscroll`. Without this the caret stuck at the edge
+  /// and nothing scrolled.
+  late final Ticker _autoScrollTicker;
+
+  /// The latest pointer position during a selection drag, in viewport coordinates.
+  Offset? _dragPosition;
+
+  /// Whether a selection drag (pan) is in progress.
+  bool _isDragging = false;
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScrollChanged);
     _blinkTicker = createTicker(_onBlinkTick);
+    _autoScrollTicker = createTicker(_onAutoScrollTick);
     _syncBlinkTicker();
     _seedSelectionFromWidget();
   }
@@ -314,10 +332,89 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   @override
   void dispose() {
     _blinkTicker.dispose();
+    _autoScrollTicker.dispose();
     _scroll.removeListener(_onScrollChanged);
     _ownedScroll?.dispose();
     _ownedFocus?.dispose();
     super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Edge auto-scroll during a selection drag
+  // ---------------------------------------------------------------------------
+
+  /// Width of the edge band, in logical pixels, that triggers auto-scroll.
+  static const double _autoScrollEdge = 24;
+
+  /// Maximum scroll speed per frame, in logical pixels.
+  static const double _autoScrollMaxStep = 16;
+
+  /// Scroll delta for one axis: negative towards the start, positive towards the end, zero
+  /// in the middle. The speed grows with how far past the edge the pointer is.
+  static double _autoScrollDelta(double position, double extent) {
+    if (extent <= 0) return 0;
+    final double edge = _autoScrollEdge < extent / 2 ? _autoScrollEdge : extent / 2;
+    if (edge <= 0) return 0;
+    if (position < edge) {
+      final double intensity = ((edge - position) / edge).clamp(0.0, 1.0);
+      return -_autoScrollMaxStep * (0.25 + 0.75 * intensity);
+    }
+    if (position > extent - edge) {
+      final double intensity =
+          ((position - (extent - edge)) / edge).clamp(0.0, 1.0);
+      return _autoScrollMaxStep * (0.25 + 0.75 * intensity);
+    }
+    return 0;
+  }
+
+  /// Starts or stops the auto-scroll ticker based on the current drag position.
+  void _updateAutoScroll() {
+    final Offset? position = _dragPosition;
+    if (!_isDragging || position == null) {
+      _stopAutoScroll();
+      return;
+    }
+    final bool wants = _autoScrollDelta(position.dx, _lastViewportWidth) != 0 ||
+        _autoScrollDelta(position.dy, _lastViewportHeight) != 0;
+    if (wants) {
+      if (!_autoScrollTicker.isActive) _autoScrollTicker.start();
+    } else {
+      _stopAutoScroll();
+    }
+  }
+
+  void _stopAutoScroll() {
+    if (_autoScrollTicker.isActive) _autoScrollTicker.stop();
+  }
+
+  void _endDrag() {
+    _isDragging = false;
+    _dragPosition = null;
+    _stopAutoScroll();
+  }
+
+  void _onAutoScrollTick(Duration _) {
+    final Offset? position = _dragPosition;
+    if (!_isDragging || position == null) {
+      _stopAutoScroll();
+      return;
+    }
+    final double dx = _autoScrollDelta(position.dx, _lastViewportWidth);
+    final double dy = _autoScrollDelta(position.dy, _lastViewportHeight);
+    if (dx == 0 && dy == 0) {
+      _stopAutoScroll();
+      return;
+    }
+    final double oldTop = _scroll.scrollTop;
+    final double oldLeft = _scroll.scrollLeft;
+    _scroll.scrollBy(dx: dx, dy: dy);
+    // Re-report against the new offset so the selection keeps growing past the edge even
+    // when the pointer itself is standing still.
+    _reportCaretAt(position, extend: true);
+    // At the document end there is nothing left to scroll; stop rather than spin frames.
+    if (_scroll.scrollTop == oldTop && _scroll.scrollLeft == oldLeft) {
+      _stopAutoScroll();
+    }
   }
 
   void _onScrollChanged() {
@@ -647,6 +744,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       final double width = c.maxWidth.isFinite ? c.maxWidth : 0;
       final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
       _lastViewportHeight = height;
+      _lastViewportWidth = width;
 
       // In view space the row count differs from the model line count (folds remove
       // rows, wrapping adds them), and the scroll extent must follow the rows or the
@@ -759,14 +857,27 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             if (widget.focusable) _focus.requestFocus();
             // Anchor at the press point, then extend to where the pan actually began, so the
             // first swept cell is already part of the selection.
+            _isDragging = true;
+            _dragPosition = details.localPosition;
             _reportCaretAt(_pressPosition ?? details.localPosition, extend: false);
             _reportCaretAt(details.localPosition, extend: true);
+            _updateAutoScroll();
           },
-          onPanEnd: (DragEndDetails details) => _pressPosition = null,
-          onPanCancel: () => _pressPosition = null,
+          onPanEnd: (DragEndDetails details) {
+            _pressPosition = null;
+            _endDrag();
+          },
+          onPanCancel: () {
+            _pressPosition = null;
+            _endDrag();
+          },
           onPanUpdate: (DragUpdateDetails details) {
-            // …and every subsequent move extends it.
+            // …and every subsequent move extends it. A position past the viewport keeps
+            // scrolling (see `_updateAutoScroll`), which is what makes a selection drag
+            // able to reach lines that are off-screen.
+            _dragPosition = details.localPosition;
             _reportCaretAt(details.localPosition, extend: true);
+            _updateAutoScroll();
           },
           child: Stack(
               children: <Widget>[
