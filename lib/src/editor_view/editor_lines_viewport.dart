@@ -18,6 +18,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'editor_line_metrics.dart';
+
 /// Carries the row's vertical offset from the container to the child.
 ///
 /// Extends [ContainerBoxParentData] because the container mixins require it —
@@ -40,6 +42,21 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
     required this.reversed,
     super.children,
   });
+
+  /// Builds a viewport whose row height comes from resolved font metrics.
+  EditorLinesViewport.fromMetrics({
+    Key? key,
+    required EditorLineMetrics metrics,
+    required double scrollOffset,
+    required bool reversed,
+    List<Widget> children = const <Widget>[],
+  }) : this(
+          key: key,
+          lineHeight: metrics.lineHeight,
+          scrollOffset: scrollOffset,
+          reversed: reversed,
+          children: children,
+        );
 
   /// Fixed height of every row.
   final double lineHeight;

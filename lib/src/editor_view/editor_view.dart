@@ -15,6 +15,7 @@ export 'editor_cursor_style.dart';
 export 'editor_cursors.dart';
 export 'editor_layer.dart';
 export 'editor_line.dart';
+export 'editor_line_metrics.dart';
 export 'editor_lines_viewport.dart';
 export 'editor_layer_stack.dart';
 export 'layers/background_layer.dart';

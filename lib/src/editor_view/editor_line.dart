@@ -17,6 +17,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'editor_line_metrics.dart';
+
 /// Immutable description of one row.
 @immutable
 class EditorLine {
@@ -50,6 +52,24 @@ class EditorLineWidget extends LeafRenderObjectWidget {
     required this.lineHeight,
     this.textAlign = TextAlign.left,
   });
+
+  /// Builds a row whose height comes from resolved font metrics.
+  ///
+  /// Preferred over the raw [lineHeight] constructor: it keeps the row height in
+  /// sync with `editor.lineHeight`'s "0 means golden ratio" and em-unit rules.
+  EditorLineWidget.fromMetrics({
+    Key? key,
+    required EditorLine line,
+    required TextStyle style,
+    required EditorLineMetrics metrics,
+    TextAlign textAlign = TextAlign.left,
+  }) : this(
+          key: key,
+          line: line,
+          style: style,
+          lineHeight: metrics.lineHeight,
+          textAlign: textAlign,
+        );
 
   final EditorLine line;
   final TextStyle style;
