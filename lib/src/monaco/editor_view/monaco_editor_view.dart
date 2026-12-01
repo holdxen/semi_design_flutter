@@ -29,6 +29,7 @@ import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'editor_cursor_style.dart';
+import 'editor_decoration.dart';
 import 'caret_animation.dart';
 import 'cursor_movement.dart';
 import 'selection_controller.dart';
@@ -45,6 +46,7 @@ import 'view_model.dart';
 import 'editor_viewport.dart';
 import 'layers/background_layer.dart';
 import 'layers/indent_guides_layer.dart';
+import 'layers/content_decorations_layer.dart';
 import 'layers/selections_layer.dart';
 
 /// 1:1: `EditorOption.mouseStyle` — the pointer shown over the content.
@@ -79,6 +81,7 @@ class MonacoEditorView extends StatefulWidget {
     this.scrollBeyondLastLine = true,
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
+    this.decorations = const <EditorDecoration>[],
     this.scrollBy = const Offset(0, 60),
     this.overscanRows = 2,
     this.focusable = true,
@@ -166,6 +169,12 @@ class MonacoEditorView extends StatefulWidget {
 
   /// Optional syntax source; rows render in [textStyle] without one.
   final SyntaxHighlighter? highlighter;
+
+  /// Decoration backgrounds painted under the glyphs.
+  ///
+  /// Diff highlights and the diagonal alignment fill use this; an ordinary code
+  /// viewer leaves it empty.
+  final List<EditorDecoration> decorations;
 
   /// Optional projection into view lines, which makes folding and wrapping visible.
   ///
@@ -874,6 +883,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             guideColor: widget.colors.indentGuide,
             activeGuideColor: widget.colors.indentGuideActive,
           ),
+        if (widget.decorations.isNotEmpty)
+          EditorContentDecorationsLayer(decorations: widget.decorations),
         _CaretLayer(
           color: widget.colors.foreground,
           style: widget.cursorStyle,

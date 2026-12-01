@@ -1,9 +1,8 @@
 // A read-only code viewer built on the engine.
 //
 // Scope of this file, deliberately: **display only**. No IME, no keyboard, no
-// editing, no decorations API. Those arrive with the input phase; making the
-// read-only path stand on its own first means the render stack is exercised by a
-// real widget before anything can type into it.
+// editing. Decoration *backgrounds* are supported (the diff editor feeds them
+// in); decoration APIs that need editing hooks arrive with the input phase.
 //
 // What it adds on top of `MonacoEditorView`:
 //   * a line-number gutter (Monaco's `LineNumbersOverlay`), which the layer stack
@@ -22,6 +21,7 @@ import 'package:flutter/widgets.dart';
 
 import 'lib_text_metrics.dart';
 import 'editor_line_metrics.dart';
+import 'editor_decoration.dart';
 import 'editor_scroll_state.dart';
 import 'bracket_pair_colorizer.dart';
 import 'layers/background_layer.dart';
@@ -57,6 +57,7 @@ class SemiCodeView extends StatefulWidget {
     this.showScrollbars = true,
     this.scrollBeyondLastLine = true,
     this.bracketPairColorization = false,
+    this.decorations = const <EditorDecoration>[],
     this.theme = SemiCodeTheme.vs,
     this.lineNumberPadding = 12,
     this.minGutterWidth = 40,
@@ -102,6 +103,9 @@ class SemiCodeView extends StatefulWidget {
   /// 1:1: `editor.bracketPairColorization.enabled`。按嵌套深度给括号对着色
   /// （rainbow brackets）。默认关闭；示例页可开启。
   final bool bracketPairColorization;
+
+  /// Decoration backgrounds painted under the glyphs (diff highlights, etc.).
+  final List<EditorDecoration> decorations;
 
   final SemiCodeTheme theme;
 
@@ -498,6 +502,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               bracketColorizer: _bracketColorizer,
               bracketColorPalette:
                   bracketPaletteFor(widget.theme.colors.background),
+              decorations: widget.decorations,
               viewModel: _viewModel,
               // The viewer has no text input, so the caret must be drawn without
               // focus; blinking without focus would read as "this editor is active".

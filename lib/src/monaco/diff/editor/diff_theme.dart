@@ -1,0 +1,105 @@
+// Colours for the diff editor.
+//
+// Defaults are VSCode's own (`src/vs/platform/theme/common/colors/editorColors.ts`):
+//
+//   diffEditor.insertedTextBackground  #9ccc2c33 (dark) / #9ccc2c40 (light)
+//   diffEditor.removedTextBackground   #ff000033
+//   diffEditor.insertedLineBackground  rgba(155, 185, 85, .2)
+//   diffEditor.removedLineBackground   rgba(255, 0, 0, .2)
+//   diffEditor.diagonalFill            #cccccc33 (dark) / #22222233 (light)
+//
+// The line/text colours keep their alpha so the glyphs stay readable.
+
+import 'dart:ui' show Color;
+
+import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
+
+class SemiDiffTheme {
+  const SemiDiffTheme({
+    required this.insertedLine,
+    required this.removedLine,
+    required this.insertedText,
+    required this.removedText,
+    required this.diagonalFill,
+    required this.gutterInserted,
+    required this.gutterRemoved,
+    required this.unchangedRegionBackground,
+    required this.unchangedRegionForeground,
+    required this.overviewInserted,
+    required this.overviewRemoved,
+    required this.border,
+  });
+
+  /// `diffEditor.insertedLineBackground`.
+  final Color insertedLine;
+
+  /// `diffEditor.removedLineBackground`.
+  final Color removedLine;
+
+  /// `diffEditor.insertedTextBackground`.
+  final Color insertedText;
+
+  /// `diffEditor.removedTextBackground`.
+  final Color removedText;
+
+  /// `diffEditor.diagonalFill`.
+  final Color diagonalFill;
+
+  /// `diffEditorGutter.insertedLineBackground` (falls back to the line colour).
+  final Color gutterInserted;
+
+  /// `diffEditorGutter.removedLineBackground` (falls back to the line colour).
+  final Color gutterRemoved;
+
+  /// `diffEditor.unchangedRegionBackground`.
+  final Color unchangedRegionBackground;
+
+  /// `diffEditor.unchangedRegionForeground`.
+  final Color unchangedRegionForeground;
+
+  /// `diffEditorOverview.insertedForeground` (visible fallback).
+  final Color overviewInserted;
+
+  /// `diffEditorOverview.removedForeground` (visible fallback).
+  final Color overviewRemoved;
+
+  /// Divider between the two panes (`diffEditor.border` is null in the default
+  /// themes; a subtle line separates the panes better on light backgrounds).
+  final Color border;
+
+  /// 1:1: the light `vs` diff palette.
+  static const SemiDiffTheme light = SemiDiffTheme(
+    insertedLine: Color(0x339BB955),
+    removedLine: Color(0x33FF0000),
+    insertedText: Color(0x409CCC2C),
+    removedText: Color(0x33FF0000),
+    diagonalFill: Color(0x33222222),
+    gutterInserted: Color(0x339BB955),
+    gutterRemoved: Color(0x33FF0000),
+    unchangedRegionBackground: Color(0xFFF3F3F3),
+    unchangedRegionForeground: Color(0xFF333333),
+    overviewInserted: Color(0xFF4CAF50),
+    overviewRemoved: Color(0xFFF44336),
+    border: Color(0xFFE0E0E0),
+  );
+
+  /// 1:1: the dark `vs-dark` diff palette.
+  static const SemiDiffTheme dark = SemiDiffTheme(
+    insertedLine: Color(0x339BB955),
+    removedLine: Color(0x33FF0000),
+    insertedText: Color(0x339CCC2C),
+    removedText: Color(0x33FF0000),
+    diagonalFill: Color(0x33CCCCCC),
+    gutterInserted: Color(0x339BB955),
+    gutterRemoved: Color(0x33FF0000),
+    unchangedRegionBackground: Color(0xFF252526),
+    unchangedRegionForeground: Color(0xFFCCCCCC),
+    overviewInserted: Color(0xFF6A9955),
+    overviewRemoved: Color(0xFFF48771),
+    border: Color(0xFF2A2A2A),
+  );
+
+  /// Picks the palette that matches [theme]'s brightness.
+  static SemiDiffTheme of(SemiCodeTheme theme) =>
+      theme.colors.background.computeLuminance() < 0.5 ? dark : light;
+}

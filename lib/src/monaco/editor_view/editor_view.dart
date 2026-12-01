@@ -13,6 +13,7 @@
 export 'caret_animation.dart';
 export 'bracket_pair_colorizer.dart';
 export 'editor_cursor_style.dart';
+export 'editor_decoration.dart';
 export 'editor_cursors.dart';
 export 'editor_layer.dart';
 export 'editor_line.dart';
@@ -37,6 +38,7 @@ export 'textmate_code_theme.dart';
 export 'editor_lines_viewport.dart';
 export 'editor_layer_stack.dart';
 export 'layers/background_layer.dart';
+export 'layers/content_decorations_layer.dart';
 export 'layers/indent_guides_layer.dart';
 export 'layers/selections_layer.dart';
 export 'layers/view_cursors_layer.dart';

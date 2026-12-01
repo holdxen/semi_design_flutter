@@ -1,0 +1,26 @@
+// Diff editor demo: two panes, overview ruler, and a collapsible unchanged band.
+import 'package:example/pages/diff_editor.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/semi_design_flutter.dart';
+
+void main() {
+  testWidgets('页面渲染、双栏对齐与折叠区域展开', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1600));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const SemiApp(home: DiffEditorPage()));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DiffPane), findsNWidgets(2));
+    expect(find.byKey(const ValueKey<String>('diff-overview-ruler')),
+        findsOneWidget);
+
+    expect(find.textContaining('unchanged lines'), findsOneWidget);
+    await tester.tap(find.textContaining('unchanged lines'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}

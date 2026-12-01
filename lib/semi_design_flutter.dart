@@ -229,3 +229,5 @@ export 'src/theme/semi_commit_graph_theme_data.dart';
 export 'src/monaco/editor_view/editor_view.dart';
 // VSCode / Monaco 的 Myers diff 算法移植。
 export 'src/monaco/diff/diff.dart';
+// 基于该算法的只读 side-by-side diff editor。
+export 'src/monaco/diff/editor/diff_editor.dart';

@@ -39,6 +39,10 @@ enum EditorLayerKind {
   /// Indent guide lines.
   indentGuides,
 
+  /// Decoration backgrounds (diff line highlights, inline char highlights,
+  /// diagonal spacers). Painted above indent guides and below the glyphs.
+  contentDecorations,
+
   /// The text itself, one row per view line.
   viewLines,
 

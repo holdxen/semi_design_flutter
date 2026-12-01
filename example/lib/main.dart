@@ -2,6 +2,7 @@ import 'package:example/pages/anchor.dart';
 import 'package:example/pages/backtop.dart';
 import 'package:example/pages/autocomplete.dart';
 import 'package:example/pages/code_view.dart';
+import 'package:example/pages/diff_editor.dart';
 import 'package:example/pages/syntax_highlighting.dart';
 import 'package:example/pages/avatar.dart';
 import 'package:example/pages/badge.dart';
@@ -154,6 +155,12 @@ const List<DemoGroup> demoGroups = [
       'SyntaxHighlight 语法高亮',
       'doc-highlight.svg',
       SyntaxHighlightingPage(),
+    ),
+    DemoSpec(
+      'diffEditor',
+      'DiffEditor 差异对比',
+      'doc-collapsible.svg',
+      DiffEditorPage(),
     ),
   ]),
   DemoGroup('输入类', [

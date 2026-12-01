@@ -1,0 +1,157 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_view_model.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
+
+void main() {
+  const SemiDiffTheme theme = SemiDiffTheme.light;
+
+  test('identical documents produce unchanged rows and no decorations', () {
+    final DiffModel model = DiffModel.compute(
+      originalLines: <String>['a', 'b'],
+      modifiedLines: <String>['a', 'b'],
+    );
+    final DiffRender render = model.render(theme: theme);
+
+    expect(render.rows.map((DiffRow r) => r.kind),
+        everyElement(DiffRowKind.unchanged));
+    expect(render.originalLineNumbers, <int>[1, 2]);
+    expect(render.modifiedLineNumbers, <int>[1, 2]);
+    expect(render.originalDecorations, isEmpty);
+    expect(render.modifiedDecorations, isEmpty);
+  });
+
+  test('an insertion puts a spacer on the original side', () {
+    final DiffModel model = DiffModel.compute(
+      originalLines: <String>['a', 'c'],
+      modifiedLines: <String>['a', 'b', 'c'],
+    );
+    final DiffRender render = model.render(theme: theme);
+
+    expect(render.rows.map((DiffRow r) => r.kind),
+        <DiffRowKind>[DiffRowKind.unchanged, DiffRowKind.inserted, DiffRowKind.unchanged]);
+    // Both sides have the same number of display rows, which keeps scrolling aligned.
+    expect(render.originalLineNumbers, <int>[1, 0, 2]);
+    expect(render.modifiedLineNumbers, <int>[1, 2, 3]);
+
+    expect(
+      render.originalDecorations
+          .where((EditorDecoration d) => d.kind == EditorDecorationKind.spacer),
+      hasLength(1),
+    );
+    expect(
+      render.modifiedDecorations.where(
+          (EditorDecoration d) => d.kind == EditorDecorationKind.line),
+      hasLength(1),
+    );
+  });
+
+  test('a deletion puts a spacer on the modified side', () {
+    final DiffModel model = DiffModel.compute(
+      originalLines: <String>['a', 'b', 'c'],
+      modifiedLines: <String>['a', 'c'],
+    );
+    final DiffRender render = model.render(theme: theme);
+
+    expect(render.rows.map((DiffRow r) => r.kind),
+        <DiffRowKind>[DiffRowKind.unchanged, DiffRowKind.deleted, DiffRowKind.unchanged]);
+    expect(render.originalLineNumbers, <int>[1, 2, 3]);
+    expect(render.modifiedLineNumbers, <int>[1, 0, 2]);
+    expect(
+      render.originalDecorations.where(
+          (EditorDecoration d) => d.kind == EditorDecorationKind.line),
+      hasLength(1),
+    );
+    expect(
+      render.modifiedDecorations
+          .where((EditorDecoration d) => d.kind == EditorDecorationKind.spacer),
+      hasLength(1),
+    );
+  });
+
+  test('a modified line has line and inline decorations on both sides', () {
+    final DiffModel model = DiffModel.compute(
+      originalLines: <String>['foo bar'],
+      modifiedLines: <String>['foo baz'],
+    );
+    final DiffRender render = model.render(theme: theme);
+
+    expect(render.rows.single.kind, DiffRowKind.modified);
+
+    for (final List<EditorDecoration> decorations in <List<EditorDecoration>>[
+      render.originalDecorations,
+      render.modifiedDecorations,
+    ]) {
+      expect(
+        decorations.where((EditorDecoration d) => d.kind == EditorDecorationKind.line),
+        hasLength(1),
+      );
+      expect(
+        decorations.where((EditorDecoration d) => d.kind == EditorDecorationKind.inline),
+        isNotEmpty,
+      );
+    }
+  });
+
+  test('collapsing keeps the context lines and replaces the middle with a band',
+      () {
+    final List<String> original = <String>[
+      'A',
+      for (int i = 0; i < 22; i++) 'same',
+      'Z',
+    ];
+    final List<String> modified = <String>[
+      'A2',
+      for (int i = 0; i < 22; i++) 'same',
+      'Z2',
+    ];
+    final DiffModel model = DiffModel.compute(
+      originalLines: original,
+      modifiedLines: modified,
+    );
+
+    final DiffRender collapsed = model.render(
+      theme: theme,
+      hideUnchangedRegions: true,
+      contextLineCount: 3,
+      minimumLineCount: 3,
+    );
+
+    expect(collapsed.collapsedBands, hasLength(1));
+    expect(collapsed.collapsedBands.single.hiddenLineCount, 16);
+    // 1 change + 3 context + 1 band + 3 context + 1 change.
+    expect(collapsed.rows, hasLength(9));
+    expect(
+      collapsed.rows[collapsed.collapsedBands.single.displayRowIndex].kind,
+      DiffRowKind.collapsed,
+    );
+
+    final DiffRender expanded = model.render(
+      theme: theme,
+      hideUnchangedRegions: true,
+      contextLineCount: 3,
+      minimumLineCount: 3,
+      expanded: <int>{collapsed.collapsedBands.single.expandId},
+    );
+    expect(expanded.collapsedBands, isEmpty);
+    expect(expanded.rows, hasLength(24));
+  });
+
+  test('collapse is off by default', () {
+    final DiffModel model = DiffModel.compute(
+      originalLines: <String>[
+        'A',
+        for (int i = 0; i < 22; i++) 'same',
+        'Z',
+      ],
+      modifiedLines: <String>[
+        'A2',
+        for (int i = 0; i < 22; i++) 'same',
+        'Z2',
+      ],
+    );
+    final DiffRender render = model.render(theme: theme);
+    expect(render.collapsedBands, isEmpty);
+    expect(render.rows, hasLength(24));
+  });
+}
