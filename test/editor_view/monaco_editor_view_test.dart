@@ -12,7 +12,6 @@ import 'package:semi_design_flutter/src/editor_view/editor_line_metrics.dart';
 import 'package:semi_design_flutter/src/editor_view/editor_layer_metrics_bridge.dart';
 import 'package:semi_design_flutter/src/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/editor_view/editor_viewport.dart';
-import 'package:semi_design_flutter/src/editor_view/layers/background_layer.dart';
 import 'package:semi_design_flutter/src/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/textbuffer/range.dart';

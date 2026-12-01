@@ -22,6 +22,10 @@ import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'layers/background_layer.dart';
 import 'monaco_editor_view.dart';
+import 'syntax_highlighter.dart';
+import '../textbuffer/folding_model.dart';
+import 'text_model.dart';
+import 'view_model.dart';
 import '../textbuffer/document.dart';
 
 /// A read-only, scrollable code viewer.
@@ -50,6 +54,10 @@ class SemiCodeView extends StatefulWidget {
     this.scrollState,
     this.semanticLabel,
     this.mouseStyle = EditorMouseStyle.text,
+    this.highlighter,
+    this.folds = const <FoldingRegion>[],
+    this.foldingModel,
+    this.wrapColumn = 0,
   });
 
   /// The document text. Rendered verbatim; no re-indentation.
@@ -93,6 +101,43 @@ class SemiCodeView extends StatefulWidget {
   /// what Monaco shows over its content.
   final EditorMouseStyle mouseStyle;
 
+  /// Optional syntax highlighter.
+  ///
+  /// This widget does not build one: doing so needs a grammar, a theme and a regex
+  /// engine, and a viewer that pulls in ~6k lines of tokenizer to render a log file
+  /// would be the wrong default. A caller who wants highlighting creates a
+  /// `SyntaxHighlighter` (see `textmate_code_theme.dart`) and passes it here.
+  ///
+  /// Ownership stays with the caller: the same highlighter may serve several views.
+  /// When the text changes, the view invalidates it from the first line — an edit
+  /// anywhere can change tokenization below it.
+  final SyntaxHighlighter? highlighter;
+
+  /// Collapsed fold regions, in **model** coordinates.
+  ///
+  /// A collapsed region keeps its first line visible and hides the rest, the way
+  /// Monaco's folding does. Empty by default, so a caller pays nothing for the feature
+  /// until it is used.
+  ///
+  /// These are static: a caller who edits the document should pass [foldingModel]
+  /// instead, because a plain line range does not follow an insertion above it.
+  final List<FoldingRegion> folds;
+
+  /// A tracked folding model, which is the right choice when the document is editable.
+  ///
+  /// Takes precedence over [folds]: its regions are tracked decorations, so they move
+  /// with the text instead of pointing at whatever line happens to be there now. The view
+  /// re-reads it on every build, so collapsing a fold through the model is picked up
+  /// without any explicit notification.
+  final FoldingModel? foldingModel;
+
+  /// Wrap column in characters; `0` disables wrapping.
+  ///
+  /// Monaco derives this from the viewport width and the measured character width; a
+  /// viewer is better served by an explicit value because its width is the caller's
+  /// decision, not the document's.
+  final int wrapColumn;
+
   @override
   State<SemiCodeView> createState() => _SemiCodeViewState();
 }
@@ -101,6 +146,13 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   late Document _document;
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
+
+  /// The projection into view lines.
+  ///
+  /// Always created, even with no folds and no wrap: the identity projection is O(lines)
+  /// and it keeps one code path. The viewport still has a cheaper model-space path for
+  /// callers that pass no `SemiCodeView`.
+  late ViewModel _viewModel;
 
   EditorScrollState? _ownedScroll;
   EditorScrollState get _scroll =>
@@ -122,10 +174,22 @@ class _SemiCodeViewState extends State<SemiCodeView> {
         oldWidget.fontFamily != widget.fontFamily;
 
     if (textChanged) {
+      // Dispose order matters: the view model listens to the document.
+      _viewModel.dispose();
       _document.dispose();
       _rebuildDocument();
+      // The document changed wholesale, so no cached line state is trustworthy.
+      widget.highlighter?.invalidateAll();
     } else if (styleChanged) {
       _measureMetrics();
+    }
+
+    final bool projectionChanged = !_sameFolds(oldWidget.folds, widget.folds) ||
+        oldWidget.wrapColumn != widget.wrapColumn ||
+        !identical(oldWidget.foldingModel, widget.foldingModel);
+    if (projectionChanged) _applyProjectionSettings();
+    if (!identical(oldWidget.foldingModel, widget.foldingModel)) {
+      _lastCollapsed = const <FoldingRegion>[];
     }
 
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
@@ -136,15 +200,82 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 
   @override
   void dispose() {
+    _viewModel.dispose();
     _document.dispose();
     _ownedScroll?.dispose();
     super.dispose();
   }
 
+  static bool _sameFolds(List<FoldingRegion> a, List<FoldingRegion> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   void _rebuildDocument() {
     _document = Document.create(widget.text);
     _measureMetrics();
+    _rebuildViewModel();
   }
+
+  /// (Re)creates the view model for the current document.
+  ///
+  /// The previous one holds a content listener on the document it wrapped, so it must
+  /// be disposed before its document — otherwise a stale listener fires on a disposed
+  /// buffer.
+  void _rebuildViewModel() {
+    _viewModel = ViewModel(TextModel.wrap(_document));
+    _applyProjectionSettings();
+  }
+
+  /// Pushes folding and wrapping settings into the view model.
+  void _applyProjectionSettings() {
+    // A tracked model wins over the static list: it is the only source that stays
+    // correct across edits.
+    final FoldingModel? model = widget.foldingModel;
+    final Iterable<FoldingRegion> collapsed;
+    if (model != null) {
+      collapsed = model.collapsedRegions();
+    } else {
+      // The static list is documented as "collapsed regions", so its entries are taken
+      // as collapsed regardless of the flag. That keeps `folds:` usable without the
+      // caller having to write `isCollapsed: true` on every entry — and `FoldingRegion`
+      // defaults the flag to false, so requiring it would be a trap.
+      collapsed = <FoldingRegion>[
+        for (final FoldingRegion r in widget.folds)
+          FoldingRegion(
+            startLine: r.startLine,
+            endLine: r.endLine,
+            isCollapsed: true,
+          ),
+      ];
+    }
+    _viewModel
+      ..setCollapsedRegions(collapsed)
+      ..setWrapColumn(widget.wrapColumn);
+  }
+
+  /// Re-reads the folding source, if any, and rebuilds the projection when it changed.
+  ///
+  /// Called on each build because a `FoldingModel` has no change notification for
+  /// collapsed-state flips: they are view state it stores itself. Comparing the
+  /// projection settings is cheap and keeps the widget from needing a subscription.
+  void _syncFolding() {
+    final FoldingModel? model = widget.foldingModel;
+    if (model == null) return;
+    final List<FoldingRegion> collapsed = model.collapsedRegions();
+    if (_lastCollapsed.length == collapsed.length &&
+        _sameFolds(_lastCollapsed, collapsed)) {
+      return;
+    }
+    _lastCollapsed = collapsed;
+    _applyProjectionSettings();
+  }
+
+  List<FoldingRegion> _lastCollapsed = const <FoldingRegion>[];
 
   void _measureMetrics() {
     _textStyle = TextStyle(
@@ -184,6 +315,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 
   @override
   Widget build(BuildContext context) {
+    // A tracked folding model can change without notifying (collapsed flags are its own
+    // view state), so it is re-read here rather than subscribed to.
+    _syncFolding();
+
     final double gutterWidth = _gutterWidth();
 
     return Semantics(
@@ -215,6 +350,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               // client and offer a keyboard for a document nobody can edit.
               focusable: false,
               mouseStyle: widget.mouseStyle,
+              highlighter: widget.highlighter,
+              viewModel: _viewModel,
             ),
           ),
         ],
@@ -326,6 +463,31 @@ class SemiCodeTheme {
   const SemiCodeTheme({
     required this.colors,
   });
+
+  /// Derives a palette from a TextMate theme's own background and foreground.
+  ///
+  /// The secondary colours (selection, current line, indent guides) are tints of the
+  /// foreground over the background, which is what Monaco's generated themes do when a
+  /// theme omits them. Polarity comes from the background's luminance, so a light
+  /// grammar theme produces light chrome.
+  factory SemiCodeTheme.fromColors(int background, int foreground) {
+    final Color bg = Color(background);
+    final Color fg = Color(foreground);
+    final bool isDark = bg.computeLuminance() < 0.5;
+
+    return SemiCodeTheme(
+      colors: EditorLayerColors(
+        background: bg,
+        foreground: fg,
+        selection: (isDark ? const Color(0xFF264F78) : const Color(0xFFADD6FF))
+            .withValues(alpha: 0.6),
+        currentLine:
+            isDark ? const Color(0xFF282828) : const Color(0xFFF3F3F3),
+        indentGuide: fg.withValues(alpha: isDark ? 0.16 : 0.20),
+        indentGuideActive: fg.withValues(alpha: isDark ? 0.34 : 0.40),
+      ),
+    );
+  }
 
   final EditorLayerColors colors;
 

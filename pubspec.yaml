@@ -9,6 +9,10 @@ environment:
 
 dependencies:
   flutter_svg: ^2.3.2
+  # Pure-Dart Oniguruma engine. vscode-textmate's `IOnigLib` seam is implemented on
+  # top of it in `lib/src/textmate/oniguruma_dart_onig_lib.dart`; nothing else in the
+  # textmate port depends on this package.
+  oniguruma_dart: ^1.0.1
   flutter:
     sdk: flutter
 

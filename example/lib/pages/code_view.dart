@@ -4,9 +4,12 @@
 // the other Semi pages present variants: a `Column` of labelled sections inside a
 // scrollable body.
 
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/editor_view/editor_view.dart';
+import 'package:semi_design_flutter/src/textmate/textmate.dart';
 
 const String _dartSample = '''import 'dart:async';
 
@@ -54,21 +57,6 @@ Future<void> main() async {
 }
 ''';
 
-const String _jsonSample = '''{
-  "name": "semi-design-flutter",
-  "version": "0.0.1",
-  "private": true,
-  "scripts": {
-    "test": "flutter test test/",
-    "analyze": "dart analyze lib test"
-  },
-  "keywords": [
-    "flutter",
-    "design-system",
-    "code-editor"
-  ]
-}
-''';
 
 /// Built at runtime because the long run is generated.
 final String _longLinesSample = '''A very long line to exercise horizontal scrolling — this sentence keeps going well past any reasonable viewport width, because the read-only viewer must not soft-wrap by default; it clips and lets the user scroll horizontally instead.
@@ -77,6 +65,80 @@ Short line above and below.
 
 ${'x' * 400}
 ''';
+
+/// A minimal, self-contained JSON grammar.
+///
+/// The real `json.json` fixture is 100KB and lives outside this repository, and an
+/// example that cannot run without a checked-out copy of vscode-textmate would be a
+/// poor example. This grammar covers what the sample below contains — strings,
+/// numbers, booleans, punctuation — which is enough to show the pipeline working and
+/// small enough to read.
+const String _jsonGrammarJson = r'''
+{
+  "scopeName": "source.json",
+  "patterns": [
+    { "include": "#value" }
+  ],
+  "repository": {
+    "value": {
+      "patterns": [
+        { "include": "#string" },
+        { "include": "#number" },
+        { "include": "#literal" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"",
+      "name": "string.quoted.double.json",
+      "patterns": [
+        { "match": "\\.", "name": "constant.character.escape.json" }
+      ]
+    },
+    "number": {
+      "match": "-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?",
+      "name": "constant.numeric.json"
+    },
+    "literal": {
+      "match": "\\b(?:true|false|null)\\b",
+      "name": "constant.language.json"
+    },
+    "punctuation": {
+      "match": "[{}\\[\\],:]",
+      "name": "punctuation.separator.json"
+    }
+  }
+}
+''';
+
+/// A theme with the same colours VS Code's Dark+ uses for these scopes.
+const String _jsonThemeJson = r'''
+{
+  "settings": [
+    { "settings": { "foreground": "#D4D4D4", "background": "#1E1E1E" } },
+    { "scope": "string", "settings": { "foreground": "#CE9178" } },
+    { "scope": "constant.numeric", "settings": { "foreground": "#B5CEA8" } },
+    { "scope": "constant.language", "settings": { "foreground": "#569CD6" } },
+    { "scope": "constant.character.escape", "settings": { "foreground": "#D7BA7D" } },
+    { "scope": "punctuation", "settings": { "foreground": "#808080" } }
+  ]
+}
+''';
+
+const String _jsonSample = '''{
+  "name": "semi-design-flutter",
+  "version": 1,
+  "private": true,
+  "keywords": ["flutter", "ui", "design-system"],
+  "nested": {
+    "depth": 2,
+    "ratio": 1.5,
+    "enabled": false,
+    "missing": null
+  },
+  "description": "A component library. Quotes \\" and escapes \\n work too."
+}''';
 
 class CodeViewPage extends StatefulWidget {
   const CodeViewPage({super.key});
@@ -89,6 +151,50 @@ class _CodeViewPageState extends State<CodeViewPage> {
   bool _dark = true;
   bool _showLineNumbers = true;
   bool _showIndentGuides = true;
+  bool _syntaxHighlighting = true;
+  bool _folded = false;
+
+  /// Collapse the sample's nested object, the way clicking a fold arrow would.
+  ///
+  /// The line numbers are hard-coded because this demo has no folding provider: a real
+  /// host derives them from indentation or a brace matcher and passes the regions in.
+  /// The region is expressed as a plain list rather than through a tracked model because
+  /// this page never edits, so there is nothing for tracking to protect.
+  List<FoldingRegion> get _folds => _folded
+      ? const <FoldingRegion>[
+          FoldingRegion(startLine: 6, endLine: 11, isCollapsed: true),
+        ]
+      : const <FoldingRegion>[];
+
+  /// Built once; compiling the grammar is the expensive part.
+  ///
+  /// A failure here is reported rather than thrown: an example page that crashes on
+  /// a broken grammar teaches nothing, and the viewer still works without colour.
+  late final TextMateCodeTheme? _jsonTheme = _buildJsonTheme();
+
+  TextMateCodeTheme? _buildJsonTheme() {
+    try {
+      return TextMateCodeTheme.fromGrammar(
+        rawGrammar: parseRawGrammar(_jsonGrammarJson, 'json.json'),
+        rawTheme: jsonDecode(_jsonThemeJson) as RawTheme,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Touch the lazy field so a compile failure surfaces during setup, not mid-frame.
+    _jsonTheme;
+  }
+
+  @override
+  void dispose() {
+    _jsonTheme?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +256,46 @@ class _CodeViewPageState extends State<CodeViewPage> {
                   text: _jsonSample,
                   languageId: 'json',
                   theme: theme,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 32),
+          _section(
+            title: 'Syntax highlighting',
+            subtitle: _jsonTheme == null
+                ? 'grammar failed to compile'
+                : 'TextMate grammar + theme, per token · folding',
+            theme: theme,
+            controls: <Widget>[
+              _Toggle(
+                label: 'Highlight',
+                value: _syntaxHighlighting,
+                onChanged: (bool v) => setState(() => _syntaxHighlighting = v),
+                dark: _dark,
+              ),
+              _Toggle(
+                label: 'Fold nested',
+                value: _folded,
+                onChanged: (bool v) => setState(() => _folded = v),
+                dark: _dark,
+              ),
+            ],
+            child: SizedBox(
+              height: 320,
+              child: _Frame(
+                color: _dark ? const Color(0xFF333333) : const Color(0xFFE0E0E0),
+                child: SemiCodeView(
+                  text: _jsonSample,
+                  languageId: 'json',
+                  // When highlighting is on, the editor chrome follows the grammar
+                  // theme's own background and foreground so the frame and the code
+                  // agree. Off, it falls back to the page-level palette.
+                  theme: _syntaxHighlighting && _jsonTheme != null
+                      ? _jsonTheme.semiTheme
+                      : theme,
+                  highlighter: _syntaxHighlighting ? _jsonTheme?.highlighter : null,
+                  folds: _folds,
                 ),
               ),
             ),

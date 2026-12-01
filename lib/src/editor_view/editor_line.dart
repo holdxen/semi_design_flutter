@@ -18,11 +18,16 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'editor_line_metrics.dart';
+import 'syntax_highlighter.dart';
 
 /// Immutable description of one row.
 @immutable
 class EditorLine {
-  const EditorLine({required this.lineNumber, required this.text});
+  const EditorLine({
+    required this.lineNumber,
+    required this.text,
+    this.spans = const <SyntaxSpan>[],
+  });
 
   /// 1-based model line this row renders.
   final int lineNumber;
@@ -30,17 +35,45 @@ class EditorLine {
   /// The row's text, without its line terminator.
   final String text;
 
+  /// Coloured runs over [text], or empty for unstyled text.
+  ///
+  /// Rendering falls back to a single run in the widget's base style when this is
+  /// empty, so a caller that has no highlighter pays nothing.
+  final List<SyntaxSpan> spans;
+
+  /// Whether this row needs per-run styling.
+  bool get hasSyntaxSpans => spans.isNotEmpty;
+
   @override
   bool operator ==(Object other) =>
       other is EditorLine &&
       other.lineNumber == lineNumber &&
-      other.text == text;
+      other.text == text &&
+      _spansEqual(other.spans, spans);
+
+  /// Equality is by value: the viewport rebuilds `EditorLine`s every frame, and
+  /// identity comparison would defeat the render object's "text unchanged" check.
+  static bool _spansEqual(List<SyntaxSpan> a, List<SyntaxSpan> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   @override
-  int get hashCode => Object.hash(lineNumber, text);
+  int get hashCode {
+    int h = Object.hash(lineNumber, text);
+    for (final SyntaxSpan span in spans) {
+      h = Object.hash(h, span);
+    }
+    return h;
+  }
 
   @override
-  String toString() => 'EditorLine($lineNumber, ${text.length} chars)';
+  String toString() =>
+      'EditorLine($lineNumber, ${text.length} chars, ${spans.length} spans)';
 }
 
 /// A single editor row.
@@ -114,9 +147,17 @@ class RenderEditorLine extends RenderBox {
   set line(EditorLine value) {
     if (identical(value, _line) || value == _line) return;
     final bool textChanged = value.text != _line.text;
+    // Spans decide the span tree, so a colour change must reshape too. `==` on
+    // `EditorLine` compares them by value, so reaching here means something changed.
+    final bool spansChanged = !EditorLine._spansEqual(value.spans, _line.spans);
     _line = value;
-    if (textChanged) _painter = null;
-    markNeedsLayout();
+    if (textChanged || spansChanged) _painter = null;
+    // Only a text change can alter the row's width; a colour change repaints.
+    if (textChanged) {
+      markNeedsLayout();
+    } else if (spansChanged) {
+      markNeedsPaint();
+    }
   }
 
   TextStyle _style;
@@ -159,6 +200,79 @@ class RenderEditorLine extends RenderBox {
   /// Whether the shaped text is currently cached.
   bool get hasShapedText => _painter != null;
 
+  /// The span tree being painted, for tests.
+  ///
+  /// Exposed because the alternative — re-deriving it in the test — would test a copy
+  /// of the logic rather than the logic.
+  TextSpan get debugTextSpan => _buildTextSpan();
+
+  /// Builds the span tree for the current line.
+  ///
+  /// One child span per syntax run, in offset order. The tokenizer and this method
+  /// must agree that spans are contiguous and cover the line; a gap would drop text
+  /// (a `TextSpan` only paints its own children), so uncovered stretches are filled
+  /// with the base style rather than skipped.
+  TextSpan _buildTextSpan() {
+    final List<SyntaxSpan> spans = _line.spans;
+    if (spans.isEmpty) {
+      return TextSpan(text: _line.text, style: _style);
+    }
+
+    final List<InlineSpan> children = <InlineSpan>[];
+    int cursor = 0;
+    for (final SyntaxSpan span in spans) {
+      final int start = span.start < cursor ? cursor : span.start;
+      final int end = span.end > _line.text.length
+          ? _line.text.length
+          : span.end;
+      if (end <= start) continue;
+
+      // Fill any gap the tokenizer left with the base style.
+      if (start > cursor) {
+        children.add(TextSpan(
+          text: _line.text.substring(cursor, start),
+          style: _style,
+        ));
+      }
+
+      children.add(TextSpan(
+        text: _line.text.substring(start, end),
+        style: _style.copyWith(
+          color: Color(span.foreground),
+          backgroundColor:
+              span.background == null ? null : Color(span.background!),
+          fontStyle: span.isItalic ? FontStyle.italic : FontStyle.normal,
+          fontWeight: span.isBold ? FontWeight.bold : FontWeight.normal,
+          decoration: _decorationFor(span),
+        ),
+      ));
+      cursor = end;
+    }
+
+    if (cursor < _line.text.length) {
+      children.add(TextSpan(
+        text: _line.text.substring(cursor),
+        style: _style,
+      ));
+    }
+
+    return TextSpan(children: children);
+  }
+
+  /// Combines the underline and strikethrough bits into one decoration.
+  ///
+  /// `TextStyle.decoration` is an `OrMask` of `TextDecoration`, so both can apply at
+  /// once — which the tokenizer's font-style bitmask allows.
+  static TextDecoration _decorationFor(SyntaxSpan span) {
+    if (span.isUnderline && span.isStrikethrough) {
+      return TextDecoration.combine(
+          <TextDecoration>[TextDecoration.underline, TextDecoration.lineThrough]);
+    }
+    if (span.isUnderline) return TextDecoration.underline;
+    if (span.isStrikethrough) return TextDecoration.lineThrough;
+    return TextDecoration.none;
+  }
+
   /// The laid-out painter, creating it on first use.
   ///
   /// Null while the text is empty: an empty row paints nothing, so shaping it
@@ -169,7 +283,7 @@ class RenderEditorLine extends RenderBox {
     if (existing != null) return existing;
 
     final TextPainter created = TextPainter(
-      text: TextSpan(text: _line.text, style: _style),
+      text: _buildTextSpan(),
       textDirection: _textDirection,
       textAlign: _textAlign,
       maxLines: 1,
@@ -209,13 +323,22 @@ class RenderEditorLine extends RenderBox {
   double computeMaxIntrinsicHeight(double width) => _lineHeight;
 
   @override
-  void paint(PaintingContext context, Offset offset) {
+  void paint(PaintingContext context, Offset offset) =>
+      paintToCanvas(context.canvas, offset);
+
+  /// The paint body, taking a raw [Canvas].
+  ///
+  /// Split out so a test can paint into a `PictureRecorder` without standing up a
+  /// `PaintingContext` (which needs a layer and a real compositing context). The
+  /// production path calls this with `context.canvas`, so there is one implementation,
+  /// not two.
+  void paintToCanvas(Canvas canvas, Offset offset) {
     final TextPainter? painter = _maybePainter;
     if (painter == null) return;
 
     // Centre the glyphs inside the fixed row height.
     final double dy = offset.dy + (_lineHeight - painter.height) / 2;
-    painter.paint(context.canvas, Offset(offset.dx, dy));
+    painter.paint(canvas, Offset(offset.dx, dy));
   }
 
   @override
@@ -262,5 +385,7 @@ class RenderEditorLine extends RenderBox {
       StringProperty('text', _line.text, defaultValue: '', quoted: true),
     );
     properties.add(DoubleProperty('lineHeight', _lineHeight));
+    properties.add(IntProperty('syntaxSpans', _line.spans.length,
+        defaultValue: 0));
   }
 }

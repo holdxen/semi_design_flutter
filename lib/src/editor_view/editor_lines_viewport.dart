@@ -40,6 +40,7 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
     required this.lineHeight,
     required this.scrollOffset,
     required this.reversed,
+    this.horizontalScrollOffset = 0,
     super.children,
   });
 
@@ -49,12 +50,14 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
     required EditorLineMetrics metrics,
     required double scrollOffset,
     required bool reversed,
+    double horizontalScrollOffset = 0,
     List<Widget> children = const <Widget>[],
   }) : this(
           key: key,
           lineHeight: metrics.lineHeight,
           scrollOffset: scrollOffset,
           reversed: reversed,
+          horizontalScrollOffset: horizontalScrollOffset,
           children: children,
         );
 
@@ -63,6 +66,13 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
 
   /// Vertical scroll offset, subtracted when painting.
   final double scrollOffset;
+
+  /// Horizontal scroll offset, subtracted from every row's paint position.
+  ///
+  /// Rows are laid out at their natural width starting at x=0; scrolling shifts them
+  /// left rather than re-laying them out, which is what makes it a repaint-only
+  /// operation.
+  final double horizontalScrollOffset;
 
   /// Whether children are ordered bottom-up.
   final bool reversed;
@@ -73,6 +83,7 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
         lineHeight: lineHeight,
         scrollOffset: scrollOffset,
         reversed: reversed,
+        horizontalScrollOffset: horizontalScrollOffset,
         textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
       );
 
@@ -82,6 +93,7 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
     renderObject
       ..lineHeight = lineHeight
       ..scrollOffset = scrollOffset
+      ..horizontalScrollOffset = horizontalScrollOffset
       ..reversed = reversed
       ..textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
   }
@@ -139,9 +151,11 @@ class RenderEditorLinesViewport extends RenderBox
     required double lineHeight,
     required double scrollOffset,
     required bool reversed,
+    double horizontalScrollOffset = 0,
     TextDirection textDirection = TextDirection.ltr,
   })  : _lineHeight = lineHeight,
         _scrollOffset = scrollOffset,
+        _horizontalScrollOffset = horizontalScrollOffset,
         _reversed = reversed,
         _textDirection = textDirection;
 
@@ -159,6 +173,15 @@ class RenderEditorLinesViewport extends RenderBox
     if (value == _scrollOffset) return;
     _scrollOffset = value;
     // Scrolling moves existing children, so only a repaint is needed.
+    markNeedsPaint();
+  }
+
+  double _horizontalScrollOffset;
+  double get horizontalScrollOffset => _horizontalScrollOffset;
+  set horizontalScrollOffset(double value) {
+    if (value == _horizontalScrollOffset) return;
+    _horizontalScrollOffset = value;
+    // Horizontal scrolling shifts existing children; no relayout.
     markNeedsPaint();
   }
 
@@ -258,9 +281,15 @@ class RenderEditorLinesViewport extends RenderBox
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
       final double dy = parentData.offsetY - _scrollOffset;
-      // Skip rows fully outside the viewport: they cost nothing to paint.
-      if (dy + child.size.height > 0 && dy < size.height) {
-        context.paintChild(child, Offset(offset.dx, offset.dy + dy));
+      final double dx = -_horizontalScrollOffset;
+      // Skip rows fully outside the viewport: they cost nothing to paint. The
+      // horizontal test is one-sided because a row can start off-screen to the left
+      // (scrolled past its first character) and still have visible text.
+      if (dy + child.size.height > 0 &&
+          dy < size.height &&
+          dx + child.size.width > 0 &&
+          dx < size.width) {
+        context.paintChild(child, Offset(offset.dx + dx, offset.dy + dy));
       }
       child = childAfter(child);
     }
@@ -274,8 +303,10 @@ class RenderEditorLinesViewport extends RenderBox
     while (child != null) {
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
-      final Offset childOffset =
-          Offset(0, parentData.offsetY - _scrollOffset);
+      final Offset childOffset = Offset(
+        -_horizontalScrollOffset,
+        parentData.offsetY - _scrollOffset,
+      );
       final bool hit = result.addWithPaintOffset(
         offset: childOffset,
         position: local,
@@ -308,6 +339,7 @@ class RenderEditorLinesViewport extends RenderBox
     super.debugFillProperties(properties);
     properties.add(DoubleProperty('lineHeight', _lineHeight));
     properties.add(DoubleProperty('scrollOffset', _scrollOffset));
+    properties.add(DoubleProperty('horizontalScrollOffset', _horizontalScrollOffset));
     properties.add(IntProperty('rowCount', rowCount));
   }
 }

@@ -179,6 +179,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.18.3"
+  oniguruma_dart:
+    dependency: transitive
+    description:
+      name: oniguruma_dart
+      sha256: b861147f0c23251bbb6276adb50f09f6794aa9dd662be42bf154646e0f68bc19
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.1"
   path:
     dependency: transitive
     description:

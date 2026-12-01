@@ -20,7 +20,10 @@ import '../textbuffer/document.dart';
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_lines_viewport.dart';
+import 'editor_row_source.dart';
 import 'editor_row_window.dart';
+import 'syntax_highlighter.dart';
+import 'view_model.dart';
 
 /// Renders a [Document] with only the visible rows materialised.
 class EditorViewport extends StatefulWidget {
@@ -31,6 +34,10 @@ class EditorViewport extends StatefulWidget {
     required this.textStyle,
     this.scrollOffset = Offset.zero,
     this.overscanRows = 2,
+    this.highlighter,
+    this.horizontalScrollOffset = 0,
+    this.onContentWidthMeasured,
+    this.viewModel,
   });
 
   final Document document;
@@ -38,8 +45,36 @@ class EditorViewport extends StatefulWidget {
   /// Fixed row height and character width.
   final EditorLineMetrics metrics;
 
-  /// Base text style. Token colours are applied per row later.
+  /// Base text style, used for rows the highlighter does not colour.
   final TextStyle textStyle;
+
+  /// Optional syntax source. When null every row renders in [textStyle].
+  ///
+  /// The viewport calls this during `build`, which is why it is a plain object
+  /// rather than something that notifies: tokenizing a line must not schedule a
+  /// rebuild while one is running.
+  final SyntaxHighlighter? highlighter;
+
+  /// Horizontal scroll offset applied to every row.
+  final double horizontalScrollOffset;
+
+  /// Reports the widest row's width, in content coordinates.
+  ///
+  /// The viewport is the only place that shapes text, so it is the only place that
+  /// knows the content's real width — and the scroll state needs that to clamp. It is
+  /// a callback rather than a return value because it must run *after* layout, when the
+  /// parent has already decided its size.
+  ///
+  /// Fires only when the width changes, so a per-frame callback cannot loop.
+  final ValueChanged<double>? onContentWidthMeasured;
+
+  /// Optional projection into view lines.
+  ///
+  /// Supplying one makes folding and word wrap visible: rows are then view lines, so a
+  /// collapsed region occupies one row and a wrapped line occupies several. Without it
+  /// the viewport renders one row per model line, which is the cheaper path and the
+  /// behaviour every existing caller relies on.
+  final ViewModel? viewModel;
 
   /// Current scroll position; only `dy` affects which rows exist.
   final Offset scrollOffset;
@@ -54,11 +89,34 @@ class EditorViewport extends StatefulWidget {
 class _EditorViewportState extends State<EditorViewport> {
   late EditorRowWindow? _window;
 
+  /// The row source for the current widget, rebuilt when its inputs change.
+  late EditorRowSource _rows;
+
   @override
   void initState() {
     super.initState();
+    _rows = _buildRowSource();
     widget.document.addContentListener(_onContentChanged);
     widget.document.addDecorationListener(_onDecorationsChanged);
+  }
+
+  /// Picks the view-space or model-space source.
+  ///
+  /// A `ViewModel` already rebuilds itself when the document changes, so this only has
+  /// to rebuild when the *identity* of the inputs changes.
+  EditorRowSource _buildRowSource() {
+    final ViewModel? viewModel = widget.viewModel;
+    if (viewModel != null) {
+      return ViewModelRowSource(
+        viewModel: viewModel,
+        highlighter: widget.highlighter,
+      );
+    }
+    return ModelLineRowSource(
+      lineCount: widget.document.getLineCount(),
+      lineText: widget.document.getLineContent,
+      highlighter: widget.highlighter,
+    );
   }
 
   @override
@@ -69,6 +127,13 @@ class _EditorViewportState extends State<EditorViewport> {
       oldWidget.document.removeDecorationListener(_onDecorationsChanged);
       widget.document.addContentListener(_onContentChanged);
       widget.document.addDecorationListener(_onDecorationsChanged);
+    }
+    // The row source caches the line count and reads through a `ViewModel` that may
+    // have been swapped, so it is rebuilt whenever any of its inputs changes identity.
+    if (!identical(oldWidget.document, widget.document) ||
+        !identical(oldWidget.viewModel, widget.viewModel) ||
+        !identical(oldWidget.highlighter, widget.highlighter)) {
+      _rows = _buildRowSource();
     }
   }
 
@@ -81,7 +146,31 @@ class _EditorViewportState extends State<EditorViewport> {
 
   // A document edit can change the line count, so the window is recomputed even
   // when the scroll offset did not move.
-  void _onContentChanged(DocumentContentChangedEvent _) {
+  void _onContentChanged(DocumentContentChangedEvent event) {
+    // An edit invalidates tokenization from the first changed line onward, because
+    // line N's starting state is line N-1's ending state. Using the first change's
+    // start line is conservative and correct: a later change can only invalidate more.
+    final SyntaxHighlighter? highlighter = widget.highlighter;
+    if (highlighter != null && event.changes.isNotEmpty) {
+      // DocumentContentChange carries an offset range, not a line number; converting
+      // through the *new* document would be wrong for deletions. `changes` expose
+      // `range` in model coordinates, which is what tokenization keys on.
+      //
+      // The earliest changed line is the right invalidation point: a later change can
+      // only invalidate more, never less. Invalidation marks rather than deletes, so the
+      // highlighter still holds the pre-edit states it needs to stop early.
+      int earliest = event.changes.first.range.startLineNumber;
+      for (final DocumentContentChange change in event.changes) {
+        if (change.range.startLineNumber < earliest) {
+          earliest = change.range.startLineNumber;
+        }
+      }
+      highlighter.invalidateFrom(earliest);
+    }
+    // A model-space source caches the line count; rebuild it so the row count follows
+    // an insertion or deletion. A view-space source reads through the `ViewModel`,
+    // which has already updated itself.
+    if (widget.viewModel == null) _rows = _buildRowSource();
     if (mounted) setState(() => _window = null);
   }
 
@@ -97,10 +186,23 @@ class _EditorViewportState extends State<EditorViewport> {
         metrics: widget.metrics,
         scrollTop: widget.scrollOffset.dy,
         viewportHeight: viewportHeight,
-        totalLines: widget.document.getLineCount(),
+        // `rowCount`, not `document.getLineCount()`: in view space a folded document
+        // has fewer rows than lines, and sizing the scroll extent from the model line
+        // count would leave dead space below the last row.
+        totalLines: _rows.rowCount,
         overscanRows: widget.overscanRows,
       );
       _window = window;
+
+      // Content width for horizontal scrolling. A monospace row's width is its column
+      // count times the character width, so this does not need to shape the text a
+      // second time — the rows will shape themselves during layout.
+      int widestColumns = 0;
+      for (int row = window.firstBuilt; row <= window.lastBuilt; row++) {
+        final int columns = _rows.textOf(row).length;
+        if (columns > widestColumns) widestColumns = columns;
+      }
+      _reportContentWidth(widestColumns * widget.metrics.charWidth);
 
       // The row container positions rows itself from `offsetY`, so scrollOffset
       // goes to *it* rather than to a scroll view — one owner of the vertical
@@ -115,18 +217,28 @@ class _EditorViewportState extends State<EditorViewport> {
                 child: EditorLinesViewport(
                   lineHeight: widget.metrics.lineHeight,
                   scrollOffset: widget.scrollOffset.dy,
+                  horizontalScrollOffset: widget.horizontalScrollOffset,
                   reversed: false,
                   children: <Widget>[
-                    for (int line = window.firstBuilt;
-                        line <= window.lastBuilt;
-                        line++)
+                    for (int row = window.firstBuilt;
+                        row <= window.lastBuilt;
+                        row++)
                       EditorLineSlot(
-                        key: ValueKey<int>(line),
-                        offsetY: widget.metrics.rowTop(line),
+                        // Keyed by row, not by model line: a wrapped model line
+                        // occupies several rows and the keys must stay unique.
+                        key: ValueKey<int>(row),
+                        offsetY: widget.metrics.rowTop(row),
                         child: EditorLineWidget.fromMetrics(
                           line: EditorLine(
-                            lineNumber: line,
-                            text: widget.document.getLineContent(line),
+                            // In view space this is the row number; the gutter and
+                            // hit-testing use `modelLineOf` when they need the model
+                            // line. Naming it `lineNumber` keeps `EditorLine`
+                            // unchanged for callers that do not fold.
+                            lineNumber: _rows.isViewSpace
+                                ? _rows.modelLineOf(row)
+                                : row,
+                            text: _rows.textOf(row),
+                            spans: _rows.spansOf(row),
                           ),
                           style: widget.textStyle,
                           metrics: widget.metrics,
@@ -141,6 +253,29 @@ class _EditorViewportState extends State<EditorViewport> {
       );
     });
   }
+
+  /// Width of the widest visible row, reported once per build when it changed.
+  ///
+  /// Only *visible* rows are measured, so a file whose longest line is off-screen
+  /// reports a smaller width until it scrolls into view. Monaco has the same property
+  /// and handles it by widening the scrollable area as lines are discovered; the
+  /// callback contract here is the same, so a host can do that.
+  double _reportContentWidth(double widestRow) {
+    final double measured = widestRow + _gutterInset;
+    final double? last = _lastReportedWidth;
+    if (last == null || (measured - last).abs() > 0.5) {
+      _lastReportedWidth = measured;
+      // Deferred: the parent rebuilds in response, which cannot happen during layout.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        widget.onContentWidthMeasured?.call(measured);
+      });
+    }
+    return measured;
+  }
+
+  double _gutterInset = 0;
+  double? _lastReportedWidth;
 
   /// The window computed on the last build (for tests and diagnostics).
   EditorRowWindow? get debugWindow => _window;

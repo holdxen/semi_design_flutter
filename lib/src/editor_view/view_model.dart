@@ -1,0 +1,376 @@
+// ViewModel: the projection from model lines to view lines.
+//
+// 1:1 reference: `src/vs/editor/common/viewModel/viewModelImpl.ts` plus
+// `viewModelLines.ts`. This is the layer the current code is missing: today the
+// viewport treats "model line" and "view line" as the same number, which is only
+// true when nothing is folded and nothing wraps.
+//
+// What this layer owns:
+//   * **folding** — a collapsed region hides its body, so one view line can stand
+//     for several model lines;
+//   * **wrapping** — a long model line splits across several view lines, so
+//     several view lines can stand for one model line;
+//   * **the mapping** between the two coordinate spaces, in both directions.
+//
+// What it does not own: pixels. `ViewLayout` turns view-line numbers into vertical
+// offsets; this file only decides *which* view lines exist and what they contain.
+//
+// The two directions are the whole contract:
+//   modelToView  → needed to scroll the caret into view after an edit
+//   viewToModel  → needed to hit-test a click and to paint a row
+
+import '../textbuffer/folding_model.dart' show FoldingRegion;
+import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
+import 'text_model.dart';
+
+// `FoldingRegion` is re-exported so a caller that only touches the view layer does not
+// have to import the buffer package for it. There is exactly one class: the folding
+// model's, which carries the collapsed flag. An earlier draft declared a second one here
+// with the same name and no flag, and the two promptly disagreed about what a fold is.
+export '../textbuffer/folding_model.dart' show FoldingRegion;
+
+/// One view line: what a row shows and where it came from.
+class ViewLine {
+  const ViewLine({
+    required this.viewLineNumber,
+    required this.modelLineNumber,
+    required this.content,
+    required this.startColumn,
+    required this.endColumn,
+    this.continuesWrappedLine = false,
+    this.isCollapsedFoldStart = false,
+  });
+
+  /// 1-based index in view space.
+  final int viewLineNumber;
+
+  /// 1-based model line this row shows.
+  final int modelLineNumber;
+
+  /// The text slice to render (a whole model line, or one wrap segment).
+  final String content;
+
+  /// Model columns of this row's **characters**, inclusive on both ends.
+  ///
+  /// The cursor columns of the row are one wider: `startColumn .. endColumn + 1`.
+  /// That trailing position is the wrap boundary, and it is owned by *this* row,
+  /// not the next one — a caret after `d` in `abcd` is drawn at the end of the
+  /// first row. Monaco has the same rule and additionally records a
+  /// `PositionAffinity` so an edit at the boundary knows which side to keep.
+  final int startColumn;
+  final int endColumn;
+
+  /// Whether the *next* view line continues this same model line.
+  final bool continuesWrappedLine;
+
+  /// Whether this row is the visible head of a collapsed fold.
+  final bool isCollapsedFoldStart;
+
+  @override
+  String toString() => 'ViewLine(v$viewLineNumber <- m$modelLineNumber, '
+      '"${content.length > 12 ? '${content.substring(0, 12)}…' : content}")';
+}
+
+/// Projects model lines onto view lines.
+///
+/// Rebuilds eagerly on change: a projection of a 100k-line file with no folds and
+/// no wrapping is just an identity list, and the eager rebuild is what makes the
+/// mapping O(1) during paint. Incremental projection (Monaco's
+/// `onModelLinesDeleted` / `LinesInserted`) is a later optimisation with the same
+/// observable behaviour.
+class ViewModel {
+  ViewModel(this.model) {
+    model.attach();
+    model.onDidChangeContent(_onModelChanged);
+    _rebuild();
+  }
+
+  final TextModel model;
+
+  /// Wrap column in characters; `0` disables wrapping.
+  ///
+  /// 1:1: `EditorOption.wordWrapColumn` after the viewport has been divided by the
+  /// character width.
+  int get wrapColumn => _wrapColumn;
+  int _wrapColumn = 0;
+
+  /// Sets the wrap column and rebuilds when it changed.
+  ///
+  /// 1:1: `ViewModel.setWrappingSettings`.
+  void setWrapColumn(int column) {
+    if (column == _wrapColumn) return;
+    _wrapColumn = column < 0 ? 0 : column;
+    _dirty = true;
+    _rebuild();
+  }
+
+  /// The collapsed folds, keyed by their start line.
+  final Map<int, FoldingRegion> _collapsed = <int, FoldingRegion>{};
+
+  /// Sets the fold regions and rebuilds when the collapsed set changed.
+  ///
+  /// 1:1: `ViewModel.setHiddenAreas` driven by the folding model. Only *collapsed*
+  /// regions matter for projection, so the API takes exactly those.
+  void setCollapsedRegions(Iterable<FoldingRegion> regions) {
+    final Map<int, FoldingRegion> next = <int, FoldingRegion>{};
+    for (final FoldingRegion region in regions) {
+      // The parameter means exactly what it says: these regions are collapsed. It does
+      // not consult `region.isCollapsed`, because that flag lives on the folding model's
+      // shared type and a caller passing a hand-built list would reasonably leave it at
+      // its default — filtering on it turned every such list into "nothing is folded",
+      // which is what broke nine existing tests when this was first written.
+      if (region.endLine > region.startLine) next[region.startLine] = region;
+    }
+    if (_sameRegions(_collapsed, next)) return;
+    _collapsed
+      ..clear()
+      ..addAll(next);
+    _dirty = true;
+    _rebuild();
+  }
+
+  /// The collapsed folds currently projected.
+  List<FoldingRegion> get collapsedRegions =>
+      List<FoldingRegion>.unmodifiable(_collapsed.values);
+
+  static bool _sameRegions(
+      Map<int, FoldingRegion> a, Map<int, FoldingRegion> b) {
+    if (a.length != b.length) return false;
+    for (final int key in a.keys) {
+      if (!b.containsKey(key) || b[key] != a[key]) return false;
+    }
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projection
+  // ---------------------------------------------------------------------------
+
+  List<ViewLine> _lines = const <ViewLine>[];
+  List<int> _modelToViewFirst = const <int>[];
+
+  bool _dirty = true;
+
+  /// Whether a rebuild is pending (the view uses this to know it must relayout).
+  bool get isDirty => _dirty;
+
+  /// Clears the dirty flag after the view has consumed the projection.
+  void markClean() => _dirty = false;
+
+  void _onModelChanged(TextModelContentChangedEvent _) {
+    _dirty = true;
+    _rebuild();
+  }
+
+  void _rebuild() {
+    final int modelLineCount = model.getLineCount();
+    final List<ViewLine> lines = <ViewLine>[];
+    final List<int> firstViewOfModel = List<int>.filled(modelLineCount + 1, -1);
+
+    int viewLineNumber = 0;
+    int modelLine = 1;
+
+    while (modelLine <= modelLineCount) {
+      final FoldingRegion? fold = _collapsed[modelLine];
+      final bool isFoldHead = fold != null;
+
+      firstViewOfModel[modelLine] = viewLineNumber + 1;
+
+      final String content = model.getLineContent(modelLine);
+      final List<({int start, int end, String text})> segments =
+          _segment(content);
+
+      for (int i = 0; i < segments.length; i++) {
+        viewLineNumber++;
+        lines.add(ViewLine(
+          viewLineNumber: viewLineNumber,
+          modelLineNumber: modelLine,
+          content: segments[i].text,
+          startColumn: segments[i].start,
+          endColumn: segments[i].end,
+          continuesWrappedLine: i < segments.length - 1,
+          isCollapsedFoldStart: isFoldHead && i == 0,
+        ));
+      }
+
+      if (isFoldHead) {
+        // The fold's body lines have no view lines at all, so mark them as
+        // mapping to the head (a click on the head region clamps there).
+        for (int hidden = modelLine + 1;
+            hidden <= fold.endLine && hidden <= modelLineCount;
+            hidden++) {
+          firstViewOfModel[hidden] = -1;
+        }
+        modelLine = fold.endLine + 1;
+        continue;
+      }
+
+      modelLine++;
+    }
+
+    _lines = lines;
+    _modelToViewFirst = firstViewOfModel;
+  }
+
+  /// Splits [content] into wrap segments.
+  ///
+  /// 1:1: the monospace line-breaks computer's behaviour at its simplest — break
+  /// at the column, preferring the last space before it. Empty content still yields
+  /// one segment so an empty line occupies a row.
+  List<({int start, int end, String text})> _segment(String content) {
+    if (_wrapColumn <= 0 || content.length <= _wrapColumn) {
+      return <({int start, int end, String text})>[
+        (start: 1, end: content.length, text: content),
+      ];
+    }
+
+    final List<({int start, int end, String text})> out =
+        <({int start, int end, String text})>[];
+    int offset = 0;
+    while (offset < content.length) {
+      final int remaining = content.length - offset;
+      final int take = remaining <= _wrapColumn ? remaining : _wrapColumn;
+
+      if (take == remaining) {
+        out.add((
+          start: offset + 1,
+          end: content.length,
+          text: content.substring(offset),
+        ));
+        break;
+      }
+
+      // Prefer breaking after a space inside the window.
+      final int windowEnd = offset + take;
+      int breakAt = windowEnd;
+      for (int i = windowEnd - 1; i > offset; i--) {
+        if (content.codeUnitAt(i) == 0x20) {
+          breakAt = i + 1; // keep the space on the first segment
+          break;
+        }
+      }
+      if (breakAt <= offset) breakAt = windowEnd;
+
+      out.add((
+        start: offset + 1,
+        end: breakAt,
+        text: content.substring(offset, breakAt),
+      ));
+      offset = breakAt;
+    }
+
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Queries
+  // ---------------------------------------------------------------------------
+
+  /// 1:1: `getLineCount()` — **view** lines.
+  int getLineCount() => _lines.length;
+
+  /// 1:1: `getLineContent(viewLineNumber)`.
+  String getLineContent(int viewLineNumber) =>
+      _lineAt(viewLineNumber).content;
+
+  /// The full projection of one view line.
+  ViewLine getLine(int viewLineNumber) => _lineAt(viewLineNumber);
+
+  ViewLine _lineAt(int viewLineNumber) {
+    if (viewLineNumber < 1) return _lines.first;
+    if (viewLineNumber > _lines.length) return _lines.last;
+    return _lines[viewLineNumber - 1];
+  }
+
+  /// 1:1: `getModelLineNumber(viewLineNumber)`.
+  int getModelLineNumber(int viewLineNumber) =>
+      _lineAt(viewLineNumber).modelLineNumber;
+
+  /// 1:1: `getViewLineNumberOfModelPosition(modelLineNumber, modelColumn)`.
+  ///
+  /// Returns the view line containing that model position. Hidden lines map to the
+  /// nearest visible line above them, matching Monaco's behaviour when navigating
+  /// into a fold.
+  int modelToViewLine(int modelLineNumber, [int modelColumn = 1]) {
+    final int clamped = modelLineNumber.clamp(1, model.getLineCount());
+
+    // Find the nearest visible model line at or above the target.
+    int line = clamped;
+    while (line > 1 && _modelToViewFirst[line] < 0) {
+      line--;
+    }
+
+    final int firstView = _modelToViewFirst[line];
+    if (firstView < 0) {
+      // Only possible for a fully collapsed document: fall back to view line 1.
+      return 1;
+    }
+
+    // `line` may still be wrapped: pick the segment whose *cursor* range contains
+    // the column. A segment's characters cover `[startColumn, endColumn]`, and its
+    // trailing cursor position is `endColumn + 1` (see [ViewLine.endColumn]), so
+    // the segment owns `[startColumn, endColumn + 1]`.
+    int view = firstView;
+    while (view < _lines.length &&
+        _lines[view - 1].modelLineNumber == line &&
+        modelColumn > _lines[view - 1].endColumn + 1) {
+      view++;
+    }
+    if (view > _lines.length) view = _lines.length;
+    if (_lines[view - 1].modelLineNumber != line) view--;
+    return view;
+  }
+
+  /// 1:1: `convertViewPositionToModelPosition(position)`.
+  ///
+  /// A view line's cursor columns run `1 .. content.length + 1`, so the model
+  /// column is `startColumn + (viewColumn - 1)`. For a wrapped row the position
+  /// after its last character lands on the next segment's first column, which is
+  /// consistent with [modelToViewLine] putting that column on the *next* row.
+  Position viewToModelPosition(Position viewPosition) {
+    final ViewLine line = _lineAt(viewPosition.lineNumber);
+    final int columnOffset =
+        (viewPosition.column - 1).clamp(0, line.content.length);
+    return Position(line.modelLineNumber, line.startColumn + columnOffset);
+  }
+
+  /// 1:1: `convertViewRangeToModelRange(range)`.
+  Range viewToModelRange(Range viewRange) {
+    final Position start = viewToModelPosition(
+        Position(viewRange.startLineNumber, viewRange.startColumn));
+    final Position end = viewToModelPosition(
+        Position(viewRange.endLineNumber, viewRange.endColumn));
+    return Range(start.lineNumber, start.column, end.lineNumber, end.column);
+  }
+
+  /// 1:1: `convertModelPositionToViewPosition(position)`.
+  Position modelToViewPosition(Position modelPosition) {
+    final int viewLine = modelToViewLine(
+        modelPosition.lineNumber, modelPosition.column);
+    final ViewLine line = _lineAt(viewLine);
+    final int columnOffset = (modelPosition.column - line.startColumn).clamp(
+        0, line.content.length);
+    return Position(viewLine, columnOffset + 1);
+  }
+
+  /// 1:1: `getVisibleRanges()` — one range per visible run of view lines.
+  List<Range> getVisibleRanges() {
+    if (_lines.isEmpty) return <Range>[Range(1, 1, 1, 1)];
+    return <Range>[Range(1, 1, _lines.length, getLineMaxColumn(_lines.length))];
+  }
+
+  /// 1:1: `getLineMaxColumn(viewLineNumber)`.
+  int getLineMaxColumn(int viewLineNumber) =>
+      _lineAt(viewLineNumber).content.length + 1;
+
+  /// Total view lines, i.e. what `ViewLayout` must position.
+  int get viewLineCount => _lines.length;
+
+  void dispose() {
+    model.removeOnDidChangeContent(_onModelChanged);
+  }
+
+  /// The projection, for tests and for a later incremental renderer.
+  List<ViewLine> get viewLines => List<ViewLine>.unmodifiable(_lines);
+}

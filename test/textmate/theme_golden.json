@@ -1,0 +1,296 @@
+[
+ {
+  "theme": "test-cases/themes/dark_plus.json",
+  "colorMap": [
+   null,
+   "#000000",
+   "#FFFFFF",
+   "#CE9178",
+   "#4EC9B0",
+   "#DCDCAA",
+   "#9CDCFE",
+   "#C586C0"
+  ],
+  "results": [
+   {
+    "scopes": [],
+    "fontStyle": 0,
+    "foregroundId": 1,
+    "backgroundId": 2
+   },
+   {
+    "scopes": [
+     "source.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "comment.line.double-slash.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "string.quoted.double.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "meta.function.js",
+     "entity.name.function.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 5,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "keyword.control.flow.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 7,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "constant.numeric.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.php",
+     "text.html.basic",
+     "keyword.control.php"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 7,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "text.html.basic",
+     "meta.tag.structure.any.html"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   }
+  ]
+ },
+ {
+  "theme": "test-cases/themes/dark_vs.json",
+  "colorMap": [
+   null,
+   "#D4D4D4",
+   "#1E1E1E",
+   "#6796E6",
+   "#608B4E",
+   "#569CD6",
+   "#B5CEA8",
+   "#646695",
+   "#D7BA7D",
+   "#9CDCFE",
+   "#000080",
+   "#F44747",
+   "#CE9178",
+   "#808080",
+   "#D16969"
+  ],
+  "results": [
+   {
+    "scopes": [],
+    "fontStyle": 0,
+    "foregroundId": 1,
+    "backgroundId": 2
+   },
+   {
+    "scopes": [
+     "source.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "comment.line.double-slash.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 4,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "string.quoted.double.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 12,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "meta.function.js",
+     "entity.name.function.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "keyword.control.flow.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 5,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "constant.numeric.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 6,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.php",
+     "text.html.basic",
+     "keyword.control.php"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 5,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "text.html.basic",
+     "meta.tag.structure.any.html"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   }
+  ]
+ },
+ {
+  "theme": "test-cases/themes/Monokai.tmTheme",
+  "colorMap": [
+   null,
+   "#F8F8F2",
+   "#272822",
+   "#75715E",
+   "#AE81FF",
+   "#A6E22E",
+   "#E6DB74",
+   "#F92672",
+   "#F8F8F0",
+   "#66D9EF",
+   "#FD971F",
+   "#AE81FFA0",
+   "#CFCFC2"
+  ],
+  "results": [
+   {
+    "scopes": [],
+    "fontStyle": 0,
+    "foregroundId": 1,
+    "backgroundId": 2
+   },
+   {
+    "scopes": [
+     "source.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "comment.line.double-slash.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 3,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "string.quoted.double.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 6,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "meta.function.js",
+     "entity.name.function.js"
+    ],
+    "fontStyle": 0,
+    "foregroundId": 5,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "keyword.control.flow.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 7,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.js",
+     "constant.numeric.js"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 4,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "source.php",
+     "text.html.basic",
+     "keyword.control.php"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 7,
+    "backgroundId": 0
+   },
+   {
+    "scopes": [
+     "text.html.basic",
+     "meta.tag.structure.any.html"
+    ],
+    "fontStyle": -1,
+    "foregroundId": 0,
+    "backgroundId": 0
+   }
+  ]
+ }
+]

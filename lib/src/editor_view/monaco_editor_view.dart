@@ -19,6 +19,8 @@
 
 import 'package:flutter/gestures.dart'
     show PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../textbuffer/document.dart';
@@ -30,6 +32,8 @@ import 'editor_layer_stack.dart';
 import 'editor_layer_metrics_bridge.dart' show LayerGeometryFromScroll;
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
+import 'syntax_highlighter.dart';
+import 'view_model.dart';
 import 'editor_viewport.dart';
 import 'layers/background_layer.dart';
 import 'layers/indent_guides_layer.dart';
@@ -67,6 +71,8 @@ class MonacoEditorView extends StatefulWidget {
     this.overscanRows = 2,
     this.focusable = true,
     this.mouseStyle = EditorMouseStyle.text,
+    this.highlighter,
+    this.viewModel,
   });
 
   final Document document;
@@ -108,6 +114,15 @@ class MonacoEditorView extends StatefulWidget {
   /// uses — the same affordance a browser gives a `contenteditable` region.
   final EditorMouseStyle mouseStyle;
 
+  /// Optional syntax source; rows render in [textStyle] without one.
+  final SyntaxHighlighter? highlighter;
+
+  /// Optional projection into view lines, which makes folding and wrapping visible.
+  ///
+  /// When supplied, [document]'s line count no longer drives the scroll extent — the
+  /// view model's does.
+  final ViewModel? viewModel;
+
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
 }
@@ -147,11 +162,38 @@ class _MonacoEditorViewState extends State<MonacoEditorView> {
     if (mounted) setState(() {});
   }
 
+  /// The widest row seen so far, in content coordinates.
+  ///
+  /// Starts at 0 and only grows during a build: the viewport measures what it
+  /// materialises, and lines scrolled out of view are not measured. Reporting resets it
+  /// only when the document shrinks, which keeps the scrollbar from jittering.
+  double _measuredContentWidth = 0;
+
+  void _onContentWidthMeasured(double width) {
+    if (width <= _measuredContentWidth) return;
+    _measuredContentWidth = width;
+    if (mounted) setState(() {});
+  }
+
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
 
-    final double dy = event.scrollDelta.dy;
-    final double dx = event.scrollDelta.dx;
+    double dy = event.scrollDelta.dy;
+    double dx = event.scrollDelta.dx;
+
+    // 1:1: `View`'s wheel handler. A plain wheel reports only `dy`; the horizontal
+    // axis comes from a trackpad's `dx`, or from Shift + wheel, which every desktop
+    // editor maps to horizontal. Without the Shift rule a conventional mouse could not
+    // reach a long line at all.
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    if (shift && dx == 0) {
+      dx = dy;
+      dy = 0;
+    }
+
     final double stepY = widget.scrollBy.dy == 0 ? 0 : dy / widget.scrollBy.dy;
     final double stepX = widget.scrollBy.dx == 0 ? 0 : dx / widget.scrollBy.dx;
 
@@ -178,10 +220,20 @@ class _MonacoEditorViewState extends State<MonacoEditorView> {
       final double width = c.maxWidth.isFinite ? c.maxWidth : 0;
       final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
 
-      final double contentHeight =
-          widget.metrics.contentHeight(widget.document.getLineCount());
+      // In view space the row count differs from the model line count (folds remove
+      // rows, wrapping adds them), and the scroll extent must follow the rows or the
+      // content would scroll past its end or stop short.
+      final int rowCount =
+          widget.viewModel?.viewLineCount ?? widget.document.getLineCount();
+      final double contentHeight = widget.metrics.contentHeight(rowCount);
+      // `contentWidth` is the widest measured row, not the viewport width. Using the
+      // viewport width (an earlier version did) makes `maxScrollLeft` permanently 0,
+      // so horizontal scrolling silently does nothing.
+      final double contentWidth = _measuredContentWidth > width
+          ? _measuredContentWidth
+          : width;
       _scroll.applyMetrics(
-        contentWidth: width,
+        contentWidth: contentWidth,
         contentHeight: contentHeight,
         viewportWidth: width,
         viewportHeight: height,
@@ -231,8 +283,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView> {
                       document: widget.document,
                       metrics: widget.metrics,
                       textStyle: widget.textStyle,
-                      scrollOffset: Offset(0, _scroll.scrollTop),
+                      scrollOffset:
+                          Offset(_scroll.scrollLeft, _scroll.scrollTop),
                       overscanRows: widget.overscanRows,
+                      highlighter: widget.highlighter,
+                      horizontalScrollOffset: _scroll.scrollLeft,
+                      onContentWidthMeasured: _onContentWidthMeasured,
+                      viewModel: widget.viewModel,
                     ),
                   ),
                 ),
