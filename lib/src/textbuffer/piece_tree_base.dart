@@ -88,8 +88,11 @@ LineStarts createLineStarts(List<int> r, String str) {
       }
     }
   }
+  // `_createUintArray` must copy: the caller's scratch list `r` is cleared
+  // immediately after (TS allocates a new typed array here, so the reset is
+  // safe there but would empty a shared list in Dart).
   final LineStarts result =
-      LineStarts(_createUintArray(r), cr, lf, crlf, isBasicASCII);
+      LineStarts(List<int>.of(r), cr, lf, crlf, isBasicASCII);
   r.clear();
   return result;
 }
@@ -599,6 +602,65 @@ class PieceTreeBase {
     }
     _lastVisitedLine = (lineNumber: lineNumber, value: value);
     return value;
+  }
+
+  /// 1:1: `getLineCharCode(lineNumber, index)`.
+  int getLineCharCode(int lineNumber, int index) {
+    final NodePosition nodePos = nodeAt2(lineNumber, index + 1);
+    return _getCharCode(nodePos);
+  }
+
+  /// 1:1: `getCharCode(offset)`.
+  int getCharCode(int offset) {
+    final NodePosition nodePos = nodeAt(offset);
+    return _getCharCode(nodePos);
+  }
+
+  /// 1:1: `private _getCharCode(nodePos)`.
+  int _getCharCode(NodePosition nodePos) {
+    final TreeNode node = nodePos.node as TreeNode;
+    if (nodePos.remainder == node.piece.length) {
+      // the char is at the head of the next node
+      final TreeNode matchingNode = node.next();
+      if (identical(matchingNode, sentinel)) return 0;
+
+      final StringBufferHolder buffer = _buffers[matchingNode.piece.bufferIndex];
+      final int startOffset = _offsetInBuffer(
+          matchingNode.piece.bufferIndex, matchingNode.piece.start);
+      if (startOffset >= buffer.buffer.length) return 0;
+      return buffer.buffer.codeUnitAt(startOffset);
+    } else {
+      final StringBufferHolder buffer = _buffers[node.piece.bufferIndex];
+      final int startOffset =
+          _offsetInBuffer(node.piece.bufferIndex, node.piece.start);
+      final int targetOffset = startOffset + nodePos.remainder;
+      if (targetOffset >= buffer.buffer.length) return 0;
+      return buffer.buffer.codeUnitAt(targetOffset);
+    }
+  }
+
+  /// 1:1: `getNearestChunk(offset)`.
+  String getNearestChunk(int offset) {
+    final NodePosition nodePos = nodeAt(offset);
+    final TreeNode node = nodePos.node as TreeNode;
+    if (nodePos.remainder == node.piece.length) {
+      // the offset is at the head of the next node
+      final TreeNode matchingNode = node.next();
+      if (identical(matchingNode, sentinel)) return '';
+
+      final StringBufferHolder buffer = _buffers[matchingNode.piece.bufferIndex];
+      final int startOffset = _offsetInBuffer(
+          matchingNode.piece.bufferIndex, matchingNode.piece.start);
+      return buffer.buffer.substring(
+          startOffset, startOffset + matchingNode.piece.length);
+    } else {
+      final StringBufferHolder buffer = _buffers[node.piece.bufferIndex];
+      final int startOffset =
+          _offsetInBuffer(node.piece.bufferIndex, node.piece.start);
+      final int targetOffset = startOffset + nodePos.remainder;
+      final int targetEnd = startOffset + node.piece.length;
+      return buffer.buffer.substring(targetOffset, targetEnd);
+    }
   }
 
   /// 1:1: `getLineLength(lineNumber)`.

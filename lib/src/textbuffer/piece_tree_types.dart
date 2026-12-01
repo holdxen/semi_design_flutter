@@ -6,7 +6,6 @@
 // `rbTreeBase.dart` can import them without pulling in the whole tree. That is
 // the only structural deviation; field names and semantics are 1:1.
 
-import 'position.dart';
 import 'range.dart';
 
 /// 1:1: `interface BufferCursor` — a position inside one buffer chunk.
