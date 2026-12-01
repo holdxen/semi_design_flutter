@@ -53,13 +53,13 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
     double horizontalScrollOffset = 0,
     List<Widget> children = const <Widget>[],
   }) : this(
-          key: key,
-          lineHeight: metrics.lineHeight,
-          scrollOffset: scrollOffset,
-          reversed: reversed,
-          horizontalScrollOffset: horizontalScrollOffset,
-          children: children,
-        );
+         key: key,
+         lineHeight: metrics.lineHeight,
+         scrollOffset: scrollOffset,
+         reversed: reversed,
+         horizontalScrollOffset: horizontalScrollOffset,
+         children: children,
+       );
 
   /// Fixed height of every row.
   final double lineHeight;
@@ -89,7 +89,9 @@ class EditorLinesViewport extends MultiChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-      BuildContext context, RenderEditorLinesViewport renderObject) {
+    BuildContext context,
+    RenderEditorLinesViewport renderObject,
+  ) {
     renderObject
       ..lineHeight = lineHeight
       ..scrollOffset = scrollOffset
@@ -128,11 +130,7 @@ class _EditorLineParentDataWidget
 /// The offset is supplied in *content* coordinates (the same space the container's
 /// children live in), so the container can scroll without rebuilding children.
 class EditorLineSlot extends StatelessWidget {
-  const EditorLineSlot({
-    super.key,
-    required this.offsetY,
-    required this.child,
-  });
+  const EditorLineSlot({super.key, required this.offsetY, required this.child});
 
   final double offsetY;
   final Widget child;
@@ -148,16 +146,12 @@ class RenderEditorLinesViewport extends RenderBox
         ContainerRenderObjectMixin<RenderBox, EditorLineParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, EditorLineParentData> {
   RenderEditorLinesViewport({
-    required double lineHeight,
-    required double scrollOffset,
-    required bool reversed,
-    double horizontalScrollOffset = 0,
-    TextDirection textDirection = TextDirection.ltr,
-  })  : _lineHeight = lineHeight,
-        _scrollOffset = scrollOffset,
-        _horizontalScrollOffset = horizontalScrollOffset,
-        _reversed = reversed,
-        _textDirection = textDirection;
+    required this._lineHeight,
+    required this._scrollOffset,
+    required this._reversed,
+    this._horizontalScrollOffset = 0,
+    this._textDirection = TextDirection.ltr,
+  });
 
   double _lineHeight;
   double get lineHeight => _lineHeight;
@@ -250,13 +244,11 @@ class RenderEditorLinesViewport extends RenderBox
     final double height = contentHeight < constraints.minHeight
         ? constraints.minHeight
         : (contentHeight > constraints.maxHeight
-            ? constraints.maxHeight
-            : contentHeight);
+              ? constraints.maxHeight
+              : contentHeight);
     final double width = maxWidth < constraints.minWidth
         ? constraints.minWidth
-        : (maxWidth > constraints.maxWidth
-            ? constraints.maxWidth
-            : maxWidth);
+        : (maxWidth > constraints.maxWidth ? constraints.maxWidth : maxWidth);
     size = Size(width, height);
   }
 
@@ -339,7 +331,9 @@ class RenderEditorLinesViewport extends RenderBox
     super.debugFillProperties(properties);
     properties.add(DoubleProperty('lineHeight', _lineHeight));
     properties.add(DoubleProperty('scrollOffset', _scrollOffset));
-    properties.add(DoubleProperty('horizontalScrollOffset', _horizontalScrollOffset));
+    properties.add(
+      DoubleProperty('horizontalScrollOffset', _horizontalScrollOffset),
+    );
     properties.add(IntProperty('rowCount', rowCount));
   }
 }
