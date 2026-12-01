@@ -302,4 +302,45 @@ void main() {
     expect(view.document.getLineContent(2), 'b');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a diff pane gives the bottom-right corner to the vertical bar', (
+    WidgetTester tester,
+  ) async {
+    final List<String> longLines = <String>[
+      for (int i = 0; i < 200; i++) '${'x' * 400} $i',
+    ];
+    final EditorScrollState scroll = EditorScrollState();
+
+    await tester.pumpWidget(
+      _host(
+        SemiDiffEditor(
+          originalText: _text(longLines),
+          modifiedText: _text(<String>[
+            for (int i = 0; i < 200; i++)
+              i == 100 ? 'CHANGED ${'y' * 400}' : longLines[i],
+          ]),
+          scrollState: scroll,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final Finder vertical = find.byKey(
+      const ValueKey<String>('diff-vertical-scrollbar-original'),
+    );
+    final Finder horizontal = find.byKey(
+      const ValueKey<String>('diff-horizontal-scrollbar-original'),
+    );
+    expect(vertical, findsOneWidget);
+    expect(horizontal, findsOneWidget);
+
+    final Rect v = tester.getRect(vertical);
+    final Rect h = tester.getRect(horizontal);
+    // Vertical spans the pane's full height; the horizontal bar ends where the
+    // vertical begins, so the bottom-right corner belongs to the vertical bar.
+    expect(v.bottom, closeTo(h.bottom, 0.5));
+    expect(h.right, closeTo(v.left, 0.5));
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -172,6 +172,10 @@ class _DiffPaneState extends State<DiffPane> {
                       decorations: pane.decorations,
                       onCaretMoved: (_) => setState(() {}),
                       onSelectionChanged: (_) => setState(() {}),
+                      // Width is measured post-frame; rebuild so the pane's
+                      // horizontal scrollbar appears as soon as the content
+                      // becomes wider than the viewport.
+                      onContentWidthChanged: (_) => setState(() {}),
                     ),
                   ),
                 ],
@@ -332,7 +336,10 @@ class _PaneScrollbars extends StatelessWidget {
         if (showVertical)
           Positioned(
             top: 0,
-            bottom: showHorizontal ? thickness : 0,
+            // Vertical always spans the full height; when both bars are shown
+            // the horizontal one yields its right end to it (see below), so the
+            // bottom-right corner belongs to the vertical bar.
+            bottom: 0,
             right: 0,
             width: thickness,
             child: EditorScrollbar(

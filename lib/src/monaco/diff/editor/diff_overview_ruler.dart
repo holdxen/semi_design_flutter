@@ -2,6 +2,8 @@
 // slider. Monaco's `DiffEditorOverviewRuler` draws removed markers on the left
 // half and inserted markers on the right half; a modified row has both.
 
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import 'diff_view_model.dart';
@@ -96,13 +98,19 @@ class DiffOverviewPainter extends CustomPainter {
     required double viewportHeight,
     required double scrollTop,
   }) {
-    if (contentHeight <= 0) return Rect.zero;
+    if (contentHeight <= 0 || size.height <= 0) return Rect.zero;
+
     final double scale = size.height / contentHeight;
-    final double top = (scrollTop * scale).clamp(0.0, size.height);
-    final double height = (viewportHeight * scale).clamp(
-      8.0,
-      size.height - top,
-    );
+    // A very long diff yields a sub-pixel proportional height. Clamp the
+    // height to the minimum first, then derive the largest allowed top from
+    // that height. Doing it the other way round (top first, then height)
+    // pushed `top + height` past `size.height` at the bottom of the document.
+    final double minHeight = math.min(8.0, size.height);
+    final double height = (viewportHeight * scale)
+        .clamp(minHeight, size.height)
+        .toDouble();
+    final double maxTop = size.height - height;
+    final double top = (scrollTop * scale).clamp(0.0, maxTop).toDouble();
     return Rect.fromLTWH(0, top, size.width, height);
   }
 
@@ -114,8 +122,8 @@ class DiffOverviewPainter extends CustomPainter {
 
     if (rows.isEmpty || size.height <= 0) return;
 
-    final double contentHeight = rows.length * metrics.lineHeight;
-    final double scale = size.height / contentHeight;
+    final double rowsContentHeight = rows.length * metrics.lineHeight;
+    final double scale = size.height / rowsContentHeight;
     final double markerHeight = (metrics.lineHeight * scale).clamp(
       1.0,
       size.height,
@@ -142,21 +150,32 @@ class DiffOverviewPainter extends CustomPainter {
     }
 
     // Viewport slider. Only meaningful when the content overflows.
-    if (contentHeight > size.height) {
-      final double sliderTop = scrollTop * scale;
-      final double sliderHeight = (size.height * size.height / contentHeight)
-          .clamp(8.0, size.height);
-      paint.color = foreground.withValues(alpha: 0.12);
-      canvas.drawRect(
-        Rect.fromLTWH(0, sliderTop, size.width, sliderHeight),
-        paint,
+    final double sliderContentHeight = contentHeight > 0
+        ? contentHeight
+        : rowsContentHeight;
+    final double sliderViewportHeight = viewportHeight > 0
+        ? viewportHeight
+        : size.height;
+    if (sliderContentHeight > sliderViewportHeight) {
+      final Rect slider = DiffOverviewPainter.sliderRect(
+        size: size,
+        contentHeight: sliderContentHeight,
+        viewportHeight: sliderViewportHeight,
+        scrollTop: scrollTop,
       );
+      paint.color = foreground.withValues(alpha: 0.12);
+      canvas.drawRect(slider, paint);
       paint
         ..color = foreground.withValues(alpha: 0.22)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1;
       canvas.drawRect(
-        Rect.fromLTWH(0.5, sliderTop + 0.5, size.width - 1, sliderHeight - 1),
+        Rect.fromLTWH(
+          0.5,
+          slider.top + 0.5,
+          size.width - 1,
+          math.max(0.0, slider.height - 1),
+        ),
         paint,
       );
     }

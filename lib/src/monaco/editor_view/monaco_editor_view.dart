@@ -91,6 +91,7 @@ class MonacoEditorView extends StatefulWidget {
     this.viewModel,
     this.onCaretMoved,
     this.onSelectionChanged,
+    this.onContentWidthChanged,
   });
 
   final Document document;
@@ -197,6 +198,15 @@ class MonacoEditorView extends StatefulWidget {
   /// the range. The range is normalised, so a backwards selection reports the same range as
   /// the equivalent forwards one.
   final ValueChanged<Range?>? onSelectionChanged;
+
+  /// Called (post-frame) when the measured content width grows.
+  ///
+  /// The editor measures rows during layout and applies the new width one frame
+  /// later, and that metric change does not move the scroll offset, so the
+  /// scroll state emits no notification. An owner that draws its own scrollbars
+  /// (the diff pane does) needs this signal to show the horizontal bar as soon
+  /// as the content becomes wider than the viewport.
+  final ValueChanged<double>? onContentWidthChanged;
 
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
@@ -468,6 +478,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (width <= _measuredContentWidth) return;
     _measuredContentWidth = width;
     if (mounted) setState(() {});
+    widget.onContentWidthChanged?.call(width);
   }
 
   /// Maps a key event to a caret move.
@@ -1113,7 +1124,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           if (showVertical)
             Positioned(
               top: 0,
-              bottom: showHorizontal ? thickness : 0,
+              // Vertical always spans the full height; when both bars are
+              // shown the horizontal one yields its right end to it, so the
+              // bottom-right corner belongs to the vertical bar.
+              bottom: 0,
               right: 0,
               width: thickness,
               child: EditorScrollbar(

@@ -47,4 +47,43 @@ void main() {
       Rect.zero,
     );
   });
+
+  test('a very long document keeps the minimum slider inside the ruler', () {
+    // The proportional height here is 1.6px (< the 8px minimum); the slider
+    // must still stop at the ruler's bottom edge, not spill past it.
+    const double contentHeight = 100000;
+    const double viewportHeight = 400;
+
+    final Rect slider = DiffOverviewPainter.sliderRect(
+      size: size,
+      contentHeight: contentHeight,
+      viewportHeight: viewportHeight,
+      scrollTop: contentHeight - viewportHeight,
+    );
+
+    expect(slider.height, 8);
+    expect(slider.bottom, closeTo(size.height, 0.001));
+    expect(slider.bottom, lessThanOrEqualTo(size.height));
+  });
+
+  test('the slider never escapes the ruler for any scroll position', () {
+    const double contentHeight = 100000;
+    for (final double scrollTop in <double>[
+      0,
+      1,
+      contentHeight / 2,
+      contentHeight - 400,
+      contentHeight * 2,
+    ]) {
+      final Rect slider = DiffOverviewPainter.sliderRect(
+        size: size,
+        contentHeight: contentHeight,
+        viewportHeight: 400,
+        scrollTop: scrollTop,
+      );
+      expect(slider.top, greaterThanOrEqualTo(0));
+      expect(slider.height, greaterThanOrEqualTo(0));
+      expect(slider.bottom, lessThanOrEqualTo(size.height));
+    }
+  });
 }
