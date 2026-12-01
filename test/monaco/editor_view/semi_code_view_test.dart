@@ -214,9 +214,22 @@ void main() {
       await tester.pumpWidget(_host(
         const SemiCodeView(text: 'a\nb', languageId: 'dart'),
       ));
+      // The label is the contract. The node also carries focus and scroll actions now
+      // that the viewer is interactive (tap to place the caret, keys to scroll), so the
+      // assertion names the exact action set rather than "no actions" — an earlier
+      // version asserted emptiness and only passed because nothing was interactive.
       expect(
         tester.getSemantics(find.byType(SemiCodeView)),
-        matchesSemantics(label: '2 lines of dart'),
+        matchesSemantics(
+          label: '2 lines of dart',
+          hasTapAction: true,
+          hasFocusAction: true,
+          isFocusable: true,
+          hasScrollDownAction: true,
+          hasScrollUpAction: true,
+          hasScrollLeftAction: true,
+          hasScrollRightAction: true,
+        ),
       );
     });
   });

@@ -24,6 +24,8 @@ import 'layers/background_layer.dart';
 import 'monaco_editor_view.dart';
 import 'syntax_highlighter.dart';
 import '../textbuffer/folding_model.dart';
+import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
 import 'text_model.dart';
 import 'view_model.dart';
 import '../textbuffer/document.dart';
@@ -58,6 +60,9 @@ class SemiCodeView extends StatefulWidget {
     this.folds = const <FoldingRegion>[],
     this.foldingModel,
     this.wrapColumn = 0,
+    this.showCaret = true,
+    this.initialCaret,
+    this.onCaretChanged,
   });
 
   /// The document text. Rendered verbatim; no re-indentation.
@@ -131,6 +136,22 @@ class SemiCodeView extends StatefulWidget {
   /// without any explicit notification.
   final FoldingModel? foldingModel;
 
+  /// Whether the viewer draws a caret.
+  ///
+  /// Monaco always draws one, focused or not, on a read-only editor; this defaults to
+  /// true for the same reason. Hidden when [showCaret] is false, which is what a
+  /// "plain text display" use wants.
+  final bool showCaret;
+
+  /// Initial caret position. Defaults to `(1, 1)`.
+  final Position? initialCaret;
+
+  /// Called when the user clicks to move the caret.
+  ///
+  /// The position is in **model** coordinates even when folding or wrapping is active, so
+  /// a host can store it without knowing about the projection.
+  final ValueChanged<Position>? onCaretChanged;
+
   /// Wrap column in characters; `0` disables wrapping.
   ///
   /// Monaco derives this from the viewport width and the measured character width; a
@@ -147,6 +168,9 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
 
+  /// The caret, in model coordinates.
+  late Position _caret;
+
   /// The projection into view lines.
   ///
   /// Always created, even with no folds and no wrap: the identity projection is O(lines)
@@ -161,6 +185,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   @override
   void initState() {
     super.initState();
+    _caret = widget.initialCaret ?? const Position(1, 1);
     _rebuildDocument();
   }
 
@@ -182,6 +207,12 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       widget.highlighter?.invalidateAll();
     } else if (styleChanged) {
       _measureMetrics();
+    }
+
+    if (oldWidget.initialCaret != widget.initialCaret &&
+        widget.initialCaret != null) {
+      _caret = widget.initialCaret!;
+      _clampCaret();
     }
 
     final bool projectionChanged = !_sameFolds(oldWidget.folds, widget.folds) ||
@@ -219,6 +250,19 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     _document = Document.create(widget.text);
     _measureMetrics();
     _rebuildViewModel();
+    _clampCaret();
+  }
+
+  /// Keeps the caret inside the document after the text changed.
+  ///
+  /// A caret left at a line that no longer exists would be drawn off-screen and would
+  /// report a position the model rejects, so it is clamped rather than trusted.
+  void _clampCaret() {
+    final int lineCount = _document.getLineCount();
+    final int line = _caret.lineNumber.clamp(1, lineCount);
+    final int column =
+        _caret.column.clamp(1, _document.getLineMaxColumn(line));
+    _caret = Position(line, column);
   }
 
   /// (Re)creates the view model for the current document.
@@ -230,6 +274,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     _viewModel = ViewModel(TextModel.wrap(_document));
     _applyProjectionSettings();
   }
+
 
   /// Pushes folding and wrapping settings into the view model.
   void _applyProjectionSettings() {
@@ -256,6 +301,17 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     _viewModel
       ..setCollapsedRegions(collapsed)
       ..setWrapColumn(widget.wrapColumn);
+  }
+
+  /// Moves the caret, reporting the model position to the host.
+  void _onCaretMoved(Position position) {
+    final int line = position.lineNumber.clamp(1, _document.getLineCount());
+    final int column =
+        position.column.clamp(1, _document.getLineMaxColumn(line));
+    final Position next = Position(line, column);
+    if (next == _caret) return;
+    setState(() => _caret = next);
+    widget.onCaretChanged?.call(next);
   }
 
   /// Re-reads the folding source, if any, and rebuilds the projection when it changed.
@@ -348,10 +404,18 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               showIndentGuides: widget.showIndentGuides,
               // Read-only: taking focus would register the platform text-input
               // client and offer a keyboard for a document nobody can edit.
-              focusable: false,
+              focusable: true,
               mouseStyle: widget.mouseStyle,
               highlighter: widget.highlighter,
               viewModel: _viewModel,
+              // The viewer has no text input, so the caret must be drawn without
+              // focus; blinking without focus would read as "this editor is active".
+              showCaretWhenUnfocused: widget.showCaret,
+              selection: widget.showCaret
+                  ? Range(_caret.lineNumber, _caret.column,
+                      _caret.lineNumber, _caret.column)
+                  : null,
+              onCaretMoved: widget.showCaret ? _onCaretMoved : null,
             ),
           ),
         ],

@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_view.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textmate/textmate.dart';
 
 const String _dartSample = '''import 'dart:async';
@@ -154,6 +155,9 @@ class _CodeViewPageState extends State<CodeViewPage> {
   bool _syntaxHighlighting = true;
   bool _folded = false;
 
+  /// Where the highlighter demo's caret is, in model coordinates.
+  Position _caret = const Position(1, 1);
+
   /// Collapse the sample's nested object, the way clicking a fold arrow would.
   ///
   /// The line numbers are hard-coded because this demo has no folding provider: a real
@@ -265,7 +269,8 @@ class _CodeViewPageState extends State<CodeViewPage> {
             title: 'Syntax highlighting',
             subtitle: _jsonTheme == null
                 ? 'grammar failed to compile'
-                : 'TextMate grammar + theme, per token · folding',
+                : 'grammar + theme · folding · click or arrow keys · caret '
+                    '${_caret.lineNumber}:${_caret.column}',
             theme: theme,
             controls: <Widget>[
               _Toggle(
@@ -296,6 +301,8 @@ class _CodeViewPageState extends State<CodeViewPage> {
                       : theme,
                   highlighter: _syntaxHighlighting ? _jsonTheme?.highlighter : null,
                   folds: _folds,
+                  initialCaret: _caret,
+                  onCaretChanged: (Position p) => setState(() => _caret = p),
                 ),
               ),
             ),
