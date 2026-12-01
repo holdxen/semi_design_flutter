@@ -49,6 +49,7 @@ class SemiCodeView extends StatefulWidget {
     this.minGutterWidth = 40,
     this.scrollState,
     this.semanticLabel,
+    this.mouseStyle = EditorMouseStyle.text,
   });
 
   /// The document text. Rendered verbatim; no re-indentation.
@@ -85,6 +86,12 @@ class SemiCodeView extends StatefulWidget {
 
   /// Accessibility label; defaults to `'${lineCount} lines of $languageId'`.
   final String? semanticLabel;
+
+  /// Pointer style over the content.
+  ///
+  /// 1:1: `editor.mouseStyle`. Defaults to the I-beam a text field uses, which is
+  /// what Monaco shows over its content.
+  final EditorMouseStyle mouseStyle;
 
   @override
   State<SemiCodeView> createState() => _SemiCodeViewState();
@@ -207,6 +214,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               // Read-only: taking focus would register the platform text-input
               // client and offer a keyboard for a document nobody can edit.
               focusable: false,
+              mouseStyle: widget.mouseStyle,
             ),
           ),
         ],

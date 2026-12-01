@@ -35,6 +35,18 @@ import 'layers/background_layer.dart';
 import 'layers/indent_guides_layer.dart';
 import 'layers/selections_layer.dart';
 
+/// 1:1: `EditorOption.mouseStyle` — the pointer shown over the content.
+enum EditorMouseStyle {
+  /// An I-beam, as over a text field. Monaco's default.
+  text,
+
+  /// The platform arrow.
+  pointer,
+
+  /// The copy cursor (`cursor: copy`), used when a modifier would duplicate.
+  copy,
+}
+
 /// A complete, scrollable editor view.
 class MonacoEditorView extends StatefulWidget {
   const MonacoEditorView({
@@ -54,6 +66,7 @@ class MonacoEditorView extends StatefulWidget {
     this.scrollBy = const Offset(0, 60),
     this.overscanRows = 2,
     this.focusable = true,
+    this.mouseStyle = EditorMouseStyle.text,
   });
 
   final Document document;
@@ -88,6 +101,12 @@ class MonacoEditorView extends StatefulWidget {
   /// A read-only viewer sets this false: taking focus would register the platform
   /// text-input client and offer a keyboard for a document nobody can type into.
   final bool focusable;
+
+  /// The pointer shown over the content.
+  ///
+  /// 1:1: `mouseStyle` defaults to `'text'`, which is the I-beam a text field
+  /// uses — the same affordance a browser gives a `contenteditable` region.
+  final EditorMouseStyle mouseStyle;
 
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
@@ -235,10 +254,31 @@ class _MonacoEditorViewState extends State<MonacoEditorView> {
           ),
         );
 
+      // 1:1: the editor root carries `cursor: text` by default (Monaco adds a
+      // `mouse-default` / `mouse-copy` class for the other two styles).
+      final Widget pointed = MouseRegion(
+        cursor: _cursorFor(widget.mouseStyle),
+        child: content,
+      );
+
       return widget.focusable
-          ? Focus(focusNode: _focus, child: content)
-          : content;
+          ? Focus(focusNode: _focus, child: pointed)
+          : pointed;
     });
+  }
+}
+
+/// Maps [EditorMouseStyle] onto Flutter's system cursors.
+///
+/// 1:1: `cursor: text | default | copy` in `editor.css`.
+MouseCursor _cursorFor(EditorMouseStyle style) {
+  switch (style) {
+    case EditorMouseStyle.text:
+      return SystemMouseCursors.text;
+    case EditorMouseStyle.pointer:
+      return SystemMouseCursors.basic;
+    case EditorMouseStyle.copy:
+      return SystemMouseCursors.copy;
   }
 }
 

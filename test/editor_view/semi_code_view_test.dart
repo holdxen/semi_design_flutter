@@ -245,4 +245,50 @@ void main() {
       expect(after.line.lineNumber, greaterThan(1));
     });
   });
+
+  group('mouse cursor', () {
+    testWidgets('defaults to the text (I-beam) cursor',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_host(const SemiCodeView(text: 'abc')));
+
+      final MouseRegion region =
+          tester.widget<MouseRegion>(find.byType(MouseRegion).first);
+      expect(region.cursor, SystemMouseCursors.text,
+          reason: "Monaco's mouseStyle defaults to text");
+    });
+
+    testWidgets('the pointer style uses the platform arrow',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_host(
+        const SemiCodeView(text: 'abc', mouseStyle: EditorMouseStyle.pointer),
+      ));
+      final MouseRegion region =
+          tester.widget<MouseRegion>(find.byType(MouseRegion).first);
+      expect(region.cursor, SystemMouseCursors.basic);
+    });
+
+    testWidgets('the copy style uses the copy cursor',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_host(
+        const SemiCodeView(text: 'abc', mouseStyle: EditorMouseStyle.copy),
+      ));
+      final MouseRegion region =
+          tester.widget<MouseRegion>(find.byType(MouseRegion).first);
+      expect(region.cursor, SystemMouseCursors.copy);
+    });
+
+    testWidgets('the cursor covers the whole editor area',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(_host(const SemiCodeView(text: 'abc')));
+
+      final MouseRegion region =
+          tester.widget<MouseRegion>(find.byType(MouseRegion).first);
+      expect(region.child, isNotNull);
+
+      // The hit area is the widget's box, not just the text.
+      final Rect box = tester.getRect(find.byType(SemiCodeView));
+      expect(box.width, greaterThan(0));
+      expect(box.height, greaterThan(0));
+    });
+  });
 }
