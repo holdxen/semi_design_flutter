@@ -19,6 +19,7 @@ import 'piece_tree_types.dart';
 import 'position.dart';
 import 'range.dart';
 import 'text_change.dart';
+import 'text_model_search.dart' show SearchableModel;
 
 /// 1:1: `interface IReverseSingleEditOperation`.
 class _ReverseSingleEditOperation extends IValidEditOperation {
@@ -29,7 +30,7 @@ class _ReverseSingleEditOperation extends IValidEditOperation {
 }
 
 /// 1:1: `export class PieceTreeTextBuffer implements ITextBuffer`.
-class PieceTreeTextBuffer {
+class PieceTreeTextBuffer implements SearchableModel {
   PieceTreeTextBuffer(
     List<StringBufferHolder> chunks,
     this._BOM,
