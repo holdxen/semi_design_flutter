@@ -34,6 +34,7 @@ import 'selection_controller.dart';
 import 'editor_layer.dart';
 import 'editor_layer_stack.dart';
 import 'editor_layer_metrics_bridge.dart' show LayerGeometryFromScroll;
+import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'syntax_highlighter.dart';
@@ -177,6 +178,37 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// The vertical goal column for up/down, per 1:1: `CursorState`'s column memory.
   final CursorColumnMemory _columnMemory = CursorColumnMemory();
 
+  /// Row render objects, by row number, for exact glyph geometry.
+  final Map<int, RenderEditorLine> _rowRenderObjects =
+      <int, RenderEditorLine>{};
+
+  /// Whether the font can be assumed strictly monospaced.
+  ///
+  /// `charWidth * column` is exact only for a monospace font. When a host names a
+  /// proportional family the rectangles must come from the shaped text instead, so the
+  /// exact path is enabled as soon as any row reports a width that disagrees with the
+  /// assumption.
+  bool _needsExactColumns = false;
+
+  void _onRowRenderObject(int rowNumber, RenderEditorLine? renderObject) {
+    if (renderObject == null) {
+      _rowRenderObjects.remove(rowNumber);
+      return;
+    }
+    _rowRenderObjects[rowNumber] = renderObject;
+  }
+
+  /// Exact glyph offset for a column.
+  ///
+  /// Rows are created and destroyed as the viewport scrolls, so a row that is not currently
+  /// built has no render object. Those fall back to the monospace estimate, which is the
+  /// best available answer and is exact whenever the font really is monospaced.
+  double _columnOffsetFor(int lineNumber, int column) {
+    final RenderEditorLine? row = _rowRenderObjects[lineNumber];
+    if (row == null) return (column - 1) * widget.metrics.charWidth;
+    return row.localOffsetOfColumn(column);
+  }
+
   /// Layers painted below the glyphs this frame.
   List<EditorLayer> _underlayLayers = const <EditorLayer>[];
 
@@ -251,8 +283,23 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       _scroll.addListener(_onScrollChanged);
     }
     _syncBlinkTicker();
-    if (!identical(oldWidget.selection, widget.selection) &&
-        widget.selection != null) {
+
+    // Re-seed only when the incoming selection actually *changed value*.
+    //
+    // `identical` was wrong here: a parent that rebuilds constructs a fresh `Range` every
+    // time, so `identical` was always false and every rebuild re-seeded the selection from
+    // whatever the parent last passed — which overwrote the selection the user was
+    // currently dragging. A value comparison ignores a rebuild that carries the same range.
+    final Range? oldRange = oldWidget.selection;
+    final Range? newRange = widget.selection;
+    final bool selectionValueChanged = oldRange == null
+        ? newRange != null
+        : newRange == null ||
+            oldRange.startLineNumber != newRange.startLineNumber ||
+            oldRange.startColumn != newRange.startColumn ||
+            oldRange.endLineNumber != newRange.endLineNumber ||
+            oldRange.endColumn != newRange.endColumn;
+    if (selectionValueChanged && newRange != null) {
       _seedSelectionFromWidget();
     }
   }
@@ -394,59 +441,60 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   // the first press rather than a frame later.
   // ---------------------------------------------------------------------------
 
-  /// How many taps make a sequence, and where the last one landed.
+  /// Where the pointer went down, for a drag to anchor on.
+  ///
+  /// `onPanStart` fires only after the pointer has moved past the touch slop, so without
+  /// this a drag's anchor is a few pixels — one character cell — away from where the user
+  /// pressed.
+  Offset? _pressPosition;
+
+  /// How many taps make a sequence, and what the last one targeted.
   int _clickCount = 0;
-  Offset _lastClickPosition = Offset.zero;
   DateTime _lastClickTime = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// 1:1: `ViewOptions`' `multiCursorModifier` pacing — the platform double-click interval.
-  static const Duration _multiClickInterval = Duration(milliseconds: 400);
+  /// The *character* the last click landed on, not its pixel position.
+  ///
+  /// Comparing pixels was wrong. A 13px character cell meant a 6px slop covered almost the
+  /// whole cell, so two clicks on adjacent characters chained into a double click and the
+  /// second one selected a word instead of placing the caret. The target that matters is the
+  /// cell, so that is what is compared.
+  Position? _lastClickTarget;
 
-  /// 1:1: the slop a second click may drift and still count as the same target.
-  static const double _multiClickSlop = 6;
+  /// 1:1: the platform double-click interval.
+  static const Duration _multiClickInterval = Duration(milliseconds: 400);
 
   /// Handles a press, promoting it to a word or line selection on repeat clicks.
   void _handleTapDown(Offset localPosition) {
     final DateTime now = DateTime.now();
-    final bool sameSpot =
-        (localPosition - _lastClickPosition).distance <= _multiClickSlop;
+    final Position? target = _modelPositionAt(localPosition);
+    final bool sameTarget = target != null && target == _lastClickTarget;
     final bool inTime = now.difference(_lastClickTime) <= _multiClickInterval;
 
-    // A click sequence continues only if it is close in both space and time.
-    _clickCount = sameSpot && inTime ? (_clickCount % 3) + 1 : 1;
-    _lastClickPosition = localPosition;
+    // A click sequence continues only when it retargets the same character in time.
+    _clickCount = sameTarget && inTime ? (_clickCount % 3) + 1 : 1;
+    _lastClickTarget = target;
     _lastClickTime = now;
 
     switch (_clickCount) {
       case 2:
-        _selectWordAt(localPosition);
+        if (target != null) _selectWordAt(target);
       case 3:
-        _selectLineAt(localPosition);
+        if (target != null) _selectLineAt(target);
       default:
         // A single click collapses the selection: the anchor moves to the click point.
         _reportCaretAt(localPosition, extend: false);
     }
   }
 
-  /// Double-click: select the word under the pointer.
-  void _selectWordAt(Offset localPosition) {
-    final Position? position = _modelPositionAt(localPosition);
-    if (position == null) return;
-
+  /// Double-click: select the word at [position].
+  void _selectWordAt(Position position) {
     final PositionRange? range = wordRangeAt(widget.document, position);
-    if (range == null) {
-      // No word there (past the end of a line): fall back to placing the caret rather than
-      // leaving the previous selection.
-      _reportCaretAt(localPosition, extend: false);
-      return;
-    }
+    if (range == null) return;
     _applyRange(range);
   }
 
   /// Triple-click: select the whole line, including its line break.
-  void _selectLineAt(Offset localPosition) {
-    final Position? position = _modelPositionAt(localPosition);
-    if (position == null) return;
+  void _selectLineAt(Position position) {
     _applyRange(lineRangeAt(widget.document, position));
   }
 
@@ -484,8 +532,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         widget.document.getLineContent(row);
 
     final double contentX = localPosition.dx + _scroll.scrollLeft;
-    final int column =
-        (contentX / widget.metrics.charWidth).round().clamp(0, rowText.length) + 1;
+    // `floor`, for the same reason as `_reportCaretAt`: character `i` spans
+    // `[i * charWidth, (i + 1) * charWidth)` and column `i + 1` is the caret before it.
+    final int column = (contentX / widget.metrics.charWidth)
+            .floor()
+            .clamp(0, rowText.length) +
+        1;
 
     if (viewModel == null) return Position(row, column);
     return viewModel.viewToModelPosition(Position(row, column));
@@ -515,11 +567,19 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final String rowText = viewModel?.getLine(row).content ??
         widget.document.getLineContent(row);
 
-    // Column from the horizontal offset: a monospace row's character width is uniform,
-    // and rounding to the nearest boundary matches clicking on the right half of a glyph.
+    // Column from the horizontal offset.
+    //
+    // Character `i` occupies `[i * charWidth, (i + 1) * charWidth)`, and column `i + 1` is
+    // the caret position *before* it. Clicking the middle of character `i` therefore means
+    // "before character `i`" — column `i + 1` — which is `floor(x / charWidth) + 1`.
+    //
+    // `round()` was wrong: it mapped the centre of a cell (x = i*cw + cw/2) to i+1, i.e. one
+    // column past where the pointer was. Every click and every drag therefore reported a
+    // caret one column to the right, which is also why a drag looked like it selected the
+    // wrong text.
     final double contentX = localPosition.dx + _scroll.scrollLeft;
     final int column =
-        (contentX / metrics.charWidth).round().clamp(0, rowText.length) + 1;
+        (contentX / metrics.charWidth).floor().clamp(0, rowText.length) + 1;
 
     final Position modelPosition = viewModel == null
         ? Position(row, column)
@@ -611,13 +671,42 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         viewportHeight: height,
       );
 
-      final EditorLayerGeometry geometry = LayerGeometryFromScroll.build(
+      final EditorLayerGeometry baseGeometry = LayerGeometryFromScroll.build(
         metrics: widget.metrics,
         scrollTop: _scroll.scrollTop,
         scrollLeft: _scroll.scrollLeft,
         viewport: Size(width, height),
         contentLeft: 0,
         document: widget.document,
+      );
+
+      // Enable the exact path when a built row's shaped width disagrees with
+      // `charWidth * length`. This costs one comparison per built row and makes the
+      // rectangles right for proportional fonts without paying for the lookup when the font
+      // is monospaced.
+      for (final MapEntry<int, RenderEditorLine> entry
+          in _rowRenderObjects.entries) {
+        final RenderEditorLine row = entry.value;
+        final int length = row.line.text.length;
+        if (length == 0) continue;
+        final double shaped = row.localOffsetOfColumn(length + 1);
+        if ((shaped - length * widget.metrics.charWidth).abs() > 0.5) {
+          _needsExactColumns = true;
+          break;
+        }
+      }
+
+      final EditorLayerGeometry geometry = EditorLayerGeometry(
+        viewport: baseGeometry.viewport,
+        scrollTop: baseGeometry.scrollTop,
+        scrollLeft: baseGeometry.scrollLeft,
+        lineHeight: baseGeometry.lineHeight,
+        charWidth: baseGeometry.charWidth,
+        contentLeft: baseGeometry.contentLeft,
+        paddingTop: baseGeometry.paddingTop,
+        firstVisibleLine: baseGeometry.firstVisibleLine,
+        lastVisibleLine: baseGeometry.lastVisibleLine,
+        columnOffset: _needsExactColumns ? _columnOffsetFor : null,
       );
 
       final List<EditorLayer> allLayers = <EditorLayer>[
@@ -657,19 +746,41 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           behavior: HitTestBehavior.opaque,
           onTapDown: (TapDownDetails details) {
             if (widget.focusable) _focus.requestFocus();
+            _pressPosition = details.localPosition;
             _handleTapDown(details.localPosition);
+          },
+          // The pan recogniser's own press callback.
+          //
+          // `onTapDown` and `onPanStart` compete for the same pointer, and when the pan wins
+          // the tap gesture is cancelled — so a drag could not rely on `onTapDown` having run.
+          // `onPanDown` fires inside the pan recogniser, so the press point is always known
+          // here. Without it the anchor landed at the post-slop position, one character cell
+          // past where the user pressed.
+          onPanDown: (DragDownDetails details) {
+            _pressPosition ??= details.localPosition;
           },
           onPanStart: (DragStartDetails details) {
             if (widget.focusable) _focus.requestFocus();
-            // A drag begins a selection at the press point.
-            _reportCaretAt(details.localPosition, extend: false);
+            // Anchor at the press point, then extend to where the pan actually began, so the
+            // first swept cell is already part of the selection.
+            _reportCaretAt(_pressPosition ?? details.localPosition, extend: false);
+            _reportCaretAt(details.localPosition, extend: true);
           },
+          onPanEnd: (DragEndDetails details) => _pressPosition = null,
+          onPanCancel: () => _pressPosition = null,
           onPanUpdate: (DragUpdateDetails details) {
             // …and every subsequent move extends it.
             _reportCaretAt(details.localPosition, extend: true);
           },
           child: Stack(
               children: <Widget>[
+                // The editor surface, at the very bottom. Everything else composites over
+                // it: the underlays need something opaque below them, and the glyphs need
+                // something opaque below *them* — but only one such layer, or it would hide
+                // whatever was painted in between.
+                Positioned.fill(
+                  child: ColoredBox(color: widget.colors.background),
+                ),
                 // The overlay stack is split at `viewLines` and the rows sit between the
                 // halves. Monaco's order (`view.ts`) is
                 //     background -> selections -> indentGuides -> ViewLines -> ViewCursors
@@ -691,22 +802,27 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                     ),
                   ),
                 ),
-                // The document's own background, then the rows.
+                // The rows, deliberately *without* a background of their own.
+                //
+                // The surface is painted first, behind everything (see the `ColoredBox`
+                // above the underlay stack). Giving the row layer its own opaque
+                // `ColoredBox` — as an earlier version did — put it between the underlays
+                // and the glyphs, so it erased the selection rectangles and the current-line
+                // strip: they were painted, then covered. Selection "did not work" because it
+                // was invisible, not because it was never computed.
                 Positioned.fill(
-                  child: ColoredBox(
-                    color: widget.colors.background,
-                    child: EditorViewport(
-                      document: widget.document,
-                      metrics: widget.metrics,
-                      textStyle: widget.textStyle,
-                      scrollOffset:
-                          Offset(_scroll.scrollLeft, _scroll.scrollTop),
-                      overscanRows: widget.overscanRows,
-                      highlighter: widget.highlighter,
-                      horizontalScrollOffset: _scroll.scrollLeft,
-                      onContentWidthMeasured: _onContentWidthMeasured,
-                      viewModel: widget.viewModel,
-                    ),
+                  child: EditorViewport(
+                    document: widget.document,
+                    metrics: widget.metrics,
+                    textStyle: widget.textStyle,
+                    scrollOffset:
+                        Offset(_scroll.scrollLeft, _scroll.scrollTop),
+                    overscanRows: widget.overscanRows,
+                    highlighter: widget.highlighter,
+                    horizontalScrollOffset: _scroll.scrollLeft,
+                    onContentWidthMeasured: _onContentWidthMeasured,
+                    viewModel: widget.viewModel,
+                    onRowRenderObject: _onRowRenderObject,
                   ),
                 ),
                 // Overlays that belong above the glyphs — the caret.
@@ -906,7 +1022,8 @@ class _CaretLayer extends EditorLayer {
           focused: context.focused);
       if (frame.isInvisible) continue;
 
-      final double left = g.columnLeft(selection.startColumn);
+      // Same reasoning as the selection layer: exact offsets when available.
+      final double left = g.columnLeft(selection.startColumn, lineNumber: line);
       final double top = g.lineTop(line);
       final Paint paint = Paint()
         ..color = color.withValues(alpha: color.a * frame.opacity)

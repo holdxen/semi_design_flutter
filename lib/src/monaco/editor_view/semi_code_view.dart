@@ -359,11 +359,22 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   List<FoldingRegion> _lastCollapsed = const <FoldingRegion>[];
 
   void _measureMetrics() {
+    // One font description, used for both rendering and measurement.
+    //
+    // These used to be written out twice and they disagreed: the rows rendered with
+    // `fontFamily ?? 'monospace'` plus a monospace fallback list, while the measurement was
+    // handed the raw `fontFamily` (often null) and no fallback — so it measured the ambient
+    // proportional font. `charWidth` then described a different typeface than the glyphs, and
+    // every `charWidth * column` the layers computed drifted from what was drawn: selection
+    // rectangles came out short on the right and shifted on some words.
+    final String family = widget.fontFamily ?? _defaultMonospaceFamily;
+    final List<String>? fallback = widget.fontFamily == null
+        ? _defaultMonospaceFallback
+        : null;
+
     _textStyle = TextStyle(
-      fontFamily: widget.fontFamily ?? 'monospace',
-      fontFamilyFallback: widget.fontFamily == null
-          ? const <String>['Menlo', 'Consolas', 'Courier New', 'monospace']
-          : null,
+      fontFamily: family,
+      fontFamilyFallback: fallback,
       fontSize: widget.fontSize,
       height: 1.0,
       color: widget.theme.colors.foreground,
@@ -373,7 +384,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     // on a representative string is what Monaco's font-measurement pass does.
     final double charWidth = measureCharWidth(
       fontSize: widget.fontSize,
-      fontFamily: widget.fontFamily,
+      fontFamily: family,
+      fontFamilyFallback: fallback,
     );
 
     _metrics = EditorLineMetrics.resolve(
@@ -383,13 +395,26 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     );
   }
 
+  /// 1:1: `EDITOR_FONT_DEFAULTS.fontFamily` — a monospace family is the point.
+  static const String _defaultMonospaceFamily = 'monospace';
+
+  /// Fallbacks in preference order, matching Monaco's default stack.
+  static const List<String> _defaultMonospaceFallback =
+      <String>['Menlo', 'Consolas', 'Courier New', 'monospace'];
+
   /// 1:1: `LineNumbersOverlay`'s digits-based width.
   ///
   /// `max(digits, lineNumbersMinChars) * maxDigitWidth + padding`.
   double _gutterWidth() {
     final int digits = _document.getLineCount().toString().length;
+    // Same font description as the rows: the gutter is sized from digit advances, and a
+    // mismatch would misalign the numbers against the text.
     final double perDigit = measureDigitWidth(
-        fontSize: widget.fontSize, fontFamily: widget.fontFamily);
+      fontSize: widget.fontSize,
+      fontFamily: widget.fontFamily ?? _defaultMonospaceFamily,
+      fontFamilyFallback:
+          widget.fontFamily == null ? _defaultMonospaceFallback : null,
+    );
     final double width = digits * perDigit + widget.lineNumberPadding * 2;
     return width < widget.minGutterWidth ? widget.minGutterWidth : width;
   }

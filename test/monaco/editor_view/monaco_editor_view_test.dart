@@ -95,12 +95,23 @@ void main() {
 
       await tester.pumpWidget(_view(doc));
 
-      // Three children now: underlays, rows, overlays. This test used to assert two, with
-      // the whole overlay stack above the rows — which painted the opaque current-line
-      // highlight over the caret's line and hid its text. See
-      // `layer_paint_order_test.dart` for the full ordering contract.
+      // Four children: the opaque surface, underlays, rows, overlays.
+      //
+      // The history here is worth keeping: this test first asserted two (rows, then the
+      // whole overlay stack above them) — which hid the caret line's text. Then three
+      // (underlays, rows, overlays) — which hid the *selection*, because the rows still
+      // carried their own opaque background between the underlays and the glyphs. Now four,
+      // with exactly one surface at the bottom.
       final Stack stack = tester.widget<Stack>(find.byType(Stack).first);
-      expect(stack.children, hasLength(3));
+      expect(stack.children, hasLength(4));
+      expect(
+        find.descendant(
+          of: find.byType(Stack),
+          matching: find.byType(ColoredBox),
+        ),
+        findsOneWidget,
+        reason: 'exactly one opaque surface, so nothing is painted and then covered',
+      );
 
       expect(
         find.descendant(

@@ -23,7 +23,12 @@ const String _sampleText = 'abcdefghijklmnopqrstuvwxyz0123456789';
 final Map<String, double> _charWidthCache = <String, double>{};
 final Map<String, double> _digitWidthCache = <String, double>{};
 
-String _key(String? family, double size) => '${family ?? ''}|$size';
+/// The cache key includes the fallback list.
+///
+/// Two calls that resolve to different fonts must not share a measurement: the fallback
+/// list changes which font the platform actually picks, and therefore the advance.
+String _key(String? family, double size, List<String>? fallback) =>
+    '${family ?? ''}|$size|${fallback?.join(',') ?? ''}';
 
 /// The advance width of one average character.
 ///
@@ -33,13 +38,15 @@ String _key(String? family, double size) => '${family ?? ''}|$size';
 double measureCharWidth({
   required double fontSize,
   String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) {
-  final String key = _key(fontFamily, fontSize);
+  final String key = _key(fontFamily, fontSize, fontFamilyFallback);
   final double? cached = _charWidthCache[key];
   if (cached != null) return cached;
 
-  final double width = _measure(_sampleText, fontSize, fontFamily) /
-      _sampleText.length;
+  final double width =
+      _measure(_sampleText, fontSize, fontFamily, fontFamilyFallback) /
+          _sampleText.length;
   _charWidthCache[key] = width;
   return width;
 }
@@ -51,15 +58,16 @@ double measureCharWidth({
 double measureDigitWidth({
   required double fontSize,
   String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) {
-  final String key = _key(fontFamily, fontSize);
+  final String key = _key(fontFamily, fontSize, fontFamilyFallback);
   final double? cached = _digitWidthCache[key];
   if (cached != null) return cached;
 
   double widest = 0;
   for (int code = 0x30; code <= 0x39; code++) {
-    final double width =
-        _measure(String.fromCharCode(code), fontSize, fontFamily);
+    final double width = _measure(
+        String.fromCharCode(code), fontSize, fontFamily, fontFamilyFallback);
     if (width > widest) widest = width;
   }
   _digitWidthCache[key] = widest;
@@ -70,15 +78,26 @@ double measureDigitWidth({
 double measureSpaceWidth({
   required double fontSize,
   String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) =>
-    _measure(' ', fontSize, fontFamily);
+    _measure(' ', fontSize, fontFamily, fontFamilyFallback);
 
-double _measure(String text, double fontSize, String? fontFamily) {
+double _measure(
+  String text,
+  double fontSize,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+) {
   final TextPainter painter = TextPainter(
     text: TextSpan(
       text: text,
       style: TextStyle(
+        // The fallback list must match the one the rows render with. Without it a
+        // `fontFamily: null` measurement resolves to the ambient font (a proportional one)
+        // while the rows resolve to the monospace fallback — two different fonts, so every
+        // `charWidth * n` the layers compute drifts from the glyphs actually drawn.
         fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
         fontSize: fontSize,
         height: 1.0,
       ),

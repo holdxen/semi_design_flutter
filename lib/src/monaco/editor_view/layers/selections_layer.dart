@@ -62,8 +62,11 @@ class EditorSelectionsLayer extends EditorLayer {
           ? selection.endColumn
           : context.document.getLineMaxColumn(line);
 
-      final double left = g.columnLeft(startColumn);
-      final double right = g.columnLeft(endColumn);
+      // Pass the line so the geometry can use exact glyph offsets when the font is not
+      // strictly monospaced; `charWidth * n` would make the rectangle short on the right
+      // and shifted on some words.
+      final double left = g.columnLeft(startColumn, lineNumber: line);
+      final double right = g.columnLeft(endColumn, lineNumber: line);
       final double top = g.lineTop(line);
 
       if (right > left) {
@@ -75,7 +78,8 @@ class EditorSelectionsLayer extends EditorLayer {
         // A line break is selected: paint a thin stub past the line's end so the
         // break reads as selected.
         final double breakLeft = g.columnLeft(
-            context.document.getLineMaxColumn(line));
+            context.document.getLineMaxColumn(line),
+            lineNumber: line);
         context.canvas.drawRect(
           Rect.fromLTWH(breakLeft, top, g.charWidth * 0.4, g.lineHeight),
           paint,

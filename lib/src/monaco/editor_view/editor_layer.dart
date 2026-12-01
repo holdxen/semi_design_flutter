@@ -64,6 +64,7 @@ class EditorLayerGeometry {
     required this.paddingTop,
     required this.firstVisibleLine,
     required this.lastVisibleLine,
+    this.columnOffset,
   });
 
   /// The editor's box.
@@ -88,13 +89,31 @@ class EditorLayerGeometry {
   final int firstVisibleLine;
   final int lastVisibleLine;
 
+  /// Real glyph offset for a column, when the font is not strictly monospaced.
+  ///
+  /// `columnLeft` assumes every character advances by `charWidth`, which is exact for a
+  /// monospace font and wrong for anything else — a proportional fallback, a ligature, a
+  /// theme that swaps in a different family. When that assumption cannot be relied on, the
+  /// host supplies this hook and the geometry queries the row's shaped text instead.
+  ///
+  /// Null means "monospace is exact", which is the common case and costs nothing.
+  final double Function(int lineNumber, int column)? columnOffset;
+
   /// Vertical offset of a model line's top edge, in canvas coordinates.
   double lineTop(int lineNumber) =>
       paddingTop + (lineNumber - 1) * lineHeight - scrollTop;
 
   /// Horizontal offset of a column's left edge, in canvas coordinates.
-  double columnLeft(int column) =>
-      contentLeft + (column - 1) * charWidth - scrollLeft;
+  ///
+  /// [lineNumber] is optional but should be passed when the font may be proportional: with
+  /// it the exact shaped offset is used, without it the monospace assumption is applied.
+  double columnLeft(int column, {int? lineNumber}) {
+    final double Function(int, int)? exact = columnOffset;
+    if (exact != null && lineNumber != null) {
+      return contentLeft + exact(lineNumber, column) - scrollLeft;
+    }
+    return contentLeft + (column - 1) * charWidth - scrollLeft;
+  }
 
   /// Whether a line is inside the painted window.
   bool isLineVisible(int lineNumber) =>

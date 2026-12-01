@@ -27,19 +27,24 @@ Widget _host(Widget child) => Directionality(
 
 /// One entry per `Stack` child, in paint order.
 ///
-/// Each entry says whether the child contains the text rows and, if it holds a layer stack,
-/// which layers that stack paints.
-List<({bool hasRows, List<String> layerNames})> _paintOrder(
+/// Each entry says whether the child paints an opaque surface, whether it contains the text
+/// rows and, if it holds a layer stack, which layers that stack paints.
+List<({bool hasSurface, bool hasRows, List<String> layerNames})> _paintOrder(
     WidgetTester tester) {
   final Stack stack = tester.widget<Stack>(find
       .descendant(of: find.byType(MonacoEditorView), matching: find.byType(Stack))
       .first);
 
-  final List<({bool hasRows, List<String> layerNames})> order =
-      <({bool hasRows, List<String> layerNames})>[];
+  final List<({bool hasSurface, bool hasRows, List<String> layerNames})> order =
+      <({bool hasSurface, bool hasRows, List<String> layerNames})>[];
   for (final Widget child in stack.children) {
     final bool hasRows = find
         .descendant(of: find.byWidget(child), matching: find.byType(EditorViewport))
+        .evaluate()
+        .isNotEmpty;
+    // An opaque `ColoredBox` in a stack child hides everything painted before it.
+    final bool hasSurface = find
+        .descendant(of: find.byWidget(child), matching: find.byType(ColoredBox))
         .evaluate()
         .isNotEmpty;
 
@@ -53,7 +58,7 @@ List<({bool hasRows, List<String> layerNames})> _paintOrder(
             .map((EditorLayer l) => l.debugName)
             .toList();
 
-    order.add((hasRows: hasRows, layerNames: names));
+    order.add((hasSurface: hasSurface, hasRows: hasRows, layerNames: names));
   }
   return order;
 }
@@ -68,10 +73,12 @@ void main() {
       )));
       await tester.pump();
 
-      final List<({bool hasRows, List<String> layerNames})> order =
+      final List<({bool hasSurface, bool hasRows, List<String> layerNames})> order =
           _paintOrder(tester);
 
-      final int rowsIndex = order.indexWhere((({bool hasRows, List<String> layerNames}) e) => e.hasRows);
+      final int rowsIndex = order.indexWhere(
+          (({bool hasSurface, bool hasRows, List<String> layerNames}) e) =>
+              e.hasRows);
       expect(rowsIndex, greaterThan(0),
           reason: 'the rows must not be the first child: underlays go below them');
 
@@ -81,7 +88,7 @@ void main() {
         reason: 'the three underlays must paint below the glyphs',
       );
 
-      final List<({bool hasRows, List<String> layerNames})> after =
+      final List<({bool hasSurface, bool hasRows, List<String> layerNames})> after =
           order.sublist(rowsIndex + 1);
       expect(after, hasLength(1));
       expect(after.single.layerNames, <String>['caret'],
@@ -96,10 +103,10 @@ void main() {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'aaa\nbbb')));
       await tester.pump();
 
-      final List<({bool hasRows, List<String> layerNames})> order =
+      final List<({bool hasSurface, bool hasRows, List<String> layerNames})> order =
           _paintOrder(tester);
-      final int rowsIndex = order.indexWhere((({bool hasRows, List<String> layerNames}) e) => e.hasRows);
-      final int currentLineIndex = order.indexWhere((({bool hasRows, List<String> layerNames}) e) =>
+      final int rowsIndex = order.indexWhere((({bool hasSurface, bool hasRows, List<String> layerNames}) e) => e.hasRows);
+      final int currentLineIndex = order.indexWhere((({bool hasSurface, bool hasRows, List<String> layerNames}) e) =>
           e.layerNames.contains('currentLine'));
 
       expect(currentLineIndex, isNot(-1),
@@ -116,13 +123,42 @@ void main() {
       )));
       await tester.pump();
 
-      final List<({bool hasRows, List<String> layerNames})> order =
+      final List<({bool hasSurface, bool hasRows, List<String> layerNames})> order =
           _paintOrder(tester);
       final List<String> allLayers = <String>[
-        for (final ({bool hasRows, List<String> layerNames}) e in order)
+        for (final ({bool hasSurface, bool hasRows, List<String> layerNames}) e in order)
           ...e.layerNames,
       ];
       expect(allLayers, isNot(contains('currentLine')));
+    });
+
+    testWidgets('the only opaque surface paints before the underlays',
+        (WidgetTester tester) async {
+      // The regression that made selection invisible: the rows were wrapped in their own
+      // opaque `ColoredBox`, which sat *between* the selection layer and the screen and
+      // erased it. Selection was computed correctly the whole time.
+      //
+      // So: exactly one opaque surface, and it comes first.
+      await tester.pumpWidget(_host(const SemiCodeView(text: 'abcdef')));
+      await tester.pump();
+
+      final List<({bool hasSurface, bool hasRows, List<String> layerNames})>
+          order = _paintOrder(tester);
+
+      final List<int> surfaces = <int>[
+        for (int i = 0; i < order.length; i++)
+          if (order[i].hasSurface) i,
+      ];
+      expect(surfaces, hasLength(1),
+          reason: 'one surface only; a second one would hide whatever is between them');
+      expect(surfaces.single, 0,
+          reason: 'the surface must be the bottom-most child');
+
+      final int selectionsIndex = order.indexWhere(
+          (({bool hasSurface, bool hasRows, List<String> layerNames}) e) =>
+              e.layerNames.contains('selections'));
+      expect(selectionsIndex, greaterThan(0),
+          reason: 'the selection layer must paint above the surface, or it is invisible');
     });
   });
 }

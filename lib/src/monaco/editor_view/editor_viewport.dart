@@ -38,6 +38,7 @@ class EditorViewport extends StatefulWidget {
     this.horizontalScrollOffset = 0,
     this.onContentWidthMeasured,
     this.viewModel,
+    this.onRowRenderObject,
   });
 
   final Document document;
@@ -67,6 +68,15 @@ class EditorViewport extends StatefulWidget {
   ///
   /// Fires only when the width changes, so a per-frame callback cannot loop.
   final ValueChanged<double>? onContentWidthMeasured;
+
+  /// Called when a row's render object is created or replaced, and with null when it goes
+  /// away.
+  ///
+  /// The overlay layers need the row's shaped text to place selection rectangles exactly
+  /// when the font is not strictly monospaced. This is how they find it: a render object is
+  /// the only thing that knows where a glyph actually landed.
+  final void Function(int rowNumber, RenderEditorLine? renderObject)?
+      onRowRenderObject;
 
   /// Optional projection into view lines.
   ///
@@ -228,7 +238,10 @@ class _EditorViewportState extends State<EditorViewport> {
                         // occupies several rows and the keys must stay unique.
                         key: ValueKey<int>(row),
                         offsetY: widget.metrics.rowTop(row),
-                        child: EditorLineWidget.fromMetrics(
+                        child: _RowBinding(
+                          rowNumber: row,
+                          onRenderObject: widget.onRowRenderObject,
+                          child: EditorLineWidget.fromMetrics(
                           line: EditorLine(
                             // In view space this is the row number; the gutter and
                             // hit-testing use `modelLineOf` when they need the model
@@ -242,6 +255,7 @@ class _EditorViewportState extends State<EditorViewport> {
                           ),
                           style: widget.textStyle,
                           metrics: widget.metrics,
+                        ),
                         ),
                       ),
                   ],
@@ -288,4 +302,71 @@ class _EditorViewportState extends State<EditorViewport> {
 
   /// Whether the last build's window differs from the one before it.
   bool get debugWindowChanged => _window != null;
+}
+
+
+/// Reports its child's `RenderEditorLine` to a callback as it mounts and unmounts.
+///
+/// A widget-layer shim rather than a render-object hook because the row's render object is
+/// created by `EditorLineWidget`, and the viewport is the only widget that knows the row
+/// number it belongs to.
+class _RowBinding extends StatefulWidget {
+  const _RowBinding({
+    required this.rowNumber,
+    required this.onRenderObject,
+    required this.child,
+  });
+
+  final int rowNumber;
+  final void Function(int rowNumber, RenderEditorLine? renderObject)?
+      onRenderObject;
+  final Widget child;
+
+  @override
+  State<_RowBinding> createState() => _RowBindingState();
+}
+
+class _RowBindingState extends State<_RowBinding> {
+  RenderEditorLine? _renderObject;
+
+  @override
+  void initState() {
+    super.initState();
+    // Deferred: the child's render object does not exist until it has built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+  }
+
+  @override
+  void didUpdateWidget(_RowBinding oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+  }
+
+  @override
+  void dispose() {
+    widget.onRenderObject?.call(widget.rowNumber, null);
+    super.dispose();
+  }
+
+  void _report() {
+    if (!mounted) return;
+    // `_RowBinding` has exactly one child, so the render object below it is either the
+    // child's own or a thin pass-through. Walk down while there is a single child box.
+    RenderObject? node = context.findRenderObject();
+    while (node is RenderBox && node is! RenderEditorLine) {
+      final RenderObject? next = switch (node) {
+        RenderProxyBox proxy => proxy.child,
+        _ => null,
+      };
+      if (next == null) break;
+      node = next;
+    }
+    if (node is RenderEditorLine && !identical(node, _renderObject)) {
+      _renderObject = node;
+      widget.onRenderObject?.call(widget.rowNumber, node);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
