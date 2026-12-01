@@ -17,10 +17,9 @@
 // The per-corner classification lives in `selection_geometry.dart` so it can be
 // tested without a canvas.
 
-import 'dart:math' as math;
-import 'dart:ui' show Color, Offset, Path, PathOperation, Radius, RRect;
+import 'dart:ui' show Color;
 
-import 'package:flutter/painting.dart' show Paint, PaintingStyle, Rect;
+import 'package:flutter/painting.dart' show Paint, PaintingStyle;
 
 import '../../textbuffer/range.dart';
 import '../editor_layer.dart';
@@ -72,95 +71,14 @@ class EditorSelectionsLayer extends EditorLayer {
         selection: selection,
       );
       for (final SelectionPiece piece in pieces) {
-        context.canvas.drawPath(_pathFor(piece), paint);
+        context.canvas.drawPath(
+          selectionPiecePath(
+            piece,
+            radius: roundedSelection ? cornerRadius : 0,
+          ),
+          paint,
+        );
       }
     }
   }
-
-  Path _pathFor(SelectionPiece piece) {
-    final Path base = Path()
-      ..addRRect(
-        RRect.fromRectAndCorners(
-          piece.rect,
-          topLeft: _radiusFor(piece.topLeft),
-          topRight: _radiusFor(piece.topRight),
-          bottomLeft: _radiusFor(piece.bottomLeft),
-          bottomRight: _radiusFor(piece.bottomRight),
-        ),
-      );
-    if (!roundedSelection) return base;
-
-    // Concave corners are a fillet *outside* the rectangle. Monaco draws a
-    // selection strip past the edge and then a background-coloured rounded piece
-    // over it; the visible result is exactly this quarter disc. Unioning the
-    // paths (instead of painting twice) keeps a translucent selection colour from
-    // darkening where the shapes overlap.
-    Path path = base;
-    if (piece.topLeft == SelectionCornerStyle.intern) {
-      path = Path.combine(
-        PathOperation.union,
-        path,
-        _fillet(piece.rect, _Corner.topLeft),
-      );
-    }
-    if (piece.topRight == SelectionCornerStyle.intern) {
-      path = Path.combine(
-        PathOperation.union,
-        path,
-        _fillet(piece.rect, _Corner.topRight),
-      );
-    }
-    if (piece.bottomLeft == SelectionCornerStyle.intern) {
-      path = Path.combine(
-        PathOperation.union,
-        path,
-        _fillet(piece.rect, _Corner.bottomLeft),
-      );
-    }
-    if (piece.bottomRight == SelectionCornerStyle.intern) {
-      path = Path.combine(
-        PathOperation.union,
-        path,
-        _fillet(piece.rect, _Corner.bottomRight),
-      );
-    }
-    return path;
-  }
-
-  Radius _radiusFor(SelectionCornerStyle style) =>
-      style == SelectionCornerStyle.extern
-      ? const Radius.circular(cornerRadius)
-      : Radius.zero;
-
-  /// A quarter disc of radius [cornerRadius] hugging [corner] from the outside.
-  ///
-  /// For the top-left corner the disc covers `x <= left && y >= top`, which is
-  /// the notch left behind when the line above starts further left. The other
-  /// three corners are the same construction rotated.
-  Path _fillet(Rect rect, _Corner corner) {
-    final Offset center = switch (corner) {
-      _Corner.topLeft => rect.topLeft,
-      _Corner.topRight => rect.topRight,
-      _Corner.bottomLeft => rect.bottomLeft,
-      _Corner.bottomRight => rect.bottomRight,
-    };
-    final double startAngle = switch (corner) {
-      _Corner.topLeft => math.pi / 2, // down -> left
-      _Corner.topRight => 0, // right -> down
-      _Corner.bottomLeft => math.pi, // left -> up
-      _Corner.bottomRight => 3 * math.pi / 2, // up -> right
-    };
-
-    return Path()
-      ..moveTo(center.dx, center.dy)
-      ..arcTo(
-        Rect.fromCircle(center: center, radius: cornerRadius),
-        startAngle,
-        math.pi / 2,
-        false,
-      )
-      ..close();
-  }
 }
-
-enum _Corner { topLeft, topRight, bottomLeft, bottomRight }

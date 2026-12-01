@@ -4,7 +4,7 @@
 // get plausibly-but-wrong: flat edges where lines line up, convex corners at the
 // ends of a selection, concave fillets where a line starts or stops further in.
 // These assertions replay the upstream conditions with a fixed 8px character.
-import 'dart:ui' show Rect, Size;
+import 'dart:ui' show Offset, Path, Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_layer.dart';
@@ -132,5 +132,50 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  test('a concave corner is a sliver, not a disc glued to the corner', () {
+    const SelectionPiece piece = SelectionPiece(
+      lineNumber: 1,
+      rect: Rect.fromLTWH(8, 20, 16, 20),
+      topLeft: SelectionCornerStyle.intern,
+      topRight: SelectionCornerStyle.extern,
+      bottomLeft: SelectionCornerStyle.extern,
+      bottomRight: SelectionCornerStyle.extern,
+    );
+    final Path path = selectionPiecePath(piece);
+
+    // Just outside the rectangle, at the corner: the fillet is selected.
+    expect(path.contains(const Offset(7.5, 20.5)), isTrue);
+    // The quarter disc inside the fillet's square is background, not selection.
+    // Painting the disc instead of its complement produced the visible bump.
+    expect(path.contains(const Offset(7, 21)), isFalse);
+    // The rectangle itself stays selected.
+    expect(path.contains(const Offset(10, 30)), isTrue);
+    // Outside both the rectangle and the r×r fillet square: background.
+    expect(path.contains(const Offset(4, 30)), isFalse);
+  });
+
+  test('a convex corner is cut, and radius 0 restores the sharp corner', () {
+    const SelectionPiece piece = SelectionPiece(
+      lineNumber: 1,
+      rect: Rect.fromLTWH(8, 20, 16, 20),
+      topLeft: SelectionCornerStyle.extern,
+      topRight: SelectionCornerStyle.extern,
+      bottomLeft: SelectionCornerStyle.extern,
+      bottomRight: SelectionCornerStyle.extern,
+    );
+
+    expect(
+      selectionPiecePath(piece).contains(const Offset(8.2, 20.2)),
+      isFalse,
+      reason: 'the 3px radius removes the outermost corner pixel',
+    );
+    expect(
+      selectionPiecePath(piece, radius: 0).contains(const Offset(8.2, 20.2)),
+      isTrue,
+      reason: 'radius 0 is a plain rectangle',
+    );
+    expect(selectionPiecePath(piece).contains(const Offset(16, 30)), isTrue);
   });
 }

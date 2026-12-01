@@ -19,7 +19,7 @@
 // selection.
 
 import 'dart:math' as math;
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Path, PathOperation, Radius, Rect, RRect;
 
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
@@ -185,3 +185,116 @@ class _LineRange {
   final double left;
   final double right;
 }
+
+/// Builds the filled shape for [piece].
+///
+/// [radius] is Monaco's 3px corner radius; `0` disables rounding.
+///
+/// 1:1: `SelectionsOverlay._actualRenderOneSelection`. A convex (`EXTERN`) corner
+/// is the rectangle's corner rounded inwards. A concave (`INTERN`) corner is *not*
+/// a disc glued to the corner: Monaco paints a selection strip past the edge and
+/// then covers it with a background-coloured piece whose corner is rounded. What
+/// survives is the corner of an r×r square with a quarter disc removed — a thin
+/// fillet hugging the corner, with the arc facing the selection. Painting the disc
+/// instead leaves a visible bump outside the selection, which is the bug this
+/// shape avoids.
+Path selectionPiecePath(SelectionPiece piece, {double radius = 3}) {
+  final Path base = Path()
+    ..addRRect(
+      RRect.fromRectAndCorners(
+        piece.rect,
+        topLeft: _radiusFor(piece.topLeft, radius),
+        topRight: _radiusFor(piece.topRight, radius),
+        bottomLeft: _radiusFor(piece.bottomLeft, radius),
+        bottomRight: _radiusFor(piece.bottomRight, radius),
+      ),
+    );
+  if (radius <= 0) return base;
+
+  Path path = base;
+  if (piece.topLeft == SelectionCornerStyle.intern) {
+    path = Path.combine(
+      PathOperation.union,
+      path,
+      _fillet(piece.rect, _Corner.topLeft, radius),
+    );
+  }
+  if (piece.topRight == SelectionCornerStyle.intern) {
+    path = Path.combine(
+      PathOperation.union,
+      path,
+      _fillet(piece.rect, _Corner.topRight, radius),
+    );
+  }
+  if (piece.bottomLeft == SelectionCornerStyle.intern) {
+    path = Path.combine(
+      PathOperation.union,
+      path,
+      _fillet(piece.rect, _Corner.bottomLeft, radius),
+    );
+  }
+  if (piece.bottomRight == SelectionCornerStyle.intern) {
+    path = Path.combine(
+      PathOperation.union,
+      path,
+      _fillet(piece.rect, _Corner.bottomRight, radius),
+    );
+  }
+  return path;
+}
+
+Radius _radiusFor(SelectionCornerStyle style, double radius) =>
+    style == SelectionCornerStyle.extern
+    ? Radius.circular(radius)
+    : Radius.zero;
+
+/// The corner fillet: an r×r square at [corner], minus the quarter disc whose
+/// centre is the square's corner furthest from the rectangle.
+Path _fillet(Rect rect, _Corner corner, double radius) {
+  final Rect square;
+  final Offset farCorner;
+  switch (corner) {
+    case _Corner.topLeft:
+      square = Rect.fromLTRB(
+        rect.left - radius,
+        rect.top,
+        rect.left,
+        rect.top + radius,
+      );
+      farCorner = Offset(rect.left - radius, rect.top + radius);
+    case _Corner.topRight:
+      square = Rect.fromLTRB(
+        rect.right,
+        rect.top,
+        rect.right + radius,
+        rect.top + radius,
+      );
+      farCorner = Offset(rect.right + radius, rect.top + radius);
+    case _Corner.bottomLeft:
+      square = Rect.fromLTRB(
+        rect.left - radius,
+        rect.bottom - radius,
+        rect.left,
+        rect.bottom,
+      );
+      farCorner = Offset(rect.left - radius, rect.bottom - radius);
+    case _Corner.bottomRight:
+      square = Rect.fromLTRB(
+        rect.right,
+        rect.bottom - radius,
+        rect.right + radius,
+        rect.bottom,
+      );
+      farCorner = Offset(rect.right + radius, rect.bottom - radius);
+  }
+
+  final Path circle = Path()
+    ..addOval(Rect.fromCircle(center: farCorner, radius: radius));
+  return Path.combine(
+    PathOperation.difference,
+    Path()..addRect(square),
+    circle,
+  );
+}
+
+enum _Corner { topLeft, topRight, bottomLeft, bottomRight }
