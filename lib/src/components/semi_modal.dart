@@ -27,6 +27,7 @@ import 'package:flutter/widgets.dart';
 
 import '../localization/semi_localizations.dart';
 import '../overlay/dialog_engine/flutter_smart_dialog.dart';
+import '../overlay/dialog_engine/kit/view_utils.dart' show ViewUtils;
 import '../theme/semi_modal_theme.dart';
 import '../theme/semi_modal_theme_data.dart';
 import '../theme/semi_theme_data.dart';
@@ -119,12 +120,18 @@ class _SemiModalRegionState extends State<SemiModalRegion> {
   final List<Widget> _layers = <Widget>[];
 
   void _insert(Widget layer) {
-    setState(() => _layers.add(layer));
+    // 打开弹层可能发生在祖先 build 期（SemiModal 在深树里 didChangeDependencies
+    // → post-frame 已规避；区域层自身再兜一层同引擎 addSafeUse 相位检查）。
+    ViewUtils.addSafeUse(() {
+      if (mounted) setState(() => _layers.add(layer));
+    });
   }
 
   void _remove(Widget layer) {
     if (!mounted) return;
-    setState(() => _layers.remove(layer));
+    ViewUtils.addSafeUse(() {
+      if (mounted) setState(() => _layers.remove(layer));
+    });
   }
 
   @override
@@ -723,7 +730,7 @@ class _RegionHost implements _ModalHost {
   bool _closed = false;
 
   @override
-  void refresh() => _key.currentState?._markNeedsContent();
+  void refresh() => ViewUtils.addSafeUse(() => _key.currentState?._markNeedsContent());
 
   @override
   Future<void> dismiss({bool force = false}) async {
