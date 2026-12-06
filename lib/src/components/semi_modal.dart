@@ -71,6 +71,7 @@ class SemiModalHandle {
     bool? maskClosable,
     bool? closeOnEsc,
     bool? fullScreen,
+    bool? draggable,
   }) => _update(
     (c) => c.copyWith(
       title: title,
@@ -89,6 +90,7 @@ class SemiModalHandle {
       maskClosable: maskClosable,
       closeOnEsc: closeOnEsc,
       fullScreen: fullScreen,
+      draggable: draggable,
     ),
   );
 }
@@ -204,6 +206,7 @@ class SemiModal extends StatefulWidget {
     this.motion = true,
     this.fullScreen = false,
     this.footerFill = false,
+    this.draggable = false,
     this.modalRender,
   });
 
@@ -288,6 +291,13 @@ class SemiModal extends StatefulWidget {
   /// footer 按钮通栏（`footerFill`，按钮 `block`）。
   final bool footerFill;
 
+  /// 是否可拖拽（Flutter 增强，上游 Semi Modal 无此能力）。
+  ///
+  /// 开启后 **header 区域** 作为拖拽手柄（body 保持滚动/输入手势不被抢占），
+  /// 拖动经 `Transform.translate` 应用偏移并做边界 clamp（留边、不越出可视
+  /// 区域）。`fullScreen` 时自动禁用。
+  final bool draggable;
+
   /// 对话框节点包装（上游 `modalRender`）。
   final Widget Function(Widget)? modalRender;
 
@@ -316,6 +326,7 @@ class SemiModal extends StatefulWidget {
     VoidCallback? afterClose,
     bool motion = true,
     bool footerFill = false,
+    bool draggable = false,
   }) => _showConfirm(
     SemiModalConfirmType.confirm,
     context,
@@ -339,6 +350,7 @@ class SemiModal extends StatefulWidget {
     afterClose: afterClose,
     motion: motion,
     footerFill: footerFill,
+    draggable: draggable,
   );
 
   /// `Modal.info`（图标 info-circle，info 色）。
@@ -364,6 +376,7 @@ class SemiModal extends StatefulWidget {
     VoidCallback? afterClose,
     bool motion = true,
     bool footerFill = false,
+    bool draggable = false,
   }) => _showConfirm(
     SemiModalConfirmType.info,
     context,
@@ -387,6 +400,7 @@ class SemiModal extends StatefulWidget {
     afterClose: afterClose,
     motion: motion,
     footerFill: footerFill,
+    draggable: draggable,
   );
 
   /// `Modal.success`（图标 tick-circle，success 色）。
@@ -412,6 +426,7 @@ class SemiModal extends StatefulWidget {
     VoidCallback? afterClose,
     bool motion = true,
     bool footerFill = false,
+    bool draggable = false,
   }) => _showConfirm(
     SemiModalConfirmType.success,
     context,
@@ -435,6 +450,7 @@ class SemiModal extends StatefulWidget {
     afterClose: afterClose,
     motion: motion,
     footerFill: footerFill,
+    draggable: draggable,
   );
 
   /// `Modal.warning`（图标 alert-triangle，warning 色）。
@@ -460,6 +476,7 @@ class SemiModal extends StatefulWidget {
     VoidCallback? afterClose,
     bool motion = true,
     bool footerFill = false,
+    bool draggable = false,
   }) => _showConfirm(
     SemiModalConfirmType.warning,
     context,
@@ -483,6 +500,7 @@ class SemiModal extends StatefulWidget {
     afterClose: afterClose,
     motion: motion,
     footerFill: footerFill,
+    draggable: draggable,
   );
 
   /// `Modal.error`（图标 alert-circle，danger 色；`okType` 缺省 `danger`）。
@@ -508,6 +526,7 @@ class SemiModal extends StatefulWidget {
     VoidCallback? afterClose,
     bool motion = true,
     bool footerFill = false,
+    bool draggable = false,
   }) => _showConfirm(
     SemiModalConfirmType.error,
     context,
@@ -531,6 +550,7 @@ class SemiModal extends StatefulWidget {
     afterClose: afterClose,
     motion: motion,
     footerFill: footerFill,
+    draggable: draggable,
   );
 
   static int _seq = 0;
@@ -558,6 +578,7 @@ class SemiModal extends StatefulWidget {
     VoidCallback? afterClose,
     required bool motion,
     required bool footerFill,
+    required bool draggable,
   }) {
     final tag = 'semi-modal-confirm-${_seq++}';
     final controller = SmartDialogController();
@@ -600,6 +621,7 @@ class SemiModal extends StatefulWidget {
         fullScreen: fullScreen,
         motion: motion,
         footerFill: footerFill,
+        draggable: draggable,
       ),
     );
     return SemiModalHandle._(state.destroy, state.update);
@@ -1051,6 +1073,7 @@ class _ModalConfig {
     this.fullScreen = false,
     this.motion = true,
     this.footerFill = false,
+    this.draggable = false,
   });
 
   factory _ModalConfig.fromWidget(SemiModal w) => _ModalConfig(
@@ -1075,6 +1098,7 @@ class _ModalConfig {
     fullScreen: w.fullScreen,
     motion: w.motion,
     footerFill: w.footerFill,
+    draggable: w.draggable,
   );
 
   final Object? title;
@@ -1098,6 +1122,7 @@ class _ModalConfig {
   final bool fullScreen;
   final bool motion;
   final bool footerFill;
+  final bool draggable;
 
   _ModalConfig copyWith({
     Object? title,
@@ -1119,6 +1144,7 @@ class _ModalConfig {
     bool? maskClosable,
     bool? closeOnEsc,
     bool? fullScreen,
+    bool? draggable,
   }) => _ModalConfig(
     title: title ?? this.title,
     content: content ?? this.content,
@@ -1141,11 +1167,12 @@ class _ModalConfig {
     fullScreen: fullScreen ?? this.fullScreen,
     motion: motion,
     footerFill: footerFill,
+    draggable: draggable ?? this.draggable,
   );
 }
 
 /// 对话框内容盒（modal.scss `.semi-modal-content` 及其 header/body/footer）。
-class _ModalContent extends StatelessWidget {
+class _ModalContent extends StatefulWidget {
   const _ModalContent({
     required this.config,
     required this.onClose,
@@ -1164,6 +1191,24 @@ class _ModalContent extends StatelessWidget {
   final bool confirmLoading;
   final bool cancelLoading;
 
+  @override
+  State<_ModalContent> createState() => _ModalContentState();
+}
+
+class _ModalContentState extends State<_ModalContent> {
+  /// 拖拽位移（[SemiModal.draggable] 打开时 header 手势累加，
+  /// `Transform.translate` 应用）。
+  Offset _dragOffset = Offset.zero;
+
+  /// 内容盒锚点（clamp 量取尺寸/位置用；不改变渲染节点——`ValueKey` 仍在其
+  /// 子 Container 上供测试查找）。`findRenderObject()` 落到该 Container。
+  final GlobalKey _boxKey = GlobalKey();
+
+  static const double _dragMargin = 8;
+
+  bool get _draggable =>
+      widget.config.draggable && !widget.config.fullScreen;
+
   static bool _isBodyWrapper(_ModalConfig config, Widget? header) =>
       config.header == null && header == null;
 
@@ -1173,11 +1218,51 @@ class _ModalContent extends StatelessWidget {
     _ => Text(value.toString()),
   };
 
+  /// 拖拽可用边界：区域模式 = [SemiModalRegion] 区域（`getPopupContainer`
+  /// scope 的 Flutter 形态）；否则 = 全窗。clamp 让内容盒始终留边可见。
+  Rect _dragBounds(BuildContext context) {
+    final region = SemiModalRegion._maybeOf(context);
+    if (region != null) {
+      final rb = region.context.findRenderObject();
+      if (rb is RenderBox && rb.hasSize) {
+        return rb.localToGlobal(Offset.zero) & rb.size;
+      }
+    }
+    return Offset.zero & MediaQuery.sizeOf(context);
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    final box = _boxKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) {
+      setState(() => _dragOffset += details.delta);
+      return;
+    }
+    final bounds = _dragBounds(context);
+    final topLeft = box.localToGlobal(Offset.zero);
+    final size = box.size;
+    var dx = details.delta.dx;
+    var dy = details.delta.dy;
+    // 内容盒比可用区域大时不夹取该轴（否则会来回抖）。
+    if (bounds.width >= size.width + _dragMargin * 2) {
+      final minLeft = bounds.left + _dragMargin;
+      final maxLeft = bounds.right - size.width - _dragMargin;
+      dx = (topLeft.dx + dx).clamp(minLeft, maxLeft) - topLeft.dx;
+    }
+    if (bounds.height >= size.height + _dragMargin * 2) {
+      final minTop = bounds.top + _dragMargin;
+      final maxTop = bounds.bottom - size.height - _dragMargin;
+      dy = (topLeft.dy + dy).clamp(minTop, maxTop) - topLeft.dy;
+    }
+    setState(() => _dragOffset += Offset(dx, dy));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final config = widget.config;
+    final onClose = widget.onClose;
     final t = SemiModalTheme.resolve(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final isConfirm = type != null;
+    final isConfirm = widget.type != null;
     // `@include font-size-regular`（modal.scss 根字号 14）；标题实际走
     // Typography.Title heading 5（font-modal_header-* 被 Title 类覆盖——
     // CSS specificity quirk 照抄，两 token 注释引用）。
@@ -1249,7 +1334,7 @@ class _ModalContent extends StatelessWidget {
     // 自定义 header 整体替换标题行（上游 `'header' in props` 分支）；
     // [SemiModalEmptySlot] = `header={null}` 显式空（无 header 行、body 直通、
     // 无 closer——上游 renderBody `hasHeader` quirk）。
-    final Widget? headerArea = switch (config.header) {
+    final Widget? headerAreaBase = switch (config.header) {
       SemiModalEmptySlot() => null,
       final Widget customHeader => Padding(
         padding: EdgeInsetsDirectional.only(
@@ -1260,8 +1345,17 @@ class _ModalContent extends StatelessWidget {
       ),
       _ => header,
     };
+    // 拖拽手柄：仅 header 区域（body 保持滚动/输入手势不被抢占）。
+    Widget? headerArea = headerAreaBase;
+    if (_draggable && headerArea != null) {
+      headerArea = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanUpdate: _handleDragUpdate,
+        child: headerArea,
+      );
+    }
 
-    final box = Container(
+    final boxContainer = Container(
       key: const ValueKey('semi-modal-box'),
       // 上游 `isFullScreen` 最后覆写 `width/height: 100%`（优先于 width/
       // height props）——铺满视口。
@@ -1339,6 +1433,8 @@ class _ModalContent extends StatelessWidget {
       ),
     );
 
+    final box = KeyedSubtree(key: _boxKey, child: boxContainer);
+
     // 非 centered：距容器顶 marginY 80（`margin: 80px auto`）。
     final Widget placed;
     if (config.fullScreen) {
@@ -1373,13 +1469,15 @@ class _ModalContent extends StatelessWidget {
           }
           return KeyEventResult.ignored;
         },
-        child: placed,
+        child: _draggable
+            ? Transform.translate(offset: _dragOffset, child: placed)
+            : placed,
       ),
     );
   }
 
   double? _sizeWidth(SemiResolvedModalThemeData t, BuildContext context) {
-    final size = config.size ?? SemiModalSize.small;
+    final size = widget.config.size ?? SemiModalSize.small;
     return switch (size) {
       SemiModalSize.small => t.widthModalSmall,
       SemiModalSize.medium => t.widthModalMedium,
@@ -1394,6 +1492,7 @@ class _ModalContent extends StatelessWidget {
     SemiResolvedModalThemeData t,
     bool rtl,
   ) {
+    final config = widget.config;
     // [SemiModalEmptySlot] = `footer={null}` 显式空（无 footer 节点——上游
     // `'footer' in props ? footer : renderFooter()` 覆盖缺省按钮行）。
     final strings = SemiLocalizations.of(context);
@@ -1417,9 +1516,9 @@ class _ModalContent extends StatelessWidget {
         SemiButton(
           config.cancelText ?? strings.cancel,
           type: SemiButtonType.tertiary,
-          loading: cancelLoading,
+          loading: widget.cancelLoading,
           block: config.footerFill,
-          onPressed: () => onCancel?.call(),
+          onPressed: () => widget.onCancel?.call(),
         ),
       if (showCancel)
         // footer 按钮 `margin-left: 12`（RTL 翻为 margin-right）。
@@ -1427,9 +1526,9 @@ class _ModalContent extends StatelessWidget {
       SemiButton(
         config.okText ?? strings.modalOk,
         type: okType,
-        loading: confirmLoading,
+        loading: widget.confirmLoading,
         block: config.footerFill,
-        onPressed: () => onOk?.call(),
+        onPressed: () => widget.onOk?.call(),
       ),
     ];
     return Container(
