@@ -13,6 +13,7 @@ class _ModalPageState extends State<ModalPage> {
   bool _visible = false;
   bool _fullVisible = false;
   bool _customVisible = false;
+  bool _dragVisible = false;
   SemiModalSize _size = SemiModalSize.small;
 
 
@@ -205,6 +206,29 @@ class _ModalPageState extends State<ModalPage> {
                 );
               }),
             ]),
+          ]),
+          const SizedBox(height: 24),
+          _section('可拖拽（draggable，header 手柄 + 边界 clamp）', [
+            _row([
+              _btn('打开可拖拽对话框', () => setState(() => _dragVisible = true)),
+              _btn('命令式可拖拽', () {
+                SemiModal.confirm(
+                  context: context,
+                  draggable: true,
+                  title: '可拖拽确认',
+                  content: const Text('拖住标题栏移动，松手停在边界内。'),
+                  onOk: () => _log('命令式拖拽确定。'),
+                );
+              }),
+            ]),
+            SemiModal(
+              visible: _dragVisible,
+              draggable: true,
+              title: '可拖拽对话框',
+              content: const Text('拖住标题栏（header）移动，内容区滚动/输入不受影响。'),
+              onOk: () => setState(() => _dragVisible = false),
+              onCancel: () => setState(() => _dragVisible = false),
+            ),
           ]),
         ],
       ),
