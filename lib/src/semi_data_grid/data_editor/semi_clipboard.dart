@@ -230,10 +230,12 @@ Future<void> semiCopy({
   required SemiGetCellsForSelection getCellsForSelection,
   bool copyHeaders = false,
   SemiClipboard clipboard = const SemiClipboard(),
+  bool Function()? isCancelled,
 }) async {
   await _copyToClipboard(
     focused: focused,
     copyEnabled: copyEnabled,
+    isCancelled: isCancelled,
     selection: selection,
     rows: rows,
     rowMarkerOffset: rowMarkerOffset,
@@ -256,6 +258,7 @@ Future<bool> _copyToClipboard({
   required bool copyHeaders,
   required SemiClipboard clipboard,
   required bool forCut,
+  bool Function()? isCancelled,
 }) async {
   if (!copyEnabled || !focused) return false;
 
@@ -278,6 +281,7 @@ Future<bool> _copyToClipboard({
       ];
       payload = [headers, ...cells];
     }
+    if (isCancelled?.call() ?? false) return false;
     final contents = semiGetCopyBufferContents(payload, columnIndexes);
     try {
       await clipboard.write(
@@ -295,7 +299,7 @@ Future<bool> _copyToClipboard({
   if (current != null) {
     final range = current.range;
     final cells = await getCellsForSelection(range);
-    if (cells == null) return false;
+    if (cells == null || (isCancelled?.call() ?? false)) return false;
     // A partial clipboard payload must not clear the full source range.
     if (forCut &&
         (range.width <= 0 ||
@@ -323,6 +327,7 @@ Future<bool> _copyToClipboard({
       );
       if (row == null || row.isEmpty) continue;
       cells.add(row.first);
+      if (isCancelled?.call() ?? false) return false;
     }
     if (cells.isEmpty) return false;
     return copyWithHeaders(cells, [
@@ -340,7 +345,7 @@ Future<bool> _copyToClipboard({
           height: rows.toDouble(),
         ),
       );
-      if (cells == null) continue;
+      if (cells == null || (isCancelled?.call() ?? false)) continue;
       results.add(cells);
       cols.add(col - rowMarkerOffset);
     }
@@ -375,10 +380,12 @@ Future<void> semiCut({
   void Function(SemiRectangle range)? deleteRange,
   bool copyHeaders = false,
   SemiClipboard clipboard = const SemiClipboard(),
+  bool Function()? isCancelled,
 }) async {
   final copied = await _copyToClipboard(
     focused: focused,
     copyEnabled: cutEnabled,
+    isCancelled: isCancelled,
     selection: selection,
     rows: rows,
     rowMarkerOffset: rowMarkerOffset,

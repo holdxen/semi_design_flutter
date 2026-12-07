@@ -1946,8 +1946,14 @@ void main() {
       provideEditor,
       SemiDataEditorController? controller,
       void Function(SemiGridKeyArgs event)? onKeyDown,
+      SemiGetCellsForSelectionWithSignal? cellsForSelectionWithSignal,
       bool getCellsForSelectionFromContent = false,
       bool preventDiagonalScrolling = false,
+      Widget? rightElement,
+      SemiRightElementProps? rightElementProps,
+      void Function(SemiItem cell, Object? data)? onDragOverCell,
+      void Function()? onDragLeave,
+      void Function(SemiItem cell, Object? data)? onDrop,
       SemiImageWindowLoader? imageWindowLoader,
       bool fixedShadowX = true,
       bool fixedShadowY = true,
@@ -2040,7 +2046,13 @@ void main() {
             fixedShadowY: fixedShadowY,
             headerIcons: headerIcons,
             getCellsForSelectionFromContent: getCellsForSelectionFromContent,
+            getCellsForSelectionWithSignal: cellsForSelectionWithSignal,
             preventDiagonalScrolling: preventDiagonalScrolling,
+            rightElement: rightElement,
+            rightElementProps: rightElementProps,
+            onDragOverCell: onDragOverCell,
+            onDragLeave: onDragLeave,
+            onDrop: onDrop,
             onDelete: onDelete,
             onPaste: onPaste,
             onCellsEdited: (items) {
@@ -5329,6 +5341,119 @@ void main() {
       expect(writes, ['async 0/0']);
     });
 
+    testWidgets('a superseded async copy never reaches the clipboard', (
+      tester,
+    ) async {
+      // Web hands the callback an `AbortSignal` (`use-cells-for-selection.ts:45`);
+      // Dart has no signal, so the editor drops a stale payload instead —
+      // the observable result is the same: a slower earlier request must not
+      // overwrite a newer one.
+      final writes = <String>[];
+      mockGridClipboard(write: (text) async => writes.add(text));
+      final pending =
+          <Completer<List<List<SemiGridCell>>>>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          cellsForSelection: (region) {
+            final completer = Completer<List<List<SemiGridCell>>>();
+            pending.add(completer);
+            return completer.future;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await focusClipboardCell(tester, 50);
+
+      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
+      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
+      expect(pending, hasLength(2));
+
+      // The newer request resolves first and writes; the older one lands
+      // afterwards and is dropped.
+      pending[1].complete([
+        [const SemiTextCell(data: 'newer', displayData: 'newer')],
+      ]);
+      await tester.pumpAndSettle();
+      pending[0].complete([
+        [const SemiTextCell(data: 'older', displayData: 'older')],
+      ]);
+      await tester.pumpAndSettle();
+
+      expect(writes, ['newer']);
+    });
+
+    testWidgets('the signal-aware callback gets a signal that dies with the '
+        'editor', (tester) async {
+      // `use-cells-for-selection.ts:15,45` hands the callback
+      // `abortController.signal`; `data-editor.tsx:977` aborts it on unmount.
+      SemiCancellationSignal? seenSignal;
+      var cancelledWhileMounted = false;
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          cellsForSelectionWithSignal: (region, signal) {
+            seenSignal = signal;
+            cancelledWhileMounted = signal.isCancelled;
+            return [
+              [const SemiTextCell(data: 'x', displayData: 'x')],
+            ];
+          },
+          getCellsForSelectionFromContent: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await focusClipboardCell(tester, 50);
+      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
+
+      expect(seenSignal, isNotNull);
+      expect(cancelledWhileMounted, isFalse);
+      expect(seenSignal!.isCancelled, isFalse);
+
+      // Tearing the editor down aborts the signal, and a listener registered
+      // before that fires once.
+      var fired = 0;
+      seenSignal!.onCancel(() => fired++);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(seenSignal!.isCancelled, isTrue);
+      expect(fired, 1);
+    });
+
+    testWidgets('the signal form wins over the plain callback', (tester) async {
+      var signalCalls = 0;
+      var plainCalls = 0;
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          cellsForSelection: (region) {
+            plainCalls++;
+            return [
+              [const SemiTextCell(data: 'plain', displayData: 'plain')],
+            ];
+          },
+          cellsForSelectionWithSignal: (region, signal) {
+            signalCalls++;
+            return [
+              [const SemiTextCell(data: 'signal', displayData: 'signal')],
+            ];
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await focusClipboardCell(tester, 50);
+      final writes = <String>[];
+      mockGridClipboard(write: (text) async => writes.add(text));
+      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
+
+      expect(signalCalls, greaterThan(0));
+      expect(plainCalls, 0);
+      expect(writes, ['signal']);
+    });
+
     testWidgets('unsized columns resolve their width from an async sample', (
       tester,
     ) async {
@@ -5393,6 +5518,211 @@ void main() {
       await past.up();
       await tester.pumpAndSettle();
       expect(selectionLog.last.current, isNull);
+    });
+
+    testWidgets('an external drag reports business cells and drops', (
+      tester,
+    ) async {
+      // `onDragOverImpl` (`data-grid.tsx:1614-1640`) reports only when the
+      // cell changes; `onDropImpl` (`:1650-1667`) fires on release.
+      final hovered = <SemiItem>[];
+      final dropped = <(SemiItem, Object?)>[];
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, _) => MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  SizedBox(
+                    width: 400,
+                    height: 400,
+                    child: SemiDataEditor(
+                      props: SemiDataEditorProps(
+                        columns: const [
+                          SemiGridColumn(title: 'C0', width: 100),
+                          SemiGridColumn(title: 'C1', width: 100),
+                        ],
+                        rows: 3,
+                        rowMarkers: const SemiRowMarkerOptions(width: 40),
+                        getCellContent: (item, [_]) => SemiTextCell(
+                          data: 'r${item.row} c${item.col}',
+                          displayData: 'r${item.row} c${item.col}',
+                        ),
+                        theme: SemiDataGridTheme.light(),
+                        rowHeight: const SemiRowHeight.fixed(32),
+                        headerHeight: 32,
+                        onKeyDown: (_) {},
+                        onDragOverCell: (cell, data) => hovered.add(cell),
+                        onDrop: (cell, data) =>
+                            dropped.add((cell, data)),
+                      ),
+                    ),
+                  ),
+                  // A `Draggable` source in place of the Web `DataTransfer`:
+                  // the grid's `DragTarget` never fires from a bare pointer
+                  // drag.
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: 20,
+                    height: 20,
+                    child: Draggable<String>(
+                      data: 'dragged',
+                      feedback: const SizedBox(width: 20, height: 20),
+                      // A plain `SizedBox` never absorbs hits, so the drag
+                      // gesture would not start.
+                      child: const ColoredBox(
+                        color: Color(0xFF000000),
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Drag from the source into user column 1 (marker 0..40, so user
+      // column 1 spans x=140..240).
+      final drag = await tester.startGesture(
+        const Offset(10, 10),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveTo(const Offset(190, 45));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        hovered,
+        isNotEmpty,
+        reason: 'the drag target must report the cell under the pointer',
+      );
+      expect(hovered.last, const SemiItem(1, 0));
+      expect(dropped, [(const SemiItem(1, 0), 'dragged')]);
+    });
+
+    testWidgets('a drag that leaves the grid reports onDragLeave', (
+      tester,
+    ) async {
+      // `onDragLeaveImpl` (`data-grid.tsx:1669-1673`).
+      final left = <int>[];
+      final hovered = <SemiItem>[];
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, _) => MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  // The grid occupies only the top-left quadrant so there is
+                  // somewhere outside it to drag to.
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: 200,
+                    height: 200,
+                    child: SemiDataEditor(
+                      props: SemiDataEditorProps(
+                        columns: const [
+                          SemiGridColumn(title: 'C0', width: 100),
+                        ],
+                        rows: 3,
+                        getCellContent: (item, [_]) => const SemiTextCell(
+                          data: 'x',
+                          displayData: 'x',
+                        ),
+                        theme: SemiDataGridTheme.light(),
+                        rowHeight: const SemiRowHeight.fixed(32),
+                        headerHeight: 32,
+                        onKeyDown: (_) {},
+                        onDragOverCell: (cell, data) => hovered.add(cell),
+                        onDragLeave: () => left.add(1),
+                        onDrop: (_, _) {},
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 220,
+                    width: 20,
+                    height: 20,
+                    child: Draggable<String>(
+                      data: 'dragged',
+                      feedback: const SizedBox(width: 20, height: 20),
+                      child: const ColoredBox(
+                        color: Color(0xFF000000),
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final drag = await tester.startGesture(
+        const Offset(10, 230),
+        kind: PointerDeviceKind.mouse,
+      );
+      // Enter the grid, then leave it again.
+      await drag.moveTo(const Offset(50, 45));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await drag.moveTo(const Offset(300, 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect(hovered, isNotEmpty);
+      expect(left, isNotEmpty, reason: 'leaving the grid must be reported');
+    });
+
+    testWidgets('rightElement rides at the end of the content', (tester) async {
+      const key = ValueKey('right-element');
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 30,
+          columnCount: 2,
+          rightElement: const SizedBox(key: key, width: 80, height: 40),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Two 100px columns: content ends at x=200 in viewport coordinates.
+      expect(tester.getRect(find.byKey(key)).left, 200);
+      // Not sticky, so it scrolls away with the content.
+      expect(find.byKey(key), findsOneWidget);
+    });
+
+    testWidgets('a sticky rightElement stays pinned when scrolled', (
+      tester,
+    ) async {
+      const key = ValueKey('right-element');
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 30,
+          columnCount: 6,
+          scrollOffsetX: 300,
+          rightElement: const SizedBox(key: key, width: 80, height: 40),
+          rightElementProps: const SemiRightElementProps(
+            sticky: true,
+            width: 80,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Six 100px columns = 600 wide; scrolled 300 leaves the content end at
+      // x=300, but sticky clamps it to the 400px viewport's right edge.
+      expect(tester.getRect(find.byKey(key)).left, 320);
     });
 
     testWidgets('scrollOffsetY starts the grid scrolled down', (tester) async {
@@ -6627,6 +6957,38 @@ void main() {
           child.label,
       ];
       expect(titles, ['C0', 'C1']);
+      handle.dispose();
+    });
+
+    testWidgets('the grid node exposes scroll actions', (tester) async {
+      // The Web grid scrolls through a real DOM container, so readers and
+      // keyboard scrolling get scroll actions for free. This port paints its
+      // own viewport, so the same actions are wired explicitly.
+      final handle = tester.ensureSemantics();
+      final regions = <SemiVisibleRegion>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 200,
+          columnCount: 6,
+          onVisibleRegionChanged: (region, _) => regions.add(region),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final initial = regions.last;
+
+      final grid = tester.getSemantics(find.bySemanticsLabel('Grid'));
+      final owner = tester.binding.pipelineOwner.semanticsOwner!;
+      expect(
+        grid.getSemanticsData().hasAction(SemanticsAction.scrollDown),
+        isTrue,
+      );
+      owner.performAction(grid.id, SemanticsAction.scrollDown);
+      await tester.pumpAndSettle();
+      expect(regions.last.y, greaterThan(initial.y));
+
+      owner.performAction(grid.id, SemanticsAction.scrollRight);
+      await tester.pumpAndSettle();
+      expect(regions.last.x, greaterThan(initial.x));
       handle.dispose();
     });
 

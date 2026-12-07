@@ -9,6 +9,8 @@
 //   transposed call looks wrong at the call site.
 // - `BooleanCell.data: boolean | null | undefined` has three states; Dart's
 //   `bool?` only has two, so the tri-state is modelled by [SemiBooleanValue].
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../common/semi_data_grid_theme.dart';
@@ -161,6 +163,64 @@ enum SemiContentAlign { left, right, center }
 
 /// `"label" | "square"` icon slots are `String` upstream (sprite ids).
 typedef SemiColumnIcon = String;
+
+/// `rightElementProps` (`scrolling-data-grid.tsx:44-67`).
+@immutable
+class SemiRightElementProps {
+  const SemiRightElementProps({this.sticky = false, this.fill = false, this.width});
+
+  /// Keeps the element visible at the viewport edge instead of letting it
+  /// scroll away with the last column.
+  final bool sticky;
+
+  /// Lets the element's wrapper grow into the leftover horizontal space.
+  final bool fill;
+
+  /// The element's measured width, used to pin a `sticky` element to the
+  /// right edge the way the Web `right: paddingRight` does.
+  final double? width;
+}
+
+/// Dart stand-in for the `AbortSignal` upstream hands
+/// `getCellsForSelection` (`use-cells-for-selection.ts:15,45`).
+///
+/// A callback that opts into the signal can watch [onCancel] and drop its
+/// in-flight fetch when the editor goes away; the non-signal
+/// [SemiGetCellsForSelection] form keeps the old signature and is still
+/// supported.
+class SemiCancellationSignal {
+  bool _cancelled = false;
+  final List<void Function()> _listeners = [];
+
+  bool get isCancelled => _cancelled;
+
+  /// Registers [listener] and calls it immediately when already cancelled —
+  /// the same contract `AbortSignal.addEventListener("abort", ...)` has.
+  void onCancel(void Function() listener) {
+    if (_cancelled) {
+      listener();
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    final listeners = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final listener in listeners) {
+      listener();
+    }
+  }
+}
+
+/// `getCellsForSelection(region, signal)` — the signal-aware form.
+typedef SemiGetCellsForSelectionWithSignal =
+    FutureOr<SemiCellArray?> Function(
+      SemiRectangle region,
+      SemiCancellationSignal signal,
+    );
 
 /// `"triangle" | "dots"` (`data-grid-types.ts:127-130`).
 enum SemiColumnMenuIcon { triangle, dots }

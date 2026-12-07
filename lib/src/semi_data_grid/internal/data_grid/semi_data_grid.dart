@@ -72,6 +72,10 @@ class SemiDataGridProps {
     this.resizeIndicator = SemiResizeIndicator.full,
     this.allowResize,
     this.resizeColumn,
+    this.onDragOverCell,
+    this.onDragLeave,
+    this.onDrop,
+    this.onAccessibilityScroll,
     this.selection = SemiGridSelection.empty,
     this.disabledRows = const SemiCompactSelection.empty(),
     this.prelightCells,
@@ -227,6 +231,22 @@ class SemiDataGridProps {
   /// which is what drives the `lastUpdated` flash to completion.
   final void Function(SemiItem item)? enqueue;
   final double minimumCellWidth;
+
+  /// `onDragOverCell` (`data-grid.tsx:202`): reports a business-coordinate
+  /// cell whenever the drag enters a different one. Flutter has no
+  /// `DataTransfer`, so [SemiGridDragArgs.data] carries whatever the source
+  /// widget put in its `Draggable`.
+  final void Function(SemiItem cell, Object? data)? onDragOverCell;
+
+  /// `onDragLeave` (`data-grid.tsx:205`): the pointer left the grid mid-drag.
+  final void Function()? onDragLeave;
+
+  /// `onDrop` (`data-grid.tsx:210`).
+  final void Function(SemiItem cell, Object? data)? onDrop;
+
+  /// Accessibility scroll actions (`Semantics.onScrollUp` etc.). The editor
+  /// steps its own offsets; a standalone grid leaves this null.
+  final void Function(int deltaX, int deltaY)? onAccessibilityScroll;
 }
 
 /// `DataGridRef` (`data-grid.tsx:319-325`).
@@ -1036,6 +1056,14 @@ class _SemiDataGridState extends State<SemiDataGrid>
         '';
   }
 
+  /// Moves the viewport by one row or column.
+  ///
+  /// The scroll offsets live in the editor, so the grid only forwards the
+  /// direction; a grid used on its own has no offsets to move and the callback
+  /// stays null.
+  void _accessibilityScroll(int deltaX, int deltaY) =>
+      widget.props.onAccessibilityScroll?.call(deltaX, deltaY);
+
   /// The `td`'s `onClick` (`data-grid.tsx:1818-1835`): focusing a cell from
   /// the accessibility tree selects it first (the editor's `onCellFocused`,
   /// `data-editor.tsx:4124-4145`) and then activates it with Enter.
@@ -1173,24 +1201,76 @@ class _SemiDataGridState extends State<SemiDataGrid>
     final range = p.selection.current?.range;
     final focused = p.selection.current?.cell;
 
+    // `Semantics` nodes take no part in hit testing, so the overlay never
+    // steals pointer events from the canvas. `IgnorePointer` was removed here
+    // because its default `isBlockingUserActions` strips the scroll and tap
+    // actions a reader needs (`RenderIgnorePointer.describeSemantics…`).
     return Positioned.fill(
-      child: IgnorePointer(
-        child: Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label: 'Grid',
-          child: Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: 'Grid',
+        // The Web grid is a real scroll container, so assistive tech and
+        // keyboard scrolling get scroll actions for free. This port paints
+        // its own viewport, so the same four actions are wired by hand —
+        // one row or column per step.
+        onScrollLeft: () => _accessibilityScroll(-1, 0),
+        onScrollRight: () => _accessibilityScroll(1, 0),
+        onScrollUp: () => _accessibilityScroll(0, -1),
+        onScrollDown: () => _accessibilityScroll(0, 1),
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              width: p.width,
+              height: totalHeaderHeight,
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                label: 'Column headers',
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    for (final c in cols)
+                      Positioned(
+                        left: colX[c.sourceIndex] ?? 0,
+                        top: 0,
+                        width: c.width,
+                        height: totalHeaderHeight,
+                        child: Semantics(
+                          container: true,
+                          button: true,
+                          label: c.title,
+                          selected: p.selection.columns.hasIndex(
+                            c.sourceIndex,
+                          ),
+                          focused:
+                              focused != null &&
+                              focused.col == c.sourceIndex &&
+                              focused.row < 0,
+                          onTap: () => _accessibilityActivate(
+                            c.sourceIndex,
+                            SemiItem.headerRow,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            for (final box in rowBoxes)
               Positioned(
                 left: 0,
-                top: 0,
+                top: box.$2,
                 width: p.width,
-                height: totalHeaderHeight,
+                height: box.$3,
                 child: Semantics(
                   container: true,
                   explicitChildNodes: true,
-                  label: 'Column headers',
+                  label: 'Row ${box.$1 + 1}',
+                  selected: p.selection.rows.hasIndex(box.$1),
                   child: Stack(
                     clipBehavior: Clip.hardEdge,
                     children: [
@@ -1199,62 +1279,20 @@ class _SemiDataGridState extends State<SemiDataGrid>
                           left: colX[c.sourceIndex] ?? 0,
                           top: 0,
                           width: c.width,
-                          height: totalHeaderHeight,
-                          child: Semantics(
-                            container: true,
-                            button: true,
-                            label: c.title,
-                            selected: p.selection.columns.hasIndex(
-                              c.sourceIndex,
-                            ),
-                            focused:
-                                focused != null &&
-                                focused.col == c.sourceIndex &&
-                                focused.row < 0,
-                            onTap: () => _accessibilityActivate(
-                              c.sourceIndex,
-                              SemiItem.headerRow,
-                            ),
+                          height: box.$3,
+                          child: _cellSemantics(
+                            p,
+                            c.sourceIndex,
+                            box.$1,
+                            range,
+                            focused,
                           ),
                         ),
                     ],
                   ),
                 ),
               ),
-              for (final box in rowBoxes)
-                Positioned(
-                  left: 0,
-                  top: box.$2,
-                  width: p.width,
-                  height: box.$3,
-                  child: Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    label: 'Row ${box.$1 + 1}',
-                    selected: p.selection.rows.hasIndex(box.$1),
-                    child: Stack(
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        for (final c in cols)
-                          Positioned(
-                            left: colX[c.sourceIndex] ?? 0,
-                            top: 0,
-                            width: c.width,
-                            height: box.$3,
-                            child: _cellSemantics(
-                              p,
-                              c.sourceIndex,
-                              box.$1,
-                              range,
-                              focused,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -1734,25 +1772,45 @@ class _SemiDataGridState extends State<SemiDataGrid>
         onPointerUp: _handlePointerUp,
         onPointerCancel: _handlePointerCancel,
         behavior: HitTestBehavior.opaque,
-        child: GestureDetector(
-          onSecondaryTapUp: _handleSecondaryTap,
-          child: MouseRegion(
-            cursor: _cursor ?? MouseCursor.defer,
-            onExit: (_) => _handlePointerExit(PointerExitEvent()),
-            child: SizedBox(
-              width: p.width,
-              height: p.height,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    key: _paintKey,
-                    painter: SemiDataGridPainter(arg),
-                    isComplex: true,
-                    willChange: true,
-                  ),
-                  _accessibilityTree(p),
-                ],
+        child: DragTarget<Object>(
+          // `onDragOverCell` reports once per newly hovered cell
+          // (`data-grid.tsx:1620-1639`), which is why the last location is
+          // remembered and compared.
+          onMove: (details) => _handleDragMove(details),
+          onLeave: (_) {
+            _dragOverCell = null;
+            p.onDragLeave?.call();
+          },
+          onAcceptWithDetails: (details) {
+            _dragOverCell = null;
+            final location = _dragLocationAt(details.offset);
+            p.onDrop?.call(location, details.data);
+          },
+          onWillAcceptWithDetails: (details) {
+            // `if (onDrop !== undefined) event.preventDefault()`
+            // (`data-grid.tsx:1620-1623`): a grid with no `onDrop` refuses.
+            return p.onDrop != null;
+          },
+          builder: (context, candidate, rejected) => GestureDetector(
+            onSecondaryTapUp: _handleSecondaryTap,
+            child: MouseRegion(
+              cursor: _cursor ?? MouseCursor.defer,
+              onExit: (_) => _handlePointerExit(PointerExitEvent()),
+              child: SizedBox(
+                width: p.width,
+                height: p.height,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(
+                      key: _paintKey,
+                      painter: SemiDataGridPainter(arg),
+                      isComplex: true,
+                      willChange: true,
+                    ),
+                    _accessibilityTree(p),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1760,4 +1818,45 @@ class _SemiDataGridState extends State<SemiDataGrid>
       ),
     );
   }
+
+  /// The cell a drag is over, in *business* coordinates.
+  ///
+  /// `onDragOverImpl` strips the row-marker column before reporting
+  /// (`data-grid.tsx:1630-1632`), so the same happens here.
+  SemiItem _dragLocationAt(Offset position) {
+    // `DragTargetDetails.offset` is global; the hit test below works in
+    // canvas-local coordinates (`PointerEvent.localPosition`).
+    final render = _paintKey.currentContext?.findRenderObject();
+    final local = render is RenderBox
+        ? render.globalToLocal(position)
+        : position;
+    final args = _getMouseArgsForPosition(
+      local.dx,
+      local.dy,
+      button: 0,
+      buttons: 0,
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      isTouch: false,
+      isLongTouch: false,
+      isDoubleClick: false,
+    );
+    final raw = _locationOf(args);
+    final offset = widget.props.firstColAccessible ? 0 : 1;
+    return SemiItem(raw.col - offset, raw.row);
+  }
+
+  /// `onDragOverImpl` (`data-grid.tsx:1614-1640`): only a *new* cell is
+  /// reported, not every move.
+  void _handleDragMove(DragTargetDetails<Object> details) {
+    final onDragOver = widget.props.onDragOverCell;
+    if (onDragOver == null) return;
+    final location = _dragLocationAt(details.offset);
+    if (location == _dragOverCell) return;
+    _dragOverCell = location;
+    onDragOver(location, details.data);
+  }
+
+  SemiItem? _dragOverCell;
 }

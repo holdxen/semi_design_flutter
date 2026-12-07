@@ -90,6 +90,7 @@ class SemiDataEditorProps {
     this.copyHeaders = false,
     this.cellActivationBehavior = SemiCellActivationBehavior.secondClick,
     this.getCellsForSelection,
+    this.getCellsForSelectionWithSignal,
     this.getCellsForSelectionFromContent = false,
     this.coercePasteValue,
     this.onPaste,
@@ -153,6 +154,11 @@ class SemiDataEditorProps {
     this.fixedShadowX = true,
     this.fixedShadowY = true,
     this.preventDiagonalScrolling = false,
+    this.rightElement,
+    this.rightElementProps,
+    this.onDragOverCell,
+    this.onDragLeave,
+    this.onDrop,
   });
 
   static bool _alwaysTrue(int col) => true;
@@ -246,6 +252,13 @@ class SemiDataEditorProps {
   final SemiCellActivationBehavior cellActivationBehavior;
 
   final SemiGetCellsForSelection? getCellsForSelection;
+
+  /// `getCellsForSelection(region, signal)` (`use-cells-for-selection.ts:15`):
+  /// the signal-aware form. Dart has no `AbortSignal`, so this is a separate
+  /// callback rather than an extra parameter on [getCellsForSelection] — adding
+  /// an optional argument would break every existing call site. When supplied
+  /// it takes precedence over the plain form.
+  final SemiGetCellsForSelectionWithSignal? getCellsForSelectionWithSignal;
 
   /// `getCellsForSelection: true` (`use-cells-for-selection.ts:20-37`): build
   /// the requested block from [getCellContent] instead of calling a
@@ -468,6 +481,24 @@ class SemiDataEditorProps {
   /// drag has moved more than a few pixels, it locks to the dominant axis for
   /// the rest of the gesture.
   final bool preventDiagonalScrolling;
+
+  /// `rightElement` (`scrolling-data-grid.tsx:35`): a widget pinned past the
+  /// last column. Web puts it inside the scroller, so it only becomes
+  /// visible once scrolled to the end.
+  final Widget? rightElement;
+  final SemiRightElementProps? rightElementProps;
+
+  /// `onDragOverCell` (`data-grid.tsx:202`): the drag entered a new cell.
+  /// Coordinates are business columns; [Object] is whatever the source
+  /// `Draggable` carried in place of a `DataTransfer`.
+  final void Function(SemiItem cell, Object? data)? onDragOverCell;
+
+  /// `onDragLeave` (`data-grid.tsx:205`).
+  final void Function()? onDragLeave;
+
+  /// `onDrop` (`data-grid.tsx:210`). Without it the grid refuses every drop,
+  /// which is what upstream's `preventDefault` gate amounts to.
+  final void Function(SemiItem cell, Object? data)? onDrop;
 }
 
 /// `SemiDataEditor`: `DataGrid` + selection + overlay editor + clipboard.
@@ -722,6 +753,9 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   @override
   void dispose() {
     widget.controller?._detach(this);
+    // `React.useEffect(() => () => abortController.abort(), [])`
+    // (`data-editor.tsx:977`): the signal fires once, on unmount.
+    _cellsSignal.cancel();
     _searchFadeTimer?.cancel();
     _searchRunner.cancel();
     _searchTextController.dispose();
@@ -1013,11 +1047,11 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         old.rows != props.rows ||
         old.rowMarkers != props.rowMarkers ||
         old.rowGrouping != props.rowGrouping;
-    final oldHadCellsSource =
-        old.getCellsForSelection != null ||
+    final oldHadCellsSource = old.getCellsForSelection != null ||
+        old.getCellsForSelectionWithSignal != null ||
         old.getCellsForSelectionFromContent;
-    final newHasCellsSource =
-        props.getCellsForSelection != null ||
+    final newHasCellsSource = props.getCellsForSelection != null ||
+        props.getCellsForSelectionWithSignal != null ||
         props.getCellsForSelectionFromContent;
     if (resultSourceChanged ||
         searchGeometryChanged ||
@@ -1761,13 +1795,20 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   /// `getCellsForSelection: true` shorthand.
   bool get _hasCellsSource =>
       widget.props.getCellsForSelection != null ||
+      widget.props.getCellsForSelectionWithSignal != null ||
       widget.props.getCellsForSelectionFromContent;
+
+  /// `abortControllerRef` (`data-editor.tsx:974-977`): cancelled when the
+  /// editor goes away, so a signal-aware callback can drop its fetch.
+  final SemiCancellationSignal _cellsSignal = SemiCancellationSignal();
 
   /// `getCellsForSelectionDirectWhenValid` (`use-cells-for-selection.ts:12-40`).
   ///
   /// The `true` form walks [getCellContent] over the rectangle and pushes a
   /// loading cell for anything outside the table.
   FutureOr<SemiCellArray?> _directCellsForSelection(SemiRectangle region) {
+    final withSignal = widget.props.getCellsForSelectionWithSignal;
+    if (withSignal != null) return withSignal(region, _cellsSignal);
     final direct = widget.props.getCellsForSelection;
     if (direct == null) {
       if (!widget.props.getCellsForSelectionFromContent) return null;
@@ -3454,8 +3495,16 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     if (!handled) return;
   }
 
+  /// Incremented whenever a clipboard request starts, so a slow
+  /// `getCellsForSelection` cannot deliver a superseded payload. Web gets the
+  /// same effect from the `AbortSignal` it hands the callback
+  /// (`use-cells-for-selection.ts:45`); Dart has no signal to pass, so the
+  /// editor drops the stale result instead.
+  int _clipboardRequest = 0;
+
   Future<void> _cut() async {
     if (!_hasCellsSource) return;
+    final request = ++_clipboardRequest;
     await semiCut(
       focused: _focused,
       cutEnabled: semiKeysWithDefaults(widget.props.keybindings).cut,
@@ -3474,11 +3523,13 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         _makeKeyHandler().deleteRange(range, respectReadonly: true);
       },
       copyHeaders: widget.props.copyHeaders,
+      isCancelled: () => !mounted || request != _clipboardRequest,
     );
   }
 
   Future<void> _copy() async {
     if (!_hasCellsSource) return;
+    final request = ++_clipboardRequest;
     await semiCopy(
       focused: _focused,
       copyEnabled: semiKeysWithDefaults(widget.props.keybindings).copy,
@@ -3489,6 +3540,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       columns: widget.props.columns,
       getCellsForSelection: _getCellsForSelection,
       copyHeaders: widget.props.copyHeaders,
+      isCancelled: () => !mounted || request != _clipboardRequest,
     );
   }
 
@@ -3642,6 +3694,43 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     final next = clampDouble(offset, 0, _maxScrollX);
     if (next == _scrollX) return;
     setState(() => _scrollX = next);
+    _applyScroll();
+    _bumpScrollbarActivity();
+  }
+
+  /// One row or column per accessibility scroll action.
+  ///
+  /// A real scroll container advances by its own scroll step; this port draws
+  /// its own viewport, so the step is the current row's height or the current
+  /// column's width.
+  void _onAccessibilityScroll(int deltaX, int deltaY) {
+    var nextX = _scrollX;
+    var nextY = _scrollY;
+    if (deltaX != 0 && _mangledColumns.isNotEmpty) {
+      final idx = clampInt(
+        deltaX > 0 ? _cellXOffset : _cellXOffset - 1,
+        0,
+        _mangledColumns.length - 1,
+      );
+      final width = _mangledColumns[idx].width ?? 0;
+      nextX = _scrollX + (deltaX > 0 ? width : -width);
+    }
+    if (deltaY != 0 && _mangledRows > 0) {
+      final idx = clampInt(
+        deltaY > 0 ? _cellYOffset : _cellYOffset - 1,
+        0,
+        _mangledRows - 1,
+      );
+      final height = _effectiveRowHeight(idx);
+      nextY = _scrollY + (deltaY > 0 ? height : -height);
+    }
+    final clampedX = clampDouble(nextX, 0, _maxScrollX);
+    final clampedY = clampDouble(nextY, 0, _maxScrollY);
+    if (clampedX == _scrollX && clampedY == _scrollY) return;
+    setState(() {
+      _scrollX = clampedX;
+      _scrollY = clampedY;
+    });
     _applyScroll();
     _bumpScrollbarActivity();
   }
@@ -3941,6 +4030,12 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           metrics: _metrics,
           minimumCellWidth: 10,
           a11yRevision: _a11yRevision,
+          // `onDragOverCellImpl` / `onDropImpl` strip the row-marker column
+          // (`data-grid.tsx:1630-1665`); the grid already does that.
+          onDragOverCell: p.onDragOverCell,
+          onDragLeave: p.onDragLeave,
+          onDrop: p.onDrop,
+          onAccessibilityScroll: _onAccessibilityScroll,
           imageLoader: p.imageWindowLoader,
           fixedShadowX: p.fixedShadowX,
           fixedShadowY: p.fixedShadowY,
@@ -4049,6 +4144,11 @@ class _SemiDataEditorState extends State<SemiDataEditor>
                           onInteractionChanged: _setScrollbarInteracting,
                         ),
                       ),
+                    // `rightElement` (`scrolling-data-grid.tsx:35-67`): a panel
+                    // that rides along at the right end of the content. `sticky`
+                    // pins it to the viewport edge instead of scrolling away,
+                    // and `fill` lets it consume the leftover width.
+                    if (p.rightElement != null) _buildRightElement(p),
                   if (_overlay != null) _buildOverlay(),
                   if (_renameGroup != null)
                     SemiGroupRename(
@@ -4225,6 +4325,50 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     const SingleActivator(LogicalKeyboardKey.keyV, control: true):
         const _PasteIntent(),
   };
+
+  /// Lays out `rightElement` at the right end of the content.
+  ///
+  /// Web places it in the scroll container after the canvas, which makes it
+  /// scroll into view at the very end; `sticky` turns that into a viewport
+  /// pin and `fill` makes the wrapper grow into the leftover space
+  /// (`scrolling-data-grid.tsx:35-67`, `infinite-scroller.tsx:352-380`).
+  Widget _buildRightElement(SemiDataEditorProps p) {
+    final element = p.rightElement!;
+    final props = p.rightElementProps;
+    final sticky = props?.sticky ?? false;
+    final fill = props?.fill ?? false;
+
+    // Where the content ends in viewport coordinates. Until the content is
+    // wider than the viewport this is just the content width.
+    final contentWidth = _columnsWidth;
+    final viewportWidth = _viewportWidth;
+    final scrolledX = _scrollX;
+    final naturalLeft = contentWidth - scrolledX;
+    final left = sticky
+        ? math.max(naturalLeft, viewportWidth - (props?.width ?? 0.0))
+        : math.max(naturalLeft, 0.0);
+
+    if (fill && left < viewportWidth) {
+      return Positioned(
+        left: left,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        // The wrapper eats the leftover width, and the element itself is
+        // given that as a tight constraint.
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: element,
+        ),
+      );
+    }
+    return Positioned(
+      left: left,
+      top: 0,
+      bottom: 0,
+      child: element,
+    );
+  }
 
   Widget _buildOverlay() {
     final overlay = _overlay!;
