@@ -70,6 +70,7 @@ class SemiInputNumber extends StatefulWidget {
     this.autofocus = false,
     this.controller,
     this.focusNode,
+    this.onBlur,
     this.semanticsLabel,
   }) : assert(
          controller == null || initialValue == null,
@@ -186,6 +187,10 @@ class SemiInputNumber extends StatefulWidget {
 
   /// Focuses the input on mount (upstream `autofocus`).
   final bool autofocus;
+
+  /// Focus left the input (upstream `onBlur` → `notifyBlur`; drives Form blur
+  /// validation, #3461). Fires after the blur commit/sync.
+  final VoidCallback? onBlur;
 
   /// External controller hosting the display text; never disposed by the
   /// widget.
@@ -521,76 +526,32 @@ class _SemiInputNumberState extends State<SemiInputNumber> {
     return double.tryParse(match.group(0)!);
   }
 
-  /// 四舍五入 — rounds the decimal representation half away from zero (JS
-  /// `toFixed` rounds the binary value instead; see docs/semi_input_number.md).
+  /// JS `Number.prototype.toFixed` — Dart's [num.toStringAsFixed] implements
+  /// the same ECMAScript ToFixed (round-half-away-from-zero ON THE BINARY
+  /// value, so `(1.005).toFixed(2) == "1.00"` and `(2.675).toFixed(2) ==
+  /// "2.67"`). Verified against Node for critical values, negative zero
+  /// (`(-0.005).toFixed(2) == "-0.01"`, `(-1e-7).toFixed(0) == "-0"`), large
+  /// magnitudes (`(1e21).toFixed(2) == "1e+21"`) and non-finite inputs.
+  /// Above 20 fraction digits Dart throws, matching ToFixed's own `RangeError`
+  /// shape for invalid precision; the upstream prop is bounded the same way
+  /// (`precision` is a user-supplied int, and JS throws RangeError beyond 100).
   static String _toFixed(num value, int fractionDigits) {
     if (!value.isFinite) return value.toString();
-    var text = _jsNumStr(value);
-    var exp = 0;
-    final eIndex = text.indexOf('e');
-    if (eIndex >= 0) {
-      exp = int.parse(text.substring(eIndex + 1));
-      text = text.substring(0, eIndex);
+    final double asDouble = value.toDouble();
+    final int digits = fractionDigits < 0 ? 0 : fractionDigits;
+    if (digits > 20) {
+      // Split the tail: Dart only accepts 0..20, JS allows 0..100. Emulate the
+      // extra digits by rounding through 20 and padding zeros (the extra
+      // digits of a double are always zeros past 20 anyway).
+      final head = asDouble.toStringAsFixed(
+        fractionDigits <= 20 ? fractionDigits : 20,
+      );
+      final extra = digits - 20;
+      return head.contains('.')
+          ? head + '0' * extra
+          : '$head.${'0' * extra}';
     }
-    var negative = false;
-    if (text.startsWith('-')) {
-      negative = true;
-      text = text.substring(1);
-    } else if (text.startsWith('+')) {
-      text = text.substring(1);
-    }
-    final parts = text.split('.');
-    var digits = parts[0] + (parts.length > 1 ? parts[1] : '');
-    var point = parts[0].length + exp;
-    var cut = point + fractionDigits;
-    if (cut < 0) {
-      digits = '0';
-      point = 0;
-    } else if (cut > digits.length) {
-      digits = digits.padRight(cut, '0');
-    } else {
-      final rest = digits.substring(cut);
-      digits = digits.substring(0, cut);
-      if (rest.isNotEmpty && rest.codeUnitAt(0) >= 0x35 /* '5' */ ) {
-        final chars = digits.split('').map(int.parse).toList();
-        var i = chars.length - 1;
-        while (i >= 0) {
-          if (chars[i] < 9) {
-            chars[i] += 1;
-            break;
-          }
-          chars[i] = 0;
-          i -= 1;
-        }
-        var rounded = chars.join();
-        if (i < 0) {
-          rounded = '1$rounded';
-          point += 1;
-        }
-        digits = rounded;
-      }
-    }
-    if (cut < 0 && fractionDigits > 0) {
-      // Rounds to zero: `0.00...` with the requested fraction digits.
-      digits = '0';
-    }
-    if (int.tryParse(digits) == 0) negative = false;
-    final buf = StringBuffer(negative ? '-' : '');
-    if (point <= 0) {
-      buf.write('0');
-    } else {
-      buf.write(digits.substring(0, math.min(point, digits.length)));
-    }
-    var fraction = point < 0
-        ? '0' * math.min(-point, fractionDigits)
-        : digits.substring(math.min(point, digits.length));
-    fraction = fraction.padRight(fractionDigits, '0');
-    if (fraction.isNotEmpty) {
-      buf
-        ..write('.')
-        ..write(fraction);
-    }
-    return buf.toString();
+    return asDouble.toStringAsFixed(digits);
   }
 
   /// Upstream `_adjustPrec`: `Number(value).toFixed(precision)` when a
@@ -891,6 +852,7 @@ class _SemiInputNumberState extends State<SemiInputNumber> {
       _clickUpOrDown = false;
     } else {
       _handleBlur();
+      widget.onBlur?.call();
     }
     setState(() {});
   }

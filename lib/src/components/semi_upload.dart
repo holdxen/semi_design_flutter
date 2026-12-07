@@ -902,18 +902,14 @@ class _SemiUploadState extends State<SemiUpload> {
     );
   }
 
+  /// Upstream `retry` (foundation.ts:1065-1073): notify `onRetry`, then post
+  /// directly. It does **not** rerun `beforeUpload` and does **not** reset the
+  /// card status first — `post` itself sets `uploading`. Files without a
+  /// ready request (e.g. sourced only from `defaultFileList`) still report
+  /// `onRetry` and skip the request (#3507).
   void _retry(SemiUploadFile file) {
     widget.onRetry?.call(file);
-    _updateFile(
-      file,
-      (current) => current.copyWith(
-        status: SemiUploadFileStatus.wait,
-        percent: 0,
-        validateMessage: null,
-      ),
-      notifyChange: false,
-    );
-    _upload(file);
+    _post(file);
   }
 
   // -- build -----------------------------------------------------------------

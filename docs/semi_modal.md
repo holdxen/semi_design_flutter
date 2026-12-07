@@ -139,5 +139,6 @@ title/content `Object?`（String | Widget）。okType `SemiButtonType`（上游 
 - **标题字号**：`font-modal_header-*`（14/bold）被 `Typography.Title heading 5`（18）覆盖的 CSS specificity quirk → 渲染 SemiTitle heading 5，两 token 注释引用。
 - **蒙层动画**：蒙层独立 90ms 简写时长随引擎主动画（120ms）渐显，`modal_mask-*` 时长/曲线/延迟/opacity 槽注释引用（内容 scale/opacity/曲线/时长精确消费）。
 - **async 按钮 loading**：上游 `onCancelReturnPromiseStatus` 自动 loading → `FutureOr` 回调返回 `Future` 时按钮 loading（语义等价）。
+- **footer ok/cancel 100ms 节流**（2026-12 对拍补全）：上游 `ModalFoundation` 把声明式 Modal 的 footer 回调包在 `debounce(fn, 100, {leading: true, trailing: false})` 里，且只在**动作 target 变化**时才 cancel 挂起调用（`modalFoundation.ts:71-110`）。移植此前直接调用回调；现按可观察契约实现：同一动作 100ms 内的第二次按压被吞（leading 已发）、换动作（ok→cancel）不吞。命令式 `SemiModal.confirm` 一族上游不走该 foundation（`ConfirmModal.tsx` 直接 `onOk(e)`），移植保持不节流。
 - **useModal hook**：React hooks 形态无 Flutter 对应（声明式 + 静态族覆盖其能力）。
 - **inset 阴影层由专用画师渲染**：Flutter 无 CSS inset box-shadow 对应物——drop 层进 BoxDecoration（`toDropBoxShadows()`）、inset 层（dark `--semi-shadow-elevated` 首层 `inset 0 0 0 1px`）由 `SemiInsetShadow` 画师精确绘制（贴 padding-box 的内环、零布局影响）；`toBoxShadows()` 对 inset 抛错的显式合同保留，带 blur/offset 的 inset 层构造即抛。

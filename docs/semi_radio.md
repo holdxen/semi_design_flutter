@@ -4,7 +4,7 @@
 
 ## API
 
-`SemiRadio([child,] {key, value, checked, defaultChecked, disabled, extra, type, mode, onChanged, onHover, onFocusChange, autofocus, semanticsLabel})`。
+`SemiRadio([child,] {key, value, checked, defaultChecked, disabled, extra, type, mode, onChanged, onHover, onFocusChange, onBlur, autofocus, semanticsLabel})`；`SemiRadioGroup` 同样新增 `onBlur`（整组失焦才报）。
 
 child/extra 为 Object? 双态（String 或 Widget），child 是标签（位置参数，同 SemiCheckbox 的 label 语义；Dart 不允许可选位置参数与命名参数混用，故 child 为必选位置参数，无标签传 null）。type: normal（默认，上游 `default`）/button/card/pureCard。mode: normal（默认）/advanced（组内可取消选中）。value 是 Group 归属比较键（严格 `==`）。
 

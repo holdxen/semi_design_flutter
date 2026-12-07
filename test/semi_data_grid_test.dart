@@ -392,8 +392,18 @@ void main() {
     ) async {
       final frameTimes = <int>[];
       final enqueued = <SemiItem>[];
-      final now = DateTime.now().millisecondsSinceEpoch;
 
+      // Paint once without a flash so the first-frame compile cost is paid
+      // before the timestamp is sampled: `lastUpdateAnimationMs` is 500ms
+      // (`semi_geometry.dart:689`) and sampling `now` ahead of the very first
+      // `pumpWidget` let a slow first frame fall outside that window, making
+      // `needsAnim` false and the enqueue assertion flaky.
+      await tester.pumpWidget(
+        flashingGrid(lastUpdated: null, frameTimes: frameTimes),
+      );
+      await tester.pump();
+
+      final now = DateTime.now().millisecondsSinceEpoch;
       await tester.pumpWidget(
         flashingGrid(
           lastUpdated: now,

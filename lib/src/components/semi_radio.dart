@@ -102,6 +102,7 @@ class SemiRadio extends StatefulWidget {
     this.onChanged,
     this.onHover,
     this.onFocusChange,
+    this.onBlur,
     this.autofocus = false,
     this.semanticsLabel,
   });
@@ -128,6 +129,9 @@ class SemiRadio extends StatefulWidget {
   final ValueChanged<SemiRadioChangeEvent>? onChanged;
   final ValueChanged<bool>? onHover;
   final ValueChanged<bool>? onFocusChange;
+
+  /// Focus left the control (upstream `onBlur`; drives Form blur validation).
+  final VoidCallback? onBlur;
   final bool autofocus;
   final String? semanticsLabel;
 
@@ -655,6 +659,7 @@ class _SemiRadioState extends State<SemiRadio> {
         onFocusChange: (v) {
           setState(() => _focused = v);
           widget.onFocusChange?.call(v);
+          if (!v) widget.onBlur?.call();
         },
         onKeyEvent: _handleKey,
         child: MouseRegion(
@@ -709,6 +714,7 @@ class SemiRadioGroup extends StatefulWidget {
     this.mode = SemiRadioMode.normal,
     this.options,
     this.children,
+    this.onBlur,
   });
 
   final Object? value;
@@ -729,12 +735,22 @@ class SemiRadioGroup extends StatefulWidget {
   /// Children mode: arbitrary descendants, members join via the scope.
   final List<Widget>? children;
 
+  /// Focus left the whole group (upstream `onBlur` with a
+  /// `relatedTarget`-outside check; drives Form blur validation, #3461).
+  final VoidCallback? onBlur;
+
   @override
   State<SemiRadioGroup> createState() => _SemiRadioGroupState();
 }
 
 class _SemiRadioGroupState extends State<SemiRadioGroup> {
   Object? _value;
+
+  /// Tracks whether focus is anywhere inside the group. `hasFocus` is true
+  /// while a descendant holds focus, so the transition to false matches
+  /// upstream's `!currentTarget.contains(relatedTarget)` group-blur test
+  /// (#3461).
+  late final FocusNode _groupFocus = FocusNode(debugLabel: 'SemiRadioGroup');
 
   /// Roving tabindex current member value; null derives the Tab stop from the
   /// selected value or the first enabled member.
@@ -748,6 +764,12 @@ class _SemiRadioGroupState extends State<SemiRadioGroup> {
     super.initState();
     _value = widget.value ?? widget.defaultValue;
     _roving = _value;
+  }
+
+  @override
+  void dispose() {
+    _groupFocus.dispose();
+    super.dispose();
   }
 
   @override
@@ -904,15 +926,26 @@ class _SemiRadioGroupState extends State<SemiRadioGroup> {
         children: items,
       );
     }
-    return _RadioGroupScope(
-      group: this,
-      value: _value,
-      disabled: widget.disabled,
-      type: widget.type,
-      buttonSize: widget.buttonSize,
-      mode: widget.mode,
-      current: currentRoving,
-      child: inner,
+    // Upstream gives the group div `tabIndex: -1` so an option-text click keeps
+    // focus inside before the radio input takes it; a non-focusable ancestor
+    // Focus node reproduces that boundary without adding a Tab stop.
+    return Focus(
+      focusNode: _groupFocus,
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (!focused) widget.onBlur?.call();
+      },
+      child: _RadioGroupScope(
+        group: this,
+        value: _value,
+        disabled: widget.disabled,
+        type: widget.type,
+        buttonSize: widget.buttonSize,
+        mode: widget.mode,
+        current: currentRoving,
+        child: inner,
+      ),
     );
   }
 }

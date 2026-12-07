@@ -422,6 +422,41 @@ void main() {
       await pumpClosed(tester);
     });
 
+    // Upstream `ModalFoundation` (modalFoundation.ts:71-110) puts the footer
+    // ok/cancel through `debounce(fn, 100, {leading: true, trailing: false})`
+    // and cancels the pending call only when the *action target* changes.
+    // Double-pressing ok inside 100ms therefore notifies once; pressing cancel
+    // after ok (different target) still lets the later press through.
+    testWidgets('ok/cancel are debounced per action target', (tester) async {
+      var oks = 0;
+      var cancels = 0;
+      await pumpHost(tester);
+      await setModal(
+        tester,
+        SemiModal(
+          visible: true,
+          motion: false,
+          title: '标题',
+          content: const Text('body'),
+          onOk: () => oks++,
+          onCancel: () => cancels++,
+        ),
+      );
+      await pumpOpen(tester);
+      await tester.tap(find.text('确定'));
+      await tester.tap(find.text('确定'));
+      await tester.pump();
+      expect(oks, 1, reason: 'second ok press inside 100ms is swallowed');
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('确定'));
+      await tester.pump();
+      expect(oks, 2, reason: 'a press after the window notifies again');
+      await tester.tap(find.text('取消'));
+      await tester.pump();
+      expect(cancels, 1, reason: 'a different target is not debounced away');
+      await pumpClosed(tester);
+    });
+
     testWidgets('size widths: small 448 / medium 684 / large 920 / fullWidth '
         'viewport - 64', (tester) async {
       await pumpHost(tester);

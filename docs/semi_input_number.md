@@ -60,7 +60,7 @@ SemiInputNumber(
 
 **blur 规整**（上游 `handleInputBlur`）：解析合法 → clamp + toFixed 写回并格式化显示；非法 → 尝试抽数（`"1000CNY"` → 1000，parseFloat 语义）再 clamp；完全非法 → 显示回旧值格式化结果/空串。显示或数值变化时回调一次。
 
-**precision**：toFixed **四舍五入（半数远离零）**，在十进制表示上舍入（`2.25 → 2.3`、`-2.25 → -2.3`、`1.005 → 1.01`）。与 JS `toFixed`（二进制值 + 比较取整，`(1.005).toFixed(2) === "1.00"`）不同，见差异清单。
+**precision**：JS `Number.prototype.toFixed` 语义（ECMA-262 ToFixed，二进制值上 round-half-away-from-zero）——`2.25 → 2.30`、`-2.25 → -2.30`、`(1.005).toFixed(2) = "1.00"`、`(2.675).toFixed(2) = "2.67"`。Dart `num.toStringAsFixed` 与 JS 在这些临界值、负零（`-0`）、大数量级（`1e+21`）上逐值等价（已对 Node 全量对拍）。
 
 **步进**（上游 `add`/`minus` + `utils/number.ts`）：Shift 用 `shiftStep`；浮点误差消解 = `10^max(操作数小数位)` 放大取整（`0.1 + 0.2 = 0.3`）；越界先判 `|bound - cur| >= |step|` 才累加，最后 clamp 到 `[min, max]`；步进结果经 toFixed 格式化显示（不施加科学计数）。
 
@@ -143,7 +143,7 @@ SemiInputNumber(
 - **min/max 可空替代 ±Infinity**：null = 无界（上游默认 `min: -Infinity, max: Infinity`）。
 - **press 参数 Duration 化**：`pressTimeout`/`pressInterval` 用 `Duration`（上游毫秒数；upstream `DEFAULT_PRESS_INTERVAL: 0` 被 defaultProps 覆盖为 250，两者默认 250ms）。
 - **onKeyDown 不移植**（无事件对象）；**无滚轮**（上游同）。
-- **toFixed 舍入实现**：四舍五入、半数远离零、按十进制表示舍入（`2.25 → 2.3`、`1.005 → 1.01`）；JS `toFixed` 对二进制值舍入（`(1.005).toFixed(2) === "1.00"`），临界值结果不同。
+- **toFixed 舍入已对齐 JS**（2026-12 对拍修正）：移植曾用十进制表示的四舍五入（`1.005 → 1.01`、`2.675 → 2.68`），与上游 `Number.toFixed` 的二进制值舍入不同。现改为 `num.toStringAsFixed`（ECMA-262 ToFixed 等价实现），临界值/负零/大数量级逐值一致；>20 位小数以 20 位舍入后补零近似 JS 的 0–100 区间。
 - **value 仅 num**：上游 `value: number | string`；string 侧由显示串状态承担（外部 controller 文本可作种子）。
 - **受控清空即清空本地 number**：`""` 输入/清除在受控下也置空本地 number（契约）；上游受控保留旧 number 等 value 回流。
 - **readonly 阻断键盘步进**：上游 `handleInputKeyDown` 不检查 readonly（readonly 输入仍可箭头步进）；移植按只读语义一并阻断。

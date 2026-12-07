@@ -325,18 +325,23 @@ class _SemiPinCodeState extends State<SemiPinCode> {
   }
 
   /// Backspace/Delete value path (foundation.ts `handleKeyDownOnSingleInput`):
-  /// clear the cell, notify the join (land first when uncontrolled), keep the
-  /// displays in step.
+  /// clear only a non-empty cell, notify the join (land first when
+  /// uncontrolled), keep the displays in step. Upstream #4095 guards the clear
+  /// and the notify with `if (valueList[index])`, so deleting from an empty
+  /// cell still moves the caret but fires no `onChanged`.
   void _clearSingleCell(int i) {
     final valueList = [..._valueList];
     while (valueList.length <= i) {
       valueList.add('');
     }
-    valueList[i] = '';
-    if (!_isControlled) {
-      _valueList = valueList;
+    final occupied = valueList[i].isNotEmpty;
+    if (occupied) {
+      valueList[i] = '';
+      if (!_isControlled) {
+        _valueList = valueList;
+      }
+      widget.onChanged?.call(valueList.join(''));
     }
-    widget.onChanged?.call(valueList.join(''));
     _syncCells();
   }
 

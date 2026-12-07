@@ -46,19 +46,33 @@ void main() {
 
     final RenderRepaintBoundary boundary =
         tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
-    final ui.Image image = await boundary.toImage(pixelRatio: 1);
-    final ByteData? data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    final int width = image.width;
-    final Uint8List bytes = data!.buffer.asUint8List();
-    int at(int x, int y) => (y * width + x) * 4;
-    for (final int y in <int>[5, 15, 25]) {
-      final int g = at(20, y);
-      final int c = at(view.left.toInt() + 10, y);
-      // ignore: avoid_print
-      print('y=$y gutter=(${bytes[g]},${bytes[g + 1]},${bytes[g + 2]},${bytes[g + 3]}) content=(${bytes[c]},${bytes[c + 1]},${bytes[c + 2]},${bytes[c + 3]})');
-    }
+    // `toImage` awaits a real engine frame, which never resolves inside the
+    // fake-async zone a `testWidgets` body runs in (semi_data_grid_test.dart
+    // :7217 uses the same escape hatch).
+    final (int height, List<List<int>> samples) = await tester.runAsync(() async {
+      final ui.Image image = await boundary.toImage(pixelRatio: 1);
+      final ByteData? data =
+          await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final int width = image.width;
+      final Uint8List bytes = data!.buffer.asUint8List();
+      int at(int x, int y) => (y * width + x) * 4;
+      final rows = <List<int>>[];
+      for (final int y in <int>[5, 15, 25]) {
+        final int g = at(20, y);
+        final int c = at(view.left.toInt() + 10, y);
+        rows.add(<int>[
+          bytes[g], bytes[g + 1], bytes[g + 2], bytes[g + 3],
+          bytes[c], bytes[c + 1], bytes[c + 2], bytes[c + 3],
+        ]);
+      }
+      return (image.height, rows);
+    }) ?? (0, <List<int>>[]);
     // ignore: avoid_print
     print('scrollLeft=${scroll.scrollLeft}');
-    expect(image.height, greaterThan(0));
+    for (final row in samples) {
+      // ignore: avoid_print
+      print('gutter=${row.sublist(0, 4)} content=${row.sublist(4)}');
+    }
+    expect(height, greaterThan(0));
   });
 }

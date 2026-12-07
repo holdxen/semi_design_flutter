@@ -2940,6 +2940,7 @@ class SemiFormCheckbox extends StatelessWidget {
           onChanged?.call(v);
           control.onChanged(v);
         },
+        onBlur: control.onBlur,
       ),
     );
   }
@@ -3014,6 +3015,7 @@ class SemiFormSwitch extends StatelessWidget {
             onChanged?.call(v);
             control.onChanged(v);
           },
+          onBlur: control.onBlur,
         ),
       ),
     );
@@ -3085,6 +3087,7 @@ class SemiFormRadioGroup extends StatelessWidget {
           onChanged?.call(v);
           control.onChanged(v);
         },
+        onBlur: control.onBlur,
       ),
     );
   }
@@ -3162,6 +3165,7 @@ class SemiFormInputNumber extends StatelessWidget {
           onChanged?.call(v);
           control.onChanged(v);
         },
+        onBlur: control.onBlur,
       ),
     );
   }
@@ -3237,6 +3241,7 @@ class SemiFormSlider extends StatelessWidget {
           onChanged?.call(d);
           control.onChanged(d);
         },
+        onBlur: control.onBlur,
       ),
     );
   }
@@ -3307,6 +3312,7 @@ class SemiFormRating extends StatelessWidget {
           onChanged?.call(v);
           control.onChanged(v);
         },
+        onBlur: control.onBlur,
       ),
     );
   }

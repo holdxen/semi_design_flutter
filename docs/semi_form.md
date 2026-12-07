@@ -119,9 +119,10 @@ Label：文本（缺省字段路径）+ 必填 `*`（form.scss:122 `content: "*"
 9. **hooks/HOC 出口拍平**：`Form.useForm/useFormState/useFieldState/useFieldApi/withField/withFormState/withFormApi` → `SemiFormController` + `SemiFormFieldControl` builder。
 10. **`component`/`render` props** → builder 单口径。
 11. **id/aria 族 → Semantics**；`name`（表单原生 name）、`fieldClassName/fieldStyle`、`stopPropagation` 不移植。
-12. **validateStatus 仅 normal/error/warning/success**（上游 `'error' | 'success' | 'default'` + props 覆盖——Flutter SemiInputStatus 口径）。
-13. **滚动**：`scroll-into-view-if-needed` → `Scrollable.ensureVisible`（300ms easeInOut 近似 `'smooth'`）。
-14. **便捷包装 9 件**（Input/TextArea/Select/Checkbox/Switch/RadioGroup/InputNumber/Slider/Rating）值形态适配：Checkbox/Switch 用 `checked` 口径、InputNumber 用 `onNumberChange(num)`、Slider 取单值 double；其余输入经通用 `SemiFormField` builder 接入。insetLabel（labelPosition: inset）仅 SemiFormInput 支持（TextArea 无 insetLabel）。
-15. **ArrayField updateKey**：uuid 重挂载 → 计数器 + 稳定行 Key；`add(index?)` 插入空值行、`addWithInitValue` 带值行。
-16. **SemiFormGroup** 为 group.tsx 轻量版：共享 Label + fieldSet 首错聚合；上游 Grid 卡片 RadioGroup margin 等细节不移植。
-17. **`onChange(formState)`** 语义保留（每次状态变更回调 `SemiFormState`）。
+12. **便捷包装的 onBlur 接线**（2026-12 对拍补全）：上游 `withField` 给每个控件注入 `onBlur: handleBlur`（withField.tsx:603），`trigger: blur` 因此对全部控件生效。Checkbox/Radio/CheckboxGroup/RadioGroup 在 2.104 基线后补了 `onBlur`（#3461，含组级 `relatedTarget` 边界判定），移植此前只有 Input/TextArea/Select/InputNumber 通路完整；现已给 `SemiCheckbox`/`SemiCheckboxGroup`/`SemiRadio`/`SemiRadioGroup`/`SemiRating`/`SemiInputNumber` 补 `onBlur`，并让 `SemiFormCheckbox`/`SemiFormSwitch`/`SemiFormRadioGroup`/`SemiFormInputNumber`/`SemiFormSlider`/`SemiFormRating` 接 `control.onBlur`（组级用不可聚焦祖先 `Focus` 节点复刻 `tabIndex: -1` 的「点击选项文字仍在组内」边界）。`SemiFormCheckbox` 保留单值 bool 拍平（上游 `FormCheckbox` 与 `FormCheckboxGroup` 两件，见差异 13）。
+13. **validateStatus 仅 normal/error/warning/success**（上游 `'error' | 'success' | 'default'` + props 覆盖——Flutter SemiInputStatus 口径）。
+14. **滚动**：`scroll-into-view-if-needed` → `Scrollable.ensureVisible`（300ms easeInOut 近似 `'smooth'`）。
+15. **便捷包装 9 件**（Input/TextArea/Select/Checkbox/Switch/RadioGroup/InputNumber/Slider/Rating）值形态适配：Checkbox/Switch 用 `checked` 口径、InputNumber 用 `onNumberChange(num)`、Slider 取单值 double；其余输入经通用 `SemiFormField` builder 接入。insetLabel（labelPosition: inset）仅 SemiFormInput 支持（TextArea 无 insetLabel）。
+16. **ArrayField updateKey**：uuid 重挂载 → 计数器 + 稳定行 Key；`add(index?)` 插入空值行、`addWithInitValue` 带值行。
+17. **SemiFormGroup** 为 group.tsx 轻量版：共享 Label + fieldSet 首错聚合；上游 Grid 卡片 RadioGroup margin 等细节不移植。
+18. **`onChange(formState)`** 语义保留（每次状态变更回调 `SemiFormState`）。

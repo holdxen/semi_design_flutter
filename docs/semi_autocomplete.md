@@ -168,6 +168,7 @@ SemiAutoComplete(
 - **tick 固定不显示**：上游 `renderOption` 传 `showTick={false}`，`$width-autoComplete_option_tick`/`$spacing-autoComplete_option_tick-marginRight` 只留档对账。
 - **关键词高亮实装**：上游 `Option` 未收到 `inputValue` prop，`Highlight` 实际不渲染；移植按设计用 `SemiHighlight` 对当前输入值做命中（色 #1 + 字重 #28）。
 - **受控解析匹配**：`value` 匹配 `o.value.toString()`（上游 `handleValueChange` 匹配 `renderSelectedItem(option)`，默认渲染器下两者一致）。
+- **焦点索引按输入匹配**：上游 `_modifyFocusIndex(searchValue)`（foundation.ts:263-290）在整个「打开面板 / 面板开着期间输入变化 / 数据更新」三条链路上都先拿当前输入文本与 `renderSelectedItem(option)` 比对——命中即高亮该行（与 `defaultActiveFirstOption` 无关）；未命中才回落 `defaultActiveFirstOption` 的首个启用项。移植曾只在 `_resetFocusIndex` 里实现「首个启用项」，导致「粘贴完整值后 Enter」选中空（`reopenFocus.test.js` 的上游回归场景），已修正为 `_modifyFocusIndex(searchValue)`。
 - **点击输入框 toggle**：清除按钮点击不参与 toggle（留待清除链路），拖出输入框释放不 toggle；上游整框 click 直接 toggle。
 - **Enter 后保持焦点**：`done` 动作默认失焦（EditableText），处理器重新请求焦点对齐上游 Enter 语义。
 - **面板宽度**：`dropdownMatchSelectWidth` 只实现 `minWidth` = 实测输入宽（上游 `style.width` 覆盖分支未移植）；面板在 Overlay 中按内容收缩 + minWidth 铺满（选项行通栏）。

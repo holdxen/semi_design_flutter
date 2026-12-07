@@ -145,6 +145,7 @@ children `Widget?`（触发内容；与 `dragArea: true` 二选一；两者皆�
 4. **图片墙关闭/替换/重试默认 hover 可见**：CSS visibility 规则。
 5. **`PROGRESS_COEFFICIENT` 95% 截断**：浏览器 XHR 路径；自定义请求进度按应用给值。
 6. **重名/uid**：空 uid 自动补齐；同名文件按 uid 区分（上游同）。
+7. **重试不重跑 beforeUpload**（2026-12 对拍修正）：上游 `retry`（foundation.ts:1065-1073）只 `onRetry` → `post`，不重跑 `beforeUpload`、不先把卡片重置回 `wait`（`post` 自身置 `uploading`）。移植此前走 `_upload`（会重跑 beforeUpload 并重置状态），已改为直接 `_post`，并补回归。`retry` 之外的请求（新选文件）仍走完整 beforeUpload 链。
 
 偏差/裁剪：
 

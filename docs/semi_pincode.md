@@ -41,8 +41,8 @@ SemiPinCode(
 
 **键盘**（外层 `Focus(canRequestFocus: false, skipTraversal: true)`，经焦点节点映射格号；仅 KeyDown，repeat 无动作）：
 
-- **Backspace**：清空当前格 → `onChanged(join)` → 焦点 `max(0, i-1)`（当前格为空也回退，首格钳制）→ 消费。
-- **Delete**：清空当前格 → `onChanged(join)` → 焦点 `min(count-1, i+1)`（末格钳制）→ 消费。
+- **Backspace**：当前格非空 → 清空 → `onChanged(join)`；当前格为空 → 不清空也不发 `onChanged`（上游 #4095 `if (valueList[index])` 门控）→ 焦点 `max(0, i-1)`（当前格为空也回退，首格钳制）→ 消费。
+- **Delete**：当前格非空 → 清空 → `onChanged(join)`；当前格为空 → 不清空也不发 `onChanged` → 焦点 `min(count-1, i+1)`（末格钳制）→ 消费。
 - **ArrowLeft / ArrowRight**：仅移动焦点（两端钳制），不改值 → 消费。**无 Home/End**（上游同）。
 - **Enter / Tab / Escape / 字符键**：不拦截（继续冒泡）。
 

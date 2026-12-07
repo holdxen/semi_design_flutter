@@ -1200,6 +1200,41 @@ class _ModalContentState extends State<_ModalContent> {
   /// `Transform.translate` 应用）。
   Offset _dragOffset = Offset.zero;
 
+  // Upstream `ModalFoundation` wraps footer callbacks in a 100ms
+  // `debounce(..., { leading: true, trailing: false })` and cancels the
+  // pending call when the *target* changes (`modalFoundation.ts:71-110`).
+  // Flutter button presses are discrete taps, so the port mirrors the
+  // observable contract: a re-press on the same action target inside 100ms is
+  // swallowed, while pressing the other action first cancels that pending
+  // timer (its leading call already fired, so nothing is lost).
+  static const Duration _actionDebounce = Duration(milliseconds: 100);
+  String? _lastActionTarget;
+  Timer? _actionTimer;
+
+  void _runDebounced(String target, VoidCallback action) {
+    final sameTarget = target == _lastActionTarget;
+    if (!sameTarget) {
+      _actionTimer?.cancel();
+      _actionTimer = null;
+    }
+    _lastActionTarget = target;
+    if (sameTarget && _actionTimer != null) {
+      // Leading edge already fired for this target and the window is open.
+      return;
+    }
+    action();
+    _actionTimer = Timer(_actionDebounce, () {
+      _actionTimer = null;
+      _lastActionTarget = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    _actionTimer?.cancel();
+    super.dispose();
+  }
+
   /// 内容盒锚点（clamp 量取尺寸/位置用；不改变渲染节点——`ValueKey` 仍在其
   /// 子 Container 上供测试查找）。`findRenderObject()` 落到该 Container。
   final GlobalKey _boxKey = GlobalKey();
@@ -1518,7 +1553,12 @@ class _ModalContentState extends State<_ModalContent> {
           type: SemiButtonType.tertiary,
           loading: widget.cancelLoading,
           block: config.footerFill,
-          onPressed: () => widget.onCancel?.call(),
+          // Upstream `handleCancel` -> debounced notifyCancel.
+          onPressed: () {
+            final notify = widget.onCancel;
+            if (notify == null) return;
+            _runDebounced('cancel', () => notify());
+          },
         ),
       if (showCancel)
         // footer 按钮 `margin-left: 12`（RTL 翻为 margin-right）。
@@ -1528,7 +1568,12 @@ class _ModalContentState extends State<_ModalContent> {
         type: okType,
         loading: widget.confirmLoading,
         block: config.footerFill,
-        onPressed: () => widget.onOk?.call(),
+        // Upstream `handleOk` -> debounced notifyOk.
+        onPressed: () {
+          final notify = widget.onOk;
+          if (notify == null) return;
+          _runDebounced('ok', () => notify());
+        },
       ),
     ];
     return Container(

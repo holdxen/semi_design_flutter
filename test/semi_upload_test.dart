@@ -1031,6 +1031,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    // Upstream `retry` (foundation.ts:1065-1073) notifies `onRetry` and posts
+    // directly: `beforeUpload` must not rerun and the card is not reset first.
+    testWidgets('retry skips beforeUpload entirely', (tester) async {
+      final beforeCalls = <String>[];
+      final requests = <SemiUploadRequestArgs>[];
+      await pumpHost(
+        tester,
+        pickable(
+          const [SemiUploadFile(uid: 'e', name: 'e.png', size: 10)],
+          beforeUpload: (file, list) {
+            beforeCalls.add(file.name);
+            return const SemiUploadBeforeResult();
+          },
+          onRequest: requests.add,
+        ),
+      );
+      await tester.tap(find.text('trigger'));
+      await settle(tester);
+      expect(beforeCalls, ['e.png']);
+      expect(requests, hasLength(1));
+      requests.single.onError('boom');
+      await settle(tester);
+      await tester.tap(find.text('重试'));
+      await settle(tester);
+      // Posted again, but beforeUpload did not rerun.
+      expect(requests, hasLength(2));
+      expect(beforeCalls, ['e.png']);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('remove (close) and clear update the list', (tester) async {
       final removed = <String>[];
       final cleared = <List<SemiUploadFile>>[];

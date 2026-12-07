@@ -4,7 +4,7 @@
 
 ## API
 
-`SemiCheckbox({key, label, extra, checked, defaultChecked, indeterminate, disabled, value, type, onChanged, onHover, onFocusChange, autofocus, semanticsLabel})`。
+`SemiCheckbox({key, label, extra, checked, defaultChecked, indeterminate, disabled, value, type, onChanged, onHover, onFocusChange, onBlur, autofocus, semanticsLabel})`。
 
 label/extra 为 Object? 双态（String 或 Widget），extra 是 label 下方第二行（间距 4）。type: normal（默认）/card/pureCard。value 是 Group 归属键。indeterminate 仅样式加 Semantics(mixed)，checked 优先。
 

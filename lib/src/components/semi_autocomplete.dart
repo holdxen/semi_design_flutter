@@ -378,7 +378,7 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
     if (_open || widget.disabled) return;
     setState(() {
       _open = true;
-      _resetFocusIndex();
+      _modifyFocusIndex(_inputText);
     });
     _recordPanelWidth();
     widget.onDropdownVisibleChange?.call(true);
@@ -400,7 +400,7 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
     setState(() {
       _open = visible;
       if (visible) {
-        _resetFocusIndex();
+        _modifyFocusIndex(_inputText);
       }
     });
     if (visible) _recordPanelWidth();
@@ -450,19 +450,37 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
 
   // -- focus index (upstream _modifyFocusIndex) ------------------------------
 
-  void _resetFocusIndex() {
-    var next = -1;
-    if (widget.defaultActiveFirstOption) {
+  /// Upstream `_modifyFocusIndex(searchValue)`: a non-empty input matching an
+  /// option's rendered text highlights that row (pasting a full value then
+  /// Enter selects it, `reopenFocus.test.js`); otherwise the
+  /// `defaultActiveFirstOption` rule picks the first enabled row. The matched
+  /// row is used even when `defaultActiveFirstOption` is false.
+  void _modifyFocusIndex([String? searchValue]) {
+    var selectedOptionIndex = -1;
+    if (searchValue != null && searchValue.isNotEmpty) {
       final visible = _visibleOptions;
       for (var i = 0; i < visible.length; i++) {
-        if (!visible[i].disabled) {
-          next = i;
+        if (_renderSelected(visible[i]) == searchValue) {
+          selectedOptionIndex = i;
           break;
         }
       }
     }
-    _focusIndex = next;
+    if (selectedOptionIndex == -1 && widget.defaultActiveFirstOption) {
+      final visible = _visibleOptions;
+      for (var i = 0; i < visible.length; i++) {
+        if (!visible[i].disabled) {
+          selectedOptionIndex = i;
+          break;
+        }
+      }
+    }
+    _focusIndex = selectedOptionIndex;
   }
+
+  /// Focus-index rule for a data/config change (upstream `handleDataChange` →
+  /// `_modifyFocusIndex(inputValue)`).
+  void _resetFocusIndex() => _modifyFocusIndex(_inputText);
 
   /// Arrows cycle the highlight through the enabled rows only (wrap around,
   /// skip disabled) and scroll it into view (upstream `_getEnableFocusIndex`).
@@ -506,7 +524,10 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
     if (!_open) {
       _openPanel();
     } else {
-      setState(_resetFocusIndex);
+      // Upstream handleSearch: `_modifyFocusIndex(inputValue)` runs on every
+      // edit while the panel is open (the pasted full value wins over the
+      // defaultActiveFirstOption rule).
+      setState(() => _modifyFocusIndex(text));
     }
   }
 

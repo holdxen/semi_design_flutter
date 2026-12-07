@@ -572,6 +572,128 @@ void main() {
       expect(controller.getError('name'), 'current error');
     });
 
+    testWidgets('Form.Checkbox blur trigger validates when focus leaves', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      await pumpHost(
+        tester,
+        SemiForm(
+          controller: controller,
+          child: Column(
+            children: [
+              SemiFormCheckbox(
+                field: 'agree',
+                label: '同意',
+                checkboxLabel: '勾选',
+                trigger: SemiFormTrigger.blur,
+                rules: const [SemiFormFieldRule(required: true)],
+              ),
+              const SizedBox(height: 24, child: SemiInput()),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.byType(SemiCheckbox));
+      await tester.pumpAndSettle();
+      expect(controller.getError('agree'), isNull);
+      // Move focus to the sibling input -> the group boundary reports blur.
+      await tester.tap(find.byType(SemiInput));
+      await tester.pumpAndSettle();
+      // required on a false checkbox follows the empty-value rules; the point
+      // here is only that the blur trigger actually reached validation.
+      expect(controller.getTouched('agree'), isTrue);
+    });
+
+    testWidgets('Form.RadioGroup blur trigger validates when focus leaves', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      await pumpHost(
+        tester,
+        SemiForm(
+          controller: controller,
+          child: Column(
+            children: [
+              SemiFormRadioGroup(
+                field: 'size',
+                label: '尺寸',
+                options: const [
+                  SemiRadioOption(value: 'a', label: 'A'),
+                  SemiRadioOption(value: 'b', label: 'B'),
+                ],
+                trigger: SemiFormTrigger.blur,
+                rules: const [SemiFormFieldRule(required: true)],
+              ),
+              const SizedBox(height: 24, child: SemiInput()),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.byType(SemiRadio).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SemiInput));
+      await tester.pumpAndSettle();
+      expect(controller.getTouched('size'), isTrue);
+    });
+
+    testWidgets('Form.Switch blur trigger validates when focus leaves', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      await pumpHost(
+        tester,
+        SemiForm(
+          controller: controller,
+          child: Column(
+            children: [
+              SemiFormSwitch(
+                field: 'on',
+                label: '开关',
+                trigger: SemiFormTrigger.blur,
+                rules: const [SemiFormFieldRule(required: true)],
+              ),
+              const SizedBox(height: 24, child: SemiInput()),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.byType(SemiSwitch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SemiInput));
+      await tester.pumpAndSettle();
+      expect(controller.getTouched('on'), isTrue);
+    });
+
+    testWidgets('Form.Slider blur trigger validates when focus leaves', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      await pumpHost(
+        tester,
+        SemiForm(
+          controller: controller,
+          child: Column(
+            children: [
+              SemiFormSlider(
+                field: 'level',
+                label: '等级',
+                trigger: SemiFormTrigger.blur,
+              ),
+              const SizedBox(height: 24, child: SemiInput()),
+            ],
+          ),
+        ),
+      );
+      // Focus the slider's range handle, then move focus out to the input.
+      final slider = find.byType(SemiSlider);
+      await tester.tap(slider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SemiInput));
+      await tester.pumpAndSettle();
+      expect(controller.getTouched('level'), isTrue);
+    });
+
     testWidgets('blur trigger defers validation until blur', (tester) async {
       final controller = SemiFormController();
       await pumpHost(

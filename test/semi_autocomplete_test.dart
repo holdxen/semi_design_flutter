@@ -646,6 +646,65 @@ void main() {
       expect(optionBg(tester, 'A'), const Color(0x00000000));
     });
 
+    // Upstream `_modifyFocusIndex(searchValue)` (foundation.ts:265-286): a
+    // non-empty input that matches an option's rendered text highlights that
+    // row regardless of `defaultActiveFirstOption`, so pasting a full value
+    // and pressing Enter selects the match (reopenFocus.test.js).
+    testWidgets('typing a full value highlights its row (defaultActiveFirstOption=false)', (
+      tester,
+    ) async {
+      final log = <String>[];
+      await tester.pumpWidget(
+        _app(
+          SemiAutoComplete(
+            data: const [
+              SemiAutoCompleteOption(value: 'Alpha'),
+              SemiAutoCompleteOption(value: 'Beta'),
+              SemiAutoCompleteOption(value: 'Gamma'),
+            ],
+            onSelect: (o) => log.add('select:${o.value}'),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(EditableText));
+      await _settle(tester);
+      await tester.enterText(find.byType(EditableText), 'Beta');
+      await _settle(tester);
+      expect(optionBg(tester, 'Beta'), resolved.colorAutoCompleteOptionBgHover);
+      expect(optionBg(tester, 'Alpha'), const Color(0x00000000));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _settle(tester);
+      expect(log, ['select:Beta']);
+      expect(find.byType(SemiTooltipPopup), findsNothing);
+    });
+
+    testWidgets('reopening the panel keeps the matching row highlighted', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          SemiAutoComplete(
+            data: const [
+              SemiAutoCompleteOption(value: 'Alpha'),
+              SemiAutoCompleteOption(value: 'Beta'),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.byType(EditableText));
+      await _settle(tester);
+      await tester.enterText(find.byType(EditableText), 'Beta');
+      await _settle(tester);
+      // Click the input again -> panel closes; click once more -> reopens
+      // through openDropdown(), whose `_modifyFocusIndexOnPanelOpen` re-runs
+      // the match rule.
+      await tester.tap(find.byType(EditableText));
+      await _settle(tester);
+      await tester.tap(find.byType(EditableText));
+      await _settle(tester);
+      expect(optionBg(tester, 'Beta'), resolved.colorAutoCompleteOptionBgHover);
+    });
+
     testWidgets('keyboard highlight scrolls rows into view', (tester) async {
       await tester.pumpWidget(
         _app(

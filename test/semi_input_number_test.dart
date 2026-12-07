@@ -101,6 +101,41 @@ void main() {
       expect(inputText(tester), '5.00');
     });
 
+    // Upstream `_adjustPrec` calls JS `Number.prototype.toFixed`. ECMA-262
+    // ToFixed rounds on the BINARY value, so `(1.005).toFixed(2) === "1.00"`
+    // and `(2.675).toFixed(2) === "2.67"` — the decimal half-up result would
+    // be 1.01 / 2.68. These expectations were produced with Node.
+    testWidgets('precision follows JS Number.toFixed on critical values', (
+      tester,
+    ) async {
+      // Explicit table so the values cannot drift.
+      final table = [
+        ('a', 1.005, 2, '1.00'),
+        ('b', 2.675, 2, '2.67'),
+        ('c', -1.005, 2, '-1.00'),
+        ('d', 1.45, 1, '1.4'),
+        ('e', 1.55, 1, '1.6'),
+        ('f', 0.000001, 3, '0.000'),
+        ('g', 123.456, 0, '123'),
+      ];
+      for (final row in table) {
+        await tester.pumpWidget(
+          _app(
+            SemiInputNumber(
+              key: ValueKey(row.$1),
+              initialValue: row.$2,
+              precision: row.$3,
+            ),
+          ),
+        );
+        expect(
+          inputText(tester),
+          row.$4,
+          reason: '${row.$2}.toFixed(${row.$3})',
+        );
+      }
+    });
+
     testWidgets('an out-of-range seed clamps on init', (tester) async {
       await tester.pumpWidget(_app(SemiInputNumber(value: 100, max: 50)));
       expect(inputText(tester), '50');

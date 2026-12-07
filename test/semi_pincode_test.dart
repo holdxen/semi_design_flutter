@@ -275,8 +275,26 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
       await tester.pump();
       expect(cellTexts(tester), ['1', '', '']);
-      expect(changes, ['1']);
+      // Upstream #4095: deleting from an empty cell moves the caret but does
+      // not notify (`if (valueList[index]) { ... notifyValueChange }`).
+      expect(changes, isEmpty);
       expect(focusedIndex(tester), 1);
+    });
+
+    testWidgets('Delete on an empty cell still steps forward silently', (
+      tester,
+    ) async {
+      final changes = <String>[];
+      await tester.pumpWidget(
+        _app(SemiPinCode(count: 3, initialValue: '1', onChanged: changes.add)),
+      );
+      await tester.tap(find.byKey(SemiPinCode.cellKey(1)));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      expect(cellTexts(tester), ['1', '', '']);
+      expect(changes, isEmpty);
+      expect(focusedIndex(tester), 2);
     });
 
     testWidgets('Backspace clamps at the first cell', (tester) async {

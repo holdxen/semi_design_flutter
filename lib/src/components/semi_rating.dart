@@ -41,6 +41,7 @@ class SemiRating extends StatefulWidget {
     this.onClick,
     this.autofocus = false,
     this.onFocusChange,
+    this.onBlur,
     this.semanticsLabel,
   }) : assert(
          size is SemiRatingSize ||
@@ -86,6 +87,9 @@ class SemiRating extends StatefulWidget {
   final void Function(int index)? onClick;
   final bool autofocus;
   final ValueChanged<bool>? onFocusChange;
+
+  /// Focus left the rating (upstream `onBlur`; drives Form blur validation).
+  final VoidCallback? onBlur;
 
   /// Replaces the computed semantics label.
   final String? semanticsLabel;
@@ -394,6 +398,7 @@ class _SemiRatingState extends State<SemiRating> {
         onFocusChange: (v) {
           setState(() => _focused = v);
           widget.onFocusChange?.call(v);
+          if (!v) widget.onBlur?.call();
         },
         onKeyEvent: _handleKey,
         child: MouseRegion(

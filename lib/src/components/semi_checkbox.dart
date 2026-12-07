@@ -83,6 +83,7 @@ class SemiCheckbox extends StatefulWidget {
     this.onChanged,
     this.onHover,
     this.onFocusChange,
+    this.onBlur,
     this.autofocus = false,
     this.semanticsLabel,
   });
@@ -111,6 +112,9 @@ class SemiCheckbox extends StatefulWidget {
   final ValueChanged<SemiCheckboxChangeEvent>? onChanged;
   final ValueChanged<bool>? onHover;
   final ValueChanged<bool>? onFocusChange;
+
+  /// Focus left the control (upstream `onBlur`; drives Form blur validation).
+  final VoidCallback? onBlur;
   final bool autofocus;
   final String? semanticsLabel;
 
@@ -486,6 +490,7 @@ class _SemiCheckboxState extends State<SemiCheckbox> {
         onFocusChange: (v) {
           setState(() => _focused = v);
           widget.onFocusChange?.call(v);
+          if (!v) widget.onBlur?.call();
         },
         onKeyEvent: _handleKey,
         child: MouseRegion(
@@ -552,6 +557,7 @@ class SemiCheckboxGroup extends StatefulWidget {
     this.disabled = false,
     this.type = SemiCheckboxType.normal,
     this.onChanged,
+    this.onBlur,
   });
 
   final List<Object>? value;
@@ -567,12 +573,22 @@ class SemiCheckboxGroup extends StatefulWidget {
   final SemiCheckboxType type;
   final ValueChanged<List<Object>>? onChanged;
 
+  /// Focus left the whole group (upstream `onBlur` with a
+  /// `relatedTarget`-outside check; drives Form blur validation, #3461).
+  final VoidCallback? onBlur;
+
   @override
   State<SemiCheckboxGroup> createState() => _SemiCheckboxGroupState();
 }
 
 class _SemiCheckboxGroupState extends State<SemiCheckboxGroup> {
   late List<Object> _value;
+
+  /// Tracks whether focus is anywhere inside the group. A parent node's
+  /// `hasFocus` is true while a descendant is focused, so the transition to
+  /// false is exactly upstream's `!event.currentTarget.contains(relatedTarget)`
+  /// group-blur test (#3461).
+  late final FocusNode _groupFocus = FocusNode(debugLabel: 'SemiCheckboxGroup');
 
   @override
   void initState() {
@@ -606,6 +622,12 @@ class _SemiCheckboxGroupState extends State<SemiCheckboxGroup> {
     if (event.defaultPrevented) return;
     setState(() => _value = newValue);
     widget.onChanged?.call(newValue);
+  }
+
+  @override
+  void dispose() {
+    _groupFocus.dispose();
+    super.dispose();
   }
 
   @override
@@ -647,12 +669,23 @@ class _SemiCheckboxGroupState extends State<SemiCheckboxGroup> {
         children: children,
       );
     }
-    return _CheckboxGroupScope(
-      values: _value,
-      disabled: widget.disabled,
-      type: widget.type,
-      notifyChange: _handleMemberChange,
-      child: inner,
+    // Upstream gives the group div `tabIndex: -1` so an option-text click keeps
+    // focus inside before the checkbox input takes it; a non-focusable
+    // ancestor Focus node reproduces that boundary without adding a Tab stop.
+    return Focus(
+      focusNode: _groupFocus,
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (!focused) widget.onBlur?.call();
+      },
+      child: _CheckboxGroupScope(
+        values: _value,
+        disabled: widget.disabled,
+        type: widget.type,
+        notifyChange: _handleMemberChange,
+        child: inner,
+      ),
     );
   }
 }

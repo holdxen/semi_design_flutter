@@ -6,6 +6,11 @@
 
 调研基线：2026-11-10，本地 React 源码 `/Users/zhouguiqing/Documents/Code/Html/semi-design`。各 Semi package manifest 当前版本为 **2.104.0**，后续应另行记录源码提交号或快照摘要；不要使用根工程的 `0.0.1` 或目录中的旧 tgz 作为版本基线。
 
+> **2026-12-07 更新（全组件行为对拍）**：本地上游工作区已推进到 **v2.105.2**（`7db305200`），相对 2.104.0 基线 `7a13c45a6` 在 `packages/semi-ui` + `packages/semi-foundation` 上有 293 个提交（约 150 条行为修复）。
+> 已逐条核对其中与本库组件相关的部分：5 处真实行为差异已修复并加回归（AutoComplete 焦点索引按输入匹配、PinCode 空格删除不通知、InputNumber 改用 JS `toFixed` 语义、Upload 重试不重跑 `beforeUpload`、Checkbox/Radio/Rating/Form 包装补 `onBlur`），
+> 其余（Anchor/BackTop/Cascader/Collapse/Notification/Pagination/Progress/Slider/Steps/Tabs/Tree/TreeSelect/Tooltip 等）确认移植已等价或已文档化裁剪。
+> 下次升级基线时用 `git log v2.104.0..<target> -- packages/semi-ui packages/semi-foundation` 重新跑一遍此流程。
+
 当前 Flutter 项目仅有 Calculator 模板与计数器 example；主题、组件及测试体系尚未建立。example 尚需添加父 package 的 path 依赖。现有 Dart `^3.13.5` 与 Flutter `>=1.17.0` 声明需根据实际 SDK 和所用 API 重新对齐，不能视为已经验证的兼容范围。
 
 ### 默认范围

@@ -4,7 +4,7 @@
 
 ## API
 
-`SemiRating({key, value, defaultValue, count, allowHalf, allowClear, disabled, size, character, tooltips, onChanged, onHoverChange, onClick, autofocus, onFocusChange, semanticsLabel})`。
+`SemiRating({key, value, defaultValue, count, allowHalf, allowClear, disabled, size, character, tooltips, onChanged, onHoverChange, onClick, autofocus, onFocusChange, onBlur, semanticsLabel})`。
 
 value double? 非空即受控（项目惯例）：渲染 value、只发事件；释放控制保留最后值（checkbox :145 同款）。defaultValue 0（非受控初值），count 5，allowHalf false（开启后命中/步进支持 0.5），allowClear true（同值点击清 0），disabled false。size: `SemiRatingSize.small | SemiRatingSize.normal | double`（Object 联合承载 + assert，SemiPinCode.format 先例；normal = 上游 `default`，double 为数字像素）。character Widget?（自定义字符/图标，null → `SemiIcons.star` 按尺寸档）。tooltips List<String>?（每星 hover 提示）。
 
