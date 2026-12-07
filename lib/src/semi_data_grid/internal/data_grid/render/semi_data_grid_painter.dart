@@ -968,6 +968,7 @@ class SemiDataGridPainter extends CustomPainter {
               ),
               hoverX: hoverX,
               hoverY: hoverY,
+              spriteManager: a.spriteManager,
             ),
             drawContent,
           );
@@ -1067,7 +1068,23 @@ class SemiDataGridPainter extends CustomPainter {
                   hoverPosition != null &&
                   pointInRect(box, hoverPosition.dx, hoverPosition.dy);
               final icon = action.icon;
-              if (icon != null) {
+              final spriteName = action.sprite;
+              final sprite = a.spriteManager;
+              if (spriteName != null && sprite != null) {
+                // `spriteManager.drawSprite(action.icon, "normal", ...)`
+                // (`data-grid-render.header.ts:257`), with the hover alpha
+                // applied the same way as the glyph fallback below.
+                sprite.drawSprite(
+                  spriteName,
+                  SemiSpriteVariant.normal,
+                  canvas,
+                  box.x + box.width / 2 - 10,
+                  box.y + box.height / 2 - 10,
+                  20,
+                  groupTheme,
+                  actionHovered ? 1 : 0.6,
+                );
+              } else if (icon != null) {
                 _paintIcon(
                   canvas,
                   icon,

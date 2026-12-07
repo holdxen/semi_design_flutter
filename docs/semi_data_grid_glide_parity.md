@@ -4,15 +4,15 @@
 
 **验证口径**：对照公开类型、入口接线、实际消费点与测试。本轮除静态比对外，还用临时 widget 探针实测了回调坐标与浮层落点（探针已删除，未留在仓库）。**已覆盖**表示主路径有对应实现，不表示所有边界或像素完全一致；**部分**表示有对应入口或实现但行为不完整；**缺失**表示调用方没有可用的对应能力；**平台差异**表示无需照搬 Web 机制。证据中 `G:` 相对 Glide 仓库的 `packages/core/src/`，`F:` 相对 Flutter 仓库的 `lib/src/semi_data_grid/`。
 
-**本轮已修复（附回归测试）**：启用 `rowMarkers` 时 `onCellClicked` / `onCellActivated`（指针） / `onItemHovered` / `onMouseMove` 的列号曾多 1（实测点击业务列 1 得到 `[2, 0]`），键盘激活后浮层曾落在相邻列；跨列 `span` 曾只对 `SemiTextCell` 平移；表头/组头悬停曾不进 `hoverInfo`，组动作命中曾拿行列索引当像素坐标；格子 `hoverX/Y` 曾传画布绝对坐标而非格内局部坐标；`_paste` 曾不校验 `keybindings.paste`；`onColumnMoved`/`onColumnProposeMove` 曾传 mangled 列且移动后不选中目的列；`touchMode` 曾恒为 false；填充柄曾用反了的填充/描边色且忽略 `outline`，也没有填充十字光标；Marker 拖柄与 NewRow `addIcon` 曾未实现。全部已对齐上游并有新用例守护（见第 6 节）。
+**本轮已修复（附回归测试）**：启用 `rowMarkers` 时 `onCellClicked` / `onCellActivated`（指针） / `onItemHovered` / `onMouseMove` 的列号曾多 1（实测点击业务列 1 得到 `[2, 0]`），键盘激活后浮层曾落在相邻列；跨列 `span` 曾只对 `SemiTextCell` 平移；表头/组头悬停曾不进 `hoverInfo`，组动作命中曾拿行列索引当像素坐标；格子 `hoverX/Y` 曾传画布绝对坐标而非格内局部坐标；`_paste` 曾不校验 `keybindings.paste`；`onColumnMoved`/`onColumnProposeMove` 曾传 mangled 列且移动后不选中目的列；`touchMode` 曾恒为 false；填充柄曾用反了的填充/描边色且忽略 `outline`，也没有填充十字光标；Marker 拖柄与 NewRow `addIcon` 曾未实现；`getCellsForSelection` 缺少 `true` 简写；自绘表头拿不到 `spriteManager`；URI `onClickUri` 从不触发；Marker/NewRow 无固定测宽；组头 `Rename` 用字体图标而非 sprite；触屏无方向锁。全部已对齐上游并有新用例守护（见第 6 节）。
 
 ## 1. 结论
 
-SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补上了公开控制器、受控选区、`validateCell`/`provideEditor`、搜索受控态与 prelight、图片加载器接线、滚动条 overlay、剪切清源、行标记粘贴坐标。**本轮修掉了行标记下的业务坐标一致性、跨类型 span 平移、表头/组头 hover、填充视觉、拖列语义、touchMode 与低层开关透出**。剩余差异集中在移动端宿主、异步取数与无障碍。
+SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补上了公开控制器、受控选区、`validateCell`/`provideEditor`、搜索受控态与 prelight、图片加载器接线、滚动条 overlay、剪切清源、行标记粘贴坐标。**本轮修掉了行标记下的业务坐标一致性、跨类型 span 平移、表头/组头 hover、填充视觉、拖列语义、touchMode、低层开关透出、`getCellsForSelection: true`、URI 链接回调、单元格固定测宽与触屏方向锁**。剩余差异集中在滚动宿主、外部拖放与无障碍。
 
 | 优先级 | 仍存在的差异 | 对用户的影响 |
 | --- | --- | --- |
-| P2 · 完整度 | 外部拖放、`initialSize`/`rightElement`、`getCellsForSelection: true`、触屏方向锁、系统滚动条 | 移动端与远程大数据集成仍弱 |
+| P2 · 完整度 | 外部拖放、`initialSize`/`rightElement`/`rightElementProps`、系统滚动条 | 需要把外部数据拖入、或旁置按钮随表格滚动的业务要自己实现 |
 | P2 · 语义 | `onCellFocused` 由选区移动触发而非无障碍树；语义树格子无逐格焦点与真实尺寸 | 读屏焦点与真实焦点不同步 |
 | P3 · 扩展 | `cells` 13 个 renderer、`source` 5 个数据适配器 | 不阻塞 core 对等 |
 
@@ -31,7 +31,7 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 | 单格/批量编辑、删除、填充 | **已覆盖主路径**。有 `onCellEdited`/`onCellsEdited`、删除拦截、填充柄与方向配置、`onFillPattern` 可取消。 | `G:data-editor/data-editor.tsx:205–217,247–256,668–670` → `F:data_editor/semi_data_editor.dart:1590,2224,3341`、`F:data_editor/semi_key_handler.dart:832` |
 | 编辑校验、覆写浮层编辑器 | **已覆盖高层入口**。`validateCell`（拒绝/改写）与 `provideEditor`（优先于 renderer）都已接到浮层，业务坐标转换有测试。 | `G:data-editor/data-editor.tsx:277–281,478,4321–4327` → `F:data_editor/semi_data_editor.dart:415–436,4091–4112`、`F:internal/data_grid_overlay_editor/semi_data_grid_overlay_editor.dart:123–159,204–219` |
 | 编辑浮层容器与点击外部 | **部分/平台差异**。无 `isOutsideClick` 自定义判定与 portal 宿主等价物。 | `G:data-editor/data-editor.tsx:660–665,698,4325` → `F:data_editor/semi_data_editor.dart:4076–4113` |
-| 批量取数 `getCellsForSelection` | **部分**。同步/异步回调已支持（`FutureOr`，异步分支被 await）；**没有**上游的 `true` 自动逐格读取，也没有 `AbortSignal`。`resolveCellsThunk` 类型存在但无人消费。 | `G:data-editor/use-cells-for-selection.ts:7–67` → `F:data_editor/semi_data_editor_fns.dart:19`、`F:data_editor/semi_data_editor.dart:1727–1745`、`F:internal/data_grid/semi_types.dart:985–990` |
+| 批量取数 `getCellsForSelection` | **已覆盖主路径**。同步/异步回调（`FutureOr`，异步分支被 await）与 `true` 自动逐格读取都已支持——Dart 无 union，`true` 形态是 `getCellsForSelectionFromContent` 开关，越界格给 loading cell。仍无 `AbortSignal`，`resolveCellsThunk` 类型存在但无人消费。 | `G:data-editor/use-cells-for-selection.ts:7–67` → `F:data_editor/semi_data_editor.dart:1758–1800`、`F:data_editor/semi_data_editor_fns.dart:19` |
 | 搜索：内置扫描、受控值/结果、导航与预亮 | **已覆盖主路径**。`searchValue` 驱动输入框，受控结果驱动计数/导航/prelight 高亮（有像素级测试），行标记坐标已剥离。 | `G:internal/data-grid-search/data-grid-search.tsx:111–161,183–199,321–348,491` → `F:data_editor/semi_data_editor.dart:751–871,3755`、`F:internal/data_grid/render/semi_data_grid_painter.dart:359–364` |
 | 复制/粘贴格式与配置 | **部分**。有 TSV、带表头、HTML 解码与系统读取；系统写入仍只有 `text/plain`；无布尔 `onPaste` 简写（回调返回 bool 可替代）；`_paste()` 仍强制要求 `getCellsForSelection`。`keybindings.paste: false` 现在会真正拦住粘贴。 | `G:data-editor/data-editor.tsx:637,3583,3640–3705,3772–3875` → `F:data_editor/semi_clipboard.dart:19–44,123–216`、`F:data_editor/semi_data_editor.dart:3378–3384,4066–4079` |
 | 剪切源清除 | **已覆盖**。复制成功后才清源；`onDelete` 未配置→允许、`false`→不清、返回替代选区→按替代范围清；跳过只读；写剪贴板失败时不清理。 | `G:data-editor/data-editor.tsx:3879–3905` → `F:data_editor/semi_clipboard.dart:370–412`、`F:data_editor/semi_data_editor.dart:3341–3360`、`test/semi_data_grid_test.dart:2952–3090` |
@@ -40,7 +40,7 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 | 行/列内部拖动与拖动时自动滚动 | **已覆盖主路径**。列拖拽有 20px 预热、drop 预览与 `onColumnProposeMove`；两个回调现在都收业务列，移动完成后选中目的列。行拖拽与边缘自动滚动已有。 | `G:internal/data-grid-dnd/data-grid-dnd.tsx:13–79,366–455`、`G:data-editor/data-editor.tsx:2659–2680` → `F:data_editor/semi_data_editor.dart:3134–3160` |
 | 跨组件拖放 | **缺失**。无 `isDraggable`/`onDragStart`/`onDragOverCell`/`onDragLeave`/`onDrop` 等价物。 | `G:internal/data-grid/data-grid.tsx:188–211,1565–1669` → 无对应 |
 | Pointer 边界与取消 | **已覆盖主路径**。取消会通知 `onMouseUp(..., isOutside: true)` 收尾拖动/填充；移出释放与触屏滚动抢占有测试。 | `G:internal/data-grid/data-grid.tsx:1138–1186` → `F:internal/data_grid/semi_data_grid.dart:1402–1422`、`F:data_editor/semi_data_editor.dart:3560–3604` |
-| 触屏、系统滚动条与滚动宿主 | **部分**。手指拖动+惯性+滚后抑制点击已有；`touchMode` 现在跟随最近一次指针类型（触摸时表头菜单会出现）。滚动条为自绘 overlay（悬停/滚动淡入、拖动、轨道跳转）；缺 `rightElement`/`rightElementProps`/`initialSize`/`preventDiagonalScrolling`（斜向拖动不锁方向）。 | `G:internal/scrolling-data-grid/scrolling-data-grid.tsx:35–67`、`G:internal/scrolling-data-grid/infinite-scroller.tsx:204–285,329–372`、`G:internal/data-grid/data-grid.tsx:422,843` → `F:data_editor/semi_data_editor.dart:3540–3690,3795–3818`、`F:internal/data_grid/semi_data_grid.dart:1345–1355`、`F:internal/scrolling_data_grid/semi_data_grid_scrollbar.dart:1–239` |
+| 触屏、系统滚动条与滚动宿主 | **部分**。手指拖动+惯性+滚后抑制点击已有；`touchMode` 跟随最近一次指针类型（触摸时表头菜单会出现）；`preventDiagonalScrolling` 已实现（首个超过阈值的方向锁住整段手势）。滚动条为自绘 overlay（悬停/滚动淡入、拖动、轨道跳转）；仍缺 `rightElement`/`rightElementProps`/`initialSize` 与系统级滚动条。 | `G:internal/scrolling-data-grid/scrolling-data-grid.tsx:35–67`、`G:internal/scrolling-data-grid/infinite-scroller.tsx:204–285,329–372`、`G:internal/data-grid/data-grid.tsx:422,843` → `F:data_editor/semi_data_editor.dart:3695–3745,3795–3818`、`F:internal/data_grid/semi_data_grid.dart:1345–1355`、`F:internal/scrolling_data_grid/semi_data_grid_scrollbar.dart:1–239` |
 | 无障碍 | **部分**。语义树按有效可见列与行几何建节点，有选中/聚焦/激活与 revision 刷新；但格子节点无逐格焦点，`onCellFocused` 由选区移动触发而非读屏，`IgnorePointer` 下的真实激活动作未在真机验证。 | `G:internal/data-grid/data-grid.tsx:1676–1714,1737–1856` → `F:internal/data_grid/semi_data_grid.dart:1040–1240` |
 | 渲染缓存、局部刷新与大表性能 | **部分**。`shouldRepaint`/`RepaintBoundary`/文本缓存/视口绘制/图片窗口均有；`damage(cells)` 会刷新画笔与语义但**不消费格坐标**（整视口重画）；动态行高滚动总高度仍逐行累加。 | `G:internal/data-grid/data-grid.tsx:934–950`、`G:internal/data-grid/render/data-grid-render.ts:170–238` → `F:internal/data_grid/semi_data_grid.dart:240–324`、`F:internal/data_grid/render/semi_data_grid_painter.dart:34–76,1387–1439` |
 
@@ -65,13 +65,19 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 | 高层不转发 `imageLoader`/阴影 | 新增 `SemiDataEditorProps.imageWindowLoader`、`fixedShadowX`、`fixedShadowY` 并透传给网格。守护：`the editor forwards imageWindowLoader and shadow flags`。 |
 | Marker 缺拖柄 | 补 `drawHandle` 的复选框右移 + hover 淡入 grip；`checkedboxAlpha` 按上游三分支实现。守护：`marker drag handle draws a grip`。 |
 | NewRow 固定画 `+` | 有 `addIcon` 时改走 `spriteManager.drawSprite`（`alwaysShowIcon` 由 hint 决定），无图标才画两条 2px 圆头描线；并补 `measure: () => 200`，对齐 `G:cells/new-row-cell.tsx:5–58`。守护：`the new-row cell resolves addIcon through the sprite manager`。 |
+| 缺 `getCellsForSelection: true` | 新增 `getCellsForSelectionFromContent` 开关，按 `getCellContent` 逐格取块、越界给 loading cell，对齐 `G:data-editor/use-cells-for-selection.ts:20–37`。守护：`getCellsForSelectionFromContent drives copy without a callback`。 |
+| 自绘表头无 `spriteManager` | `SemiDrawHeaderArgs` 补 `spriteManager`，对齐 `G:internal/data-grid/data-grid-types.ts:41-58`。 |
+| URI `onClickUri` 从不触发 | 补 `isOverLinkText` 命中（文字外扩 4px）、`onSelect` 阻止选格、`onClick` 触发回调，`needsHoverFor` 按 `hoverEffect` 判定，对齐 `G:cells/uri-cell.tsx:36–116`。守护：`a linky uri cell fires onClickUri on the link text`、`a plain uri cell never fires onClickUri`。 |
+| Marker/NewRow 无固定测宽 | 分别补 `measure: 44` / `measure: 200`。守护：`the marker renderer measures 44`。 |
+| 组头 `Rename` 用字体图标 | `SemiGroupAction` 新增 `sprite` 字段，编辑器改为 `sprite: 'renameIcon'`，画笔优先画 sprite、无 sprite 时回落 `IconData`，对齐 `G:data-editor/data-editor.tsx:1413`、`G:internal/data-grid/render/data-grid-render.header.ts:257`。 |
+| 触屏无方向锁 | 新增 `preventDiagonalScrolling`：首个超过 touch slop 的方向锁住整段手势，后续只走该轴，对齐 `G:internal/scrolling-data-grid/infinite-scroller.tsx:218–233`。守护：`preventDiagonalScrolling locks the touch drag to one axis`。 |
 
 仍存差异：
 
 | 场景 | 具体差异与证据 |
 | --- | --- |
-| 组头重命名图标 | 已按上游改为只给非空组加重命名、以展示名作初值；`Rename` 图标仍是 `IconData`（上游用 sprite 名 `renameIcon`）。 |
-| 自绘表头的 sprite 访问 | `SemiDrawHeaderArgs` 仍不带 `spriteManager`（单元格的 `SemiDrawCellArgs` 本轮已补上），上游 `DrawHeaderCallback` 可拿到（`G:internal/data-grid/data-grid-types.ts:41-58` ↔ `F:cells/semi_cell_types.dart:100-160`）。 |
+| URI 链接光标 | `onClickUri` 与命中已对齐，但悬停链接文字时不会把光标切成 pointer（上游用 `overrideCursor("pointer")`，`G:cells/uri-cell.tsx:69-77` ↔ `F:cells/semi_misc_cells.dart:365-430`）。 |
+| `AbortSignal` | `getCellsForSelection` 没有取消信号；异步结果晚到时只能靠调用方自己丢弃（`G:data-editor/use-cells-for-selection.ts:57-61` ↔ `F:data_editor/semi_data_editor.dart:1758-1800`）。 |
 
 ## 3. Glide 的 9 个 DataEditorRef 方法逐一对照
 
@@ -102,8 +108,8 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 | Markdown | 浮层预览仍显示原文（4 行截断），无 `markdownDivCreateNode`。`G:cells/markdown-cell.tsx:8–43` ↔ `F:cells/semi_misc_cells.dart:308–356`、`F:internal/data_grid_overlay_editor/private/semi_markdown_overlay_editor.dart:20–94` |
 | Protected | 仍画斜线底纹 + 单星形，非 12 个星号；固定测宽 108 未移植。`G:cells/protected-cell.tsx:5–41` ↔ `F:cells/semi_misc_cells.dart:198–240` |
 | RowID | 显示、测宽、只读浮层齐；颜色/对齐差异。`G:cells/row-id-cell.tsx:7–35` ↔ `F:cells/semi_misc_cells.dart:246–301` |
-| URI | **`onClickUri` 仍未被调用**：`hoverEffect` 只影响强制编辑，没有文字命中测试与链接光标。`G:cells/uri-cell.tsx:41–154` ↔ `F:cells/semi_misc_cells.dart:363–453` |
-| Marker（内部） | 数字/复选框/`both`/`checkbox-visible` 分支齐；拖柄（复选框右移 + 6 个 2×2 grip 点）已实现，`both` 下 hover 数字淡出也已移植。固定测宽 44 仍未移植。`G:cells/marker-cell.tsx:51–109` ↔ `F:cells/semi_misc_cells.dart:561–660` |
+| URI | **`onClickUri` 已接通**：`hoverEffect` + 回调存在时，命中文字（外扩 4px）才触发，`onSelect` 同时阻止选格移动。仍无链接光标（`overrideCursor("pointer")`）。`G:cells/uri-cell.tsx:41–154` ↔ `F:cells/semi_misc_cells.dart:363–470` |
+| Marker（内部） | 数字/复选框/`both`/`checkbox-visible` 分支齐；拖柄（复选框右移 + 6 个 2×2 grip 点）、`both` 下 hover 数字淡出、`measure: 44` 都已对齐。`G:cells/marker-cell.tsx:51–109` ↔ `F:cells/semi_misc_cells.dart:627–760` |
 | NewRow（内部） | hover 底色、sprite `addIcon`、无图标时的两条描线加号、`measure: 200` 都已对齐上游。`G:cells/new-row-cell.tsx:5–58` ↔ `F:cells/semi_misc_cells.dart:679–790` |
 
 renderer 未提供测量时列宽回退 150，与上游 `defaultSize` 一致（`F:data_editor/semi_column_sizer.dart:10–22`）。
@@ -123,7 +129,7 @@ flutter test test/semi_data_grid_test.dart test/semi_data_grid_resize_repaint_te
   test/semi_data_grid_scrollbar_test.dart
 ```
 
-**305 项全部通过**（修复前 289 项，本轮新增 16 项回归用例）。另用一次性探针实测了回调坐标与浮层落点，探针文件已删除。
+**310 项全部通过**（修复前 289 项，本轮新增 21 项回归用例）。另用一次性探针实测了回调坐标与浮层落点，探针文件已删除。
 
 本轮新增的回归用例（全部通过）：
 
@@ -145,16 +151,21 @@ flutter test test/semi_data_grid_test.dart test/semi_data_grid_resize_repaint_te
 | 高层透出 loader/阴影 | `the editor forwards imageWindowLoader and shadow flags` |
 | Marker 拖柄 | `marker drag handle draws a grip` |
 | NewRow 走 sprite | `the new-row cell resolves addIcon through the sprite manager` |
+| `getCellsForSelection: true` 驱动复制 | `getCellsForSelectionFromContent drives copy without a callback` |
+| URI 链接命中触发回调 | `a linky uri cell fires onClickUri on the link text` |
+| URI 无 `hoverEffect` 不触发 | `a plain uri cell never fires onClickUri` |
+| Marker/NewRow 固定测宽 | `the marker renderer measures 44` |
+| 触屏方向锁 | `preventDiagonalScrolling locks the touch drag to one axis` |
 
 仍建议补的验收：
 
 | 优先级 | 场景 | 通过条件 |
 | --- | --- | --- |
-| P2 | 外部拖放、触屏方向锁 | 外部拖放回调可用；手指斜向拖动按主轴锁定。 |
-| P2 | 异步取数 | `getCellsForSelection` 接受 `true` 自动逐格，并支持异步 thunk 取消过期请求。 |
+| P2 | 外部拖放 | 外部拖放回调可用：拖入单元格、文件与外部数据各有明确入口。 |
+| P2 | 滚动宿主 | 旁置组件能随表格滚到末尾、贴边或填充；`initialSize` 可指定初始视口。 |
 
 ## 7. 与上一版报告的差异摘要
 
-已修复（上一版或本轮核查标为缺口、当前已对齐）：受控选区 `gridSelection`、`validateCell`/`provideEditor`、`damage` 接线与语义刷新、9 个 `DataEditorRef` 高层暴露、搜索受控值与 prelight、图片缩略图绘制、列宽拖动指示线、剪切清源、行标记粘贴坐标、表头点击与 `preventDefault`、追加行列异步语义、`sticky` 冻结、数字删除清空、分组复制行数、组头重命名契约、滚动条 overlay、触屏拖动/惯性、`spanRangeBehavior` 接入鼠标拖选、浮层 `activation` 贯通；**本轮另修**：4 个鼠标回调列号偏移、键盘浮层落点偏移、`span` 只平移文本格、表头/组头 hover 不进 `hoverInfo`、组动作命中坐标、格内 hover 局部坐标、自动滚动列号夹取、`keybindings.paste` 闸门、拖列业务坐标与选中目的列、`touchMode` 跟随指针、填充柄填充/描边与 `outline`、填充十字光标、高层透出 `imageWindowLoader`/`fixedShadowX/Y`、Marker 拖柄、NewRow sprite 图标。
+已修复（上一版或本轮核查标为缺口、当前已对齐）：受控选区 `gridSelection`、`validateCell`/`provideEditor`、`damage` 接线与语义刷新、9 个 `DataEditorRef` 高层暴露、搜索受控值与 prelight、图片缩略图绘制、列宽拖动指示线、剪切清源、行标记粘贴坐标、表头点击与 `preventDefault`、追加行列异步语义、`sticky` 冻结、数字删除清空、分组复制行数、组头重命名契约、滚动条 overlay、触屏拖动/惯性、`spanRangeBehavior` 接入鼠标拖选、浮层 `activation` 贯通；**本轮另修**：4 个鼠标回调列号偏移、键盘浮层落点偏移、`span` 只平移文本格、表头/组头 hover 不进 `hoverInfo`、组动作命中坐标、格内 hover 局部坐标、自动滚动列号夹取、`keybindings.paste` 闸门、拖列业务坐标与选中目的列、`touchMode` 跟随指针、填充柄填充/描边与 `outline`、填充十字光标、高层透出 `imageWindowLoader`/`fixedShadowX/Y`、Marker 拖柄、NewRow sprite 图标、`getCellsForSelection: true`、自绘表头 `spriteManager`、URI `onClickUri`、Marker/NewRow 测宽、组头 `Rename` sprite、触屏方向锁。
 
-仍存：`getCellsForSelection: true`、外部拖放、`rightElement`/`initialSize`、系统滚动条、触屏方向锁、无障碍逐格焦点、自绘表头拿不到 `spriteManager`、URI `onClickUri`、Marker 固定测宽 44、组头 `Rename` 用 `IconData` 而非 sprite。
+仍存：外部拖放、`rightElement`/`rightElementProps`/`initialSize`、系统滚动条、无障碍逐格焦点与真实语义尺寸、URI 链接光标、`getCellsForSelection` 缺 `AbortSignal`。

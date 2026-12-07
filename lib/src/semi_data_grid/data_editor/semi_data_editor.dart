@@ -90,6 +90,7 @@ class SemiDataEditorProps {
     this.copyHeaders = false,
     this.cellActivationBehavior = SemiCellActivationBehavior.secondClick,
     this.getCellsForSelection,
+    this.getCellsForSelectionFromContent = false,
     this.coercePasteValue,
     this.onPaste,
     this.onItemHovered,
@@ -151,6 +152,7 @@ class SemiDataEditorProps {
     this.imageWindowLoader,
     this.fixedShadowX = true,
     this.fixedShadowY = true,
+    this.preventDiagonalScrolling = false,
   });
 
   static bool _alwaysTrue(int col) => true;
@@ -244,6 +246,17 @@ class SemiDataEditorProps {
   final SemiCellActivationBehavior cellActivationBehavior;
 
   final SemiGetCellsForSelection? getCellsForSelection;
+
+  /// `getCellsForSelection: true` (`use-cells-for-selection.ts:20-37`): build
+  /// the requested block from [getCellContent] instead of calling a
+  /// caller-supplied callback. Dart has no `Callback | true` union, so the
+  /// `true` form is a flag next to [getCellsForSelection].
+  ///
+  /// Cells outside the table resolve to [SemiLoadingCell], exactly as
+  /// upstream does. Setting this makes copy, fill, search and column
+  /// measuring work without a `getCellsForSelection` callback.
+  final bool getCellsForSelectionFromContent;
+
   final SemiCoercePasteValue? coercePasteValue;
   final SemiPasteCallback? onPaste;
 
@@ -450,6 +463,11 @@ class SemiDataEditorProps {
   /// shadow at the frozen-column and frozen-row seams.
   final bool fixedShadowX;
   final bool fixedShadowY;
+
+  /// `preventDiagonalScrolling` (`scrolling-data-grid.tsx:54`): once a touch
+  /// drag has moved more than a few pixels, it locks to the dominant axis for
+  /// the rest of the gesture.
+  final bool preventDiagonalScrolling;
 }
 
 /// `SemiDataEditor`: `DataGrid` + selection + overlay editor + clipboard.
@@ -797,10 +815,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     }
 
     final query = _searchValue;
-    if (!runInternal ||
-        !_showSearch ||
-        query.isEmpty ||
-        widget.props.getCellsForSelection == null) {
+    if (!runInternal || !_showSearch || query.isEmpty || !_hasCellsSource) {
       return;
     }
     // Props can change during build. Start after layout so result callbacks
@@ -998,13 +1013,18 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         old.rows != props.rows ||
         old.rowMarkers != props.rowMarkers ||
         old.rowGrouping != props.rowGrouping;
+    final oldHadCellsSource =
+        old.getCellsForSelection != null ||
+        old.getCellsForSelectionFromContent;
+    final newHasCellsSource =
+        props.getCellsForSelection != null ||
+        props.getCellsForSelectionFromContent;
     if (resultSourceChanged ||
         searchGeometryChanged ||
         (props.searchResults == null &&
             (queryChanged ||
                 searchVisibilityChanged ||
-                (old.getCellsForSelection == null) !=
-                    (props.getCellsForSelection == null)))) {
+                oldHadCellsSource != newHasCellsSource))) {
       _refreshSearch();
     }
   }
@@ -1215,7 +1235,9 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   SemiCellArray? _sizerFetchSample(SemiRectangle region) {
     final cached = _sizerResolved[region];
     if (cached != null) return cached;
-    final result = widget.props.getCellsForSelection?.call(region);
+    final result = _hasCellsSource
+        ? _directCellsForSelection(region)
+        : null;
     if (result is! Future<SemiCellArray?>) return result;
     _pendingSizerSample = result.then((cells) {
       final value = cells ?? const <List<SemiGridCell>>[];
@@ -1391,7 +1413,8 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         ...?base.actions,
         SemiGroupAction(
           title: 'Rename',
-          icon: Icons.edit,
+          // `icon: "renameIcon"` (`data-editor.tsx:1413`).
+          sprite: 'renameIcon',
           onClick: (bounds) => _beginGroupRename(group, bounds),
         ),
       ],
@@ -1734,25 +1757,55 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     selectedRow: row,
   );
 
-  /// `getCellsForSelectionMangled` (`use-cells-for-selection.ts:42-67`).
+  /// Whether any cell-block source is configured: the callback or the
+  /// `getCellsForSelection: true` shorthand.
+  bool get _hasCellsSource =>
+      widget.props.getCellsForSelection != null ||
+      widget.props.getCellsForSelectionFromContent;
+
+  /// `getCellsForSelectionDirectWhenValid` (`use-cells-for-selection.ts:12-40`).
+  ///
+  /// The `true` form walks [getCellContent] over the rectangle and pushes a
+  /// loading cell for anything outside the table.
+  FutureOr<SemiCellArray?> _directCellsForSelection(SemiRectangle region) {
+    final direct = widget.props.getCellsForSelection;
+    if (direct == null) {
+      if (!widget.props.getCellsForSelectionFromContent) return null;
+      final rows = widget.props.rows;
+      return [
+        for (var y = region.y.toInt(); y < region.y + region.height; y++)
+          [
+            for (var x = region.x.toInt(); x < region.x + region.width; x++)
+              if (x < 0 || y >= rows)
+                const SemiLoadingCell()
+              else
+                widget.props.getCellContent(SemiItem(x, y)),
+          ],
+      ];
+    }
+    return direct(region);
+  }
+
+  /// `getCellsForSelectionMangled` (`use-cells-for-selection.ts:41-67`).
   ///
   /// The marker column is inserted synchronously; an asynchronous sample is
   /// forwarded as-is and the caller awaits it.
   FutureOr<SemiCellArray?> _getCellsForSelection(SemiRectangle region) {
-    final direct = widget.props.getCellsForSelection;
-    if (direct == null) return null;
+    if (!_hasCellsSource) return null;
     final offset = _markerOffset;
-    if (offset == 0) return direct(region);
+    if (offset == 0) return _directCellsForSelection(region);
 
     final newX = region.x - offset;
     if (newX < 0) {
-      final r = direct(region.copyWith(x: 0, width: region.width - 1));
+      final r = _directCellsForSelection(
+        region.copyWith(x: 0, width: region.width - 1),
+      );
       SemiCellArray? prefix(SemiCellArray? cells) => cells == null
           ? null
           : [for (final row in cells) [const SemiLoadingCell(), ...row]];
       return r is Future<SemiCellArray?> ? r.then(prefix) : prefix(r);
     }
-    return direct(region.copyWith(x: newX));
+    return _directCellsForSelection(region.copyWith(x: newX));
   }
 
   SemiItem _locationOf(SemiGridMouseArgs args) => switch (args) {
@@ -2556,7 +2609,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     final p = widget.props;
     final getCells = _getCellsForSelection;
     final onResize = p.onColumnResize;
-    if (p.getCellsForSelection == null || onResize == null) return;
+    if (!_hasCellsSource || onResize == null) return;
     final userCol = col - _markerOffset;
     if (userCol < 0 || userCol >= p.columns.length) return;
 
@@ -3402,7 +3455,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   }
 
   Future<void> _cut() async {
-    if (widget.props.getCellsForSelection == null) return;
+    if (!_hasCellsSource) return;
     await semiCut(
       focused: _focused,
       cutEnabled: semiKeysWithDefaults(widget.props.keybindings).cut,
@@ -3425,7 +3478,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   }
 
   Future<void> _copy() async {
-    if (widget.props.getCellsForSelection == null) return;
+    if (!_hasCellsSource) return;
     await semiCopy(
       focused: _focused,
       copyEnabled: semiKeysWithDefaults(widget.props.keybindings).copy,
@@ -3444,7 +3497,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     // `Actions` call `_paste` directly, so the gate cannot live in the key
     // handler alone.
     if (!semiKeysWithDefaults(widget.props.keybindings).paste) return;
-    if (widget.props.getCellsForSelection == null) return;
+    if (!_hasCellsSource) return;
     await semiPaste(
       focused: _focused,
       selection: _selection,
@@ -3633,6 +3686,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       _resizeCol == null &&
       !_fillHandlePressed;
 
+  /// Which axis a touch scroll is locked to, once `preventDiagonalScrolling`
+  /// has picked one (`infinite-scroller.tsx:218-230`).
+  Axis? _touchLockAxis;
+
   void _handleTouchDrag(Offset position, Duration timeStamp) {
     if (!_touchMayScroll) return;
     final down = _touchDownPosition;
@@ -3642,6 +3699,13 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       final delta = position - down;
       if (delta.distance < kTouchSlop) return;
       _touchDragged = true;
+      // `Math.abs(dx) < Math.abs(dy) ? lockX : lockY` — the dominant axis of
+      // the first real movement owns the gesture.
+      if (widget.props.preventDiagonalScrolling) {
+        _touchLockAxis = delta.dy.abs() >= delta.dx.abs()
+            ? Axis.vertical
+            : Axis.horizontal;
+      }
       // The press was going to resize/drag a column, move a row or fill;
       // a scroll wins now, so none of those gestures may commit on release.
       _resizeCol = null;
@@ -3650,7 +3714,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       _fillHandlePressed = false;
       _fillHighlightRegion = null;
       _clearDragState();
-      _scrollBy(-delta);
+      _scrollBy(_lockTouchDelta(-delta));
       _touchLastPosition = position;
       _touchLastMoveTime = timeStamp;
       return;
@@ -3660,7 +3724,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     _touchLastPosition = position;
     final delta = position - last;
     if (delta == Offset.zero) return;
-    _scrollBy(-delta);
+    _scrollBy(_lockTouchDelta(-delta));
 
     final lastTime = _touchLastMoveTime;
     var dt = 0.016;
@@ -3678,7 +3742,16 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     _touchLastPosition = null;
     _touchLastMoveTime = null;
     _touchVelocity = Offset.zero;
+    _touchLockAxis = null;
   }
+
+  /// Drops the off-axis component once `preventDiagonalScrolling` has locked
+  /// the gesture (`infinite-scroller.tsx:230-233`).
+  Offset _lockTouchDelta(Offset delta) => switch (_touchLockAxis) {
+    Axis.vertical => Offset(0, delta.dy),
+    Axis.horizontal => Offset(delta.dx, 0),
+    null => delta,
+  };
 
   void _scrollBy(Offset delta) {
     final nextX = clampDouble(_scrollX + delta.dx, 0, _maxScrollX);

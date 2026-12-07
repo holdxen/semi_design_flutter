@@ -1946,6 +1946,8 @@ void main() {
       provideEditor,
       SemiDataEditorController? controller,
       void Function(SemiGridKeyArgs event)? onKeyDown,
+      bool getCellsForSelectionFromContent = false,
+      bool preventDiagonalScrolling = false,
       SemiImageWindowLoader? imageWindowLoader,
       bool fixedShadowX = true,
       bool fixedShadowY = true,
@@ -2037,6 +2039,8 @@ void main() {
             fixedShadowX: fixedShadowX,
             fixedShadowY: fixedShadowY,
             headerIcons: headerIcons,
+            getCellsForSelectionFromContent: getCellsForSelectionFromContent,
+            preventDiagonalScrolling: preventDiagonalScrolling,
             onDelete: onDelete,
             onPaste: onPaste,
             onCellsEdited: (items) {
@@ -4603,6 +4607,62 @@ void main() {
       expect(find.text('https://example.com/a'), findsOneWidget);
     });
 
+    testWidgets('a linky uri cell fires onClickUri on the link text', (
+      tester,
+    ) async {
+      // `onClick` (`uri-cell.tsx:109-116`): only a hit inside the text box
+      // fires the callback, and only when `hoverEffect` is on *and* a
+      // callback exists.
+      final clicked = <(SemiItem, String)>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          content: (item) => item == const SemiItem(0, 0)
+              ? SemiUriCell(
+                  data: 'https://example.com/a',
+                  displayData: 'link',
+                  hoverEffect: true,
+                  onClickUri: (item, uri) => clicked.add((item, uri)),
+                )
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Column 0 spans x=0..100; "link" sits at the left padding, so x=10 is
+      // inside the text box (grown by 4px) and x=90 is far outside it.
+      await tester.tapAt(const Offset(10, 45), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(clicked, [(const SemiItem(0, 0), 'https://example.com/a')]);
+
+      await tester.tapAt(const Offset(90, 45), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(clicked, hasLength(1), reason: 'a click off the text is not a link hit');
+    });
+
+    testWidgets('a plain uri cell never fires onClickUri', (tester) async {
+      final clicked = <SemiItem>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          content: (item) => item == const SemiItem(0, 0)
+              ? SemiUriCell(
+                  data: 'https://example.com/a',
+                  displayData: 'link',
+                  onClickUri: (item, uri) => clicked.add(item),
+                )
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(const Offset(10, 45), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(clicked, isEmpty, reason: 'hoverEffect is required');
+    });
+
     testWidgets('bubble cells open a read-only editor', (tester) async {
       await tester.pumpWidget(
         buildEditor(
@@ -5033,6 +5093,41 @@ void main() {
       expect(rendered().rows.isEmpty, isTrue);
     });
 
+    testWidgets('preventDiagonalScrolling locks the touch drag to one axis', (
+      tester,
+    ) async {
+      // `infinite-scroller.tsx:218-233`: the dominant axis of the first real
+      // movement owns the gesture, and the off-axis component is dropped.
+      final regions = <SemiVisibleRegion>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 200,
+          columnCount: 6,
+          preventDiagonalScrolling: true,
+          onVisibleRegionChanged: (region, _) => regions.add(region),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final initial = regions.last;
+
+      final gesture = await tester.startGesture(
+        const Offset(200, 200),
+        kind: PointerDeviceKind.touch,
+      );
+      // Mostly vertical, so the whole gesture becomes a vertical scroll.
+      await gesture.moveBy(const Offset(0, -120));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-80, 0));
+      await tester.pump();
+
+      final afterDrag = regions.last;
+      expect(afterDrag.y, greaterThan(initial.y));
+      expect(afterDrag.x, initial.x, reason: 'the horizontal arm is locked out');
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('touch dragging scrolls both axes without selecting', (
       tester,
     ) async {
@@ -5117,6 +5212,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(regions.last.y, greaterThan(afterDrag.y));
       expect(selectionLog, isEmpty);
+    });
+
+    testWidgets('getCellsForSelectionFromContent drives copy without a callback',
+        (tester) async {
+      // `getCellsForSelection: true` (`use-cells-for-selection.ts:20-37`):
+      // the block is built from `getCellContent`, so copy works with no
+      // caller-supplied callback.
+      final writes = <String>[];
+      mockGridClipboard(write: (text) async => writes.add(text));
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          getCellsForSelectionFromContent: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await focusClipboardCell(tester, 50);
+      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
+
+      expect(writes, ['r0 c0']);
     });
 
     testWidgets('an async getCellsForSelection still drives copy', (
@@ -7075,6 +7191,35 @@ void main() {
         const SemiImageCell(data: ['a', 'b']),
       ) as SemiImageCell;
       expect(deleted.data, isEmpty);
+    });
+
+    test('the marker renderer measures 44', () {
+      // `measure: () => 44` (`marker-cell.tsx:10`) and
+      // `measure: () => 200` (`new-row-cell.tsx:9`).
+      final theme = SemiDataGridTheme.light();
+      final metrics = SemiTextMetrics();
+      expect(
+        const SemiMarkerCellRenderer().measure(
+          const SemiMarkerCell(
+            row: 1,
+            drawHandle: false,
+            checked: SemiBooleanValue.unchecked,
+            checkboxStyle: SemiMarkerCheckboxStyle.square,
+            markerKind: SemiMarkerKind.checkbox,
+          ),
+          theme,
+          metrics,
+        ),
+        44,
+      );
+      expect(
+        const SemiNewRowCellRenderer().measure(
+          const SemiNewRowCell(hint: ''),
+          theme,
+          metrics,
+        ),
+        200,
+      );
     });
 
     test('paste only keeps parseable urls', () {

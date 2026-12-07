@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../common/semi_math.dart';
 import '../common/semi_utils.dart';
 import '../internal/data_grid/render/semi_draw_checkbox.dart';
 import '../internal/data_grid/render/semi_draw_text.dart';
@@ -435,6 +436,70 @@ class SemiUriCellRenderer extends SemiCellRenderer {
       (cell as SemiUriCell).copyWith(data: '', displayData: '');
 
   @override
+  bool get needsHoverPosition => true;
+
+  /// `needsHover` is a predicate upstream (`needsHover: uriCell =>
+  /// uriCell.hoverEffect === true`, `uri-cell.tsx:68`).
+  @override
+  bool needsHoverFor(SemiGridCell cell) =>
+      cell is SemiUriCell && cell.hoverEffect;
+
+  /// `isOverLinkText` (`uri-cell.tsx:36-59`): the link only counts as
+  /// clickable when the cell opts into `hoverEffect` *and* has a callback,
+  /// and the pointer has to sit inside the text box grown by 4px per side.
+  bool _isOverLinkText(SemiCellEventArgs e) {
+    final cell = e.cell;
+    if (cell is! SemiUriCell) return false;
+    if (!cell.hoverEffect || cell.onClickUri == null) return false;
+
+    final bounds = e.bounds;
+    final text = cell.displayData ?? cell.data;
+    final metrics = SemiTextMetrics();
+    final painter = metrics.painter(text, e.theme.baseTextStyle);
+    final textWidth = painter.width;
+    final textHeight = painter.height;
+
+    // `getTextRect` (`uri-cell.tsx:17-33`): x is relative to the cell.
+    double x = e.theme.cellHorizontalPadding;
+    if (cell.contentAlign == SemiContentAlign.right) {
+      x = bounds.width - textWidth - e.theme.cellHorizontalPadding;
+    } else if (cell.contentAlign == SemiContentAlign.center) {
+      x = bounds.width / 2 - textWidth / 2;
+    }
+    final y = bounds.height / 2 - textHeight / 2;
+
+    return pointInRect(
+      SemiRectangle(
+        x: x - 4,
+        y: y - 4,
+        width: textWidth + 8,
+        height: textHeight + 8,
+      ),
+      e.posX,
+      e.posY,
+    );
+  }
+
+  /// `onSelect` (`uri-cell.tsx:104-108`): clicking the link text must not
+  /// move the selection.
+  @override
+  void onSelect(SemiCellEventArgs args) {
+    if (_isOverLinkText(args)) args.preventDefault?.call();
+  }
+
+  /// `onClick` (`uri-cell.tsx:109-116`).
+  @override
+  SemiGridCell? onClick(SemiCellEventArgs args) {
+    if (_isOverLinkText(args)) {
+      (args.cell as SemiUriCell).onClickUri?.call(
+        args.location,
+        (args.cell as SemiUriCell).data,
+      );
+    }
+    return null;
+  }
+
+  @override
   SemiGridCell? onPaste(
     String toPaste,
     SemiGridCell cell,
@@ -570,6 +635,14 @@ class SemiMarkerCellRenderer extends SemiCellRenderer {
 
   @override
   bool get needsHoverPosition => true;
+
+  /// `measure: () => 44` (`marker-cell.tsx:10`).
+  @override
+  double? measure(
+    SemiGridCell cell,
+    SemiDataGridTheme theme,
+    SemiTextMetrics metrics,
+  ) => 44;
 
   @override
   void draw(SemiDrawCellArgs args) {

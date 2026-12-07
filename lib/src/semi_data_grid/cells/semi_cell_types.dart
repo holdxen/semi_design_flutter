@@ -125,6 +125,7 @@ class SemiDrawHeaderArgs {
     required this.menuBounds,
     this.hoverX,
     this.hoverY,
+    required this.spriteManager,
   });
 
   final Canvas canvas;
@@ -148,6 +149,10 @@ class SemiDrawHeaderArgs {
   final double? hoverX;
   final double? hoverY;
 
+  /// `spriteManager` (`data-grid-types.ts:54`): lets a custom header draw the
+  /// named sprites the grid has loaded.
+  final SemiSpriteManager? spriteManager;
+
   SemiDrawHeaderArgs copyWith({int? columnIndex}) => SemiDrawHeaderArgs(
     canvas: canvas,
     theme: theme,
@@ -161,6 +166,7 @@ class SemiDrawHeaderArgs {
     menuBounds: menuBounds,
     hoverX: hoverX,
     hoverY: hoverY,
+    spriteManager: spriteManager,
   );
 }
 

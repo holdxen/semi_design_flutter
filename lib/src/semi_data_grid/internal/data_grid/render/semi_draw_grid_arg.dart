@@ -38,10 +38,16 @@ class SemiGroupAction {
     required this.title,
     required this.onClick,
     this.icon,
+    this.sprite,
   });
 
   final String title;
   final IconData? icon;
+
+  /// `icon` as a sprite name (`data-grid-types.ts:34`). Takes precedence over
+  /// [icon] when the grid has a sprite manager, which is what lets a caller
+  /// use the built-in `renameIcon` art instead of a font glyph.
+  final SemiColumnIcon? sprite;
 
   /// Upstream receives the `GridMouseGroupHeaderEventArgs`; the group name is
   /// already closed over by the callback's owner, so only the bounds that the
