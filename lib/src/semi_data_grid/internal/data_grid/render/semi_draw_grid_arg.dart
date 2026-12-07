@@ -160,6 +160,7 @@ class SemiDrawGridArg {
     this.resizeIndicator = SemiResizeIndicator.full,
     this.imageLoader,
     this.spriteManager,
+    this.onCursorOverride,
   });
 
   final double width;
@@ -219,4 +220,8 @@ class SemiDrawGridArg {
   /// no-op, which is what upstream gets from `headerIcons: undefined` merged
   /// with an empty built-in map — see [SemiDataGridProps.headerIcons].
   final SemiSpriteManager? spriteManager;
+
+  /// Collects `renderer` cursor claims for the hovered cell
+  /// (`data-grid.tsx:789-793`).
+  final void Function(MouseCursor cursor)? onCursorOverride;
 }

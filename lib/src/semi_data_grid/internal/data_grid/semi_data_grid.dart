@@ -364,6 +364,34 @@ class _SemiDataGridState extends State<SemiDataGrid>
   int _lastUpTime = 0;
   MouseCursor? _cursor;
 
+  /// `drawCursorOverride` (`data-grid.tsx:420`): the shape the hovered
+  /// renderer claimed during the last paint.
+  MouseCursor? _rendererCursor;
+
+  /// Stable tear-off for `SemiDrawGridArg.onCursorOverride`, so `_argEquals`
+  /// can compare it by identity. Only the hovered cell is handed a
+  /// non-null `overrideCursor`, so at most one cell claims per frame.
+  ///
+  /// Paint runs after the cursor was computed, so a claim has to re-enter the
+  /// cursor decision on the next frame — upstream's `setDrawCursorOverride`
+  /// gets that for free by re-rendering.
+  void _onCursorOverride(MouseCursor cursor) {
+    _rendererCursor = cursor;
+    if (_cursorScheduled || _cursor == cursor) return;
+    _cursorScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _cursorScheduled = false;
+      if (!mounted) return;
+      final args = _hoveredArgs;
+      if (args == null) return;
+      // The claim just recorded is the freshest information available, so the
+      // chain is re-run with it rather than from scratch.
+      _setCursor(_cursorFor(args, includeRendererClaim: true));
+    });
+  }
+
+  bool _cursorScheduled = false;
+
   /// `useMemo(() => mapColumns(columns, freezeColumns), [columns,
   /// freezeColumns])` — the Web version derives the mapped list once per
   /// column change, but this port re-derived it on every call, so
@@ -1248,13 +1276,22 @@ class _SemiDataGridState extends State<SemiDataGrid>
         row < range.y + range.height;
     // No child: the surrounding [Positioned] gives this node the cell's rect,
     // which is what a screen reader uses for touch exploration.
+    final isFocused = focused != null && focused.col == col && focused.row == row;
     return Semantics(
       container: true,
       button: true,
       label: _accessibilityLabel(cell),
       selected: selected,
       readOnly: semiIsInnerOnlyCell(cell) || !semiIsReadWriteCell(cell),
-      focused: focused != null && focused.col == col && focused.row == row,
+      focused: isFocused,
+      // `tabIndex={-1}` + `onFocusCapture` (`data-grid.tsx:1834-1845`): each
+      // cell is its own focus target, and gaining that focus reports the
+      // location so the editor can move the selection there.
+      focusable: true,
+      onDidGainAccessibilityFocus: () {
+        if (isFocused) return;
+        p.onCellFocused(SemiItem(col, row));
+      },
       onTap: () => _accessibilityActivate(col, row),
     );
   }
@@ -1393,6 +1430,10 @@ class _SemiDataGridState extends State<SemiDataGrid>
               : (args is SemiGridGroupHeaderMouseArgs ? args.location : null));
 
     final same = semiMouseArgsAreEqual(_hoveredArgs, args);
+    // `setDrawCursorOverride(undefined)` on every hover update
+    // (`data-grid.tsx:868,1323`): a claim only lives until the next paint
+    // re-establishes it, so moving off a link drops back to the plain cursor.
+    _rendererCursor = null;
     _hoveredArgs = args;
     _pointer = event.localPosition;
     _pointerInside = true;
@@ -1492,28 +1533,73 @@ class _SemiDataGridState extends State<SemiDataGrid>
     }
   }
 
-  void _updateCursor(SemiGridMouseArgs args) {
+  void _updateCursor(SemiGridMouseArgs args) =>
+      _setCursor(_cursorFor(args, includeRendererClaim: true));
+
+  /// The full cursor chain (`data-grid.tsx:973-987`).
+  ///
+  /// [includeRendererClaim] is false for the follow-up pass scheduled by
+  /// [_onCursorOverride]: that pass exists to fall back to the cell's own
+  /// cursor *after* a renderer stopped claiming, so it must not read the
+  /// stale claim back.
+  MouseCursor? _cursorFor(
+    SemiGridMouseArgs args, {
+    required bool includeRendererClaim,
+  }) {
     final p = widget.props;
-    // `canDrag || isResizing ? "col-resize"` (`data-grid.tsx:973-983`), where
+    // `canDrag || isResizing ? "col-resize"` (`:973-980`), where
     // `canDrag = hoveredOnEdge`. Both edge kinds count: this port's
     // [_hoveredOnEdge] is the out-of-bounds padding that `_detectResizeStart`
     // uses to resize the last column, and [_onHeaderResizeEdge] is upstream's.
-    // The old `cell && allowResize` arm showed a resize cursor over every cell
-    // the moment `allowResize` is wired, which upstream never does.
     final wantsResize =
         p.isResizing || _hoveredOnEdge || _onHeaderResizeEdge(args);
-    // `overFill || isFilling ? "crosshair"` (`data-grid.tsx:978-981`).
-    final wantsCrosshair = !wantsResize &&
-        (p.isFilling || (args is SemiGridCellMouseArgs && args.isFillHandle));
-    final next = wantsResize
-        ? SystemMouseCursors.resizeColumn
-        : wantsCrosshair
-        ? SystemMouseCursors.precise
-        : null;
-    if (next != _cursor) {
-      _cursor = next;
-      setState(() {});
+    if (wantsResize) return SystemMouseCursors.resizeColumn;
+
+    // `overFill || isFilling ? "crosshair"` (`:978-981`).
+    if (p.isFilling || (args is SemiGridCellMouseArgs && args.isFillHandle)) {
+      return SystemMouseCursors.precise;
     }
+
+    // `cursorOverride !== undefined ? cursorOverride : ...` (`:982-984`):
+    // a renderer's paint-time claim (URI links) outranks everything below.
+    if (includeRendererClaim && _rendererCursor != null) {
+      return _rendererCursor;
+    }
+
+    final location = _locationOf(args);
+    if (args is SemiGridHeaderMouseArgs) {
+      // `headerHovered` (`:958-963`): a header that is not the row marker and
+      // does not opt out of the marker.
+      final mapped = _mappedColumnsOf(p);
+      final isRowMarkerHeader = !p.firstColAccessible && location.col == 0;
+      final disabled = location.col < mapped.length &&
+          mapped[location.col].extension?.headerRowMarkerDisabled == true;
+      return isRowMarkerHeader || disabled ? null : SystemMouseCursors.click;
+    }
+    if (args is SemiGridGroupHeaderMouseArgs) {
+      // `groupHeaderHovered` (`:964`).
+      return SystemMouseCursors.click;
+    }
+    if (args is SemiGridCellMouseArgs &&
+        location.row >= 0 &&
+        location.row < p.rows) {
+      final cell = p.getCellContent(location, true);
+      // `cell.cursor` wins over the affordance guesses (`:982`).
+      if (cell.cursor != null) return cell.cursor;
+      // `clickableInnerCellHovered` / `editableBoolHovered` (`:966-972`).
+      final clickable = cell.kind == SemiCellKind.newRow ||
+          (cell.kind == SemiCellKind.marker &&
+              (cell as SemiMarkerCell).markerKind != SemiMarkerKind.number);
+      final editableBool = cell is SemiBooleanCell && cell.isEditable;
+      return clickable || editableBool ? SystemMouseCursors.click : null;
+    }
+    return null;
+  }
+
+  void _setCursor(MouseCursor? next) {
+    if (next == _cursor) return;
+    _cursor = next;
+    setState(() {});
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -1627,6 +1713,7 @@ class _SemiDataGridState extends State<SemiDataGrid>
       minimumCellWidth: p.minimumCellWidth,
       imageLoader: _imageLoader,
       spriteManager: _spriteManager,
+      onCursorOverride: _onCursorOverride,
     );
 
     return Focus(

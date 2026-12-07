@@ -505,6 +505,12 @@ class SemiDataGridPainter extends CustomPainter {
       metrics: arg.metrics,
       imageLoader: arg.imageLoader,
       spriteManager: arg.spriteManager,
+      // `overrideCursor: hoverX !== undefined ? overrideCursor : undefined`
+      // (`data-grid-render.cells.ts:533`): only the hovered cell may claim
+      // the pointer shape.
+      overrideCursor: hoverX == null
+          ? null
+          : (cursor) => arg.onCursorOverride?.call(cursor),
       requestAnimationFrame: ([state]) => animationFrameRequested = true,
     );
 
@@ -1503,6 +1509,9 @@ class SemiDataGridPainter extends CustomPainter {
         a.resizeColumn == b.resizeColumn &&
         a.resizeIndicator == b.resizeIndicator &&
         identical(a.imageLoader, b.imageLoader) &&
-        identical(a.spriteManager, b.spriteManager);
+        identical(a.spriteManager, b.spriteManager) &&
+        // Identity: the grid hands over one stable tear-off per build, so this
+        // only differs when the pointer moved to a different cell.
+        a.onCursorOverride == b.onCursorOverride;
   }
 }

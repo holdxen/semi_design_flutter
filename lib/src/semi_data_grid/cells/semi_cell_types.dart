@@ -39,6 +39,7 @@ class SemiDrawCellArgs {
     this.requestAnimationFrame,
     this.imageLoader,
     this.spriteManager,
+    this.overrideCursor,
   });
 
   final Canvas canvas;
@@ -72,6 +73,13 @@ class SemiDrawCellArgs {
   /// renderer is handed (header icons, `addIcon`, `menuIcon`).
   final SemiSpriteManager? spriteManager;
 
+  /// `overrideCursor` (`cell-types.ts:37`): a renderer calls it while drawing
+  /// the hovered cell to claim the pointer shape — the URI cell uses it for
+  /// the over-a-link `pointer` (`uri-cell.tsx:71-77`). Null when the cell is
+  /// not hovered, matching upstream's `hoverX !== undefined ? overrideCursor :
+  /// undefined`.
+  final void Function(MouseCursor cursor)? overrideCursor;
+
   SemiDrawCellArgs copyWith({
     int? col,
     SemiRectangle? rect,
@@ -96,6 +104,7 @@ class SemiDrawCellArgs {
     requestAnimationFrame: requestAnimationFrame,
     imageLoader: imageLoader,
     spriteManager: spriteManager,
+    overrideCursor: overrideCursor,
   );
 }
 

@@ -4663,6 +4663,59 @@ void main() {
       expect(clicked, isEmpty, reason: 'hoverEffect is required');
     });
 
+    testWidgets('a linky uri cell shows a pointer cursor over the link', (
+      tester,
+    ) async {
+      // `overrideCursor("pointer")` (`uri-cell.tsx:71-77`), fed back through
+      // `drawCursorOverride` (`data-grid.tsx:420,789-793`).
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          content: (item) => item == const SemiItem(0, 0)
+              ? SemiUriCell(
+                  data: 'https://example.com/a',
+                  displayData: 'link',
+                  hoverEffect: true,
+                  onClickUri: (_, _) {},
+                )
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      List<MouseCursor> gridCursors() => tester
+          .widgetList<MouseRegion>(
+            find.descendant(
+              of: find.byType(SemiDataGrid),
+              matching: find.byType(MouseRegion),
+            ),
+          )
+          .map((r) => r.cursor)
+          .toList();
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+
+      // Over the link text. The claim arrives during paint, so it takes one
+      // more frame to reach the cursor (`_onCursorOverride`'s post-frame).
+      await mouse.moveTo(const Offset(10, 45));
+      await tester.pump();
+      await tester.pump();
+      expect(gridCursors(), contains(SystemMouseCursors.click));
+
+      // Off the text but still in the cell: back to the plain cursor.
+      await mouse.moveTo(const Offset(90, 45));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        gridCursors(),
+        isNot(contains(SystemMouseCursors.click)),
+        reason: 'the claim must not outlive the link hit',
+      );
+    });
+
     testWidgets('bubble cells open a read-only editor', (tester) async {
       await tester.pumpWidget(
         buildEditor(
@@ -6575,6 +6628,43 @@ void main() {
       ];
       expect(titles, ['C0', 'C1']);
       handle.dispose();
+    });
+
+    testWidgets('every exposed cell is its own focus target', (tester) async {
+      // `tabIndex={-1}` on the `td` plus `onFocusCapture`
+      // (`data-grid.tsx:1834-1845`): a reader can move cell by cell, and
+      // gaining that focus reports the location as `onCellFocused`.
+      final handle = tester.ensureSemantics();
+      final focused = <SemiItem>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 3,
+          columnCount: 2,
+          onCellFocused: focused.add,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cell = tester.getSemantics(find.bySemanticsLabel('r1 c0'));
+      final data = cell.getSemanticsData();
+      // `isFocusable` is deprecated: a non-null `isFocused` tristate means the
+      // node can hold accessibility focus.
+      expect(data.flagsCollection.isFocused, isNot(ui.Tristate.none));
+      // The node keeps the real cell geometry, so touch exploration lands on
+      // the right box.
+      expect(cell.rect.size, const Size(100, 32));
+      // Every neighbouring cell is its own target rather than sharing the
+      // grid root.
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('r1 c1'))
+            .getSemanticsData()
+            .flagsCollection
+            .isFocused,
+        isNot(ui.Tristate.none),
+      );
+      handle.dispose();
+      expect(focused, isEmpty, reason: 'focus only moves on a real reader');
     });
 
     testWidgets('an edit refreshes the accessibility labels', (tester) async {
@@ -9030,6 +9120,7 @@ void main() {
     Object? resizeIndicator,
     Object? imageLoader,
     Object? spriteManager,
+    Object? onCursorOverride,
   }
   ) {
     return SemiDrawGridArg(
@@ -9080,6 +9171,8 @@ void main() {
     resizeIndicator: resizeIndicator as SemiResizeIndicator? ?? base.resizeIndicator,
     imageLoader: imageLoader as SemiImageWindowLoader? ?? base.imageLoader,
     spriteManager: spriteManager as SemiSpriteManager? ?? base.spriteManager,
+    onCursorOverride:
+        onCursorOverride as void Function(MouseCursor)? ?? base.onCursorOverride,
     );
   }
 
@@ -9150,6 +9243,10 @@ void main() {
       'resizeIndicator': (base) => copyArg(base, resizeIndicator: SemiResizeIndicator.none),
       'imageLoader': (base) => copyArg(base, imageLoader: SemiImageWindowLoader()),
       'spriteManager': (base) => copyArg(base, spriteManager: SemiSpriteManager(icons: const {}, settled: () {})),
+      'onCursorOverride': (base) => copyArg(
+        base,
+        onCursorOverride: (MouseCursor cursor) {},
+      ),
     };
 
     test('an arg rebuilt from equal values does not repaint', () {
@@ -9227,7 +9324,7 @@ void main() {
           reason: 'changing ${entry.key} must repaint',
         );
       }
-      expect(changes, hasLength(47));
+      expect(changes, hasLength(48));
     });
 
     test('the arg declares no field that _argEquals ignores', () {
@@ -9559,9 +9656,12 @@ void main() {
     testWidgets('an edge you cannot resize through is not a resize edge', (
       tester,
     ) async {
+      // Not resizable, but it is still a header, so the cursor is the
+      // clickable pointer rather than the resize affordance
+      // (`data-grid.tsx:985-987`: `headerHovered ? "pointer" : "default"`).
       expect(
         await cursorAt(tester, at: const Offset(99, 15), allowResize: false),
-        MouseCursor.defer,
+        SystemMouseCursors.click,
       );
     });
   });

@@ -389,6 +389,27 @@ class SemiUriCellRenderer extends SemiCellRenderer {
       _ => args.rect.x + theme.cellHorizontalPadding,
     };
     final dy = args.rect.y + args.rect.height / 2 - painter.height / 2;
+
+    // `if (overrideCursor !== undefined && isLinky && hoverX !== undefined)`
+    // (`uri-cell.tsx:71-77`): hovering the link text switches to a pointer.
+    final hoverX = args.hoverX;
+    final hoverY = args.hoverY;
+    final override = args.overrideCursor;
+    if (override != null &&
+        cell.hoverEffect &&
+        cell.onClickUri != null &&
+        hoverX != null &&
+        hoverY != null) {
+      final cellX = dx - args.rect.x;
+      final cellY = dy - args.rect.y;
+      if (hoverX >= cellX - 4 &&
+          hoverX <= cellX - 4 + painter.width + 8 &&
+          hoverY >= cellY - 4 &&
+          hoverY <= cellY - 4 + painter.height + 8) {
+        override(SystemMouseCursors.click);
+      }
+    }
+
     painter.paint(args.canvas, Offset(dx, dy));
     args.canvas.drawLine(
       Offset(dx, dy + painter.height - 1),
