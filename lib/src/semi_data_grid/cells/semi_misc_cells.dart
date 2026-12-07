@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import '../common/semi_utils.dart';
 import '../internal/data_grid/render/semi_draw_checkbox.dart';
 import '../internal/data_grid/render/semi_draw_text.dart';
+import '../internal/data_grid/semi_sprite_manager.dart';
 import '../internal/data_grid_overlay_editor/private/semi_bubbles_overlay_editor.dart';
 import '../internal/data_grid_overlay_editor/private/semi_drilldown_overlay_editor.dart';
 import '../internal/data_grid_overlay_editor/private/semi_markdown_overlay_editor.dart';
@@ -572,49 +573,103 @@ class SemiMarkerCellRenderer extends SemiCellRenderer {
 
   @override
   void draw(SemiDrawCellArgs args) {
+    // `drawMarkerRowCell` (`marker-cell.tsx:51-109`).
     final cell = args.cell as SemiMarkerCell;
     final rect = args.rect;
     final theme = args.theme;
     final canvas = args.canvas;
+    final hover = args.hoverAmount;
 
     final drawCheckbox =
         cell.markerKind == SemiMarkerKind.checkbox ||
         cell.markerKind == SemiMarkerKind.both ||
-        (cell.markerKind == SemiMarkerKind.checkboxVisible &&
-            args.hoverAmount > 0);
+        (cell.markerKind == SemiMarkerKind.checkboxVisible && hover > 0);
     final drawNumber =
         cell.markerKind == SemiMarkerKind.number ||
         cell.markerKind == SemiMarkerKind.both;
 
     if (drawCheckbox) {
-      drawCheckboxShape(
-        canvas,
-        theme,
-        cell.checked,
-        rect.x,
-        rect.y,
-        rect.width,
-        rect.height,
-        style: cell.checkboxStyle,
-        highlighted: args.highlighted,
-        hoverX: args.hoverX ?? -20,
-        hoverY: args.hoverY ?? -20,
-      );
-    } else if (drawNumber) {
+      // A checkbox that is not checked ramps in with hover; a checked one is
+      // always opaque (`checkedboxAlpha`). The drag handle pushes the box
+      // right so the grip has room (`offsetAmount`).
+      // `checkedboxAlpha` (`marker-cell.tsx:62`): checked is always opaque,
+      // `checkbox-visible` ramps 0.6→1 with hover, the rest ramps 0→1.
+      final checked = cell.checked == SemiBooleanValue.checked;
+      final alpha = checked
+          ? 1.0
+          : cell.markerKind == SemiMarkerKind.checkboxVisible
+          ? 0.6 + 0.4 * hover
+          : hover;
+      if (alpha > 0) {
+        final offsetAmount = cell.drawHandle
+            ? 7 * (checked ? hover : 1.0)
+            : 0.0;
+        canvas.saveLayer(
+          Rect.fromLTWH(rect.x, rect.y, rect.width, rect.height),
+          Paint()
+            ..color = const Color(0xFFFFFFFF).withValues(alpha: alpha),
+        );
+        drawCheckboxShape(
+          canvas,
+          theme,
+          cell.checked,
+          cell.drawHandle ? rect.x + offsetAmount : rect.x,
+          rect.y,
+          cell.drawHandle ? rect.width - offsetAmount : rect.width,
+          rect.height,
+          style: cell.checkboxStyle,
+          highlighted: args.highlighted,
+          hoverX: args.hoverX ?? -20,
+          hoverY: args.hoverY ?? -20,
+        );
+        canvas.restore();
+
+        if (cell.drawHandle) {
+          // Grip: two columns of three 2×2 dots, visible with hover
+          // (`marker-cell.tsx:84-95`).
+          if (hover > 0) {
+            final paint = Paint()
+              ..color = theme.textLight.withValues(alpha: hover);
+            for (final xOffset in const [3.0, 6.0]) {
+              for (final yOffset in const [-5.0, -1.0, 3.0]) {
+                canvas.drawRect(
+                  Rect.fromLTWH(
+                    rect.x + xOffset,
+                    rect.y + rect.height / 2 + yOffset,
+                    2,
+                    2,
+                  ),
+                  paint,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    if (drawNumber &&
+        (cell.markerKind == SemiMarkerKind.number ||
+            cell.checked == SemiBooleanValue.unchecked)) {
       final metrics = args.metrics ?? SemiTextMetrics();
-      // `const text = index.toString()` (`marker-cell.tsx:106`) where
-      // `index` is `cell.row`, already offset by `rowMarkerStartIndex`.
-      final painter = metrics.painter(
-        '${cell.row}',
-        theme.markerTextStyle.copyWith(color: theme.textMedium),
-      );
-      painter.paint(
-        canvas,
-        Offset(
-          rect.x + rect.width / 2 - painter.width / 2,
-          rect.y + rect.height / 2 - painter.height / 2,
-        ),
-      );
+      var alpha = 1.0;
+      if (cell.markerKind == SemiMarkerKind.both) alpha = 1 - hover;
+      if (alpha > 0) {
+        // `const text = index.toString()` (`marker-cell.tsx:106`) where
+        // `index` is `cell.row`, already offset by `rowMarkerStartIndex`.
+        final painter = metrics.painter(
+          '${cell.row}',
+          theme.markerTextStyle.copyWith(
+            color: theme.textLight.withValues(alpha: alpha),
+          ),
+        );
+        painter.paint(
+          canvas,
+          Offset(
+            rect.x + rect.width / 2 - painter.width / 2,
+            rect.y + rect.height / 2 - painter.height / 2,
+          ),
+        );
+      }
     }
   }
 }
@@ -685,27 +740,101 @@ class SemiNewRowCellRenderer extends SemiCellRenderer {
   SemiCellKind get kind => SemiCellKind.newRow;
 
   @override
+  bool get needsHover => true;
+
+  @override
   void draw(SemiDrawCellArgs args) {
+    // `drawNewRowCell` (`new-row-cell.tsx:14-58`).
     final cell = args.cell as SemiNewRowCell;
     final rect = args.rect;
     final theme = args.theme;
     final metrics = args.metrics ?? SemiTextMetrics();
+    final canvas = args.canvas;
+    final hover = args.hoverAmount;
 
-    // `+` glyph stands in for the add icon until the sprite system is ported.
-    final plus = metrics.painter(
-      '+',
+    // The tinted hover plate, one pixel in so the grid lines survive.
+    if (hover > 0) {
+      canvas.drawRect(
+        Rect.fromLTWH(rect.x + 1, rect.y + 1, rect.width, rect.height - 2),
+        Paint()
+          ..color = theme.bgHeaderHovered.withValues(alpha: hover),
+      );
+    }
+
+    // `const alwaysShowIcon = data !== ""` — a hint pins the icon opaque.
+    final alwaysShowIcon = cell.hint.isNotEmpty;
+    var textX = 0.0;
+
+    final icon = cell.icon;
+    final spriteManager = args.spriteManager;
+    if (icon != null && spriteManager != null) {
+      const padding = 8.0;
+      final size = rect.height - padding;
+      spriteManager.drawSprite(
+        icon,
+        SemiSpriteVariant.normal,
+        canvas,
+        rect.x + padding / 2,
+        rect.y + padding / 2,
+        size,
+        theme,
+        alwaysShowIcon ? 1 : hover,
+      );
+      textX = size;
+    } else {
+      // No sprite: the plus is drawn as two rounded 2px strokes, growing in
+      // from 12px as the row fades in.
+      textX = 24;
+      final finalLineSize = 12.0;
+      final lineSize = alwaysShowIcon ? finalLineSize : hover * finalLineSize;
+      final xTranslate = alwaysShowIcon ? 0.0 : (1 - hover) * finalLineSize * 0.5;
+      final padPlus = theme.cellHorizontalPadding + 4;
+      if (lineSize > 0) {
+        final cx = rect.x + padPlus + xTranslate + lineSize * 0.5;
+        final cy = rect.y + rect.height / 2;
+        final half = lineSize * 0.5;
+        final paint = Paint()
+          ..color = theme.bgIconHeader
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(
+          Offset(cx - half, cy),
+          Offset(cx + half, cy),
+          paint,
+        );
+        canvas.drawLine(
+          Offset(cx, cy - half),
+          Offset(cx, cy + half),
+          paint,
+        );
+      }
+    }
+
+    final hint = cell.hint;
+    if (hint.isEmpty) return;
+    final painter = metrics.painter(
+      hint,
       theme.baseTextStyle.copyWith(color: theme.textMedium),
-    );
-    var x = rect.x + theme.cellHorizontalPadding;
-    plus.paint(args.canvas, Offset(x, rect.y + rect.height / 2 - plus.height / 2));
-    x += plus.width + 6;
-
-    final hint = metrics.painter(
-      cell.hint,
-      theme.baseTextStyle.copyWith(color: theme.textLight),
-      maxWidth: math.max(1, rect.right - theme.cellHorizontalPadding - x),
+      maxWidth: math.max(
+        1,
+        rect.right - theme.cellHorizontalPadding - textX - rect.x,
+      ),
       ellipsis: true,
     );
-    hint.paint(args.canvas, Offset(x, rect.y + rect.height / 2 - hint.height / 2));
+    painter.paint(
+      canvas,
+      Offset(
+        rect.x + textX + theme.cellHorizontalPadding + 0.5,
+        rect.y + rect.height / 2 - painter.height / 2,
+      ),
+    );
   }
+
+  /// `measure: () => 200` (`new-row-cell.tsx:9`).
+  @override
+  double? measure(
+    SemiGridCell cell,
+    SemiDataGridTheme theme,
+    SemiTextMetrics metrics,
+  ) => 200;
 }

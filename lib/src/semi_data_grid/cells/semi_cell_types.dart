@@ -11,6 +11,7 @@ import '../common/semi_image_window_loader.dart';
 import '../common/semi_data_grid_theme.dart';
 import '../internal/data_grid/semi_event_args.dart';
 import '../internal/data_grid/semi_geometry.dart';
+import '../internal/data_grid/semi_sprite_manager.dart';
 import '../internal/data_grid/semi_types.dart';
 
 export '../internal/data_grid/semi_types.dart';
@@ -37,6 +38,7 @@ class SemiDrawCellArgs {
     this.metrics,
     this.requestAnimationFrame,
     this.imageLoader,
+    this.spriteManager,
   });
 
   final Canvas canvas;
@@ -66,6 +68,10 @@ class SemiDrawCellArgs {
   /// `imageLoader` (`cell-types.ts:27`): resolved images for image cells.
   final SemiImageWindowLoader? imageLoader;
 
+  /// `spriteManager` (`cell-types.ts:28`): resolves the named sprites a
+  /// renderer is handed (header icons, `addIcon`, `menuIcon`).
+  final SemiSpriteManager? spriteManager;
+
   SemiDrawCellArgs copyWith({
     int? col,
     SemiRectangle? rect,
@@ -89,6 +95,7 @@ class SemiDrawCellArgs {
     metrics: metrics,
     requestAnimationFrame: requestAnimationFrame,
     imageLoader: imageLoader,
+    spriteManager: spriteManager,
   );
 }
 

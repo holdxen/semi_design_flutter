@@ -20,6 +20,7 @@ import 'package:flutter/services.dart';
 
 import '../cells/semi_cell_registry.dart';
 import '../cells/semi_cell_types.dart';
+import '../common/semi_image_window_loader.dart';
 import '../common/semi_is_hotkey.dart';
 import '../common/semi_math.dart';
 import '../common/semi_utils.dart';
@@ -147,6 +148,9 @@ class SemiDataEditorProps {
     this.onHeaderIndicatorClick,
     this.validateCell,
     this.provideEditor,
+    this.imageWindowLoader,
+    this.fixedShadowX = true,
+    this.fixedShadowY = true,
   });
 
   static bool _alwaysTrue(int col) => true;
@@ -436,6 +440,16 @@ class SemiDataEditorProps {
   /// in business coordinates, without the row-marker column.
   final SemiEditorProvider? Function(SemiGridCell cell, SemiItem location)?
   provideEditor;
+
+  /// `imageWindowLoader` (`data-editor.tsx:206` inherited): lets the caller
+  /// share or override the loader the image cells draw with. Null keeps a
+  /// private one inside the grid.
+  final SemiImageWindowLoader? imageWindowLoader;
+
+  /// `fixedShadowX` / `fixedShadowY` (`data-grid.tsx:84,89`): the soft inset
+  /// shadow at the frozen-column and frozen-row seams.
+  final bool fixedShadowX;
+  final bool fixedShadowY;
 }
 
 /// `SemiDataEditor`: `DataGrid` + selection + overlay editor + clipboard.
@@ -1831,15 +1845,13 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     );
     final span = cell.span;
     if (_markerOffset != 0 && span != null) {
-      // Spans are reported in user coordinates (`data-editor.tsx:1374-1379`).
-      cell = cell is SemiTextCell
-          ? cell.copyWith(
-              span: (
-                start: span.start + _markerOffset,
-                end: span.end + _markerOffset,
-              ),
-            )
-          : cell;
+      // Spans arrive in user coordinates and shift with the marker column for
+      // *every* cell kind — upstream spreads the span onto whatever the
+      // renderer returned (`data-editor.tsx:1373-1379`).
+      cell = cell.withSpan((
+        start: span.start + _markerOffset,
+        end: span.end + _markerOffset,
+      ));
     }
     return cell;
   }
@@ -2147,11 +2159,18 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   }
 
   /// Keyboard Enter/click activation on the already-selected cell.
+  ///
+  /// [location] is in business coordinates (that is what `onCellActivated`
+  /// reports), while the grid reports mangled bounds, so the marker column is
+  /// added back — the same offset the pointer path gets from `a.bounds`.
   void _reselectForKeyboard(
     SemiItem location,
     SemiCellActivation activation,
   ) {
-    final bounds = _gridController.getBounds(location.col, location.row);
+    final bounds = _gridController.getBounds(
+      location.col + _markerOffset,
+      location.row,
+    );
     if (bounds == null) return;
     _reselect(bounds, activation);
   }
@@ -2722,7 +2741,18 @@ class _SemiDataEditorState extends State<SemiDataEditor>
 
     // Edge autoscroll is a mouse-drag affordance; a touch scrolls itself.
     if (!args.isTouch) _updateScrollDir(args);
-    widget.props.onItemHovered?.call(args);
+    // `onItemHoveredImpl` (`data-editor.tsx:2808`) hands the owner a
+    // row-marker-free location; the internal branches above keep grid space.
+    widget.props.onItemHovered?.call(_businessArgs(args));
+  }
+
+  /// `{ ...args, location: [args.location[0] - rowMarkerOffset, row] }`
+  /// (`data-editor.tsx:2547,2808`): the mouse events the owner receives
+  /// report business columns.
+  SemiGridMouseArgs _businessArgs(SemiGridMouseArgs args) {
+    if (_markerOffset == 0) return args;
+    final location = _locationOf(args);
+    return _withLocation(args, location.col - _markerOffset, location.row);
   }
 
   /// The rect-drag branch of `onItemHoveredImpl` (`data-editor.tsx:2749-2805`).
@@ -2832,7 +2862,9 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       row = math.min(_groupedRows - 1, visible.y + visible.height);
     }
 
-    col = clampInt(col, 0, widget.props.columns.length - 1);
+    // `clamp(col, 0, mangledCols.length - 1)` (`data-editor.tsx:2845`):
+    // [col] is in grid space here, so the cap is the mangled column count.
+    col = clampInt(col, 0, _mangledColumns.length - 1);
     row = clampInt(row, 0, _mangledRows - 1);
 
     _onItemHovered(_withLocation(args, col, row));
@@ -2949,7 +2981,12 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     }
 
     _previousSelection = _selection;
-    _fillHandlePressed = isFillHandle;
+    // `mouseState` is React state upstream, so arming the fill handle repaints
+    // immediately — that is what turns the cursor into a crosshair
+    // (`data-editor.tsx:4290`).
+    if (isFillHandle != _fillHandlePressed) {
+      setState(() => _fillHandlePressed = isFillHandle);
+    }
     if (!args.isTouch && !isFillHandle) _handleSelect(args);
   }
 
@@ -2977,6 +3014,11 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   }
 
   /// `handleMaybeClick` (`data-editor.tsx:2367-2435`).
+  ///
+  /// Callbacks that reach the owner are in *business* coordinates, while the
+  /// grid-side ones (`renderer.onClick`, `onCellsEdited`) keep the mangled
+  /// position — upstream calls `onCellClicked?.([col - rowMarkerOffset, row],
+  /// ...)` right beside `mangledOnCellsEdited([{ location: a.location, ... }])`.
   bool _handleMaybeClick(SemiGridCellMouseArgs a) {
     final p = widget.props;
     final mouseDown = _mouseDownData;
@@ -2988,7 +3030,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
 
     if (isValidClick) {
       p.onCellClicked?.call(
-        a.location,
+        SemiItem(a.location.col - _markerOffset, a.location.row),
         SemiCellClickedEventArgs(
           shiftKey: a.shiftKey,
           ctrlKey: a.ctrlKey,
@@ -3075,7 +3117,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           : activationBehavior,
       pointerType: a.isTouch == true ? 'touch' : 'mouse',
     );
-    p.onCellActivated?.call(a.location, activation);
+    p.onCellActivated?.call(
+      SemiItem(a.location.col - _markerOffset, a.location.row),
+      activation,
+    );
     _reselect(a.bounds, activation);
     return true;
   }
@@ -3105,9 +3150,28 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           dropCol != null &&
           dragCol != dropCol &&
           _dragColActive) {
+        // `onColumnProposeMoveImpl` / `onColumnMovedImpl`
+        // (`data-editor.tsx:2659-2680`): both callbacks take business
+        // columns, and a completed move selects the destination column.
+        final from = dragCol - _markerOffset;
+        final to = dropCol - _markerOffset;
         final propose = widget.props.onColumnProposeMove;
-        if (propose == null || propose(dragCol, dropCol) != false) {
-          widget.props.onColumnMoved?.call(dragCol, dropCol);
+        if (propose == null || propose(from, to) != false) {
+          widget.props.onColumnMoved?.call(from, to);
+          if (widget.props.columnSelect != SemiSelectMode.none) {
+            // `setSelectedColumns(CompactSelection.fromSingleSelection
+            // (endIndex), undefined, true)` (`data-editor.tsx:2674-2676`).
+            // The behavior reads the helper's snapshot, so it is synced first.
+            _selectionState.selection = _selection;
+            _selectionState.createBehavior().setSelectedColumns(
+              newCols: SemiCompactSelection.fromSingleSelection(dropCol),
+              append: null,
+              allowMixed: true,
+            );
+            if (_selectionState.selection != _selection) {
+              _setGridSelection(_selectionState.selection, false);
+            }
+          }
         }
       }
       final dragRow = _dragRow;
@@ -3376,6 +3440,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   }
 
   Future<void> _paste() async {
+    // `if (!keybindings.paste) return;` (`data-editor.tsx:3583`). The shortcut
+    // `Actions` call `_paste` directly, so the gate cannot live in the key
+    // handler alone.
+    if (!semiKeysWithDefaults(widget.props.keybindings).paste) return;
     if (widget.props.getCellsForSelection == null) return;
     await semiPaste(
       focused: _focused,
@@ -3738,7 +3806,12 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           theme: _theme,
           verticalBorder: p.verticalBorder,
           onItemHovered: _onItemHovered,
-          onMouseMove: p.onMouseMove ?? (_) {},
+          // `onMouseMoveImpl` (`data-editor.tsx:2543-2549`) wraps the callback
+          // so the owner sees business columns; the drag/resize bookkeeping
+          // above reads the grid-space position from `onPointerMoveRaw`.
+          onMouseMove: p.onMouseMove == null
+              ? (_) {}
+              : (args) => p.onMouseMove!(_businessArgs(args)),
           onPointerMoveRaw: _onPointerMoveRaw,
           onMouseDown: _onMouseDown,
           onMouseUp: _onMouseUp,
@@ -3755,6 +3828,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           prelightCells: _searchResults.isEmpty ? null : _searchResults,
           disabledRows: _disabledRows,
           isResizing: _resizeCol != null,
+          // `isFilling={mouseState?.fillHandle === true}`
+          // (`data-editor.tsx:4290`): a held fill handle switches the cursor
+          // to a crosshair for the whole drag.
+          isFilling: _fillHandlePressed,
           // `isDragging={dragColActive}` (`data-grid-dnd.tsx:436`).
           isDragging: _dragColActive,
           // `allowResize={canResize}` (`data-grid-dnd.tsx:440`).
@@ -3791,6 +3868,9 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           metrics: _metrics,
           minimumCellWidth: 10,
           a11yRevision: _a11yRevision,
+          imageLoader: p.imageWindowLoader,
+          fixedShadowX: p.fixedShadowX,
+          fixedShadowY: p.fixedShadowY,
         );
 
         // `.semi-light-scrollbar`: reveal on grid hover and while scrolling,

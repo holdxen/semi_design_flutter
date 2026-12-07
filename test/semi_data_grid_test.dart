@@ -46,6 +46,40 @@ class FrameCountingRenderer extends SemiCellRenderer {
   void draw(SemiDrawCellArgs args) => frameTimes.add(args.frameTime);
 }
 
+/// Records the location [`SemiCellRenderer.onClick`] is handed, so a test can
+/// tell grid coordinates (row-marker column included) from business ones.
+class RecordingClickRenderer extends SemiCellRenderer {
+  RecordingClickRenderer(this.locations);
+
+  final List<SemiItem> locations;
+
+  @override
+  SemiCellKind get kind => SemiCellKind.text;
+
+  @override
+  void draw(SemiDrawCellArgs args) {}
+
+  @override
+  SemiGridCell? onClick(SemiCellEventArgs args) {
+    locations.add(args.location);
+    return null;
+  }
+}
+
+/// Records every cell handed to `draw`, so a test can inspect the geometry the
+/// painter received after the editor mangled the content.
+class RecordingDrawRenderer extends SemiCellRenderer {
+  RecordingDrawRenderer(this.cells);
+
+  final List<SemiGridCell> cells;
+
+  @override
+  SemiCellKind get kind => SemiCellKind.number;
+
+  @override
+  void draw(SemiDrawCellArgs args) => cells.add(args.cell);
+}
+
 /// Stable tear-offs for the repaint fixture: `SemiDrawGridArg` compares
 /// function props by identity, so a closure created per build would force a
 /// repaint and hide the very thing under test.
@@ -1886,6 +1920,7 @@ void main() {
       bool hasMenu = false,
       void Function(int col, SemiRectangle bounds)? onHeaderMenuClick,
       void Function(SemiGridMouseArgs args)? onMouseMove,
+      void Function(SemiGridMouseArgs args)? onItemHovered,
       SemiRowGroupingOptions? rowGrouping,
       SemiTrailingRowOptions? trailingRowOptions,
       FutureOr<Object?> Function()? onRowAppended,
@@ -1911,6 +1946,10 @@ void main() {
       provideEditor,
       SemiDataEditorController? controller,
       void Function(SemiGridKeyArgs event)? onKeyDown,
+      SemiImageWindowLoader? imageWindowLoader,
+      bool fixedShadowX = true,
+      bool fixedShadowY = true,
+      Map<String, SemiSpriteFn>? headerIcons,
     }) {
       edits = [];
       selectionLog = [];
@@ -1968,6 +2007,7 @@ void main() {
             onGroupHeaderClicked: onGroupHeaderClicked,
             onHeaderMenuClick: onHeaderMenuClick,
             onMouseMove: onMouseMove,
+            onItemHovered: onItemHovered,
             onColumnAppended: onColumnAppended == null
                 ? null
                 : () {
@@ -1993,6 +2033,10 @@ void main() {
             rowHeight: const SemiRowHeight.fixed(32),
             headerHeight: 32,
             onKeyDown: onKeyDown ?? (_) {},
+            imageWindowLoader: imageWindowLoader,
+            fixedShadowX: fixedShadowX,
+            fixedShadowY: fixedShadowY,
+            headerIcons: headerIcons,
             onDelete: onDelete,
             onPaste: onPaste,
             onCellsEdited: (items) {
@@ -2269,6 +2313,223 @@ void main() {
       TargetPlatform.windows,
       TargetPlatform.macOS,
     }));
+
+    // Row markers shift every column one to the right in grid space. The
+    // callbacks the owner receives must still report business columns
+    // (`data-editor.tsx:2372,2429,2547,2808`); otherwise a host that stores
+    // `onCellClicked`'s column writes one column too far.
+    group('row markers keep mouse callbacks in business columns', () {
+      // 200 rows => the marker column is 36px wide, so user column 0 starts
+      // at x=36 and column 1 at x=136.
+      const markers = SemiRowMarkerOptions();
+
+      testWidgets('onCellClicked reports the business column', (tester) async {
+        final clicks = <SemiItem>[];
+        await tester.pumpWidget(
+          buildEditor(
+            rowMarkers: markers,
+            onCellClicked: (item, _) => clicks.add(item),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+
+        expect(clicks, [const SemiItem(1, 0)]);
+        expect(selectionLog.last.current!.cell, const SemiItem(1, 0));
+      });
+
+      testWidgets('pointer activation reports the business column', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          buildEditor(
+            rowMarkers: markers,
+            content: (_) => const SemiTextCell(
+              data: 'x',
+              displayData: 'x',
+              activationBehaviorOverride:
+                  SemiCellActivationBehavior.singleClick,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+
+        expect(activationLog, ['[1, 0]:pointer']);
+      });
+
+      testWidgets('onItemHovered and onMouseMove report business columns', (
+        tester,
+      ) async {
+        SemiItem locationOf(SemiGridMouseArgs args) => switch (args) {
+          SemiGridCellMouseArgs a => a.location,
+          SemiGridHeaderMouseArgs a => a.location,
+          SemiGridGroupHeaderMouseArgs a => a.location,
+          SemiGridOutOfBoundsMouseArgs a => a.location,
+        };
+        final moved = <SemiItem>[];
+        final hovered = <SemiItem>[];
+        await tester.pumpWidget(
+          buildEditor(
+            rowMarkers: markers,
+            onMouseMove: (args) => moved.add(locationOf(args)),
+            onItemHovered: (args) => hovered.add(locationOf(args)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: const Offset(160, 45));
+        await tester.pump();
+        await gesture.moveTo(const Offset(165, 45));
+        await tester.pump();
+
+        expect(hovered, contains(const SemiItem(1, 0)));
+        expect(moved, contains(const SemiItem(1, 0)));
+      });
+
+      testWidgets('keyboard activation opens the overlay on the selection', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildEditor(rowMarkers: markers));
+        await tester.pumpAndSettle();
+
+        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(selectionLog.last.current!.cell, const SemiItem(1, 0));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+
+        final overlay = tester.widget<SemiDataGridOverlayEditor>(
+          find.byType(SemiDataGridOverlayEditor),
+        );
+        // User column 1 spans x=136..236; the old offset error put the
+        // editor over column 0 (x=36) while the selection sat on column 1.
+        expect(overlay.target.x, 136);
+        expect(overlay.cell, const SemiItem(2, 0));
+      });
+
+      testWidgets('a renderer click sees the mangled position', (tester) async {
+        final seen = <SemiItem>[];
+        final clicks = <SemiItem>[];
+        await tester.pumpWidget(
+          buildEditor(
+            rowMarkers: markers,
+            rendererLookup: SemiDefaultRendererLookup(
+              extra: {SemiCellKind.text: RecordingClickRenderer(seen)},
+            ),
+            onCellClicked: (item, _) => clicks.add(item),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+
+        // Renderers and their edit submissions live in grid space
+        // (`data-editor.tsx:2383-2390`), so the marker column is still part of
+        // the location they see, while `onCellClicked` strips it.
+        expect(seen, [const SemiItem(2, 0)]);
+        expect(clicks, [const SemiItem(1, 0)]);
+      });
+    });
+
+    // Hover state used to reach the painter only for body cells, so headers
+    // and group headers never highlighted (`data-grid.tsx:1332-1350`).
+    group('header hover', () {
+      Color? fillBehind(WidgetTester tester) {
+        final painter =
+            (tester.widget<CustomPaint>(
+              find.byWidgetPredicate(
+                (w) =>
+                    w is CustomPaint && w.painter is SemiDataGridPainter,
+              ),
+            ).painter! as SemiDataGridPainter);
+        return painter.arg.theme.bgHeader;
+      }
+
+      testWidgets('a hovered header gets the hover position and highlight', (
+        tester,
+      ) async {
+        final theme = const SemiThemeOverride(
+          bgHeaderHovered: Color(0xFF123456),
+        ).applyTo(SemiDataGridTheme.light());
+        final hoverPositions = <(double?, double?)>[];
+        await tester.pumpWidget(
+          buildEditor(
+            hasMenu: true,
+            theme: theme,
+            drawHeader: (args, draw) {
+              hoverPositions.add((args.hoverX, args.hoverY));
+              draw();
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(fillBehind(tester), isNotNull);
+
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: Offset.zero);
+        addTearDown(gesture.removePointer);
+        await gesture.moveTo(const Offset(60, 16));
+        await tester.pump();
+
+        // `drawHeaderInner` receives the pointer relative to the header rect
+        // (`data-grid-render.header.ts:559`), and the header now counts as
+        // hovered at all. Column 1 is never hovered here, so only its call
+        // keeps the nulls.
+        final hoveredCol = hoverPositions.where((h) => h.$1 != null);
+        expect(hoveredCol, [(60, 16)]);
+      });
+
+      testWidgets('group header hover reaches the painter', (tester) async {
+        const groupHover = Color(0xFF00FF88);
+        final theme = const SemiThemeOverride(
+          bgGroupHeaderHovered: groupHover,
+        ).applyTo(SemiDataGridTheme.light());
+        await tester.pumpWidget(
+          buildEditor(group: 'Team', theme: theme),
+        );
+        await tester.pumpAndSettle();
+
+        SemiDrawGridArg argOf(WidgetTester tester) =>
+            (tester
+                    .widget<CustomPaint>(
+                      find.byWidgetPredicate(
+                        (w) =>
+                            w is CustomPaint &&
+                            w.painter is SemiDataGridPainter,
+                      ),
+                    )
+                    .painter! as SemiDataGridPainter)
+                .arg;
+
+        expect(argOf(tester).hoverInfo, isNull);
+
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        // Group headers occupy the top band (`groupHeaderHeight: 30`).
+        await gesture.addPointer(location: Offset.zero);
+        addTearDown(gesture.removePointer);
+        await gesture.moveTo(const Offset(60, 15));
+        await tester.pump();
+
+        // `hRow === -2` (`data-grid-render.header.ts:186`) is what makes
+        // `drawGroups` pick `bgGroupHeaderHovered` and show the actions.
+        expect(argOf(tester).hoverInfo, const SemiItem(0, SemiItem.groupHeaderRow));
+        expect(argOf(tester).theme.bgGroupHeaderHovered, groupHover);
+      });
+    });
 
     testWidgets('middle clicks do not edit; right clicks go to context menu', (
       tester,
@@ -3090,6 +3351,25 @@ void main() {
       );
     }
 
+    testWidgets('paste respects keybindings.paste: false', (tester) async {
+      // The shortcut `Actions` call `_paste` directly, so the gate lives
+      // inside `_paste` rather than in the key handler
+      // (`data-editor.tsx:3583`).
+      mockGridClipboard(text: 'pasted');
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 2,
+          columnCount: 2,
+          keybindingsOverride: const SemiKeybinds(paste: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await focusClipboardCell(tester, 50);
+      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyV);
+
+      expect(edits, isEmpty);
+    });
+
     testWidgets(
       'single-cell paste reads the first data column with row markers',
       (tester) async {
@@ -3595,6 +3875,254 @@ void main() {
       expect(selectionLog.last.current!.range.height, 6);
     });
 
+    testWidgets('a fillHandle outline is stroked outside the filled square',
+        (tester) async {
+      // `drawFillHandle` (`data-grid-render.rings.ts:285-320`) fills with the
+      // accent color and only adds a `bgCell` stroke when `outline > 0`; the
+      // stroke widens the drawn box by `outline` on each side.
+      await tester.pumpWidget(
+        buildEditor(
+          fillHandle: const SemiFillHandleConfig(size: 4, outline: 2),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final select = await tester.startGesture(
+        const Offset(50, 45),
+        kind: PointerDeviceKind.mouse,
+      );
+      await select.up();
+      await tester.pumpAndSettle();
+
+      final gridPaint = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.painter is SemiDataGridPainter,
+      );
+      final painter = (tester.widget<CustomPaint>(gridPaint).painter!
+          as SemiDataGridPainter);
+      final theme = painter.arg.theme;
+
+      // Handle center: x = 101 - 2, y = 65 - 2; the filled square is 4×4 and
+      // the outline extends it to a 6×6 stroke box centred on the same point.
+      // The square itself goes through `drawPath` (it shares the circle path
+      // builder), the outline through `drawRect`.
+      expect(
+        gridPaint,
+        paints
+          ..path(color: theme.accentColor, style: PaintingStyle.fill)
+          ..rect(
+            rect: const Rect.fromLTWH(96, 60, 6, 6),
+            color: theme.bgCell,
+            style: PaintingStyle.stroke,
+            strokeWidth: 2,
+          ),
+      );
+    });
+
+    testWidgets('touchMode follows the last pointer kind', (tester) async {
+      // `data-grid.tsx:422,843`: the grid owns `lastWasTouch` and feeds it to
+      // the renderer, which is what reveals the header menu on touch.
+      await tester.pumpWidget(buildEditor(hasMenu: true));
+      await tester.pumpAndSettle();
+
+      // The editor leaves `SemiDataGridProps.touchMode` null so the grid's
+      // own tracking wins; the painter arg is where it lands.
+      expect(
+        tester.widget<SemiDataGrid>(find.byType(SemiDataGrid)).props.touchMode,
+        isNull,
+        reason: 'the editor leaves the mode to the grid',
+      );
+      bool paintedTouchMode() =>
+          (tester
+                  .widget<CustomPaint>(
+                    find.byWidgetPredicate(
+                      (w) =>
+                          w is CustomPaint && w.painter is SemiDataGridPainter,
+                    ),
+                  )
+                  .painter! as SemiDataGridPainter)
+              .arg
+              .touchMode;
+
+      expect(paintedTouchMode(), isFalse);
+
+      final finger = await tester.startGesture(
+        const Offset(50, 45),
+        kind: PointerDeviceKind.touch,
+      );
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(paintedTouchMode(), isTrue);
+
+      await tester.tapAt(const Offset(50, 45), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(paintedTouchMode(), isFalse);
+    });
+
+    testWidgets('the editor forwards imageWindowLoader and shadow flags',
+        (tester) async {
+      final loader = SemiImageWindowLoader();
+      addTearDown(loader.dispose);
+      await tester.pumpWidget(
+        buildEditor(
+          imageWindowLoader: loader,
+          fixedShadowX: false,
+          fixedShadowY: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final grid = tester.widget<SemiDataGrid>(find.byType(SemiDataGrid));
+      // The grid moves an injected loader into its own `_imageLoader`, so the
+      // prop stays null while the painter gets the instance. The shadow flags
+      // pass straight through to the painter arg.
+      expect(grid.props.imageLoader, same(loader));
+      expect(grid.props.fixedShadowX, isFalse);
+      expect(grid.props.fixedShadowY, isFalse);
+
+      final painter =
+          (tester
+                  .widget<CustomPaint>(
+                    find.byWidgetPredicate(
+                      (w) =>
+                          w is CustomPaint && w.painter is SemiDataGridPainter,
+                    ),
+                  )
+                  .painter! as SemiDataGridPainter)
+              .arg;
+      expect(painter.imageLoader, same(loader));
+      expect(painter.fixedShadowX, isFalse);
+      expect(painter.fixedShadowY, isFalse);
+    });
+
+    testWidgets('marker drag handle draws a grip', (tester) async {
+      // `marker-cell.tsx:84-95`: two columns of three 2×2 dots, with
+      // `globalAlpha = hoverAmount`.
+      await tester.pumpWidget(
+        buildEditor(
+          rowMarkers: const SemiRowMarkerOptions(),
+          onRowMoved: (_, _) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(const Offset(18, 45));
+      // The hover ramp needs a few frames to reach 1 (`animation-manager.ts:67-94`).
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+
+      final gridPaint = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.painter is SemiDataGridPainter,
+      );
+      expect(
+        gridPaint,
+        paints..something(
+          (method, args) =>
+              method == #drawRect &&
+              // Header is 32px tall, so row 0 spans y=32..64 and the first
+              // grip dot is at `rect.y + height / 2 - 5` = 43.
+              args[0] == const Rect.fromLTWH(3, 43, 2, 2),
+        ),
+        reason: 'the first grip dot sits 3px into the marker column',
+      );
+    });
+
+    testWidgets('the new-row cell resolves addIcon through the sprite manager',
+        (tester) async {
+      // `new-row-cell.tsx:31-41`: an `icon` asks the sprite manager for the
+      // named sprite in a `height - 8` box. The plus-glyph fallback must not
+      // run when the sprite is available.
+      final requested = <String>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rows: 3,
+          trailingRowOptions: const SemiTrailingRowOptions(
+            hint: 'New row',
+            addIcon: 'add',
+          ),
+          headerIcons: {
+            'add': (p) {
+              requested.add('add');
+              return headerRowID(p);
+            },
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(requested, isNotEmpty, reason: 'the cell asks for its icon');
+
+      final gridPaint = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.painter is SemiDataGridPainter,
+      );
+      final painter = (tester.widget<CustomPaint>(gridPaint).painter!
+          as SemiDataGridPainter);
+      expect(painter.arg.spriteManager, isNotNull);
+    });
+
+    testWidgets('holding the fill handle shows the crosshair cursor', (
+      tester,
+    ) async {
+      // `overFill || isFilling ? "crosshair"` (`data-grid.tsx:978-981`):
+      // `overFill` covers hovering the handle, `isFilling` the held drag.
+      await tester.pumpWidget(buildEditor(fillHandle: defaultFillHandle));
+      await tester.pumpAndSettle();
+
+      // One mouse pointer drives select, hover and drag: a second gesture
+      // would register a duplicate device for the mouse tracker.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+
+      await mouse.down(const Offset(50, 45));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      List<MouseCursor> gridCursors() => tester
+          .widgetList<MouseRegion>(
+            find.descendant(
+              of: find.byType(SemiDataGrid),
+              matching: find.byType(MouseRegion),
+            ),
+          )
+          .map((r) => r.cursor)
+          .toList();
+
+      // Hovering the handle alone already reports `isFillHandle`; that is one
+      // of the two arms of `overFill || isFilling ? "crosshair"`.
+      await mouse.moveTo(const Offset(99, 63));
+      await tester.pump();
+      expect(gridCursors(), contains(SystemMouseCursors.precise));
+
+      // And it stays a crosshair while the fill drag is in flight
+      // (`isFilling`).
+      await mouse.down(const Offset(99, 63));
+      await tester.pump();
+      expect(
+        tester.widget<SemiDataGrid>(find.byType(SemiDataGrid)).props.isFilling,
+        isTrue,
+      );
+      await mouse.moveTo(const Offset(99, 200));
+      await tester.pump();
+      expect(gridCursors(), contains(SystemMouseCursors.precise));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      // The release clears the fill state again.
+      expect(
+        tester.widget<SemiDataGrid>(find.byType(SemiDataGrid)).props.isFilling,
+        isFalse,
+      );
+    });
+
     testWidgets('onFillPattern can cancel the fill', (tester) async {
       var called = false;
       await tester.pumpWidget(
@@ -3749,6 +4277,36 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(moved, [(1, 0)]);
+    });
+
+    testWidgets('column moves report business columns and select the target',
+        (tester) async {
+      final moved = <(int, int)>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rowMarkers: const SemiRowMarkerOptions(),
+          onColumnMoved: (from, to) => moved.add((from, to)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The marker column is 36px, so user column 1's header spans
+      // x=136..236 and user column 0 spans x=36..136. Drag left from column 1
+      // onto column 0.
+      final drag = await tester.startGesture(
+        const Offset(180, 15),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await drag.moveTo(const Offset(80, 15));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect(moved, [(1, 0)]);
+      // `setSelectedColumns(fromSingleSelection(endIndex))`
+      // (`data-editor.tsx:2674-2676`).
+      expect(selectionLog.last.columns.toArray(), [0]);
     });
 
     testWidgets('a plain header click does not reorder', (tester) async {
@@ -5050,6 +5608,35 @@ void main() {
       final grown = await grow(SemiSpanRangeBehavior.standard);
       expect(grown.x, 0);
       expect(grown.width, 4);
+    });
+
+    testWidgets('row markers shift spans on every cell kind', (tester) async {
+      // `getMangledCellContent` spreads the shifted span onto whatever the
+      // renderer returned (`data-editor.tsx:1373-1379`), so a number cell with
+      // a span has to shift too. A width-2 span starting at user column 0 must
+      // cover grid columns 1 and 2 once the marker column exists.
+      const spanning = SemiNumberCell(
+        data: 7,
+        displayData: '7',
+        span: (start: 0, end: 1),
+      );
+      final seen = <SemiGridCell>[];
+      await tester.pumpWidget(
+        buildEditor(
+          rowMarkers: const SemiRowMarkerOptions(),
+          content: (item) => item == const SemiItem(0, 0)
+              ? spanning
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+          rendererLookup: SemiDefaultRendererLookup(
+            extra: {SemiCellKind.number: RecordingDrawRenderer(seen)},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final drawn = seen.where((c) => c.kind == SemiCellKind.number).toList();
+      expect(drawn, isNotEmpty);
+      expect(drawn.first.span, (start: 1, end: 2));
     });
 
     testWidgets('spanRangeBehavior allowPartial stops a drag growing', (

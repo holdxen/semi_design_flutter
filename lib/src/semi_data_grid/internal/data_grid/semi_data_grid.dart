@@ -83,7 +83,7 @@ class SemiDataGridProps {
     this.smoothScrollX = false,
     this.smoothScrollY = false,
     this.hyperWrapping = false,
-    this.touchMode = false,
+    this.touchMode,
     this.metrics,
     this.enqueue,
     this.minimumCellWidth = 10,
@@ -209,7 +209,13 @@ class SemiDataGridProps {
   final bool smoothScrollX;
   final bool smoothScrollY;
   final bool hyperWrapping;
-  final bool touchMode;
+
+  /// Overrides the touch-mode hint the painter uses.
+  ///
+  /// Null — the default — tracks the last pointer kind the grid saw, which is
+  /// what upstream's `lastWasTouch` state does (`data-grid.tsx:422,843`). A
+  /// non-null value pins the mode, matching `DataGridProps.touchMode`.
+  final bool? touchMode;
 
   /// `TextMetrics` cache shared across the grid; when null a private one is
   /// created per paint.
@@ -356,7 +362,7 @@ class _SemiDataGridState extends State<SemiDataGrid>
         })
       >{};
   int _lastUpTime = 0;
-  bool _cursorIsPointer = false;
+  MouseCursor? _cursor;
 
   /// `useMemo(() => mapColumns(columns, freezeColumns), [columns,
   /// freezeColumns])` — the Web version derives the mapped list once per
@@ -1338,7 +1344,15 @@ class _SemiDataGridState extends State<SemiDataGrid>
 
   void _handlePointerDown(PointerDownEvent event) {
     _focusNode.requestFocus();
-    _lastWasTouch = event.kind == PointerDeviceKind.touch;
+    // `if (lastWasTouchRef.current !== args.isTouch) setLastWasTouch(...)`
+    // (`data-grid.tsx:1097`): the mode feeds `touchMode`, so a change has to
+    // repaint or the header menu never appears on a touch device.
+    final wasTouch = event.kind == PointerDeviceKind.touch;
+    if (wasTouch != _lastWasTouch && widget.props.touchMode == null) {
+      setState(() => _lastWasTouch = wasTouch);
+    } else {
+      _lastWasTouch = wasTouch;
+    }
     final button = _pointerButton(event.buttons);
     final args = _pointerArgs(event, button: button);
     final control = button == 0
@@ -1480,16 +1494,24 @@ class _SemiDataGridState extends State<SemiDataGrid>
 
   void _updateCursor(SemiGridMouseArgs args) {
     final p = widget.props;
-    // `canDrag || isResizing ? "col-resize"` (`data-grid.tsx:977-980`), where
-    // `canDrag = hoveredOnEdge` (`:973`). Both edge kinds count: this port's
+    // `canDrag || isResizing ? "col-resize"` (`data-grid.tsx:973-983`), where
+    // `canDrag = hoveredOnEdge`. Both edge kinds count: this port's
     // [_hoveredOnEdge] is the out-of-bounds padding that `_detectResizeStart`
     // uses to resize the last column, and [_onHeaderResizeEdge] is upstream's.
-    // The old `cell && allowResize` arm showed a resize cursor over every
-    // cell the moment `allowResize` is wired, which upstream never does.
+    // The old `cell && allowResize` arm showed a resize cursor over every cell
+    // the moment `allowResize` is wired, which upstream never does.
     final wantsResize =
         p.isResizing || _hoveredOnEdge || _onHeaderResizeEdge(args);
-    if (wantsResize != _cursorIsPointer) {
-      _cursorIsPointer = wantsResize;
+    // `overFill || isFilling ? "crosshair"` (`data-grid.tsx:978-981`).
+    final wantsCrosshair = !wantsResize &&
+        (p.isFilling || (args is SemiGridCellMouseArgs && args.isFillHandle));
+    final next = wantsResize
+        ? SystemMouseCursors.resizeColumn
+        : wantsCrosshair
+        ? SystemMouseCursors.precise
+        : null;
+    if (next != _cursor) {
+      _cursor = next;
       setState(() {});
     }
   }
@@ -1581,12 +1603,13 @@ class _SemiDataGridState extends State<SemiDataGrid>
       getRowThemeOverride: p.getRowThemeOverride,
       getGroupDetails: p.getGroupDetails,
       hoverValues: _hoverValues,
-      hoverInfo: _hoveredArgs is SemiGridCellMouseArgs
-          ? (_hoveredArgs! as SemiGridCellMouseArgs).location
-          : null,
+      // `hoverInfo` covers every kind that can be hovered
+      // (`data-grid.tsx:1332-1350`), so headers and group headers take part
+      // in the same hover highlight and hover-position lookup as cells.
+      hoverInfo: _hoveredArgs == null ? null : _locationOf(_hoveredArgs!),
       hoverPosition: _pointerInside ? _pointer : null,
       hasAppendRow: p.hasAppendRow,
-      touchMode: p.touchMode,
+      touchMode: p.touchMode ?? _lastWasTouch,
       fillHandle: p.fillHandle,
       dragAndDropState: p.dragAndDropState,
       isResizing: p.isResizing,
@@ -1627,9 +1650,7 @@ class _SemiDataGridState extends State<SemiDataGrid>
         child: GestureDetector(
           onSecondaryTapUp: _handleSecondaryTap,
           child: MouseRegion(
-            cursor: _cursorIsPointer
-                ? SystemMouseCursors.resizeColumn
-                : MouseCursor.defer,
+            cursor: _cursor ?? MouseCursor.defer,
             onExit: (_) => _handlePointerExit(PointerExitEvent()),
             child: SizedBox(
               width: p.width,

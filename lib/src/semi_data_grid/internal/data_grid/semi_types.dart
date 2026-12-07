@@ -331,6 +331,13 @@ sealed class SemiGridCell {
   /// `readonly` is only meaningful on editable cells; exposed uniformly so
   /// selection/editing code can ask once.
   bool get isReadonly => false;
+
+  /// Returns a copy whose [span] is replaced.
+  ///
+  /// `getMangledCellContent` shifts the span of *any* cell when a row-marker
+  /// column is inserted (`{ ...result, span: [...] }`,
+  /// `data-editor.tsx:1373-1379`), not just text cells.
+  SemiGridCell withSpan(SemiSpan span);
 }
 
 /// `LoadingCell` (`data-grid-types.ts:324-329`).
@@ -359,6 +366,22 @@ class SemiLoadingCell extends SemiGridCell {
 
   @override
   SemiCellKind get kind => SemiCellKind.loading;
+
+  @override
+  SemiLoadingCell withSpan(SemiSpan span) => SemiLoadingCell(
+    skeletonWidth: skeletonWidth,
+    skeletonHeight: skeletonHeight,
+    skeletonWidthVariability: skeletonWidthVariability,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 }
 
 /// `ProtectedCell` (`data-grid-types.ts:331-334`).
@@ -380,6 +403,19 @@ class SemiProtectedCell extends SemiGridCell {
 
   @override
   SemiCellKind get kind => SemiCellKind.protected;
+
+  @override
+  SemiProtectedCell withSpan(SemiSpan span) => SemiProtectedCell(
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 }
 
 /// `TextCell` (`data-grid-types.ts:342-350`).
@@ -414,6 +450,9 @@ class SemiTextCell extends SemiGridCell {
 
   @override
   bool get isReadonly => readonly;
+
+  @override
+  SemiTextCell withSpan(SemiSpan span) => copyWith(span: span);
 
   SemiTextCell copyWith({
     String? data,
@@ -484,6 +523,9 @@ class SemiNumberCell extends SemiGridCell {
   @override
   bool get isReadonly => readonly;
 
+  @override
+  SemiNumberCell withSpan(SemiSpan span) => copyWith(span: span);
+
   SemiNumberCell copyWith({
     num? data,
     bool clearData = false,
@@ -543,6 +585,23 @@ class SemiImageCell extends SemiGridCell {
   @override
   bool get isReadonly => readonly;
 
+  @override
+  SemiImageCell withSpan(SemiSpan span) => SemiImageCell(
+    data: data,
+    rounding: rounding,
+    displayData: displayData,
+    readonly: readonly,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
+
   SemiImageCell copyWith({List<String>? data, bool? readonly}) =>
       SemiImageCell(
         data: data ?? this.data,
@@ -580,6 +639,20 @@ class SemiBubbleCell extends SemiGridCell {
 
   @override
   SemiCellKind get kind => SemiCellKind.bubble;
+
+  @override
+  SemiBubbleCell withSpan(SemiSpan span) => SemiBubbleCell(
+    data: data,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 }
 
 /// `DrilldownCellData` (`data-grid-types.ts:445-448`).
@@ -610,6 +683,20 @@ class SemiDrilldownCell extends SemiGridCell {
 
   @override
   SemiCellKind get kind => SemiCellKind.drilldown;
+
+  @override
+  SemiDrilldownCell withSpan(SemiSpan span) => SemiDrilldownCell(
+    data: data,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 }
 
 /// `BooleanCell` (`data-grid-types.ts:457-464`).
@@ -642,6 +729,9 @@ class SemiBooleanCell extends SemiGridCell {
 
   @override
   bool get isReadonly => readonly;
+
+  @override
+  SemiBooleanCell withSpan(SemiSpan span) => copyWith(span: span);
 
   SemiBooleanCell copyWith({
     SemiBooleanValue? data,
@@ -690,6 +780,21 @@ class SemiRowIdCell extends SemiGridCell {
   @override
   bool get isReadonly => readonly;
 
+  @override
+  SemiRowIdCell withSpan(SemiSpan span) => SemiRowIdCell(
+    data: data,
+    readonly: readonly,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
+
   SemiRowIdCell copyWith({String? data, bool? readonly}) => SemiRowIdCell(
     data: data ?? this.data,
     readonly: readonly ?? this.readonly,
@@ -729,6 +834,21 @@ class SemiMarkdownCell extends SemiGridCell {
 
   @override
   bool get isReadonly => readonly;
+
+  @override
+  SemiMarkdownCell withSpan(SemiSpan span) => SemiMarkdownCell(
+    data: data,
+    readonly: readonly,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 
   SemiMarkdownCell copyWith({String? data, bool? readonly}) => SemiMarkdownCell(
     data: data ?? this.data,
@@ -776,6 +896,24 @@ class SemiUriCell extends SemiGridCell {
   @override
   bool get isReadonly => readonly;
 
+  @override
+  SemiUriCell withSpan(SemiSpan span) => SemiUriCell(
+    data: data,
+    displayData: displayData,
+    readonly: readonly,
+    onClickUri: onClickUri,
+    hoverEffect: hoverEffect,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
+
   SemiUriCell copyWith({String? data, String? displayData, bool? readonly}) =>
       SemiUriCell(
         data: data ?? this.data,
@@ -820,6 +958,21 @@ class SemiCustomCell<T> extends SemiGridCell {
   @override
   bool get isReadonly => readonly;
 
+  @override
+  SemiCustomCell<T> withSpan(SemiSpan span) => SemiCustomCell<T>(
+    data: data,
+    copyData: copyData!,
+    readonly: readonly,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
+
   SemiCustomCell<T> copyWith({T? data, String? copyData, bool? readonly}) =>
       SemiCustomCell<T>(
         data: data ?? this.data,
@@ -856,6 +1009,20 @@ class SemiNewRowCell extends SemiGridCell {
 
   @override
   SemiCellKind get kind => SemiCellKind.newRow;
+
+  @override
+  SemiNewRowCell withSpan(SemiSpan span) => SemiNewRowCell(
+    hint: hint,
+    icon: icon,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 }
 
 /// `MarkerCell` (`data-grid-types.ts:513-521`).
@@ -884,6 +1051,23 @@ class SemiMarkerCell extends SemiGridCell {
 
   @override
   SemiCellKind get kind => SemiCellKind.marker;
+
+  @override
+  SemiMarkerCell withSpan(SemiSpan span) => SemiMarkerCell(
+    row: row,
+    drawHandle: drawHandle,
+    checked: checked,
+    checkboxStyle: checkboxStyle,
+    markerKind: markerKind,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 }
 
 /// `checkboxStyle: "square" | "circle"` (`data-grid-types.ts:519`).

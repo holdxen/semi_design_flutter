@@ -402,6 +402,11 @@ class SemiDataGridPainter extends CustomPainter {
               final hoverValue = a.hoverValues[cellIndex] ?? 0;
               final hoverInfo = a.hoverInfo;
               final hoverPosition = a.hoverPosition;
+              // `hoverX`/`hoverY` are cell-local (`hoverInfo[1]` is
+              // `[localEventX, localEventY]`, `data-grid.tsx:1345`), while
+              // [hoverPosition] is canvas-local, so the cell origin is
+              // subtracted before the renderer sees it.
+              final onCell = hoverInfo == cellIndex && hoverPosition != null;
               _drawCell(
                 canvas,
                 frameTime: frameTime,
@@ -413,8 +418,8 @@ class SemiDataGridPainter extends CustomPainter {
                 theme: theme,
                 fill: fill,
                 hoverAmount: hoverValue,
-                hoverX: hoverInfo == cellIndex ? hoverPosition?.dx : null,
-                hoverY: hoverInfo == cellIndex ? hoverPosition?.dy : null,
+                hoverX: onCell ? hoverPosition.dx - cellRect.x : null,
+                hoverY: onCell ? hoverPosition.dy - cellRect.y : null,
               );
             }
 
@@ -499,6 +504,7 @@ class SemiDataGridPainter extends CustomPainter {
       frameTime: frameTime,
       metrics: arg.metrics,
       imageLoader: arg.imageLoader,
+      spriteManager: arg.spriteManager,
       requestAnimationFrame: ([state]) => animationFrameRequested = true,
     );
 
@@ -674,10 +680,17 @@ class SemiDataGridPainter extends CustomPainter {
         final hasSelectedCell = a.selection.current?.cell.col == c.sourceIndex;
         final noHover = a.dragAndDropState != null || a.isResizing;
         final hover = noHover ? 0.0 : (a.hoverValues[headerItem] ?? 0);
-        // `hoveredBoolean` (`data-grid-render.header.ts:95`).
+        // `hoveredBoolean` (`data-grid-render.header.ts:95`). The header draw
+        // receives the pointer *relative to the header rect* — upstream adds
+        // `x`/`y` back inside `drawHeaderInner` (`:559`), which is the same
+        // as subtracting the header origin here.
         final hovered = !noHover && a.hoverInfo == headerItem;
-        final hoverX = hovered ? a.hoverPosition?.dx : null;
-        final hoverY = hovered ? a.hoverPosition?.dy : null;
+        final hoverX = hovered && a.hoverPosition != null
+            ? a.hoverPosition!.dx - drawX
+            : null;
+        final hoverY = hovered && a.hoverPosition != null
+            ? a.hoverPosition!.dy - headerTop
+            : null;
 
         // `data-grid-render.header.ts:86-109`: the fill starts one pixel in
         // so the grid line of column 0 survives, and a selected column is
@@ -901,7 +914,7 @@ class SemiDataGridPainter extends CustomPainter {
             final overMenu =
                 hoverX != null &&
                 hoverY != null &&
-                pointInRect(menuBounds, hoverX, hoverY);
+                pointInRect(menuBounds, hoverX + drawX, hoverY + headerTop);
             // `globalAlpha = 0.7` unless the pointer is over the button.
             final iconPaint = Paint()
               ..color = fill.withValues(alpha: overMenu ? 1 : 0.7);
@@ -1046,11 +1059,13 @@ class SemiDataGridPainter extends CustomPainter {
             for (var i = 0; i < actions.length; i++) {
               final action = actions[i];
               final box = boxes[i];
-              final actionHovered = pointInRect(
-                box,
-                hovered.col.toDouble(),
-                hovered.row.toDouble(),
-              );
+              // `pointInRect(box, mouseX + x, mouseY)` (`data-grid-render
+              // .header.ts:246`): the hover position is in canvas space, just
+              // like the action boxes — not a column/row index.
+              final hoverPosition = a.hoverPosition;
+              final actionHovered =
+                  hoverPosition != null &&
+                  pointInRect(box, hoverPosition.dx, hoverPosition.dy);
               final icon = action.icon;
               if (icon != null) {
                 _paintIcon(
@@ -1357,21 +1372,42 @@ class SemiDataGridPainter extends CustomPainter {
     final x = bounds.x + bounds.width + cfg.offsetX - size / 2;
     final y = bounds.y + bounds.height + cfg.offsetY - size / 2;
     final rect = Rect.fromLTWH(x, y, size, size);
-    final radius = cfg.shape == SemiFillHandleShape.circle ? size / 2 : 0.0;
+    final isCircle = cfg.shape == SemiFillHandleShape.circle;
+    final radius = isCircle ? size / 2 : 0.0;
 
     final path = radius == 0
         ? (Path()..addRect(rect))
         : (Path()
             ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius))));
 
-    canvas.drawPath(path, Paint()..color = a.theme.bgCell);
-    canvas.drawPath(
-      path,
-      Paint()
+    // `drawFillHandle` (`data-grid-render.rings.ts:285-320`): the handle is a
+    // solid accent square/circle; the optional outline is painted in `bgCell`
+    // *outside* the filled area, never inside it.
+    canvas.drawPath(path, Paint()..color = a.theme.accentColor);
+
+    if (cfg.outline > 0) {
+      final outlinePaint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = a.theme.accentColor,
-    );
+        ..strokeWidth = cfg.outline
+        ..color = a.theme.bgCell;
+      if (isCircle) {
+        canvas.drawCircle(
+          Offset(x + size / 2, y + size / 2),
+          size / 2 + cfg.outline / 2,
+          outlinePaint,
+        );
+      } else {
+        canvas.drawRect(
+          Rect.fromLTWH(
+            x - cfg.outline / 2,
+            y - cfg.outline / 2,
+            size + cfg.outline,
+            size + cfg.outline,
+          ),
+          outlinePaint,
+        );
+      }
+    }
   }
 
   SemiDataGridTheme? _realize(SemiThemeOverride? override) =>
