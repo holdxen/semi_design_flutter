@@ -720,6 +720,8 @@ void main() {
       buttons: kSecondaryButton,
     );
     await tester.pumpAndSettle();
+    // The menu is rendered by the shared SemiContextMenu, not a local popup.
+    expect(find.byType(SemiMenuSurface), findsOneWidget);
     expect(find.text('Close all to the right'), findsOneWidget);
     expect(find.text('Close other tabs'), findsOneWidget);
     await tester.tap(find.text('Close all to the left'));
@@ -731,11 +733,29 @@ void main() {
   testWidgets('long press opens the context menu on touch devices', (
     tester,
   ) async {
-    await pumpHost(tester, _tabs(tabs: manyTabs(3), activeTabId: 't0'));
-    await tester.longPress(find.byKey(const ValueKey('semi-chrome-tab-t1')));
+    String? activated;
+    await pumpHost(
+      tester,
+      _tabs(
+        tabs: manyTabs(3),
+        activeTabId: 't1',
+        onTabActivate: (id) => activated = id,
+      ),
+    );
+    // Radix `ContextMenuTrigger` uses a 700ms touch long press (longer than
+    // the test framework's 600ms `longPress`), and the release must not
+    // activate the tab.
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('semi-chrome-tab-t2'))),
+    );
+    await tester.pump(
+      kSemiContextMenuLongPressDelay + const Duration(milliseconds: 50),
+    );
+    await gesture.up();
     await tester.pumpAndSettle();
     expect(find.text('Close all to the left'), findsOneWidget);
     expect(find.text('Close other tabs'), findsOneWidget);
+    expect(activated, isNull);
   });
 
   testWidgets('group menu switches groups and exposes row actions on hover', (

@@ -273,6 +273,38 @@ void main() {
       expect(changes, [true]);
     });
 
+    testWidgets('controlled hide animates without a build-phase error', (
+      tester,
+    ) async {
+      // Regression: a prop-driven `visible: false` reaches `didUpdateWidget`
+      // while the parent builds; starting the reverse animation there used to
+      // mark the overlay transitions dirty mid-build.
+      final hits = <String>[];
+      final visible = ValueNotifier<bool>(true);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, value, _) => SemiContextMenu(
+              nodes: _basicNodes(hits),
+              visible: value,
+              child: _trigger(),
+            ),
+          ),
+        ),
+      );
+      await _settle(tester);
+      await tester.pump(const Duration(milliseconds: 200));
+      await _settle(tester);
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      visible.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(find.byType(SemiMenuSurface), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('renders without any Material dependency', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(

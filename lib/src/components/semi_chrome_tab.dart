@@ -11,7 +11,9 @@ import 'icon/semi_icon.dart';
 import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_chrome_tab_add_button_painter.dart';
+import 'semi_context_menu.dart';
 import 'semi_inset_shadow.dart';
+import 'semi_menu_nodes.dart';
 import 'semi_tooltip.dart';
 
 /// Language used by [SemiChromeTab]'s built-in labels.
@@ -193,7 +195,6 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
   // Distance from the title's content edge to the visible close icon.
   static const double _closeButtonTitleReserve = 20;
   static const double _groupMenuWidth = 210;
-  static const double _contextMenuWidth = 172;
   static const double _menuRadius = 8;
   static const double _tooltipRadius = 12;
 
@@ -233,6 +234,11 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
   _PopupKind? _popupKind;
   Timer? _popupCloseTimer;
 
+  /// The tab whose [SemiContextMenu] is open. The menu is controlled from
+  /// here so the strip keeps its "one popup at a time" rule and can close it
+  /// on activation, drag, or another menu opening.
+  String? _contextMenuTabId;
+
   /// The tab whose [SemiTooltip] is currently mounted, with the content built
   /// by [SemiChromeTab.renderTabTooltip] at show time.
   String? _tooltipTabId;
@@ -257,6 +263,9 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
 
     final newIds = widget.tabs.map((tab) => tab.id).toSet();
     _closingIds.removeWhere((id) => !newIds.contains(id));
+    if (_contextMenuTabId != null && !newIds.contains(_contextMenuTabId)) {
+      _contextMenuTabId = null;
+    }
     if (_tooltipTabId != null && !newIds.contains(_tooltipTabId)) {
       _hideTooltip(refresh: false);
     }
@@ -443,7 +452,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     if (widget.renderTabTooltip != null) {
       content = widget.renderTabTooltip!(item);
       if (content == null) {
-        _closePopup();
+        _closeAllMenus();
         return;
       }
     } else {
@@ -459,7 +468,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     // The tooltip replaces any open menu popup and any stale tooltip, keeping
     // the old "one popup at a time" behaviour. The [SemiTooltip] that renders
     // it is mounted on the hovered tab in [_buildTab].
-    _closePopup();
+    _closeAllMenus();
     setState(() {
       _tooltipContent = content;
       _tooltipTabId = item.id;
@@ -474,6 +483,9 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
   }
 
   void _handleTabTap(SemiChromeTabItem item) {
+    // The release of the touch/pen long press that opened this tab's context
+    // menu must neither activate the tab nor dismiss the menu.
+    if (_contextMenuTabId == item.id) return;
     _closeAllMenus();
     widget.onTabActivate?.call(item.id);
     if (_pendingTapTabId == item.id) {
@@ -487,6 +499,14 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     _doubleTapTimer = Timer(const Duration(milliseconds: 300), () {
       _pendingTapTabId = null;
     });
+  }
+
+  void _handleCloseTap(SemiChromeTabItem item) {
+    // The release of a touch/pen long press that opened this tab's context
+    // menu must not also close the tab: the close button sits inside the
+    // [SemiContextMenu] trigger area.
+    if (_contextMenuTabId == item.id) return;
+    _requestClose(item);
   }
 
   void _requestClose(SemiChromeTabItem item) {
@@ -551,9 +571,8 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
   void _showPopup({
     required _PopupKind kind,
     required Widget content,
-    GlobalKey? anchorKey,
-    LayerLink? link,
-    Offset? fixedPosition,
+    required GlobalKey anchorKey,
+    required LayerLink link,
     bool alignRight = false,
     bool barrier = false,
     bool ignorePointer = false,
@@ -567,28 +586,18 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     final revision = _popupRevision;
     _popupKind = kind;
     final entry = OverlayEntry(
-      builder: (_) {
-        if (fixedPosition != null) {
-          return _FixedPopup(
-            position: fixedPosition,
-            barrier: barrier,
-            onDismiss: _closePopup,
-            child: content,
-          );
-        }
-        return _AnchoredPopup(
-          anchorKey: anchorKey!,
-          link: link!,
-          revision: revision,
-          alignRight: alignRight,
-          barrier: barrier,
-          ignorePointer: ignorePointer,
-          spacing: spacing,
-          topOffset: topOffset,
-          onDismiss: _closePopup,
-          child: content,
-        );
-      },
+      builder: (_) => _AnchoredPopup(
+        anchorKey: anchorKey,
+        link: link,
+        revision: revision,
+        alignRight: alignRight,
+        barrier: barrier,
+        ignorePointer: ignorePointer,
+        spacing: spacing,
+        topOffset: topOffset,
+        onDismiss: _closePopup,
+        child: content,
+      ),
     );
     _popupEntry = entry;
     Overlay.of(context, rootOverlay: true).insert(entry);
@@ -608,7 +617,12 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     if (refresh && mounted) setState(() {});
   }
 
-  void _closeAllMenus() => _closePopup();
+  void _closeAllMenus() {
+    _closePopup();
+    if (_contextMenuTabId != null) {
+      setState(() => _contextMenuTabId = null);
+    }
+  }
 
   void _schedulePopupClose() {
     _cancelPopupClose();
@@ -716,39 +730,34 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     );
   }
 
-  void _openContextMenu(SemiChromeTabItem item, Offset globalPosition) {
-    _closeAllMenus();
+  /// The right-click menu of [item], rendered by the shared
+  /// [SemiContextMenu] (SemiDropdown menu model + tokens).
+  List<SemiDropdownNode> _contextMenuNodes(
+    BuildContext context,
+    SemiChromeTabItem item,
+  ) {
     final messages = _messages(context);
-    final surface = MediaQuery.maybeSizeOf(context) ?? const Size(800, 600);
-    final left = math.min(globalPosition.dx, surface.width - _contextMenuWidth);
-    final top = math.min(globalPosition.dy, surface.height - 150.0);
-    _showPopup(
-      kind: _PopupKind.contextMenu,
-      fixedPosition: Offset(math.max(0.0, left), math.max(0.0, top)),
-      barrier: true,
-      content: _ContextMenu(
-        theme: SemiChromeTabTheme.resolve(context),
-        width: _contextMenuWidth,
-        entries: <_ContextMenuEntry>[
-          _ContextMenuEntry(messages.close, () {
-            _closePopup();
-            widget.onTabClose?.call(item.id);
-          }),
-          _ContextMenuEntry(messages.closeRight, () {
-            _closePopup();
-            widget.onTabCloseRight?.call(item.id);
-          }),
-          _ContextMenuEntry(messages.closeOthers, () {
-            _closePopup();
-            widget.onTabCloseOthers?.call(item.id);
-          }),
-          _ContextMenuEntry(messages.closeLeft, () {
-            _closePopup();
-            widget.onTabCloseLeft?.call(item.id);
-          }),
-        ],
+    return <SemiDropdownNode>[
+      SemiDropdownItemData(
+        name: messages.close,
+        onTap: () => widget.onTabClose?.call(item.id),
       ),
-    );
+      // Upstream `.tab-context-menu` separates the close row from the batch
+      // rows with a divider.
+      const SemiDropdownDividerData(),
+      SemiDropdownItemData(
+        name: messages.closeRight,
+        onTap: () => widget.onTabCloseRight?.call(item.id),
+      ),
+      SemiDropdownItemData(
+        name: messages.closeOthers,
+        onTap: () => widget.onTabCloseOthers?.call(item.id),
+      ),
+      SemiDropdownItemData(
+        name: messages.closeLeft,
+        onTap: () => widget.onTabCloseLeft?.call(item.id),
+      ),
+    ];
   }
 
   // ---------------------------------------------------------------------------
@@ -1171,7 +1180,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
                       key: ValueKey<String>('semi-chrome-tab-close-${tab.id}'),
                       theme: theme,
                       color: theme.chromeTabTextColor,
-                      onTap: () => _requestClose(tab),
+                      onTap: () => _handleCloseTap(tab),
                     ),
                   ),
                 ),
@@ -1238,15 +1247,25 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
               selected: active,
               label: tab.title,
               onTap: () => _handleTabTap(tab),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: () => _handleTabTap(tab),
-                onSecondaryTapDown: (details) =>
-                    _openContextMenu(tab, details.globalPosition),
-                onLongPressStart: (details) =>
-                    _openContextMenu(tab, details.globalPosition),
-                child: tabContent,
+              child: SemiContextMenu(
+                nodes: _contextMenuNodes(context, tab),
+                visible: _contextMenuTabId == tab.id,
+                onVisibleChange: (visible) {
+                  if (visible) {
+                    // The context menu replaces the tooltip and any open
+                    // group/overflow popup ("one popup at a time").
+                    _closePopup();
+                    setState(() => _contextMenuTabId = tab.id);
+                  } else if (_contextMenuTabId == tab.id) {
+                    setState(() => _contextMenuTabId = null);
+                  }
+                },
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: () => _handleTabTap(tab),
+                  child: tabContent,
+                ),
               ),
             ),
           ),
@@ -1684,7 +1703,7 @@ class _ChromeTabBoundsLayoutState extends State<_ChromeTabBoundsLayout>
   static bool _sameRect(Rect? a, Rect? b) => a == b;
 }
 
-enum _PopupKind { overflowLeft, overflowRight, contextMenu, groupMenu }
+enum _PopupKind { overflowLeft, overflowRight, groupMenu }
 
 class _AnchoredPopup extends StatefulWidget {
   const _AnchoredPopup({
@@ -1809,37 +1828,6 @@ class _AnchoredPopupState extends State<_AnchoredPopup> {
             child: content,
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _FixedPopup extends StatelessWidget {
-  const _FixedPopup({
-    required this.position,
-    required this.barrier,
-    required this.onDismiss,
-    required this.child,
-  });
-
-  final Offset position;
-  final bool barrier;
-  final VoidCallback onDismiss;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        if (barrier)
-          Positioned.fill(
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (_) => onDismiss(),
-            ),
-          ),
-        Positioned(left: position.dx, top: position.dy, child: child),
       ],
     );
   }
@@ -2430,85 +2418,6 @@ class _RowActionState extends State<_RowAction> {
                 customSize: 15,
                 color: widget.theme.chromeTabsMenuIconColor,
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ContextMenuEntry {
-  const _ContextMenuEntry(this.label, this.onTap);
-
-  final String label;
-  final VoidCallback onTap;
-}
-
-class _ContextMenu extends StatelessWidget {
-  const _ContextMenu({
-    required this.theme,
-    required this.width,
-    required this.entries,
-  });
-
-  final SemiResolvedChromeTabThemeData theme;
-  final double width;
-  final List<_ContextMenuEntry> entries;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(_SemiChromeTabState._menuRadius);
-    return SizedBox(
-      width: width,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.chromeTabsMenuBackground,
-          borderRadius: radius,
-          border: Border.all(color: theme.chromeTabsMenuBorderColor),
-          // drop 层进 BoxDecoration；inset 层走 SemiInsetShadow 画师。
-          boxShadow: theme.chromeTabsMenuShadow.toDropBoxShadows(),
-        ),
-        child: SemiInsetShadow(
-          shadows: theme.chromeTabsMenuShadow,
-          borderRadius: radius,
-          borderWidth: 1,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                for (var index = 0; index < entries.length; index++)
-                  Container(
-                    margin: index == 0
-                        ? const EdgeInsets.only(bottom: 4)
-                        : EdgeInsets.zero,
-                    decoration: index == 0
-                        ? BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: theme.chromeTabsMenuBorderColor,
-                              ),
-                            ),
-                          )
-                        : null,
-                    child: _MenuButton(
-                      onTap: entries[index].onTap,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      borderRadius: BorderRadius.circular(5),
-                      hoverColor: theme.chromeTabsMenuHoverBackground,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        entries[index].label,
-                        style: TextStyle(color: theme.chromeTabsMenuTextColor),
-                      ),
-                    ),
-                  ),
-              ],
             ),
           ),
         ),

@@ -79,7 +79,7 @@ class SemiChromeTabReorderInfo {
 - **关闭动画**：按 Chromium `TabContainer::StartRemoveTabAnimation` 实现。关闭的标签保留在布局中，与剩余标签一起在 200ms `easeOut` 内动画：它收缩到插入点（本移植为零宽；Chromium 为 overlap 约 18px），剩余标签同时移动到排除该标签后的 ideal bounds。`onTabClose` 在动画结束后触发，父级移除标签后不会再有二次重排。不做整 tab 的透明度/scale 淡出；宽度变窄时图标/关闭按钮隐藏、标题裁剪。
 - **进入/插入动画**：按 Chromium `TabContainer::StartInsertTabAnimation` 实现。新标签从插入点（前一个标签的当前右边缘）以 0 宽度出现，与后续标签和加号槽一起在 200ms `easeOut` 内过渡到目标 bounds；不做整 tab 的透明度/scale 淡入。本移植的标签相邻、没有 tab overlap，因此起始宽度为 0；Chromium 用 overlap（约 18px）作为起始宽度。极窄时图标和关闭按钮按可用宽度隐藏，对应 Chromium 在宽度为 0 时隐藏 title 并裁剪内容。
 - **拖拽**：拖起时源标签 45% 透明；目标标签按指针位于其左/右半区显示 2px accent 指示线，松手发 `onTabReorder`。
-- **右键菜单**：close / closeRight / closeOthers / closeLeft，点击后关闭菜单并回调。第一次点击菜单外只关闭菜单。
+- **右键菜单**：由共享组件 `SemiContextMenu` 承载（SemiDropdown 菜单模型 + 菜单 token），close / closeRight / closeOthers / closeLeft 四行，close 行下方保留上游的分组分隔线。右键在指针位置打开（越界先翻转再钳制到视口 8px 内），打开期间再次右键会重新锚定并收起子菜单；点击外部、Esc、选中行关闭。长按 700ms（`kSemiContextMenuLongPressDelay`）等同右键，长按释放不会激活标签。
 - **分组菜单**：触发器 30×30；下拉 210px、右对齐、顶部偏移 34px；行悬停时右侧出现重命名/删除按钮；当前分组 accent + 600。
 - **溢出**：滚动按钮 overlay 在左右两端（36px）；悬停列出该侧被裁掉的标签，点击即激活；滚轮在标签栏上转为横向滚动。
 - **活动标签可见**：`activeTabId` 变化或标签集变化后，按“最近边缘”滚动到可见区，并预留圆角和控制按钮宽度。
@@ -124,7 +124,9 @@ CSS 变量一一对应 `SemiChromeTabThemeData`。未覆盖的字段由 `resolve
 
 `chromeTabHeight` 不单独暴露：按上游 `max(--chrome-tabs-height, 28px)` 由 `resolve` 派生。
 
-菜单与 tooltip 的 `shadow-elevated` 按仓库既有方案拆分：drop 层进入 `BoxDecoration.boxShadow`（`toDropBoxShadows()`），暗色主题的 `inset 0 0 0 1px` 层由 `SemiInsetShadow` 画师绘制，避免 `toBoxShadows()` 对 inset 层抛出 `UnsupportedError`。菜单内部分隔线统一使用 `chromeTabsMenuBorderColor`，随深浅主题切换。
+分组菜单与溢出列表的 `shadow-elevated` 按仓库既有方案拆分：drop 层进入 `BoxDecoration.boxShadow`（`toDropBoxShadows()`），暗色主题的 `inset 0 0 0 1px` 层由 `SemiInsetShadow` 画师绘制，避免 `toBoxShadows()` 对 inset 层抛出 `UnsupportedError`。这两处菜单内部分隔线使用 `chromeTabsMenuBorderColor`，随深浅主题切换。
+
+右键菜单不再使用上述 `chromeTabsMenu*`：它由 `SemiContextMenu` 渲染，视觉与 `SemiDropdown` 菜单一致，表面/文字/图标/对勾列等 token 走 `components.contextMenu` > `components.dropdown`（见 `docs/semi_context_menu.md`），因此在 `SemiChromeTabThemeData` 里覆盖菜单颜色不会影响右键菜单。
 
 暗色下标签条带使用 `colorBg1`、hover 使用 `colorFill0`、选中标签使用 `colorBg4`，形成“页面 < 条带 < hover < 选中”的层级，避免选中与未选中背景过于接近；浅色仍保持原来的 `colorFill1` / `colorFill2` / `colorBg3`。
 
@@ -156,8 +158,7 @@ SemiChromeTabTheme(
 | `28px` | Chromium `TabStripControlButton::kButtonSize` | 加号按钮（槽宽仍为 38） |
 | `30px / radius 9` | `.group-menu summary` | 分组触发器 |
 | `34px / 210px` | `.group-dropdown { top; width }` | 分组下拉位置与宽度 |
-| `6px / 8px` | `.group-dropdown`, `.tab-context-menu` | 菜单内边距、圆角 |
-| `172px` | `.tab-context-menu { width }` | 右键菜单宽度 |
+| `6px / 8px` | `.group-dropdown` | 分组菜单内边距、圆角 |
 | `2 × 18px` | 分隔线 | tab divider / new-tab divider |
 | `16px + 6px` | 图标 | 图标尺寸与间距 |
 | `28px` | Chromium `kTabCloseButtonSize` 16 + 12 padding | 关闭按钮命中区（可见 hover 为 16px 图标区域，X 8px） |
@@ -169,11 +170,11 @@ SemiChromeTabTheme(
 - 原生 Widget，无 DOM / Shadow DOM / Web Component。
 - `icon` 是 `Widget`；不解析 `favicon.url`、不请求 `/favicon.ico`（包内无网络层）。图片可用 `Image.network`，失败时由调用方处理。
 - 拖拽反馈是 Flutter 叠层里绘制的标签幽灵，不是浏览器的拖拽快照。
-- 右键菜单使用 Flutter Overlay，并加了一层点击外部关闭的屏障；第一次点击外部只关闭菜单。
-- 触控端没有 hover，长按标签等同右键（打开批量关闭菜单）；这是移动端降级，上游 Web Component 只有 `contextmenu`。
+- 右键菜单复用共享组件 `SemiContextMenu`（Flutter Overlay + 外部按下/Esc 关闭），不再自绘 `.tab-context-menu`；宽度改成菜单内容的 intrinsic 宽度（上游固定 172px），表面、行高、字体与 `SemiDropdown` 菜单一致，因此与上游 `.tab-context-menu` 的 CSS 外观存在差异。
+- 触控端没有 hover，长按标签（700ms）等同右键（打开批量关闭菜单）；这是移动端降级，上游 Web Component 只有 `contextmenu`。长按释放不会激活标签。
 - tooltip 在标签间移动时的 `left 140ms` 过渡未移植（字段仍保留）；位置会直接跳转。
 - tooltip 浮层由 `SemiTooltip` 承载（`popupBare` 裸弹层，气泡仍用 `chromeTabsTooltip*` 主题自绘，无箭头、无出入场动效）；展示时机（进入即显、120ms 关闭延迟、气泡悬停续显）与外观保持不变。
-- 分组菜单与右键菜单使用组件外层 `DefaultTextStyle`，上游这两处继承页面字体而非 `--chrome-tabs-font`。
+- 分组菜单使用组件外层 `DefaultTextStyle`（上游继承页面字体而非 `--chrome-tabs-font`）；右键菜单改用 `SemiContextMenu`，文字与行高取自 Semi 菜单 token。
 - Arial 未随包提供，`chromeTabsFontSize` 只控制字号。
 - `+` 按钮的 `title`（“添加标签页后，可再次打开同一个模块”）暴露为
   `Semantics.tooltip`，没有额外绘制一个视觉气泡。

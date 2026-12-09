@@ -128,6 +128,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   bool _visible = false;
   bool _showScheduled = false;
+  bool _hideScheduled = false;
   OverlayEntry? _entry;
   CapturedThemes? _captured;
   final GlobalKey _stackKey = GlobalKey();
@@ -194,9 +195,26 @@ class _SemiContextMenuState extends State<SemiContextMenu>
           _controller.forward();
         }
       } else if (_entry != null || _showScheduled) {
-        _hide();
+        _scheduleHide();
       }
     }
+  }
+
+  /// Starts the fade-out after the current frame.
+  ///
+  /// A controlled `visible: false` (and any other prop-driven hide) reaches
+  /// [didUpdateWidget] while the parent is building; beginning
+  /// [AnimationController.reverse] there would notify the overlay's fade/scale
+  /// transitions mid-build and trip "markNeedsBuild called during build". The
+  /// deferred start keeps the animation and the frames clean.
+  void _scheduleHide() {
+    if (_hideScheduled) return;
+    _hideScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _hideScheduled = false;
+      if (!mounted || _effectiveVisible) return;
+      _hide();
+    });
   }
 
   @override
