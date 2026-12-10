@@ -126,6 +126,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('locale picker switches the preview localization', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1600));
+    addTearDown(() async => tester.pumpWidget(const SizedBox.shrink()));
+    await tester.pumpWidget(_host());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Deutsch'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Tab hinzufügen',
+      ),
+      findsWidgets,
+    );
+  });
+
   testWidgets('theme preset and editor update the preview', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1200, 1600));
     addTearDown(() async => tester.pumpWidget(const SizedBox.shrink()));

@@ -30,7 +30,18 @@ SemiApp(
 )
 ```
 
-有路由时，用户 builder 必须把 child 放入返回的子树才能保留 Navigator；无路由时 child 为 null。WidgetsApp 提供 Directionality、WidgetsLocalizations、焦点及导航基础设施。SemiApp 默认注册 SemiLocalizations，并支持 `zh_CN` 与 `en_US`；未传 `locale` 时跟随系统语言，不支持的语言回退简体中文。可通过 `locale` 显式切换语言，也可通过 `localizationsDelegates` 追加宿主自己的 delegate；Semi delegate 会自动保留。组件显式文案参数（如 `okText`、`placeholder`）优先于本地化默认值。默认 WidgetsLocalizations 本身支持基础文字方向，不等于提供 Material/Cupertino localizations。宿主也可以直接在组件树中通过 `SemiLocalizations.of(context)` 读取当前资源。
+有路由时，用户 builder 必须把 child 放入返回的子树才能保留 Navigator；无路由时 child 为 null。WidgetsApp 提供 Directionality、WidgetsLocalizations、焦点及导航基础设施。SemiApp 默认注册 SemiLocalizations，内置上游 Semi Design 的全部 57 个 locale（`zh_CN` 为默认回退，`en_US` 为英文回退）；未传 `locale` 时跟随系统语言，不支持的语言回退简体中文。locale 按「精确语言+地区 → 同语言无地区包 → 语言默认（如 `en_AU`→`en_US`、`zh_HK`→`zh_TW`）」解析；未翻译的移植专用文案会依次回退 `en_US` → `zh_CN`。可通过 `locale` 显式切换语言，也可通过 `localizationsDelegates` 追加宿主自己的 delegate；Semi delegate 会自动保留。组件显式文案参数（如 `okText`、`placeholder`）优先于本地化默认值。默认 WidgetsLocalizations 本身支持基础文字方向，不等于提供 Material/Cupertino localizations。宿主也可以直接在组件树中通过 `SemiLocalizations.of(context)` 读取当前资源。
+
+### 本地化数据
+
+`lib/src/localization/semi_locale_data.dart` 由 `tool/generate_localizations.py` 生成：上游 `@douyinfe/semi-ui@2.105.2` 的 `packages/semi-ui/locale/source` 提供 57 个语言包的组件文案；上游没有对应 key 的移植专用文案（Form 校验、无障碍 label、ChromeTab 的 12 条）维护在 `tool/localization/seed.py`（zh 基线 + en 回退）与 `tool/localization/chrome_tab_strings.json`（其余语言的 ChromeTab 翻译）。修改翻译后重新生成：
+
+```bash
+python3 tool/generate_localizations.py            # 自动下载并缓存上游包
+python3 tool/generate_localizations.py --upstream path/to/json-dir
+```
+
+`zh_CN` 保留移植原有中文文案；`en_US`/`en_GB` 是完整英文包；其余包只覆盖已有翻译的 key，缺失时回退 `en_US`（再回退 `zh_CN`）。
 
 此入口不提供 SemiScaffold、Material/Cupertino 组件服务、Router 2 或 restoration 配置。页面布局和滚动由宿主使用 SafeArea、SingleChildScrollView 等 widgets 构建。
 

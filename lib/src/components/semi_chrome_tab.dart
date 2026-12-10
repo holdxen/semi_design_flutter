@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import '../localization/semi_localizations.dart';
 import '../overlay/tooltip_positioning.dart';
 import '../theme/semi_chrome_tab_theme.dart';
 import '../theme/semi_chrome_tab_theme_data.dart';
@@ -15,13 +16,6 @@ import 'semi_context_menu.dart';
 import 'semi_inset_shadow.dart';
 import 'semi_menu_nodes.dart';
 import 'semi_tooltip.dart';
-
-/// Language used by [SemiChromeTab]'s built-in labels.
-///
-/// The upstream qn-chrome-tabs web component ships `zh`, `en`, and `ko`
-/// dictionaries and detects the browser language; passing [SemiChromeTab.locale]
-/// overrides the ambient `Localizations` language.
-enum SemiChromeTabLocale { zh, en, ko }
 
 /// Controls when a tab title tooltip is shown.
 enum SemiChromeTabTooltipMode { truncated, always, never }
@@ -114,7 +108,6 @@ class SemiChromeTab extends StatefulWidget {
     this.activeTabId,
     this.groups = const <SemiChromeTabGroup>[],
     this.activeGroupId,
-    this.locale,
     this.hideAddButton = false,
     this.hideGroupButton = false,
     this.hideScrollbar = true,
@@ -141,7 +134,6 @@ class SemiChromeTab extends StatefulWidget {
   final String? activeTabId;
   final List<SemiChromeTabGroup> groups;
   final String? activeGroupId;
-  final SemiChromeTabLocale? locale;
   final bool hideAddButton;
   final bool hideGroupButton;
   final bool hideScrollbar;
@@ -327,19 +319,6 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
       _tabLinks.putIfAbsent(id, LayerLink.new);
     }
   }
-
-  SemiChromeTabLocale _locale(BuildContext context) {
-    final explicit = widget.locale;
-    if (explicit != null) return explicit;
-    final language = Localizations.maybeLocaleOf(context)?.languageCode
-        .toLowerCase();
-    if (language == 'en') return SemiChromeTabLocale.en;
-    if (language == 'ko') return SemiChromeTabLocale.ko;
-    return SemiChromeTabLocale.zh;
-  }
-
-  _ChromeTabMessages _messages(BuildContext context) =>
-      _messagesByLocale[_locale(context)]!;
 
   // ---------------------------------------------------------------------------
   // Scroll state
@@ -697,7 +676,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     }
     _closeAllMenus();
     final theme = SemiChromeTabTheme.resolve(context);
-    final messages = _messages(context);
+    final strings = SemiLocalizations.of(context);
     _showPopup(
       kind: _PopupKind.groupMenu,
       anchorKey: _groupButtonKey,
@@ -707,7 +686,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
       topOffset: 34,
       content: _GroupMenu(
         theme: theme,
-        messages: messages,
+        strings: strings,
         groups: widget.groups,
         activeGroupId: widget.activeGroupId,
         onSwitch: (id) {
@@ -736,25 +715,25 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     BuildContext context,
     SemiChromeTabItem item,
   ) {
-    final messages = _messages(context);
+    final strings = SemiLocalizations.of(context);
     return <SemiDropdownNode>[
       SemiDropdownItemData(
-        name: messages.close,
+        name: strings.chromeTabClose,
         onTap: () => widget.onTabClose?.call(item.id),
       ),
       // Upstream `.tab-context-menu` separates the close row from the batch
       // rows with a divider.
       const SemiDropdownDividerData(),
       SemiDropdownItemData(
-        name: messages.closeRight,
+        name: strings.chromeTabCloseRight,
         onTap: () => widget.onTabCloseRight?.call(item.id),
       ),
       SemiDropdownItemData(
-        name: messages.closeOthers,
+        name: strings.chromeTabCloseOthers,
         onTap: () => widget.onTabCloseOthers?.call(item.id),
       ),
       SemiDropdownItemData(
-        name: messages.closeLeft,
+        name: strings.chromeTabCloseLeft,
         onTap: () => widget.onTabCloseLeft?.call(item.id),
       ),
     ];
@@ -894,7 +873,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
                   child: Center(
                     child: _AddButton(
                       theme: theme,
-                      messages: _messages(context),
+                      strings: SemiLocalizations.of(context),
                       onTap: () {
                         _closeAllMenus();
                         widget.onTabAdd?.call();
@@ -957,7 +936,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
                 key: _leftScrollKey,
                 link: _leftScrollLink,
                 theme: theme,
-                label: _messages(context).scrollLeft,
+                label: SemiLocalizations.of(context).chromeTabScrollLeft,
                 icon: SemiIcons.chevronLeft,
                 shadowOffset: const Offset(4, 0),
                 onHoverChanged: (hovered) {
@@ -982,7 +961,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
                 key: _rightScrollKey,
                 link: _rightScrollLink,
                 theme: theme,
-                label: _messages(context).scrollRight,
+                label: SemiLocalizations.of(context).chromeTabScrollRight,
                 icon: SemiIcons.chevronRight,
                 shadowOffset: const Offset(-4, 0),
                 onHoverChanged: (hovered) {
@@ -1175,7 +1154,9 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
                   opacity: showClose ? 1 : 0,
                   child: Semantics(
                     button: true,
-                    label: '${_messages(context).close} ${tab.title}',
+                    label:
+                        '${SemiLocalizations.of(context).chromeTabClose} '
+                        '${tab.title}',
                     child: _CloseButton(
                       key: ValueKey<String>('semi-chrome-tab-close-${tab.id}'),
                       theme: theme,
@@ -1399,7 +1380,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
     SemiResolvedChromeTabThemeData theme,
   ) {
     final open = _popupKind == _PopupKind.groupMenu;
-    final messages = _messages(context);
+    final strings = SemiLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.only(right: _groupContentPaddingRight),
       child: Center(
@@ -1413,7 +1394,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
               onTap: _toggleGroupMenu,
               child: Semantics(
                 button: true,
-                label: messages.selectGroup,
+                label: strings.chromeTabSelectGroup,
                 child: Container(
                   key: _groupButtonKey,
                   width: _groupButtonSize,
@@ -2162,12 +2143,12 @@ class _ScrollButtonState extends State<_ScrollButton> {
 class _AddButton extends StatefulWidget {
   const _AddButton({
     required this.theme,
-    required this.messages,
+    required this.strings,
     required this.onTap,
   });
 
   final SemiResolvedChromeTabThemeData theme;
-  final _ChromeTabMessages messages;
+  final SemiLocalizations strings;
   final VoidCallback onTap;
 
   @override
@@ -2181,8 +2162,8 @@ class _AddButtonState extends State<_AddButton> {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: widget.messages.addTab,
-      tooltip: widget.messages.addTabTitle,
+      label: widget.strings.chromeTabAddTab,
+      tooltip: widget.strings.chromeTabAddTabTitle,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -2212,7 +2193,7 @@ class _AddButtonState extends State<_AddButton> {
 class _GroupMenu extends StatefulWidget {
   const _GroupMenu({
     required this.theme,
-    required this.messages,
+    required this.strings,
     required this.groups,
     required this.activeGroupId,
     required this.onSwitch,
@@ -2222,7 +2203,7 @@ class _GroupMenu extends StatefulWidget {
   });
 
   final SemiResolvedChromeTabThemeData theme;
-  final _ChromeTabMessages messages;
+  final SemiLocalizations strings;
   final List<SemiChromeTabGroup> groups;
   final String? activeGroupId;
   final ValueChanged<String> onSwitch;
@@ -2285,7 +2266,7 @@ class _GroupMenuState extends State<_GroupMenu> {
                     hoverColor: theme.chromeTabsMenuHoverBackground,
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
-                      widget.messages.addGroup,
+                      widget.strings.chromeTabAddGroup,
                       style: TextStyle(color: theme.chromeTabsMenuTextColor),
                     ),
                   ),
@@ -2351,13 +2332,13 @@ class _GroupMenuState extends State<_GroupMenu> {
                     _RowAction(
                       icon: SemiIcons.editStroked,
                       theme: theme,
-                      label: '${widget.messages.rename} ${group.name}',
+                      label: '${widget.strings.chromeTabRename} ${group.name}',
                       onTap: () => widget.onRename(group.id),
                     ),
                     _RowAction(
                       icon: SemiIcons.deleteStroked,
                       theme: theme,
-                      label: '${widget.messages.delete} ${group.name}',
+                      label: '${widget.strings.chromeTabDelete} ${group.name}',
                       onTap: () => widget.onDelete(group.id),
                     ),
                   ],
@@ -2612,83 +2593,3 @@ class _TooltipBubble extends StatelessWidget {
     );
   }
 }
-
-// -----------------------------------------------------------------------------
-// Localization
-// -----------------------------------------------------------------------------
-
-class _ChromeTabMessages {
-  const _ChromeTabMessages({
-    required this.close,
-    required this.addTab,
-    required this.addTabTitle,
-    required this.selectGroup,
-    required this.rename,
-    required this.delete,
-    required this.addGroup,
-    required this.closeLeft,
-    required this.closeRight,
-    required this.closeOthers,
-    required this.scrollLeft,
-    required this.scrollRight,
-  });
-
-  final String close;
-  final String addTab;
-  final String addTabTitle;
-  final String selectGroup;
-  final String rename;
-  final String delete;
-  final String addGroup;
-  final String closeLeft;
-  final String closeRight;
-  final String closeOthers;
-  final String scrollLeft;
-  final String scrollRight;
-}
-
-const Map<SemiChromeTabLocale, _ChromeTabMessages> _messagesByLocale =
-    <SemiChromeTabLocale, _ChromeTabMessages>{
-      SemiChromeTabLocale.zh: _ChromeTabMessages(
-        close: '关闭',
-        addTab: '添加标签页',
-        addTabTitle: '添加标签页后，可再次打开同一个模块',
-        selectGroup: '选择分组',
-        rename: '重命名',
-        delete: '删除',
-        addGroup: '＋ 新建分组',
-        closeLeft: '关闭左侧所有',
-        closeRight: '关闭右侧所有',
-        closeOthers: '关闭其他所有',
-        scrollLeft: '向左滚动标签',
-        scrollRight: '向右滚动标签',
-      ),
-      SemiChromeTabLocale.en: _ChromeTabMessages(
-        close: 'Close',
-        addTab: 'Add tab',
-        addTabTitle: 'Add a tab to open the same module again',
-        selectGroup: 'Select group',
-        rename: 'Rename',
-        delete: 'Delete',
-        addGroup: '＋ New group',
-        closeLeft: 'Close all to the left',
-        closeRight: 'Close all to the right',
-        closeOthers: 'Close other tabs',
-        scrollLeft: 'Scroll tabs left',
-        scrollRight: 'Scroll tabs right',
-      ),
-      SemiChromeTabLocale.ko: _ChromeTabMessages(
-        close: '닫기',
-        addTab: '탭 추가',
-        addTabTitle: '탭을 추가하면 같은 모듈을 다시 열 수 있습니다',
-        selectGroup: '그룹 선택',
-        rename: '이름 변경',
-        delete: '삭제',
-        addGroup: '＋ 새 그룹',
-        closeLeft: '왼쪽 탭 모두 닫기',
-        closeRight: '오른쪽 탭 모두 닫기',
-        closeOthers: '다른 탭 모두 닫기',
-        scrollLeft: '탭을 왼쪽으로 스크롤',
-        scrollRight: '탭을 오른쪽으로 스크롤',
-      ),
-    };

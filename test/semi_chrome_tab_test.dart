@@ -10,27 +10,37 @@ final ValueNotifier<Widget> _body = ValueNotifier<Widget>(
   const SizedBox.shrink(),
 );
 
-Widget _host({SemiThemeData theme = const SemiThemeData.light()}) => SemiTheme(
+Widget _host({
+  SemiThemeData theme = const SemiThemeData.light(),
+  Locale locale = const Locale('en', 'US'),
+}) => SemiTheme(
   data: theme,
-  child: Directionality(
-    textDirection: TextDirection.ltr,
-    child: MediaQuery(
-      data: const MediaQueryData(size: Size(800, 600)),
-      child: Overlay(
-        initialEntries: <OverlayEntry>[
-          OverlayEntry(
-            builder: (_) => Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: _hostWidth,
-                child: ValueListenableBuilder<Widget>(
-                  valueListenable: _body,
-                  builder: (_, child, _) => child,
+  child: Localizations(
+    locale: locale,
+    delegates: const <LocalizationsDelegate<dynamic>>[
+      SemiLocalizations.delegate,
+      DefaultWidgetsLocalizations.delegate,
+    ],
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(size: Size(800, 600)),
+        child: Overlay(
+          initialEntries: <OverlayEntry>[
+            OverlayEntry(
+              builder: (_) => Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: _hostWidth,
+                  child: ValueListenableBuilder<Widget>(
+                    valueListenable: _body,
+                    builder: (_, child, _) => child,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   ),
@@ -40,10 +50,11 @@ Future<void> pumpHost(
   WidgetTester tester,
   Widget child, {
   SemiThemeData theme = const SemiThemeData.light(),
+  Locale locale = const Locale('en', 'US'),
 }) async {
   await tester.binding.setSurfaceSize(const Size(800, 600));
   _body.value = child;
-  await tester.pumpWidget(_host(theme: theme));
+  await tester.pumpWidget(_host(theme: theme, locale: locale));
   await tester.pump();
 }
 
@@ -77,7 +88,6 @@ SemiChromeTab _tabs({
   String? activeTabId,
   List<SemiChromeTabGroup> groups = const <SemiChromeTabGroup>[],
   String? activeGroupId,
-  SemiChromeTabLocale locale = SemiChromeTabLocale.en,
   bool hideAddButton = false,
   bool hideGroupButton = false,
   SemiChromeTabTooltipMode tooltipMode = SemiChromeTabTooltipMode.truncated,
@@ -102,7 +112,6 @@ SemiChromeTab _tabs({
   activeTabId: activeTabId,
   groups: groups,
   activeGroupId: activeGroupId,
-  locale: locale,
   hideAddButton: hideAddButton,
   hideGroupButton: hideGroupButton,
   tooltipMode: tooltipMode,
@@ -1065,26 +1074,29 @@ void main() {
     expect(_flexOverflows(tester), isEmpty);
   });
 
-  testWidgets('locale switches built-in accessibility labels', (tester) async {
+  testWidgets('labels follow SemiLocalizations', (tester) async {
     await pumpHost(
       tester,
-      _tabs(
-        tabs: manyTabs(1),
-        activeTabId: 't0',
-        locale: SemiChromeTabLocale.zh,
-      ),
+      _tabs(tabs: manyTabs(1), activeTabId: 't0'),
+      locale: const Locale('zh', 'CN'),
     );
     expect(byLabel('添加标签页'), findsOneWidget);
 
-    await update(
+    await pumpHost(
       tester,
-      _tabs(
-        tabs: manyTabs(1),
-        activeTabId: 't0',
-        locale: SemiChromeTabLocale.ko,
-      ),
+      _tabs(tabs: manyTabs(1), activeTabId: 't0'),
+      locale: const Locale('ko', 'KR'),
     );
     expect(byLabel('탭 추가'), findsOneWidget);
+
+    // Languages added with the upstream locale port use the translated
+    // Chrome-tab dictionary (German here).
+    await pumpHost(
+      tester,
+      _tabs(tabs: manyTabs(1), activeTabId: 't0'),
+      locale: const Locale('de'),
+    );
+    expect(byLabel('Tab hinzufügen'), findsOneWidget);
   });
 
   testWidgets('hide flags remove the add and group controls', (tester) async {

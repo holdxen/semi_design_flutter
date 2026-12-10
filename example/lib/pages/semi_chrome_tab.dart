@@ -15,7 +15,7 @@ class SemiChromeTabPage extends StatefulWidget {
 }
 
 class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
-  SemiChromeTabLocale _locale = SemiChromeTabLocale.zh;
+  Locale _locale = const Locale('zh', 'CN');
   SemiChromeTabLayoutAnimation _layoutAnimation =
       SemiChromeTabLayoutAnimation.chromium;
   SemiChromeTabThemeData _theme = _presets.first.data;
@@ -404,37 +404,51 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
       key: const ValueKey('semi-chrome-tab-preview'),
       child: SemiChromeTabTheme(
         data: _theme,
-        child: SemiChromeTab(
-          tabs: tabs,
-          activeTabId: _activeTabId,
-          groups: _groups,
-          activeGroupId: _activeGroupId,
-          locale: _locale,
-          layoutAnimation: _layoutAnimation,
-          onTabActivate: _activate,
-          onTabEditAddress: _editAddress,
-          onTabClose: _closeTab,
-          onTabAdd: _addTab,
-          onTabReorder: _reorder,
-          onTabCloseLeft: (id) => _closeBatch(id, 'left'),
-          onTabCloseRight: (id) => _closeBatch(id, 'right'),
-          onTabCloseOthers: (id) => _closeBatch(id, 'others'),
-          onGroupSwitch: _switchGroup,
-          onGroupAdd: _addGroup,
-          onGroupRename: _renameGroup,
-          onGroupDelete: _deleteGroup,
+        child: _withLocale(
+          SemiChromeTab(
+            tabs: tabs,
+            activeTabId: _activeTabId,
+            groups: _groups,
+            activeGroupId: _activeGroupId,
+            layoutAnimation: _layoutAnimation,
+            onTabActivate: _activate,
+            onTabEditAddress: _editAddress,
+            onTabClose: _closeTab,
+            onTabAdd: _addTab,
+            onTabReorder: _reorder,
+            onTabCloseLeft: (id) => _closeBatch(id, 'left'),
+            onTabCloseRight: (id) => _closeBatch(id, 'right'),
+            onTabCloseOthers: (id) => _closeBatch(id, 'others'),
+            onGroupSwitch: _switchGroup,
+            onGroupAdd: _addGroup,
+            onGroupRename: _renameGroup,
+            onGroupDelete: _deleteGroup,
+          ),
         ),
       ),
     );
   }
 
+  /// Overrides the ambient Semi localization for the previews, mirroring how
+  /// an app switches `SemiApp.locale`.
+  Widget _withLocale(Widget child) => Localizations(
+    locale: _locale,
+    delegates: const <LocalizationsDelegate<dynamic>>[
+      SemiLocalizations.delegate,
+      DefaultWidgetsLocalizations.delegate,
+    ],
+    child: child,
+  );
+
   Widget _buildLocalePicker() => Row(
     key: const ValueKey('semi-chrome-tab-locale'),
     children: <Widget>[
-      for (final entry in const <(SemiChromeTabLocale, String)>[
-        (SemiChromeTabLocale.zh, '中文'),
-        (SemiChromeTabLocale.en, 'English'),
-        (SemiChromeTabLocale.ko, '한국어'),
+      for (final entry in const <(Locale, String)>[
+        (Locale('zh', 'CN'), '中文'),
+        (Locale('en', 'US'), 'English'),
+        (Locale('ko', 'KR'), '한국어'),
+        (Locale('de'), 'Deutsch'),
+        (Locale('ja', 'JP'), '日本語'),
       ])
         Padding(
           padding: const EdgeInsetsDirectional.only(end: 8),
@@ -610,49 +624,52 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
         const SizedBox(height: 8),
         SizedBox(
           width: 420,
-          child: SemiChromeTab(
-            tabs: tabs,
-            activeTabId: _overflowActive,
-            locale: _locale,
-            hideGroupButton: true,
-            hideScrollbar: true,
-            layoutAnimation: SemiChromeTabLayoutAnimation.immediate,
-            onTabActivate: (id) => setState(() => _overflowActive = id),
-            onTabAdd: () {
-              setState(() {
-                final id = 'overflow-${_nextOverflowTabId++}';
-                _overflowTabs.add(SemiChromeTabItem(id: id, title: '工作区 $id'));
-                _overflowActive = id;
-              });
-              _log('overflow tab-add');
-            },
-            onTabClose: (id) => setState(() {
-              _overflowTabs.removeWhere((tab) => tab.id == id);
-              if (_overflowActive == id) {
-                _overflowActive = _overflowTabs.isEmpty
-                    ? null
-                    : _overflowTabs.first.id;
-              }
-            }),
-            onTabReorder: (info) {
-              final from = _overflowTabs.indexWhere(
-                (tab) => tab.id == info.tabId,
-              );
-              var target = _overflowTabs.indexWhere(
-                (tab) => tab.id == info.targetTabId,
-              );
-              if (from < 0 || target < 0 || from == target) return;
-              setState(() {
-                final item = _overflowTabs.removeAt(from);
-                if (from < target) target -= 1;
-                _overflowTabs.insert(
-                  info.position == SemiChromeTabReorderPosition.before
-                      ? target
-                      : target + 1,
-                  item,
+          child: _withLocale(
+            SemiChromeTab(
+              tabs: tabs,
+              activeTabId: _overflowActive,
+              hideGroupButton: true,
+              hideScrollbar: true,
+              layoutAnimation: SemiChromeTabLayoutAnimation.immediate,
+              onTabActivate: (id) => setState(() => _overflowActive = id),
+              onTabAdd: () {
+                setState(() {
+                  final id = 'overflow-${_nextOverflowTabId++}';
+                  _overflowTabs.add(
+                    SemiChromeTabItem(id: id, title: '工作区 $id'),
+                  );
+                  _overflowActive = id;
+                });
+                _log('overflow tab-add');
+              },
+              onTabClose: (id) => setState(() {
+                _overflowTabs.removeWhere((tab) => tab.id == id);
+                if (_overflowActive == id) {
+                  _overflowActive = _overflowTabs.isEmpty
+                      ? null
+                      : _overflowTabs.first.id;
+                }
+              }),
+              onTabReorder: (info) {
+                final from = _overflowTabs.indexWhere(
+                  (tab) => tab.id == info.tabId,
                 );
-              });
-            },
+                var target = _overflowTabs.indexWhere(
+                  (tab) => tab.id == info.targetTabId,
+                );
+                if (from < 0 || target < 0 || from == target) return;
+                setState(() {
+                  final item = _overflowTabs.removeAt(from);
+                  if (from < target) target -= 1;
+                  _overflowTabs.insert(
+                    info.position == SemiChromeTabReorderPosition.before
+                        ? target
+                        : target + 1,
+                    item,
+                  );
+                });
+              },
+            ),
           ),
         ),
       ],
@@ -669,16 +686,17 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
         type: SemiTextType.secondary,
       ),
       const SizedBox(height: 8),
-      SemiChromeTab(
-        tabs: const <SemiChromeTabItem>[
-          SemiChromeTabItem(id: 'long', title: '一个非常非常长的标签标题，用来触发省略号和 tooltip'),
-          SemiChromeTabItem(id: 'short', title: '短标题'),
-        ],
-        activeTabId: 'long',
-        locale: _locale,
-        hideAddButton: true,
-        hideGroupButton: true,
-        renderTabTooltip: (tab) => Text('自定义提示：${tab.title}'),
+      _withLocale(
+        SemiChromeTab(
+          tabs: const <SemiChromeTabItem>[
+            SemiChromeTabItem(id: 'long', title: '一个非常非常长的标签标题，用来触发省略号和 tooltip'),
+            SemiChromeTabItem(id: 'short', title: '短标题'),
+          ],
+          activeTabId: 'long',
+          hideAddButton: true,
+          hideGroupButton: true,
+          renderTabTooltip: (tab) => Text('自定义提示：${tab.title}'),
+        ),
       ),
     ],
   );
@@ -692,30 +710,31 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
         type: SemiTextType.secondary,
       ),
       const SizedBox(height: 8),
-      SemiChromeTab(
-        tabs: const <SemiChromeTabItem>[
-          SemiChromeTabItem(
-            id: 'icon-home',
-            title: 'SemiIcon',
-            icon: SemiIcon(SemiIcons.homeStroked),
-          ),
-          SemiChromeTabItem(
-            id: 'icon-image',
-            title: 'Image icon',
-            icon: SemiIcon(SemiIcons.imageStroked),
-          ),
-          SemiChromeTabItem(id: 'icon-custom', title: 'renderTabIcon'),
-        ],
-        activeTabId: 'icon-home',
-        locale: _locale,
-        hideAddButton: true,
-        hideGroupButton: true,
-        renderTabIcon: (tab) => tab.id == 'icon-custom'
-            ? const SemiIcon(
-                SemiIcons.checkCircleStroked,
-                color: Color(0xff059669),
-              )
-            : null,
+      _withLocale(
+        SemiChromeTab(
+          tabs: const <SemiChromeTabItem>[
+            SemiChromeTabItem(
+              id: 'icon-home',
+              title: 'SemiIcon',
+              icon: SemiIcon(SemiIcons.homeStroked),
+            ),
+            SemiChromeTabItem(
+              id: 'icon-image',
+              title: 'Image icon',
+              icon: SemiIcon(SemiIcons.imageStroked),
+            ),
+            SemiChromeTabItem(id: 'icon-custom', title: 'renderTabIcon'),
+          ],
+          activeTabId: 'icon-home',
+          hideAddButton: true,
+          hideGroupButton: true,
+          renderTabIcon: (tab) => tab.id == 'icon-custom'
+              ? const SemiIcon(
+                  SemiIcons.checkCircleStroked,
+                  color: Color(0xff059669),
+                )
+              : null,
+        ),
       ),
     ],
   );
@@ -732,7 +751,7 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
           for (final tab in _visibleTabs)
             <String, Object?>{'id': tab.id, 'title': tab.title},
         ],
-        'locale': _locale.name,
+        'locale': _locale.toString(),
       });
 
   Widget _buildEventLog() => Column(

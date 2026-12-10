@@ -51,7 +51,6 @@ class SemiChromeTabReorderInfo {
 | `activeTabId` | `String?` | `null` | 活动标签；无匹配时不绘制活动态 |
 | `groups` | `List<SemiChromeTabGroup>` | `[]` | 分组菜单数据 |
 | `activeGroupId` | `String?` | `null` | 当前分组 |
-| `locale` | `SemiChromeTabLocale?` | 跟随 `Localizations` | `zh` / `en` / `ko` |
 | `hideAddButton` | `bool` | `false` | 隐藏 `+` |
 | `hideGroupButton` | `bool` | `false` | 隐藏分组菜单触发器 |
 | `hideScrollbar` | `bool` | `true` | 隐藏横向滚动条；设为 `false` 时使用当前平台的滚动条样式 |
@@ -180,7 +179,7 @@ SemiChromeTabTheme(
   `Semantics.tooltip`，没有额外绘制一个视觉气泡。
 - 新增插入按 Chromium 从插入点展开；Chromium 用 tab overlap（约 18px）作为起始宽度，本移植标签相邻，故起始宽度为 0，并在极窄时隐藏图标/关闭按钮。
 - 无键盘导航（上游 Web Component 也没有方向键/焦点管理）；`Semantics` 提供 role/label/selected。
-- zh / en / ko 三套内置文案；默认跟随 `Localizations`，显式 `locale` 优先。
+- 文案跟随 `SemiLocalizations`（上游 Semi 的全部 57 个 locale）；标签栏的 12 条文案由 `SemiLocalizations` 提供：zh / en / ko 沿用 qn-chrome-tabs 原文案，其余语言为移植补充翻译。
 - 活动标签自动可见、滚轮横向滚动、溢出按钮和隐藏列表均已移植。
 - 上游的 `prefers-reduced-motion` 已映射为 `MediaQuery.disableAnimations`。
 
