@@ -1601,7 +1601,11 @@ class _ModalContentState extends State<_ModalContent> {
     // 焦点会话自己知道「当前是不是最上层」：非最上层时它在内部同时关掉
     // 焦点与语义，被盖住的对话框不再是「第二个模态」，键盘（Tab/Esc/Enter）
     // 与读屏都只会落在最上层。
+    // region 层画在 home route 内容里；engine 层画在根 Navigator 的 overlay 上，
+    // 后者永远更高。把承载路径折成一个 z-rank，跨栈混用时焦点也能对上视觉顺序。
+    final zRank = SemiModalRegion._maybeOf(context) == null ? 1 : 0;
     return _ModalFocusSession(
+      zRank: zRank,
       closeOnEsc: config.closeOnEsc == true,
       onEscape: onClose,
       child: Semantics(
@@ -1749,10 +1753,19 @@ class _ModalContentState extends State<_ModalContent> {
 /// 焦点），这时只有 scope 节点上的 `onKeyEvent` 能收到按键。
 class _ModalFocusSession extends StatefulWidget {
   const _ModalFocusSession({
+    required this.zRank,
     required this.closeOnEsc,
     required this.onEscape,
     required this.child,
   });
+
+  /// 承载路径的视觉高度：region 层为 0，全窗引擎层为 1。
+  ///
+  /// engine 弹层挂在根 Navigator 的 overlay 上，而 region 弹层是 home route
+  /// 内容的一部分，前者永远画在后者之上。跨栈同时存在时，只看挂载顺序会
+  /// 得出反向结果（后挂载的 region 层其实在下面），所以排序用
+  /// `(zRank, 挂载顺序)`：先比 zRank，再比先后。
+  final int zRank;
 
   /// 与旧实现一致：只有 `config.closeOnEsc == true` 时 Esc 才生效。
   final bool closeOnEsc;
@@ -1915,8 +1928,20 @@ abstract final class _ModalFocusArbiter {
   }
 
   /// 是否是当前最上层。
+  ///
+  /// 先比 [zRank][_ModalFocusSession.zRank]（engine 层永远高于 region 层），
+  /// 同 rank 再比挂载先后。
   static bool isTop(_ModalFocusSessionState session) {
-    return _sessions.isNotEmpty && identical(_sessions.last, session);
+    if (_sessions.isEmpty) {
+      return false;
+    }
+    var top = _sessions.first;
+    for (final candidate in _sessions.skip(1)) {
+      if (candidate.widget.zRank >= top.widget.zRank) {
+        top = candidate;
+      }
+    }
+    return identical(top, session);
   }
 
   static void _notifySoon() {

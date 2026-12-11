@@ -215,6 +215,71 @@ void main() {
     expect(aCancels, 1, reason: '关掉上层后应轮到另一个 region 的弹层');
   });
 
+  testWidgets('跨承载路径：engine 层永远高于 region 层（哪怕 region 后挂载）', (tester) async {
+    var engineCancels = 0;
+    var regionCancels = 0;
+
+    await tester.binding.setSurfaceSize(const Size(1000, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(() {
+      DialogProxy.instance.resetForTest();
+    });
+
+    Widget tree({required bool engineVisible, required bool regionVisible}) =>
+        _app(
+          Stack(
+            children: <Widget>[
+              // 先挂载：走 engine 路径（没有 region 祖先）。
+              SemiModal(
+                visible: engineVisible,
+                motion: false,
+                title: '引擎层',
+                content: const SizedBox(width: 120, height: 60),
+                onCancel: () => engineCancels++,
+              ),
+              // 后挂载：走 region 路径，但视觉上在 engine 层下面。
+              Positioned(
+                left: 0,
+                top: 0,
+                child: SizedBox(
+                  width: 460,
+                  height: 500,
+                  child: SemiModalRegion(
+                    child: SemiModal(
+                      visible: regionVisible,
+                      motion: false,
+                      title: '区域层',
+                      content: const SizedBox(width: 120, height: 60),
+                      onCancel: () => regionCancels++,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+
+    await tester.pumpWidget(tree(engineVisible: true, regionVisible: true));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(engineCancels, 1, reason: 'engine 层视觉更高，Esc 应先命中它');
+    expect(regionCancels, 0);
+
+    await tester.pumpWidget(tree(engineVisible: false, regionVisible: true));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(regionCancels, 1, reason: 'engine 层关掉后轮到 region 层');
+
+    // 冲掉 engine 弹层的关闭动画计时器。
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+    DialogProxy.instance.resetForTest();
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('引擎路径：没有 region 时同样只让顶层吃 Esc', (tester) async {
     var aCancels = 0;
     var bCancels = 0;
