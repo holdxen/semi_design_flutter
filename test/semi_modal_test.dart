@@ -2,7 +2,9 @@
 // (63 FIELDS + 18 MOTION + 0 INTERNAL) — the 8 HARDCODES provenance anchors
 // live in the widget's call sites. ★0 死变量（modal.scss/rtl.scss 逐条消费）。
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,9 +15,12 @@ import 'package:semi_design_flutter/src/overlay/dialog_engine/helper/smart_dialo
 /// 宿主 body 经 ValueListenable 交换（Overlay.initialEntries 重建不换内容）。
 final _body = ValueNotifier<Widget>(const SizedBox.shrink());
 
-Widget _host({SemiModalThemeData? patch}) {
+Widget _host({
+  SemiModalThemeData? patch,
+  SemiThemeData theme = const SemiThemeData.light(),
+}) {
   Widget app = SemiTheme(
-    data: const SemiThemeData.light(),
+    data: theme,
     child: Directionality(
       textDirection: TextDirection.ltr,
       child: MediaQuery(
@@ -39,7 +44,11 @@ Widget _host({SemiModalThemeData? patch}) {
   return app;
 }
 
-Future<void> pumpHost(WidgetTester tester, {SemiModalThemeData? patch}) async {
+Future<void> pumpHost(
+  WidgetTester tester, {
+  SemiModalThemeData? patch,
+  SemiThemeData? theme,
+}) async {
   addTearDown(() async {
     // 引擎的 display/least-loading 计时器要冲掉（上游 disposeSmartDialogApp
     // 双冲洗次序：存活时冲 → 卸载 → reset → 再冲）。
@@ -51,7 +60,9 @@ Future<void> pumpHost(WidgetTester tester, {SemiModalThemeData? patch}) async {
     await tester.pump();
   });
   await tester.binding.setSurfaceSize(const Size(1200, 900));
-  await tester.pumpWidget(_host(patch: patch));
+  await tester.pumpWidget(
+    _host(patch: patch, theme: theme ?? const SemiThemeData.light()),
+  );
   await tester.pump();
   // 裸宿主无 SemiApp/observer——手动绑定（引擎逃生口）。
   DialogProxy.instance.bind(tester.state<OverlayState>(find.byType(Overlay)));
@@ -304,6 +315,65 @@ void main() {
   });
 
   group('behavior', () {
+    testWidgets('dark mode: border and inset highlight stay adjacent '
+        '(no 1px background gap between them)', (tester) async {
+      await pumpHost(tester, theme: const SemiThemeData.dark());
+      await setModal(
+        tester,
+        SemiModal(
+          visible: true,
+          motion: false,
+          width: 300,
+          mask: false,
+          hasCancel: false,
+          closable: false,
+          content: const SizedBox(height: 40),
+          // 只截内容盒（border/inset 都在盒内，外层投影不影响取样）。
+          modalRender: (child) => RepaintBoundary(
+            key: const ValueKey('modal-edge-capture'),
+            child: child,
+          ),
+        ),
+      );
+      await pumpOpen(tester);
+
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('modal-edge-capture')),
+      );
+      late ByteData bytes;
+      late int width;
+      late int height;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 4);
+        width = image.width;
+        height = image.height;
+        bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        image.dispose();
+      });
+
+      int luminance(int x, int y) {
+        final i = (y * width + x) * 4;
+        return (bytes.getUint8(i) +
+                bytes.getUint8(i + 1) +
+                bytes.getUint8(i + 2)) ~/
+            3;
+      }
+
+      // 中段左边框（DPR 4）：逻辑 0~1px = border，1~2px = inset 高光，
+      // 2~3px = 底色。旧实现把高光二次内缩成 border → 底色 → 高光。
+      final y = height ~/ 2;
+      final border = luminance(2, y);
+      final highlight = luminance(6, y);
+      final background = luminance(10, y);
+      expect(highlight, greaterThan(background + 3));
+      expect(border, greaterThan(background + 3));
+      expect((highlight - border).abs(), lessThan(10));
+
+      // 收尾：visible → false 走引擎关闭（保持 SemiModal 挂载，避免卸载期
+      // dispose 触发 dismiss 的锁定树异常）。
+      await setModal(tester, const SemiModal(visible: false, motion: false));
+      await pumpClosed(tester);
+    });
     testWidgets('declarative visible drives show/dismiss; title + content '
         'render', (tester) async {
       await pumpHost(tester);

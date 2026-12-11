@@ -21,6 +21,7 @@
 // - modal.scss footer `text-align: right`
 // - modal.scss mask `z-index: $z-modal-mask`（引擎插入序表达）
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -1390,6 +1391,23 @@ class _ModalContentState extends State<_ModalContent> {
       );
     }
 
+    // `-content` 是 Container：Flutter 会把 decoration 的边框宽计入子节点
+    // padding（container.dart `_paddingIncludingDecoration`），SemiInsetShadow
+    // 的本盒因此已是 padding-box（border-box 去掉 1px 边框）。画师不能再按
+    // borderWidth 二次内缩，圆角取 padding-box 圆角（外圆角 − 边框宽）；
+    // 否则暗色 shadow-elevated 的 inset 高光与显式边框之间会露出 1px 底色，
+    // 看起来像两条分离的 border（亮色 shadow-elevated 无 inset 层，不复现）。
+    final radiusModalContent = config.fullScreen
+        ? t.radiusModalContentFullscreen
+        : t.radiusModalContent;
+    final widthModalContentBorder = config.fullScreen
+        ? 0.0
+        : t.widthModalContentBorder;
+    final radiusModalContentInset = math.max(
+      0.0,
+      radiusModalContent - widthModalContentBorder,
+    );
+
     final boxContainer = Container(
       key: const ValueKey('semi-modal-box'),
       // 上游 `isFullScreen` 最后覆写 `width/height: 100%`（优先于 width/
@@ -1408,25 +1426,19 @@ class _ModalContentState extends State<_ModalContent> {
             ? null
             : Border.all(
                 color: t.colorModalContentBorder,
-                width: t.widthModalContentBorder,
+                width: widthModalContentBorder,
               ),
-        borderRadius: BorderRadius.circular(
-          config.fullScreen
-              ? t.radiusModalContentFullscreen
-              : t.radiusModalContent,
-        ),
+        borderRadius: BorderRadius.circular(radiusModalContent),
         // inset 层走 SemiInsetShadow 画师（见差异清单）。
         boxShadow: t.shadowModalContent.toDropBoxShadows(),
       ),
       clipBehavior: Clip.antiAlias,
       child: SemiInsetShadow(
         shadows: t.shadowModalContent,
-        borderRadius: BorderRadius.circular(
-          config.fullScreen
-              ? t.radiusModalContentFullscreen
-              : t.radiusModalContent,
-        ),
-        borderWidth: config.fullScreen ? 0 : t.widthModalContentBorder,
+        // Container 已内缩到 padding-box——环贴本盒边缘（不再 deflate），
+        // 圆角同步收窄。
+        borderRadius: BorderRadius.circular(radiusModalContentInset),
+        borderWidth: 0,
         child: Padding(
           padding:
               config.contentPadding ??

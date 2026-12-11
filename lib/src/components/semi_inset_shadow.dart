@@ -37,8 +37,14 @@ class SemiInsetShadow extends StatelessWidget {
   /// 装饰盒圆角（内环随圆角收敛；CSS padding-box 圆角口径）。
   final BorderRadiusGeometry borderRadius;
 
-  /// 装饰盒边框宽（CSS inset 阴影以 padding-box 为基准——内环画在边框
-  /// 内侧；无边框传 0）。
+  /// 本 widget 矩形**之外**的边框宽（CSS border-box 坐标；无边框传 0）。
+  ///
+  /// 挂载位置决定取值：`DecoratedBox` 不会为边框内缩子节点，画师本盒仍是
+  /// border-box，传真实边框宽（画师按 [borderWidth] 内缩到 padding-box）；
+  /// `Container`/`AnimatedContainer` 会按 `decoration.padding` 把子节点内缩
+  /// 到 padding-box（本盒已越过边框），传 0，并把 [borderRadius] 预收窄
+  /// `radius − borderWidth`——否则环会被二次内缩，暗色 shadow-elevated 的
+  /// inset 高光与边框之间露出 1px 底色（modal/card/toast/notification 先例）。
   final double borderWidth;
 
   final Widget child;

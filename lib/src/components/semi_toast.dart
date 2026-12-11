@@ -994,6 +994,12 @@ class _ToastItemViewState extends State<_ToastItemView>
       ),
     );
 
+    // Container 会把 decoration 边框宽计入子节点 padding——SemiInsetShadow
+    // 的本盒已是 padding-box：环贴本盒边缘（borderWidth 传 0）并取收窄后的
+    // 圆角；否则暗色 shadow-elevated 的 inset 高光与边框之间会露出 1px 底色。
+    final toastBorderWidth = borderColor == null
+        ? 0.0
+        : _t.widthToastLightBorder;
     final Widget content = Container(
       margin: EdgeInsets.all(_t.spacingToastContentMargin),
       decoration: BoxDecoration(
@@ -1002,15 +1008,17 @@ class _ToastItemViewState extends State<_ToastItemView>
         // `-light`：`$width-toast_light-border` 描边（仅四类型）。
         border: borderColor == null
             ? null
-            : Border.all(width: _t.widthToastLightBorder, color: borderColor),
+            : Border.all(width: toastBorderWidth, color: borderColor),
         // `@include shadow-elevated;`——inset 层走 SemiInsetShadow 画师
         // （见差异清单）。
         boxShadow: semiTheme.shadows.shadowElevated.toDropBoxShadows(),
       ),
       child: SemiInsetShadow(
         shadows: semiTheme.shadows.shadowElevated,
-        borderRadius: BorderRadius.circular(_t.radiusToastContent),
-        borderWidth: borderColor == null ? 0 : _t.widthToastLightBorder,
+        borderRadius: BorderRadius.circular(
+          math.max(0.0, _t.radiusToastContent - toastBorderWidth),
+        ),
+        borderWidth: 0,
         child: Padding(
           padding: EdgeInsets.only(
             top: _t.spacingToastContentPaddingTop,

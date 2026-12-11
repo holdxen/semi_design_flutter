@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/widgets.dart';
@@ -509,8 +510,13 @@ class _CardShellState extends State<_CardShell> {
           child: shadowed
               ? SemiInsetShadow(
                   shadows: theme.shadowCard,
-                  borderRadius: BorderRadius.circular(theme.radiusCard),
-                  borderWidth: widget.bordered ? theme.widthCardBorder : 0,
+                  // 同上：Container 已按边框宽内缩子节点（本盒 = padding-box）——
+                  // 环贴本盒边缘（不再 deflate），圆角取 padding-box 圆角。
+                  // 暗色 shadow-elevated 的 inset 层否则会与边框隔出 1px 底色。
+                  borderRadius: BorderRadius.circular(
+                    math.max(0.0, theme.radiusCard - borderInset),
+                  ),
+                  borderWidth: 0,
                   child: content,
                 )
               : content,

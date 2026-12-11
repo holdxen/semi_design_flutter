@@ -431,6 +431,10 @@ class _SemiNotificationNoticeState extends State<SemiNotificationNotice> {
           ),
       ],
     );
+    // Container 会把 decoration 边框宽计入子节点 padding——SemiInsetShadow
+    // 的本盒已是 padding-box：环贴本盒边缘（borderWidth 传 0）并取收窄后的
+    // 圆角；否则暗色 shadow-elevated 的 inset 高光与边框之间会露出 1px 底色。
+    final noticeBorderWidth = isLight ? t.widthNotificationNoticeBorder : 0.0;
     // `width: auto`（widthNotificationNotice）——shrink-to-fit 语义在列表列
     // （IntrinsicWidth）实现：列宽取最宽卡片、下限 minWidth；单卡铺满可用宽。
     return Semantics(
@@ -462,17 +466,19 @@ class _SemiNotificationNoticeState extends State<SemiNotificationNotice> {
                     : t.colorNotificationBgDefault,
                 borderRadius: BorderRadius.circular(t.radiusNotificationNotice),
                 border: isLight
-                    ? Border.all(
-                        width: t.widthNotificationNoticeBorder,
-                        color: lightBorder,
-                      )
+                    ? Border.all(width: noticeBorderWidth, color: lightBorder)
                     : null,
                 boxShadow: shadows.toDropBoxShadows(),
               ),
               child: SemiInsetShadow(
                 shadows: shadows,
-                borderRadius: BorderRadius.circular(t.radiusNotificationNotice),
-                borderWidth: isLight ? t.widthNotificationNoticeBorder : 0,
+                borderRadius: BorderRadius.circular(
+                  max(0.0, t.radiusNotificationNotice - noticeBorderWidth),
+                ),
+                // Container 已按边框宽内缩子节点（本盒 = padding-box）——
+                // 环贴本盒边缘；否则暗色 shadow-elevated 的 inset 高光与
+                // 边框之间会露出 1px 底色。
+                borderWidth: 0,
                 child: Padding(
                   padding: EdgeInsetsDirectional.only(
                     top: t.spacingNotificationNoticePaddingTop,
