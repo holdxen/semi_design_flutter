@@ -751,7 +751,8 @@ class _RegionHost implements _ModalHost {
   bool _closed = false;
 
   @override
-  void refresh() => ViewUtils.addSafeUse(() => _key.currentState?._markNeedsContent());
+  void refresh() =>
+      ViewUtils.addSafeUse(() => _key.currentState?._markNeedsContent());
 
   @override
   Future<void> dismiss({bool force = false}) async {
@@ -873,8 +874,7 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
           animation: _maskController,
           builder: (context, child) {
             final value = _maskController.value.clamp(0.0, 1.0);
-            final reverse =
-                _maskController.status == AnimationStatus.reverse;
+            final reverse = _maskController.status == AnimationStatus.reverse;
             final progress = reverse
                 ? t.animationFunctionModalMaskHide.transform(1.0 - value)
                 : t.animationFunctionModalMaskShow.transform(value);
@@ -1324,8 +1324,7 @@ class _ModalContentState extends State<_ModalContent> {
 
   static const double _dragMargin = 8;
 
-  bool get _draggable =>
-      widget.config.draggable && !widget.config.fullScreen;
+  bool get _draggable => widget.config.draggable && !widget.config.fullScreen;
 
   static bool _isBodyWrapper(_ModalConfig config, Widget? header) =>
       config.header == null && header == null;
@@ -1598,19 +1597,15 @@ class _ModalContentState extends State<_ModalContent> {
       );
     }
     // 上游 `role="dialog" aria-modal="true"` → Semantics container 语义。
-    return Semantics(
-      container: true,
-      child: Focus(
-        autofocus: true,
-        onKeyEvent: (node, event) {
-          if (event is KeyDownEvent &&
-              config.closeOnEsc == true &&
-              event.logicalKey == LogicalKeyboardKey.escape) {
-            onClose();
-            return KeyEventResult.handled;
-          }
-          return KeyEventResult.ignored;
-        },
+    //
+    // 焦点会话自己知道「当前是不是最上层」：非最上层时它在内部同时关掉
+    // 焦点与语义，被盖住的对话框不再是「第二个模态」，键盘（Tab/Esc/Enter）
+    // 与读屏都只会落在最上层。
+    return _ModalFocusSession(
+      closeOnEsc: config.closeOnEsc == true,
+      onEscape: onClose,
+      child: Semantics(
+        container: true,
         child: _draggable
             ? Transform.translate(offset: _dragOffset, child: placed)
             : placed,
@@ -1733,5 +1728,202 @@ class _ModalContentState extends State<_ModalContent> {
             : buttons,
       ),
     );
+  }
+}
+
+/// 单个弹层的键盘焦点会话。
+///
+/// 取代旧实现里内容盒上的 `Focus(autofocus: true)`，补齐三件 modal 必须有的
+/// 事：
+///
+/// 1. **全局只有最上层能拿焦点**：所有弹层（区域层、全窗引擎层、不同
+///    `SemiModalRegion`、被路由 push 上来的弹层）都注册进
+///    [_ModalFocusArbiter]，按挂载顺序最后一个就是最上层；非最上层由
+///    [ExcludeFocus]/[ExcludeSemantics] 挡住焦点与读屏。
+/// 2. **Tab 锁在弹层内**：用 [FocusScope] 而不是普通 `Focus`。焦点遍历以
+///    `nearestScope` 为界，弹层内部 `Tab` 闭环，不会走到弹层后面的页面。
+/// 3. **关闭后还焦点**：记下成为顶层之前的 primary focus，顶层卸载时还回去
+///    （嵌套弹窗就是还给下面那层里的控件，最后一个弹窗还给页面）。
+///
+/// Esc 也从内容盒挪到这里：焦点可能停在 scope 本身（还没有任何子控件拿到
+/// 焦点），这时只有 scope 节点上的 `onKeyEvent` 能收到按键。
+class _ModalFocusSession extends StatefulWidget {
+  const _ModalFocusSession({
+    required this.closeOnEsc,
+    required this.onEscape,
+    required this.child,
+  });
+
+  /// 与旧实现一致：只有 `config.closeOnEsc == true` 时 Esc 才生效。
+  final bool closeOnEsc;
+
+  /// Esc 按下时的动作（旧实现调 `onClose`）。
+  final VoidCallback onEscape;
+
+  final Widget child;
+
+  @override
+  State<_ModalFocusSession> createState() => _ModalFocusSessionState();
+}
+
+class _ModalFocusSessionState extends State<_ModalFocusSession> {
+  final FocusScopeNode _scopeNode = FocusScopeNode(
+    debugLabel: 'SemiModal.focusScope',
+  );
+
+  /// 本层成为顶层之前的 primary focus（关闭后还给它）。
+  FocusNode? _previousFocus;
+
+  /// 本层是否曾经/正在持有焦点。不能在 `dispose` 里读 `_scopeNode.hasFocus`：
+  /// 子节点先于父 State 卸载，轮到我们时 FocusScope 已经 detach，`hasFocus`
+  /// 会变 false；用监听器记录最后一次状态。
+  bool _hadFocus = false;
+  bool _activationScheduled = false;
+
+  /// 当前是否是全局最上层。由 [_ModalFocusArbiter] 的回调刷新。
+  bool _active = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scopeNode.addListener(_handleFocusChange);
+    _active = _ModalFocusArbiter.register(this);
+    if (_active) {
+      _rememberPreviousFocus();
+      _scheduleFocus();
+    }
+  }
+
+  /// 栈顺序变化（自己入栈 / 有更新的一层入栈 / 顶层被关闭）。
+  void _onStackOrderChanged() {
+    if (!mounted) {
+      return;
+    }
+    final active = _ModalFocusArbiter.isTop(this);
+    if (active == _active) {
+      return;
+    }
+    setState(() => _active = active);
+    if (active) {
+      // 上一层关闭后本层升为顶层：恢复它上次的焦点（没有则落在 scope 上）。
+      _rememberPreviousFocus();
+      _scheduleFocus();
+    }
+  }
+
+  void _handleFocusChange() {
+    if (mounted) {
+      _hadFocus = _scopeNode.hasFocus;
+    }
+  }
+
+  void _rememberPreviousFocus() {
+    final current = FocusManager.instance.primaryFocus;
+    if (current != null && current != _scopeNode && !_scopeNode.hasFocus) {
+      _previousFocus = current;
+    }
+  }
+
+  void _scheduleFocus() {
+    if (_activationScheduled) {
+      return;
+    }
+    _activationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _activationScheduled = false;
+      if (!mounted || !_ModalFocusArbiter.isTop(this)) {
+        return;
+      }
+      if (!_scopeNode.canRequestFocus) {
+        return;
+      }
+      // FocusScopeNode.requestFocus 会优先恢复它记住的 focusedChild；
+      // 新建的层没有 focusedChild，于是焦点落在 scope 自身（Esc 可用）。
+      _scopeNode.requestFocus();
+    });
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        widget.closeOnEsc &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      widget.onEscape();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  void dispose() {
+    _scopeNode.removeListener(_handleFocusChange);
+    _ModalFocusArbiter.unregister(this);
+    final previous = _previousFocus;
+    // 只有本层确实拿到过焦点、且之前的焦点还活着时才还焦点；否则（例如本层
+    // 被新顶层盖住后又被程序关闭）焦点应留给新的顶层。
+    if (_hadFocus &&
+        previous != null &&
+        previous.context != null &&
+        previous.context!.mounted &&
+        previous.canRequestFocus) {
+      previous.requestFocus();
+    }
+    _scopeNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      excluding: !_active,
+      child: ExcludeFocus(
+        excluding: !_active,
+        child: FocusScope(
+          node: _scopeNode,
+          onKeyEvent: _handleKey,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// 全局弹层栈：只负责「谁是当前最上层」。
+///
+/// 弹层的视觉顺序本来就是「后挂载的在上面」：区域层是 `Stack` 里后插入的
+/// 子节点，引擎层是后插入的 overlay entry，路由弹层也是后 push 的 entry。
+/// 所以这里按**挂载顺序**记一个栈，不关心它来自哪条承载路径——跨标签页的
+/// 多个 `SemiModalRegion`、区域层与全窗引擎层混用，都能排出同一个顺序。
+///
+/// 通知一律走微任务：注册可能发生在 build/树锁定期间（例如一个弹层在
+/// `initState` 里挂载、另一个在 unmount 里卸载），同步回调里 `setState`
+/// 会撞 “widget tree was locked”。
+abstract final class _ModalFocusArbiter {
+  static final List<_ModalFocusSessionState> _sessions =
+      <_ModalFocusSessionState>[];
+
+  /// 入栈；返回自己是不是当前最上层。
+  static bool register(_ModalFocusSessionState session) {
+    _sessions.add(session);
+    _notifySoon();
+    return identical(_sessions.last, session);
+  }
+
+  /// 出栈。
+  static void unregister(_ModalFocusSessionState session) {
+    _sessions.remove(session);
+    _notifySoon();
+  }
+
+  /// 是否是当前最上层。
+  static bool isTop(_ModalFocusSessionState session) {
+    return _sessions.isNotEmpty && identical(_sessions.last, session);
+  }
+
+  static void _notifySoon() {
+    scheduleMicrotask(() {
+      for (final session in List<_ModalFocusSessionState>.of(_sessions)) {
+        session._onStackOrderChanged();
+      }
+    });
   }
 }
