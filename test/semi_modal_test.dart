@@ -427,10 +427,7 @@ void main() {
       await pumpOpen(tester);
       await tester.pump(const Duration(milliseconds: 200));
 
-      await setModal(
-        tester,
-        const SemiModal(visible: false, motion: true),
-      );
+      await setModal(tester, const SemiModal(visible: false, motion: true));
       // visible 翻转后按 20ms + 60ms 采样（含引擎首帧启动延迟，落在 hide 中段）。
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
@@ -467,10 +464,7 @@ void main() {
       // cubic-bezier(0.215,0.61,0.355,1) 在 0.5 处 ≈0.87（线性是 0.5）。
       expect(mask.curve.transform(0.5), greaterThan(0.8));
 
-      await setModal(
-        tester,
-        const SemiModal(visible: false, motion: true),
-      );
+      await setModal(tester, const SemiModal(visible: false, motion: true));
       await pumpClosed(tester);
     });
 
@@ -813,24 +807,135 @@ void main() {
       expect(find.text('新标题'), findsNothing);
     });
 
-    testWidgets('confirm variants pick typed icons and error defaults to '
-        'danger okType', (tester) async {
+    testWidgets('confirm variants inject the official typed icons', (
+      tester,
+    ) async {
       await pumpHost(tester);
-      final handle = SemiModal.error(
+      final theme = const SemiModalThemeData().resolve(
+        const SemiThemeData.light(),
+      );
+      final cases = <(String, SemiModalHandle Function(), SemiIconData, Color)>[
+        (
+          'confirm',
+          () => SemiModal.confirm(
+            title: '标题',
+            content: const Text('body'),
+            motion: false,
+          ),
+          SemiIcons.helpCircle,
+          theme.colorModalPrimaryIcon,
+        ),
+        (
+          'info',
+          () => SemiModal.info(
+            title: '标题',
+            content: const Text('body'),
+            motion: false,
+          ),
+          SemiIcons.infoCircle,
+          theme.colorModalInfoIcon,
+        ),
+        (
+          'success',
+          () => SemiModal.success(
+            title: '标题',
+            content: const Text('body'),
+            motion: false,
+          ),
+          SemiIcons.tickCircle,
+          theme.colorModalSuccessIcon,
+        ),
+        (
+          'warning',
+          () => SemiModal.warning(
+            title: '标题',
+            content: const Text('body'),
+            motion: false,
+          ),
+          SemiIcons.alertTriangle,
+          theme.colorModalWarningIcon,
+        ),
+        (
+          'error',
+          () => SemiModal.error(
+            title: '标题',
+            content: const Text('body'),
+            motion: false,
+          ),
+          SemiIcons.alertCircle,
+          theme.colorModalDangerIcon,
+        ),
+      ];
+      for (final (name, show, data, color) in cases) {
+        final handle = show();
+        await pumpOpen(tester);
+        final typed = tester
+            .widgetList<SemiIcon>(find.byType(SemiIcon))
+            .where((icon) => icon.data == data)
+            .toList();
+        expect(typed, hasLength(1), reason: name);
+        expect(typed.single.size, SemiIconSize.extraLarge, reason: name);
+        expect(typed.single.color, color, reason: name);
+        // 图标槽宽 24（margin 在槽外，body 的 36 缩进 = 24 + 12 对齐）。
+        expect(
+          tester.getSize(find.byWidget(typed.single)),
+          const Size(24, 24),
+          reason: name,
+        );
+        handle.destroy();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      // error 变体：okType 缺省 danger。
+      final error = SemiModal.error(
         title: '标题',
         content: const Text('body'),
         motion: false,
       );
       await pumpOpen(tester);
-      await pumpOpen(tester);
-      expect(find.text('body'), findsOneWidget);
-      // error 变体：okType danger + alert-circle 图标。
       final okButton = tester.widget<SemiButton>(
         find.ancestor(of: find.text('确定'), matching: find.byType(SemiButton)),
       );
       expect(okButton.type, SemiButtonType.danger);
-      expect(find.byType(SemiIcon), findsOneWidget);
+      error.destroy();
+      await pumpClosed(tester);
+    });
+
+    testWidgets('custom icon overrides the typed default; '
+        'SemiModalEmptySlot suppresses it', (tester) async {
+      await pumpHost(tester);
+      final handle = SemiModal.confirm(
+        title: '标题',
+        content: const Text('body'),
+        motion: false,
+        icon: const SizedBox(
+          key: ValueKey('custom-confirm-icon'),
+          width: 8,
+          height: 8,
+        ),
+      );
+      await pumpOpen(tester);
+      expect(find.byKey(const ValueKey('custom-confirm-icon')), findsOneWidget);
+      expect(
+        tester
+            .widgetList<SemiIcon>(find.byType(SemiIcon))
+            .where((icon) => icon.data == SemiIcons.helpCircle),
+        isEmpty,
+      );
       handle.destroy();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      final noIcon = SemiModal.confirm(
+        title: '标题',
+        content: const Text('body'),
+        motion: false,
+        icon: const SemiModalEmptySlot(),
+      );
+      await pumpOpen(tester);
+      // 只剩右上角关闭钮的 SemiIcon。
+      expect(find.byType(SemiIcon), findsOneWidget);
+      noIcon.destroy();
       await pumpClosed(tester);
     });
 
@@ -937,9 +1042,7 @@ void main() {
 
       await setModal(
         tester,
-        regionTree(
-          child: const SemiModal(visible: false, motion: true),
-        ),
+        regionTree(child: const SemiModal(visible: false, motion: true)),
       );
       await pumpClosed(tester);
     });

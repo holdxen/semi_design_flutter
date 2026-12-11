@@ -35,6 +35,7 @@ import '../theme/semi_theme_data.dart';
 import 'semi_button.dart';
 import 'semi_inset_shadow.dart';
 import 'icon/semi_icon.dart';
+import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'typography/semi_title.dart';
 
@@ -221,6 +222,10 @@ class SemiModal extends StatefulWidget {
   final Object? content;
 
   /// 标题前图标（有 [header] 时无效）。
+  ///
+  /// 声明式 null → 无图标；命令式 shortcut（confirm/info/success/warning/
+  /// error）不传时按 type 自动注入官方默认图标；传 [SemiModalEmptySlot] 表示
+  /// 显式关闭默认图标（等价上游 `icon: null`）。
   final Widget? icon;
 
   /// 自定义 header（整体替换标题行）。
@@ -1379,18 +1384,31 @@ class _ModalContentState extends State<_ModalContent> {
     // `@include font-size-regular`（modal.scss 根字号 14）；标题实际走
     // Typography.Title heading 5（font-modal_header-* 被 Title 类覆盖——
     // CSS specificity quirk 照抄，两 token 注释引用）。
-    final icon = config.icon;
+    // 命令式 shortcut（confirm/info/success/warning/error）不传 icon 时按 type
+    // 注入官方默认图标（confirm.tsx `with*` 的 icon 缺省）：
+    // confirm→help-circle/primary、info→info-circle/info、success→tick-circle/
+    // success、warning→alert-triangle/warning、error→alert-circle/danger，尺寸
+    // extra-large（24）。传 `SemiModalEmptySlot()` 表示显式无图标（等价上游
+    // `icon: null`——Dart 的 `Widget?` 无法区分“未传”与“显式 null”）。
+    final icon = switch (config.icon) {
+      SemiModalEmptySlot() => null,
+      final Widget customIcon => customIcon,
+      _ => widget.type == null ? null : _typedConfirmIcon(t, widget.type!),
+    };
     final iconSlot = icon == null
         ? null
-        : SizedBox(
-            // `width: $width-icon-extra-large`（图标槽 24）。
-            width: 24,
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                end: isConfirm
-                    ? t.spacingModalConfirmIconWrapperMarginRight
-                    : t.spacingModalIconWrapperMarginRight,
-              ),
+        : Padding(
+            // `.semi-modal-icon-wrapper { width: 24px; margin-right: 12px }`
+            // （confirm 用 `-confirm_icon_wrapper`）——margin 在槽外；槽宽合计
+            // 36，与 body `margin-left: 36` 对齐。
+            padding: EdgeInsetsDirectional.only(
+              end: isConfirm
+                  ? t.spacingModalConfirmIconWrapperMarginRight
+                  : t.spacingModalIconWrapperMarginRight,
+            ),
+            child: SizedBox(
+              // `width: $width-icon-extra-large`（图标槽 24）。
+              width: 24,
               child: icon,
             ),
           );
@@ -1599,6 +1617,39 @@ class _ModalContentState extends State<_ModalContent> {
       ),
     );
   }
+
+  /// shortcut 默认图标（ConfirmModal.tsx：SemiIcon clone `size: extra-large` +
+  /// `semi-modal-{type}-icon` 配色类）。
+  Widget _typedConfirmIcon(
+    SemiResolvedModalThemeData t,
+    SemiModalConfirmType type,
+  ) => switch (type) {
+    SemiModalConfirmType.confirm => SemiIcon(
+      SemiIcons.helpCircle,
+      size: SemiIconSize.extraLarge,
+      color: t.colorModalPrimaryIcon,
+    ),
+    SemiModalConfirmType.info => SemiIcon(
+      SemiIcons.infoCircle,
+      size: SemiIconSize.extraLarge,
+      color: t.colorModalInfoIcon,
+    ),
+    SemiModalConfirmType.success => SemiIcon(
+      SemiIcons.tickCircle,
+      size: SemiIconSize.extraLarge,
+      color: t.colorModalSuccessIcon,
+    ),
+    SemiModalConfirmType.warning => SemiIcon(
+      SemiIcons.alertTriangle,
+      size: SemiIconSize.extraLarge,
+      color: t.colorModalWarningIcon,
+    ),
+    SemiModalConfirmType.error => SemiIcon(
+      SemiIcons.alertCircle,
+      size: SemiIconSize.extraLarge,
+      color: t.colorModalDangerIcon,
+    ),
+  };
 
   double? _sizeWidth(SemiResolvedModalThemeData t, BuildContext context) {
     final size = widget.config.size ?? SemiModalSize.small;

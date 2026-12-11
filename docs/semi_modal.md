@@ -12,7 +12,7 @@
 
 `draggable`（Flutter 增强，非上游 Semi Modal 能力）：开启后 **header 区域** 为拖拽手柄（body 保持滚动/输入手势不被抢占），拖动经 `Transform.translate` 应用、带边界 clamp（留 8px 边、不越出可视区域；区域模式 clamp 到 `SemiModalRegion`，`fullScreen` 自动禁用）。
 
-title/content `Object?`（String | Widget）。okType `SemiButtonType`（上游 Button `type` 字符串 → 强类型）。onOk/onCancel `FutureOr<void> Function()?`（返回 `Future` 时按钮 loading 至完成——声明式不自关、命令式完成后关闭；error 变体 `okType` 缺省 `danger`）。size `SemiModalSize`（`strings.SIZE`）。confirm 族：`SemiModal.confirm/info/success/warning/error({...})` → `SemiModalHandle { destroy(), update(...) }`（同名参数 + 可选 `BuildContext? context` 主题锚点，缺省亮色 token）。locale zh 硬编码：「确定」/「取消」/「关闭」（zh_CN.ts Modal）。
+title/content `Object?`（String | Widget）。okType `SemiButtonType`（上游 Button `type` 字符串 → 强类型）。onOk/onCancel `FutureOr<void> Function()?`（返回 `Future` 时按钮 loading 至完成——声明式不自关、命令式完成后关闭；error 变体 `okType` 缺省 `danger`）。size `SemiModalSize`（`strings.SIZE`）。confirm 族：`SemiModal.confirm/info/success/warning/error({...})` → `SemiModalHandle { destroy(), update(...) }`（同名参数 + 可选 `BuildContext? context` 主题锚点，缺省亮色 token）。confirm 族 `icon` 缺省按 type 自动注入官方图标（confirm.tsx `with*`）：confirm→help-circle/primary、info→info-circle/info、success→tick-circle/success、warning→alert-triangle/warning、error→alert-circle/danger，尺寸 extra-large（24）、色取 `colorModal*Icon` 主题 token；传自定义 `icon` 覆盖，传 `SemiModalEmptySlot()` 关闭默认图标（等价上游 `icon: null`）。locale zh 硬编码：「确定」/「取消」/「关闭」（zh_CN.ts Modal）。
 
 ## 行为
 
