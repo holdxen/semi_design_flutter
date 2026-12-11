@@ -23,6 +23,8 @@ class SmartDialogWidget extends StatefulWidget {
     required this.alignment,
     required this.usePenetrate,
     required this.animationTime,
+    this.maskAnimationTime,
+    this.maskAnimationCurve,
     required this.useAnimation,
     required this.animationType,
     required this.nonAnimationTypes,
@@ -50,6 +52,12 @@ class SmartDialogWidget extends StatefulWidget {
 
   /// 动画时间
   final Duration animationTime;
+
+  /// 蒙层动画时间（null → 跟随 [animationTime]）
+  final Duration? maskAnimationTime;
+
+  /// 蒙层动画曲线（null → 线性）
+  final Curve? maskAnimationCurve;
 
   /// 是否使用动画
   final bool useAnimation;
@@ -98,14 +106,20 @@ class _SmartDialogWidgetState extends State<SmartDialogWidget>
       useAnimation: widget.useAnimation,
       nonAnimationTypes: widget.nonAnimationTypes,
     );
+    final maskStartTime = resolveOpenAnimationDuration(
+      animationTime: widget.maskAnimationTime ?? widget.animationTime,
+      useAnimation: widget.useAnimation,
+      nonAnimationTypes: widget.nonAnimationTypes,
+    );
 
     if (_animationLifecycle == null) {
       _animationLifecycle = DialogAnimationLifecycle(
         vsync: this,
         duration: startTime,
+        maskDuration: maskStartTime,
       );
     } else {
-      _animationLifecycle!.restart(startTime);
+      _animationLifecycle!.restart(startTime, maskDuration: maskStartTime);
     }
 
     ViewUtils.addSafeUse(() {
@@ -142,6 +156,7 @@ class _SmartDialogWidgetState extends State<SmartDialogWidget>
               maskColor: widget.maskColor,
               maskWidget: widget.maskWidget,
               usePenetrate: widget.usePenetrate,
+              curve: widget.maskAnimationCurve ?? Curves.linear,
             ),
           ),
 
@@ -196,8 +211,16 @@ class _SmartDialogWidgetState extends State<SmartDialogWidget>
       controller: widget.controller,
       closeType: closeType,
     );
+    final maskEndTime = resolveDismissAnimationDuration(
+      animationTime: widget.maskAnimationTime ?? widget.animationTime,
+      useAnimation: widget.useAnimation,
+      nonAnimationTypes: widget.nonAnimationTypes,
+      controller: widget.controller,
+      closeType: closeType,
+    );
     await animationLifecycle.dismiss(
       endTime,
+      maskDuration: maskEndTime,
       onDismiss: _animationParam?.onDismiss,
     );
   }

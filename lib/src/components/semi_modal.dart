@@ -670,30 +670,23 @@ class SemiModal extends StatefulWidget {
           alignment: centered ? Alignment.center : Alignment.topCenter,
           useAnimation: motion,
           animationTime: t.animationDurationModalShow,
-          // show/hide 同一 upstream 曲线（`cubic-bezier(0.215, 0.61, 0.355,
-          // 1)`），drive/chain 无监听器（CurvedAnimation 挂监听会在引擎
-          // controller 销毁后触发 disposed 通知）。
+          // 蒙层独立 token（animation.scss mask-show/hide：90ms + 同曲线）。
+          maskAnimationTime: t.animationDurationModalMaskShow,
+          maskAnimationCurve: t.animationFunctionModalMaskShow,
+          // 内容 show/hide 按各自 keyframes 正向消费（hide 不是 show 的反放：
+          // CSS 隐藏以同一曲线从 opacity 1/scale 1 走到 0/0.7，反放会把曲线
+          // 方向也倒过来，表现为先几乎不动、最后突然消失）。
           animationBuilder: motion
-              ? (controller, child, param) {
-                  final curve = t.animationFunctionModalShow;
-                  return ScaleTransition(
-                    scale: controller.drive(
-                      Tween<double>(
-                        begin: t.animationTransformScaleModalContentOpen.scaleX,
-                        end: 1,
-                      ).chain(CurveTween(curve: curve)),
-                    ),
-                    child: FadeTransition(
-                      opacity: controller.drive(
-                        Tween<double>(
-                          begin: t.animationOpacityModalContentOpen,
-                          end: 1,
-                        ).chain(CurveTween(curve: curve)),
-                      ),
-                      child: child,
-                    ),
-                  );
-                }
+              ? (controller, child, param) => _SemiModalMotion(
+                  controller: controller,
+                  showCurve: t.animationFunctionModalShow,
+                  hideCurve: t.animationFunctionModalHide,
+                  showScale: t.animationTransformScaleModalContentOpen.scaleX,
+                  showOpacity: t.animationOpacityModalContentOpen,
+                  hideScale: t.animationTransformScaleModalContentClose.scaleX,
+                  hideOpacity: t.animationOpacityModalContentClose,
+                  child: child,
+                )
               : null,
           builder: (_) => builder(),
         );
@@ -795,10 +788,14 @@ class _RegionModalLayer extends StatefulWidget {
 }
 
 class _RegionModalLayerState extends State<_RegionModalLayer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: widget.theme.animationDurationModalShow,
+  );
+  late final AnimationController _maskController = AnimationController(
+    vsync: this,
+    duration: widget.theme.animationDurationModalMaskShow,
   );
 
   @override
@@ -806,14 +803,17 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
     super.initState();
     if (widget.motion) {
       _controller.forward();
+      _maskController.forward();
     } else {
       _controller.value = 1;
+      _maskController.value = 1;
     }
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _maskController.dispose();
     super.dispose();
   }
 
@@ -823,6 +823,8 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
 
   Future<void> _animateOut() async {
     if (!widget.motion || !mounted) return;
+    // 蒙层 90ms 与内容 120ms 同时反放；层在内容（较长）结束后卸载。
+    unawaited(_maskController.reverse());
     try {
       await _controller.reverse().orCancel;
     } catch (_) {
@@ -830,44 +832,62 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
     }
   }
 
+  Widget _buildMask() {
+    return GestureDetector(
+      key: const ValueKey('semi-modal-region-mask'),
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onMask,
+      child: ColoredBox(
+        color: widget.mask
+            ? widget.theme.colorModalMaskBg
+            : const Color(0x00000000),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.theme;
-    final curve = t.animationFunctionModalShow;
     Widget content = widget.builder();
     if (widget.motion) {
-      content = ScaleTransition(
-        scale: _controller.drive(
-          Tween<double>(
-            begin: t.animationTransformScaleModalContentOpen.scaleX,
-            end: 1,
-          ).chain(CurveTween(curve: curve)),
-        ),
-        child: FadeTransition(
-          opacity: _controller.drive(
-            Tween<double>(
-              begin: t.animationOpacityModalContentOpen,
-              end: 1,
-            ).chain(CurveTween(curve: curve)),
-          ),
-          child: content,
+      content = _SemiModalMotion(
+        controller: _controller,
+        showCurve: t.animationFunctionModalShow,
+        hideCurve: t.animationFunctionModalHide,
+        showScale: t.animationTransformScaleModalContentOpen.scaleX,
+        showOpacity: t.animationOpacityModalContentOpen,
+        hideScale: t.animationTransformScaleModalContentClose.scaleX,
+        hideOpacity: t.animationOpacityModalContentClose,
+        child: content,
+      );
+    }
+    Widget mask = Positioned.fill(child: _buildMask());
+    if (widget.motion) {
+      mask = Positioned.fill(
+        child: AnimatedBuilder(
+          animation: _maskController,
+          builder: (context, child) {
+            final value = _maskController.value.clamp(0.0, 1.0);
+            final reverse =
+                _maskController.status == AnimationStatus.reverse;
+            final progress = reverse
+                ? t.animationFunctionModalMaskHide.transform(1.0 - value)
+                : t.animationFunctionModalMaskShow.transform(value);
+            final opacity = reverse
+                ? 1.0 - (1.0 - t.animationOpacityModalMaskClose) * progress
+                : t.animationOpacityModalMaskOpen +
+                      (1.0 - t.animationOpacityModalMaskOpen) * progress;
+            return Opacity(opacity: opacity.clamp(0.0, 1.0), child: child);
+          },
+          child: _buildMask(),
         ),
       );
     }
     return Stack(
       children: [
         // 蒙层（mask: false → 透明仍占位接点击，同引擎 `clickMaskDismiss: false`
-        // 的 onMask 语义）。
-        Positioned.fill(
-          child: GestureDetector(
-            key: const ValueKey('semi-modal-region-mask'),
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onMask,
-            child: ColoredBox(
-              color: widget.mask ? t.colorModalMaskBg : const Color(0x00000000),
-            ),
-          ),
-        ),
+        // 的 onMask 语义）；90ms 独立 fade（animation.scss mask keyframes）。
+        mask,
         Positioned.fill(
           child: Align(
             alignment: widget.centered ? Alignment.center : Alignment.topCenter,
@@ -875,6 +895,63 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Semi Modal 内容动效（CSS keyframes 正/反向语义，非“反放同一条曲线”）。
+///
+/// * show：progress = curveShow(value)，scale/opacity 从 open 初值走到 1；
+/// * hide：progress = curveHide(1 − value)，从 1 正向走到 close 终值（对应
+///   `-content-keyframe-hide`），而不是把 show 曲线倒放。
+class _SemiModalMotion extends StatelessWidget {
+  const _SemiModalMotion({
+    required this.controller,
+    required this.showCurve,
+    required this.hideCurve,
+    required this.showScale,
+    required this.showOpacity,
+    required this.hideScale,
+    required this.hideOpacity,
+    required this.child,
+  });
+
+  final AnimationController controller;
+  final Curve showCurve;
+  final Curve hideCurve;
+  final double showScale;
+  final double showOpacity;
+  final double hideScale;
+  final double hideOpacity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      child: child,
+      builder: (context, child) {
+        final value = controller.value.clamp(0.0, 1.0);
+        final reverse = controller.status == AnimationStatus.reverse;
+        final progress = reverse
+            ? hideCurve.transform(1.0 - value)
+            : showCurve.transform(value);
+        final scale = reverse
+            ? 1.0 - (1.0 - hideScale) * progress
+            : showScale + (1.0 - showScale) * progress;
+        final opacity = reverse
+            ? 1.0 - (1.0 - hideOpacity) * progress
+            : showOpacity + (1.0 - showOpacity) * progress;
+        return Opacity(
+          key: const ValueKey('semi-modal-content-opacity'),
+          opacity: opacity.clamp(0.0, 1.0),
+          child: Transform.scale(
+            key: const ValueKey('semi-modal-content-scale'),
+            scale: scale,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

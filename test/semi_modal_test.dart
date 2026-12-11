@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/helper/dialog_proxy.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/helper/smart_dialog_test_state.dart';
+import 'package:semi_design_flutter/src/overlay/dialog_engine/widget/animation/mask_animation.dart';
 
 /// 宿主 body 经 ValueListenable 交换（Overlay.initialEntries 重建不换内容）。
 final _body = ValueNotifier<Widget>(const SizedBox.shrink());
@@ -414,6 +415,63 @@ void main() {
       );
       await pumpClosed(tester);
       expect(find.text('body'), findsNothing);
+    });
+
+    testWidgets('closing follows the hide keyframes (immediate fade + shrink, '
+        'not a reversed show curve)', (tester) async {
+      await pumpHost(tester);
+      await setModal(
+        tester,
+        const SemiModal(visible: true, title: '标题', content: Text('body')),
+      );
+      await pumpOpen(tester);
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await setModal(
+        tester,
+        const SemiModal(visible: false, motion: true),
+      );
+      // visible 翻转后按 20ms + 60ms 采样（含引擎首帧启动延迟，落在 hide 中段）。
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 60));
+      final contentOpacity = tester
+          .widget<Opacity>(
+            find.byKey(const ValueKey('semi-modal-content-opacity')),
+          )
+          .opacity;
+      final contentScale = tester
+          .widget<Transform>(
+            find.byKey(const ValueKey('semi-modal-content-scale')),
+          )
+          .transform
+          .entry(0, 0);
+      // CSS hide 中段约 opacity 0.13 / scale 0.74；反放 show 曲线约 0.87 / 0.96。
+      expect(contentOpacity, lessThan(0.65));
+      expect(contentScale, lessThan(0.9));
+
+      await pumpClosed(tester);
+    });
+
+    testWidgets('mask fade consumes the 90ms mask token and its easing curve', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      await setModal(
+        tester,
+        const SemiModal(visible: true, title: '标题', content: Text('body')),
+      );
+      await pumpOpen(tester);
+      final mask = tester.widget<MaskAnimation>(find.byType(MaskAnimation));
+      expect(mask.controller.duration, const Duration(milliseconds: 90));
+      // cubic-bezier(0.215,0.61,0.355,1) 在 0.5 处 ≈0.87（线性是 0.5）。
+      expect(mask.curve.transform(0.5), greaterThan(0.8));
+
+      await setModal(
+        tester,
+        const SemiModal(visible: false, motion: true),
+      );
+      await pumpClosed(tester);
     });
 
     testWidgets('motion: true (default) animates content in', (tester) async {
@@ -851,6 +909,39 @@ void main() {
       await setModal(tester, buildTree(visible: false));
       await tester.pump(const Duration(milliseconds: 250));
       expect(mask, findsNothing);
+    });
+
+    testWidgets('region mask fades in with the mask motion (no pop-in)', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      await setModal(
+        tester,
+        regionTree(
+          child: const SemiModal(
+            visible: true,
+            title: '标题',
+            content: Text('body'),
+          ),
+        ),
+      );
+      await pumpOpen(tester);
+      final mask = find.byKey(const ValueKey('semi-modal-region-mask'));
+      expect(mask, findsOneWidget);
+      final fade = find.ancestor(of: mask, matching: find.byType(Opacity));
+      expect(fade, findsOneWidget);
+      // 入场首帧蒙层透明（90ms fade 起点）。
+      expect(tester.widget<Opacity>(fade).opacity, 0);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.widget<Opacity>(fade).opacity, 1);
+
+      await setModal(
+        tester,
+        regionTree(
+          child: const SemiModal(visible: false, motion: true),
+        ),
+      );
+      await pumpClosed(tester);
     });
 
     testWidgets('mask click notifies onCancel; declarative does not '

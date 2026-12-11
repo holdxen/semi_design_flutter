@@ -10,7 +10,11 @@ class DialogAnimationLifecycle {
   DialogAnimationLifecycle({
     required TickerProvider vsync,
     required Duration duration,
-  }) : maskController = AnimationController(vsync: vsync, duration: duration),
+    Duration? maskDuration,
+  }) : maskController = AnimationController(
+         vsync: vsync,
+         duration: maskDuration ?? duration,
+       ),
        bodyController = AnimationController(vsync: vsync, duration: duration) {
     unawaited(maskController.forward());
     unawaited(bodyController.forward());
@@ -19,20 +23,25 @@ class DialogAnimationLifecycle {
   final AnimationController maskController;
   final AnimationController bodyController;
 
-  void restart(Duration duration) {
-    maskController.duration = duration;
+  void restart(Duration duration, {Duration? maskDuration}) {
+    maskController.duration = maskDuration ?? duration;
     bodyController.duration = duration;
     bodyController.value = 0;
     unawaited(bodyController.forward());
   }
 
-  Future<void> dismiss(Duration duration, {VoidCallback? onDismiss}) async {
-    maskController.duration = duration;
+  Future<void> dismiss(
+    Duration duration, {
+    Duration? maskDuration,
+    VoidCallback? onDismiss,
+  }) async {
+    final maskTime = maskDuration ?? duration;
+    maskController.duration = maskTime;
     bodyController.duration = duration;
     unawaited(maskController.reverse());
     unawaited(bodyController.reverse());
     onDismiss?.call();
-    await Future<void>.delayed(duration);
+    await Future<void>.delayed(maskTime > duration ? maskTime : duration);
   }
 
   void dispose() {

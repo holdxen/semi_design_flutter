@@ -26,7 +26,7 @@ title/content `Object?`（String | Widget）。okType `SemiButtonType`（上游 
 
 ### 动画（animation.scss keyframes）
 
-内容：scale 0.7→1 + opacity 0→1，120ms `cubic-bezier(0.215, 0.61, 0.355, 1)`（show 正放 / hide 反放，同曲线）；蒙层 opacity 0→1、90ms 独立时长（见差异清单）。延迟槽全 0ms。
+内容：show 按 `-content-keyframe-show`（scale 0.7→1 + opacity 0→1，120ms `cubic-bezier(0.215, 0.61, 0.355, 1)`）；hide 按 `-content-keyframe-hide` **正向**消费同曲线（opacity 1→0 + scale 1→0.7，120ms，而非把 show 曲线反放）。蒙层：`-mask-keyframe-show/hide`（opacity 0→1 / 1→0）独立 90ms + 同曲线——全窗经引擎 `maskAnimationTime/maskAnimationCurve`（`MaskAnimation` 反向按 `1 - curve(1-t)` 消费），区域层自绘同款 fade。延迟槽全 0ms。
 
 ## 主题（81 对账）
 
@@ -137,7 +137,7 @@ title/content `Object?`（String | Widget）。okType `SemiButtonType`（上游 
 - **区域遮罩（getPopupContainer/maskFixed）**：上游 `getPopupContainer: () => el` DOM 回调 + 容器 `position: relative` → Flutter 形态为 `SemiModalRegion` scope 包裹器（就近挂载判据，不取回调——DOM 容器选择的 Flutter 对应物是 scope + 就近渲染）；区域内的 Modal（命令式族传区域内 `context`）只遮区域——modal.scss:210-216 `.semi-modal-popup` mask/wrap `position: absolute` + `overflow: hidden` 语义（ClipRect + 层 Stack 表达），区域层消费同款 120ms scale/fade 动画 token。`maskFixed` 照名移植（区域内仍走全窗引擎路——modal.scss:218-222 `.semi-modal-fixed`）。body 滚动锁只在挂 body 时生效（Modal.tsx:141-151）→ 区域模式不锁滚动；区域为专用 scope，不劫持区域内 tooltip 等弹层的 ambient Overlay 路由（同上游逐组件 `getPopupContainer` 粒度）。
 - **居中语义**：`align-items: flex-start` + auto margin 的「内容超高时退化为顶部+滚动」技巧 → 弹层为绝对定位居中（超高内容由弹层自滚），居中简化为 `Alignment.center`。
 - **标题字号**：`font-modal_header-*`（14/bold）被 `Typography.Title heading 5`（18）覆盖的 CSS specificity quirk → 渲染 SemiTitle heading 5，两 token 注释引用。
-- **蒙层动画**：蒙层独立 90ms 简写时长随引擎主动画（120ms）渐显，`modal_mask-*` 时长/曲线/延迟/opacity 槽注释引用（内容 scale/opacity/曲线/时长精确消费）。
+- **蒙层动画**：`modal_mask-*` 独立 90ms 时长/曲线/opacity 槽精确消费——全窗引擎新增 `maskAnimationTime`/`maskAnimationCurve`（默认沿用主动画 + linear，其他弹层零变化），区域层用独立 mask controller 自绘 fade；反向均按 CSS 动画语义（`1 - curve(1-t)`）而非曲线反放。
 - **async 按钮 loading**：上游 `onCancelReturnPromiseStatus` 自动 loading → `FutureOr` 回调返回 `Future` 时按钮 loading（语义等价）。
 - **footer ok/cancel 100ms 节流**（2026-12 对拍补全）：上游 `ModalFoundation` 把声明式 Modal 的 footer 回调包在 `debounce(fn, 100, {leading: true, trailing: false})` 里，且只在**动作 target 变化**时才 cancel 挂起调用（`modalFoundation.ts:71-110`）。移植此前直接调用回调；现按可观察契约实现：同一动作 100ms 内的第二次按压被吞（leading 已发）、换动作（ok→cancel）不吞。命令式 `SemiModal.confirm` 一族上游不走该 foundation（`ConfirmModal.tsx` 直接 `onOk(e)`），移植保持不节流。
 - **useModal hook**：React hooks 形态无 Flutter 对应（声明式 + 静态族覆盖其能力）。

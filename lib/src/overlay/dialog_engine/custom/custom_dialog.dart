@@ -54,6 +54,8 @@ class CustomDialog extends BaseDialog {
         usePenetrate: param.usePenetrate,
         useAnimation: param.useAnimation,
         animationTime: param.animationTime,
+        maskAnimationTime: param.maskAnimationTime,
+        maskAnimationCurve: param.maskAnimationCurve,
         maskColor: param.maskColor,
         maskWidget: param.maskWidget,
         onDismiss: _handleDismiss(
