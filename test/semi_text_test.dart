@@ -41,7 +41,10 @@ void main() {
       c.colorDanger,
       c.colorSuccess,
     ];
-    for (final type in SemiTextType.values) {
+    // inherit 的颜色来自外层 DefaultTextStyle，单独在下一个用例里验证。
+    for (final type in SemiTextType.values.where(
+      (type) => type != SemiTextType.inherit,
+    )) {
       for (final size in SemiTextSize.values) {
         await t.pumpWidget(host(SemiText('正文', type: type, size: size)));
         final s = textStyle(t);
@@ -61,6 +64,33 @@ void main() {
     expect(find.byType(GestureDetector), findsNothing);
     expect(find.byType(FocusableActionDetector), findsNothing);
   });
+
+  testWidgets(
+    'type inherit takes the ambient text color, falls back to primary',
+    (t) async {
+      const ambient = Color(0xFF123456);
+      await t.pumpWidget(
+        host(
+          const SemiText('继承', type: SemiTextType.inherit),
+          style: const TextStyle(fontSize: 23, height: 1.7, color: ambient),
+        ),
+      );
+      final s = textStyle(t);
+      expect(s.color, ambient);
+      // 只继承颜色；字号仍按调用方的 size 档位（默认 14）。
+      expect(s.fontSize, 14);
+      expect(s.height, 1.7);
+
+      // 外层没有指定颜色时回落到正文色，不会透明或丢色。
+      await t.pumpWidget(
+        host(const SemiText('回落', type: SemiTextType.inherit)),
+      );
+      expect(textStyle(t).color, const SemiThemeData.light().colors.colorText0);
+      // 默认 type（primary）仍是正文色，行为不变。
+      await t.pumpWidget(host(const SemiText('正文')));
+      expect(textStyle(t).color, const SemiThemeData.light().colors.colorText0);
+    },
+  );
 
   testWidgets(
     'decorations, code geometry, icon and explicit style precedence',

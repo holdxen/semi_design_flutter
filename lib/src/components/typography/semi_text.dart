@@ -14,6 +14,14 @@ enum SemiTextType {
   warning,
   danger,
   success,
+
+  /// 跟随外层 [DefaultTextStyle] 的文字颜色（取不到时回落到正文色）。
+  ///
+  /// 移植扩展：上游 Typography 没有这个 type。用于文字落在**有色表面**上的
+  /// 场景（Tooltip 气泡、深色横幅等）：这类表面只在气泡内套一层
+  /// `DefaultTextStyle`，而 SemiText 默认会按 type 自解颜色并 `inherit: false`，
+  /// 会把表面的配色盖成正文色（浅色主题下就是深底深字）。
+  inherit,
 }
 
 enum SemiTextSize { normal, small, inherit }
@@ -121,6 +129,8 @@ class _SemiTextState extends State<SemiText> {
       SemiTextType.warning => colors.warningTextColor,
       SemiTextType.danger => colors.dangerTextColor,
       SemiTextType.success => colors.successTextColor,
+      // 继承场景：取气泡/横幅自己的文字色；没有继承色时回落正文色。
+      SemiTextType.inherit => inherited.color ?? colors.defaultTextColor,
     };
     if (w.code) color = colors.codeTextColor;
     if (w.link != null) {

@@ -17,7 +17,7 @@ SizedBox(width: 180, child: SemiParagraph('较长的段落文字……',
 | React Typography.Paragraph | Flutter |
 | --- | --- |
 | string children | 必填位置参数 `SemiParagraph(String data)` |
-| type | `SemiTextType`：primary（默认）、secondary、tertiary、quaternary、warning、danger、success |
+| type | `SemiTextType`：primary（默认）、secondary、tertiary、quaternary、warning、danger、success、inherit（跟随外层 DefaultTextStyle 的文字颜色） |
 | size | `SemiTextSize.normal`（默认）、small、inherit |
 | spacing | `SemiParagraphSpacing.normal`（默认）、extended |
 | disabled / strong / mark / underline / delete | 同名 bool，默认 false |

@@ -919,4 +919,29 @@ void main() {
       expect(find.byType(SemiTooltipPopup), findsNothing);
     });
   });
+
+  testWidgets(
+    'SemiText(type: inherit) inside content takes bubble text color',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          SemiTooltip(
+            visible: true,
+            motion: false,
+            content: const SemiText('提示', type: SemiTextType.inherit),
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _settleOpen(tester);
+
+      final tooltip = SemiTooltipTheme.resolve(
+        tester.element(find.byType(SemiTooltip)),
+      );
+      final painted = tester.widget<Text>(find.text('提示')).style!;
+      expect(painted.color, tooltip.colorTooltipTextDefault);
+      // 字号仍是 SemiText 自己的档位（默认 14），与气泡字号一致。
+      expect(painted.fontSize, 14);
+    },
+  );
 }

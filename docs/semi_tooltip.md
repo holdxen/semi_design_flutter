@@ -15,7 +15,7 @@ SemiTooltip(
 
 | 参数 | 说明 | 默认 |
 | --- | --- | --- |
-| `content` | 必填，弹层内容 `Widget`（文字样式/背景/圆角/内边距/maxWidth 全取主题，Flutter `Text` 自带换行即上游 `word-break` 语义） | - |
+| `content` | 必填，弹层内容 `Widget`（文字样式/背景/圆角/内边距/maxWidth 全取主题，Flutter `Text` 自带换行即上游 `word-break` 语义）。文字用裸 `Text` 会自动继承气泡配色；用 `SemiText` 时必须传 `type: SemiTextType.inherit`，否则它按自己的 type 解色并 `inherit: false`，会出现「深底深字」 | - |
 | `child` | 必填，触发元素 | - |
 | `position` | 12 个公开位置枚举 `SemiTooltipPosition` | `top` |
 | `trigger` | `hover`/`click`/`focus`/`custom`/`contextMenu` | `hover`。**触摸回退**：hover 在手机、模拟器等无悬浮事件的设备上不可达，故触摸点按会直接切换显示（仅 `PointerDeviceKind.touch`；鼠标点击保持上游语义，绝不切换）。**focus**：点击/点按会聚焦触发物并显示（Flutter 裸 `Focus` 不会因点击自动聚焦，此处显式 `requestFocus` 对齐 DOM 语义），点按外部失焦并关闭；键盘 Tab 进入/离开同样有效 |

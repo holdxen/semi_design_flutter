@@ -20,7 +20,7 @@ heading 默认 1，必须为 1..6。字号/行高分别为 32/44、28/40、24/32
 
 weight 使用与 SemiText 一致的 `FontWeight?`，其他整百数字可对应 w100..w900；不接受任意数字或命名字串。优先级为 `style.fontWeight > weight > 默认 w600`。strong 表示 w600 强调，标题本身已默认 w600；显式 weight 优先于 strong。style 最后合并，可以覆盖字号、行高、颜色、装饰和禁用颜色。
 
-公共参数：data、heading、type（SemiTextType 七种）、weight、strong、disabled、mark、underline、delete、style、link（SemiTextLink）、textAlign、textDirection、softWrap、maxLines、overflow、semanticsLabel、key。支持 const。文字颜色、标记、装饰和链接交互直接复用 SemiText；链接默认由调用方在 onTap 中处理目标，visited 受控，禁用时不可激活。链接下划线同 SemiText，仅在启用且 hover/pressed 时展示。
+公共参数：data、heading、type（SemiTextType 八种，含 inherit）、weight、strong、disabled、mark、underline、delete、style、link（SemiTextLink）、textAlign、textDirection、softWrap、maxLines、overflow、semanticsLabel、key。支持 const。文字颜色、标记、装饰和链接交互直接复用 SemiText；链接默认由调用方在 onTap 中处理目标，visited 受控，禁用时不可激活。链接下划线同 SemiText，仅在启用且 hover/pressed 时展示。
 
 语义使用 header，正文或自定义 semanticsLabel 只朗读一次；链接保留 link、enabled 和点击动作。heading 不映射 Web DOM 或额外声明语义等级。宿主需提供 Directionality，可提供 DefaultTextStyle/MediaQuery；颜色由 SemiTheme 提供并响应更新。
 

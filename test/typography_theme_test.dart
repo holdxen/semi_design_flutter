@@ -36,7 +36,10 @@ void main() {
     );
     Widget themed(Widget child) =>
         host(SemiTypographyTheme(data: config, child: child));
-    for (final type in SemiTextType.values) {
+    // inherit 不参与 type 色板映射。
+    for (final type in SemiTextType.values.where(
+      (type) => type != SemiTextType.inherit,
+    )) {
       await t.pumpWidget(themed(SemiText('type', type: type)));
       expect(textStyle(t).color, colors[type.index]);
       await t.pumpWidget(themed(SemiTitle('type', type: type)));

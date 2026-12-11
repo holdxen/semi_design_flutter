@@ -41,7 +41,10 @@ void main() {
         c.colorDanger,
         c.colorSuccess,
       ];
-      for (final type in SemiTextType.values) {
+      // inherit 取外层 DefaultTextStyle 颜色，不参与 type 色板映射。
+      for (final type in SemiTextType.values.where(
+        (type) => type != SemiTextType.inherit,
+      )) {
         await t.pumpWidget(host(SemiTitle('标题', type: type), theme: theme));
         expect(textStyle(t).color, colors[type.index]);
         await t.pumpWidget(

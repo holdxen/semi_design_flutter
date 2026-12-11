@@ -17,7 +17,7 @@ SizedBox(width: 160, child: SemiText('有限宽度中的长文本……',
 | React Typography.Text | Flutter |
 | --- | --- |
 | 字符串 children | 必填位置参数 `SemiText(String data)` |
-| type | `SemiTextType.primary`（默认正文 text0）、secondary/text1、tertiary/text2、quaternary/text3、warning、danger、success |
+| type | `SemiTextType.primary`（默认正文 text0）、secondary/text1、tertiary/text2、quaternary/text3、warning、danger、success、inherit（跟随外层 `DefaultTextStyle` 的文字颜色） |
 | size | `SemiTextSize.normal`（默认 14/20）、small（12/16）、inherit（DefaultTextStyle 的字号和行高） |
 | weight / strong | `FontWeight? weight`；`strong` 默认 false，使用 600；显式 weight 优先 |
 | disabled / mark / code / underline / delete | 同名 bool，默认 false |
@@ -27,11 +27,15 @@ SizedBox(width: 160, child: SemiText('有限宽度中的长文本……',
 | ellipsis | `maxLines` + `TextOverflow.ellipsis`，父级必须提供有限宽度 |
 | 文本布局 / 无障碍 | textAlign、textDirection、softWrap、maxLines、overflow、semanticsLabel |
 
-所有可空布局参数默认 null，交给 Flutter Text/DefaultTextStyle 处理；maxLines 必须大于零。字号与行高使用逻辑像素和比例，响应系统文字缩放。inherit 只继承字号/行高，常规字重仍为 400；链接或 strong 为 600。inherit 保留 DefaultTextStyle 的字体家族与 fallback；normal/small 使用主题字体，但默认 decoration 明确清空，避免祖先下划线泄漏；使用 `style.decoration` 可最终替换或清除装饰。`TextStyle(inherit: false, ...)` 遵循 Flutter merge 的整份替换语义，可能同时取消组件默认字号/颜色。
+所有可空布局参数默认 null，交给 Flutter Text/DefaultTextStyle 处理；maxLines 必须大于零。字号与行高使用逻辑像素和比例，响应系统文字缩放。`size: inherit` 只继承字号/行高，常规字重仍为 400；链接或 strong 为 600。`size: inherit` 保留 DefaultTextStyle 的字体家族与 fallback；normal/small 使用主题字体，但默认 decoration 明确清空，避免祖先下划线泄漏；使用 `style.decoration` 可最终替换或清除装饰。`TextStyle(inherit: false, ...)` 遵循 Flutter merge 的整份替换语义，可能同时取消组件默认字号/颜色。
 
 ## 外观优先级与差异
 
-颜色优先级是 type → code → link → disabled → 显式 style。链接静止用 link/visited，hover 用 linkHover，按下用 linkActive。普通禁用文本使用 disabledTextColor；禁用链接使用 linkDisabledColor，忠于 Sass 默认引用 colorLink，仍不可交互。所有相关颜色均可通过组件主题覆盖，style 可覆盖文字颜色但不能恢复交互。
+颜色优先级是 type → code → link → disabled → 显式 style。
+
+`type: inherit` 是移植扩展（上游 Typography 没有该 type）：用于文字落在**有色表面**上的场景，例如 Tooltip 气泡——气泡只在自己内部套一层 `DefaultTextStyle`（深色底 + 白字），而 SemiText 默认按 type 自解正文色并以 `inherit: false` 写死，会盖掉表面配色。`inherit` 取外层 `DefaultTextStyle` 的颜色，取不到时回落到正文色（text0）；字号档位仍由 `size` 决定，字重、链接等语义不受影响。
+
+链接静止用 link/visited，hover 用 linkHover，按下用 linkActive。普通禁用文本使用 disabledTextColor；禁用链接使用 linkDisabledColor，忠于 Sass 默认引用 colorLink，仍不可交互。所有相关颜色均可通过组件主题覆盖，style 可覆盖文字颜色但不能恢复交互。
 
 code 使用整块 1px border、2px 圆角、垂直 2/水平 4 padding。这是有意区别于浏览器逐行 inline code 片段的布局；多行 code 只有一个外框。code 与 mark 同时启用时，code 的 fill1 背景优先；style.backgroundColor 可以覆盖文字背景，但不改变外框背景。单独 mark 用 primaryLightDefault 文字背景。delete 与 underline 可组合；链接 underline 仅 hover/pressed 时出现，禁用时隐藏。
 
