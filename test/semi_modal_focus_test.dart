@@ -44,6 +44,7 @@ Widget _twoModals({
 }
 
 void main() {
+  showLayerTests();
   testWidgets('区域：只有顶层吃 Esc；关掉顶层后 Esc 落到下层', (tester) async {
     var aCancels = 0;
     var bCancels = 0;
@@ -327,5 +328,169 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     DialogProxy.instance.resetForTest();
     await tester.pump(const Duration(seconds: 3));
+  });
+}
+
+/// 纯 widgets 的触发器（半库测试不依赖 Material 的 TextButton）。
+Widget _trigger(String label, VoidCallback onPressed) => GestureDetector(
+  behavior: HitTestBehavior.opaque,
+  onTap: onPressed,
+  child: Text(label),
+);
+
+/// `SemiModalRegion.showLayer`：不走路由的返回值弹层。
+void showLayerTests() {
+  group('SemiModalRegion.showLayer', () {
+    Widget regionHost(Widget child) => _app(
+      Center(
+        child: SizedBox(
+          width: 480,
+          height: 360,
+          child: SemiModalRegion(child: child),
+        ),
+      ),
+    );
+
+    testWidgets('弹层挂在 region 内，遮罩只盖 region', (tester) async {
+      late final SemiModalLayerHandle<int>? handle;
+      await tester.pumpWidget(
+        regionHost(
+          Builder(
+            builder: (context) => _trigger(
+              '打开',
+              () => handle = SemiModalRegion.showLayer<int>(
+                context,
+                builder: (onResult) => SemiModal(
+                  visible: true,
+                  motion: false,
+                  title: '返回值弹层',
+                  content: const Text('内容'),
+                  onOk: () => onResult(7),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+
+      expect(handle, isNotNull);
+      expect(find.text('返回值弹层'), findsOneWidget);
+      final mask = find.byKey(const ValueKey('semi-modal-region-mask'));
+      expect(
+        tester.getRect(mask),
+        tester.getRect(find.byType(SemiModalRegion)),
+      );
+
+      await tester.tap(find.byType(SemiButton).last);
+      await tester.pumpAndSettle();
+      expect(await handle!.result, 7);
+      expect(find.text('返回值弹层'), findsNothing);
+      expect(mask, findsNothing);
+    });
+
+    testWidgets('结果只接受一次，重复调用被忽略', (tester) async {
+      late final SemiModalLayerHandle<int> handle;
+      await tester.pumpWidget(
+        regionHost(
+          Builder(
+            builder: (context) => _trigger(
+              '打开',
+              () => handle = SemiModalRegion.showLayer<int>(
+                context,
+                builder: (onResult) => SemiModal(
+                  visible: true,
+                  motion: false,
+                  title: '只答一次',
+                  content: const Text('内容'),
+                  onOk: () {
+                    onResult(1);
+                    onResult(2);
+                  },
+                ),
+              )!,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SemiButton).last);
+      await tester.pumpAndSettle();
+
+      expect(await handle.result, 1);
+    });
+
+    testWidgets('区域先被销毁时，Future 以 null 完成', (tester) async {
+      final show = ValueNotifier<bool>(true);
+      addTearDown(show.dispose);
+      Future<int?>? result;
+
+      // 只切换 region 子树，不重建整个 SemiApp（它的 NavigatorObserver
+      // 是静态单例，同一测试里重复挂载会触发框架断言）。
+      await tester.pumpWidget(
+        _app(
+          Center(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: show,
+              builder: (context, value, _) => value
+                  ? SizedBox(
+                      width: 480,
+                      height: 360,
+                      child: SemiModalRegion(
+                        child: Builder(
+                          builder: (context) => _trigger(
+                            '打开',
+                            () => result = SemiModalRegion.showLayer<int>(
+                              context,
+                              builder: (onResult) => SemiModal(
+                                visible: true,
+                                motion: false,
+                                title: '会被销毁',
+                                content: const Text('内容'),
+                              ),
+                            )?.result,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      expect(find.text('会被销毁'), findsOneWidget);
+
+      // 相当于关闭了整个标签页：region 连同里面的弹层一起被卸载。
+      show.value = false;
+      await tester.pumpAndSettle();
+
+      expect(find.text('会被销毁'), findsNothing);
+      expect(await result, isNull);
+    });
+
+    testWidgets('context 不在 region 内时返回 null', (tester) async {
+      SemiModalLayerHandle<int>? handle;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => _trigger(
+              '打开',
+              () => handle = SemiModalRegion.showLayer<int>(
+                context,
+                builder: (onResult) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开'));
+      await tester.pump();
+
+      expect(handle, isNull);
+    });
   });
 }

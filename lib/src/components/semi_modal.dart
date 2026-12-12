@@ -116,6 +116,26 @@ class SemiModalRegion extends StatefulWidget {
   static _SemiModalRegionState? _maybeOf(BuildContext context) =>
       context.findAncestorStateOfType<_SemiModalRegionState>();
 
+  /// 在 [context] 最近的区域容器里弹出一层，遮罩只盖该区域。
+  ///
+  /// 给「不走路由、又想拿到返回值」的对话框用：[builder] 收到一个
+  /// `onResult` 回调，弹层调用它结束 [SemiModalLayerHandle.result] 并播关闭
+  /// 动画；取消时传 `null`。返回的句柄在弹层可见期间有效，可用于刷新内容
+  /// 或程序化关闭。
+  ///
+  /// [context] 不在任何 [SemiModalRegion] 内时返回 `null`，调用方应退回
+  /// 路由或全窗方式。
+  ///
+  /// 弹层本身只是叠在区域上的一个子节点，内容（包括 [SemiModal] 的遮罩
+  /// 与焦点）由 [builder] 决定；同一时刻多个弹层的键盘焦点由
+  /// `SemiModal` 的全局仲裁选出唯一顶层。
+  static SemiModalLayerHandle<T>? showLayer<T extends Object?>(
+    BuildContext context, {
+    required Widget Function(ValueChanged<T?> onResult) builder,
+  }) {
+    return _maybeOf(context)?.showLayer<T>(builder: builder);
+  }
+
   @override
   State<SemiModalRegion> createState() => _SemiModalRegionState();
 }
@@ -138,6 +158,14 @@ class _SemiModalRegionState extends State<SemiModalRegion> {
     });
   }
 
+  SemiModalLayerHandle<T>? showLayer<T extends Object?>({
+    required Widget Function(ValueChanged<T?> onResult) builder,
+  }) {
+    final host = _RegionDialogHost<T>(builder: builder, onDone: _remove);
+    _insert(host);
+    return SemiModalLayerHandle<T>._(host.result, host._close);
+  }
+
   @override
   Widget build(BuildContext context) {
     // `overflow: hidden`（modal.scss:214 popup 模式 wrap/mask）——弹层不越界。
@@ -149,6 +177,84 @@ class _SemiModalRegionState extends State<SemiModalRegion> {
         ],
       ),
     );
+  }
+}
+
+/// [SemiModalRegion.showLayer] 返回的弹层句柄。
+class SemiModalLayerHandle<T extends Object?> {
+  SemiModalLayerHandle._(this.result, this._close);
+
+  /// 弹层的结果：弹层调用 `onResult(value)` 时完成，取消时为 `null`；
+  /// 区域在弹层关闭前被销毁时同样完成成 `null`，调用方不会永远挂住。
+  final Future<T?> result;
+
+  final VoidCallback _close;
+
+  /// 不带结果地关闭弹层（等价于取消）。
+  void close() => _close();
+}
+
+/// [SemiModalRegion.showLayer] 的弹层宿主：持有结果的 Future，并在弹层
+/// 结束后把自己从区域里摘掉。
+///
+/// 结果只接受一次：`onResult` 被重复调用（连点、Esc 与按钮竞争）时只有
+/// 第一次生效。拿到结果后先完成 Future，再播 [SemiModal] 自己的关闭动画，
+/// 最后由区域卸载本层。
+// `StatefulWidget` 约定不可变，但宿主必须持有可变的 State 引用与结果
+// Future：`showLayer` 返回的句柄要在弹层挂载后调 `_close`，结果也要跨重建
+// 保持同一个 Future。字段只在挂载/卸载时写，语义上仍是「每个宿主一份」。
+// ignore: must_be_immutable
+class _RegionDialogHost<T extends Object?> extends StatefulWidget {
+  _RegionDialogHost({required this.builder, required this.onDone});
+
+  final Widget Function(ValueChanged<T?> onResult) builder;
+  final ValueChanged<Widget> onDone;
+
+  final Completer<T?> _completer = Completer<T?>();
+
+  Future<T?> get result => _completer.future;
+
+  void _close() => _state?._finish(null);
+
+  _RegionDialogHostState<T>? _state;
+
+  @override
+  State<_RegionDialogHost<T>> createState() => _RegionDialogHostState<T>();
+}
+
+class _RegionDialogHostState<T extends Object?>
+    extends State<_RegionDialogHost<T>> {
+  @override
+  void initState() {
+    super.initState();
+    widget._state = this;
+  }
+
+  void _finish(T? value) {
+    if (!mounted) {
+      // 区域已经不在：直接给调用方答复，由宿主的 dispose 收尾。
+      if (!widget._completer.isCompleted) widget._completer.complete(null);
+      return;
+    }
+    final first = !widget._completer.isCompleted;
+    if (first) widget._completer.complete(value);
+    // 关闭动画由内容里的 SemiModal 自己播；播完后内容消失，这一层就没有
+    // 可见部分了，下一帧把它从区域里摘掉。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onDone(widget);
+    });
+  }
+
+  @override
+  void dispose() {
+    if (!widget._completer.isCompleted) widget._completer.complete(null);
+    widget._state = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return widget.builder(_finish);
   }
 }
 
