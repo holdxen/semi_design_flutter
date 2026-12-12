@@ -36,7 +36,9 @@ class MainDialog {
       usePenetrate: param.usePenetrate,
       useAnimation: param.useAnimation,
       animationTime: param.animationTime,
+      closeAnimationTime: param.closeAnimationTime,
       maskAnimationTime: param.maskAnimationTime,
+      maskCloseAnimationTime: param.maskCloseAnimationTime,
       maskAnimationCurve: param.maskAnimationCurve,
       animationType: param.animationType,
       nonAnimationTypes: processNonAnimationTypes(

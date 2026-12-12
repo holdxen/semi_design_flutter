@@ -48,11 +48,12 @@ Navigator 的 ambient Overlay**（与 SemiTooltip/SemiDropdown 同一层级体�
 
 ## 4. 蒙层动画独立参数（SemiModal 移植增量）
 
-- `SmartDialog.show` 新增可选 `maskAnimationTime` / `maskAnimationCurve`（缺省 null →
-  沿用 `animationTime` + 线性，其他弹层行为不变）；`DialogAnimationLifecycle` 支持
+- `SmartDialog.show` 新增可选 `closeAnimationTime` / `maskAnimationTime` /
+  `maskCloseAnimationTime` / `maskAnimationCurve`（缺省 null → 沿用
+  `animationTime` / 线性，其他弹层行为不变）；`DialogAnimationLifecycle` 支持
   蒙层/内容独立时长，`MaskAnimation` 接受曲线并按 CSS 动画方向消费（reverse 用
-  `1 - curve(1 - t)`，而非曲线反放）。SemiModal 据此传 `modal_mask-*` 的 90ms +
-  `cubic-bezier(0.215, 0.61, 0.355, 1)`。
+  `1 - curve(1 - t)`，而非曲线反放）。SemiModal 据此传内容 show/hide 与
+  `modal_mask-*` 的 show/hide 四组时长 + `cubic-bezier(0.215, 0.61, 0.355, 1)`。
 
 其余（dialog 队列/代理、attach 定位、动画生命周期、mask 事件、防抖、路由记录等
 引擎逻辑）保持上游原样。

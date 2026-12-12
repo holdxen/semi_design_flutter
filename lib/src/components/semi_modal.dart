@@ -781,8 +781,10 @@ class SemiModal extends StatefulWidget {
           alignment: centered ? Alignment.center : Alignment.topCenter,
           useAnimation: motion,
           animationTime: t.animationDurationModalShow,
+          closeAnimationTime: t.animationDurationModalHide,
           // 蒙层独立 token（animation.scss mask-show/hide：90ms + 同曲线）。
           maskAnimationTime: t.animationDurationModalMaskShow,
+          maskCloseAnimationTime: t.animationDurationModalMaskHide,
           maskAnimationCurve: t.animationFunctionModalMaskShow,
           // 内容 show/hide 按各自 keyframes 正向消费（hide 不是 show 的反放：
           // CSS 隐藏以同一曲线从 opacity 1/scale 1 走到 0/0.7，反放会把曲线
@@ -935,7 +937,9 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
 
   Future<void> _animateOut() async {
     if (!widget.motion || !mounted) return;
-    // 蒙层 90ms 与内容 120ms 同时反放；层在内容（较长）结束后卸载。
+    // 蒙层与内容各自消费 hide 时长 token（同时反放；层在内容结束后卸载）。
+    _maskController.duration = widget.theme.animationDurationModalMaskHide;
+    _controller.duration = widget.theme.animationDurationModalHide;
     unawaited(_maskController.reverse());
     try {
       await _controller.reverse().orCancel;

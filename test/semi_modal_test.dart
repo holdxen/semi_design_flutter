@@ -450,6 +450,54 @@ void main() {
       await pumpClosed(tester);
     });
 
+    testWidgets('theme duration overrides drive content and mask show/hide', (
+      tester,
+    ) async {
+      await pumpHost(
+        tester,
+        patch: const SemiModalThemeData(
+          animationDurationModalShow: Duration(milliseconds: 100),
+          animationDurationModalHide: Duration(milliseconds: 300),
+          animationDurationModalMaskShow: Duration(milliseconds: 50),
+          animationDurationModalMaskHide: Duration(milliseconds: 200),
+        ),
+      );
+      await setModal(
+        tester,
+        const SemiModal(visible: true, title: '标题', content: Text('body')),
+      );
+      await pumpOpen(tester);
+      // 蒙层 show 时长跟随 mask-show token。
+      expect(
+        tester.widget<MaskAnimation>(find.byType(MaskAnimation)).controller.duration,
+        const Duration(milliseconds: 50),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await setModal(
+        tester,
+        const SemiModal(visible: false, motion: true),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      // 关闭已开始：蒙层 duration 切到 mask-hide token。
+      expect(
+        tester.widget<MaskAnimation>(find.byType(MaskAnimation)).controller.duration,
+        const Duration(milliseconds: 200),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+      final contentOpacity = tester
+          .widget<Opacity>(
+            find.byKey(const ValueKey('semi-modal-content-opacity')),
+          )
+          .opacity;
+      // hide 300ms：中段仍有可见度；若误用 show=100ms 早已归零。
+      expect(contentOpacity, greaterThan(0.05));
+
+      await tester.pump(const Duration(milliseconds: 300));
+      await pumpClosed(tester);
+    });
+
     testWidgets('mask fade consumes the 90ms mask token and its easing curve', (
       tester,
     ) async {

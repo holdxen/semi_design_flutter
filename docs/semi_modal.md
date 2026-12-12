@@ -26,7 +26,7 @@ title/content `Object?`（String | Widget）。okType `SemiButtonType`（上游 
 
 ### 动画（animation.scss keyframes）
 
-内容：show 按 `-content-keyframe-show`（scale 0.7→1 + opacity 0→1，120ms `cubic-bezier(0.215, 0.61, 0.355, 1)`）；hide 按 `-content-keyframe-hide` **正向**消费同曲线（opacity 1→0 + scale 1→0.7，120ms，而非把 show 曲线反放）。蒙层：`-mask-keyframe-show/hide`（opacity 0→1 / 1→0）独立 90ms + 同曲线——全窗经引擎 `maskAnimationTime/maskAnimationCurve`（`MaskAnimation` 反向按 `1 - curve(1-t)` 消费），区域层自绘同款 fade。延迟槽全 0ms。
+内容：show 按 `-content-keyframe-show`（scale 0.7→1 + opacity 0→1，120ms `cubic-bezier(0.215, 0.61, 0.355, 1)`）；hide 按 `-content-keyframe-hide` **正向**消费同曲线（opacity 1→0 + scale 1→0.7，120ms，而非把 show 曲线反放）。蒙层：`-mask-keyframe-show/hide`（opacity 0→1 / 1→0）独立 90ms + 同曲线——全窗经引擎 `maskAnimationTime/maskCloseAnimationTime/maskAnimationCurve`（`MaskAnimation` 反向按 `1 - curve(1-t)` 消费），区域层自绘同款 fade。延迟槽全 0ms。四组时长均可经 `SemiModalThemeData.animationDurationModal{Show,Hide,MaskShow,MaskHide}` 覆盖（局部 `SemiModalTheme` 或全局 `SemiComponentThemes.modal`）。
 
 ## 主题（81 对账）
 

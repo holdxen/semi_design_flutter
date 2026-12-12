@@ -19,7 +19,9 @@ abstract class SmartShowParamBase {
     required this.maskWidget,
     required this.onDismiss,
     required this.onMask,
+    this.closeAnimationTime,
     this.maskAnimationTime,
+    this.maskCloseAnimationTime,
     this.maskAnimationCurve,
   });
 
@@ -33,8 +35,14 @@ abstract class SmartShowParamBase {
   final bool useAnimation;
   final Duration animationTime;
 
+  /// Optional content hide duration (defaults to [animationTime]).
+  final Duration? closeAnimationTime;
+
   /// Optional mask fade duration (defaults to [animationTime]).
   final Duration? maskAnimationTime;
+
+  /// Optional mask hide duration (defaults to [maskAnimationTime]).
+  final Duration? maskCloseAnimationTime;
 
   /// Optional mask fade curve (defaults to [Curves.linear]).
   final Curve? maskAnimationCurve;
@@ -60,7 +68,9 @@ class SmartShowCustomParam extends SmartShowParamBase {
     required super.maskWidget,
     required super.onDismiss,
     required super.onMask,
+    super.closeAnimationTime,
     super.maskAnimationTime,
+    super.maskCloseAnimationTime,
     super.maskAnimationCurve,
     required this.debounce,
     required this.displayTime,
@@ -250,7 +260,9 @@ class SmartMainDialogParam extends SmartShowParamBase {
     required super.maskWidget,
     required super.onDismiss,
     required super.onMask,
+    super.closeAnimationTime,
     super.maskAnimationTime,
+    super.maskCloseAnimationTime,
     super.maskAnimationCurve,
     required this.useSystem,
     required this.reuse,

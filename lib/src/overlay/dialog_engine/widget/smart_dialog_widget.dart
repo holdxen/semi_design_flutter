@@ -23,7 +23,9 @@ class SmartDialogWidget extends StatefulWidget {
     required this.alignment,
     required this.usePenetrate,
     required this.animationTime,
+    this.closeAnimationTime,
     this.maskAnimationTime,
+    this.maskCloseAnimationTime,
     this.maskAnimationCurve,
     required this.useAnimation,
     required this.animationType,
@@ -53,8 +55,14 @@ class SmartDialogWidget extends StatefulWidget {
   /// 动画时间
   final Duration animationTime;
 
+  /// 内容关闭动画时间（null → 跟随 [animationTime]）
+  final Duration? closeAnimationTime;
+
   /// 蒙层动画时间（null → 跟随 [animationTime]）
   final Duration? maskAnimationTime;
+
+  /// 蒙层关闭动画时间（null → 跟随 [maskAnimationTime] / [animationTime]）
+  final Duration? maskCloseAnimationTime;
 
   /// 蒙层动画曲线（null → 线性）
   final Curve? maskAnimationCurve;
@@ -205,14 +213,17 @@ class _SmartDialogWidgetState extends State<SmartDialogWidget>
     if (animationLifecycle == null) return;
 
     final endTime = resolveDismissAnimationDuration(
-      animationTime: widget.animationTime,
+      animationTime: widget.closeAnimationTime ?? widget.animationTime,
       useAnimation: widget.useAnimation,
       nonAnimationTypes: widget.nonAnimationTypes,
       controller: widget.controller,
       closeType: closeType,
     );
     final maskEndTime = resolveDismissAnimationDuration(
-      animationTime: widget.maskAnimationTime ?? widget.animationTime,
+      animationTime:
+          widget.maskCloseAnimationTime ??
+          widget.maskAnimationTime ??
+          widget.animationTime,
       useAnimation: widget.useAnimation,
       nonAnimationTypes: widget.nonAnimationTypes,
       controller: widget.controller,
