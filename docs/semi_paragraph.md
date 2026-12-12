@@ -25,8 +25,10 @@ SizedBox(width: 180, child: SemiParagraph('较长的段落文字……',
 | link | `SemiTextLink?`；回调打开目的地，visited 由应用维护 |
 | ellipsis rows | `maxLines` 与 `overflow: TextOverflow.ellipsis`，需要有限宽度 |
 | 布局及无障碍 | `textAlign`、`textDirection`、`softWrap`、`maxLines`、`overflow`、`semanticsLabel` |
+| （无对应） | `selectable`（默认 false）与 `onCopy`（`ValueChanged<String>?`）：移植扩展，见 [SemiText 选中文本](semi_text.md#选中文本selectable) |
+| copyable | `true`/`false` 或 `SemiCopyableConfig`，默认 null；见 [SemiText 一键复制](semi_text.md#一键复制copyable) |
 
-可空参数默认 null。maxLines 必须大于零。不提供 weight 参数；使用 style.fontWeight 定制字重。首版只支持 String，不提供 code/icon、copyable、中间省略、suffix、expand 或 tooltip。
+可空参数默认 null。maxLines 必须大于零。不提供 weight 参数；使用 style.fontWeight 定制字重。首版只支持 String，不提供 code/icon、中间省略、suffix、expand 或 tooltip。
 
 ## 排版与优先级
 

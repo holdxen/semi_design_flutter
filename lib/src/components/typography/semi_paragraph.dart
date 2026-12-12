@@ -28,6 +28,9 @@ class SemiParagraph extends StatelessWidget {
     this.maxLines,
     this.overflow,
     this.semanticsLabel,
+    this.selectable = false,
+    this.onCopy,
+    this.copyable,
   }) : assert(maxLines == null || maxLines > 0);
 
   final String data;
@@ -43,6 +46,17 @@ class SemiParagraph extends StatelessWidget {
   final int? maxLines;
   final TextOverflow? overflow;
   final String? semanticsLabel;
+
+  /// Whether the text can be selected and copied (port extension). Requires
+  /// an [Overlay] ancestor.
+  final bool selectable;
+
+  /// Called with the text copied from the selection. Only used when
+  /// [selectable] is true.
+  final ValueChanged<String>? onCopy;
+
+  /// One-click copy of the whole text: `true` or a [SemiCopyableConfig].
+  final Object? copyable;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +91,9 @@ class SemiParagraph extends StatelessWidget {
                 maxLines: maxLines,
                 overflow: overflow,
                 semanticsLabel: semanticsLabel,
+                selectable: selectable,
+                onCopy: onCopy,
+                copyable: copyable,
               ),
             ),
           ),

@@ -193,6 +193,11 @@ abstract class SemiLocalizations {
   String get modalOk;
   String get popconfirmConfirm;
 
+  // Typography selection menu.
+  String get typographyCopy;
+  String get typographyCopied;
+  String get typographySelectAll;
+
   // Form validation messages.
   String formRequired(String label);
   String formWhitespace(String label);
@@ -465,6 +470,13 @@ class _SemiLocalePack extends SemiLocalizations {
   String get modalOk => _s('modalOk');
   @override
   String get popconfirmConfirm => _s('popconfirmConfirm');
+
+  @override
+  String get typographyCopy => _s('typographyCopy');
+  @override
+  String get typographyCopied => _s('typographyCopied');
+  @override
+  String get typographySelectAll => _s('typographySelectAll');
 
   @override
   String formRequired(String label) => _f('formRequired', [label]);

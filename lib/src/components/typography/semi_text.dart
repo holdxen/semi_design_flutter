@@ -5,6 +5,8 @@ import '../../theme/semi_theme.dart';
 import '../../theme/semi_icon_theme.dart';
 import '../../theme/semi_typography_theme.dart';
 import 'paragraph_defaults.dart';
+import 'semi_copyable.dart';
+import 'semi_text_selection.dart';
 
 enum SemiTextType {
   primary,
@@ -64,7 +66,14 @@ class SemiText extends StatefulWidget {
     this.maxLines,
     this.overflow,
     this.semanticsLabel,
-  }) : assert(maxLines == null || maxLines > 0);
+    this.selectable = false,
+    this.onCopy,
+    this.copyable,
+  }) : assert(maxLines == null || maxLines > 0),
+       assert(
+         copyable == null || copyable is bool || copyable is SemiCopyableConfig,
+         'copyable must be a bool or a SemiCopyableConfig',
+       );
 
   final String data;
   final SemiTextType type;
@@ -80,6 +89,19 @@ class SemiText extends StatefulWidget {
   final int? maxLines;
   final TextOverflow? overflow;
   final String? semanticsLabel;
+
+  /// Whether the text can be selected and copied (port extension; upstream
+  /// leaves selection to the browser). Requires an [Overlay] ancestor.
+  final bool selectable;
+
+  /// Called with the text copied from the selection, by the selection menu or
+  /// the platform copy shortcut. Only used when [selectable] is true.
+  final ValueChanged<String>? onCopy;
+
+  /// One-click copy of the whole text (upstream `CopyableConfig | boolean`):
+  /// `true` shows the default trailing copy icon, a [SemiCopyableConfig]
+  /// customizes it, `false`/null shows nothing.
+  final Object? copyable;
 
   @override
   State<SemiText> createState() => _SemiTextState();
@@ -200,6 +222,11 @@ class _SemiTextState extends State<SemiText> {
       overflow: w.overflow,
       semanticsLabel: w.link == null ? w.semanticsLabel : null,
     );
+    // Wraps the text only: the icon prefix and the code frame stay outside the
+    // selection region. A link wraps its own tap detector instead (below).
+    if (w.selectable && w.link == null) {
+      child = SemiTextSelection(onCopy: w.onCopy, child: child);
+    }
     if (w.icon != null) {
       child = Row(
         mainAxisSize: MainAxisSize.min,
@@ -232,63 +259,106 @@ class _SemiTextState extends State<SemiText> {
         child: Padding(padding: colors.codePadding, child: child),
       );
     }
-    if (w.link == null) return child;
-    child = DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: _focus && _enabled
-              ? c.colorFocusBorder
-              : const Color(0x00000000),
-          width: _Metrics.border,
-        ),
-      ),
-      child: child,
-    );
-    return Semantics(
-      link: true,
-      enabled: _enabled,
-      label: w.semanticsLabel ?? w.data,
-      onTap: _enabled ? _activate : null,
-      excludeSemantics: true,
-      child: FocusableActionDetector(
-        enabled: _enabled,
-        mouseCursor: _enabled
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.basic,
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              _activate();
-              return null;
-            },
+    if (w.link != null) {
+      child = DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: _focus && _enabled
+                ? c.colorFocusBorder
+                : const Color(0x00000000),
+            width: _Metrics.border,
           ),
-        },
-        onShowHoverHighlight: (value) {
-          if (mounted) setState(() => _hover = value && _enabled);
-        },
-        onShowFocusHighlight: (value) {
-          if (mounted) setState(() => _focus = value && _enabled);
-        },
-        child: MouseRegion(
-          onEnter: (_) {
-            if (mounted && _enabled) setState(() => _hover = true);
+        ),
+        child: child,
+      );
+      // With a link the region wraps the link's own tap detector: the deeper
+      // recognizer wins a plain tap (the link activates) and yields on a drag
+      // (the region selects).
+      Widget interactive = GestureDetector(
+        excludeFromSemantics: true,
+        onTap: _enabled ? _activate : null,
+        onTapDown: _enabled ? (_) => _setPressed(true) : null,
+        onTapUp: _enabled ? (_) => _setPressed(false) : null,
+        onTapCancel: _enabled ? () => _setPressed(false) : null,
+        child: child,
+      );
+      if (w.selectable) {
+        interactive = SemiTextSelection(onCopy: w.onCopy, child: interactive);
+      }
+      child = Semantics(
+        link: true,
+        enabled: _enabled,
+        label: w.semanticsLabel ?? w.data,
+        onTap: _enabled ? _activate : null,
+        excludeSemantics: true,
+        child: FocusableActionDetector(
+          enabled: _enabled,
+          mouseCursor: _enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
           },
-          onExit: (_) {
-            if (mounted) setState(() => _hover = false);
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _activate();
+                return null;
+              },
+            ),
           },
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            onTap: _enabled ? _activate : null,
-            onTapDown: _enabled ? (_) => _setPressed(true) : null,
-            onTapUp: _enabled ? (_) => _setPressed(false) : null,
-            onTapCancel: _enabled ? () => _setPressed(false) : null,
+          onShowHoverHighlight: (value) {
+            if (mounted) setState(() => _hover = value && _enabled);
+          },
+          onShowFocusHighlight: (value) {
+            if (mounted) setState(() => _focus = value && _enabled);
+          },
+          child: MouseRegion(
+            onEnter: (_) {
+              if (mounted && _enabled) setState(() => _hover = true);
+            },
+            onExit: (_) {
+              if (mounted) setState(() => _hover = false);
+            },
+            child: interactive,
+          ),
+        ),
+      );
+    }
+    // Upstream renders the copy operation after the text, outside the link,
+    // code and selection wrappers.
+    final SemiCopyableConfig? copyable = switch (w.copyable) {
+      true => const SemiCopyableConfig(),
+      final SemiCopyableConfig config => config,
+      _ => null,
+    };
+    if (copyable != null) {
+      child = _withCopy(
+        child,
+        SemiCopyable(text: w.data, config: copyable, style: resolved),
+      );
+    }
+    return child;
+  }
+
+  /// Appends [copy] after [child]. A bounded width is filled so `textAlign`
+  /// keeps working; an unbounded width shrinks to the content.
+  Widget _withCopy(Widget child, Widget copy) {
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        mainAxisSize: constraints.hasBoundedWidth
+            ? MainAxisSize.max
+            : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        textDirection: widget.textDirection,
+        children: <Widget>[
+          Flexible(
+            fit: constraints.hasBoundedWidth ? FlexFit.tight : FlexFit.loose,
             child: child,
           ),
-        ),
+          copy,
+        ],
       ),
     );
   }
