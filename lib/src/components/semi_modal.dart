@@ -1830,6 +1830,20 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 标签页用 Offstage/TickerMode 隐藏：隐藏期间焦点会被别处拿走，重新
+    // 显示时若本层仍是全局顶层，把焦点要回来——否则 Esc/Tab 会落到页面
+    // 或别的标签上。`TickerMode` 是 inherited widget，显示/隐藏切换会走到
+    // 这里；没有 TickerMode 祖先时 `of` 返回 true，不影响首帧激活。
+    if (TickerMode.valuesOf(context).enabled &&
+        _ModalFocusArbiter.isTop(this) &&
+        !_scopeNode.hasFocus) {
+      _scheduleFocus();
+    }
+  }
+
   void _rememberPreviousFocus() {
     final current = FocusManager.instance.primaryFocus;
     if (current != null && current != _scopeNode && !_scopeNode.hasFocus) {
