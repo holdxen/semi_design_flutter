@@ -22,12 +22,14 @@ void main() {
     required ScrollController controller,
     bool thumbVisibility = true,
     TextDirection textDirection = TextDirection.ltr,
+    double spacing = 0,
     Widget Function(Widget area)? wrap,
   }) async {
     final embed = wrap ?? (area) => area;
     final area = SemiScrollArea(
       controller: controller,
       thumbVisibility: thumbVisibility,
+      spacing: spacing,
       child: child,
     );
     await tester.pumpWidget(
@@ -226,6 +228,77 @@ void main() {
         });
       }
     }
+  });
+
+  // `spacing` widens the gutter; the thumb stays flush with the area's edge
+  // and the gap opens between it and the content.
+  group('spacing', () {
+    for (final axis in Axis.values) {
+      for (final textDirection in TextDirection.values) {
+        testWidgets('${axis.name} $textDirection', (tester) async {
+          const spacing = 6.0;
+          final controller = ScrollController();
+          addTearDown(controller.dispose);
+          await pumpArea(
+            tester,
+            controller: controller,
+            textDirection: textDirection,
+            spacing: spacing,
+            child: axis == Axis.vertical
+                ? verticalList(controller)
+                : horizontalList(controller),
+          );
+
+          final thumb = (await thumbRect(tester))!;
+          final area = tester.getRect(find.byType(SemiScrollArea));
+          final view = tester.getRect(listView);
+
+          // Content is inset by gutter + spacing.
+          final contentGap = switch (axis) {
+            Axis.vertical => area.width - view.width,
+            Axis.horizontal => area.height - view.height,
+          };
+          expect(contentGap, moreOrLessEquals(gutter + spacing, epsilon: 0.01));
+
+          // Thumb is still flush with the area's far edge and off the content.
+          final edgeGap = switch ((axis, textDirection)) {
+            (Axis.vertical, TextDirection.ltr) => area.right - thumb.right,
+            (Axis.vertical, TextDirection.rtl) => thumb.left - area.left,
+            (Axis.horizontal, _) => area.bottom - thumb.bottom,
+          };
+          expect(edgeGap, lessThan(1));
+          // ...with exactly `spacing` between the thumb and the content.
+          final thumbToContent = switch ((axis, textDirection)) {
+            (Axis.vertical, TextDirection.ltr) => thumb.left - view.right,
+            (Axis.vertical, TextDirection.rtl) => view.left - thumb.right,
+            (Axis.horizontal, _) => thumb.top - view.bottom,
+          };
+          expect(thumbToContent, moreOrLessEquals(spacing, epsilon: 1));
+          expect(thumb.overlaps(view.deflate(0.5)), isFalse);
+        });
+      }
+    }
+
+    testWidgets('spacing is not applied while the content fits', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await pumpArea(
+        tester,
+        controller: controller,
+        spacing: 6,
+        child: verticalList(controller, itemCount: 3), // 120 < 200
+      );
+      expect(tester.getSize(listView), size);
+    });
+
+    testWidgets('negative spacing is rejected', (tester) async {
+      expect(
+        () => SemiScrollArea(spacing: -1, child: const SizedBox()),
+        throwsAssertionError,
+      );
+    });
   });
 
   testWidgets('dragging the horizontal thumb scrolls the list', (

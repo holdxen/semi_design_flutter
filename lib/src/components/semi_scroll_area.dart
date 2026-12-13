@@ -27,8 +27,9 @@ class SemiScrollArea extends StatefulWidget {
     required this.child,
     this.controller,
     this.thumbVisibility,
+    this.spacing = 0,
     this.notificationPredicate = defaultScrollNotificationPredicate,
-  });
+  }) : assert(spacing >= 0);
 
   /// The scrollable subtree.
   final Widget child;
@@ -39,6 +40,13 @@ class SemiScrollArea extends StatefulWidget {
 
   /// Keeps the thumb visible regardless of hover state.
   final bool? thumbVisibility;
+
+  /// Gap between the content and the scrollbar, in logical pixels.
+  ///
+  /// Only applied while the content overflows, like the scrollbar's own
+  /// gutter: the scrollbar stays flush with the area's edge and the content
+  /// is inset by an extra [spacing].
+  final double spacing;
 
   /// Predicate deciding which [ScrollNotification]s drive the scrollbar.
   final ScrollNotificationPredicate notificationPredicate;
@@ -88,8 +96,10 @@ class _SemiScrollAreaState extends State<SemiScrollArea> {
   @override
   Widget build(BuildContext context) {
     final theme = SemiScrollBarTheme.resolve(context);
-    // Matches the cross-axis size of the thumb RawScrollbar paints.
-    final gutter = theme.thickness + 2 * theme.crossAxisMargin;
+    // Matches the cross-axis size of the thumb RawScrollbar paints, plus the
+    // gap between it and the content.
+    final gutter =
+        theme.thickness + 2 * theme.crossAxisMargin + widget.spacing;
     final textDirection = Directionality.of(context);
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: _onMetrics,
