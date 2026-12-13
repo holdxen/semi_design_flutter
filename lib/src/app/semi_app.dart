@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../localization/semi_localizations.dart';
 import '../overlay/dialog_engine/helper/navigator_observer.dart';
+import 'semi_scroll_behavior.dart';
 import '../theme/semi_theme.dart';
 import '../theme/semi_theme_data.dart';
 
@@ -30,6 +31,7 @@ class SemiApp extends StatelessWidget {
     this.localizationsDelegates,
     this.supportedLocales = SemiLocalizations.supportedLocales,
     this.debugShowCheckedModeBanner = true,
+    this.scrollBehavior = const SemiScrollBehavior(),
   });
 
   final SemiThemeData? theme;
@@ -52,6 +54,14 @@ class SemiApp extends StatelessWidget {
   final Iterable<LocalizationsDelegate<dynamic>>? localizationsDelegates;
   final Iterable<Locale> supportedLocales;
   final bool debugShowCheckedModeBanner;
+
+  /// Scroll behavior applied to every [Scrollable] below this app.
+  ///
+  /// Defaults to [SemiScrollBehavior], which paints a [SemiScrollBar] on all
+  /// descendant scrollables, including plain `ListView`/`GridView`. Pass
+  /// another [ScrollBehavior] to customize, or
+  /// `const ScrollBehavior()` to restore Flutter's default.
+  final ScrollBehavior scrollBehavior;
 
   /// Stable engine binder — one observer instance survives rebuilds.
   static final SmartNavigatorObserver _dialogEngineObserver =
@@ -120,29 +130,32 @@ class SemiApp extends StatelessWidget {
             ? darkTheme ?? const SemiThemeData.dark()
             : theme ?? const SemiThemeData.light();
         final typography = data.typography;
-        return SemiTheme(
-          data: data,
-          child: DefaultTextStyle(
-            style: TextStyle(
-              fontFamily: typography.fontFamily,
-              fontFamilyFallback: typography.fontFamilyFallback,
-              fontSize: typography.fontSizeRegular,
-              fontWeight: typography.fontWeightRegular,
-              // ★ NO `height` here: Flutter's `TextStyle.height` is not CSS
-              // line-height — it scales ascent/descent and drops the
-              // baseline (~2px low) while inflating the line box (the
-              // recurring "文字偏下/裁剪" family; docs/semi_input.md).
-              // Multi-line components carry their own line-height
-              // (SemiText/SemiTitle set it explicitly); bare texts lay out
-              // at natural metrics and center correctly.
-              color: data.colors.colorText0,
-            ),
-            child: ColoredBox(
-              color: data.colors.colorBg0,
-              child: Builder(
-                builder: (context) => builder != null
-                    ? builder!(context, child)
-                    : child ?? const SizedBox.shrink(),
+        return ScrollConfiguration(
+          behavior: scrollBehavior,
+          child: SemiTheme(
+            data: data,
+            child: DefaultTextStyle(
+              style: TextStyle(
+                fontFamily: typography.fontFamily,
+                fontFamilyFallback: typography.fontFamilyFallback,
+                fontSize: typography.fontSizeRegular,
+                fontWeight: typography.fontWeightRegular,
+                // ★ NO `height` here: Flutter's `TextStyle.height` is not CSS
+                // line-height — it scales ascent/descent and drops the
+                // baseline (~2px low) while inflating the line box (the
+                // recurring "文字偏下/裁剪" family; docs/semi_input.md).
+                // Multi-line components carry their own line-height
+                // (SemiText/SemiTitle set it explicitly); bare texts lay out
+                // at natural metrics and center correctly.
+                color: data.colors.colorText0,
+              ),
+              child: ColoredBox(
+                color: data.colors.colorBg0,
+                child: Builder(
+                  builder: (context) => builder != null
+                      ? builder!(context, child)
+                      : child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
