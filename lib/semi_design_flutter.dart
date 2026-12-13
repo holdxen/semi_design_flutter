@@ -207,6 +207,7 @@ export 'src/components/semi_scroll_list.dart';
 export 'src/theme/semi_scroll_list_theme.dart';
 export 'src/theme/semi_scroll_list_theme_data.dart';
 export 'src/components/semi_scroll_bar.dart';
+export 'src/components/semi_scroll_area.dart';
 export 'src/theme/semi_scroll_bar_theme.dart';
 export 'src/theme/semi_scroll_bar_theme_data.dart';
 export 'src/components/semi_notification.dart';
