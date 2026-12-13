@@ -301,6 +301,97 @@ void main() {
     });
   });
 
+  // The common case: the caller supplies no controller and neither does the
+  // scrollable. The area must wire the scrollbar to the scrollable itself, or
+  // Flutter asserts "The Scrollbar's ScrollController has no ScrollPosition
+  // attached" and the thumb cannot be dragged.
+  group('without a controller', () {
+    for (final entry in <String, Widget Function(int itemCount)>{
+      'SingleChildScrollView': (n) => SingleChildScrollView(
+        child: Column(
+          children: [
+            for (var i = 0; i < n; i++) SizedBox(height: 40, child: Text('$i')),
+          ],
+        ),
+      ),
+      'ListView': (n) => ListView.builder(
+        itemExtent: 40,
+        itemCount: n,
+        itemBuilder: (_, index) => Text('$index'),
+      ),
+    }.entries) {
+      final scrollable = entry.value;
+      testWidgets('${entry.key}: thumb is bound and draggable', (tester) async {
+        final errors = <FlutterErrorDetails>[];
+        final oldOnError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = oldOnError);
+
+        await tester.pumpWidget(
+          SemiApp(
+            builder: (_, _) => Directionality(
+              textDirection: TextDirection.ltr,
+              child: Center(
+                child: SizedBox.fromSize(
+                  size: size,
+                  child: SemiScrollArea(
+                    thumbVisibility: true,
+                    child: scrollable(10), // 400 > 200
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // No "no ScrollPosition attached" assertion.
+        expect(
+          errors.where(
+            (e) => e.exceptionAsString().contains('no ScrollPosition'),
+          ),
+          isEmpty,
+        );
+        // The gutter was reserved, so the scrollbar saw real scroll metrics.
+        final scroller = find.byType(scrollable(0).runtimeType);
+        expect(tester.getSize(scroller).width, size.width - gutter);
+
+        // Dragging the thumb scrolls the content.
+        final thumb = (await thumbRect(tester))!;
+        double offset() => tester
+            .state<ScrollableState>(find.descendant(
+              of: scroller,
+              matching: find.byType(Scrollable),
+            ))
+            .position
+            .pixels;
+        expect(offset(), 0);
+        final gesture = await tester.startGesture(thumb.center);
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(offset(), greaterThan(0));
+      });
+    }
+
+    testWidgets('a caller-supplied controller is still used', (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await pumpArea(
+        tester,
+        controller: controller,
+        child: verticalList(controller),
+      );
+      expect(
+        tester.widget<RawScrollbar>(
+          find.byWidgetPredicate((w) => w is RawScrollbar),
+        ).controller,
+        same(controller),
+      );
+    });
+  });
+
   testWidgets('dragging the horizontal thumb scrolls the list', (
     tester,
   ) async {

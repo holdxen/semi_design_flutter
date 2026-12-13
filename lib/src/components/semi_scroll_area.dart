@@ -34,8 +34,15 @@ class SemiScrollArea extends StatefulWidget {
   /// The scrollable subtree.
   final Widget child;
 
-  /// Controller shared with [child]'s scrollable. Defaults to the nearest
-  /// [PrimaryScrollController].
+  /// Controller shared with [child]'s scrollable.
+  ///
+  /// Optional. When omitted, the area provides one for [child] through the
+  /// nearest [PrimaryScrollController], so a plain `ListView` or
+  /// `SingleChildScrollView` inside works without any wiring. This works on
+  /// desktop too, where scrollables do not normally inherit that controller.
+  ///
+  /// If [child] creates its own controller and does not pass it here, the
+  /// scrollbar cannot follow it: the thumb will not drag and Flutter asserts.
   final ScrollController? controller;
 
   /// Keeps the thumb visible regardless of hover state.
@@ -56,6 +63,24 @@ class SemiScrollArea extends StatefulWidget {
 }
 
 class _SemiScrollAreaState extends State<SemiScrollArea> {
+  // Created only when the caller does not supply a controller.
+  ScrollController? _ownController;
+
+  @override
+  void didUpdateWidget(SemiScrollArea oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == null && widget.controller != null) {
+      _ownController?.dispose();
+      _ownController = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ownController?.dispose();
+    super.dispose();
+  }
+
   bool _overflowVertical = false;
   bool _overflowHorizontal = false;
   bool _rebuildScheduled = false;
@@ -101,10 +126,12 @@ class _SemiScrollAreaState extends State<SemiScrollArea> {
     final gutter =
         theme.thickness + 2 * theme.crossAxisMargin + widget.spacing;
     final textDirection = Directionality.of(context);
-    return NotificationListener<ScrollMetricsNotification>(
+    final controller =
+        widget.controller ?? (_ownController ??= ScrollController());
+    Widget area = NotificationListener<ScrollMetricsNotification>(
       onNotification: _onMetrics,
       child: SemiScrollBar(
-        controller: widget.controller,
+        controller: controller,
         thumbVisibility: widget.thumbVisibility,
         notificationPredicate: widget.notificationPredicate,
         child: Padding(
@@ -120,6 +147,21 @@ class _SemiScrollAreaState extends State<SemiScrollArea> {
           child: widget.child,
         ),
       ),
+    );
+
+    if (widget.controller != null) return area;
+
+    // Hand the controller to [child]'s scrollable through the
+    // PrimaryScrollController, as `Scaffold` does for its body. A scrollable
+    // without `primary: true` only inherits it on the platforms listed here,
+    // and on desktop that list is normally empty, so opt every platform in;
+    // otherwise the scrollbar would be attached to a controller that has no
+    // scroll position. A scrollable with its own `controller` or
+    // `primary: false` ignores this and keeps its own.
+    return PrimaryScrollController(
+      controller: controller,
+      automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+      child: area,
     );
   }
 }
