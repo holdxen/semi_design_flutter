@@ -26,9 +26,18 @@ import 'semi_button.dart';
 import 'semi_input.dart';
 import 'semi_tooltip.dart';
 
-/// Upstream `Type` (dateTime/dateTimeRange are deferred — see the difference
-/// list in docs/semi_date_picker.md).
-enum SemiDatePickerType { date, dateRange, month, monthRange, year }
+/// Upstream `Type` (`inputFoundation.ts:20`):
+/// `'date' | 'dateRange' | 'year' | 'month' | 'dateTime' | 'dateTimeRange' |
+/// 'monthRange'`.
+enum SemiDatePickerType {
+  date,
+  dateRange,
+  month,
+  monthRange,
+  year,
+  dateTime,
+  dateTimeRange,
+}
 
 /// Upstream `PresetPosition` (`left` / `right` / `top` / `bottom`).
 enum SemiDatePickerPresetPosition { left, right, top, bottom }
@@ -79,6 +88,30 @@ class SemiDatePickerRangeInfo {
 /// `onChangeWithDateFirst`; the flip is deferred). ★Never fires while a range
 /// is half-picked (an empty range counts as complete and does fire).
 typedef SemiDatePickerChanged = void Function(Object? date, String? dateStr);
+
+/// Upstream `disabledTime(date, panelType)` — the disabled hour/minute/second
+/// lists for the time columns (dateTime/dateTimeRange only). `date` is a
+/// `DateTime` (single) or `List<DateTime>` (range); `panelType` is `'left'` /
+/// `'right'`.
+typedef SemiDatePickerDisabledTime =
+    SemiDatePickerDisabledTimeResult Function(
+      Object? date,
+      String panelType,
+    );
+
+/// Return value of [SemiDatePickerDisabledTime] (upstream
+/// `{ disabledHours?, disabledMinutes?, disabledSeconds? }`).
+class SemiDatePickerDisabledTimeResult {
+  const SemiDatePickerDisabledTimeResult({
+    this.disabledHours,
+    this.disabledMinutes,
+    this.disabledSeconds,
+  });
+
+  final List<int>? disabledHours;
+  final List<int>? disabledMinutes;
+  final List<int>? disabledSeconds;
+}
 
 /// Imperative handle (upstream ref methods `open`/`close`/`focus`/`blur`,
 /// semi_pincode.dart:26-51 attach/detach precedent). Calls are no-ops while
@@ -264,7 +297,8 @@ int _daysInMonth(int year, int month) {
 
 DateTime _addMonths(DateTime d, int n) => DateTime(d.year, d.month + n, 1);
 
-/// `format(date, token)` for the `yyyy`/`MM`/`dd` subset (date-fns `format`).
+/// `format(date, token)` for the `yyyy`/`MM`/`dd`/`HH`/`mm`/`ss` subset
+/// (date-fns `format`). `HH` is the 24-hour clock padded to 2 digits.
 String _dpFormat(DateTime d, String fmt) {
   final buffer = StringBuffer();
   var i = 0;
@@ -280,6 +314,15 @@ String _dpFormat(DateTime d, String fmt) {
     } else if (fmt.startsWith('dd', i)) {
       buffer.write(d.day.toString().padLeft(2, '0'));
       i += 2;
+    } else if (fmt.startsWith('HH', i)) {
+      buffer.write(d.hour.toString().padLeft(2, '0'));
+      i += 2;
+    } else if (fmt.startsWith('mm', i)) {
+      buffer.write(d.minute.toString().padLeft(2, '0'));
+      i += 2;
+    } else if (fmt.startsWith('ss', i)) {
+      buffer.write(d.second.toString().padLeft(2, '0'));
+      i += 2;
     } else {
       buffer.write(fmt[i]);
       i += 1;
@@ -288,9 +331,11 @@ String _dpFormat(DateTime d, String fmt) {
   return buffer.toString();
 }
 
-/// Strict `parse(text, format, baseDate)` for the `yyyy`/`MM`/`dd` subset:
-/// the whole text must match the format; fields absent from the format fall
-/// back to the base date (date-fns `parse`). Returns null on any mismatch or
+/// Strict `parse(text, format, baseDate)` for the
+/// `yyyy`/`MM`/`dd`/`HH`/`mm`/`ss` subset: the whole text must match the
+/// format; date fields absent from the format fall back to the base date
+/// (date-fns `parse`), while time fields absent from the format default to 0
+/// (date-fns `parse` zeroes the time). Returns null on any mismatch or
 /// out-of-range component (date-fns yields an Invalid Date).
 DateTime? _dpParseStrict(String text, String fmt, DateTime base) {
   final pattern = StringBuffer();
@@ -309,6 +354,18 @@ DateTime? _dpParseStrict(String text, String fmt, DateTime base) {
       pattern.write(r'(\d{2})');
       tokens.add('dd');
       i += 2;
+    } else if (fmt.startsWith('HH', i)) {
+      pattern.write(r'(\d{2})');
+      tokens.add('HH');
+      i += 2;
+    } else if (fmt.startsWith('mm', i)) {
+      pattern.write(r'(\d{2})');
+      tokens.add('mm');
+      i += 2;
+    } else if (fmt.startsWith('ss', i)) {
+      pattern.write(r'(\d{2})');
+      tokens.add('ss');
+      i += 2;
     } else {
       pattern.write(RegExp.escape(fmt[i]));
       i += 1;
@@ -319,6 +376,9 @@ DateTime? _dpParseStrict(String text, String fmt, DateTime base) {
   var year = base.year;
   var month = base.month;
   var day = base.day;
+  var hour = 0;
+  var minute = 0;
+  var second = 0;
   for (var t = 0; t < tokens.length; t++) {
     final value = int.parse(match.group(t + 1)!);
     switch (tokens[t]) {
@@ -328,12 +388,27 @@ DateTime? _dpParseStrict(String text, String fmt, DateTime base) {
         month = value;
       case 'dd':
         day = value;
+      case 'HH':
+        hour = value;
+      case 'mm':
+        minute = value;
+      case 'ss':
+        second = value;
     }
   }
-  if (month < 1 || month > 12 || day < 1 || day > _daysInMonth(year, month)) {
+  if (month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > _daysInMonth(year, month) ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59 ||
+      second < 0 ||
+      second > 59) {
     return null;
   }
-  return DateTime(year, month, day);
+  return DateTime(year, month, day, hour, minute, second);
 }
 
 /// `compatibleParse(value, formatToken, baseDate)` (parser.ts): try the format
@@ -404,6 +479,10 @@ int _dpCompareDays(DateTime a, DateTime b) {
   return da.compareTo(db);
 }
 
+/// Full instant comparison — `isBefore` on the whole `Date` (dateTimeRange
+/// `_isNeedSwap`, monthsGridFoundation.ts:761).
+int _dpCompareDateTime(DateTime a, DateTime b) => a.compareTo(b);
+
 /// `isBetween(day, {start, end})` (isBetween.ts): strictly between — the
 /// endpoints themselves are excluded.
 bool _dpIsBetween(DateTime day, DateTime start, DateTime end) {
@@ -442,6 +521,11 @@ class SemiDatePicker extends StatefulWidget {
     this.onBlur,
     this.onFocus,
     this.onPresetClick,
+    this.needConfirm = false,
+    this.onConfirm,
+    this.onCancel,
+    this.disabledTime,
+    this.disabledTimePicker = false,
     this.open,
     this.defaultOpen = false,
     this.presets = const [],
@@ -490,10 +574,16 @@ class SemiDatePicker extends StatefulWidget {
   /// Key of the yam overlay back button.
   static const Key yamBackKey = Key('SemiDatePicker.yamBack');
 
+  /// Keys of the dateTime time-panel columns (test positioning).
+  static const Key hourListKey = Key('SemiDatePicker.hourList');
+  static const Key minuteListKey = Key('SemiDatePicker.minuteList');
+  static const Key secondListKey = Key('SemiDatePicker.secondList');
+
   /// Preset button key helper (test positioning).
   static Key presetKey(int index) => ValueKey('SemiDatePicker.preset-$index');
 
-  /// Upstream `type` (dateTime/dateTimeRange deferred).
+  /// Upstream `type` (date/dateRange/year/month/dateTime/dateTimeRange/
+  /// monthRange).
   final SemiDatePickerType type;
 
   /// Controlled value (`DateTime` | `String` | `num` | `List` of those).
@@ -533,6 +623,27 @@ class SemiDatePicker extends StatefulWidget {
   /// Preset click (fires alongside the selection change — upstream
   /// `onPresetClick`).
   final void Function(SemiDatePickerPreset preset)? onPresetClick;
+
+  /// Upstream `needConfirm` — only honored by dateTime/dateTimeRange
+  /// (`datePicker.tsx:313`). When true the panel renders a Cancel/Confirm
+  /// footer and picks stage into a cached buffer until Confirm commits them.
+  final bool needConfirm;
+
+  /// Confirm-button callback (upstream `onConfirm(date, dateStr)`); fires after
+  /// [needConfirm] commits the pending selection.
+  final void Function(Object? date, String? dateStr)? onConfirm;
+
+  /// Cancel-button callback (upstream `onCancel(date, dateStr)`); fires with
+  /// the current value when the footer Cancel is pressed.
+  final void Function(Object? date, String? dateStr)? onCancel;
+
+  /// Upstream `disabledTime(date, panelType)` — returns disabled
+  /// hours/minutes/seconds for the time columns (dateTime/dateTimeRange only).
+  final SemiDatePickerDisabledTime? disabledTime;
+
+  /// Upstream `disabledTimePicker` — hides the time panel (the switch bar
+  /// time tab is disabled).
+  final bool disabledTimePicker;
 
   /// Controlled panel visibility (non-null = controlled).
   final bool? open;
@@ -630,6 +741,10 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   /// complete. Upstream `foundation.state.value`.
   List<DateTime> _value = const [];
 
+  /// Upstream `cachedSelectedValue` — the pending selection under
+  /// `needConfirm`, committed only by [handleConfirm]. Null when not staging.
+  List<DateTime?>? _cachedSelectedValue;
+
   /// Staging input text (null = display the formatted value). Upstream
   /// `state.inputValue`.
   String? _inputValue;
@@ -654,6 +769,20 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   late DateTime _pickerRight;
   bool _yamLeftOpen = false;
   bool _yamRightOpen = false;
+
+  /// dateTime/dateTimeRange time-of-day per panel (upstream `pickerDate`'s
+  /// time part). The month grid only tracks the calendar month, so the time
+  /// is kept separately and merged into a pick (`_mergeDateAndTime`).
+  DateTime _timeLeft = DateTime(0, 0, 0, 0, 0, 0);
+  DateTime _timeRight = DateTime(0, 0, 0, 0, 0, 0);
+
+  /// Upstream `showDate` — the date+time the time panel edits per side.
+  DateTime? _showDateLeft;
+  DateTime? _showDateRight;
+
+  /// Upstream `isTimePickerOpen` per panel (the switch bar toggles it).
+  bool _timeOpenLeft = false;
+  bool _timeOpenRight = false;
 
   bool _triggerHovering = false;
   bool _clearHovered = false;
@@ -730,6 +859,23 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       _pickerRight = right;
       _yamLeftOpen = false;
       _yamRightOpen = false;
+      _timeOpenLeft = false;
+      _timeOpenRight = false;
+      // `_initDateTimePickerFromValue` / `_initDateTimeRangePickerFormValue`:
+      // seed each panel's time-of-day and showDate from the value.
+      if (_isTimeType) {
+        final leftDate = value.isNotEmpty ? value.first : null;
+        final rightDate = value.length > 1 ? value[1] : null;
+        _timeLeft = leftDate ?? DateTime(now.year, now.month, now.day);
+        _timeRight = rightDate ?? DateTime(now.year, now.month, now.day);
+        _showDateLeft = leftDate;
+        _showDateRight = rightDate;
+      } else {
+        _timeLeft = DateTime(now.year, now.month, now.day);
+        _timeRight = DateTime(now.year, now.month, now.day);
+        _showDateLeft = null;
+        _showDateRight = null;
+      }
     }
 
     if (assignState) {
@@ -743,7 +889,18 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
 
   bool get _isRange =>
       widget.type == SemiDatePickerType.dateRange ||
-      widget.type == SemiDatePickerType.monthRange;
+      widget.type == SemiDatePickerType.monthRange ||
+      widget.type == SemiDatePickerType.dateTimeRange;
+
+  /// `type.includes('Time')` — dateTime / dateTimeRange render a time panel
+  /// and switch bar (`monthsGrid.tsx:531`).
+  bool get _isTimeType =>
+      widget.type == SemiDatePickerType.dateTime ||
+      widget.type == SemiDatePickerType.dateTimeRange;
+
+  /// `needConfirm` (`datePicker.tsx:313`): only dateTime/dateTimeRange honor
+  /// the prop, and only when explicitly `true`.
+  bool get _needConfirm => _isTimeType && widget.needConfirm;
 
   bool get _isYearOrMonthType =>
       widget.type == SemiDatePickerType.month ||
@@ -756,9 +913,15 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   String get _formatToken =>
       widget.format ??
       switch (widget.type) {
-        SemiDatePickerType.date || SemiDatePickerType.dateRange => 'yyyy-MM-dd',
-        SemiDatePickerType.month || SemiDatePickerType.monthRange => 'yyyy-MM',
+        SemiDatePickerType.date ||
+        SemiDatePickerType.dateRange => 'yyyy-MM-dd',
+        SemiDatePickerType.month ||
+        SemiDatePickerType.monthRange => 'yyyy-MM',
         SemiDatePickerType.year => 'yyyy',
+        // `getDefaultFormatTokenByType`: dateTime/dateTimeRange →
+        // `FORMAT_DATE_TIME` `'yyyy-MM-dd HH:mm:ss'` (constants.ts:51).
+        SemiDatePickerType.dateTime ||
+        SemiDatePickerType.dateTimeRange => 'yyyy-MM-dd HH:mm:ss',
       };
 
   List<DateTime> get _effectiveValue =>
@@ -803,10 +966,12 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       case SemiDatePickerType.date:
       case SemiDatePickerType.month:
       case SemiDatePickerType.year:
+      case SemiDatePickerType.dateTime:
         final d = dates.first;
         return d == null ? '' : _dpFormat(d, _formatToken);
       case SemiDatePickerType.dateRange:
       case SemiDatePickerType.monthRange:
+      case SemiDatePickerType.dateTimeRange:
         // Upstream keeps the empty side's slot (`'start ~ '` / `' ~ end'`).
         final start = dates.isNotEmpty ? dates[0] : null;
         final end = dates.length > 1 ? dates[1] : null;
@@ -845,7 +1010,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       }
       out.add(parsed);
     }
-    out.sort(_dpCompareDays);
+    out.sort(_isTimeType ? _dpCompareDateTime : _dpCompareDays);
     return out;
   }
 
@@ -874,7 +1039,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         }(),
     ];
     if (out.every((d) => d != null)) {
-      out.sort((a, b) => _dpCompareDays(a!, b!));
+      out.sort((a, b) => (_isTimeType ? _dpCompareDateTime : _dpCompareDays)(a!, b!));
     }
     return out;
   }
@@ -972,15 +1137,17 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     if (hadFocus) widget.onBlur?.call();
   }
 
-  /// SemiTooltip `onVisibleChange`: outside-barrier hits report `false`
-  /// (`needConfirm` is deferred, so outside clicks always close — the select
-  /// `_handleTooltipVisibleChange` sync precedent).
+  /// SemiTooltip `onVisibleChange`: outside-barrier hits report `false`.
+  /// ★Under `needConfirm` an outside click does NOT close (datePicker.tsx:277
+  /// gates the close on `!needConfirm`); the panel closes only via the footer
+  /// Confirm/Cancel. Otherwise it closes (the select precedent).
   void _handleTooltipVisibleChange(bool visible) {
     if (!mounted) return;
     if (visible == _open) return;
     if (visible) {
       _openPanel();
     } else {
+      if (_needConfirm) return;
       _closePanel();
     }
   }
@@ -1103,7 +1270,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     }
   }
 
-  /// `_updateValueAndInput` (foundation.ts:946).
+  /// `_updateValueAndInput` (foundation.ts:946). ★Under `needConfirm` the
+  /// value is not written here — only [handleConfirm] commits it.
   void _updateValueAndInput(
     List<DateTime> value, {
     String? inputValue,
@@ -1111,7 +1279,9 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   }) {
     setState(() {
       if (force || value.isNotEmpty) {
-        if (!_controlledValue && !_someDateDisabled(value, value)) {
+        if (!_controlledValue &&
+            !_needConfirm &&
+            !_someDateDisabled(value, value)) {
           _value = value;
           if (_isRange) {
             _rangeStart = value.isNotEmpty ? value.first : null;
@@ -1167,8 +1337,10 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   void _handleDayClick(DateTime day, _PanelSide side) {
     switch (widget.type) {
       case SemiDatePickerType.date:
+      case SemiDatePickerType.dateTime:
         _handleDateSelected(day, side);
       case SemiDatePickerType.dateRange:
+      case SemiDatePickerType.dateTimeRange:
         _handleRangeSelected(day);
       case SemiDatePickerType.month:
       case SemiDatePickerType.monthRange:
@@ -1177,23 +1349,30 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     }
   }
 
-  /// `handleDateSelected` (monthsGridFoundation.ts:610).
+  /// `handleDateSelected` (monthsGridFoundation.ts:610). For dateTime the
+  /// panel's time-of-day is merged into the picked day (`_mergeDateAndTime`).
   void _handleDateSelected(DateTime day, _PanelSide side) {
-    final dates = [day];
+    final picked = _isTimeType ? _mergeDateAndTime(day, _timeFor(side)) : day;
+    final dates = [picked];
     final previous = _effectiveValue;
     _showDateOnPanel(side, day);
+    _setShowDate(side, picked);
     if (!_controlledValue) {
       setState(() => _value = dates);
     }
     if (!_someDateDisabled(dates, dates) && !listEquals(dates, previous)) {
       _notifyChange(dates);
     }
-    _closePanel();
+    // `handleSelectedChange` closes for `date` only (not dateTime) — the
+    // time-type panel stays open for the switch bar / footer.
+    if (!_isTimeType) _closePanel();
   }
 
   /// `handleRangeSelected` (monthsGridFoundation.ts:673): ★picking an end
   /// before the start nulls the start (and re-focuses the start input);
-  /// picking a start after the end nulls the end.
+  /// picking a start after the end nulls the end. For dateTimeRange the
+  /// comparison uses the date part only (upstream `rangeEnd.trim().split(/\\s+/)[0]`)
+  /// and each side's time-of-day is merged into the notified value.
   void _handleRangeSelected(DateTime day) {
     var start = _rangeStart;
     var end = _rangeEnd;
@@ -1236,7 +1415,27 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     }
 
     if (start != null || end != null) {
-      _handleSelectedChange([start, end]);
+      if (_isTimeType) {
+        // Merge each side's time-of-day (upstream monthsGridFoundation.ts:739
+        // `dateTimeRange` branch). A same-day end-before-start collapses to
+        // `[start, start]`.
+        final startTime = _timeFor(_PanelSide.left);
+        final endTime = _timeFor(_PanelSide.right);
+        final mergedStart = start != null ? _mergeDateAndTime(start, startTime) : null;
+        final mergedEnd = end != null ? _mergeDateAndTime(end, endTime) : null;
+        List<DateTime?> merged;
+        if (start != null &&
+            end != null &&
+            _dpIsSameDay(start, end) &&
+            mergedEnd!.isBefore(mergedStart!)) {
+          merged = [mergedStart, mergedStart];
+        } else {
+          merged = [mergedStart, mergedEnd];
+        }
+        _handleSelectedChange(merged);
+      } else {
+        _handleSelectedChange([start, end]);
+      }
     }
   }
 
@@ -1255,6 +1454,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       if (_isRange && !complete) {
         // ★ #1357: an incomplete range updates the input display only.
         setState(() {
+          _cachedSelectedValue = List<DateTime?>.from(dates);
           _inputValue = text;
           _rangeStart = dates.isNotEmpty ? dates[0] : null;
           _rangeEnd = dates.length > 1 ? dates[1] : null;
@@ -1262,12 +1462,20 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         return;
       }
       setState(() {
-        if (!_controlledValue || fromPreset) {
+        // `resetCachedSelectedValue(dates)` — the pending buffer always tracks
+        // the latest pick (the confirm gate reads it).
+        _cachedSelectedValue = List<DateTime?>.from(dates);
+        // `_updateValueAndInput` skips the value write when needConfirm: only
+        // handleConfirm commits. Controlled/fromPreset still mirror `_value`.
+        if ((!_controlledValue || fromPreset) && !_needConfirm) {
           _value = typed;
           if (_isRange) {
             _rangeStart = typed.isNotEmpty ? typed.first : null;
             _rangeEnd = typed.length > 1 ? typed[1] : null;
           }
+        } else if (_isRange) {
+          _rangeStart = typed.isNotEmpty ? typed.first : null;
+          _rangeEnd = typed.length > 1 ? typed[1] : null;
         }
         _inputValue = null;
       });
@@ -1277,6 +1485,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     }
 
     final focusRecordChecked = !needCheckFocusRecord || _couldPanelClosed();
+    // dateTime/dateTimeRange never auto-close (they need the switch bar /
+    // footer); the close block covers date/dateRange only (foundation.ts:1027).
     final shouldClose =
         (widget.type == SemiDatePickerType.date && closePanel) ||
         (widget.type == SemiDatePickerType.dateRange &&
@@ -1424,6 +1634,157 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         _setPicker(_PanelSide.right, _addMonths(_pickerLeft, 1));
       }
     }
+  }
+
+  // -- dateTime time plumbing -----------------------------------------------
+
+  DateTime _timeFor(_PanelSide side) =>
+      side == _PanelSide.left ? _timeLeft : _timeRight;
+
+  void _setTimeFor(_PanelSide side, DateTime time) {
+    setState(() {
+      if (side == _PanelSide.left) {
+        _timeLeft = time;
+      } else {
+        _timeRight = time;
+      }
+    });
+  }
+
+  DateTime? _showDateFor(_PanelSide side) =>
+      side == _PanelSide.left ? _showDateLeft : _showDateRight;
+
+  void _setShowDate(_PanelSide side, DateTime? date) {
+    setState(() {
+      if (side == _PanelSide.left) {
+        _showDateLeft = date;
+      } else {
+        _showDateRight = date;
+      }
+    });
+  }
+
+  bool _timeOpenFor(_PanelSide side) =>
+      side == _PanelSide.left ? _timeOpenLeft : _timeOpenRight;
+
+  /// `_mergeDateAndTime` (monthsGridFoundation.ts:659): combine a date's day
+  /// with another value's time-of-day.
+  DateTime _mergeDateAndTime(DateTime date, DateTime time) => DateTime(
+    date.year,
+    date.month,
+    date.day,
+    time.hour,
+    time.minute,
+    time.second,
+  );
+
+  /// `getValidTimeFormat` (monthsGridFoundation.ts:800): `HH`/`mm`/`ss`
+  /// tokens present in the format, joined with `:`.
+  String get _validTimeFormat {
+    final fmt = widget.format ?? 'HH:mm:ss';
+    final tokens = <String>[];
+    if (fmt.contains('h') || fmt.contains('H')) tokens.add('HH');
+    if (fmt.contains('m')) tokens.add('mm');
+    if (fmt.contains('s')) tokens.add('ss');
+    return tokens.join(':');
+  }
+
+  /// `showTimePicker` (monthsGridFoundation.ts:943).
+  void _showTimePicker(_PanelSide side) {
+    if (widget.disabledTimePicker) return;
+    setState(() {
+      if (side == _PanelSide.left) {
+        _timeOpenLeft = true;
+      } else {
+        _timeOpenRight = true;
+      }
+    });
+  }
+
+  /// `showDatePanel` (monthsGridFoundation.ts:950).
+  void _showDatePanel(_PanelSide side) {
+    setState(() {
+      if (side == _PanelSide.left) {
+        _timeOpenLeft = false;
+      } else {
+        _timeOpenRight = false;
+      }
+    });
+  }
+
+  /// `handleTimeChange` (monthsGridFoundation.ts:823): a time-column pick
+  /// updates the panel's time-of-day and re-emits the selection.
+  void _handleTimeChange(DateTime time, _PanelSide side) {
+    _setTimeFor(side, time);
+    if (widget.type == SemiDatePickerType.dateTimeRange) {
+      _updateTimeInDateRange(side, time);
+    } else {
+      final showDate = _showDateFor(side);
+      final base = showDate ?? _effectiveValue.firstOrNull ?? DateTime.now();
+      final fullValidDate = _mergeDateAndTime(base, time);
+      _setShowDate(side, fullValidDate);
+      _handleSelectedChange([fullValidDate]);
+    }
+  }
+
+  /// `_updateTimeInDateRange` (monthsGridFoundation.ts:889): recompute the
+  /// range's start/end with the new time, swapping when it inverts.
+  void _updateTimeInDateRange(_PanelSide side, DateTime time) {
+    var start = _rangeStart;
+    var end = _rangeEnd;
+    if (start == null || end == null) return;
+    var startDate = _mergeDateAndTime(start, time);
+    var endDate = _mergeDateAndTime(end, time);
+    if (side == _PanelSide.right) {
+      endDate = _mergeDateAndTime(time, time);
+      if (_dpCompareDateTime(endDate, startDate) < 0) {
+        (startDate, endDate) = (endDate, startDate);
+      }
+    } else {
+      startDate = _mergeDateAndTime(time, time);
+      if (_dpCompareDateTime(endDate, startDate) < 0) {
+        (startDate, endDate) = (endDate, startDate);
+      }
+    }
+    _handleSelectedChange([startDate, endDate], needCheckFocusRecord: false);
+  }
+
+  /// `handleConfirm` (foundation.ts:1054): commit the pending selection.
+  void _handleConfirm() {
+    if (widget.disabled) return;
+    final cached = _cachedSelectedValue;
+    final complete = cached != null && _isRangeValueComplete(cached);
+    final newValue = complete
+        ? cached.whereType<DateTime>().toList()
+        : _value;
+    if (_needConfirm && !_controlledValue) {
+      setState(() {
+        _value = newValue;
+        if (_isRange) {
+          _rangeStart = newValue.isNotEmpty ? newValue.first : null;
+          _rangeEnd = newValue.length > 1 ? newValue[1] : null;
+        }
+      });
+    }
+    _closePanel();
+    if (complete) {
+      widget.onConfirm?.call(
+        _isRange ? List<DateTime>.from(newValue) : newValue.firstOrNull,
+        _formatDates(cached),
+      );
+    }
+  }
+
+  /// `handleCancel` (foundation.ts:1074): close without committing.
+  void _handleCancel() {
+    _closePanel();
+    final value = _effectiveValue;
+    widget.onCancel?.call(
+      value.isEmpty
+          ? null
+          : (_isRange ? List<DateTime>.from(value) : value.first),
+      _formatDates(value.cast<DateTime?>()),
+    );
   }
 
   // -- year/month selection (standalone yam types) --------------------------
@@ -1947,6 +2308,20 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         inner = content;
     }
 
+    // `renderFooter` (datePicker.tsx:744): the Cancel/Confirm footer sits below
+    // the whole panel container, full width, only under needConfirm. The
+    // IntrinsicWidth bounds the Column so the footer stretches to the content
+    // width (the popover sizes to its child).
+    final Widget body = _needConfirm
+        ? IntrinsicWidth(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [inner, _buildFooter(t)],
+            ),
+          )
+        : inner;
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: global.colors.colorBg3,
@@ -1960,7 +2335,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         borderRadius: BorderRadius.circular(
           global.radius.borderRadiusMedium.value,
         ),
-        child: inner,
+        child: body,
       ),
     );
   }
@@ -1982,7 +2357,16 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     DateTime month,
   ) {
     final yamOpen = side == _PanelSide.left ? _yamLeftOpen : _yamRightOpen;
+    final timeOpen = _timeOpenFor(side);
     final hideInner = _isRange && widget.syncSwitchMonth;
+    final Widget body;
+    if (yamOpen) {
+      body = _buildYamPanel(t, standalone: false, side: side);
+    } else if (timeOpen) {
+      body = _buildTimePanel(t, side, month);
+    } else {
+      body = _buildMonthGrid(t, side, month);
+    }
     return Padding(
       // `&-month { width: $width-datepicker_month; padding:
       // $spacing-datepicker_month-padding; padding-top: 0 }` (content-box).
@@ -1998,12 +2382,322 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildNavigation(t, side, month, hideInner: hideInner),
-            if (yamOpen)
-              _buildYamPanel(t, standalone: false, side: side)
-            else
-              _buildMonthGrid(t, side, month),
+            body,
+            // `renderSwitch` (monthsGrid.tsx:526): the date/time switch bar
+            // sits at the bottom of a time-type panel (`margin-top: auto`).
+            if (_isTimeType) _buildSwitch(t, side),
           ],
         ),
+      ),
+    );
+  }
+
+  // -- dateTime: time panel / switch bar / footer ---------------------------
+
+  /// `renderTimePicker` (monthsGrid.tsx:442): the hour/minute/second columns
+  /// (`Combobox`). The port renders a plain scrollable list per column (the
+  /// ScrollList wheel is simplified — same precedent as the yam lists).
+  Widget _buildTimePanel(
+    SemiResolvedDatePickerThemeData t,
+    _PanelSide side,
+    DateTime month,
+  ) {
+    final strings = SemiLocalizations.of(context);
+    final time = _timeFor(side);
+    final disabled = _disabledTimeFor(side);
+    final columns = <Widget>[];
+    final timeFormat = _validTimeFormat;
+    if (timeFormat.contains('HH')) {
+      columns.add(
+        _buildTimeColumn(
+          t,
+          key: SemiDatePicker.hourListKey,
+          values: List<int>.generate(24, (i) => i),
+          selected: time.hour,
+          disabledValues: disabled?.disabledHours,
+          suffix: strings.hour,
+          onSelect: (v) => _handleTimeChange(
+            DateTime(0, 0, 0, v, time.minute, time.second),
+            side,
+          ),
+        ),
+      );
+    }
+    if (timeFormat.contains('mm')) {
+      columns.add(
+        _buildTimeColumn(
+          t,
+          key: SemiDatePicker.minuteListKey,
+          values: List<int>.generate(60, (i) => i),
+          selected: time.minute,
+          disabledValues: disabled?.disabledMinutes,
+          suffix: strings.minute,
+          onSelect: (v) => _handleTimeChange(
+            DateTime(0, 0, 0, time.hour, v, time.second),
+            side,
+          ),
+        ),
+      );
+    }
+    if (timeFormat.contains('ss')) {
+      columns.add(
+        _buildTimeColumn(
+          t,
+          key: SemiDatePicker.secondListKey,
+          values: List<int>.generate(60, (i) => i),
+          selected: time.second,
+          disabledValues: disabled?.disabledSeconds,
+          suffix: strings.second,
+          onSelect: (v) => _handleTimeChange(
+            DateTime(0, 0, 0, time.hour, time.minute, v),
+            side,
+          ),
+        ),
+      );
+    }
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    // `&-tpk { height: calc(100% - $height-datepicker_switch) }` — the time
+    // panel fills the month-grid area (the grid height = weeks * WEEK_HEIGHT).
+    final gridHeight =
+        _dpGetWeeks(month, widget.weekStartsOn).length *
+        _DatePickerMetrics.weekHeight;
+    return SizedBox(
+      height: gridHeight,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // `panelHeader` (`locale.selectTime` = 请选择时间), min-height 24.
+          Container(
+            constraints: BoxConstraints(
+              minHeight: t.heightDatepickerTimepickerHeaderMin,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              strings.chooseTime,
+              style: TextStyle(
+                fontSize: _DatePickerMetrics.fontSizeSmall,
+                color: t.colorDatepickerDayTextDefault,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: rtl ? columns.reversed.toList() : columns,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// One time column: a scrollable list of zero-padded values with the
+  /// selected row highlighted (upstream `Combobox` column).
+  Widget _buildTimeColumn(
+    SemiResolvedDatePickerThemeData t, {
+    required Key key,
+    required List<int> values,
+    required int selected,
+    required List<int>? disabledValues,
+    required String suffix,
+    required ValueChanged<int> onSelect,
+  }) {
+    const itemHeight = 28.0;
+    return SizedBox(
+      width: 56,
+      child: ListView.builder(
+        key: key,
+        itemExtent: itemHeight,
+        itemCount: values.length,
+        itemBuilder: (context, i) {
+          final value = values[i];
+          final isSelected = value == selected;
+          final isDisabled = disabledValues?.contains(value) ?? false;
+          return Semantics(
+            button: true,
+            selected: isSelected,
+            enabled: !isDisabled,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: isDisabled ? null : () => onSelect(value),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? t.colorDatepickerDateSelectedBgDefault
+                        : null,
+                    borderRadius: BorderRadius.circular(
+                      t.widthDatepickerDayMainBorderRadius,
+                    ),
+                  ),
+                  child: Text(
+                    '${value.toString().padLeft(2, '0')}$suffix',
+                    style: TextStyle(
+                      fontSize: _DatePickerMetrics.fontSizeSmall,
+                      color: isDisabled
+                          ? t.colorDatepickerDateDisabledTextDefault
+                          : isSelected
+                          ? t.colorDatepickerDateSelectedTextDefault
+                          : t.colorDatepickerDayTextDefault,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// `calcDisabledTime` (monthsGridFoundation.ts:210): the disabled
+  /// hour/minute/second lists for a panel (dateTime/dateTimeRange only).
+  SemiDatePickerDisabledTimeResult? _disabledTimeFor(_PanelSide side) {
+    final cb = widget.disabledTime;
+    if (cb == null) return null;
+    final panelType = side == _PanelSide.left ? 'left' : 'right';
+    if (widget.type == SemiDatePickerType.dateTimeRange) {
+      final dates = <DateTime>[
+        if (_rangeStart != null) _rangeStart!,
+        if (_rangeStart != null && _rangeEnd != null) _rangeEnd!,
+      ];
+      return cb(dates, panelType);
+    }
+    final showDate = _showDateFor(side);
+    return cb(showDate, panelType);
+  }
+
+  /// `renderSwitch` (monthsGrid.tsx:526): the date/time tab bar at the bottom
+  /// of a time-type panel. The time tab is disabled by `disabledTimePicker`.
+  Widget _buildSwitch(SemiResolvedDatePickerThemeData t, _PanelSide side) {
+    final timeOpen = _timeOpenFor(side);
+    final showDate = _showDateFor(side);
+    final dateText = showDate != null
+        ? _dpFormat(showDate, 'yyyy-MM-dd')
+        : _dpFormat(
+            side == _PanelSide.left ? _pickerLeft : _pickerRight,
+            'yyyy-MM-dd',
+          );
+    final timeText = showDate != null ? _dpFormat(showDate, _validTimeFormat) : '';
+
+    Widget tab({
+      required bool active,
+      required bool disabled,
+      required String label,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: active,
+          enabled: !disabled,
+          child: MouseRegion(
+            cursor: disabled
+                ? SystemMouseCursors.forbidden
+                : (active
+                      ? SystemMouseCursors.basic
+                      : SystemMouseCursors.click),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: disabled ? null : onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: t.spacingDatepickerSwitchDatetimePaddingTop,
+                ),
+                child: Center(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: _DatePickerMetrics.fontSizeSmall,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+                      color: disabled
+                          ? t.colorDatepickerDateDisabledTextDefault
+                          : active
+                          ? t.colorDatepickerDayTextActive
+                          : t.colorDatepickerDayTextDefault,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            width: _DatePickerMetrics.separatorBorderWidth,
+            color: t.colorDatepickerBorderBgDefault,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          tab(
+            active: !timeOpen,
+            disabled: false,
+            label: dateText,
+            onTap: () => _showDatePanel(side),
+          ),
+          tab(
+            active: timeOpen,
+            disabled: widget.disabledTimePicker,
+            label: timeText,
+            onTap: () => _showTimePicker(side),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// `renderFooter` (datePicker.tsx:744): the Cancel/Confirm footer under
+  /// `needConfirm`. Confirm is disabled while a range is half-picked.
+  Widget _buildFooter(SemiResolvedDatePickerThemeData t) {
+    final strings = SemiLocalizations.of(context);
+    final isRangeType = _isRange;
+    final cached = _cachedSelectedValue;
+    final isRangeComplete =
+        cached != null &&
+        (cached.isEmpty ||
+            (cached.length == 2 && cached.every((v) => v != null)));
+    final disabledConfirm = isRangeType && !isRangeComplete;
+    return Container(
+      padding: EdgeInsets.only(
+        top: t.spacingDatepickerFooterPaddingTop,
+        right: t.spacingDatepickerFooterPaddingRight,
+        bottom: t.spacingDatepickerFooterPaddingBottom,
+      ),
+      color: t.colorDatepickerFooterBgDefault,
+      alignment: Alignment.centerRight,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(
+              right: t.spacingDatepickerFooterCancelButtonMarginRight,
+            ),
+            child: SemiButton(
+              strings.cancel,
+              variant: SemiButtonVariant.borderless,
+              onPressed: _handleCancel,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(
+              right: t.spacingDatepickerFooterConfirmButtonMarginRight,
+            ),
+            child: SemiButton(
+              strings.confirm,
+              variant: SemiButtonVariant.solid,
+              disabled: disabledConfirm,
+              onPressed: disabledConfirm ? null : _handleConfirm,
+            ),
+          ),
+        ],
       ),
     );
   }

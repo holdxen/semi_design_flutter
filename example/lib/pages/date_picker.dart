@@ -111,11 +111,11 @@ class _DatePickerPageState extends State<DatePickerPage> {
             ),
             const SemiText(
               '未支持（官方 demo 延期）：小尺寸 density、多个日期选择 multiple、'
-              '日期与时间 dateTime/dateTimeRange、内嵌输入框 insetInput、'
-              '确认选择 needConfirm、附加区域 topSlot/bottomSlot、'
+              '内嵌输入框 insetInput、'
+              '附加区域 topSlot/bottomSlot、'
               '自定义触发器 triggerRender、自定义日期渲染 renderDate/renderFullDate、'
               '周选择 startDateOffset/endDateOffset、默认面板月 defaultPickerValue、'
-              'disabledTime。',
+              'timePickerOpts 透传。',
               key: ValueKey('datepicker-unsupported-note'),
             ),
           ]),
@@ -259,6 +259,32 @@ class _DatePickerPageState extends State<DatePickerPage> {
                 onOpenChange: _openChanged,
               ),
               width: 200,
+            ),
+          ]),
+          const SizedBox(height: 40),
+          _section('日期与时间', [
+            _demo(
+              'type=dateTime — 月网格 + 时间面板（切换条切日期/时间）',
+              SemiDatePicker(
+                key: const ValueKey('datepicker-datetime'),
+                type: SemiDatePickerType.dateTime,
+                placeholder: '请选择日期时间',
+                onChanged: _changed,
+                onOpenChange: _openChanged,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _demo(
+              'type=dateTimeRange + needConfirm — 底部取消/确认',
+              SemiDatePicker(
+                key: const ValueKey('datepicker-datetime-range'),
+                type: SemiDatePickerType.dateTimeRange,
+                needConfirm: true,
+                placeholder: const ['开始时间', '结束时间'],
+                onChanged: _changed,
+                onOpenChange: _openChanged,
+              ),
+              width: 360,
             ),
           ]),
           const SizedBox(height: 40),

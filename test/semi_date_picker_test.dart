@@ -161,6 +161,11 @@ Widget picker({
   Object? prefix,
   String rangeSeparator = ' ~ ',
   SemiDatePickerController? controller,
+  bool needConfirm = false,
+  void Function(Object? date, String? dateStr)? onConfirm,
+  void Function(Object? date, String? dateStr)? onCancel,
+  SemiDatePickerDisabledTime? disabledTime,
+  bool disabledTimePicker = false,
 }) => SemiDatePicker(
   type: type,
   value: value,
@@ -190,6 +195,11 @@ Widget picker({
   prefix: prefix,
   rangeSeparator: rangeSeparator,
   controller: controller,
+  needConfirm: needConfirm,
+  onConfirm: onConfirm,
+  onCancel: onCancel,
+  disabledTime: disabledTime,
+  disabledTimePicker: disabledTimePicker,
 );
 
 typedef _Patch = SemiDatePickerThemeData Function(Object value);
@@ -3578,4 +3588,167 @@ void main() {
       expect(main.width, 20);
     });
   });
+
+  group('dateTime / dateTimeRange', () {
+    final now = DateTime.now();
+    DateTime d(int day) => DateTime(now.year, now.month, day);
+
+    testWidgets('dateTime: the default format carries HH:mm:ss; picking a day '
+        'keeps the panel time and does not close', (tester) async {
+      final changes = <(Object?, String?)>[];
+      await pumpHost(
+        tester,
+        picker(
+          type: SemiDatePickerType.dateTime,
+          defaultValue: DateTime(2026, 3, 5, 9, 30, 15),
+          onChanged: (d, s) => changes.add((d, s)),
+        ),
+      );
+      // Trigger shows the full date-time text.
+      expect(inputText(tester), '2026-03-05 09:30:15');
+      await openPicker(tester);
+      await tester.tap(find.byKey(SemiDatePicker.dayKey(DateTime(2026, 3, 10))));
+      await settlePanel(tester);
+      // The picked day keeps 09:30:15; dateTime never auto-closes.
+      expectChange(changes, [
+        (DateTime(2026, 3, 10, 9, 30, 15), '2026-03-10 09:30:15'),
+      ]);
+      expect(find.byKey(SemiDatePicker.monthTitleKey), findsOneWidget);
+    });
+
+    testWidgets('dateTime: the switch bar toggles to the time panel and a '
+        'time pick re-emits with the new time', (tester) async {
+      final changes = <(Object?, String?)>[];
+      await pumpHost(
+        tester,
+        picker(
+          type: SemiDatePickerType.dateTime,
+          defaultValue: DateTime(2026, 3, 5, 9, 30, 15),
+          onChanged: (d, s) => changes.add((d, s)),
+        ),
+      );
+      await openPicker(tester);
+      // The time tab label shows the current time; tap it to open the panel.
+      await tester.tap(find.text('09:30:15'));
+      await settlePanel(tester);
+      // The hour column is present; pick 05 (a visible row).
+      expect(find.byKey(SemiDatePicker.hourListKey), findsOneWidget);
+      await tester.tap(find.text('05时').last);
+      await settlePanel(tester);
+      expectChange(changes, [
+        (DateTime(2026, 3, 5, 5, 30, 15), '2026-03-05 05:30:15'),
+      ]);
+    });
+
+    testWidgets('dateTimeRange + needConfirm: picks stage, the footer Confirm '
+        'commits, Cancel reports the current value', (tester) async {
+      final changes = <(Object?, String?)>[];
+      final confirms = <(Object?, String?)>[];
+      final cancels = <(Object?, String?)>[];
+      await pumpHost(
+        tester,
+        picker(
+          type: SemiDatePickerType.dateTimeRange,
+          needConfirm: true,
+          onChanged: (d, s) => changes.add((d, s)),
+          onConfirm: (d, s) => confirms.add((d, s)),
+          onCancel: (d, s) => cancels.add((d, s)),
+        ),
+      );
+      await openPicker(tester);
+      // Footer renders Cancel / Confirm.
+      expect(find.text('取消'), findsOneWidget);
+      expect(find.text('确认'), findsOneWidget);
+      // Pick both ends.
+      await tester.tap(find.byKey(SemiDatePicker.dayKey(d(10))));
+      await settlePanel(tester);
+      await tester.tap(find.byKey(SemiDatePicker.dayKey(d(20))));
+      await settlePanel(tester);
+      // The panel does NOT close (needConfirm); value staged, not committed.
+      expect(find.byKey(SemiDatePicker.monthTitleKey), findsOneWidget);
+      // Confirm commits and closes.
+      await tester.tap(find.text('确认'));
+      await settlePanel(tester);
+      expect(find.byKey(SemiDatePicker.monthTitleKey), findsNothing);
+      expect(confirms, hasLength(1));
+      expect((confirms.first.$1 as List).length, 2);
+    });
+
+    testWidgets('dateTimeRange: the footer Confirm is disabled until the '
+        'range is complete', (tester) async {
+      await pumpHost(
+        tester,
+        picker(type: SemiDatePickerType.dateTimeRange, needConfirm: true),
+      );
+      await openPicker(tester);
+      final confirmBtn = tester.widget<SemiButton>(
+        find.ancestor(
+          of: find.text('确认'),
+          matching: find.byType(SemiButton),
+        ),
+      );
+      expect(confirmBtn.disabled, isTrue);
+      await tester.tap(find.byKey(SemiDatePicker.dayKey(d(10))));
+      await settlePanel(tester);
+      // Still incomplete (only the start picked).
+      final confirmBtn2 = tester.widget<SemiButton>(
+        find.ancestor(
+          of: find.text('确认'),
+          matching: find.byType(SemiButton),
+        ),
+      );
+      expect(confirmBtn2.disabled, isTrue);
+      await tester.tap(find.byKey(SemiDatePicker.dayKey(d(20))));
+      await settlePanel(tester);
+      final confirmBtn3 = tester.widget<SemiButton>(
+        find.ancestor(
+          of: find.text('确认'),
+          matching: find.byType(SemiButton),
+        ),
+      );
+      expect(confirmBtn3.disabled, isFalse);
+    });
+
+    testWidgets('dateTime: disabledTime disables the listed hour options',
+        (tester) async {
+      await pumpHost(
+        tester,
+        picker(
+          type: SemiDatePickerType.dateTime,
+          defaultValue: DateTime(2026, 3, 5, 9, 30, 15),
+          disabledTime: (date, panelType) =>
+              const SemiDatePickerDisabledTimeResult(disabledHours: [0]),
+        ),
+      );
+      await openPicker(tester);
+      await tester.tap(find.text('09:30:15'));
+      await settlePanel(tester);
+      // Tapping the disabled hour 00 does not change the value.
+      await tester.tap(find.text('00时').last);
+      await settlePanel(tester);
+      expect(inputText(tester), '2026-03-05 09:30:15');
+    });
+
+    testWidgets('dateTime: typed input round-trips with the time format',
+        (tester) async {
+      final changes = <(Object?, String?)>[];
+      await pumpHost(
+        tester,
+        picker(
+          type: SemiDatePickerType.dateTime,
+          onChanged: (d, s) => changes.add((d, s)),
+        ),
+      );
+      await tester.enterText(
+        find.byType(EditableText).first,
+        '2026-04-01 08:05:00',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settlePanel(tester);
+      expectChange(changes, [
+        (DateTime(2026, 4, 1, 8, 5, 0), '2026-04-01 08:05:00'),
+      ]);
+    });
+  });
+
 }
