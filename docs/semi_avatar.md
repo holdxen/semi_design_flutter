@@ -1,6 +1,6 @@
 # SemiAvatar
 
-非 Material 头像（上游 Semi Avatar 全件移植）：`SemiAvatar`（图片/文字/自定义内容、16+1 色、7 档尺寸、circle/square、focus 键盘、hoverMask、额外描边环、内容脉冲、top/bottom slot）+ `SemiAvatarGroup`（叠压、`maxCount` 折叠 `+N`、`overlapFrom` 层序）。主题对账 **99 = 89 FIELDS + 10 MOTION + 0 INTERNAL**（variables.scss 89 声明 + animation.scss 10 声明；`$module` 类名胶水、`$colors` 列表与 rtl.scss 的 `direction: rtl` 不计，datePicker `223 = 220 + 3 + 0`、timePicker `20 = 14 + 6 + 0`、transfer `50 = 47 + 3 + 0`、anchor `30 = 26 + 4 + 0`、breadcrumb `20 = 16 + 4 + 0`、pagination `48 = 41 + 7 + 0`、tree `33 = 29 + 4 + 0`、steps `104 = 94 + 10 + 0`、upload `85 = 85 + 0 + 0`、skeleton `17 = 15 FIELDS + 2 MOTION + 0 INTERNAL` 先例）；★**1 死变量**（`$width-avatar-bottom_slot_square_extra_small-border`（上游未消费），见下）。
+非 Material 头像（上游 Semi Avatar 全件移植）：`SemiAvatar`（图片/文字/自定义内容、16+1 色、7 档尺寸、circle/square、focus 键盘、hoverMask、额外描边环、内容脉冲、top/bottom slot）+ `SemiAvatarGroup`（叠压、`maxCount` 折叠 `+N`、`overlapFrom` 层序）。主题对账 **96 = 86 FIELDS + 10 MOTION + 0 INTERNAL**（variables.scss 89 声明中 86 条落成字段、3 条文本 line-height 未移植，+ animation.scss 10 声明；99 = 96 + 3 DROPPED；`$module` 类名胶水、`$colors` 列表与 rtl.scss 的 `direction: rtl` 不计，datePicker `223 = 220 + 3 + 0`、timePicker `20 = 14 + 6 + 0`、transfer `50 = 47 + 3 + 0`、anchor `30 = 26 + 4 + 0`、breadcrumb `20 = 16 + 4 + 0`、pagination `48 = 41 + 7 + 0`、tree `33 = 29 + 4 + 0`、steps `104 = 94 + 10 + 0`、upload `85 = 85 + 0 + 0`、skeleton `17 = 15 FIELDS + 2 MOTION + 0 INTERNAL` 先例）；★**1 死变量**（`$width-avatar-bottom_slot_square_extra_small-border`（上游未消费），见下）。
 
 ## API
 
@@ -32,11 +32,14 @@ topSlot 仅 circle 且非 extra-extra-small（上游守卫 `"extra-small", "smal
 
 叠压：第 i 项 left = i*(盒宽 + marginLeft)（marginLeft 负值）；描边环 `box-sizing: border-box` 覆盖式绘制（颜色 `colorAvatarDefaultBorderDefault`）。层序 `z-index: $z-avatar-default - $i`（start）/ `z-index: $z-avatar-default - 20 + $i`（end），Flutter 端换算 Stack 绘制序；★`@for 0 through 20` 仅 0..20 项有 z 类（>21 项 auto，低于正 z 层）。`+N` 头像语义标签 `Number of remaining Avatars：N,alt...`（全角冒号，上游原文）。
 
-## 主题（99 对账）
+## 主题（96 对账）
 
-来源 packages/semi-foundation/avatar/variables.scss（89 声明：z 1、color 9、width 28、font 17、spacing 25、radius 9）+ animation.scss（10 声明：duration 2、opacity 2、width 1、scale 5）。对账 **99 = 89 FIELDS + 10 MOTION + 0 INTERNAL**（HARDCODES 另列见 B 表）。全局 token 解析：`var(--semi-color-bg-0/1)` → `theme.colors.colorBg0/1`、`var(--semi-color-primary)` → `theme.colors.colorPrimary`、`var(--semi-color-primary-light-active)` → `theme.colors.colorPrimaryLightActive`、`rgba(var(--semi-grey-5), 1)` → `theme.palette.grey5.toColor()`、`var(--semi-border-radius-circle)` → `theme.radius.borderRadiusCircle`（**SemiLength 50%**，按盒尺寸解析，非 px）。类型覆盖：**9 Color + 1 SemiLength + 87 double + 2 Duration**。解析列即 `SemiAvatarThemeData.resolve` 默认表达式。16 色背景/白字是 mixin.scss（非声明），B 表留档、实时读 palette。
+来源 packages/semi-foundation/avatar/variables.scss（89 声明：z 1、color 9、width 28、font 17、spacing 25、radius 9）+ animation.scss（10 声明：duration 2、opacity 2、width 1、scale 5）。对账 **96 = 86 FIELDS + 10 MOTION + 0 INTERNAL**（89 声明 = 86 字段 + 3 未移植 DROPPED，见下；HARDCODES 另列见 B 表）。全局 token 解析：`var(--semi-color-bg-0/1)` → `theme.colors.colorBg0/1`、`var(--semi-color-primary)` → `theme.colors.colorPrimary`、`var(--semi-color-primary-light-active)` → `theme.colors.colorPrimaryLightActive`、`rgba(var(--semi-grey-5), 1)` → `theme.palette.grey5.toColor()`、`var(--semi-border-radius-circle)` → `theme.radius.borderRadiusCircle`（**SemiLength 50%**，按盒尺寸解析，非 px）。类型覆盖：**9 Color + 1 SemiLength + 84 double + 2 Duration**。解析列即 `SemiAvatarThemeData.resolve` 默认表达式。16 色背景/白字是 mixin.scss（非声明），B 表留档、实时读 palette。
 
-### A. Sass 声明映射（89 FIELDS + 10 MOTION）
+### A. Sass 声明映射（86 FIELDS + 10 MOTION）
+
+★**3 条未移植（DROPPED，不进主题）**：各档文字头像的 `line-height`（`$font-avatar_extra_extra_small-lineHeight: 15px`、`$font-avatar_extra_small-lineHeight: 15px`、`$font-avatar_extra_large-lineHeight: 77px`）。全库不设 `TextStyle.height`（Flutter 的 height 按比例放大 ascent/descent、基线下移，不是 CSS line-height，见 docs/semi_input.md「文字行盒」）；文字头像走字体自然度量盒，纵向位置由头像的 `Center` 接管，故这三条无消费者。
+（`tool/generate_avatar.py` 的 `DROPPED` 列表留档，测试按 `89 = 86 + 3` 对账。）
 
 | Sass 声明（默认值） | 去向 | 解析 / 说明 |
 |---|---|---|
@@ -46,17 +49,14 @@ topSlot 仅 circle 且非 extra-extra-small（上游守卫 `"extra-small", "smal
 | `$color-avatar-outline-focus: var(--semi-color-primary-light-active)` | `colorAvatarOutlineFocus` | theme.colors.colorPrimaryLightActive |
 | `$width-avatar_extra_extra_small: 20px` | `widthAvatarExtraExtraSmall` | 20 |
 | `$font-avatar_extra_extra_small-size: 10px` | `fontAvatarExtraExtraSmallSize` | 10 |
-| `$font-avatar_extra_extra_small-lineHeight: 15px` | `fontAvatarExtraExtraSmallLineHeight` | 15 |
 | `$width-avatar_extra_small: 24px` | `widthAvatarExtraSmall` | 24 |
 | `$font-avatar_extra_small-size: 10px` | `fontAvatarExtraSmallSize` | 10 |
-| `$font-avatar_extra_small-lineHeight: 15px` | `fontAvatarExtraSmallLineHeight` | 15 |
 | `$width-avatar_small: 32px` | `widthAvatarSmall` | 32 |
 | `$width-avatar_default: 40px` | `widthAvatarDefault` | 40（`size: 'default'` 档，枚举名 normal） |
 | `$width-avatar_medium: 48px` | `widthAvatarMedium` | 48 |
 | `$width-avatar_large: 72px` | `widthAvatarLarge` | 72 |
 | `$width-avatar_extra_large: 128px` | `widthAvatarExtraLarge` | 128 |
 | `$font-avatar_extra_large-size: 64px` | `fontAvatarExtraLargeSize` | 64 |
-| `$font-avatar_extra_large-lineHeight: 77px` | `fontAvatarExtraLargeLineHeight` | 77 |
 | `$radius-avatar: var(--semi-border-radius-circle)` | `radiusAvatar` | theme.radius.borderRadiusCircle（SemiLength 50%，按盒解析） |
 | `$width-avatar_extra_large-border: 3px` | `widthAvatarExtraLargeBorder` | 3 |
 | `$spacing-avatar_extra_large-marginLeft: -32px` | `spacingAvatarExtraLargeMarginLeft` | -32 |

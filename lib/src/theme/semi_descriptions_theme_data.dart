@@ -8,7 +8,6 @@ class SemiDescriptionsThemeData {
   const SemiDescriptionsThemeData({
     this.colorDescriptionsKeyTextDefault,
     this.colorDescriptionsValueTextDefault,
-    this.fontDescriptionsLineHeight,
     this.fontDescriptionsValueFontWeight,
     this.fontDescriptionsKeySmallFontSize,
     this.fontDescriptionsValueSmallFontSize,
@@ -32,9 +31,6 @@ class SemiDescriptionsThemeData {
 
   /// `$color-descriptions_value-text-default: var(--semi-color-text-0)` in packages/semi-foundation/descriptions/variables.scss.
   final Color? colorDescriptionsValueTextDefault;
-
-  /// `$font-descriptions-lineHeight: 20px` in packages/semi-foundation/descriptions/variables.scss.
-  final double? fontDescriptionsLineHeight;
 
   /// `$font-descriptions_value-fontWeight: $font-weight-bold` in packages/semi-foundation/descriptions/variables.scss.
   final FontWeight? fontDescriptionsValueFontWeight;
@@ -86,7 +82,6 @@ class SemiDescriptionsThemeData {
   SemiDescriptionsThemeData copyWith({
     Color? colorDescriptionsKeyTextDefault,
     Color? colorDescriptionsValueTextDefault,
-    double? fontDescriptionsLineHeight,
     FontWeight? fontDescriptionsValueFontWeight,
     double? fontDescriptionsKeySmallFontSize,
     double? fontDescriptionsValueSmallFontSize,
@@ -109,8 +104,6 @@ class SemiDescriptionsThemeData {
     colorDescriptionsValueTextDefault:
         colorDescriptionsValueTextDefault ??
         this.colorDescriptionsValueTextDefault,
-    fontDescriptionsLineHeight:
-        fontDescriptionsLineHeight ?? this.fontDescriptionsLineHeight,
     fontDescriptionsValueFontWeight:
         fontDescriptionsValueFontWeight ?? this.fontDescriptionsValueFontWeight,
     fontDescriptionsKeySmallFontSize:
@@ -167,7 +160,6 @@ class SemiDescriptionsThemeData {
               other.colorDescriptionsKeyTextDefault,
           colorDescriptionsValueTextDefault:
               other.colorDescriptionsValueTextDefault,
-          fontDescriptionsLineHeight: other.fontDescriptionsLineHeight,
           fontDescriptionsValueFontWeight:
               other.fontDescriptionsValueFontWeight,
           fontDescriptionsKeySmallFontSize:
@@ -208,7 +200,6 @@ class SemiDescriptionsThemeData {
         colorDescriptionsKeyTextDefault ?? theme.colors.colorText2,
     colorDescriptionsValueTextDefault:
         colorDescriptionsValueTextDefault ?? theme.colors.colorText0,
-    fontDescriptionsLineHeight: fontDescriptionsLineHeight ?? 20,
     fontDescriptionsValueFontWeight:
         fontDescriptionsValueFontWeight ?? theme.typography.fontWeightBold,
     fontDescriptionsKeySmallFontSize:
@@ -250,7 +241,6 @@ class SemiDescriptionsThemeData {
               other.colorDescriptionsKeyTextDefault &&
           colorDescriptionsValueTextDefault ==
               other.colorDescriptionsValueTextDefault &&
-          fontDescriptionsLineHeight == other.fontDescriptionsLineHeight &&
           fontDescriptionsValueFontWeight ==
               other.fontDescriptionsValueFontWeight &&
           fontDescriptionsKeySmallFontSize ==
@@ -287,7 +277,6 @@ class SemiDescriptionsThemeData {
   int get hashCode => Object.hashAll([
     colorDescriptionsKeyTextDefault,
     colorDescriptionsValueTextDefault,
-    fontDescriptionsLineHeight,
     fontDescriptionsValueFontWeight,
     fontDescriptionsKeySmallFontSize,
     fontDescriptionsValueSmallFontSize,
@@ -312,7 +301,6 @@ class SemiResolvedDescriptionsThemeData {
   const SemiResolvedDescriptionsThemeData({
     required this.colorDescriptionsKeyTextDefault,
     required this.colorDescriptionsValueTextDefault,
-    required this.fontDescriptionsLineHeight,
     required this.fontDescriptionsValueFontWeight,
     required this.fontDescriptionsKeySmallFontSize,
     required this.fontDescriptionsValueSmallFontSize,
@@ -332,7 +320,6 @@ class SemiResolvedDescriptionsThemeData {
   });
   final Color colorDescriptionsKeyTextDefault;
   final Color colorDescriptionsValueTextDefault;
-  final double fontDescriptionsLineHeight;
   final FontWeight fontDescriptionsValueFontWeight;
   final double fontDescriptionsKeySmallFontSize;
   final double fontDescriptionsValueSmallFontSize;

@@ -13,17 +13,14 @@ class SemiAvatarThemeData {
     this.colorAvatarOutlineFocus,
     this.widthAvatarExtraExtraSmall,
     this.fontAvatarExtraExtraSmallSize,
-    this.fontAvatarExtraExtraSmallLineHeight,
     this.widthAvatarExtraSmall,
     this.fontAvatarExtraSmallSize,
-    this.fontAvatarExtraSmallLineHeight,
     this.widthAvatarSmall,
     this.widthAvatarDefault,
     this.widthAvatarMedium,
     this.widthAvatarLarge,
     this.widthAvatarExtraLarge,
     this.fontAvatarExtraLargeSize,
-    this.fontAvatarExtraLargeLineHeight,
     this.radiusAvatar,
     this.widthAvatarExtraLargeBorder,
     this.spacingAvatarExtraLargeMarginLeft,
@@ -128,17 +125,11 @@ class SemiAvatarThemeData {
   /// `$font-avatar_extra_extra_small-size: 10px` in packages/semi-foundation/avatar/variables.scss.
   final double? fontAvatarExtraExtraSmallSize;
 
-  /// `$font-avatar_extra_extra_small-lineHeight: 15px` in packages/semi-foundation/avatar/variables.scss.
-  final double? fontAvatarExtraExtraSmallLineHeight;
-
   /// `$width-avatar_extra_small: 24px` in packages/semi-foundation/avatar/variables.scss.
   final double? widthAvatarExtraSmall;
 
   /// `$font-avatar_extra_small-size: 10px` in packages/semi-foundation/avatar/variables.scss.
   final double? fontAvatarExtraSmallSize;
-
-  /// `$font-avatar_extra_small-lineHeight: 15px` in packages/semi-foundation/avatar/variables.scss.
-  final double? fontAvatarExtraSmallLineHeight;
 
   /// `$width-avatar_small: 32px` in packages/semi-foundation/avatar/variables.scss.
   final double? widthAvatarSmall;
@@ -159,9 +150,6 @@ class SemiAvatarThemeData {
 
   /// `$font-avatar_extra_large-size: 64px` in packages/semi-foundation/avatar/variables.scss.
   final double? fontAvatarExtraLargeSize;
-
-  /// `$font-avatar_extra_large-lineHeight: 77px` in packages/semi-foundation/avatar/variables.scss.
-  final double? fontAvatarExtraLargeLineHeight;
 
   /// `$radius-avatar: var(--semi-border-radius-circle)` in packages/semi-foundation/avatar/variables.scss.
   ///
@@ -421,17 +409,14 @@ class SemiAvatarThemeData {
     Color? colorAvatarOutlineFocus,
     double? widthAvatarExtraExtraSmall,
     double? fontAvatarExtraExtraSmallSize,
-    double? fontAvatarExtraExtraSmallLineHeight,
     double? widthAvatarExtraSmall,
     double? fontAvatarExtraSmallSize,
-    double? fontAvatarExtraSmallLineHeight,
     double? widthAvatarSmall,
     double? widthAvatarDefault,
     double? widthAvatarMedium,
     double? widthAvatarLarge,
     double? widthAvatarExtraLarge,
     double? fontAvatarExtraLargeSize,
-    double? fontAvatarExtraLargeLineHeight,
     SemiLength? radiusAvatar,
     double? widthAvatarExtraLargeBorder,
     double? spacingAvatarExtraLargeMarginLeft,
@@ -526,14 +511,9 @@ class SemiAvatarThemeData {
         widthAvatarExtraExtraSmall ?? this.widthAvatarExtraExtraSmall,
     fontAvatarExtraExtraSmallSize:
         fontAvatarExtraExtraSmallSize ?? this.fontAvatarExtraExtraSmallSize,
-    fontAvatarExtraExtraSmallLineHeight:
-        fontAvatarExtraExtraSmallLineHeight ??
-        this.fontAvatarExtraExtraSmallLineHeight,
     widthAvatarExtraSmall: widthAvatarExtraSmall ?? this.widthAvatarExtraSmall,
     fontAvatarExtraSmallSize:
         fontAvatarExtraSmallSize ?? this.fontAvatarExtraSmallSize,
-    fontAvatarExtraSmallLineHeight:
-        fontAvatarExtraSmallLineHeight ?? this.fontAvatarExtraSmallLineHeight,
     widthAvatarSmall: widthAvatarSmall ?? this.widthAvatarSmall,
     widthAvatarDefault: widthAvatarDefault ?? this.widthAvatarDefault,
     widthAvatarMedium: widthAvatarMedium ?? this.widthAvatarMedium,
@@ -541,8 +521,6 @@ class SemiAvatarThemeData {
     widthAvatarExtraLarge: widthAvatarExtraLarge ?? this.widthAvatarExtraLarge,
     fontAvatarExtraLargeSize:
         fontAvatarExtraLargeSize ?? this.fontAvatarExtraLargeSize,
-    fontAvatarExtraLargeLineHeight:
-        fontAvatarExtraLargeLineHeight ?? this.fontAvatarExtraLargeLineHeight,
     radiusAvatar: radiusAvatar ?? this.radiusAvatar,
     widthAvatarExtraLargeBorder:
         widthAvatarExtraLargeBorder ?? this.widthAvatarExtraLargeBorder,
@@ -756,18 +734,14 @@ class SemiAvatarThemeData {
           colorAvatarOutlineFocus: other.colorAvatarOutlineFocus,
           widthAvatarExtraExtraSmall: other.widthAvatarExtraExtraSmall,
           fontAvatarExtraExtraSmallSize: other.fontAvatarExtraExtraSmallSize,
-          fontAvatarExtraExtraSmallLineHeight:
-              other.fontAvatarExtraExtraSmallLineHeight,
           widthAvatarExtraSmall: other.widthAvatarExtraSmall,
           fontAvatarExtraSmallSize: other.fontAvatarExtraSmallSize,
-          fontAvatarExtraSmallLineHeight: other.fontAvatarExtraSmallLineHeight,
           widthAvatarSmall: other.widthAvatarSmall,
           widthAvatarDefault: other.widthAvatarDefault,
           widthAvatarMedium: other.widthAvatarMedium,
           widthAvatarLarge: other.widthAvatarLarge,
           widthAvatarExtraLarge: other.widthAvatarExtraLarge,
           fontAvatarExtraLargeSize: other.fontAvatarExtraLargeSize,
-          fontAvatarExtraLargeLineHeight: other.fontAvatarExtraLargeLineHeight,
           radiusAvatar: other.radiusAvatar,
           widthAvatarExtraLargeBorder: other.widthAvatarExtraLargeBorder,
           spacingAvatarExtraLargeMarginLeft:
@@ -910,18 +884,14 @@ class SemiAvatarThemeData {
         colorAvatarOutlineFocus ?? theme.colors.colorPrimaryLightActive,
     widthAvatarExtraExtraSmall: widthAvatarExtraExtraSmall ?? 20,
     fontAvatarExtraExtraSmallSize: fontAvatarExtraExtraSmallSize ?? 10,
-    fontAvatarExtraExtraSmallLineHeight:
-        fontAvatarExtraExtraSmallLineHeight ?? 15,
     widthAvatarExtraSmall: widthAvatarExtraSmall ?? 24,
     fontAvatarExtraSmallSize: fontAvatarExtraSmallSize ?? 10,
-    fontAvatarExtraSmallLineHeight: fontAvatarExtraSmallLineHeight ?? 15,
     widthAvatarSmall: widthAvatarSmall ?? 32,
     widthAvatarDefault: widthAvatarDefault ?? 40,
     widthAvatarMedium: widthAvatarMedium ?? 48,
     widthAvatarLarge: widthAvatarLarge ?? 72,
     widthAvatarExtraLarge: widthAvatarExtraLarge ?? 128,
     fontAvatarExtraLargeSize: fontAvatarExtraLargeSize ?? 64,
-    fontAvatarExtraLargeLineHeight: fontAvatarExtraLargeLineHeight ?? 77,
     radiusAvatar: radiusAvatar ?? theme.radius.borderRadiusCircle,
     widthAvatarExtraLargeBorder: widthAvatarExtraLargeBorder ?? 3,
     spacingAvatarExtraLargeMarginLeft: spacingAvatarExtraLargeMarginLeft ?? -32,
@@ -1053,20 +1023,14 @@ class SemiAvatarThemeData {
           widthAvatarExtraExtraSmall == other.widthAvatarExtraExtraSmall &&
           fontAvatarExtraExtraSmallSize ==
               other.fontAvatarExtraExtraSmallSize &&
-          fontAvatarExtraExtraSmallLineHeight ==
-              other.fontAvatarExtraExtraSmallLineHeight &&
           widthAvatarExtraSmall == other.widthAvatarExtraSmall &&
           fontAvatarExtraSmallSize == other.fontAvatarExtraSmallSize &&
-          fontAvatarExtraSmallLineHeight ==
-              other.fontAvatarExtraSmallLineHeight &&
           widthAvatarSmall == other.widthAvatarSmall &&
           widthAvatarDefault == other.widthAvatarDefault &&
           widthAvatarMedium == other.widthAvatarMedium &&
           widthAvatarLarge == other.widthAvatarLarge &&
           widthAvatarExtraLarge == other.widthAvatarExtraLarge &&
           fontAvatarExtraLargeSize == other.fontAvatarExtraLargeSize &&
-          fontAvatarExtraLargeLineHeight ==
-              other.fontAvatarExtraLargeLineHeight &&
           radiusAvatar == other.radiusAvatar &&
           widthAvatarExtraLargeBorder == other.widthAvatarExtraLargeBorder &&
           spacingAvatarExtraLargeMarginLeft ==
@@ -1213,17 +1177,14 @@ class SemiAvatarThemeData {
     colorAvatarOutlineFocus,
     widthAvatarExtraExtraSmall,
     fontAvatarExtraExtraSmallSize,
-    fontAvatarExtraExtraSmallLineHeight,
     widthAvatarExtraSmall,
     fontAvatarExtraSmallSize,
-    fontAvatarExtraSmallLineHeight,
     widthAvatarSmall,
     widthAvatarDefault,
     widthAvatarMedium,
     widthAvatarLarge,
     widthAvatarExtraLarge,
     fontAvatarExtraLargeSize,
-    fontAvatarExtraLargeLineHeight,
     radiusAvatar,
     widthAvatarExtraLargeBorder,
     spacingAvatarExtraLargeMarginLeft,
@@ -1318,17 +1279,14 @@ class SemiResolvedAvatarThemeData {
     required this.colorAvatarOutlineFocus,
     required this.widthAvatarExtraExtraSmall,
     required this.fontAvatarExtraExtraSmallSize,
-    required this.fontAvatarExtraExtraSmallLineHeight,
     required this.widthAvatarExtraSmall,
     required this.fontAvatarExtraSmallSize,
-    required this.fontAvatarExtraSmallLineHeight,
     required this.widthAvatarSmall,
     required this.widthAvatarDefault,
     required this.widthAvatarMedium,
     required this.widthAvatarLarge,
     required this.widthAvatarExtraLarge,
     required this.fontAvatarExtraLargeSize,
-    required this.fontAvatarExtraLargeLineHeight,
     required this.radiusAvatar,
     required this.widthAvatarExtraLargeBorder,
     required this.spacingAvatarExtraLargeMarginLeft,
@@ -1433,17 +1391,11 @@ class SemiResolvedAvatarThemeData {
   /// `$font-avatar_extra_extra_small-size: 10px` in packages/semi-foundation/avatar/variables.scss.
   final double fontAvatarExtraExtraSmallSize;
 
-  /// `$font-avatar_extra_extra_small-lineHeight: 15px` in packages/semi-foundation/avatar/variables.scss.
-  final double fontAvatarExtraExtraSmallLineHeight;
-
   /// `$width-avatar_extra_small: 24px` in packages/semi-foundation/avatar/variables.scss.
   final double widthAvatarExtraSmall;
 
   /// `$font-avatar_extra_small-size: 10px` in packages/semi-foundation/avatar/variables.scss.
   final double fontAvatarExtraSmallSize;
-
-  /// `$font-avatar_extra_small-lineHeight: 15px` in packages/semi-foundation/avatar/variables.scss.
-  final double fontAvatarExtraSmallLineHeight;
 
   /// `$width-avatar_small: 32px` in packages/semi-foundation/avatar/variables.scss.
   final double widthAvatarSmall;
@@ -1464,9 +1416,6 @@ class SemiResolvedAvatarThemeData {
 
   /// `$font-avatar_extra_large-size: 64px` in packages/semi-foundation/avatar/variables.scss.
   final double fontAvatarExtraLargeSize;
-
-  /// `$font-avatar_extra_large-lineHeight: 77px` in packages/semi-foundation/avatar/variables.scss.
-  final double fontAvatarExtraLargeLineHeight;
 
   /// `$radius-avatar: var(--semi-border-radius-circle)` in packages/semi-foundation/avatar/variables.scss.
   ///

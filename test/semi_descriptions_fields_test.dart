@@ -37,7 +37,6 @@ void main() {
       light.colorDescriptionsValueTextDefault,
       lightTheme.colors.colorText0,
     );
-    expect(light.fontDescriptionsLineHeight, 20);
     expect(
       light.fontDescriptionsValueFontWeight,
       lightTheme.typography.fontWeightBold,
@@ -89,10 +88,8 @@ void main() {
       isNot(light.colorDescriptionsKeyTextDefault),
     );
     expect(dark.colorDescriptionsValueTextDefault, darkTheme.colors.colorText0);
-    expect(dark.fontDescriptionsLineHeight, 20);
     const patch = SemiDescriptionsThemeData(
       spacingDescriptionsThPaddingRight: 40,
-      fontDescriptionsLineHeight: 24,
       colorDescriptionsKeyTextDefault: Color(0xff010203),
     );
     expect(base.merge(null), base);
@@ -107,7 +104,6 @@ void main() {
       const SemiDescriptionsThemeData(
         spacingDescriptionsThPaddingRight: 40,
         spacingDescriptionsItemPaddingBottom: 30,
-        fontDescriptionsLineHeight: 24,
         colorDescriptionsKeyTextDefault: Color(0xff010203),
       ),
     );
@@ -117,7 +113,6 @@ void main() {
       const SemiDescriptionsThemeData(
         colorDescriptionsKeyTextDefault: Color(0xff010203),
         spacingDescriptionsThPaddingRight: 40,
-        fontDescriptionsLineHeight: 24,
       ),
     );
     expect(
@@ -125,13 +120,11 @@ void main() {
       const SemiDescriptionsThemeData(
         colorDescriptionsKeyTextDefault: Color(0xff010203),
         spacingDescriptionsThPaddingRight: 40,
-        fontDescriptionsLineHeight: 24,
       ).hashCode,
     );
     expect(patch == base, isFalse);
     final resolved = patch.resolve(darkTheme);
     expect(resolved.spacingDescriptionsThPaddingRight, 40);
-    expect(resolved.fontDescriptionsLineHeight, 24);
     expect(resolved.colorDescriptionsKeyTextDefault, const Color(0xff010203));
     expect(resolved.spacingDescriptionsItemPaddingBottom, 12);
     expect(
@@ -181,7 +174,6 @@ void main() {
     const declarations = [
       r'$color-descriptions_key-text-default: var(--semi-color-text-2)',
       r'$color-descriptions_value-text-default: var(--semi-color-text-0)',
-      r'$font-descriptions-lineHeight: 20px',
       r'$font-descriptions_value-fontWeight: $font-weight-bold',
       r'$font-descriptions_key_small-fontSize: $font-size-small',
       r'$font-descriptions_value_small-fontSize: $font-size-header-6',
@@ -212,15 +204,21 @@ void main() {
       r'{itemKey}:', // plainColon
       r'colSpan={span ? ((span * 2) - 1) : 1}', // valueColSpanFactor
     ];
-    expect(declarations.length, 19);
+    expect(declarations.length, 18);
     for (final declaration in declarations) {
       expect(theme, contains(declaration));
     }
+    // 1 upstream declaration is deliberately not ported (no consumer): the
+    // text line-height token. It must stay out of the generated theme.
+    const dropped = r'$font-descriptions-lineHeight: 20px';
+    expect(theme, isNot(contains(dropped)));
+    // 19 upstream declarations = 18 themed fields + 1 dropped.
+    expect(declarations.length + 1, 19);
     for (final internal in internals) {
       expect(widget, contains(internal));
     }
-    // 28 = 19 themed fields + 9 widget-internal constants.
-    expect(declarations.length + internals.length, 28);
+    // 28 = 19 upstream declarations + 9 widget-internal constants.
+    expect(declarations.length + 1 + internals.length, 28);
     expect(
       theme,
       contains('packages/semi-foundation/descriptions/variables.scss'),
@@ -399,7 +397,6 @@ void main() {
                 spacingDescriptionsThPaddingRight: 30,
                 spacingDescriptionsItemPaddingBottom: 30,
                 spacingDescriptionsValuePlainPaddingLeft: 16,
-                fontDescriptionsLineHeight: 30,
               ),
             ),
           ),

@@ -59,7 +59,7 @@ row=true（双行，size 三档）
 - **horizontal**：`LayoutBuilder` 还原 `table-layout: fixed` 等宽列。每项宽 = span/column × 可用宽；1 个 span 列 = 1 个 label 单元 + 1 个 value 单元（上游 `colSpan={span*2-1}`），所以 label 半宽、value 半宽（span=n 时 value 占 2n-1 / 2n 份）。plain 整项一格内联。行内 span 总和超过 column 时该项与其前序同排断行（上游一致），整表按实际最大 span 总和归一化宽度避免溢出。
 - **row=true（双行）**：`Wrap` 流，每项 `Column`（key 上 value 下）。value 加粗（`fontDescriptionsValueFontWeight`）+ 字号放大（small 16 / medium 20 / large 28），item 右内边距 48/60/80，key 底内边距 small 0 / medium 4 / large 4。key/value 字号：small 12/16、medium 14/20、large 14/28。
 
-行高：基础 key/value 与双行 medium/large key 用 `fontDescriptionsLineHeight`（20）；双行 small key 16、value 22/28/40（`font-size-small/header-6/header-4/header-2` mixin 的 live global typography 行高 token）。
+行高：**不设文本行高**（全库不设 `TextStyle.height`——Flutter 的 height 按比例放大 ascent/descent、基线下移，不是 CSS line-height，见 docs/semi_input.md「文字行盒」）。key/value 走字体自然度量盒，行盒由布局（`Row`/`Column`/`Wrap` + item 内边距）接管；上游 `$font-descriptions-lineHeight: 20px` 及各 mixin 行高**未移植**（见主题节 DROPPED）。
 
 RTL（rtl.scss）由 `EdgeInsetsDirectional`/`TextAlign.start/end`/`Wrap` 自然镜像：center/justify 对调（逻辑 end/start 翻转），plain 的 8px gap 移到另侧，双行 item 右内边距翻到左侧。
 
@@ -70,9 +70,9 @@ RTL（rtl.scss）由 `EdgeInsetsDirectional`/`TextAlign.start/end`/`Wrap` 自然
 主题优先级：局部非空补丁（外到内 merge）> 当前 `SemiThemeData.components.descriptions` > live global 默认值。`SemiDescriptionsTheme` 局部补丁跨 `SemiTheme` 边界继承：捕获只携带局部补丁快照，应用级与默认值在目标边界重新解析，相同 light/dark 模式下更新也通知。`copyWith`/`merge` 的 null 表示保留原值。
 
 来源 `packages/semi-foundation/descriptions/variables.scss`；消费逻辑 `packages/semi-foundation/descriptions/{descriptions,rtl}.scss`、`packages/semi-ui/descriptions/{index,item}.tsx`。
-共 **19** 个声明 = **19** 个主题字段（下表 A 组，`tool/generate_descriptions.py` 生成到 `semi_descriptions_theme_data.dart`，全量）+ **9** 个 widget 内部常量（下表 B 组，`semi_descriptions.dart` 的 `_DescriptionsMetrics`，另计，来自 descriptions.scss/item.tsx 硬编码而非变量声明）。28 = 19 + 9 为来源注释计数防漂移校验。独立于 383 项 CSS manifest，不把 Sass 混入 CSS token 清单。
+共 **19** 个声明 = **18** 个主题字段（下表 A 组，`tool/generate_descriptions.py` 生成到 `semi_descriptions_theme_data.dart`）+ **1** 条未移植 DROPPED（`$font-descriptions-lineHeight`，全库不设文本行高）+ **9** 个 widget 内部常量（下表 B 组，`semi_descriptions.dart` 的 `_DescriptionsMetrics`，另计，来自 descriptions.scss/item.tsx 硬编码而非变量声明）。28 = 19 + 9 为来源注释计数防漂移校验（19 = 18 + 1）。独立于 383 项 CSS manifest，不把 Sass 混入 CSS token 清单。
 
-### A. 主题字段（19）
+### A. 主题字段（18）
 
 颜色 2（resolve 实时读取当前 global）：
 
@@ -81,11 +81,10 @@ RTL（rtl.scss）由 `EdgeInsetsDirectional`/`TextAlign.start/end`/`Wrap` 自然
 | `$color-descriptions_key-text-default` | var(--semi-color-text-2) | colorDescriptionsKeyTextDefault → theme.colors.colorText2 |
 | `$color-descriptions_value-text-default` | var(--semi-color-text-0) | colorDescriptionsValueTextDefault → theme.colors.colorText0 |
 
-字体 8（`$font-weight-bold`、`$font-size-*` 取自 `packages/semi-theme-default/scss/variables.scss` 展开值）：
+字体 7（`$font-weight-bold`、`$font-size-*` 取自 `packages/semi-theme-default/scss/variables.scss` 展开值）：
 
 | Sass | 默认 | Theme 字段 → resolve |
 |---|---|---|
-| `$font-descriptions-lineHeight` | 20px | fontDescriptionsLineHeight → 20 |
 | `$font-descriptions_value-fontWeight` | $font-weight-bold (600) | fontDescriptionsValueFontWeight → theme.typography.fontWeightBold |
 | `$font-descriptions_key_small-fontSize` | $font-size-small (12px) | fontDescriptionsKeySmallFontSize → theme.typography.fontSizeSmall |
 | `$font-descriptions_value_small-fontSize` | $font-size-header-6 (16px) | fontDescriptionsValueSmallFontSize → theme.typography.fontSizeHeading6 |
