@@ -731,6 +731,9 @@ enum _YMChange { prevMonth, nextMonth, prevYear, nextYear }
 
 enum _PanelSide { left, right }
 
+/// The two tabs of the dateTime switch bar (upstream `-switch-date` / `-switch-time`).
+enum _SwitchTab { date, time }
+
 enum _NavIcon { chevronLeft, chevronRight, doubleLeft, doubleRight }
 
 class _SemiDatePickerState extends State<SemiDatePicker> {
@@ -784,6 +787,11 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   /// Upstream `isTimePickerOpen` per panel (the switch bar toggles it).
   bool _timeOpenLeft = false;
   bool _timeOpenRight = false;
+
+  /// Switch-bar tab hover (upstream `:hover` on `.semi-datepicker-switch-date/
+  /// -time`): which tab is hovered, per panel. Null = none.
+  _SwitchTab? _switchHoverLeft;
+  _SwitchTab? _switchHoverRight;
 
   bool _triggerHovering = false;
   bool _clearHovered = false;
@@ -863,14 +871,17 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       _timeOpenLeft = false;
       _timeOpenRight = false;
       // `_initDateTimePickerFromValue` / `_initDateTimeRangePickerFormValue`:
-      // seed each panel's time-of-day and showDate from the value.
+      // seed each panel's time-of-day and showDate from the value. ★Upstream
+      // `showDate` starts as the panel's own month (`monthLeft.showDate =
+      // nowDate`, monthsGrid.tsx:106) and is only overridden by a value — so
+      // an empty picker shows the current time in the switch bar, not a blank.
       if (_isTimeType) {
-        final leftDate = value.isNotEmpty ? value.first : null;
-        final rightDate = value.length > 1 ? value[1] : null;
-        _timeLeft = leftDate ?? DateTime(now.year, now.month, now.day);
-        _timeRight = rightDate ?? DateTime(now.year, now.month, now.day);
+        final leftDate = value.isNotEmpty ? value.first : left;
+        final rightDate = value.length > 1 ? value[1] : right;
+        _timeLeft = leftDate;
+        _timeRight = rightDate;
         _showDateLeft = leftDate;
-        _showDateRight = rightDate;
+        _showDateRight = _isRange ? rightDate : null;
       } else {
         _timeLeft = DateTime(now.year, now.month, now.day);
         _timeRight = DateTime(now.year, now.month, now.day);
@@ -1122,6 +1133,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         _focusEndRecord = false;
         _yamLeftOpen = false;
         _yamRightOpen = false;
+        _switchHoverLeft = null;
+        _switchHoverRight = null;
       }
     });
     if (!panelShow) _resetInnerSelectedStates();
@@ -1667,6 +1680,20 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
 
   bool _timeOpenFor(_PanelSide side) =>
       side == _PanelSide.left ? _timeOpenLeft : _timeOpenRight;
+
+  _SwitchTab? _switchHoverFor(_PanelSide side) =>
+      side == _PanelSide.left ? _switchHoverLeft : _switchHoverRight;
+
+  void _setSwitchHover(_PanelSide side, _SwitchTab? tab) {
+    if (_switchHoverFor(side) == tab) return;
+    setState(() {
+      if (side == _PanelSide.left) {
+        _switchHoverLeft = tab;
+      } else {
+        _switchHoverRight = tab;
+      }
+    });
+  }
 
   /// `_mergeDateAndTime` (monthsGridFoundation.ts:659): combine a date's day
   /// with another value's time-of-day.
@@ -2600,17 +2627,27 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         : '';
 
     Widget tab({
+      required _SwitchTab which,
       required bool active,
       required bool disabled,
       required String label,
       required SemiIconData icon,
       required VoidCallback onTap,
     }) {
+      final hovered = _switchHoverFor(side) == which;
       final color = disabled
           ? t.colorDatepickerDateDisabledTextDefault
           : active
           ? t.colorDatepickerDayTextActive
           : t.colorDatepickerDayTextDefault;
+      // `&-date/-time:not(.switch-time-disabled):hover { background-color:
+      // $color-datepicker_date-bg-hover }` and `&-active:hover { background:
+      // inherit }` (datePicker.scss:594-607) — hover paints only on an enabled,
+      // inactive tab.
+      final Color? bg =
+          hovered && !disabled && !active
+              ? t.colorDatepickerDateBgHover
+              : null;
       return Expanded(
         child: Semantics(
           button: true,
@@ -2622,10 +2659,13 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
                 : (active
                       ? SystemMouseCursors.basic
                       : SystemMouseCursors.click),
+            onEnter: (_) => _setSwitchHover(side, which),
+            onExit: (_) => _setSwitchHover(side, null),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: disabled ? null : onTap,
-              child: Padding(
+              child: Container(
+                color: bg,
                 padding: EdgeInsets.only(
                   top: t.spacingDatepickerSwitchDatetimePaddingTop,
                   bottom: t.spacingDatepickerSwitchDatetimePaddingBottom,
@@ -2679,6 +2719,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       child: Row(
         children: [
           tab(
+            which: _SwitchTab.date,
             active: !timeOpen,
             disabled: false,
             label: dateText,
@@ -2686,6 +2727,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
             onTap: () => _showDatePanel(side),
           ),
           tab(
+            which: _SwitchTab.time,
             active: timeOpen,
             disabled: widget.disabledTimePicker,
             label: timeText,

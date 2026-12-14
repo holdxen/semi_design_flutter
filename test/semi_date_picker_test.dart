@@ -3729,6 +3729,64 @@ void main() {
       expect(inputText(tester), '2026-03-05 09:30:15');
     });
 
+    testWidgets('dateTime: ★an empty picker shows the panel month / 00:00:00 '
+        'in the switch bar (upstream showDate starts as the panel month)',
+        (tester) async {
+      await pumpHost(
+        tester,
+        picker(type: SemiDatePickerType.dateTime, defaultOpen: true),
+      );
+      await settlePanel(tester);
+      final firstOfMonth = DateTime(now.year, now.month, 1);
+      expect(find.text(fmt(firstOfMonth)), findsOneWidget);
+      expect(find.text('00:00:00'), findsOneWidget);
+    });
+
+    testWidgets('dateTime: the switch tabs paint date-bg-hover on hover; the '
+        '★active tab never does', (tester) async {
+      await pumpHost(
+        tester,
+        picker(type: SemiDatePickerType.dateTime, defaultOpen: true),
+      );
+      await settlePanel(tester);
+      final dateLabel = fmt(DateTime(now.year, now.month, 1));
+      Color? bgOf(String label) {
+        final container = find.ancestor(
+          of: find.text(label),
+          matching: find.byType(Container),
+        ).first;
+        return tester.widget<Container>(container).color;
+      }
+
+      expect(bgOf(dateLabel), isNull);
+      expect(bgOf('00:00:00'), isNull);
+
+      final mouse = await startMouse(tester);
+      final timeTab = tester.getRect(
+        find.ancestor(
+          of: find.text('00:00:00'),
+          matching: find.byType(GestureDetector),
+        ).first,
+      );
+      await mouse.moveTo(timeTab.center);
+      await settlePanel(tester);
+      final hover = resolved().colorDatepickerDateBgHover;
+      expect(bgOf('00:00:00'), hover);
+      expect(bgOf(dateLabel), isNull);
+
+      // Hovering the active (date) tab paints nothing on either tab.
+      final dateTab = tester.getRect(
+        find.ancestor(
+          of: find.text(dateLabel),
+          matching: find.byType(GestureDetector),
+        ).first,
+      );
+      await mouse.moveTo(dateTab.center);
+      await settlePanel(tester);
+      expect(bgOf(dateLabel), isNull);
+      expect(bgOf('00:00:00'), isNull);
+    });
+
     testWidgets('dateTime: typed input round-trips with the time format',
         (tester) async {
       final changes = <(Object?, String?)>[];
