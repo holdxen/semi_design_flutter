@@ -55,6 +55,7 @@ import 'package:example/pages/spin.dart';
 import 'package:example/pages/steps.dart';
 import 'package:example/pages/switch.dart';
 import 'package:example/pages/tabs.dart';
+import 'package:example/pages/tab_strip.dart';
 import 'package:example/pages/tag.dart';
 import 'package:example/pages/tag_input.dart';
 import 'package:example/pages/time_picker.dart';
@@ -230,6 +231,7 @@ const List<DemoGroup> demoGroups = [
     ),
     DemoSpec('steps', 'Steps 步骤', 'doc-steps.svg', StepsPage()),
     DemoSpec('tabs', 'Tabs 标签栏', 'doc-tabs.svg', TabsPage()),
+    DemoSpec('tabStrip', 'TabStrip 页签条', 'doc-tabs.svg', TabStripPage()),
     DemoSpec(
       'chromeTab',
       'SemiChromeTab 浏览器标签',

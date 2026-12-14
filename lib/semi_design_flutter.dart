@@ -163,6 +163,7 @@ export 'src/components/semi_skeleton.dart';
 export 'src/theme/semi_skeleton_theme.dart';
 export 'src/theme/semi_skeleton_theme_data.dart';
 export 'src/components/semi_tabs.dart';
+export 'src/components/semi_tab_strip.dart';
 export 'src/theme/semi_tabs_theme.dart';
 export 'src/theme/semi_tabs_theme_data.dart';
 export 'src/components/semi_chrome_tab.dart';
