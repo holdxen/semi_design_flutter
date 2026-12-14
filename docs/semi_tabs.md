@@ -4,9 +4,9 @@
 
 ## API
 
-`SemiTabs({tabList: const [], activeKey, defaultActiveKey, type: line, size: large, tabPosition: top, collapsible: false, more, renderMoreTrigger, tabBarExtraContent, tabPaneMotion: true, keepDOM: true, lazyRender: false, onChange, onTabClick, onTabClose})`。
+`SemiTabs({tabList: const [], activeKey, defaultActiveKey, type: line, size: large, tabPosition: top, collapsible: false, more, renderMoreTrigger, tabBarExtraContent, tabBarMiddleContent, tabPaneMotion: true, keepDOM: true, lazyRender: false, onChange, onTabClick, onTabClose})`。
 
-tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/键盘只回调、不内部切换）。defaultActiveKey `String?`（非受控初始值；缺省首个非禁用项）。type `SemiTabsType`（line/card/button/slash）。size `SemiTabsSize`（small/medium/large）。tabPosition `SemiTabsPosition`（top/left）。collapsible `bool`（横条滚动 + 两端箭头；上游 `'auto'` 未移植，按 true 处理）。more `int?`（保留前 `length - more` 项，其余进「更多」下拉；collapsible 优先）。renderMoreTrigger `Widget Function()?`（自定义「更多」触发器）。tabBarExtraContent `Widget?`。tabPaneMotion `bool`（页签切换进入动画）。keepDOM `bool`（保留所有 pane 的 State，inactive 用 Offstage 隐藏）。lazyRender `bool`（只挂载访问过的 pane）。onChange `ValueChanged<String>?`（仅变化时）。onTabClick `ValueChanged<String>?`（每次点击，禁用不触发）。onTabClose `ValueChanged<String>?`（关闭按钮/Delete 键；不自动删项）。
+tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/键盘只回调、不内部切换）。defaultActiveKey `String?`（非受控初始值；缺省首个非禁用项）。type `SemiTabsType`（line/card/button/slash）。size `SemiTabsSize`（small/medium/large）。tabPosition `SemiTabsPosition`（top/left）。collapsible `bool`（横条滚动 + 两端箭头；上游 `'auto'` 未移植，按 true 处理）。more `int?`（保留前 `length - more` 项，其余进「更多」下拉；collapsible 优先）。renderMoreTrigger `Widget Function()?`（自定义「更多」触发器）。tabBarExtraContent `Widget?`（贴栏右端）。tabBarMiddleContent `Widget?`（标签条与 extra 之间、撑满剩余宽度、内容靠左；仅 `tabPosition: top` 且 `collapsible: false` 生效）。tabPaneMotion `bool`（页签切换进入动画）。keepDOM `bool`（保留所有 pane 的 State，inactive 用 Offstage 隐藏）。lazyRender `bool`（只挂载访问过的 pane）。onChange `ValueChanged<String>?`（仅变化时）。onTabClick `ValueChanged<String>?`（每次点击，禁用不触发）。onTabClose `ValueChanged<String>?`（关闭按钮/Delete 键；不自动删项）。
 
 `SemiTabData({required itemKey, tab, icon, disabled: false, closable: false, content})`。itemKey `String`；tab `Object?`（String | Widget）；icon `Widget?`；disabled `bool`；closable `bool`；content `Widget?`。
 
@@ -28,6 +28,7 @@ tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/
 - button：无边框、圆角 3、padding 8/12、项间距 8（左向底部 8，均 `:not(:last-of-type)` 末项不留）；文字 text-2；hover fill-0、press fill-1、选中底 primary-light-default + 文字 primary。
 - slash：padding 12/0、项间距 16，非末项后接 1px 斜线分割（8×14、上下 3、左距 16，text-2 色）。
 - 附加内容：外层 padding 0/5；line 形态高度 50（small 36）并垂直居中。
+- 中间插槽（`tabBarMiddleContent`）：布局 `Row[tabs（内容宽）→ Expanded(middle) → extra?]`，撑满标签条与 extra 之间的全部余量、内容靠左——等价上游 app 自定义 `renderTabBar` 里那块 `flex_1`。高度处理与附加内容相同（line 形态按同一行高包裹）。标签条**不参与 flex 分配**：若给它 `Flexible`，Flex 会按因子平分空间，标签条被压得比自己内容还窄；因此标签总宽超过整行时会溢出，这种场景应改用 `collapsible`（折叠态本就会忽略 middle，否则会把它压成 0 宽）。
 
 ### 溢出
 
@@ -221,6 +222,7 @@ pane 文本色 text-0；内容区 padding 上下 5 / 左右 0（左向改为左�
 
 - **collapsible**：Flutter 端为「横向滚动 + 两端箭头（点击滚 80px）」，上游是 OverflowList 溢出测量 + 箭头 hover 下拉列出隐藏项；`'auto'` 未移植（等价 true）。滚动条隐藏（`copyWith(scrollbars: false)`，上游无滚动条；桌面端 ScrollBehavior 默认会自动加 RawScrollbar）。
 - **more**：支持 `int` + `renderMoreTrigger`；上游 `more.dropdownProps` 未移植（SemiDropdown 无透传）。
+- **tabBarMiddleContent**：上游 Semi 没有这个位置——它的 `TabBar.renderExtra` 用 `float: right` 把附加内容贴右端，原版 app 是靠整套自定义 `renderTabBar`（`<div>tabs</div><Divider/><div flex:1>{extra}</div>`）才让附加内容紧跟标签。本移植把它做成显式参数：默认不传时行为与上游一致（附加内容贴右端），传了才走「紧跟标签」布局。仅在 `top` + 非折叠生效。
 - **未移植 API**：`className`/`style`/`contentStyle`/`tabBarStyle`/`tabBarClassName`/`renderTabBar`/`onVisibleTabsChange`/`visibleTabsStyle`/`renderArrow`/`arrowPosition`/`dropdownProps`/`preventScroll`——Flutter 由外层布局与主题承担。
 - **动效**：CSS enter animation → Flutter 单次进入动画（无 leave）；`AnimatedContainer` 无 delay 参数，4 个 transition delay 字段留档未消费（默认 0ms）；`fill-mode: forwards` 由动画停在 1 表达。
 - **键盘**：箭头在焦点节点间移动（与上游一致），但 Flutter 只有点击后才进入焦点链；Delete 关闭后不自动聚焦相邻项（上游会）。
@@ -253,5 +255,23 @@ SemiTabs(
   tabPosition: SemiTabsPosition.left,
   tabPaneMotion: false,
   tabBarExtraContent: SemiButton('操作'),
+)
+```
+
+```dart
+// 附加内容紧跟标签条（对齐原版 app 自定义 renderTabBar 的 flex:1 容器）；
+// 如果不传 `tabBarMiddleContent`，下面的按钮会被推到栏的最右端。
+SemiTabs(
+  tabList: tabs,
+  size: SemiTabsSize.small,
+  tabPaneMotion: false,
+  tabBarMiddleContent: Row(
+    children: [
+      const SizedBox(width: 8),
+      const SemiDivider(layout: SemiDividerLayout.vertical),
+      const SizedBox(width: 8),
+      OperationBar(size: 25, icons: icons),
+    ],
+  ),
 )
 ```

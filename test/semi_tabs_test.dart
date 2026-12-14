@@ -1443,6 +1443,62 @@ void main() {
       );
     });
 
+    testWidgets('tabBarMiddleContent 紧跟标签条，extra 仍在最右端', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabs(
+          tabList: tabs3,
+          tabBarMiddleContent: Text('middle'),
+          tabBarExtraContent: Text('extra'),
+        ),
+      );
+      final tab3 = tester.getRect(find.text('Tab 3'));
+      final middle = tester.getRect(find.text('middle'));
+      final extra = tester.getRect(find.text('extra'));
+
+      expect(middle.left, greaterThan(tab3.right), reason: 'middle 在标签条右侧');
+      expect(
+        middle.left,
+        lessThan(tab3.right + 32),
+        reason: 'middle 紧贴标签条，不该被推到最右',
+      );
+      expect(extra.left, greaterThan(middle.left), reason: 'extra 仍靠右');
+    });
+
+    testWidgets('tabBarMiddleContent 撑满剩余宽度（后续内容被推右）', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabs(tabList: tabs3, tabBarMiddleContent: Text('middle')),
+      );
+      // 不传 extra 也能正常工作，且 middle 不等于整行宽（左侧仍有标签条）。
+      expect(find.text('middle'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('middle')).dx,
+        greaterThan(tester.getTopLeft(find.text('Tab 1')).dx),
+      );
+    });
+
+    testWidgets('不传 tabBarMiddleContent 时布局与之前一致', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabs(tabList: tabs3, tabBarExtraContent: Text('extra')),
+      );
+      // 既有行为：extra 贴在整行右端（上游 `float: right`）。
+      expect(tester.getTopRight(find.text('extra')).dx, greaterThan(560));
+    });
+
+    testWidgets('collapsible 时忽略 tabBarMiddleContent（不压成 0 宽）', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabs(
+          tabList: tabs3,
+          collapsible: true,
+          tabBarMiddleContent: Text('middle'),
+        ),
+      );
+      expect(find.text('middle'), findsNothing);
+    });
+
     testWidgets('line selected tab paints a 2px primary bottom border', (
       tester,
     ) async {

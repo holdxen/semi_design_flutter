@@ -123,6 +123,7 @@ class SemiTabs extends StatefulWidget {
     this.more,
     this.renderMoreTrigger,
     this.tabBarExtraContent,
+    this.tabBarMiddleContent,
     this.tabPaneMotion = true,
     this.keepDOM = true,
     this.lazyRender = false,
@@ -157,7 +158,24 @@ class SemiTabs extends StatefulWidget {
   final Widget Function()? renderMoreTrigger;
 
   /// 右侧附加内容（`tabBarExtraContent`）。
+  ///
+  /// 上游 `TabBar.renderExtra` 用 `float: right` 把它贴在栏的右端；这里等价于
+  /// 「标签条 `Expanded` 撑满 + 末尾放 extra」。
   final Widget? tabBarExtraContent;
+
+  /// 标签条与 [tabBarExtraContent] 之间的插槽。
+  ///
+  /// 上游 Semi 没有这个位置（原文 app 是整套 `renderTabBar` 自己拼的：
+  /// `<div>tabs</div><Divider/><div flex:1>{extra}</div>`，附加内容紧贴标签条）。
+  /// 这里的语义就是那块 `flex: 1` 的区域：**撑满剩余宽度、内容靠左**，
+  /// 于是传进来的组件紧跟在最后一个标签后面，多余空白落在它右边。
+  ///
+  /// - 与 [tabBarExtraContent] 互不影响：三者顺序是 tabs → middle → extra，
+  ///   extra 仍然贴右端（保持上游 `float: right` 的语义）。
+  /// - 只在 `tabPosition: top` 且 `collapsible: false` 时生效：折叠态的栏本身
+  ///   要吃掉整行给横向滚动，再分一块给 middle 会把它压成 0 宽。
+  /// - 高度处理与 [tabBarExtraContent] 一致（line 形态下按栏的行高包裹）。
+  final Widget? tabBarMiddleContent;
 
   /// 页签切换动效（TabPane 200ms 位移 + 淡入，`tabPaneMotion`）。
   final bool tabPaneMotion;
@@ -398,15 +416,33 @@ class _SemiTabsState extends State<SemiTabs> {
     if (widget.tabPosition == SemiTabsPosition.left) {
       bar = _buildLeftBar(t, global, extra);
     } else {
-      bar = _buildTopBar(t, global);
-      if (extra != null) {
+      final topBar = _buildTopBar(t, global);
+      final middle = _buildMiddle(t);
+      if (middle != null) {
+        // tabs（内容宽）→ middle（撑满剩余）→ extra（贴右端）。
+        //
+        // 标签条**不能**用 `Flexible`：Flex 会按 flex 因子把剩余空间分给
+        // 每个 flex 子节点，两个 flex:1 会各拿一半，标签条被压得比内容还窄。
+        // 这里让它按内容取宽（非 flex 子节点），余量全给 `Expanded(middle)`。
+        // 代价：标签总宽超过整行时会溢出——那种场景应该用 `collapsible`，
+        // 而折叠态本来就会忽略 middle（见 `_buildMiddle`）。
+        final middleBar = <Widget>[topBar, Expanded(child: middle)];
+        if (extra != null) middleBar.add(extra);
         bar = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: bar),
-            extra,
-          ],
+          children: middleBar,
         );
+      } else {
+        bar = topBar;
+        if (extra != null) {
+          bar = Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: bar),
+              extra,
+            ],
+          );
+        }
       }
     }
     final decoration = _barDecoration(t);
@@ -697,6 +733,28 @@ class _SemiTabsState extends State<SemiTabs> {
     );
   }
 
+  /// [SemiTabs.tabBarMiddleContent] 的高度包裹（与 [_buildExtra] 同规则）。
+  ///
+  /// 只有在生效条件下才返回非 null：`top` 位置 + 非折叠。
+  Widget? _buildMiddle(SemiResolvedTabsThemeData t) {
+    final middle = widget.tabBarMiddleContent;
+    if (middle == null) return null;
+    if (widget.tabPosition != SemiTabsPosition.top || widget.collapsible) {
+      return null;
+    }
+    if (widget.type != SemiTabsType.line) return middle;
+    final lineHeight = widget.size == SemiTabsSize.small
+        ? t.fontTabsBarExtraSmallLineHeight
+        : t.fontTabsBarExtraLargeLineHeight;
+    final height = widget.size == SemiTabsSize.small
+        ? t.heightTabsBarExtraSmall
+        : t.heightTabsBarExtraLarge;
+    return SizedBox(
+      height: height,
+      child: SizedBox(height: lineHeight, child: middle),
+    );
+  }
+
   Widget? _buildExtra(SemiResolvedTabsThemeData t) {
     final extra = widget.tabBarExtraContent;
     if (extra == null) return null;
@@ -796,14 +854,18 @@ class _SemiTabsState extends State<SemiTabs> {
       return Padding(
         padding: padding,
         child: Column(
-          mainAxisSize: widget.fillContent ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisSize: widget.fillContent
+              ? MainAxisSize.max
+              : MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: children,
         ),
       );
     }
 
-    return LayoutBuilder(builder: (context, constraints) => buildColumn(constraints));
+    return LayoutBuilder(
+      builder: (context, constraints) => buildColumn(constraints),
+    );
   }
 
   /// TabPane.tsx:54-73 `getDirection` + top/left keyframes：进入方向由前一个
