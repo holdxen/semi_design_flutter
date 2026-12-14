@@ -10,6 +10,7 @@ import '../theme/semi_theme_data.dart';
 import 'highlight_algorithm.dart';
 import 'semi_highlight.dart';
 import 'semi_input.dart';
+import 'semi_scroll_area.dart';
 import 'semi_spin.dart';
 import 'semi_tooltip.dart';
 
@@ -96,10 +97,17 @@ class SemiAutoComplete extends StatefulWidget {
     this.controller,
     this.focusNode,
     this.semanticsLabel,
+    this.scrollWrap,
   }) : assert(
          controller == null || initialValue == null,
          'Provide either controller or initialValue, not both.',
        );
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Candidates; `show: false` rows are not rendered (upstream `item.show`).
   final List<SemiAutoCompleteOption> data;
@@ -743,16 +751,20 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
           ),
           // `overflow-x: hidden; overflow-y: auto` on the upstream
           // `&-option-list`.
-          child: SingleChildScrollView(
-            // The overlay hands the panel unbounded width (the popover sizes
-            // to its content): IntrinsicWidth bounds the stretched rows to
-            // the widest child.
-            child: IntrinsicWidth(
-              child: DefaultTextStyle.merge(
-                style: TextStyle(fontSize: global.typography.fontSizeRegular),
-                child: body,
+          child: applySemiScrollWrap(
+            widget.scrollWrap,
+            SingleChildScrollView(
+              // The overlay hands the panel unbounded width (the popover sizes
+              // to its content): IntrinsicWidth bounds the stretched rows to
+              // the widest child.
+              child: IntrinsicWidth(
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(fontSize: global.typography.fontSizeRegular),
+                  child: body,
+                ),
               ),
             ),
+            null,
           ),
         ),
       ),

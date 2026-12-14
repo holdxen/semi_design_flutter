@@ -61,6 +61,7 @@ import 'icon/semi_icon.dart';
 import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_dropdown.dart';
+import 'semi_scroll_area.dart';
 import 'semi_tooltip.dart';
 
 /// 页签形态（上游 `type: 'line' | 'card' | 'button' | 'slash'`，缺省 line）。
@@ -131,7 +132,14 @@ class SemiTabs extends StatefulWidget {
     this.onChange,
     this.onTabClick,
     this.onTabClose,
+    this.scrollWrap,
   }) : assert(more == null || more >= 0, 'more must be >= 0');
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// 页签列表。
   final List<SemiTabData> tabList;
@@ -705,21 +713,25 @@ class _SemiTabsState extends State<SemiTabs> {
       constraints: BoxConstraints(maxHeight: t.heightTabsOverflowList),
       child: SizedBox(
         width: 160,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final tab in rest)
-                _MoreRow(
-                  tab: tab,
-                  active: tab.itemKey == _activeKey,
-                  t: t,
-                  global: global,
-                  onTap: () => _handleTap(tab),
-                ),
-            ],
+        child: applySemiScrollWrap(
+          widget.scrollWrap,
+          SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final tab in rest)
+                  _MoreRow(
+                    tab: tab,
+                    active: tab.itemKey == _activeKey,
+                    t: t,
+                    global: global,
+                    onTap: () => _handleTap(tab),
+                  ),
+              ],
+            ),
           ),
+          null,
         ),
       ),
     );

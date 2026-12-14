@@ -25,6 +25,7 @@ import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_button.dart';
 import 'semi_input.dart';
+import 'semi_scroll_area.dart';
 import 'semi_time_picker.dart';
 import 'semi_tooltip.dart';
 
@@ -557,10 +558,18 @@ class SemiDatePicker extends StatefulWidget {
     this.autofocus = false,
     this.semanticsLabel,
     this.controller,
+    this.scrollWrap,
   }) : assert(
          weekStartsOn >= 0 && weekStartsOn <= 6,
          'weekStartsOn must be 0 (Sunday) .. 6 (Saturday)',
        );
+
+  /// Wraps the year/month picker's internal scroll columns, e.g. in a
+  /// [SemiScrollArea] so the scrollbar takes up layout space instead of
+  /// overlaying the values.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Day-cell key helper (test positioning).
   static Key dayKey(DateTime day) =>
@@ -3173,6 +3182,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         disabledDate: widget.disabledDate == null
             ? null
             : (year, month) => _isDisabledDate(DateTime(year, month)),
+        scrollWrap: widget.scrollWrap,
       );
     }
 
@@ -3434,6 +3444,7 @@ class _YamColumn extends StatelessWidget {
     this.minYear,
     this.minMonth,
     this.disabledDate,
+    this.scrollWrap,
   });
 
   final SemiResolvedDatePickerThemeData theme;
@@ -3447,6 +3458,7 @@ class _YamColumn extends StatelessWidget {
   final ValueChanged<int> onYear;
   final ValueChanged<int> onMonth;
   final bool Function(int year, int month)? disabledDate;
+  final SemiScrollWrap? scrollWrap;
 
   static const int _yearSpan = 100;
 
@@ -3460,44 +3472,48 @@ class _YamColumn extends StatelessWidget {
       List<({int value, String label, bool selected, bool disabled})> items,
       ValueChanged<int> onSelect,
     ) {
-      return SingleChildScrollView(
-        // Eager list (the upstream scroll wheels are simplified — all items
-        // stay in the tree; docs/semi_date_picker.md).
+      return applySemiScrollWrap(
+        scrollWrap,
+        SingleChildScrollView(
+          // Eager list (the upstream scroll wheels are simplified — all items
+          // stay in the tree; docs/semi_date_picker.md).
 
-        child: Column(
-          children: [
-            for (final item in items)
-              GestureDetector(
-                onTap: item.disabled ? null : () => onSelect(item.value),
-                child: Container(
-                  height: theme.heightDatepickerYamLiCompact,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: item.selected
-                        ? theme.colorDatepickerDateBgDefault
-                        : null,
-                    borderRadius: BorderRadius.circular(
-                      theme.widthDatepickerDayMainBorderRadius,
+          child: Column(
+            children: [
+              for (final item in items)
+                GestureDetector(
+                  onTap: item.disabled ? null : () => onSelect(item.value),
+                  child: Container(
+                    height: theme.heightDatepickerYamLiCompact,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: item.selected
+                          ? theme.colorDatepickerDateBgDefault
+                          : null,
+                      borderRadius: BorderRadius.circular(
+                        theme.widthDatepickerDayMainBorderRadius,
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    item.label,
-                    style: TextStyle(
-                      fontSize: _DatePickerMetrics.fontSizeRegular,
-                      fontWeight: item.selected
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: item.disabled
-                          ? theme.colorDatepickerDateDisabledTextDefault
-                          : item.selected
-                          ? theme.colorDatepickerNavMonthIconTextDefault
-                          : theme.colorDatepickerDayTextDefault,
+                    child: Text(
+                      item.label,
+                      style: TextStyle(
+                        fontSize: _DatePickerMetrics.fontSizeRegular,
+                        fontWeight: item.selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: item.disabled
+                            ? theme.colorDatepickerDateDisabledTextDefault
+                            : item.selected
+                            ? theme.colorDatepickerNavMonthIconTextDefault
+                            : theme.colorDatepickerDayTextDefault,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
+        null,
       );
     }
 

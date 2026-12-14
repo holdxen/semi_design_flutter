@@ -28,6 +28,7 @@ import 'semi_button.dart';
 import 'semi_checkbox.dart';
 import 'semi_input.dart';
 import 'semi_pagination.dart';
+import 'semi_scroll_area.dart';
 import 'semi_spin.dart';
 import 'semi_tree.dart';
 
@@ -337,7 +338,14 @@ class SemiTransfer extends StatefulWidget {
     this.pagination,
     this.treeProps,
     this.showPath = false,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   static const Key rootKey = Key('SemiTransfer.root');
   static const Key leftPanelKey = Key('SemiTransfer.leftPanel');
@@ -1427,11 +1435,15 @@ class _SemiTransferState extends State<SemiTransfer> {
       }
       rows.add(_buildSourceRow(t, entry.item));
     }
-    return ListView.builder(
-      key: SemiTransfer.leftListKey,
-      padding: EdgeInsets.zero,
-      itemCount: rows.length,
-      itemBuilder: (context, index) => rows[index],
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      ListView.builder(
+        key: SemiTransfer.leftListKey,
+        padding: EdgeInsets.zero,
+        itemCount: rows.length,
+        itemBuilder: (context, index) => rows[index],
+      ),
+      null,
     );
   }
 
@@ -1604,25 +1616,29 @@ class _SemiTransferState extends State<SemiTransfer> {
     List<SemiTransferItem> selectedData,
     List<int> order,
   ) {
-    return ListView.builder(
-      key: SemiTransfer.rightListKey,
-      padding: EdgeInsets.zero,
-      itemCount: order.length,
-      // 拖拽实时重排寻位（scroll_delegate.dart `findChildIndexCallback` 契约）：
-      // GlobalKey → 当前显示序下标，行元素跨槽移动不重建（否则指针路由断链）。
-      findChildIndexCallback: (key) {
-        for (final entry in _rowKeys.entries) {
-          if (entry.value == key) {
-            final origIndex = _selected.keys.toList().indexOf(entry.key);
-            return origIndex == -1 ? null : order.indexOf(origIndex);
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      ListView.builder(
+        key: SemiTransfer.rightListKey,
+        padding: EdgeInsets.zero,
+        itemCount: order.length,
+        // 拖拽实时重排寻位（scroll_delegate.dart `findChildIndexCallback` 契约）：
+        // GlobalKey → 当前显示序下标，行元素跨槽移动不重建（否则指针路由断链）。
+        findChildIndexCallback: (key) {
+          for (final entry in _rowKeys.entries) {
+            if (entry.value == key) {
+              final origIndex = _selected.keys.toList().indexOf(entry.key);
+              return origIndex == -1 ? null : order.indexOf(origIndex);
+            }
           }
-        }
-        return null;
-      },
-      itemBuilder: (context, index) {
-        final origIndex = order[index];
-        return _buildSelectedRow(t, selectedData[origIndex], origIndex);
-      },
+          return null;
+        },
+        itemBuilder: (context, index) {
+          final origIndex = order[index];
+          return _buildSelectedRow(t, selectedData[origIndex], origIndex);
+        },
+      ),
+      null,
     );
   }
 

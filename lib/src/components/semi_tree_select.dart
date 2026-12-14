@@ -37,6 +37,7 @@ import 'icon/semi_icons.dart';
 import 'semi_checkbox.dart';
 import 'semi_highlight.dart';
 import 'semi_input.dart';
+import 'semi_scroll_area.dart';
 import 'semi_spin.dart';
 import 'semi_tag.dart';
 import 'semi_tooltip.dart';
@@ -138,7 +139,14 @@ class SemiTreeSelect extends StatefulWidget {
     this.onBlur,
     this.onVisibleChange,
     this.semanticsLabel,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Key of the clear button slot.
   static const Key clearButtonKey = Key('SemiTreeSelect.clearButton');
@@ -2429,21 +2437,25 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
                     ),
                   ),
                 Flexible(
-                  child: SingleChildScrollView(
-                    key: SemiTreeSelect.listKey,
-                    // treeSelect.scss:429 tree-option-list min-width 230。
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: theme.widthTreeSelectOption,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: noData
-                            ? [_buildEmpty(treeTheme)]
-                            : _buildRows(treeTheme),
+                  child: applySemiScrollWrap(
+                    widget.scrollWrap,
+                    SingleChildScrollView(
+                      key: SemiTreeSelect.listKey,
+                      // treeSelect.scss:429 tree-option-list min-width 230。
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: theme.widthTreeSelectOption,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: noData
+                              ? [_buildEmpty(treeTheme)]
+                              : _buildRows(treeTheme),
+                        ),
                       ),
                     ),
+                    null,
                   ),
                 ),
                 if (widget.outerBottomSlot != null)

@@ -37,6 +37,8 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'semi_scroll_area.dart';
+
 /// 渲染模式（上游 `renderMode`，缺省 `collapse`）。
 enum SemiOverflowListRenderMode {
   /// 测量后把放不下的项折叠给 `overflowRenderer`（上游 `'collapse'`）。
@@ -122,7 +124,14 @@ class SemiOverflowList<T> extends StatefulWidget {
     this.onOverflow,
     this.onIntersect,
     this.onVisibleStateChange,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// 渲染项目（上游 `items`，缺省 `[]`）。
   final List<T> items;
@@ -667,17 +676,21 @@ class _SemiOverflowListState<T> extends State<SemiOverflowList<T>> {
           },
           // `overflow-x: scroll`（overflowList.scss:16）—— 未隐藏滚动条
           //（tabs.scss 的隐藏规则不适用于独立实例）。
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            // `display: flex; flex-wrap: nowrap`（overflowList.scss:13-15）。
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < widget.items.length; i++)
-                  _itemWrapper(i, i),
-              ],
+          child: applySemiScrollWrap(
+            widget.scrollWrap,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              // `display: flex; flex-wrap: nowrap`（overflowList.scss:13-15）。
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < widget.items.length; i++)
+                    _itemWrapper(i, i),
+                ],
+              ),
             ),
+            null,
           ),
         ),
       ),

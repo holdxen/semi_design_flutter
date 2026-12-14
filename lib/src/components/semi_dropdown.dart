@@ -12,6 +12,7 @@ import 'semi_menu_surface.dart';
 import 'semi_tooltip.dart';
 
 import 'semi_menu_nodes.dart';
+import 'semi_scroll_area.dart';
 
 export 'semi_menu_nodes.dart';
 
@@ -46,10 +47,18 @@ class SemiDropdown extends StatefulWidget {
     this.onEscKeyDown,
     this.repositionKey,
     this.zIndex = _DropdownMetrics.zIndex,
+    this.scrollWrap,
   }) : assert(
          menu == null || content == null,
          'SemiDropdown takes either menu or content, not both.',
        );
+
+  /// Wraps the menu's internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the menu items.
+  ///
+  /// Only applies when [menu] is used (a custom [content] scrolls on its
+  /// own). Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// The trigger subtree.
   final Widget child;
@@ -137,6 +146,7 @@ class _SemiDropdownState extends State<SemiDropdown> {
         ? _SemiDropdownMenu(
             nodes: widget.menu!,
             focusOnShow: widget.trigger == SemiTooltipTrigger.click,
+            scrollWrap: widget.scrollWrap,
           )
         // Custom `content` renders (SemiNavigation's Sub list, SemiBreadcrumb's
         // overflow panel) live in the same upstream `-wrapper` as the menu, so
@@ -241,7 +251,11 @@ class _DropdownScope extends InheritedWidget {
 /// The menu column (upstream `Dropdown.Menu`/`dropdownMenu.tsx`) with the
 /// upstream popup wrapper surface and the single-layer keyboard model.
 class _SemiDropdownMenu extends StatefulWidget {
-  const _SemiDropdownMenu({required this.nodes, required this.focusOnShow});
+  const _SemiDropdownMenu({
+    required this.nodes,
+    required this.focusOnShow,
+    this.scrollWrap,
+  });
 
   final List<SemiDropdownNode> nodes;
 
@@ -249,6 +263,9 @@ class _SemiDropdownMenu extends StatefulWidget {
   /// `DropdownFoundation.handleVisibleChange` focuses the first menu item for
   /// the click trigger only.
   final bool focusOnShow;
+
+  /// Forwarded from [SemiDropdown.scrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   @override
   State<_SemiDropdownMenu> createState() => _SemiDropdownMenuState();
@@ -426,7 +443,11 @@ class _SemiDropdownMenuState extends State<_SemiDropdownMenu> {
         explicitChildNodes: true,
         // `role="menu"` cannot be empty (Flutter semantics validation).
         role: widget.nodes.isEmpty ? null : SemanticsRole.menu,
-        child: SemiMenuSurface(theme: theme, children: children),
+        child: SemiMenuSurface(
+          theme: theme,
+          scrollWrap: widget.scrollWrap,
+          children: children,
+        ),
       ),
     );
   }

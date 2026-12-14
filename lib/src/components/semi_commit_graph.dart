@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/semi_commit_graph_theme.dart';
 import '../theme/semi_commit_graph_theme_data.dart';
 import 'commit_graph_layout.dart';
+import 'semi_scroll_area.dart';
 
 /// A Git commit-history graph widget, ported from Gittyup / GitAhead's
 /// `CommitList` graph view. Renders the branch topology (dots, vertical lanes,
@@ -32,7 +33,14 @@ class SemiCommitGraph extends StatefulWidget {
     this.selectedId,
     this.shrinkWrap = false,
     this.physics,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Commits in topological order (children before parents).
   final List<SemiCommitGraphNode> commits;
@@ -80,19 +88,23 @@ class _SemiCommitGraphState extends State<SemiCommitGraph> {
     // derives it from the font ascent (r = w/3).
     final columnWidth = theme.dotRadius * 3;
 
-    return ListView.builder(
-      shrinkWrap: widget.shrinkWrap,
-      physics: widget.physics,
-      itemCount: rows.length,
-      itemBuilder: (context, index) => _CommitGraphRow(
-        row: rows[index],
-        theme: theme,
-        selected: rows[index].node.id == _selection,
-        graphVisible: widget.graphVisible,
-        rowHeight: rowHeight,
-        columnWidth: columnWidth,
-        onTap: () => _select(rows[index].node),
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      ListView.builder(
+        shrinkWrap: widget.shrinkWrap,
+        physics: widget.physics,
+        itemCount: rows.length,
+        itemBuilder: (context, index) => _CommitGraphRow(
+          row: rows[index],
+          theme: theme,
+          selected: rows[index].node.id == _selection,
+          graphVisible: widget.graphVisible,
+          rowHeight: rowHeight,
+          columnWidth: columnWidth,
+          onTap: () => _select(rows[index].node),
+        ),
       ),
+      null,
     );
   }
 }

@@ -21,6 +21,7 @@ import '../theme/semi_time_picker_theme_data.dart';
 import 'icon/semi_icon.dart';
 import 'icon/semi_icons.dart';
 import 'semi_input.dart';
+import 'semi_scroll_area.dart';
 import 'semi_tooltip.dart';
 
 /// 面板种类：单选 / 时间范围。
@@ -137,9 +138,16 @@ class SemiTimePicker extends StatefulWidget {
     this.child,
     this.inline = false,
     this.panelBodyHeight,
+    this.scrollWrap,
   }) : assert(hourStep == null || hourStep > 0, 'hourStep must be > 0'),
        assert(minuteStep == null || minuteStep > 0, 'minuteStep must be > 0'),
        assert(secondStep == null || secondStep > 0, 'secondStep must be > 0');
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   static const Key panelKey = Key('SemiTimePicker.panel');
   static const Key hourListKey = Key('SemiTimePicker.hourList');
@@ -1166,6 +1174,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
       ),
       infinite: widget.infinite,
       onSelect: (v) => _handleSelect(index, _ColumnType.hour, v),
+      scrollWrap: widget.scrollWrap,
     );
   }
 
@@ -1195,6 +1204,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
       selectedIndex: _displaySelectedIndex(options, disabledOptions, rawIndex),
       infinite: widget.infinite,
       onSelect: (v) => _handleSelect(index, _ColumnType.minute, v),
+      scrollWrap: widget.scrollWrap,
     );
   }
 
@@ -1224,6 +1234,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
       selectedIndex: _displaySelectedIndex(options, disabledOptions, rawIndex),
       infinite: widget.infinite,
       onSelect: (v) => _handleSelect(index, _ColumnType.second, v),
+      scrollWrap: widget.scrollWrap,
     );
   }
 
@@ -1250,6 +1261,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
       items: items,
       selectedIndex: isAM ? 0 : 1,
       onSelect: (v) => _handleSelect(index, _ColumnType.ampm, v),
+      scrollWrap: widget.scrollWrap,
     );
   }
 
@@ -1283,6 +1295,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
     required int selectedIndex,
     bool infinite = false,
     required ValueChanged<int> onSelect,
+    SemiScrollWrap? scrollWrap,
   }) {
     return _TimePickerColumn(
       key: key,
@@ -1293,6 +1306,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
       selectedIndex: selectedIndex,
       infinite: infinite,
       onSelect: onSelect,
+      scrollWrap: scrollWrap,
     );
   }
 }
@@ -1309,6 +1323,7 @@ class _TimePickerColumn extends StatefulWidget {
     required this.selectedIndex,
     this.infinite = false,
     required this.onSelect,
+    this.scrollWrap,
   });
 
   final double? width;
@@ -1318,6 +1333,7 @@ class _TimePickerColumn extends StatefulWidget {
   final int selectedIndex;
   final bool infinite;
   final ValueChanged<int> onSelect;
+  final SemiScrollWrap? scrollWrap;
 
   @override
   State<_TimePickerColumn> createState() => _TimePickerColumnState();
@@ -1547,18 +1563,22 @@ class _TimePickerColumnState extends State<_TimePickerColumn> {
   }
 
   Widget _buildFinite(BuildContext context, double inset) {
-    return SingleChildScrollView(
-      controller: _controller,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: inset),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < widget.items.length; i++)
-              _buildItem(context, i, i),
-          ],
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      SingleChildScrollView(
+        controller: _controller,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: inset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < widget.items.length; i++)
+                _buildItem(context, i, i),
+            ],
+          ),
         ),
       ),
+      _controller,
     );
   }
 
@@ -1568,13 +1588,17 @@ class _TimePickerColumnState extends State<_TimePickerColumn> {
         _onScroll(notification);
         return false;
       },
-      child: ListView.builder(
-        controller: _controller,
-        padding: EdgeInsets.symmetric(vertical: inset),
-        itemExtent: widget.itemHeight,
-        itemCount: _virtualCount,
-        itemBuilder: (context, virtual) =>
-            _buildItem(context, virtual, _dataOf(virtual)),
+      child: applySemiScrollWrap(
+        widget.scrollWrap,
+        ListView.builder(
+          controller: _controller,
+          padding: EdgeInsets.symmetric(vertical: inset),
+          itemExtent: widget.itemHeight,
+          itemCount: _virtualCount,
+          itemBuilder: (context, virtual) =>
+              _buildItem(context, virtual, _dataOf(virtual)),
+        ),
+        _controller,
       ),
     );
   }

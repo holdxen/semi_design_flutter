@@ -27,6 +27,7 @@ import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
 import 'semi_button.dart';
 import 'semi_dropdown.dart';
+import 'semi_scroll_area.dart';
 import 'semi_tooltip.dart';
 
 /// 导航模式（上游 `strings.MODE`，constants.ts:3-4）。
@@ -208,7 +209,14 @@ class SemiNavigation extends StatefulWidget {
     this.toggleIconPosition = SemiNavigationToggleIconPosition.right,
     this.expandIcon,
     this.subNavMotion = true,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// 条目（`String | SemiNavigationItem` 混排，String 自动包装——NavItem.ts:12-24）。
   final List<Object> items;
@@ -763,20 +771,28 @@ class _SemiNavigationState extends State<SemiNavigation> {
     ];
     if (horizontal) {
       // nav:618-620 horizontal list：inline-flex 一行排布。
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: rows),
+      return applySemiScrollWrap(
+        widget.scrollWrap,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: rows),
+        ),
+        null,
       );
     }
-    return SingleChildScrollView(
-      // nav:538 list-wrapper paddingTop。
-      padding: EdgeInsetsDirectional.only(
-        top: t.spacingNavigationListWrapperPaddingTop,
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      SingleChildScrollView(
+        // nav:538 list-wrapper paddingTop。
+        padding: EdgeInsetsDirectional.only(
+          top: t.spacingNavigationListWrapperPaddingTop,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: rows,
-      ),
+      null,
     );
   }
 

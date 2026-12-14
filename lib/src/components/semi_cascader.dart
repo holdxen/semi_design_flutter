@@ -30,6 +30,7 @@ import 'icon/semi_icon.dart';
 import 'icon/semi_icons.dart';
 import 'semi_checkbox.dart';
 import 'semi_input.dart';
+import 'semi_scroll_area.dart';
 import 'semi_spin.dart';
 import 'semi_tag.dart';
 import 'semi_tooltip.dart';
@@ -252,7 +253,16 @@ class SemiCascader extends StatefulWidget {
     this.onVisibleChange,
     this.onListScroll,
     this.semanticsLabel,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal option lists, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the options.
+  ///
+  /// Applied to every scrolling option list (each cascader column, and the
+  /// flat list). Null keeps the default overlay scrollbar. See
+  /// [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Key of the option lists (弹层多列菜单).
   static const Key listKey = Key('SemiCascader.list');
@@ -2471,36 +2481,41 @@ class _SemiCascaderState extends State<SemiCascader> {
       child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: theme.widthCascaderOption),
         child: IntrinsicWidth(
-          child: SingleChildScrollView(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  left: index == 0
-                      ? BorderSide.none
-                      // cascader.scss:436 `border-left: $width-cascader_option_list-border
-                      // solid $color-cascader_option_list-border-default`。
-                      : BorderSide(
-                          width: theme.widthCascaderOptionListBorder,
-                          color: theme.colorCascaderOptionListBorderDefault,
-                        ),
+          child: applySemiScrollWrap(
+            widget.scrollWrap,
+            SingleChildScrollView(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: index == 0
+                        ? BorderSide.none
+                        // cascader.scss:436 `border-left: $width-cascader_option_list-border
+                        // solid $color-cascader_option_list-border-default`。
+                        : BorderSide(
+                            width: theme.widthCascaderOptionListBorder,
+                            color: theme.colorCascaderOptionListBorderDefault,
+                          ),
+                  ),
                 ),
-              ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  // cascader.scss:433 `padding: $spacing-cacader_option_list-paddingY
-                  // $spacing-cacader_option_list-paddingX`（★上游拼写 cacader）。
-                  vertical: theme.spacingCacaderOptionListPaddingY,
-                  horizontal: theme.spacingCacaderOptionListPaddingX,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final entity in items) _buildOptionRow(theme, entity),
-                  ],
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    // cascader.scss:433 `padding: $spacing-cacader_option_list-paddingY
+                    // $spacing-cacader_option_list-paddingX`（★上游拼写 cacader）。
+                    vertical: theme.spacingCacaderOptionListPaddingY,
+                    horizontal: theme.spacingCacaderOptionListPaddingX,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final entity in items)
+                        _buildOptionRow(theme, entity),
+                    ],
+                  ),
                 ),
               ),
             ),
+            null,
           ),
         ),
       ),
@@ -2571,24 +2586,28 @@ class _SemiCascaderState extends State<SemiCascader> {
     SemiResolvedCascaderThemeData theme,
     List<_FlatCascaderRow> rows,
   ) {
-    return SingleChildScrollView(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: theme.widthCascaderOption,
-          minHeight: theme.heightCascaderOptionList,
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: theme.spacingCacaderOptionListPaddingY,
-            horizontal: theme.spacingCacaderOptionListPaddingX,
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: theme.widthCascaderOption,
+            minHeight: theme.heightCascaderOptionList,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (final row in rows) _buildFlattenRow(theme, row)],
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: theme.spacingCacaderOptionListPaddingY,
+              horizontal: theme.spacingCacaderOptionListPaddingX,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final row in rows) _buildFlattenRow(theme, row)],
+            ),
           ),
         ),
       ),
+      null,
     );
   }
 

@@ -4,6 +4,41 @@ import 'package:flutter/widgets.dart';
 import '../theme/semi_scroll_bar_theme.dart';
 import 'semi_scroll_bar.dart';
 
+/// Wraps a component's internal scrollable, e.g. in a [SemiScrollArea].
+///
+/// Components that scroll internally (`SemiSelect`, `SemiTree`, `SemiTransfer`,
+/// …) expose this as a `scrollWrap` parameter. The scrollable itself is built
+/// inside the component, so this is the way to put something around it:
+///
+/// ```dart
+/// SemiSelect(
+///   scrollWrap: (scrollable, controller) =>
+///       SemiScrollArea(controller: controller, child: scrollable),
+///   // ...
+/// )
+/// ```
+///
+/// [scrollable] is the component's own scroll widget (`ListView`,
+/// `SingleChildScrollView`, …) and must appear in the returned widget tree.
+/// [controller] is the [ScrollController] the component drives that scrollable
+/// with, or null when it leaves it to the ambient [PrimaryScrollController] —
+/// [SemiScrollArea] handles both, so passing it straight through is enough.
+///
+/// Returning [scrollable] unchanged keeps the default look.
+typedef SemiScrollWrap = Widget Function(
+  Widget scrollable,
+  ScrollController? controller,
+);
+
+/// Applies [wrap] to [scrollable], or returns [scrollable] when null.
+///
+/// Shared by every component that exposes a `scrollWrap` parameter.
+Widget applySemiScrollWrap(
+  SemiScrollWrap? wrap,
+  Widget scrollable,
+  ScrollController? controller,
+) => wrap == null ? scrollable : wrap(scrollable, controller);
+
 /// A scrollable area whose [SemiScrollBar] takes up layout space.
 ///
 /// Like a desktop browser's classic scrollbar, the gutter is reserved only

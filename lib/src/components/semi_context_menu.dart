@@ -12,6 +12,7 @@ import '../theme/semi_dropdown_theme_data.dart';
 import '../theme/semi_tooltip_theme.dart';
 import 'icon/semi_icons.dart';
 import 'semi_menu_nodes.dart';
+import 'semi_scroll_area.dart';
 import 'semi_menu_surface.dart';
 
 /// Radix `ContextMenuTrigger` touch/pen long-press timeout
@@ -55,7 +56,14 @@ class SemiContextMenu extends StatefulWidget {
     this.onVisibleChange,
     this.onClickOutSide,
     this.onEscKeyDown,
+    this.scrollWrap,
   });
+
+  /// Wraps the menu's internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the menu items.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Menu nodes (the [SemiDropdown] menu model, including
   /// [SemiDropdownCheckboxItemData]/[SemiDropdownRadioGroupData]/
@@ -839,6 +847,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
         child: SemiMenuSurface(
           theme: theme,
           maxHeight: _maxMenuHeight,
+          scrollWrap: widget.scrollWrap,
           children: children,
         ),
       ),

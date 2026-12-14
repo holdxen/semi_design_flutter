@@ -35,6 +35,7 @@ import 'icon/semi_icons.dart';
 import 'semi_checkbox.dart';
 import 'semi_highlight.dart';
 import 'semi_input.dart';
+import 'semi_scroll_area.dart';
 import 'semi_spin.dart';
 import 'highlight_algorithm.dart';
 
@@ -300,6 +301,7 @@ class SemiTree extends StatefulWidget {
     this.blockNode = true,
     this.expandAction = SemiTreeExpandAction.none,
     this.expandIcon,
+    this.expandIconSize,
     this.motion = true,
     this.showLine = false,
     this.labelEllipsis,
@@ -330,7 +332,14 @@ class SemiTree extends StatefulWidget {
     this.onDoubleClick,
     this.onContextMenu,
     this.semanticsLabel,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Key of the option list (虚拟化/普通两种形态共用).
   static const Key listKey = Key('SemiTree.list');
@@ -434,6 +443,12 @@ class SemiTree extends StatefulWidget {
 
   /// 自定义搜索框渲染。
   final Widget Function(SemiTreeSearchProps props)? searchRender;
+
+  /// 默认展开箭头的大小（本移植新增）；`null` 用上游的 `small`（12）。
+  ///
+  /// 传了之后箭头槽宽会跟着变宽（叶子行的占位槽也一起变），否则箭头会被
+  /// 12px 的槽裁掉。自定义 [expandIcon] 时本项不生效。
+  final double? expandIconSize;
 
   /// 标题渲染器。
   final SemiTreeLabelBuilder? renderLabel;
@@ -1614,11 +1629,15 @@ class _SemiTreeState extends State<SemiTree> {
           );
         }
 
-        return SingleChildScrollView(
-          key: SemiTree.horizontalScrollKey,
-          scrollDirection: Axis.horizontal,
-          controller: controller,
-          child: sized,
+        return applySemiScrollWrap(
+          widget.scrollWrap,
+          SingleChildScrollView(
+            key: SemiTree.horizontalScrollKey,
+            scrollDirection: Axis.horizontal,
+            controller: controller,
+            child: sized,
+          ),
+          controller,
         );
       },
     );
@@ -1666,15 +1685,19 @@ class _SemiTreeState extends State<SemiTree> {
   ) {
     final virtualize = widget.virtualize!;
     final count = noData ? 1 : _rows.length;
-    final list = ListView.builder(
-      key: SemiTree.listKey,
-      controller: _listScrollController,
-      padding: EdgeInsets.symmetric(vertical: t.spacingTreeOptionListPaddingY),
-      itemExtent: virtualize.itemSize,
-      itemCount: count,
-      itemBuilder: (context, index) => noData
-          ? _buildEmpty(t, global, rtl)
-          : _buildRow(context, t, global, rtl, _rows[index], horizontal),
+    final list = applySemiScrollWrap(
+      widget.scrollWrap,
+      ListView.builder(
+        key: SemiTree.listKey,
+        controller: _listScrollController,
+        padding: EdgeInsets.symmetric(vertical: t.spacingTreeOptionListPaddingY),
+        itemExtent: virtualize.itemSize,
+        itemCount: count,
+        itemBuilder: (context, index) => noData
+            ? _buildEmpty(t, global, rtl)
+            : _buildRow(context, t, global, rtl, _rows[index], horizontal),
+      ),
+      _listScrollController,
     );
     if (virtualize.height != null) {
       return SizedBox(height: virtualize.height, child: list);
@@ -1732,13 +1755,17 @@ class _SemiTreeState extends State<SemiTree> {
         }
       }
     }
-    return SingleChildScrollView(
-      key: SemiTree.listKey,
-      padding: EdgeInsets.symmetric(vertical: t.spacingTreeOptionListPaddingY),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      SingleChildScrollView(
+        key: SemiTree.listKey,
+        padding: EdgeInsets.symmetric(vertical: t.spacingTreeOptionListPaddingY),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
       ),
+      null,
     );
   }
 
@@ -1808,6 +1835,7 @@ class _SemiTreeState extends State<SemiTree> {
       renderLabel: widget.renderLabel,
       renderLabelWithState: widget.renderLabelWithState,
       rowBorderRadius: widget.rowBorderRadius,
+      expandIconSize: widget.expandIconSize,
       keyword: _inputValue,
       expandAction: widget.expandAction,
       hasDoubleClick: widget.onDoubleClick != null,
@@ -2026,6 +2054,7 @@ class _TreeRow extends StatefulWidget {
     required this.renderLabel,
     required this.renderLabelWithState,
     required this.rowBorderRadius,
+    required this.expandIconSize,
     required this.keyword,
     required this.expandAction,
     required this.hasDoubleClick,
@@ -2059,6 +2088,7 @@ class _TreeRow extends StatefulWidget {
   /// 带行状态的标题渲染器（本移植新增）。与 [renderLabel] 同时给时本项优先。
   final SemiTreeStatefulLabelBuilder? renderLabelWithState;
   final double? rowBorderRadius;
+  final double? expandIconSize;
   final String keyword;
   final SemiTreeExpandAction expandAction;
   final bool hasDoubleClick;
@@ -2179,8 +2209,12 @@ class _TreeRowState extends State<_TreeRow> {
                 end: t.spacingTreeIconMarginRight,
               ),
               child: SizedBox(
-                // tree.scss:43-51 / :270-279 expand/empty/switcher 槽 width 12。
-                width: t.widthTreeEmptyIcon,
+                // tree.scss:43-51 / :270-279 expand/empty/switcher 槽 width 12；
+                // 自定义了更大的箭头时槽宽跟着放，否则会被裁。
+                width: math.max(
+                  t.widthTreeEmptyIcon,
+                  widget.expandIconSize ?? 0,
+                ),
                 child: Center(child: _buildArrow(t, rtl)),
               ),
             ),
@@ -2520,13 +2554,15 @@ class _TreeRowState extends State<_TreeRow> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onToggleExpand,
           child: SizedBox(
-            width: t.widthTreeEmptyIcon,
+            // 同上：箭头放大时这里也要跟着放，否则会被 12px 卡住。
+            width: math.max(t.widthTreeEmptyIcon, widget.expandIconSize ?? 0),
             child: Center(
               child: SemiIconTheme(
                 data: SemiIconThemeData(color: arrowColor),
                 child: SemiIcon(
                   SemiIcons.treeTriangleDown,
                   size: SemiIconSize.small,
+                  customSize: widget.expandIconSize,
                   rotate: rotate,
                 ),
               ),

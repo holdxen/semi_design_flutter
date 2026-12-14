@@ -1369,6 +1369,29 @@ void main() {
         expect(find.text('b*'), findsOneWidget);
       });
 
+      testWidgets('expandIconSize：箭头图标与槽宽一起变大', (tester) async {
+        await pumpTree(
+          tester,
+          const SemiTree(
+            treeData: data,
+            defaultExpandAll: true,
+            expandIconSize: 16,
+          ),
+        );
+
+        // 图标本体 16，且槽宽也跟着放大（否则会被 12px 的槽裁掉）。
+        final iconFinder = find.descendant(
+          of: expandArrow('a'),
+          matching: find.byType(SemiIcon),
+        );
+        final icon = tester.getSize(iconFinder);
+        expect(icon.width, closeTo(16, 0.5));
+        expect(
+          tester.getSize(expandArrow('a')).width,
+          greaterThanOrEqualTo(16),
+        );
+      });
+
       testWidgets('rowBorderRadius：block 模式的整行底色带圆角', (tester) async {
         await pumpTree(
           tester,

@@ -15,6 +15,7 @@ import 'icon/semi_icon.dart';
 import 'icon/semi_icons.dart';
 import 'semi_highlight.dart';
 import 'semi_input.dart';
+import 'semi_scroll_area.dart';
 import 'semi_spin.dart';
 import 'semi_tag.dart';
 import 'semi_tooltip.dart';
@@ -184,12 +185,19 @@ class SemiSelect extends StatefulWidget {
     this.onBlur,
     this.autofocus = false,
     this.controller,
+    this.scrollWrap,
   }) : assert(
          filter == true ||
              filter == false ||
              filter is bool Function(String, SemiSelectOption),
          'filter must be a bool or bool Function(String, SemiSelectOption)',
        );
+
+  /// Wraps the dropdown's internal option list, e.g. in a [SemiScrollArea] so
+  /// the scrollbar takes up layout space instead of overlaying the options.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Key of the clear button slot.
   static const Key clearButtonKey = Key('SemiSelect.clearButton');
@@ -1726,27 +1734,31 @@ class _SemiSelectState extends State<SemiSelect> {
                   // `&-option-list`; the IntrinsicWidth bounds the stretched
                   // rows to the widest child (the panel hands it unbounded
                   // width).
-                  child: SingleChildScrollView(
-                    child: IntrinsicWidth(
-                      child: DefaultTextStyle.merge(
-                        style: TextStyle(
-                          fontSize: global.typography.fontSizeRegular,
-                        ),
-                        child: Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            top: theme.spacingSelectOptionListPaddingTop,
-                            bottom: theme.spacingSelectOptionListPaddingBottom,
-                            start: theme.spacingSelectOptionListPaddingLeft,
-                            end: theme.spacingSelectOptionListPaddingRight,
+                  child: applySemiScrollWrap(
+                    widget.scrollWrap,
+                    SingleChildScrollView(
+                      child: IntrinsicWidth(
+                        child: DefaultTextStyle.merge(
+                          style: TextStyle(
+                            fontSize: global.typography.fontSizeRegular,
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: rows,
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              top: theme.spacingSelectOptionListPaddingTop,
+                              bottom: theme.spacingSelectOptionListPaddingBottom,
+                              start: theme.spacingSelectOptionListPaddingLeft,
+                              end: theme.spacingSelectOptionListPaddingRight,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: rows,
+                            ),
                           ),
                         ),
                       ),
                     ),
+                    null,
                   ),
                 ),
                 if (widget.outerBottomSlot != null)

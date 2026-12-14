@@ -36,6 +36,7 @@ import '../theme/semi_theme.dart';
 import '../tokens/token_types.dart';
 import 'semi_button.dart';
 import 'semi_inset_shadow.dart';
+import 'semi_scroll_area.dart';
 import 'icon/semi_icon.dart';
 import 'icon/semi_icons.dart';
 
@@ -76,7 +77,14 @@ class SemiSideSheet extends StatefulWidget {
     this.motion = true,
     this.onCancel,
     this.afterVisibleChange,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// 显隐（声明式）。
   final bool visible;
@@ -260,6 +268,7 @@ class _SemiSideSheetState extends State<SemiSideSheet> {
     closeIcon: widget.closeIcon,
     closeOnEsc: widget.closeOnEsc,
     slide: _bodyController,
+    scrollWrap: widget.scrollWrap,
     onClose: () => widget.onCancel?.call(),
   );
 
@@ -282,6 +291,7 @@ class _SideSheetContent extends StatelessWidget {
     required this.closeIcon,
     required this.closeOnEsc,
     required this.slide,
+    required this.scrollWrap,
     required this.onClose,
   });
 
@@ -299,6 +309,7 @@ class _SideSheetContent extends StatelessWidget {
 
   /// 引擎 body 动画（motion: true 时非空——四向滑移驱动源）。
   final AnimationController? slide;
+  final SemiScrollWrap? scrollWrap;
   final VoidCallback onClose;
 
   static Widget _slot(Object? value) => switch (value) {
@@ -451,7 +462,13 @@ class _SideSheetContent extends StatelessWidget {
           children: [
             header,
             // `.semi-sidesheet-body { flex: 1; overflow: auto }`。
-            Expanded(child: SingleChildScrollView(child: body)),
+            Expanded(
+              child: applySemiScrollWrap(
+                scrollWrap,
+                SingleChildScrollView(child: body),
+                null,
+              ),
+            ),
             ?footerArea,
           ],
         ),

@@ -9,6 +9,7 @@ import 'icon/semi_icon.dart';
 import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_menu_nodes.dart';
+import 'semi_scroll_area.dart';
 import 'typography/semi_text.dart';
 
 /// Shared menu surface and row visuals for [SemiDropdown] and
@@ -25,7 +26,14 @@ class SemiMenuSurface extends StatelessWidget {
     required this.children,
     this.scrollable = true,
     this.maxHeight,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Resolved dropdown-family tokens (the menu surface has no token set of
   /// its own).
@@ -82,7 +90,15 @@ class SemiMenuSurface extends StatelessWidget {
       // `primary: false`: a menu is its own scrollable even inside an app that
       // provides a [PrimaryScrollController]; otherwise the wheel over the menu
       // could drive the page behind it (and share its offset).
-      menu = SingleChildScrollView(primary: false, child: menu);
+      //
+      // That opt-out also stops the scrollable from picking up the controller
+      // a wrapping [SemiScrollArea] provides, which would leave the scrollbar
+      // attached to a controller with no scroll position. So when a wrap is
+      // supplied, the scrollable gets a controller of its own and hands it to
+      // the wrap instead.
+      menu = scrollWrap == null
+          ? SingleChildScrollView(primary: false, child: menu)
+          : _OwnedMenuScrollable(child: menu, scrollWrap: scrollWrap!);
     }
     Widget surface = DecoratedBox(
       decoration: BoxDecoration(
@@ -114,6 +130,47 @@ String? semiMenuRowText(Object? name) => switch (name) {
   SemiText t => t.data,
   _ => null,
 };
+
+/// A menu scrollable that owns its [ScrollController] and exposes it to
+/// [scrollWrap].
+///
+/// The menu's scrollable must not inherit the ambient [PrimaryScrollController]
+/// (see [SemiMenuSurface]), so it cannot rely on the one a wrapping
+/// [SemiScrollArea] hands down. Owning a controller and passing it to the wrap
+/// keeps the scrollbar and the scrollable attached to the same position.
+class _OwnedMenuScrollable extends StatefulWidget {
+  const _OwnedMenuScrollable({required this.child, required this.scrollWrap});
+
+  final Widget child;
+  final SemiScrollWrap scrollWrap;
+
+  @override
+  State<_OwnedMenuScrollable> createState() => _OwnedMenuScrollableState();
+}
+
+class _OwnedMenuScrollableState extends State<_OwnedMenuScrollable> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return applySemiScrollWrap(
+      widget.scrollWrap,
+      // `primary: false` still: the controller is passed explicitly.
+      SingleChildScrollView(
+        primary: false,
+        controller: _controller,
+        child: widget.child,
+      ),
+      _controller,
+    );
+  }
+}
 
 /// A group heading (upstream `dropdownTitle.tsx` + `&-title` rules).
 class SemiMenuTitleRow extends StatelessWidget {

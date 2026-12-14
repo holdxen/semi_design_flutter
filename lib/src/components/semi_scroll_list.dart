@@ -75,6 +75,8 @@ import '../theme/semi_scroll_list_theme_data.dart';
 import '../theme/semi_theme.dart';
 import '../theme/semi_theme_data.dart';
 
+import 'semi_scroll_area.dart';
+
 /// 列模式（上游 `strings.MODE` / `mode`，缺省 wheel）。
 enum SemiScrollItemMode { normal, wheel }
 
@@ -295,7 +297,14 @@ class SemiScrollItem extends StatefulWidget {
     this.type,
     this.motion = true,
     this.semanticsLabel,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// 列模式（上游 `mode`，缺省 wheel）。
   final SemiScrollItemMode mode;
@@ -661,13 +670,17 @@ class _SemiScrollItemState extends State<SemiScrollItem> {
         _onScroll(notification);
         return false;
       },
-      child: SingleChildScrollView(
-        controller: _controller,
-        // `ul`：margin/padding 照 `$spacing-scrollList_item_ul-margin`/
-        // `$spacing-scrollList_item_ul-padding`（0 值字段照用即消费）；
-        // `padding-bottom` 由首尾留白块承接（见上）。
-        padding: EdgeInsets.all(t.spacingScrollListItemUlPadding),
-        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      child: applySemiScrollWrap(
+        widget.scrollWrap,
+        SingleChildScrollView(
+          controller: _controller,
+          // `ul`：margin/padding 照 `$spacing-scrollList_item_ul-margin`/
+          // `$spacing-scrollList_item_ul-padding`（0 值字段照用即消费）；
+          // `padding-bottom` 由首尾留白块承接（见上）。
+          padding: EdgeInsets.all(t.spacingScrollListItemUlPadding),
+          child: Column(mainAxisSize: MainAxisSize.min, children: children),
+        ),
+        _controller,
       ),
     );
   }
@@ -685,28 +698,32 @@ class _SemiScrollItemState extends State<SemiScrollItem> {
             _onScroll(notification);
             return false;
           },
-          child: ListView.builder(
-            controller: _controller,
-            padding: EdgeInsets.all(t.spacingScrollListItemUlPadding),
-            // cycled 虚拟列表可达 `_dataCount * _loopBlocks`（最大 60060）列，
-            // 且 mount 时要 `jumpTo` 到中段副本（偏移可达百万像素）。若不给
-            // `itemExtent`，`SliverList` 无法按固定行高直接定位起始下标，只能
-            // 从 0 逐列布局到目标偏移（O(n)，数万行），首帧即卡死。cycled 列
-            // 去掉首尾留白后每行等高 `_itemExtent`，故用 `SliverFixedExtentList`
-            // 让深跳转 O(1)；非 cycled 列含 132 高首尾留白块（高度不齐）且总量
-            // 很小（仅数据下标范围），保持 `SliverList`。
-            itemExtent: _spacers ? null : _itemExtent,
-            itemCount: _virtualCount + (_spacers ? 2 : 0),
-            itemBuilder: (context, index) {
-              if (_spacers && index == 0) {
-                return SizedBox(height: t.spacingScrollListItemUlPaddingBottom);
-              }
-              if (_spacers && index == _virtualCount + 1) {
-                return SizedBox(height: t.spacingScrollListItemUlPaddingBottom);
-              }
-              final virtual = _spacers ? index - 1 : index;
-              return _buildRow(context, t, global, virtual, _dataOf(virtual));
-            },
+          child: applySemiScrollWrap(
+            widget.scrollWrap,
+            ListView.builder(
+              controller: _controller,
+              padding: EdgeInsets.all(t.spacingScrollListItemUlPadding),
+              // cycled 虚拟列表可达 `_dataCount * _loopBlocks`（最大 60060）列，
+              // 且 mount 时要 `jumpTo` 到中段副本（偏移可达百万像素）。若不给
+              // `itemExtent`，`SliverList` 无法按固定行高直接定位起始下标，只能
+              // 从 0 逐列布局到目标偏移（O(n)，数万行），首帧即卡死。cycled 列
+              // 去掉首尾留白后每行等高 `_itemExtent`，故用 `SliverFixedExtentList`
+              // 让深跳转 O(1)；非 cycled 列含 132 高首尾留白块（高度不齐）且总量
+              // 很小（仅数据下标范围），保持 `SliverList`。
+              itemExtent: _spacers ? null : _itemExtent,
+              itemCount: _virtualCount + (_spacers ? 2 : 0),
+              itemBuilder: (context, index) {
+                if (_spacers && index == 0) {
+                  return SizedBox(height: t.spacingScrollListItemUlPaddingBottom);
+                }
+                if (_spacers && index == _virtualCount + 1) {
+                  return SizedBox(height: t.spacingScrollListItemUlPaddingBottom);
+                }
+                final virtual = _spacers ? index - 1 : index;
+                return _buildRow(context, t, global, virtual, _dataOf(virtual));
+              },
+            ),
+            _controller,
           ),
         );
         // `list-outer`：padding-right: $spacing-scrollList_item_wheel_list_outer

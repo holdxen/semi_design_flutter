@@ -72,6 +72,7 @@ import 'semi_input.dart';
 import 'semi_inset_shadow.dart';
 import 'semi_modal.dart';
 import 'semi_radio.dart';
+import 'semi_scroll_area.dart';
 
 /// 展示容器（上游 `strings.MODE`，缺省 `popup`）。
 enum SemiFeedbackMode { modal, popup }
@@ -233,7 +234,14 @@ class SemiFeedback extends StatefulWidget {
     this.closeOnEsc,
     this.motion = true,
     this.width,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// 显隐（声明式）；关闭权在使用方（onOk/onCancel/关闭钮只通知）。
   final bool visible;
@@ -708,6 +716,7 @@ class _SemiFeedbackState extends State<SemiFeedback> {
         // afterVisibleChange wrapper：出场完成后 `this.props.afterClose()`。
         if (!isVisible) widget.afterClose?.call();
       },
+      scrollWrap: widget.scrollWrap,
     );
   }
 }
@@ -735,6 +744,7 @@ class _FeedbackSheet extends StatefulWidget {
     required this.motion,
     required this.onCancel,
     required this.afterVisibleChange,
+    required this.scrollWrap,
   });
 
   final bool visible;
@@ -750,6 +760,12 @@ class _FeedbackSheet extends StatefulWidget {
   final bool motion;
   final VoidCallback? onCancel;
   final void Function(bool isVisible)? afterVisibleChange;
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   @override
   State<_FeedbackSheet> createState() => _FeedbackSheetState();
@@ -960,7 +976,11 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
             header,
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxBody),
-              child: SingleChildScrollView(child: body),
+              child: applySemiScrollWrap(
+                widget.scrollWrap,
+                SingleChildScrollView(child: body),
+                null,
+              ),
             ),
             ?footerArea,
           ],

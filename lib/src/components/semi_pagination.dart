@@ -24,6 +24,7 @@ import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_dropdown.dart';
 import 'semi_input_number.dart';
+import 'semi_scroll_area.dart';
 import 'semi_select.dart';
 import 'semi_tooltip.dart';
 
@@ -69,7 +70,14 @@ class SemiPagination extends StatefulWidget {
     this.hoverShowPageSelect = false,
     this.disabled = false,
     this.preventPageChangeOnPageSizeChange = false,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// Key of the root row.
   static const Key rootKey = Key('SemiPagination.root');
@@ -650,14 +658,18 @@ class _SemiPaginationState extends State<SemiPagination> {
       ),
       child: SizedBox(
         height: rows * _PaginationMetrics.restItemHeight,
-        child: ListView.builder(
-          padding: EdgeInsets.zero,
-          itemExtent: _PaginationMetrics.restItemHeight,
-          itemCount: pages.length,
-          itemBuilder: (context, index) {
-            final page = pages[index];
-            return _RestItem(page: page, t: t, onTap: () => _goPage(page));
-          },
+        child: applySemiScrollWrap(
+          widget.scrollWrap,
+          ListView.builder(
+            padding: EdgeInsets.zero,
+            itemExtent: _PaginationMetrics.restItemHeight,
+            itemCount: pages.length,
+            itemBuilder: (context, index) {
+              final page = pages[index];
+              return _RestItem(page: page, t: t, onTap: () => _goPage(page));
+            },
+          ),
+          null,
         ),
       ),
     );

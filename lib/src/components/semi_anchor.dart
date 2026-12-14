@@ -23,6 +23,7 @@ import '../localization/semi_localizations.dart';
 import '../overlay/tooltip_positioning.dart';
 import '../theme/semi_anchor_theme.dart';
 import '../theme/semi_anchor_theme_data.dart';
+import 'semi_scroll_area.dart';
 import 'semi_tooltip.dart';
 
 /// 滑轨着色（上游 `strings.SLIDE_COLOR: ['primary', 'tertiary', 'muted']`）。
@@ -155,7 +156,14 @@ class SemiAnchor extends StatefulWidget {
     this.onChanged,
     this.onClick,
     this.semanticsLabel,
+    this.scrollWrap,
   });
+
+  /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
+  /// scrollbar takes up layout space instead of overlaying the content.
+  ///
+  /// Null keeps the default overlay scrollbar. See [SemiScrollWrap].
+  final SemiScrollWrap? scrollWrap;
 
   /// `SemiAnchorLink` 树（层级无限）。
   final List<Widget> children;
@@ -527,48 +535,33 @@ class _SemiAnchorState extends State<SemiAnchor> {
         ),
         child: _AnchorScope(
           state: this,
-          child: SingleChildScrollView(
-            // overflow-y: auto（anchor.scss:8）+ position: relative（:10）。
-            child: Stack(
-              key: _contentKey,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: rows,
-                ),
-                // ★muted：轨道 `display: none`（anchor.scss:22-24）+ bar 无背景
-                // 规则 → 透明 quirk（:45-51 只给 -primary/-tertiary 背景）——
-                // 整棵滑轨子树不渲染。
-                if (widget.railTheme != SemiAnchorRailTheme.muted) ...[
-                  PositionedDirectional(
-                    start: t.spacingAnchorSlideLeft,
-                    top: t.spacingAnchorSlideTop,
-                    bottom: 0,
-                    width: t.widthAnchorSlideDefault,
-                    child: DecoratedBox(
-                      key: SemiAnchor.slideTrackKey,
-                      // ★零尺寸 DecoratedBox 陷阱（semi_color_picker.dart:955-968
-                      // 先例）。
-                      decoration: BoxDecoration(
-                        color: t.colorAnchorSlideDefaultBgDefault,
-                        borderRadius: BorderRadius.circular(
-                          t.radiusAnchorSlide,
-                        ),
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
+          child: applySemiScrollWrap(
+            widget.scrollWrap,
+            SingleChildScrollView(
+              // overflow-y: auto（anchor.scss:8）+ position: relative（:10）。
+              child: Stack(
+                key: _contentKey,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: rows,
                   ),
-                  if (barVisible)
+                  // ★muted：轨道 `display: none`（anchor.scss:22-24）+ bar 无背景
+                  // 规则 → 透明 quirk（:45-51 只给 -primary/-tertiary 背景）——
+                  // 整棵滑轨子树不渲染。
+                  if (widget.railTheme != SemiAnchorRailTheme.muted) ...[
                     PositionedDirectional(
                       start: t.spacingAnchorSlideLeft,
-                      top: t.spacingAnchorSlideTop + (_barTop ?? 0),
+                      top: t.spacingAnchorSlideTop,
+                      bottom: 0,
                       width: t.widthAnchorSlideDefault,
-                      height: barHeight,
                       child: DecoratedBox(
-                        key: SemiAnchor.slideBarKey,
+                        key: SemiAnchor.slideTrackKey,
+                        // ★零尺寸 DecoratedBox 陷阱（semi_color_picker.dart:955-968
+                        // 先例）。
                         decoration: BoxDecoration(
-                          color: slideColor,
+                          color: t.colorAnchorSlideDefaultBgDefault,
                           borderRadius: BorderRadius.circular(
                             t.radiusAnchorSlide,
                           ),
@@ -576,9 +569,28 @@ class _SemiAnchorState extends State<SemiAnchor> {
                         child: const SizedBox.expand(),
                       ),
                     ),
+                    if (barVisible)
+                      PositionedDirectional(
+                        start: t.spacingAnchorSlideLeft,
+                        top: t.spacingAnchorSlideTop + (_barTop ?? 0),
+                        width: t.widthAnchorSlideDefault,
+                        height: barHeight,
+                        child: DecoratedBox(
+                          key: SemiAnchor.slideBarKey,
+                          decoration: BoxDecoration(
+                            color: slideColor,
+                            borderRadius: BorderRadius.circular(
+                              t.radiusAnchorSlide,
+                            ),
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                  ],
                 ],
-              ],
+              ),
             ),
+            null,
           ),
         ),
       ),
