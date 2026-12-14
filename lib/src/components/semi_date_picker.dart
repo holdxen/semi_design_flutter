@@ -258,6 +258,10 @@ abstract final class _DatePickerMetrics {
   /// `locale.selectDate` of zh_CN.ts — the yam overlay back button.
   static const String yamBackLabel = '返回选择日期';
 
+  /// `locale.selectTime` of zh_CN.ts (`'选择时间'`) — the dateTime time-panel
+  /// header (monthsGrid.tsx:474 `const placeholder = locale.selectTime`).
+  static const String selectTimeLabel = '选择时间';
+
   /// `aria-label`s of navigation.tsx:105/113/131/141.
   static const String prevYearLabel = 'Previous year';
   static const String prevMonthLabel = 'Previous month';
@@ -2468,22 +2472,23 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     DateTime month, {
     required double availableHeight,
   }) {
-    final strings = SemiLocalizations.of(context);
     final time = _timeFor(side);
     final disabled = _disabledTimeFor(side);
-    // The wheel columns fill the area left after the panel header
-    // (`&-header-title` min-height 24, datePicker.scss:160).
-    final bodyHeight =
-        (availableHeight - t.heightDatepickerTimepickerHeaderMin).clamp(
-          0.0,
-          double.infinity,
-        );
+    // The wheel columns fill the area left after the panel header:
+    // header = 16 top + title(min-height 24) + 16 bottom + 1px border-bottom
+    // (datePicker.scss:141-160).
+    final headerHeight =
+        t.heightDatepickerTimepickerHeaderMin + 16 + 16 + 1;
+    final bodyHeight = (availableHeight - headerHeight).clamp(
+      0.0,
+      double.infinity,
+    );
     return SemiTimePicker(
       inline: true,
       value: time,
       format: widget.format ?? 'HH:mm:ss',
       panelHeader: Text(
-        strings.chooseTime,
+        _DatePickerMetrics.selectTimeLabel,
         style: TextStyle(
           fontSize: _DatePickerMetrics.fontSizeRegular,
           color: t.colorDatepickerDayTextDefault,

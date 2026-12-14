@@ -991,6 +991,38 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
   ) {
     final header = _panelHeader(index);
     final footer = widget.panelFooter;
+    // Inline mode (embedded in the DatePicker panel): match the upstream
+    // datePicker scrolllist — header `padding: 16px` + `border-bottom: 1px`
+    // (datePicker.scss:141-143), body `padding: 0` and `flex: 1` so the wheel
+    // columns fill the remaining height, full panel width.
+    if (widget.inline) {
+      final global = SemiTheme.of(context);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    width: 1,
+                    color: global.colors.colorBorder,
+                  ),
+                ),
+              ),
+              // `&-header { text-align: center }` (scrollList.scss:23) — the
+              // datePicker header only overrides padding/border, so the title
+              // stays centered.
+              alignment: Alignment.center,
+              child: header,
+            ),
+          _buildColumns(t, index),
+          if (footer != null) footer,
+        ],
+      );
+    }
     // header/body padding 消费
     // `$spacing-timePicker_range_panel_scrolllist_header_body-padding: 0`
     //（timePicker.scss:110-113；0 值字段照用即消费）。
@@ -1026,9 +1058,22 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
       if (_showSecond) _buildSecondColumn(t, index),
     ];
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final ordered = rtl ? columns.reversed.toList() : columns;
+    // Inline mode (embedded in the DatePicker panel): the columns share the
+    // panel width (upstream `.semi-scrolllist { width: 100%; flex: 1 }`), so
+    // each is Expanded rather than a fixed-width column.
+    if (widget.inline) {
+      return Row(
+        // The columns carry their own fixed height (panelBodyHeight); only the
+        // width is shared, so don't stretch (that would force infinite height
+        // inside a min-height Column).
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [for (final c in ordered) Expanded(child: c)],
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: rtl ? columns.reversed.toList() : columns,
+      children: ordered,
     );
   }
 
@@ -1230,7 +1275,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
 
   Widget _buildColumn({
     required Key key,
-    required double width,
+    required double? width,
     required double height,
     required double itemHeight,
     required List<({int value, String label, bool selected, bool disabled})>
@@ -1266,7 +1311,7 @@ class _TimePickerColumn extends StatefulWidget {
     required this.onSelect,
   });
 
-  final double width;
+  final double? width;
   final double height;
   final double itemHeight;
   final List<({int value, String label, bool selected, bool disabled})> items;
@@ -1540,7 +1585,11 @@ class _TimePickerColumnState extends State<_TimePickerColumn> {
     final child = _cycled
         ? _buildInfinite(context, inset)
         : _buildFinite(context, inset);
-    return SizedBox(width: widget.width, height: widget.height, child: child);
+    return SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: child,
+    );
   }
 
   Color _timePickerTextColor(BuildContext context) =>
