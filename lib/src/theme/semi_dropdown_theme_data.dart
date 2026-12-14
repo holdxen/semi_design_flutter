@@ -64,6 +64,9 @@ class SemiDropdownThemeData {
   final double? spacingDropdownMenuPaddingX;
 
   /// `$spacing-dropdown_title-paddingTop: $spacing-tight` in packages/semi-foundation/dropdown/variables.scss.
+  /// 移植默认改为 4（与 paddingBottom 对称）：上游 8/4 的不对称假设标题下
+  /// 紧跟 item（4 + item 的 8 = 12 与上方对称），只有 title 时下方仅 8 而偏下。
+  /// 需要逐像素对齐上游时传 8。
   final double? spacingDropdownTitlePaddingTop;
 
   /// `$spacing-dropdown_title-paddingBottom: $spacing-extra-tight` in packages/semi-foundation/dropdown/variables.scss.
@@ -334,7 +337,7 @@ class SemiDropdownThemeData {
         colorDropdownTitleTextDefault ?? theme.colors.colorText2,
     spacingDropdownMenuPaddingY: spacingDropdownMenuPaddingY ?? 4,
     spacingDropdownMenuPaddingX: spacingDropdownMenuPaddingX ?? 0,
-    spacingDropdownTitlePaddingTop: spacingDropdownTitlePaddingTop ?? 8,
+    spacingDropdownTitlePaddingTop: spacingDropdownTitlePaddingTop ?? 4,
     spacingDropdownTitlePaddingBottom: spacingDropdownTitlePaddingBottom ?? 4,
     spacingDropdownTitlePaddingLeft: spacingDropdownTitlePaddingLeft ?? 16,
     spacingDropdownTitlePaddingRight: spacingDropdownTitlePaddingRight ?? 16,

@@ -81,6 +81,7 @@ Widget breadcrumb({
   List<SemiBreadcrumbItem> children = const [],
   Object separator = '/',
   bool compact = true,
+  bool showLastSeparator = false,
   int? activeIndex,
   int maxItemCount = 4,
   bool autoCollapse = true,
@@ -95,6 +96,7 @@ Widget breadcrumb({
   routes: routes,
   children: children,
   separator: separator,
+  showLastSeparator: showLastSeparator,
   compact: compact,
   activeIndex: activeIndex,
   maxItemCount: maxItemCount,
@@ -840,6 +842,41 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('/'), findsOneWidget);
+    });
+  });
+
+  group('showLastSeparator', () {
+    testWidgets('默认 false：末项之后无 separator（上游行为）', (tester) async {
+      await pumpHost(
+        tester,
+        breadcrumb(children: items(const ['a', 'b', 'c'])),
+      );
+      await tester.pumpAndSettle();
+      // 3 项 → 2 个 separator（末项之后无）。
+      expect(find.text('/'), findsNWidgets(2));
+    });
+
+    testWidgets('true：末项之后也渲染 separator，且 item 级覆盖生效', (tester) async {
+      await pumpHost(
+        tester,
+        breadcrumb(
+          showLastSeparator: true,
+          children: const [
+            SemiBreadcrumbItem(name: 'a'),
+            SemiBreadcrumbItem(name: 'b'),
+            SemiBreadcrumbItem(name: 'c', separator: '>'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      // 末项 c 之后也渲染，且使用 c 自带的 separator '>'。
+      expect(find.text('/'), findsNWidgets(2));
+      expect(find.text('>'), findsOneWidget);
+      // '>' 在末项之后（位置断言）。
+      expect(
+        tester.getTopLeft(find.text('>')).dx,
+        greaterThan(tester.getTopLeft(find.text('c')).dx),
+      );
     });
   });
 

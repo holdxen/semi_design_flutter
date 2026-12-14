@@ -114,6 +114,16 @@ class _BreadcrumbPageState extends State<BreadcrumbPage> {
               ),
             ),
             _demo(
+              'showLastSeparator: true — 末项之后也渲染 separator（默认 false，'
+              '上游末项恒无；本移植扩展）',
+              SemiBreadcrumb(
+                key: const ValueKey('breadcrumb-sep-last'),
+                showLastSeparator: true,
+                separator: const SemiIcon(SemiIcons.chevronRight),
+                routes: const ['末尾一', '末尾二', '末尾三'],
+              ),
+            ),
+            _demo(
               '自定义 — 上：字符串 separator: \'>\'；下：Widget 图标 '
               'SemiIcon(chevronRight)（String/Widget 双形态）',
               KeyedSubtree(

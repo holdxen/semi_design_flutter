@@ -1173,7 +1173,8 @@ void main() {
       expect(r.colorDropdownTitleTextDefault, theme.colors.colorText2);
       expect(r.spacingDropdownMenuPaddingY, 4);
       expect(r.spacingDropdownMenuPaddingX, 0);
-      expect(r.spacingDropdownTitlePaddingTop, 8);
+      // ★移植改值：上游 paddingTop 为 8，移植默认与 bottom 对称为 4。
+      expect(r.spacingDropdownTitlePaddingTop, 4);
       expect(r.spacingDropdownTitlePaddingBottom, 4);
       expect(r.spacingDropdownTitlePaddingLeft, 16);
       expect(r.spacingDropdownTitlePaddingRight, 16);

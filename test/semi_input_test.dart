@@ -1418,6 +1418,28 @@ void main() {
         t.colorInputCounterDangerTextDefault,
       );
     });
+
+    testWidgets('counter uses the natural text box (no TextStyle.height) and '
+        'the 24px min height carries the layout', (tester) async {
+      await tester.pumpWidget(
+        host(const SemiTextArea(showCounter: true, maxCount: 5)),
+      );
+      final text = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(SemiTextArea.counterKey),
+          matching: find.byType(Text),
+        ),
+      );
+      // 行高交给布局：计数器文字不设 TextStyle.height（原 lineHeightSmall /
+      // fontSize ≈ 1.33 是全库最后一处文本行高），高度由 Container 的
+      // minHeight 24 + 3/5 内边距接管。
+      expect(text.style!.height, isNull);
+      expect(text.style!.fontSize, 12);
+      expect(
+        tester.getSize(find.byKey(SemiTextArea.counterKey)).height,
+        greaterThanOrEqualTo(24),
+      );
+    });
   });
 
   group('RTL and text scaling', () {

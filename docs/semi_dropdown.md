@@ -131,7 +131,7 @@ spacing 13（展开值：$spacing-tight 8、$spacing-extra-tight 4、$spacing-ba
 |---|---|---|
 | `$spacing-dropdown_menu-paddingY` | $spacing-extra-tight | spacingDropdownMenuPaddingY → 4 |
 | `$spacing-dropdown_menu-paddingX` | 0 | spacingDropdownMenuPaddingX → 0 |
-| `$spacing-dropdown_title-paddingTop` | $spacing-tight | spacingDropdownTitlePaddingTop → 8 |
+| `$spacing-dropdown_title-paddingTop` | $spacing-tight | spacingDropdownTitlePaddingTop → **4**（★移植改值，上游 8，见下） |
 | `$spacing-dropdown_title-paddingBottom` | $spacing-extra-tight | spacingDropdownTitlePaddingBottom → 4 |
 | `$spacing-dropdown_title-paddingLeft` | $spacing-base | spacingDropdownTitlePaddingLeft → 16 |
 | `$spacing-dropdown_title-paddingRight` | $spacing-base | spacingDropdownTitlePaddingRight → 16 |
@@ -183,6 +183,7 @@ spacing 13（展开值：$spacing-tight 8、$spacing-extra-tight 4、$spacing-ba
 - **全受控**：`visible` 非 null 即完全受控（交互只回调 `onVisibleChange`、内部不改态），不复刻上游半受控（web 事件会直接改内部 `popVisible`）。
 - **closeOnEsc 默认 true / mouseLeaveDelay 默认 100ms**：与上游 `defaultProps` 一致（底座 `SemiTooltip` 自身默认是 `false`/50ms，Dropdown 显式覆盖）。
 - **type 无默认档**：上游 `ITEM_TYPE` 只有 primary/secondary/tertiary/warning/danger 五档，`type` 为 null 时用 `colorDropdownItemTextDefault`（无 "default" 枚举档）。
+- **title paddingTop 改为 4（上游 8）**：上游 8/4 的不对称假设标题下紧跟 item（下 4 + item 上 8 = 12，与上方 menu 4 + title 8 = 12 对称），只有 title 时下方仅 menu 4 + title 4 = 8，文字偏下。移植默认上下对称 4/4：title-only 上下各 8 居中；代价是 title + item 时标题上方 8 小于标题到 item 的 12、多组分组时标题与上下组等距（上游 16 : 12 的"标题贴近下组"层次感消失）。需要逐像素对齐上游时覆盖 `spacingDropdownTitlePaddingTop: 8`。
 - **render/menu 二选一映射**：上游 `render`（有效 React 元素）优先于 `menu`；移植改为 `content`/`menu` assert 不同时给，二者都空时渲染空弹层（与上游一致）。
 - **showTick 默认可空**：上游 `Dropdown.defaultProps.showTick: false` 使 item 级 `showTick` 永远不可达；移植组级默认 null，恢复 `contextShowTick ?? showTick` 的行级覆盖语义（组级非 null 仍 context 优先）。
 - **selected 不移植**：上游 `Dropdown.Item` 的 `selected` prop 无任何视觉/行为（`semi-dropdown-item-selected` 只有常量定义），不移植。

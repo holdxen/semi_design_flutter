@@ -110,6 +110,7 @@ class SemiBreadcrumb extends StatefulWidget {
     this.routes,
     this.children = const <SemiBreadcrumbItem>[],
     this.separator = '/',
+    this.showLastSeparator = false,
     this.compact = true,
     this.activeIndex,
     this.maxItemCount = 4,
@@ -132,6 +133,10 @@ class SemiBreadcrumb extends StatefulWidget {
 
   /// 分隔符（String | Widget；item.separator 可逐条覆盖——falsy 回退 quirk）。
   final Object? separator;
+
+  /// 末项之后是否也渲染分隔符（默认 false——上游 index.tsx:206/:258 末项无
+  /// separator）。
+  final bool showLastSeparator;
 
   /// 紧凑模式（true → 字号 12 + icon small；false → 字号 14 + icon default）。
   final bool compact;
@@ -280,8 +285,9 @@ class _SemiBreadcrumbState extends State<SemiBreadcrumb> {
           active: widget.activeIndex != null
               ? widget.activeIndex == idx
               : idx == length - 1,
-          // index.tsx:206/:258：末项无 separator。
-          shouldRenderSeparator: idx != length - 1,
+          // index.tsx:206/:258：末项无 separator（★showLastSeparator 为本移植
+          // 扩展——偏离上游，末项之后也渲染）。
+          shouldRenderSeparator: widget.showLastSeparator || idx != length - 1,
           t: t,
           fontSize: fontSize,
         ),

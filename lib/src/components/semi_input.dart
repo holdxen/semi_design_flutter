@@ -1606,11 +1606,12 @@ class _SemiTextAreaState extends State<SemiTextArea> {
         t.spacingTextareaCounterPaddingBottom,
       ),
       alignment: AlignmentDirectional.centerEnd,
+      // 自然行盒（同编辑槽策略，docs/semi_input.md「文字行盒」条）：
+      // 不设 TextStyle.height，高度由 minHeight 24 + 3/5 内边距接管。
       child: Text(
         label,
         style: TextStyle(
           fontSize: fontSize,
-          height: global.typography.lineHeightSmall / fontSize,
           color: widget.disabled ? t.colorInputDisabledTextDefault : color,
         ),
       ),

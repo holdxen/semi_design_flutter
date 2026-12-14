@@ -4,9 +4,9 @@
 
 ## API
 
-`SemiBreadcrumb({routes, children: const [], separator: '/', compact: true, activeIndex, maxItemCount: 4, autoCollapse: true, moreType: SemiBreadcrumbMoreType.defaultType, renderMore, renderItem, showTooltip: true, itemMaxWidth: 150, onClick, semanticsLabel})`。
+`SemiBreadcrumb({routes, children: const [], separator: '/', showLastSeparator: false, compact: true, activeIndex, maxItemCount: 4, autoCollapse: true, moreType: SemiBreadcrumbMoreType.defaultType, renderMore, renderItem, showTooltip: true, itemMaxWidth: 150, onClick, semanticsLabel})`。
 
-routes `List<Object>?`（`SemiBreadcrumbRoute | String`——String 自动包装，foundation.ts:32-46；优先于 children）。children `List<SemiBreadcrumbItem>`（children 模式数据载体——照 `SemiAnchorLink` 形制定稿为纯数据类）。separator `Object?`（String | Widget，缺省 `'/'`；item.separator 逐条覆盖——truthy 优先裸渲染、falsy 回退 quirk）。compact `true`（true → 字号 12 + icon small；false → 字号 14 + icon default）。activeIndex `int?`（缺省末项 active；★越界则无 active）。maxItemCount `4`（折叠阈值）。autoCollapse `true`（超出折叠；★单向展开不可回收）。moreType `SemiBreadcrumbMoreType.defaultType`（| popover；`default` 是保留字照 `defaultSize` 先例）。renderMore `Widget Function(List<Widget> restItems)?`（自定义折叠区内容，优先于 moreType）。renderItem `Widget Function(SemiBreadcrumbRoute route)?`（routes 模式替换 name 渲染）。showTooltip `true`（String name 悬停 tooltip；★false 仍截断）。itemMaxWidth `150`（String name 截断宽）。onClick `void Function(SemiBreadcrumbRoute route)?`（★item 自身 onClick 先、父后——itemFoundation.ts:29-33）。semanticsLabel `String?`（缺省 `'Breadcrumb'`，index.tsx:97）。
+routes `List<Object>?`（`SemiBreadcrumbRoute | String`——String 自动包装，foundation.ts:32-46；优先于 children）。children `List<SemiBreadcrumbItem>`（children 模式数据载体——照 `SemiAnchorLink` 形制定稿为纯数据类）。separator `Object?`（String | Widget，缺省 `'/'`；item.separator 逐条覆盖——truthy 优先裸渲染、falsy 回退 quirk）。showLastSeparator `false`（★本移植扩展——末项之后是否也渲染 separator；上游 index.tsx:206/:258 末项恒无）。compact `true`（true → 字号 12 + icon small；false → 字号 14 + icon default）。activeIndex `int?`（缺省末项 active；★越界则无 active）。maxItemCount `4`（折叠阈值）。autoCollapse `true`（超出折叠；★单向展开不可回收）。moreType `SemiBreadcrumbMoreType.defaultType`（| popover；`default` 是保留字照 `defaultSize` 先例）。renderMore `Widget Function(List<Widget> restItems)?`（自定义折叠区内容，优先于 moreType）。renderItem `Widget Function(SemiBreadcrumbRoute route)?`（routes 模式替换 name 渲染）。showTooltip `true`（String name 悬停 tooltip；★false 仍截断）。itemMaxWidth `150`（String name 截断宽）。onClick `void Function(SemiBreadcrumbRoute route)?`（★item 自身 onClick 先、父后——itemFoundation.ts:29-33）。semanticsLabel `String?`（缺省 `'Breadcrumb'`，index.tsx:97）。
 
 `SemiBreadcrumbRoute({name, href, icon, path, onClick})`：name `Object?`（String | Widget；★Widget 原样无截断 quirk）、href `String?`（仅元数据）、icon `Widget?`（compact 决定 size）、path `String?`（元数据）、onClick `void Function(SemiBreadcrumbRoute route)?`。
 
@@ -28,7 +28,7 @@ routes 非空走 routes 模式（index.tsx:226-229 `hasRoutes` 二选一）：`S
 
 ### 分隔符
 
-context separator 缺省 `'/'`；★item.separator truthy 优先且**裸渲染不包壳**（item.tsx:204 `this.props.separator ||` quirk）；★falsy（null/`''`）回退 context——无法用 `''` 隐藏；包壳 separator 着色 `colorBreadcrumbSepearatorDefaultIconDefault`（★`sepearator` typo 照抄）；末项无 separator（index.tsx:206/:258）。
+context separator 缺省 `'/'`；★item.separator truthy 优先且**裸渲染不包壳**（item.tsx:204 `this.props.separator ||` quirk）；★falsy（null/`''`）回退 context——无法用 `''` 隐藏；包壳 separator 着色 `colorBreadcrumbSepearatorDefaultIconDefault`（★`sepearator` typo 照抄）；末项无 separator（index.tsx:206/:258），★`showLastSeparator: true` 时末项之后也渲染（本移植扩展，见差异清单 27）。
 
 ### 截断与 tooltip
 
@@ -122,6 +122,7 @@ context separator 缺省 `'/'`；★item.separator truthy 优先且**裸渲染�
 24. **children 模式 onClick 参数合成**：父 onClick 收 `SemiBreadcrumbRoute(name/href/icon)`（上游 itemInfo `{name, href}` 同构扩展）。
 25. **noLink 可点但无色态**：上游 onClick 恒挂（item.tsx:187）→ noLink 照旧发 onClick 链，但去 hover/active 色、default 光标（无 item-link 类）。
 26. **Form/多语言上游即无**：上游 Breadcrumb 无 Form/label 语义接入、无内置多语言。
+27. **showLastSeparator 扩展**：上游末项恒不渲染 separator（index.tsx:206/:258）；本移植新增 `showLastSeparator`（缺省 `false`，与上游一致）——`true` 时末项之后也渲染 separator（`children` 模式末项的 `item.separator` 覆盖同样生效）。
 
 ## 用法
 

@@ -98,6 +98,7 @@ void main() {
       'breadcrumb-routes',
       'breadcrumb-children',
       'breadcrumb-sep-default',
+      'breadcrumb-sep-last',
       'breadcrumb-sep-custom',
       'breadcrumb-sep-item',
       'breadcrumb-collapse',
@@ -201,6 +202,14 @@ void main() {
           matching: find.text('/'),
         ),
         findsOneWidget,
+      );
+      // showLastSeparator: true — 3 项 → 3 个分隔（末项之后也渲染）。
+      expect(
+        find.descendant(
+          of: keyed('breadcrumb-sep-last'),
+          matching: find.byType(SemiIcon),
+        ),
+        findsNWidgets(3),
       );
       expect(tester.takeException(), isNull);
     },
