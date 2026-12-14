@@ -123,6 +123,7 @@ void main() {
             },
           ),
         ),
+        size: null,
       );
       // Only the left list exists until something is selected.
       expect(seen, hasLength(1));
@@ -137,9 +138,25 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(seen, hasLength(2));
+      // The callback also runs on every rebuild, so assert on the tree, not
+      // the call count: now both lists are wrapped.
+      expect(seen, hasLength(greaterThan(1)));
       expect(seen.every((e) => e.$1 == ListView && e.$2 == null), isTrue);
       expect(find.byType(SemiScrollArea), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byType(SemiScrollArea),
+          matching: find.byKey(SemiTransfer.leftListKey),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SemiScrollArea),
+          matching: find.byKey(SemiTransfer.rightListKey),
+        ),
+        findsOneWidget,
+      );
       // Each area has exactly one scrollbar: its own.
       for (final area in tester.widgetList<SemiScrollArea>(
         find.byType(SemiScrollArea),
