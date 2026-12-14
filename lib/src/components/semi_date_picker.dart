@@ -2747,8 +2747,17 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     // panel's left pair).
     final hideRightButtons = hideInner && leftSide;
     final hideLeftButtons = hideInner && !leftSide;
-    return Row(
-      children: [
+    // `&-navigation { height: $width-datepicker_nav; padding:
+    // $spacing-datepicker_navigation-paddingY $spacing-datepicker_navigation-paddingX }`
+    // (datePicker.scss:277) — the nav bar's own padding supplies the panel's
+    // top/side breathing room (the month panel sets padding-top: 0).
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        vertical: t.spacingDatepickerNavigationPaddingY,
+        horizontal: t.spacingDatepickerNavigationPaddingX,
+      ),
+      child: Row(
+        children: [
         button(
           SemiDatePicker.navPrevYearKey,
           strings.previousYear,
@@ -2811,7 +2820,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
           () => _handleSwitch(_YMChange.nextYear, side),
           hidden: hideRightButtons,
         ),
-      ],
+        ],
+      ),
     );
   }
 
