@@ -184,16 +184,10 @@ class _SemiTextState extends State<SemiText> {
               ? inherited.fontFamilyFallback
               : typography.fontFamilyFallback,
           fontSize: fontSize,
-          // height: paragraph?.extendedLineHeight != null
-          //     ? paragraph!.extendedLineHeight! /
-          //           (fontSize ?? colors.fontSizeRegular)
-          //     : switch (w.size) {
-          //         SemiTextSize.normal =>
-          //           colors.lineHeightRegular / colors.fontSizeRegular,
-          //         SemiTextSize.small =>
-          //           colors.lineHeightSmall / colors.fontSizeSmall,
-          //         SemiTextSize.inherit => inherited.height,
-          //       },
+          // No TextStyle.height here: Flutter's height scales ascent/descent
+          // (glyph sits ~2px low) and is not CSS line-height. The natural
+          // font-metrics box is used; enclosing layouts (SizedBox/Align/
+          // Padding) own the line box.
           fontWeight:
               w.weight ??
               (w.strong

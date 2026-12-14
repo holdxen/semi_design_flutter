@@ -140,13 +140,13 @@ class SemiApp extends StatelessWidget {
                 fontFamilyFallback: typography.fontFamilyFallback,
                 fontSize: typography.fontSizeRegular,
                 fontWeight: typography.fontWeightRegular,
-                // ★ NO `height` here: Flutter's `TextStyle.height` is not CSS
-                // line-height — it scales ascent/descent and drops the
-                // baseline (~2px low) while inflating the line box (the
-                // recurring "文字偏下/裁剪" family; docs/semi_input.md).
-                // Multi-line components carry their own line-height
-                // (SemiText/SemiTitle set it explicitly); bare texts lay out
-                // at natural metrics and center correctly.
+                // ★ NO `height` anywhere in this library: Flutter's
+                // `TextStyle.height` is not CSS line-height — it scales
+                // ascent/descent and drops the baseline (~2px low) while
+                // inflating the line box (the recurring "文字偏下/裁剪"
+                // family; docs/semi_input.md). Text lays out at natural
+                // metrics; line boxes are owned by layout widgets
+                // (SizedBox/Align/Padding with the lineHeight* tokens).
                 color: data.colors.colorText0,
               ),
               child: ColoredBox(

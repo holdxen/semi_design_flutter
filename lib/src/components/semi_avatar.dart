@@ -306,12 +306,9 @@ class _SemiAvatarState extends State<SemiAvatar> with TickerProviderStateMixin {
       // 尺寸档 mixin：`font-size-small`/`font-size-header-5`/`font-size-header-4`/
       // `font-size-header-1`；xxs/xl 用显式 Sass 字号。customSize 无尺寸类 →
       // 回落 `font-size-regular`。
-      final (fontSize, _) = widget.customSize != null
-          ? (
-              global.typography.fontSizeRegular,
-              global.typography.lineHeightRegular,
-            )
-          : _labelOf(size, global, t);
+      final fontSize = widget.customSize != null
+          ? global.typography.fontSizeRegular
+          : _labelFontSizeOf(size, global, t);
       // foundation.ts:57 `gap * 2 < nodeWidth` —— 可用宽 nodeWidth-gap*2，
       // FittedBox.scaleDown 与 scale(nodeWidth-gap*2)/textWidth 等价。
       content = Padding(
@@ -1018,43 +1015,23 @@ double _groupMarginOf(SemiAvatarSize size, SemiResolvedAvatarThemeData t) =>
       SemiAvatarSize.extraLarge => t.spacingAvatarExtraLargeMarginLeft,
     };
 
-/// 文字头像字号/行高：xxs/xl 用显式 Sass 字号，其余用字号 mixin 对应
+/// 文字头像字号：xxs/xl 用显式 Sass 字号，其余用字号 mixin 对应
 /// typography token（`font-size-small`→fontSizeSmall、`font-size-header-5`→
 /// fontSizeHeading5、`font-size-header-4`→fontSizeHeading4、
-/// `font-size-header-1`→fontSizeHeading1）。
-(double, double) _labelOf(
+/// `font-size-header-1`→fontSizeHeading1）。行高不设（自然行盒，由头像的
+/// `Center` 垂直居中），各档 Sass `line-height` 仅留档于主题。
+double _labelFontSizeOf(
   SemiAvatarSize size,
   SemiThemeData global,
   SemiResolvedAvatarThemeData t,
 ) => switch (size) {
-  SemiAvatarSize.extraExtraSmall => (
-    t.fontAvatarExtraExtraSmallSize,
-    t.fontAvatarExtraExtraSmallLineHeight,
-  ),
-  SemiAvatarSize.extraSmall => (
-    t.fontAvatarExtraSmallSize,
-    t.fontAvatarExtraSmallLineHeight,
-  ),
-  SemiAvatarSize.small => (
-    global.typography.fontSizeSmall,
-    global.typography.lineHeightSmall,
-  ),
-  SemiAvatarSize.normal => (
-    global.typography.fontSizeHeading5,
-    global.typography.lineHeightHeading5,
-  ),
-  SemiAvatarSize.medium => (
-    global.typography.fontSizeHeading4,
-    global.typography.lineHeightHeading4,
-  ),
-  SemiAvatarSize.large => (
-    global.typography.fontSizeHeading1,
-    global.typography.lineHeightHeading1,
-  ),
-  SemiAvatarSize.extraLarge => (
-    t.fontAvatarExtraLargeSize,
-    t.fontAvatarExtraLargeLineHeight,
-  ),
+  SemiAvatarSize.extraExtraSmall => t.fontAvatarExtraExtraSmallSize,
+  SemiAvatarSize.extraSmall => t.fontAvatarExtraSmallSize,
+  SemiAvatarSize.small => global.typography.fontSizeSmall,
+  SemiAvatarSize.normal => global.typography.fontSizeHeading5,
+  SemiAvatarSize.medium => global.typography.fontSizeHeading4,
+  SemiAvatarSize.large => global.typography.fontSizeHeading1,
+  SemiAvatarSize.extraLarge => t.fontAvatarExtraLargeSize,
 };
 
 /// mixin.scss `avatar-style($color)` 的 `{color}-3` 背景（white 无样式类）。

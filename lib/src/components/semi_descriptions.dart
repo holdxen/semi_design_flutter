@@ -286,7 +286,6 @@ class SemiDescriptions extends StatelessWidget {
     SemiResolvedDescriptionsThemeData theme,
     SemiTypographyTokens typography, {
     required double fontSize,
-    required double lineHeight,
   }) => TextStyle(
     fontFamily: typography.fontFamily,
     color: theme.colorDescriptionsKeyTextDefault,
@@ -299,7 +298,6 @@ class SemiDescriptions extends StatelessWidget {
     SemiResolvedDescriptionsThemeData theme,
     SemiTypographyTokens typography, {
     required double fontSize,
-    required double lineHeight,
     required FontWeight fontWeight,
   }) => TextStyle(
     fontFamily: typography.fontFamily,
@@ -308,33 +306,6 @@ class SemiDescriptions extends StatelessWidget {
     fontWeight: fontWeight,
     // No fixed line-height: inherit from DefaultTextStyle.
   );
-
-  /// `font-size-small` mixin line height for the small double-row key; the
-  /// regular tiers keep `fontDescriptionsLineHeight` (20px, both the root
-  /// `line-height` and the `font-size-regular` mixin value upstream).
-  double _keyLineHeight(
-    SemiResolvedDescriptionsThemeData theme,
-    SemiTypographyTokens typography,
-  ) =>
-      !row ||
-          size == SemiDescriptionsSize.medium ||
-          size == SemiDescriptionsSize.large
-      ? theme.fontDescriptionsLineHeight
-      : typography.lineHeightSmall;
-
-  /// Double-row value line heights are the font-size mixin heights
-  /// (header-6/-4/-2); the base tier keeps `fontDescriptionsLineHeight`.
-  double _valueLineHeight(
-    SemiResolvedDescriptionsThemeData theme,
-    SemiTypographyTokens typography,
-  ) {
-    if (!row) return theme.fontDescriptionsLineHeight;
-    return switch (size) {
-      SemiDescriptionsSize.small => typography.lineHeightHeading6,
-      SemiDescriptionsSize.medium => typography.lineHeightHeading4,
-      SemiDescriptionsSize.large => typography.lineHeightHeading2,
-    };
-  }
 
   double _keyFontSize(SemiResolvedDescriptionsThemeData theme) {
     if (!row) return _DescriptionsMetrics.keyBaseFontSize;
@@ -472,17 +443,11 @@ class SemiDescriptions extends StatelessWidget {
     SemiTypographyTokens typography,
     List<SemiDescriptionsItemData> visible,
   ) {
-    final keyStyle = _keyStyle(
-      theme,
-      typography,
-      fontSize: _keyFontSize(theme),
-      lineHeight: _keyLineHeight(theme, typography),
-    );
+    final keyStyle = _keyStyle(theme, typography, fontSize: _keyFontSize(theme));
     final valueStyle = _valueStyle(
       theme,
       typography,
       fontSize: _valueFontSize(theme),
-      lineHeight: _valueLineHeight(theme, typography),
       fontWeight: _DescriptionsMetrics.valueBaseFontWeight,
     );
     return LayoutBuilder(
@@ -613,17 +578,11 @@ class SemiDescriptions extends StatelessWidget {
     SemiTypographyTokens typography,
   ) {
     final rows = semiDescriptionsHorizontalList(items, column);
-    final keyStyle = _keyStyle(
-      theme,
-      typography,
-      fontSize: _keyFontSize(theme),
-      lineHeight: _keyLineHeight(theme, typography),
-    );
+    final keyStyle = _keyStyle(theme, typography, fontSize: _keyFontSize(theme));
     final valueStyle = _valueStyle(
       theme,
       typography,
       fontSize: _valueFontSize(theme),
-      lineHeight: _valueLineHeight(theme, typography),
       fontWeight: _DescriptionsMetrics.valueBaseFontWeight,
     );
     Widget cell(SemiDescriptionsItemData item, {double? unit}) {
@@ -744,17 +703,11 @@ class SemiDescriptions extends StatelessWidget {
     SemiTypographyTokens typography,
     List<SemiDescriptionsItemData> visible,
   ) {
-    final keyStyle = _keyStyle(
-      theme,
-      typography,
-      fontSize: _keyFontSize(theme),
-      lineHeight: _keyLineHeight(theme, typography),
-    );
+    final keyStyle = _keyStyle(theme, typography, fontSize: _keyFontSize(theme));
     final valueStyle = _valueStyle(
       theme,
       typography,
       fontSize: _valueFontSize(theme),
-      lineHeight: _valueLineHeight(theme, typography),
       fontWeight: theme.fontDescriptionsValueFontWeight,
     );
     final itemEnd = switch (size) {

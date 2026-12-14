@@ -173,6 +173,7 @@ HARDCODES（另列，`_InputMetrics` 常量 + 溯源注释）：
 - **文字行盒 = 字体自然度量盒（ascent+descent），在编辑槽内垂直居中**——fluent_ui TextBox 同款做法：不设 `TextStyle.height`、不用 strut，`Align` 居中自然盒（盒子即字形盒，任意字体天然居中，零行高语义坑）。**为此放弃固定 22px 行盒**（原移植计划「字号/行高 14/22、14/22、16/22」与上游钉死的 `line-height` 22/30/38、textarea 20）：
   - textarea rows/autosize 盒高 = rows × 自然行高 + 5/5 内边距 + 2×1px 边框，**随字体/平台浮动**（测试字体 Ahem：rows=4 → 68、rows=2 → 40；CJK 字体实测约 89；上游钉死 line-height 20 为 92）；多行行距同理随字体（上游 20 恒定）。
   - 选区高亮带高度 = 内容盒（浏览器原生亦画内容盒而非行盒，反而更贴上游）。
+  - textarea 计数器同策略：文字不设 `TextStyle.height`（上游 `font-size-small` 的 line-height 16 不复刻），高度由 `minHeight 24 + padding 3/5` 接管。
   - 两个被否方案（留档防再踩）：`TextStyle.height: 22/14` 在 Flutter 里按比例放大 ascent/descent、基线下移，字形**偏下 ~2px**；`StrutStyle(height: 1, leading)` 围绕 em 方盒对称分配，CJK 自然盒超出 em 方盒，字形**偏上 ~1.5px**。CSS 的对称 half-leading 只能用运行时度量的 strut leading 精确重建（曾实现、三字体偏差 0.00/0.23/0.00px），为简化改用自然盒方案（视觉等价：单行居中偏差均为 0）。
 - 圆角解析 `theme.radius.borderRadiusSmall`（默认 3px，上游 `--semi-border-radius-small: 3px`）；移植计划文案"圆角 4"与上游 token 不符，按上游。
 - IME 软键盘换行不经按键事件：不触发 onEnterPress、`disabledEnterStartNewLine` 不拦截（与上游 DOM keypress/keydown 覆盖面一致的平台差异）。
