@@ -3742,8 +3742,9 @@ void main() {
       expect(find.text('00:00:00'), findsOneWidget);
     });
 
-    testWidgets('dateTime: the switch tabs paint date-bg-hover on hover; the '
-        '★active tab never does', (tester) async {
+    testWidgets('dateTime: both switch tabs paint date-bg-hover on hover '
+        '(★the active one too — upstream `&-active:hover { inherit }` is a '
+        'dead rule), except the disabled time tab', (tester) async {
       await pumpHost(
         tester,
         picker(type: SemiDatePickerType.dateTime, defaultOpen: true),
@@ -3774,7 +3775,8 @@ void main() {
       expect(bgOf('00:00:00'), hover);
       expect(bgOf(dateLabel), isNull);
 
-      // Hovering the active (date) tab paints nothing on either tab.
+      // Hovering the ACTIVE (date) tab paints the hover fill as well: the
+      // upstream `-active:hover { inherit }` rule loses to `:not(...):hover`.
       final dateTab = tester.getRect(
         find.ancestor(
           of: find.text(dateLabel),
@@ -3783,7 +3785,28 @@ void main() {
       );
       await mouse.moveTo(dateTab.center);
       await settlePanel(tester);
-      expect(bgOf(dateLabel), isNull);
+      expect(bgOf(dateLabel), hover);
+      expect(bgOf('00:00:00'), isNull);
+
+      // A disabledTimePicker time tab never paints the hover fill.
+      await pumpHost(
+        tester,
+        picker(
+          type: SemiDatePickerType.dateTime,
+          defaultOpen: true,
+          disabledTimePicker: true,
+        ),
+      );
+      await settlePanel(tester);
+      await mouse.moveTo(
+        tester.getRect(
+          find.ancestor(
+            of: find.text('00:00:00'),
+            matching: find.byType(GestureDetector),
+          ).first,
+        ).center,
+      );
+      await settlePanel(tester);
       expect(bgOf('00:00:00'), isNull);
     });
 

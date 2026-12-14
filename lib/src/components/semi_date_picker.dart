@@ -1685,6 +1685,9 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       side == _PanelSide.left ? _switchHoverLeft : _switchHoverRight;
 
   void _setSwitchHover(_PanelSide side, _SwitchTab? tab) {
+    // The exit callback can arrive while the widget is being unmounted (the
+    // mouse tracker synthesizes an exit for removed regions).
+    if (!mounted) return;
     if (_switchHoverFor(side) == tab) return;
     setState(() {
       if (side == _PanelSide.left) {
@@ -2502,7 +2505,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // `panelHeader` (`locale.selectTime` = 请选择时间), min-height 24.
+          // `panelHeader` (`locale.selectTime` = 请选择时间), min-height 24;
+          // `&-header-title { @include font-size-regular }` (datePicker.scss:159).
           Container(
             constraints: BoxConstraints(
               minHeight: t.heightDatepickerTimepickerHeaderMin,
@@ -2511,7 +2515,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
             child: Text(
               strings.chooseTime,
               style: TextStyle(
-                fontSize: _DatePickerMetrics.fontSizeSmall,
+                fontSize: _DatePickerMetrics.fontSizeRegular,
                 color: t.colorDatepickerDayTextDefault,
               ),
             ),
@@ -2569,8 +2573,10 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
                   ),
                   child: Text(
                     '${value.toString().padLeft(2, '0')}$suffix',
+                    // ScrollList item: `@include font-size-regular`
+                    // (scrollList.scss:32).
                     style: TextStyle(
-                      fontSize: _DatePickerMetrics.fontSizeSmall,
+                      fontSize: _DatePickerMetrics.fontSizeRegular,
                       color: isDisabled
                           ? t.colorDatepickerDateDisabledTextDefault
                           : isSelected
@@ -2641,13 +2647,14 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
           ? t.colorDatepickerDayTextActive
           : t.colorDatepickerDayTextDefault;
       // `&-date/-time:not(.switch-time-disabled):hover { background-color:
-      // $color-datepicker_date-bg-hover }` and `&-active:hover { background:
-      // inherit }` (datePicker.scss:594-607) — hover paints only on an enabled,
-      // inactive tab.
+      // $color-datepicker_date-bg-hover }` (datePicker.scss:594). ★The
+      // following `&-active:hover { background-color: inherit }` (603) is a
+      // dead rule: its selector is `.switch-date-active:hover` (0,2,0) while
+      // the hover rule is `.switch-date:not(.switch-time-disabled):hover`
+      // (0,3,0), so the hover fill wins for the ACTIVE tab too. Only the
+      // disabled time tab is excluded.
       final Color? bg =
-          hovered && !disabled && !active
-              ? t.colorDatepickerDateBgHover
-              : null;
+          hovered && !disabled ? t.colorDatepickerDateBgHover : null;
       return Expanded(
         child: Semantics(
           button: true,
@@ -2680,7 +2687,9 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
                     // overflow when the 50% tab is narrower than its content.
                     Flexible(
                       child: Padding(
-                        // `&-text { padding-left: $spacing-datepicker_switch_text-paddingLeft }`
+                        // `&-text { padding-left: $spacing-datepicker_switch_text-paddingLeft }`.
+                        // The switch sets no font-size: it inherits the body
+                        // `$font-size-regular` (14px).
                         padding: EdgeInsets.only(
                           left: t.spacingDatepickerSwitchTextPaddingLeft,
                         ),
@@ -2689,7 +2698,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
                           maxLines: 1,
                           overflow: TextOverflow.clip,
                           style: TextStyle(
-                            fontSize: _DatePickerMetrics.fontSizeSmall,
+                            fontSize: _DatePickerMetrics.fontSizeRegular,
                             fontWeight: active
                                 ? FontWeight.w600
                                 : FontWeight.normal,
