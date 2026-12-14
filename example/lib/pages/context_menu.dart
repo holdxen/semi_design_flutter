@@ -163,6 +163,20 @@ class _ContextMenuPageState extends State<ContextMenuPage> {
               child: _target('submenu-target', '右键/长按我'),
             ),
           ]),
+          const SizedBox(height: 40),
+          _section('超长菜单滚动', [
+            const SemiText(
+              '菜单高于窗口时高度被钳制在视口内，可用鼠标滚轮滑动查看。',
+              type: SemiTextType.secondary,
+            ),
+            const SizedBox(height: 12),
+            SemiContextMenu(
+              nodes: [
+                for (var i = 1; i <= 30; i++) _item('菜单项 $i'),
+              ],
+              child: _target('long-target', '右键/长按我'),
+            ),
+          ]),
         ],
       ),
     );

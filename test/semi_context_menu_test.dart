@@ -695,4 +695,72 @@ void main() {
       expect(hits, ['Bravo']);
     });
   });
+
+  group('viewport overflow', () {
+    List<SemiDropdownNode> manyNodes() => [
+      for (var i = 0; i < 50; i++)
+        SemiDropdownItemData(name: 'Item $i', onTap: () {}),
+    ];
+
+    testWidgets('a menu taller than the viewport is capped and wheel-scrolls', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(_menu(nodes: manyNodes(), child: _trigger())),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+
+      // The popup is bounded to the viewport (8px margin) instead of being
+      // laid out at full content height and clipped at the window edge.
+      final rect = tester.getRect(find.byType(SemiMenuSurface));
+      expect(rect.top, greaterThanOrEqualTo(8));
+      expect(rect.bottom, lessThanOrEqualTo(600 - 8));
+      expect(rect.height, lessThanOrEqualTo(600 - 16));
+
+      // The clipped tail is reachable by scrolling the menu body.
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+      // Mouse wheel over the menu scrolls it (not the page underneath).
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      pointer.hover(rect.center);
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 300)));
+      await tester.pump();
+      expect(scrollable.position.pixels, greaterThan(0));
+
+      // Scrolling to the end reveals the tail rows inside the capped surface.
+      scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+      await tester.pump();
+      final lastRow = tester.getRect(find.text('Item 49'));
+      expect(lastRow.top, greaterThanOrEqualTo(rect.top - 0.5));
+      expect(lastRow.bottom, lessThanOrEqualTo(rect.bottom + 0.5));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a short menu is not capped and does not scroll', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(_menu(nodes: _basicNodes(<String>[]), child: _trigger())),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      // Position/cap behavior is unchanged when the content already fits.
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(152, 122),
+      );
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, 0);
+    });
+  });
 }

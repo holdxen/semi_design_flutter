@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/gestures.dart';
@@ -758,6 +759,14 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     );
   }
 
+  /// Height cap that keeps a long menu inside the viewport: content taller
+  /// than this scrolls (mouse wheel / keyboard) inside its own surface instead
+  /// of being clipped at the window edge.
+  double? get _maxMenuHeight {
+    if (_viewport.height <= 0) return null;
+    return math.max(0, _viewport.height - 2 * kSemiAnchorPopupMargin);
+  }
+
   void _measure() {
     if (!mounted) return;
     var changed = false;
@@ -827,7 +836,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
         explicitChildNodes: true,
         // `role="menu"` cannot be empty (Flutter semantics validation).
         role: level.rows.isEmpty ? null : SemanticsRole.menu,
-        child: SemiMenuSurface(theme: theme, children: children),
+        child: SemiMenuSurface(
+          theme: theme,
+          maxHeight: _maxMenuHeight,
+          children: children,
+        ),
       ),
     );
     content = KeyedSubtree(key: level.surfaceKey, child: content);

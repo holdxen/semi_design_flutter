@@ -2,6 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+/// Viewport margin kept between an anchored popup and the screen edge.
+///
+/// Shared by the positioning helpers below and by `SemiContextMenu`'s
+/// `maxHeight` cap so a viewport-sized menu scrolls instead of being clipped
+/// at the window edge.
+const double kSemiAnchorPopupMargin = 8;
+
 /// Positioning helpers for cursor/menu anchored popups (`SemiContextMenu`).
 ///
 /// The chrome-tab popup clamping (`_FixedPopup`/`_AnchoredPopup` in
@@ -18,7 +25,7 @@ Offset semiPositionAtPoint({
   required Size popupSize,
   required Offset point,
   required Size viewport,
-  double margin = 8,
+  double margin = kSemiAnchorPopupMargin,
   double gap = 2,
 }) {
   var left = point.dx + gap;
@@ -44,7 +51,7 @@ Offset semiPositionAtRect({
   required Rect anchorRect,
   required Size viewport,
   bool rtl = false,
-  double margin = 8,
+  double margin = kSemiAnchorPopupMargin,
   double gap = 2,
 }) {
   final double left;

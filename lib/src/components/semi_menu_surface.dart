@@ -24,6 +24,7 @@ class SemiMenuSurface extends StatelessWidget {
     required this.theme,
     required this.children,
     this.scrollable = true,
+    this.maxHeight,
   });
 
   /// Resolved dropdown-family tokens (the menu surface has no token set of
@@ -36,6 +37,13 @@ class SemiMenuSurface extends StatelessWidget {
   /// Upstream `overflow-y: auto` on the wrapper; submenus and dropdowns
   /// scroll, short menus can opt out.
   final bool scrollable;
+
+  /// Upper bound on the surface height. When the menu content is taller the
+  /// surface stops at this height and the (scrollable) body scrolls — the
+  /// context menu uses this to fit the viewport so a long menu scrolls with
+  /// the mouse wheel instead of being clipped at the window edge. Null leaves
+  /// the height content-driven (the previous behavior).
+  final double? maxHeight;
 
   /// `0 0 1px rgba(0, 0, 0, .3)` — first box-shadow layer of the
   /// `@include shadow-elevated` mixin
@@ -71,9 +79,12 @@ class SemiMenuSurface extends StatelessWidget {
       ),
     );
     if (scrollable) {
-      menu = SingleChildScrollView(child: menu);
+      // `primary: false`: a menu is its own scrollable even inside an app that
+      // provides a [PrimaryScrollController]; otherwise the wheel over the menu
+      // could drive the page behind it (and share its offset).
+      menu = SingleChildScrollView(primary: false, child: menu);
     }
-    return DecoratedBox(
+    Widget surface = DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colorDropdownBgDefault,
         borderRadius: BorderRadius.circular(theme.radiusDropdown),
@@ -84,6 +95,14 @@ class SemiMenuSurface extends StatelessWidget {
         child: menu,
       ),
     );
+    final maxHeight = this.maxHeight;
+    if (maxHeight != null) {
+      surface = ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: surface,
+      );
+    }
+    return surface;
   }
 }
 

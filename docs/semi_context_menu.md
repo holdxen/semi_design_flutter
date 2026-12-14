@@ -69,6 +69,7 @@ SemiContextMenu(
 - **触摸/手写笔长按 700ms** 打开（上游 `LONG_PRESS`）；指针移动/抬起取消。
 - 根菜单定位：左上角 ≈ 指针 +2px（上游 `side: right, sideOffset: 2`），越界先翻转到指针对侧、再钳制到视口内 8px 边距（`semiPositionAtPoint`，`lib/src/overlay/semi_anchor_popup.dart`）。
 - 子菜单锚定父行矩形：LTR 贴行右缘、RTL 贴左缘、顶对齐（上游 `SubContent align: start`），越界翻边/钳制（`semiPositionAtRect`）。
+- 高度上限：菜单（含子菜单）高度钳制到 `视口高度 - 2×8px`，内容超出时菜单不越过窗口，而是内部滚动（见「溢出滚动」）。
 - 关闭：外部按下（菜单树矩形之外）、Escape、选中菜单项。`onClickOutSide` 只对"外部按下"触发。
 - 打开期间指针按下与触发器右键的竞争用 (pointer, timeStamp) claim 解耦（Radix `claimedLongPressEvents` 等价），与命中测试顺序无关。
 
@@ -90,6 +91,15 @@ SemiContextMenu(
 ## 菜单渲染
 
 与 SemiDropdown 共享行渲染（`lib/src/components/semi_menu_surface.dart`，`SemiMenuSurface`/`SemiMenuRow`）：bg3 表面、medium 圆角、shadow-elevated 两行、行 hover/按下/高亮填充、12×12 图标列与对勾列、`SemiDropdownItemType` 五档文字色。勾选/单选行的指示器位于左侧对勾列（勾选 tick / 半选 minus / 未选透明占位）。
+
+## 溢出滚动
+
+菜单内容高于窗口时不再被窗口边缘裁剪：`SemiMenuSurface` 的 `maxHeight` 由 `SemiContextMenu` 传入 `视口高度 - 2×8px`（`kSemiAnchorPopupMargin`），超出的行在其内部 `SingleChildScrollView` 中滚动。
+
+- **鼠标滚轮**：在菜单上滚动滚轮即滑动菜单内容，指针下的行仍可正常悬停/点击。
+- **键盘**：↑/↓/Home/End 移动高亮时用 `Scrollable.ensureVisible` 把目标行滚入可见区。
+- 菜单不高于上限时行为不变（高度由内容决定，不会滚动）；子菜单同样受该上限约束。
+- 上游 `ContextMenuContent` 的 `max-height: var(--radix-context-menu-content-available-height)` + `overflow: auto` 同语义。
 
 ## 主题
 
