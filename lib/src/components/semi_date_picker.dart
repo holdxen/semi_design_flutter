@@ -21,6 +21,7 @@ import '../theme/semi_date_picker_theme_data.dart';
 import '../overlay/tooltip_positioning.dart';
 import '../theme/semi_theme.dart';
 import 'icon/semi_icon.dart';
+import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_button.dart';
 import 'semi_input.dart';
@@ -2367,27 +2368,35 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     } else {
       body = _buildMonthGrid(t, side, month);
     }
-    return Padding(
-      // `&-month { width: $width-datepicker_month; padding:
-      // $spacing-datepicker_month-padding; padding-top: 0 }` (content-box).
-      padding: EdgeInsets.fromLTRB(
-        t.spacingDatepickerMonthPadding,
-        0,
-        t.spacingDatepickerMonthPadding,
-        t.spacingDatepickerMonthPadding,
-      ),
-      child: SizedBox(
-        width: t.widthDatepickerMonth,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildNavigation(t, side, month, hideInner: hideInner),
-            body,
-            // `renderSwitch` (monthsGrid.tsx:526): the date/time switch bar
-            // sits at the bottom of a time-type panel (`margin-top: auto`).
-            if (_isTimeType) _buildSwitch(t, side),
-          ],
-        ),
+    // Upstream `month-grid-{panelType}` (column) contains the wrap div
+    // (Navigation + Month) and the switch bar as siblings. Navigation carries
+    // its own `padding: 12px 16px`; the Month body carries `padding: 16px;
+    // padding-top: 0`; the switch bar spans the FULL column width (no month
+    // padding). So the month padding wraps only the body, not the nav/switch.
+    return SizedBox(
+      // Column width = month content (252 = 7 × 36) + the month padding on both
+      // sides (16 × 2) = 284 — the nav/switch span this, the body insets 16.
+      width: t.widthDatepickerMonth + 2 * t.spacingDatepickerMonthPadding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildNavigation(t, side, month, hideInner: hideInner),
+          Padding(
+            // `&-month { padding: $spacing-datepicker_month-padding;
+            // padding-top: 0 }` (content-box) — the body's side/bottom inset.
+            padding: EdgeInsets.fromLTRB(
+              t.spacingDatepickerMonthPadding,
+              0,
+              t.spacingDatepickerMonthPadding,
+              t.spacingDatepickerMonthPadding,
+            ),
+            child: body,
+          ),
+          // `renderSwitch` (monthsGrid.tsx:526): full-width switch bar at the
+          // bottom of a time-type panel (`margin-top: auto`).
+          if (_isTimeType) _buildSwitch(t, side),
+        ],
       ),
     );
   }
@@ -2569,24 +2578,39 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   }
 
   /// `renderSwitch` (monthsGrid.tsx:526): the date/time tab bar at the bottom
-  /// of a time-type panel. The time tab is disabled by `disabledTimePicker`.
+  /// of a time-type panel. Each tab is `all-center` (icon + text) with the
+  /// date/time label; the time tab is disabled by `disabledTimePicker`.
   Widget _buildSwitch(SemiResolvedDatePickerThemeData t, _PanelSide side) {
     final timeOpen = _timeOpenFor(side);
     final showDate = _showDateFor(side);
-    final dateText = showDate != null
-        ? _dpFormat(showDate, 'yyyy-MM-dd')
-        : _dpFormat(
-            side == _PanelSide.left ? _pickerLeft : _pickerRight,
-            'yyyy-MM-dd',
-          );
-    final timeText = showDate != null ? _dpFormat(showDate, _validTimeFormat) : '';
+    // `dateText` = the picked range side formatted with FORMAT_SWITCH_DATE
+    // (`yyyy-MM-dd`); falls back to `monthText` (showDate) when empty.
+    final rangeSide =
+        side == _PanelSide.left ? _rangeStart : _rangeEnd;
+    final dateText = rangeSide != null
+        ? _dpFormat(rangeSide, 'yyyy-MM-dd')
+        : (showDate != null
+              ? _dpFormat(showDate, 'yyyy-MM-dd')
+              : _dpFormat(
+                  side == _PanelSide.left ? _pickerLeft : _pickerRight,
+                  'yyyy-MM-dd',
+                ));
+    final timeText = showDate != null
+        ? _dpFormat(showDate, _validTimeFormat)
+        : '';
 
     Widget tab({
       required bool active,
       required bool disabled,
       required String label,
+      required SemiIconData icon,
       required VoidCallback onTap,
     }) {
+      final color = disabled
+          ? t.colorDatepickerDateDisabledTextDefault
+          : active
+          ? t.colorDatepickerDayTextActive
+          : t.colorDatepickerDayTextDefault;
       return Expanded(
         child: Semantics(
           button: true,
@@ -2602,22 +2626,39 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
               behavior: HitTestBehavior.opaque,
               onTap: disabled ? null : onTap,
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: t.spacingDatepickerSwitchDatetimePaddingTop,
+                padding: EdgeInsets.only(
+                  top: t.spacingDatepickerSwitchDatetimePaddingTop,
+                  bottom: t.spacingDatepickerSwitchDatetimePaddingBottom,
                 ),
-                child: Center(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: _DatePickerMetrics.fontSizeSmall,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-                      color: disabled
-                          ? t.colorDatepickerDateDisabledTextDefault
-                          : active
-                          ? t.colorDatepickerDayTextActive
-                          : t.colorDatepickerDayTextDefault,
+                // `@include all-center` (flex; justify/align center).
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SemiIcon(icon, color: color),
+                    // The text may shrink (a flex item); clip rather than
+                    // overflow when the 50% tab is narrower than its content.
+                    Flexible(
+                      child: Padding(
+                        // `&-text { padding-left: $spacing-datepicker_switch_text-paddingLeft }`
+                        padding: EdgeInsets.only(
+                          left: t.spacingDatepickerSwitchTextPaddingLeft,
+                        ),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          style: TextStyle(
+                            fontSize: _DatePickerMetrics.fontSizeSmall,
+                            fontWeight: active
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                            color: color,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -2641,12 +2682,14 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
             active: !timeOpen,
             disabled: false,
             label: dateText,
+            icon: SemiIcons.calendar,
             onTap: () => _showDatePanel(side),
           ),
           tab(
             active: timeOpen,
             disabled: widget.disabledTimePicker,
             label: timeText,
+            icon: SemiIcons.clock,
             onTap: () => _showTimePicker(side),
           ),
         ],
