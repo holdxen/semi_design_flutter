@@ -2386,39 +2386,64 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     final yamOpen = side == _PanelSide.left ? _yamLeftOpen : _yamRightOpen;
     final timeOpen = _timeOpenFor(side);
     final hideInner = _isRange && widget.syncSwitchMonth;
-    final Widget body;
-    if (yamOpen) {
-      body = _buildYamPanel(t, standalone: false, side: side);
-    } else if (timeOpen) {
-      body = _buildTimePanel(t, side, month);
-    } else {
-      body = _buildMonthGrid(t, side, month);
-    }
+    // The body is the yam overlay or the month grid; the time panel is handled
+    // separately below (it covers the nav + body area, upstream `-tpk`).
+    final Widget body = yamOpen
+        ? _buildYamPanel(t, standalone: false, side: side)
+        : _buildMonthGrid(t, side, month);
     // Upstream `month-grid-{panelType}` (column) contains the wrap div
     // (Navigation + Month) and the switch bar as siblings. Navigation carries
     // its own `padding: 12px 16px`; the Month body carries `padding: 16px;
     // padding-top: 0`; the switch bar spans the FULL column width (no month
     // padding). So the month padding wraps only the body, not the nav/switch.
+    final columnWidth =
+        t.widthDatepickerMonth + 2 * t.spacingDatepickerMonthPadding;
+    // `&-tpk { position: absolute; top: 0; height: calc(100% - $switch) }`
+    // overlays the WHOLE month-grid column (nav + body) when the time panel is
+    // open. Its height = nav (32 + 2×12 padding) + weekday row (36 + 1px
+    // border-bottom) + weeks×36 + month padding-bottom (16) — the area above
+    // the switch bar.
+    final weeks = _dpGetWeeks(month, widget.weekStartsOn).length;
+    final topAreaHeight =
+        _DatePickerMetrics.navButtonMinWidth +
+        2 * t.spacingDatepickerNavigationPaddingY +
+        t.widthDatepickerDay + // weekday row
+        t.widthDatepickerBorder + // weekday border-bottom
+        weeks * _DatePickerMetrics.weekHeight +
+        t.spacingDatepickerMonthPadding;
     return SizedBox(
       // Column width = month content (252 = 7 × 36) + the month padding on both
       // sides (16 × 2) = 284 — the nav/switch span this, the body insets 16.
-      width: t.widthDatepickerMonth + 2 * t.spacingDatepickerMonthPadding,
+      width: columnWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildNavigation(t, side, month, hideInner: hideInner),
-          Padding(
-            // `&-month { padding: $spacing-datepicker_month-padding;
-            // padding-top: 0 }` (content-box) — the body's side/bottom inset.
-            padding: EdgeInsets.fromLTRB(
-              t.spacingDatepickerMonthPadding,
-              0,
-              t.spacingDatepickerMonthPadding,
-              t.spacingDatepickerMonthPadding,
+          // The time panel covers the nav + body area (upstream `-tpk` overlay).
+          if (timeOpen)
+            SizedBox(
+              height: topAreaHeight,
+              child: _buildTimePanel(
+                t,
+                side,
+                month,
+                availableHeight: topAreaHeight,
+              ),
+            )
+          else ...[
+            _buildNavigation(t, side, month, hideInner: hideInner),
+            Padding(
+              // `&-month { padding: $spacing-datepicker_month-padding;
+              // padding-top: 0 }` (content-box) — the body's side/bottom inset.
+              padding: EdgeInsets.fromLTRB(
+                t.spacingDatepickerMonthPadding,
+                0,
+                t.spacingDatepickerMonthPadding,
+                t.spacingDatepickerMonthPadding,
+              ),
+              child: body,
             ),
-            child: body,
-          ),
+          ],
           // `renderSwitch` (monthsGrid.tsx:526): full-width switch bar at the
           // bottom of a time-type panel (`margin-top: auto`).
           if (_isTimeType) _buildSwitch(t, side),
@@ -2440,14 +2465,19 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   Widget _buildTimePanel(
     SemiResolvedDatePickerThemeData t,
     _PanelSide side,
-    DateTime month,
-  ) {
+    DateTime month, {
+    required double availableHeight,
+  }) {
     final strings = SemiLocalizations.of(context);
     final time = _timeFor(side);
     final disabled = _disabledTimeFor(side);
-    final gridHeight =
-        _dpGetWeeks(month, widget.weekStartsOn).length *
-        _DatePickerMetrics.weekHeight;
+    // The wheel columns fill the area left after the panel header
+    // (`&-header-title` min-height 24, datePicker.scss:160).
+    final bodyHeight =
+        (availableHeight - t.heightDatepickerTimepickerHeaderMin).clamp(
+          0.0,
+          double.infinity,
+        );
     return SemiTimePicker(
       inline: true,
       value: time,
@@ -2459,7 +2489,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
           color: t.colorDatepickerDayTextDefault,
         ),
       ),
-      panelBodyHeight: gridHeight,
+      panelBodyHeight: bodyHeight,
       disabledHours: disabled?.disabledHours == null
           ? null
           : () => disabled!.disabledHours!,
