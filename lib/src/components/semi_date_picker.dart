@@ -25,6 +25,7 @@ import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_button.dart';
 import 'semi_input.dart';
+import 'semi_time_picker.dart';
 import 'semi_tooltip.dart';
 
 /// Upstream `Type` (`inputFoundation.ts:20`):
@@ -574,11 +575,6 @@ class SemiDatePicker extends StatefulWidget {
 
   /// Key of the yam overlay back button.
   static const Key yamBackKey = Key('SemiDatePicker.yamBack');
-
-  /// Keys of the dateTime time-panel columns (test positioning).
-  static const Key hourListKey = Key('SemiDatePicker.hourList');
-  static const Key minuteListKey = Key('SemiDatePicker.minuteList');
-  static const Key secondListKey = Key('SemiDatePicker.secondList');
 
   /// Preset button key helper (test positioning).
   static Key presetKey(int index) => ValueKey('SemiDatePicker.preset-$index');
@@ -2436,6 +2432,11 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   /// `renderTimePicker` (monthsGrid.tsx:442): the hour/minute/second columns
   /// (`Combobox`). The port renders a plain scrollable list per column (the
   /// ScrollList wheel is simplified — same precedent as the yam lists).
+  /// `renderTimePicker` (monthsGrid.tsx:442): the dateTime/dateTimeRange time
+  /// panel is the upstream `Combobox` — the port reuses the already-ported
+  /// [SemiTimePicker] in inline mode (hour/minute/second ScrollList columns +
+  /// `panelHeader`), instead of a hand-rolled list. The panel fills the month
+  /// grid height (`&-tpk { height: calc(100% - switch) }`).
   Widget _buildTimePanel(
     SemiResolvedDatePickerThemeData t,
     _PanelSide side,
@@ -2444,154 +2445,36 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     final strings = SemiLocalizations.of(context);
     final time = _timeFor(side);
     final disabled = _disabledTimeFor(side);
-    final columns = <Widget>[];
-    final timeFormat = _validTimeFormat;
-    if (timeFormat.contains('HH')) {
-      columns.add(
-        _buildTimeColumn(
-          t,
-          key: SemiDatePicker.hourListKey,
-          values: List<int>.generate(24, (i) => i),
-          selected: time.hour,
-          disabledValues: disabled?.disabledHours,
-          suffix: strings.hour,
-          onSelect: (v) => _handleTimeChange(
-            DateTime(0, 0, 0, v, time.minute, time.second),
-            side,
-          ),
-        ),
-      );
-    }
-    if (timeFormat.contains('mm')) {
-      columns.add(
-        _buildTimeColumn(
-          t,
-          key: SemiDatePicker.minuteListKey,
-          values: List<int>.generate(60, (i) => i),
-          selected: time.minute,
-          disabledValues: disabled?.disabledMinutes,
-          suffix: strings.minute,
-          onSelect: (v) => _handleTimeChange(
-            DateTime(0, 0, 0, time.hour, v, time.second),
-            side,
-          ),
-        ),
-      );
-    }
-    if (timeFormat.contains('ss')) {
-      columns.add(
-        _buildTimeColumn(
-          t,
-          key: SemiDatePicker.secondListKey,
-          values: List<int>.generate(60, (i) => i),
-          selected: time.second,
-          disabledValues: disabled?.disabledSeconds,
-          suffix: strings.second,
-          onSelect: (v) => _handleTimeChange(
-            DateTime(0, 0, 0, time.hour, time.minute, v),
-            side,
-          ),
-        ),
-      );
-    }
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    // `&-tpk { height: calc(100% - $height-datepicker_switch) }` — the time
-    // panel fills the month-grid area (the grid height = weeks * WEEK_HEIGHT).
     final gridHeight =
         _dpGetWeeks(month, widget.weekStartsOn).length *
         _DatePickerMetrics.weekHeight;
-    return SizedBox(
-      height: gridHeight,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // `panelHeader` (`locale.selectTime` = 请选择时间), min-height 24;
-          // `&-header-title { @include font-size-regular }` (datePicker.scss:159).
-          Container(
-            constraints: BoxConstraints(
-              minHeight: t.heightDatepickerTimepickerHeaderMin,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              strings.chooseTime,
-              style: TextStyle(
-                fontSize: _DatePickerMetrics.fontSizeRegular,
-                color: t.colorDatepickerDayTextDefault,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: rtl ? columns.reversed.toList() : columns,
-            ),
-          ),
-        ],
+    return SemiTimePicker(
+      inline: true,
+      value: time,
+      format: widget.format ?? 'HH:mm:ss',
+      panelHeader: Text(
+        strings.chooseTime,
+        style: TextStyle(
+          fontSize: _DatePickerMetrics.fontSizeRegular,
+          color: t.colorDatepickerDayTextDefault,
+        ),
       ),
+      panelBodyHeight: gridHeight,
+      disabledHours: disabled?.disabledHours == null
+          ? null
+          : () => disabled!.disabledHours!,
+      disabledMinutes: disabled?.disabledMinutes == null
+          ? null
+          : (_) => disabled!.disabledMinutes!,
+      disabledSeconds: disabled?.disabledSeconds == null
+          ? null
+          : (_, __) => disabled!.disabledSeconds!,
+      onChanged: (value, _) {
+        if (value is DateTime) _handleTimeChange(value, side);
+      },
     );
   }
 
-  /// One time column: a scrollable list of zero-padded values with the
-  /// selected row highlighted (upstream `Combobox` column).
-  Widget _buildTimeColumn(
-    SemiResolvedDatePickerThemeData t, {
-    required Key key,
-    required List<int> values,
-    required int selected,
-    required List<int>? disabledValues,
-    required String suffix,
-    required ValueChanged<int> onSelect,
-  }) {
-    const itemHeight = 28.0;
-    return SizedBox(
-      width: 56,
-      child: ListView.builder(
-        key: key,
-        itemExtent: itemHeight,
-        itemCount: values.length,
-        itemBuilder: (context, i) {
-          final value = values[i];
-          final isSelected = value == selected;
-          final isDisabled = disabledValues?.contains(value) ?? false;
-          return Semantics(
-            button: true,
-            selected: isSelected,
-            enabled: !isDisabled,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: isDisabled ? null : () => onSelect(value),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? t.colorDatepickerDateSelectedBgDefault
-                        : null,
-                    borderRadius: BorderRadius.circular(
-                      t.widthDatepickerDayMainBorderRadius,
-                    ),
-                  ),
-                  child: Text(
-                    '${value.toString().padLeft(2, '0')}$suffix',
-                    // ScrollList item: `@include font-size-regular`
-                    // (scrollList.scss:32).
-                    style: TextStyle(
-                      fontSize: _DatePickerMetrics.fontSizeRegular,
-                      color: isDisabled
-                          ? t.colorDatepickerDateDisabledTextDefault
-                          : isSelected
-                          ? t.colorDatepickerDateSelectedTextDefault
-                          : t.colorDatepickerDayTextDefault,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 
   /// `calcDisabledTime` (monthsGridFoundation.ts:210): the disabled
   /// hour/minute/second lists for a panel (dateTime/dateTimeRange only).

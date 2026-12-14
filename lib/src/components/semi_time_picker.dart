@@ -135,6 +135,8 @@ class SemiTimePicker extends StatefulWidget {
     this.motion = true,
     this.controller,
     this.child,
+    this.inline = false,
+    this.panelBodyHeight,
   }) : assert(hourStep == null || hourStep > 0, 'hourStep must be > 0'),
        assert(minuteStep == null || minuteStep > 0, 'minuteStep must be > 0'),
        assert(secondStep == null || secondStep > 0, 'secondStep must be > 0');
@@ -232,6 +234,16 @@ class SemiTimePicker extends StatefulWidget {
 
   /// triggerRender 替身——child 取代默认输入框触发器。
   final Widget? child;
+
+  /// Inline 模式：不渲染触发器/弹层，直接把时间面板（时/分/秒滚轮列）作为
+  /// 普通 widget 返回，由外部通过 [value]/[onChanged] 驱动。供 DatePicker 的
+  /// dateTime 面板内嵌使用（上游 `renderTimePicker` 的 `Combobox`）。
+  final bool inline;
+
+  /// Inline 模式下滚轮列的固定高度（覆盖主题 `heightTimePickerPanelBody`）；
+  /// DatePicker 用它把时间面板撑到月网格高度（上游 `&-tpk { height:
+  /// calc(100% - switch) }`）。
+  final double? panelBodyHeight;
 
   @override
   State<SemiTimePicker> createState() => _SemiTimePickerState();
@@ -741,6 +753,15 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    // Inline 模式：只渲染面板本体（无触发器/弹层/白底外壳），供 DatePicker
+    // 的 dateTime 面板内嵌（上游 `renderTimePicker` 的 `Combobox`）。
+    if (widget.inline) {
+      final theme = SemiTimePickerTheme.resolve(context);
+      return KeyedSubtree(
+        key: SemiTimePicker.panelKey,
+        child: _buildOnePanel(context, theme, 0),
+      );
+    }
     return Semantics(
       container: true,
       enabled: !widget.disabled,
@@ -1085,7 +1106,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
     return _buildColumn(
       key: SemiTimePicker.hourListKey,
       width: t.widthTimePickerPanelListHour,
-      height: t.heightTimePickerPanelBody,
+      height: widget.panelBodyHeight ?? t.heightTimePickerPanelBody,
       itemHeight: t.heightScrollListItem,
       items: _options(
         optionsAdj,
@@ -1118,7 +1139,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
     return _buildColumn(
       key: SemiTimePicker.minuteListKey,
       width: t.widthTimePickerPanelListMinute,
-      height: t.heightTimePickerPanelBody,
+      height: widget.panelBodyHeight ?? t.heightTimePickerPanelBody,
       itemHeight: t.heightScrollListItem,
       items: _options(
         options,
@@ -1147,7 +1168,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
     return _buildColumn(
       key: SemiTimePicker.secondListKey,
       width: t.widthTimePickerPanelListSecond,
-      height: t.heightTimePickerPanelBody,
+      height: widget.panelBodyHeight ?? t.heightTimePickerPanelBody,
       itemHeight: t.heightScrollListItem,
       items: _options(
         options,
@@ -1179,7 +1200,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
     return _buildColumn(
       key: SemiTimePicker.ampmListKey,
       width: t.widthTimePickerPanelListAmpm,
-      height: t.heightTimePickerPanelBody,
+      height: widget.panelBodyHeight ?? t.heightTimePickerPanelBody,
       itemHeight: t.heightScrollListItem,
       items: items,
       selectedIndex: isAM ? 0 : 1,

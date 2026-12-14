@@ -3631,12 +3631,13 @@ void main() {
       // The time tab label shows the current time; tap it to open the panel.
       await tester.tap(find.text('09:30:15'));
       await settlePanel(tester);
-      // The hour column is present; pick 05 (a visible row).
-      expect(find.byKey(SemiDatePicker.hourListKey), findsOneWidget);
-      await tester.tap(find.text('05时').last);
+      // The hour column is present (ScrollList centers on the selected 09, so
+      // 08 is a visible adjacent row); pick 08.
+      expect(find.byKey(SemiTimePicker.hourListKey), findsOneWidget);
+      await tester.tap(find.text('08时').last);
       await settlePanel(tester);
       expectChange(changes, [
-        (DateTime(2026, 3, 5, 5, 30, 15), '2026-03-05 05:30:15'),
+        (DateTime(2026, 3, 5, 8, 30, 15), '2026-03-05 08:30:15'),
       ]);
     });
 
@@ -3717,14 +3718,15 @@ void main() {
           type: SemiDatePickerType.dateTime,
           defaultValue: DateTime(2026, 3, 5, 9, 30, 15),
           disabledTime: (date, panelType) =>
-              const SemiDatePickerDisabledTimeResult(disabledHours: [0]),
+              const SemiDatePickerDisabledTimeResult(disabledHours: [8]),
         ),
       );
       await openPicker(tester);
       await tester.tap(find.text('09:30:15'));
       await settlePanel(tester);
-      // Tapping the disabled hour 00 does not change the value.
-      await tester.tap(find.text('00时').last);
+      // Tapping the disabled hour 08 (visible next to the selected 09) does
+      // not change the value.
+      await tester.tap(find.text('08时').last);
       await settlePanel(tester);
       expect(inputText(tester), '2026-03-05 09:30:15');
     });
