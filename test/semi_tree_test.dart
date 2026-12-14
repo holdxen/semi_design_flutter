@@ -1369,6 +1369,39 @@ void main() {
         expect(find.text('b*'), findsOneWidget);
       });
 
+      testWidgets('rowBorderRadius：block 模式的整行底色带圆角', (tester) async {
+        await pumpTree(
+          tester,
+          const SemiTree(
+            treeData: data,
+            defaultExpandAll: true,
+            rowBorderRadius: 6,
+            selectionMode: SemiTreeSelectionMode.multiple,
+            selectedKeys: <String>['b'],
+          ),
+        );
+
+        // 选中行（B）的整行底色是带圆角的 BoxDecoration。
+        final decorations = find
+            .ancestor(
+              of: find.text('B'),
+              matching: find.byType(AnimatedContainer),
+            )
+            .evaluate()
+            .map((e) => (e.widget as AnimatedContainer).decoration)
+            .whereType<BoxDecoration>()
+            .toList();
+        expect(
+          decorations.any(
+            (d) =>
+                d.borderRadius == BorderRadius.circular(6) &&
+                (d.color?.a ?? 0) > 0,
+          ),
+          isTrue,
+          reason: '选中行底色应当是 6px 圆角',
+        );
+      });
+
       testWidgets('controller：expandAll / collapseAll / select 生效', (
         tester,
       ) async {

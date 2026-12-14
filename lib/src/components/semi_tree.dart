@@ -321,6 +321,7 @@ class SemiTree extends StatefulWidget {
     this.showSearch = true,
     this.virtualize,
     this.horizontalScroll,
+    this.rowBorderRadius,
     this.emptyContent,
     this.onChange,
     this.onSelect,
@@ -342,6 +343,13 @@ class SemiTree extends StatefulWidget {
 
   /// Key of the horizontal scroll view (仅 `horizontalScroll` 开启时存在).
   static const Key horizontalScrollKey = Key('SemiTree.horizontalScroll');
+
+  /// 整行底色（block 模式）的圆角半径（本移植新增）。
+  ///
+  /// 上游 block 模式的选中底色是方角；非 block 模式的标题区才是圆角
+  /// （`radiusTreeCheckboxAddon`）。需要「圆角行高亮」时给这个值即可，
+  /// 例如把树放进圆角卡片里。`null` 保持上游方角。
+  final double? rowBorderRadius;
 
   /// 树数据（`List<SemiTreeNodeData>`；引用变化触发实体重建，建议 const/稳定引用）。
   final List<SemiTreeNodeData> treeData;
@@ -1799,6 +1807,7 @@ class _SemiTreeState extends State<SemiTree> {
       expandIcon: widget.expandIcon,
       renderLabel: widget.renderLabel,
       renderLabelWithState: widget.renderLabelWithState,
+      rowBorderRadius: widget.rowBorderRadius,
       keyword: _inputValue,
       expandAction: widget.expandAction,
       hasDoubleClick: widget.onDoubleClick != null,
@@ -2016,6 +2025,7 @@ class _TreeRow extends StatefulWidget {
     required this.expandIcon,
     required this.renderLabel,
     required this.renderLabelWithState,
+    required this.rowBorderRadius,
     required this.keyword,
     required this.expandAction,
     required this.hasDoubleClick,
@@ -2048,6 +2058,7 @@ class _TreeRow extends StatefulWidget {
 
   /// 带行状态的标题渲染器（本移植新增）。与 [renderLabel] 同时给时本项优先。
   final SemiTreeStatefulLabelBuilder? renderLabelWithState;
+  final double? rowBorderRadius;
   final String keyword;
   final SemiTreeExpandAction expandAction;
   final bool hasDoubleClick;
@@ -2241,6 +2252,9 @@ class _TreeRowState extends State<_TreeRow> {
                 curve: t.transitionFunctionTreeOptionBg,
                 decoration: BoxDecoration(
                   color: widget.blockNode ? rowBg : const Color(0x00000000),
+                  borderRadius: widget.rowBorderRadius == null
+                      ? null
+                      : BorderRadius.circular(widget.rowBorderRadius!),
                   // tree.scss:59 `transform: scale(...)`（token = scale(1,1) 恒等；
                   // ★上游编译产物 transform: scale(scale(1,1)) 无效 CSS bug 留档）。
                   // transitionDelayTreeOptionBg：tree.scss:57 delay 槽
@@ -2306,7 +2320,10 @@ class _TreeRowState extends State<_TreeRow> {
             labelKey: _labelKey,
             rowColor: rowColor ?? rowBg,
             labelColor: labelColor ?? labelBg,
-            rowRadius: horizontal.backgroundBorderRadius ?? 0,
+            rowRadius:
+                horizontal.backgroundBorderRadius ??
+                widget.rowBorderRadius ??
+                0,
             labelRadius: t.radiusTreeCheckboxAddon,
           ),
           child: child,
