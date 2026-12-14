@@ -443,7 +443,11 @@ class SemiDescriptions extends StatelessWidget {
     SemiTypographyTokens typography,
     List<SemiDescriptionsItemData> visible,
   ) {
-    final keyStyle = _keyStyle(theme, typography, fontSize: _keyFontSize(theme));
+    final keyStyle = _keyStyle(
+      theme,
+      typography,
+      fontSize: _keyFontSize(theme),
+    );
     final valueStyle = _valueStyle(
       theme,
       typography,
@@ -578,7 +582,11 @@ class SemiDescriptions extends StatelessWidget {
     SemiTypographyTokens typography,
   ) {
     final rows = semiDescriptionsHorizontalList(items, column);
-    final keyStyle = _keyStyle(theme, typography, fontSize: _keyFontSize(theme));
+    final keyStyle = _keyStyle(
+      theme,
+      typography,
+      fontSize: _keyFontSize(theme),
+    );
     final valueStyle = _valueStyle(
       theme,
       typography,
@@ -703,7 +711,11 @@ class SemiDescriptions extends StatelessWidget {
     SemiTypographyTokens typography,
     List<SemiDescriptionsItemData> visible,
   ) {
-    final keyStyle = _keyStyle(theme, typography, fontSize: _keyFontSize(theme));
+    final keyStyle = _keyStyle(
+      theme,
+      typography,
+      fontSize: _keyFontSize(theme),
+    );
     final valueStyle = _valueStyle(
       theme,
       typography,
