@@ -14,7 +14,9 @@
 // 生成器 HARDCODES 锚点断言这些片段出现在本文件。
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
 import '../localization/semi_localizations.dart';
@@ -158,7 +160,67 @@ typedef SemiTreeLabelBuilder = Widget Function(
   String searchWord,
 );
 
-/// Imperative handle for tree search. After detaching, calls are ignored.
+/// 选择模式（本移植新增；上游 Semi 只有「单选」和「复选框多选」两种）。
+enum SemiTreeSelectionMode {
+  /// 单选：点击只保留一个选中项（[SemiTree.multiple] 为 false 时的行为）。
+  single,
+
+  /// 复选框多选：每行渲染 checkbox，勾选走级联规则（[SemiTree.multiple] 为 true）。
+  checkbox,
+
+  /// 行高亮多选：**不渲染 checkbox**，按行底色表示选中；
+  /// Ctrl/⌘ 逐项切换、Shift 连选一段、普通点击只选一项。
+  multiple,
+}
+
+/// 传给 [SemiTreeStatefulLabelBuilder] 的行状态。
+class SemiTreeRowState {
+  const SemiTreeRowState({
+    required this.key,
+    required this.level,
+    required this.selected,
+    required this.expanded,
+    required this.loading,
+    required this.leaf,
+    required this.disabled,
+    required this.hasChildren,
+  });
+
+  /// 节点 key。
+  final String key;
+
+  /// 层级，根节点为 0。
+  final int level;
+
+  /// 是否被选中（[SemiTreeSelectionMode.multiple] 下即多选集合的一员）。
+  final bool selected;
+
+  /// 是否展开。
+  final bool expanded;
+
+  /// 是否正在异步加载子节点。
+  final bool loading;
+
+  /// 是否叶子（无子节点）。
+  final bool leaf;
+
+  /// 是否禁用（节点自身或整棵树）。
+  final bool disabled;
+
+  /// 是否有子节点（含尚未加载的：`loadData` 存在且未加载时按「有可能」处理）。
+  final bool hasChildren;
+}
+
+/// 带行状态的标题渲染器（本移植新增，`renderLabel` 的增强版）。
+///
+/// 与 [SemiTreeLabelBuilder] 的区别是能看到「选中/展开/加载中/层级」，适合把
+/// 一整行做成自定义组件（图标 + 文本 + 徽标）。两者同时给时本构建器优先。
+typedef SemiTreeStatefulLabelBuilder =
+    Widget Function(SemiTreeRowState state, SemiTreeNodeData data);
+
+/// Imperative handle for tree search / expand / selection.
+///
+/// After detaching, every call is ignored.
 class SemiTreeController {
   _SemiTreeState? _state;
 
@@ -166,6 +228,27 @@ class SemiTreeController {
   void search(String value) {
     _state?._controllerSearch(value);
   }
+
+  /// 展开所有**已知道**的节点。
+  ///
+  /// 配合 `loadData` 时不递归预加载：只会展开当前 `treeData` 里已有的节点，
+  /// 需要逐层加载时由调用方自己按层调用 [expand]。
+  void expandAll() => _state?._controllerExpandAll();
+
+  /// 折叠所有节点。
+  void collapseAll() => _state?._controllerCollapseAll();
+
+  /// 展开某个节点（`loadData` 存在时会触发加载）。
+  void expand(String key) => _state?._controllerExpand(key);
+
+  /// 折叠某个节点。
+  void collapse(String key) => _state?._controllerCollapse(key);
+
+  /// 受控地设置选中项（`selectionMode: multiple` 时就是多选集合）。
+  void select(List<String> keys) => _state?._controllerSelect(keys);
+
+  /// 滚动到某个节点（虚拟化与非虚拟化都可用）。
+  void scrollTo(String key) => _state?._controllerScrollTo(key);
 
   void _attach(_SemiTreeState state) {
     _state = state;
@@ -227,6 +310,10 @@ class SemiTree extends StatefulWidget {
     this.showClear = true,
     this.searchRender,
     this.renderLabel,
+    this.renderLabelWithState,
+    this.selectionMode,
+    this.selectedKeys,
+    this.onSelectionChange,
     this.loadData,
     this.loadedKeys,
     this.onLoad,
@@ -343,6 +430,22 @@ class SemiTree extends StatefulWidget {
   /// 标题渲染器。
   final SemiTreeLabelBuilder? renderLabel;
 
+  /// 带行状态的标题渲染器（本移植新增）。与 [renderLabel] 同时给时本项优先。
+  final SemiTreeStatefulLabelBuilder? renderLabelWithState;
+
+  /// 选择模式（本移植新增）。缺省时按 [multiple] 推断：`true` → checkbox，
+  /// `false` → single，保持与上游一致。
+  final SemiTreeSelectionMode? selectionMode;
+
+  /// 受控选中项（本移植新增）。
+  ///
+  /// 非 null 即受控：点击只通过 [onSelectionChange] 回调，不内部改态。
+  /// `selectionMode: multiple` 时它就是多选集合；`single` 下只会有一个。
+  final List<String>? selectedKeys;
+
+  /// 选中集合变化回调（本移植新增）。
+  final ValueChanged<Set<String>>? onSelectionChange;
+
   /// 异步加载（展开未加载节点时调用；完成后记入 loadedKeys）。
   final Future<void> Function(SemiTreeNodeData data)? loadData;
 
@@ -452,10 +555,26 @@ class _SemiTreeState extends State<SemiTree> {
   late Map<String, String> _valueEntities = <String, String>{};
 
   late Set<String> _expanded = <String>{};
+
+  /// 供 `SemiTreeController.scrollTo` 使用（虚拟化/普通列表共用）。
+  final ScrollController _listScrollController = ScrollController();
   late Set<String> _filteredExpanded = <String>{};
   late Set<String> _filteredKeys = <String>{};
   late Set<String> _filteredShownKeys = <String>{};
   late List<String> _selectedKeys = <String>[];
+
+  /// Shift 连选的锚点（行高亮多选模式用）。
+  String? _selectionAnchorKey;
+
+  /// 实际生效的选择模式：显式 `selectionMode` 优先，否则按 `multiple` 推断。
+  SemiTreeSelectionMode get _selectionMode =>
+      widget.selectionMode ??
+      (widget.multiple
+          ? SemiTreeSelectionMode.checkbox
+          : SemiTreeSelectionMode.single);
+
+  /// `selectedKeys` 非 null 即受控。
+  bool get _selectionControlled => widget.selectedKeys != null;
   late Set<String> _checked = <String>{};
   late Set<String> _halfChecked = <String>{};
   late Set<String> _realChecked = <String>{};
@@ -503,6 +622,10 @@ class _SemiTreeState extends State<SemiTree> {
     _loaded = widget.loadedKeys?.toSet() ?? <String>{};
     _initialExpanded();
     _syncSelectionFromValue(initial: true);
+    // 受控 `selectedKeys` 优先于 `value`（两者都为空时保持默认空选中）。
+    if (widget.selectedKeys != null) {
+      _selectedKeys = List<String>.of(widget.selectedKeys!);
+    }
     _refreshFlatten();
     widget.controller?._attach(this);
   }
@@ -513,6 +636,16 @@ class _SemiTreeState extends State<SemiTree> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller?._detach(this);
       widget.controller?._attach(this);
+    }
+    if (widget.selectedKeys != null &&
+        !listEquals(oldWidget.selectedKeys, widget.selectedKeys)) {
+      // build 紧跟着来，不需要 setState（在 didUpdateWidget 里调用也不合适）。
+      _selectedKeys = List<String>.of(widget.selectedKeys!);
+    }
+    if (!identical(oldWidget.selectionMode, widget.selectionMode) ||
+        oldWidget.multiple != widget.multiple) {
+      // 模式切换时清掉锚点，避免 Shift 连选取到上一个模式的残留。
+      _selectionAnchorKey = null;
     }
     var dataChanged = false;
     if (!identical(widget.treeData, _lastTreeData)) {
@@ -554,9 +687,90 @@ class _SemiTreeState extends State<SemiTree> {
 
   @override
   void dispose() {
+    _listScrollController.dispose();
     widget.controller?._detach(this);
     _internalHorizontalController?.dispose();
     super.dispose();
+  }
+
+  // -- controller ------------------------------------------------------------
+
+  /// 展开所有已知的非叶节点（`loadData` 存在的节点会触发一次加载）。
+  void _controllerExpandAll() {
+    final next = <String>{..._visibleExpanded};
+    for (final entity in _entities.values) {
+      if (!_isLeaf(entity)) {
+        next.add(entity.key);
+        if (widget.loadData != null) {
+          _loadNode(entity);
+        }
+      }
+    }
+    _applyExpanded(next);
+  }
+
+  /// 折叠所有节点。
+  void _controllerCollapseAll() => _applyExpanded(<String>{});
+
+  /// 展开单个节点。
+  void _controllerExpand(String key) {
+    final entity = _entities[key];
+    if (entity == null || _visibleExpanded.contains(key)) {
+      return;
+    }
+    _toggleExpand(entity);
+  }
+
+  /// 折叠单个节点。
+  void _controllerCollapse(String key) {
+    final entity = _entities[key];
+    if (entity == null || !_visibleExpanded.contains(key)) {
+      return;
+    }
+    _toggleExpand(entity);
+  }
+
+  /// 受控/非受控地设置选中集合。
+  void _controllerSelect(List<String> keys) {
+    if (!_selectionControlled) {
+      setState(() => _selectedKeys = List<String>.of(keys));
+    }
+    widget.onSelectionChange?.call(keys.toSet());
+  }
+
+  /// 滚动到某个节点（按 `_rows` 里的序号 × 行高）。
+  void _controllerScrollTo(String key) {
+    final index = _rows.indexWhere((row) => row.entity.key == key);
+    final itemSize = widget.virtualize?.itemSize;
+    if (index < 0 || itemSize == null) {
+      return;
+    }
+    if (_listScrollController.hasClients) {
+      _listScrollController.jumpTo(index * itemSize);
+    }
+  }
+
+  /// 统一提交展开集合（受控时只回调）。
+  void _applyExpanded(Set<String> keys) {
+    if (!_expandControlled) {
+      setState(() {
+        if (_searching) {
+          _filteredExpanded = keys;
+        } else {
+          _expanded = keys;
+        }
+        _motionKeys = <String>{};
+        _motionType = '';
+        _cachedFlatten = null;
+        _refreshFlatten();
+      });
+    }
+    final sample = keys.isEmpty
+        ? (_entities.values.isEmpty ? null : _entities.values.first)
+        : _entities[keys.first];
+    if (sample != null) {
+      widget.onExpand?.call(keys.toList(), keys.isNotEmpty, sample.data);
+    }
   }
 
   void _controllerSearch(String value) {
@@ -1099,14 +1313,63 @@ class _SemiTreeState extends State<SemiTree> {
     if (_isDisabled(entity)) {
       return;
     }
-    if (!widget.multiple) {
-      _handleSingleSelect(entity);
-    } else {
-      _handleMultipleSelect(entity);
+    switch (_selectionMode) {
+      case SemiTreeSelectionMode.single:
+        _handleSingleSelect(entity);
+      case SemiTreeSelectionMode.checkbox:
+        _handleMultipleSelect(entity);
+      case SemiTreeSelectionMode.multiple:
+        _handleHighlightMultiSelect(entity);
     }
     if (widget.expandAction == SemiTreeExpandAction.click) {
       _toggleExpand(entity);
     }
+  }
+
+  /// 行高亮多选（本移植新增）：Ctrl/⌘ 切换、Shift 连选、普通点击单选。
+  ///
+  /// 区间顺序取**拍平后的可见行**（`_flattenNodes`），和虚拟列表渲染顺序一致。
+  void _handleHighlightMultiSelect(_TreeEntity entity) {
+    final key = entity.key;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed && _selectionAnchorKey != null) {
+      final keys = <String>[
+        for (final node in _flattenNodes) node.entity.key,
+      ];
+      final anchor = keys.indexOf(_selectionAnchorKey!);
+      final index = keys.indexOf(key);
+      if (anchor >= 0 && index >= 0) {
+        final lo = anchor < index ? anchor : index;
+        final hi = anchor < index ? index : anchor;
+        _emitSelection(<String>{for (var i = lo; i <= hi; i++) keys[i]}, entity);
+        return; // 锚点保持不变，再 Shift 点击继续以它为准
+      }
+    }
+    if (keyboard.isControlPressed || keyboard.isMetaPressed) {
+      final next = <String>{..._selectedKeys};
+      if (!next.remove(key)) {
+        next.add(key);
+      }
+      _selectionAnchorKey = key;
+      _emitSelection(next, entity);
+      return;
+    }
+    _selectionAnchorKey = key;
+    _emitSelection(<String>{key}, entity);
+  }
+
+  /// 统一提交选中集合：受控时只回调，非受控时改内部状态。
+  void _emitSelection(Set<String> keys, _TreeEntity entity) {
+    final list = keys.toList();
+    widget.onSelect?.call(
+      entity.key,
+      keys.contains(entity.key),
+      entity.data,
+    );
+    if (!_selectionControlled) {
+      setState(() => _selectedKeys = list);
+    }
+    widget.onSelectionChange?.call(keys);
   }
 
   void _handleSingleSelect(_TreeEntity entity) {
@@ -1397,6 +1660,7 @@ class _SemiTreeState extends State<SemiTree> {
     final count = noData ? 1 : _rows.length;
     final list = ListView.builder(
       key: SemiTree.listKey,
+      controller: _listScrollController,
       padding: EdgeInsets.symmetric(vertical: t.spacingTreeOptionListPaddingY),
       itemExtent: virtualize.itemSize,
       itemCount: count,
@@ -1534,6 +1798,7 @@ class _SemiTreeState extends State<SemiTree> {
       treeIcon: widget.icon,
       expandIcon: widget.expandIcon,
       renderLabel: widget.renderLabel,
+      renderLabelWithState: widget.renderLabelWithState,
       keyword: _inputValue,
       expandAction: widget.expandAction,
       hasDoubleClick: widget.onDoubleClick != null,
@@ -1750,6 +2015,7 @@ class _TreeRow extends StatefulWidget {
     required this.treeIcon,
     required this.expandIcon,
     required this.renderLabel,
+    required this.renderLabelWithState,
     required this.keyword,
     required this.expandAction,
     required this.hasDoubleClick,
@@ -1779,6 +2045,9 @@ class _TreeRow extends StatefulWidget {
   final Object? treeIcon;
   final Object? expandIcon;
   final SemiTreeLabelBuilder? renderLabel;
+
+  /// 带行状态的标题渲染器（本移植新增）。与 [renderLabel] 同时给时本项优先。
+  final SemiTreeStatefulLabelBuilder? renderLabelWithState;
   final String keyword;
   final SemiTreeExpandAction expandAction;
   final bool hasDoubleClick;
@@ -2077,7 +2346,21 @@ class _TreeRowState extends State<_TreeRow> {
   ) {
     final label = widget.data.label;
     final Widget content;
-    if (widget.renderLabel != null) {
+    if (widget.renderLabelWithState != null) {
+      content = widget.renderLabelWithState!(
+        SemiTreeRowState(
+          key: widget.eventKey,
+          level: widget.level,
+          selected: widget.props.selected,
+          expanded: widget.props.expanded,
+          loading: widget.props.loading,
+          leaf: widget.isLeaf,
+          disabled: widget.disabled,
+          hasChildren: !widget.isLeaf,
+        ),
+        widget.data,
+      );
+    } else if (widget.renderLabel != null) {
       content = widget.renderLabel!(label, widget.data, widget.keyword);
     } else if (label is Widget) {
       content = label;

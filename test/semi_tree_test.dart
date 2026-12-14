@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,60 @@ const data = <SemiTreeNodeData>[
   ),
   SemiTreeNodeData(key: 'd', label: 'D', isLeaf: true),
 ];
+
+Future<void> pumpTree(WidgetTester tester, Widget tree) async {
+  await tester.binding.setSurfaceSize(const Size(800, 600));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(host(tree));
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapRow(
+  WidgetTester tester,
+  String label, {
+  bool control = false,
+  bool shift = false,
+}) async {
+  final keyboard = HardwareKeyboard.instance;
+  if (control) {
+    await keyboard.handleKeyEvent(
+      const KeyDownEvent(
+        physicalKey: PhysicalKeyboardKey.controlLeft,
+        logicalKey: LogicalKeyboardKey.controlLeft,
+        timeStamp: Duration.zero,
+      ),
+    );
+  }
+  if (shift) {
+    await keyboard.handleKeyEvent(
+      const KeyDownEvent(
+        physicalKey: PhysicalKeyboardKey.shiftLeft,
+        logicalKey: LogicalKeyboardKey.shiftLeft,
+        timeStamp: Duration.zero,
+      ),
+    );
+  }
+  await tester.tap(find.text(label).first);
+  await tester.pumpAndSettle();
+  if (control) {
+    await keyboard.handleKeyEvent(
+      const KeyUpEvent(
+        physicalKey: PhysicalKeyboardKey.controlLeft,
+        logicalKey: LogicalKeyboardKey.controlLeft,
+        timeStamp: Duration.zero,
+      ),
+    );
+  }
+  if (shift) {
+    await keyboard.handleKeyEvent(
+      const KeyUpEvent(
+        physicalKey: PhysicalKeyboardKey.shiftLeft,
+        logicalKey: LogicalKeyboardKey.shiftLeft,
+        timeStamp: Duration.zero,
+      ),
+    );
+  }
+}
 
 Finder expandArrow(String key) => find.byKey(ValueKey('tree-expand-$key'));
 
@@ -1233,4 +1288,116 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group(
+    'selectionMode / selectedKeys / controller / renderLabelWithState（新增能力）',
+    () {
+      testWidgets('multiple：行高亮多选，Ctrl 切换、Shift 连选、无复选框', (tester) async {
+        final selected = <Set<String>>[];
+        await pumpTree(
+          tester,
+          SemiTree(
+            treeData: data,
+            defaultExpandAll: true,
+            selectionMode: SemiTreeSelectionMode.multiple,
+            onSelectionChange: selected.add,
+          ),
+        );
+
+        // 没有 checkbox。
+        expect(find.byType(SemiCheckbox), findsNothing);
+
+        // 普通点击：只选它。
+        await tapRow(tester, 'B');
+        expect(selected.last, <String>{'b'});
+
+        // Ctrl 点击：切换（追加）。fixture 里 C 是 disabled，点它不响应。
+        await tapRow(tester, 'D', control: true);
+        expect(selected.last, <String>{'b', 'd'});
+
+        // Ctrl 再点：移除。
+        await tapRow(tester, 'D', control: true);
+        expect(selected.last, <String>{'b'});
+
+        // 重新点击 B 把锚点放回 B，再 Shift 点到 D（拍平顺序 a,b,c,d）。
+        await tapRow(tester, 'B');
+        await tapRow(tester, 'D', shift: true);
+        expect(selected.last, containsAll(<String>{'b', 'c', 'd'}));
+      });
+
+      testWidgets('selectedKeys 受控：点击只回调，不改内部高亮', (tester) async {
+        final changes = <Set<String>>[];
+        await pumpTree(
+          tester,
+          SemiTree(
+            treeData: data,
+            defaultExpandAll: true,
+            selectionMode: SemiTreeSelectionMode.multiple,
+            selectedKeys: const <String>['b'],
+            onSelectionChange: changes.add,
+          ),
+        );
+
+        await tapRow(tester, 'D');
+        expect(changes.last, <String>{'d'});
+        // 受控：B 仍然高亮（tree 不从回调里改态）。
+        expect(rowBg(tester, 'B'), isNotNull);
+      });
+
+      testWidgets('renderLabelWithState 拿得到 selected / level / expanded', (
+        tester,
+      ) async {
+        final seen = <String, SemiTreeRowState>{};
+        await pumpTree(
+          tester,
+          SemiTree(
+            treeData: data,
+            defaultExpandAll: true,
+            selectionMode: SemiTreeSelectionMode.multiple,
+            selectedKeys: const <String>['b'],
+            renderLabelWithState: (state, node) {
+              seen[node.key] = state;
+              return Text('${node.key}${state.selected ? '*' : ''}');
+            },
+          ),
+        );
+
+        expect(seen['b']!.selected, isTrue);
+        expect(seen['b']!.level, 1);
+        expect(seen['a']!.level, 0);
+        expect(seen['a']!.expanded, isTrue);
+        expect(find.text('b*'), findsOneWidget);
+      });
+
+      testWidgets('controller：expandAll / collapseAll / select 生效', (
+        tester,
+      ) async {
+        final controller = SemiTreeController();
+        final changes = <Set<String>>[];
+        await pumpTree(
+          tester,
+          SemiTree(
+            treeData: data,
+            controller: controller,
+            selectionMode: SemiTreeSelectionMode.multiple,
+            onSelectionChange: changes.add,
+          ),
+        );
+
+        expect(find.text('B'), findsNothing, reason: '默认折叠');
+
+        controller.expandAll();
+        await tester.pumpAndSettle();
+        expect(find.text('B'), findsOneWidget);
+
+        controller.collapseAll();
+        await tester.pumpAndSettle();
+        expect(find.text('B'), findsNothing);
+
+        controller.select(const <String>['b', 'd']);
+        await tester.pumpAndSettle();
+        expect(changes.last, <String>{'b', 'd'});
+      });
+    },
+  );
 }
