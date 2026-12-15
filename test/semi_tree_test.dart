@@ -127,23 +127,30 @@ Finder expandArrow(String key) => find.byKey(ValueKey('tree-expand-$key'));
 
 /// 行底色（block 模式）——最外层 AnimatedContainer；标题文字区底色（非 block）
 /// 是最近层 AnimatedContainer（labelBg）。
+/// 行状态底色。现在两种模式都走 `SemiTreeRowBackgroundPainter`，所以从
+/// `CustomPaint.painter` 上读，而不是看 `AnimatedContainer.decoration`。
 Color? rowBg(WidgetTester tester, String label) {
-  final boxes = find
-      .ancestor(of: find.text(label), matching: find.byType(AnimatedContainer))
+  final paints = find
+      .ancestor(of: find.text(label), matching: find.byType(CustomPaint))
       .evaluate()
+      .map((e) => e.widget as CustomPaint)
+      .where((w) => w.painter is SemiTreeRowBackgroundPainter)
       .toList();
-  final decoration =
-      (boxes.last.widget as AnimatedContainer).decoration as BoxDecoration?;
-  return decoration?.color;
+  if (paints.isEmpty) {
+    return null;
+  }
+  return (paints.first.painter! as SemiTreeRowBackgroundPainter).rowColor;
 }
 
+/// 标题区底色：同样由 `SemiTreeRowBackgroundPainter` 画（`labelColor`）。
 Color? labelBg(WidgetTester tester, String label) {
-  final box = find
-      .ancestor(of: find.text(label), matching: find.byType(AnimatedContainer))
-      .first;
-  final decoration =
-      tester.widget<AnimatedContainer>(box).decoration as BoxDecoration?;
-  return decoration?.color;
+  final paints = find
+      .ancestor(of: find.text(label), matching: find.byType(CustomPaint))
+      .evaluate()
+      .map((e) => (e.widget as CustomPaint).painter)
+      .whereType<SemiTreeRowBackgroundPainter>()
+      .toList();
+  return paints.isEmpty ? null : paints.first.labelColor;
 }
 
 // -- theme field table -------------------------------------------------------
@@ -1404,25 +1411,16 @@ void main() {
           ),
         );
 
-        // 选中行（B）的整行底色是带圆角的 BoxDecoration。
-        final decorations = find
-            .ancestor(
-              of: find.text('B'),
-              matching: find.byType(AnimatedContainer),
-            )
+        // 选中行（B）的整行底色由 painter 绘制，直接读它的半径与颜色。
+        final painters = find
+            .ancestor(of: find.text('B'), matching: find.byType(CustomPaint))
             .evaluate()
-            .map((e) => (e.widget as AnimatedContainer).decoration)
-            .whereType<BoxDecoration>()
+            .map((e) => (e.widget as CustomPaint).painter)
+            .whereType<SemiTreeRowBackgroundPainter>()
             .toList();
-        expect(
-          decorations.any(
-            (d) =>
-                d.borderRadius == BorderRadius.circular(6) &&
-                (d.color?.a ?? 0) > 0,
-          ),
-          isTrue,
-          reason: '选中行底色应当是 6px 圆角',
-        );
+        expect(painters, isNotEmpty, reason: '选中行应当有背景 painter');
+        expect(painters.first.rowRadius, 6);
+        expect(painters.first.rowColor.a, greaterThan(0));
       });
 
       testWidgets('controller：expandAll / collapseAll / select 生效', (

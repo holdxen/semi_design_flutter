@@ -216,8 +216,10 @@ class SemiTreeRowState {
 ///
 /// 与 [SemiTreeLabelBuilder] 的区别是能看到「选中/展开/加载中/层级」，适合把
 /// 一整行做成自定义组件（图标 + 文本 + 徽标）。两者同时给时本构建器优先。
-typedef SemiTreeStatefulLabelBuilder =
-    Widget Function(SemiTreeRowState state, SemiTreeNodeData data);
+typedef SemiTreeStatefulLabelBuilder = Widget Function(
+  SemiTreeRowState state,
+  SemiTreeNodeData data,
+);
 
 /// Imperative handle for tree search / expand / selection.
 ///
@@ -1356,15 +1358,15 @@ class _SemiTreeState extends State<SemiTree> {
     final key = entity.key;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isShiftPressed && _selectionAnchorKey != null) {
-      final keys = <String>[
-        for (final node in _flattenNodes) node.entity.key,
-      ];
+      final keys = <String>[for (final node in _flattenNodes) node.entity.key];
       final anchor = keys.indexOf(_selectionAnchorKey!);
       final index = keys.indexOf(key);
       if (anchor >= 0 && index >= 0) {
         final lo = anchor < index ? anchor : index;
         final hi = anchor < index ? index : anchor;
-        _emitSelection(<String>{for (var i = lo; i <= hi; i++) keys[i]}, entity);
+        _emitSelection(<String>{
+          for (var i = lo; i <= hi; i++) keys[i],
+        }, entity);
         return; // 锚点保持不变，再 Shift 点击继续以它为准
       }
     }
@@ -1384,11 +1386,7 @@ class _SemiTreeState extends State<SemiTree> {
   /// 统一提交选中集合：受控时只回调，非受控时改内部状态。
   void _emitSelection(Set<String> keys, _TreeEntity entity) {
     final list = keys.toList();
-    widget.onSelect?.call(
-      entity.key,
-      keys.contains(entity.key),
-      entity.data,
-    );
+    widget.onSelect?.call(entity.key, keys.contains(entity.key), entity.data);
     if (!_selectionControlled) {
       setState(() => _selectedKeys = list);
     }
@@ -1690,7 +1688,9 @@ class _SemiTreeState extends State<SemiTree> {
       ListView.builder(
         key: SemiTree.listKey,
         controller: _listScrollController,
-        padding: EdgeInsets.symmetric(vertical: t.spacingTreeOptionListPaddingY),
+        padding: EdgeInsets.symmetric(
+          vertical: t.spacingTreeOptionListPaddingY,
+        ),
         itemExtent: virtualize.itemSize,
         itemCount: count,
         itemBuilder: (context, index) => noData
@@ -1759,7 +1759,9 @@ class _SemiTreeState extends State<SemiTree> {
       widget.scrollWrap,
       SingleChildScrollView(
         key: SemiTree.listKey,
-        padding: EdgeInsets.symmetric(vertical: t.spacingTreeOptionListPaddingY),
+        padding: EdgeInsets.symmetric(
+          vertical: t.spacingTreeOptionListPaddingY,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: children,
@@ -1931,8 +1933,12 @@ class _TreeHorizontalLayout {
 ///   绘可见部分并重新圆角，避免被 offset 裁成直角。
 ///
 /// `super(repaint: controller)` 让滚动只触发 repaint，不重建 widget。
-class _TreeRowBackgroundPainter extends CustomPainter {
-  _TreeRowBackgroundPainter({
+/// 树行的状态背景（hover / 按下 / 选中）。
+///
+/// 公开是为了让外部（测试、以及把树行重绘到别处的调用方）能读到实际绘制的
+/// 颜色；正常使用不需要实例化。
+class SemiTreeRowBackgroundPainter extends CustomPainter {
+  SemiTreeRowBackgroundPainter({
     required this.controller,
     required this.viewportWidth,
     required this.rowKey,
@@ -1943,8 +1949,11 @@ class _TreeRowBackgroundPainter extends CustomPainter {
     required this.labelRadius,
   }) : super(repaint: controller);
 
-  final ScrollController controller;
-  final double viewportWidth;
+  /// 横向滚动控制器；`null` 表示不滚动（可见区 = 行宽）。
+  final ScrollController? controller;
+
+  /// 视口宽度；`null` 表示不滚动，取 `paint` 拿到的行宽。
+  final double? viewportWidth;
   final GlobalKey rowKey;
   final GlobalKey labelKey;
   final Color rowColor;
@@ -1955,14 +1964,16 @@ class _TreeRowBackgroundPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // 内容宽 C = 行宽；可见区间按 axisDirection 换算到内容坐标。
+    final scroll = controller;
+    final vw = viewportWidth ?? size.width;
     double vStart = 0;
-    if (controller.hasClients) {
-      final pos = controller.position;
+    if (scroll != null && scroll.hasClients) {
+      final pos = scroll.position;
       vStart = pos.axisDirection == AxisDirection.left
-          ? size.width - viewportWidth - pos.pixels
+          ? size.width - vw - pos.pixels
           : pos.pixels;
     }
-    final vEnd = vStart + viewportWidth;
+    final vEnd = vStart + vw;
 
     _paintRect(
       canvas,
@@ -2020,7 +2031,7 @@ class _TreeRowBackgroundPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TreeRowBackgroundPainter oldDelegate) {
+  bool shouldRepaint(SemiTreeRowBackgroundPainter oldDelegate) {
     return oldDelegate.rowColor != rowColor ||
         oldDelegate.labelColor != labelColor ||
         oldDelegate.rowRadius != rowRadius ||
@@ -2280,23 +2291,15 @@ class _TreeRowState extends State<_TreeRow> {
           _downPosition = null;
           setState(() => _pressed = false);
         },
-        child: widget.horizontal == null
-            ? AnimatedContainer(
-                duration: t.transitionDurationTreeOptionBg,
-                curve: t.transitionFunctionTreeOptionBg,
-                decoration: BoxDecoration(
-                  color: widget.blockNode ? rowBg : const Color(0x00000000),
-                  borderRadius: widget.rowBorderRadius == null
-                      ? null
-                      : BorderRadius.circular(widget.rowBorderRadius!),
-                  // tree.scss:59 `transform: scale(...)`（token = scale(1,1) 恒等；
-                  // ★上游编译产物 transform: scale(scale(1,1)) 无效 CSS bug 留档）。
-                  // transitionDelayTreeOptionBg：tree.scss:57 delay 槽
-                  // AnimatedContainer 无对应——注释引用（0ms 恒等）。
-                ),
-                child: rowContent,
-              )
-            : _buildHorizontalBackground(t, rowBg, labelBg, rowContent),
+        // 不管有没有横向滚动，背景都走同一条 CustomPaint 路径：
+        // 不滚动时视口 = 行宽（等价于原来的整行圆角底色）。
+        child: _buildRowBackground(
+          t,
+          widget.blockNode ? rowBg : const Color(0x00000000),
+          labelBg,
+          rowContent,
+          horizontal: widget.horizontal,
+        ),
       ),
     );
     body = Transform.scale(
@@ -2328,15 +2331,20 @@ class _TreeRowState extends State<_TreeRow> {
     _childClaimed = true;
   }
 
-  /// 水平滚动模式的状态背景：用 [_TreeRowBackgroundPainter] 按可见区间重绘，
-  /// 颜色过渡用 [TweenAnimationBuilder] 保留 transition 观感（滚动时只 repaint）。
-  Widget _buildHorizontalBackground(
+  /// 行状态背景：**统一**走 [SemiTreeRowBackgroundPainter]。
+  ///
+  /// 不滚动时视口 = 行宽（`viewportWidth: null`），画出来和以前的
+  /// `AnimatedContainer` 一致；滚动时按「背景 ∩ 视口」重绘、重新圆角。
+  /// 颜色过渡用 [TweenAnimationBuilder] 保留 transition 观感
+  /// （`transform: scale(scale(1,1))` 是上游编译产物的无效 CSS bug，留档；
+  /// `transitionDelayTreeOptionBg` 是 tree.scss:57 的 delay 槽，同样恒等 0ms）。
+  Widget _buildRowBackground(
     SemiResolvedTreeThemeData t,
     Color rowBg,
     Color labelBg,
-    Widget child,
-  ) {
-    final horizontal = widget.horizontal!;
+    Widget child, {
+    required _TreeHorizontalLayout? horizontal,
+  }) {
     return TweenAnimationBuilder<Color?>(
       duration: t.transitionDurationTreeOptionBg,
       curve: t.transitionFunctionTreeOptionBg,
@@ -2347,15 +2355,15 @@ class _TreeRowState extends State<_TreeRow> {
         tween: ColorTween(end: labelBg),
         builder: (context, labelColor, _) => CustomPaint(
           key: _rowKey,
-          painter: _TreeRowBackgroundPainter(
-            controller: horizontal.controller,
-            viewportWidth: horizontal.viewportWidth,
+          painter: SemiTreeRowBackgroundPainter(
+            controller: horizontal?.controller,
+            viewportWidth: horizontal?.viewportWidth,
             rowKey: _rowKey,
             labelKey: _labelKey,
             rowColor: rowColor ?? rowBg,
             labelColor: labelColor ?? labelBg,
             rowRadius:
-                horizontal.backgroundBorderRadius ??
+                horizontal?.backgroundBorderRadius ??
                 widget.rowBorderRadius ??
                 0,
             labelRadius: t.radiusTreeCheckboxAddon,
@@ -2445,11 +2453,12 @@ class _TreeRowState extends State<_TreeRow> {
       key: _labelKey,
       // tree.scss:92-103 `-label-text` / `checkbox-addon`：圆角 checkbox addon
       // + hover fill-0 / active fill-1（block 模式被覆盖为透明）。
-      // 水平滚动模式底色由 _TreeRowBackgroundPainter 绘制（此处置透明）。
+      // 底色**统一**由 `SemiTreeRowBackgroundPainter` 画（含 label 那块），
+      // 这里保持透明，避免重复绘制。
       duration: t.transitionDurationTreeOptionBg,
       curve: t.transitionFunctionTreeOptionBg,
       decoration: BoxDecoration(
-        color: widget.horizontal == null ? labelBg : const Color(0x00000000),
+        color: const Color(0x00000000),
         borderRadius: BorderRadius.circular(t.radiusTreeCheckboxAddon),
       ),
       child: DefaultTextStyle.merge(
