@@ -1263,6 +1263,7 @@ class _ModalConfig {
     this.centered,
     this.maskClosable,
     this.closeOnEsc,
+    this.closable = true,
     this.fullScreen = false,
     this.motion = true,
     this.footerFill = false,
@@ -1288,6 +1289,7 @@ class _ModalConfig {
     centered: w.centered,
     maskClosable: w.maskClosable,
     closeOnEsc: w.closeOnEsc,
+    closable: w.closable,
     fullScreen: w.fullScreen,
     motion: w.motion,
     footerFill: w.footerFill,
@@ -1312,6 +1314,7 @@ class _ModalConfig {
   final bool? centered;
   final bool? maskClosable;
   final bool? closeOnEsc;
+  final bool closable;
   final bool fullScreen;
   final bool motion;
   final bool footerFill;
@@ -1336,6 +1339,7 @@ class _ModalConfig {
     bool? centered,
     bool? maskClosable,
     bool? closeOnEsc,
+    bool? closable,
     bool? fullScreen,
     bool? draggable,
   }) => _ModalConfig(
@@ -1357,6 +1361,7 @@ class _ModalConfig {
     centered: centered ?? this.centered,
     maskClosable: maskClosable ?? this.maskClosable,
     closeOnEsc: closeOnEsc ?? this.closeOnEsc,
+    closable: closable ?? this.closable,
     fullScreen: fullScreen ?? this.fullScreen,
     motion: motion,
     footerFill: footerFill,
@@ -1521,15 +1526,18 @@ class _ModalContentState extends State<_ModalContent> {
               child: icon,
             ),
           );
-    final closer = SemiButton(
-      null,
-      icon: const SemiIcon(SemiIcons.close),
-      type: SemiButtonType.tertiary,
-      variant: SemiButtonVariant.borderless,
-      size: SemiButtonSize.small,
-      semanticsLabel: SemiLocalizations.of(context).close,
-      onPressed: onClose,
-    );
+    // `closable: false` 时不渲染关闭按钮（上游 `closable` 语义；此前只拦了 Esc）。
+    final Widget? closer = config.closable
+        ? SemiButton(
+            null,
+            icon: const SemiIcon(SemiIcons.close),
+            type: SemiButtonType.tertiary,
+            variant: SemiButtonVariant.borderless,
+            size: SemiButtonSize.small,
+            semanticsLabel: SemiLocalizations.of(context).close,
+            onPressed: onClose,
+          )
+        : null;
 
     final hasHeader = config.title != null || isConfirm;
     final Widget? header = hasHeader
@@ -1557,7 +1565,7 @@ class _ModalContentState extends State<_ModalContent> {
                     _ => SemiTitle(config.title?.toString() ?? '', heading: 5),
                   },
                 ),
-                closer,
+                ?closer,
               ],
             ),
           )
@@ -1666,7 +1674,7 @@ class _ModalContentState extends State<_ModalContent> {
                     children: [
                       ?iconSlot,
                       Expanded(child: _slot(config.content)),
-                      closer,
+                      ?closer,
                     ],
                   ),
                 )
