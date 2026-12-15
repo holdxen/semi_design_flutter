@@ -10015,6 +10015,26 @@ void main() {
       );
     });
 
+    testWidgets('the trailing edge past the last column is not a resize '
+        'edge when resizing is disabled', (tester) async {
+      // Regression: with `allowResize` false, hovering the out-of-bounds
+      // padding right of the last column still showed the col-resize cursor
+      // because `_hoveredOnEdge` was not gated on `allowResize` — yet a drag
+      // there does nothing (`_detectResizeStart` bails out).
+      expect(
+        await cursorAt(tester, at: const Offset(103, 15), allowResize: false),
+        isNot(SystemMouseCursors.resizeColumn),
+      );
+    });
+
+    testWidgets('the trailing edge past the last column shows the resize '
+        'cursor when resizing is enabled', (tester) async {
+      expect(
+        await cursorAt(tester, at: const Offset(103, 15), allowResize: true),
+        SystemMouseCursors.resizeColumn,
+      );
+    });
+
     testWidgets('an edge you cannot resize through is not a resize edge', (
       tester,
     ) async {

@@ -1585,12 +1585,19 @@ class _SemiDataGridState extends State<SemiDataGrid>
     required bool includeRendererClaim,
   }) {
     final p = widget.props;
-    // `canDrag || isResizing ? "col-resize"` (`:973-980`), where
-    // `canDrag = hoveredOnEdge`. Both edge kinds count: this port's
-    // [_hoveredOnEdge] is the out-of-bounds padding that `_detectResizeStart`
-    // uses to resize the last column, and [_onHeaderResizeEdge] is upstream's.
+    // `canDrag || isResizing ? "col-resize"` (`:973-980`). Resizing only
+    // happens when `allowResize == true` (`_detectResizeStart` bails out
+    // otherwise: `data-grid-dnd.tsx:154` for the trailing edge, and the header
+    // edge arm), so the cursor must be gated the same way — otherwise the
+    // out-of-bounds padding past the last column shows the resize cursor even
+    // though a drag can never resize anything. `_onHeaderResizeEdge` already
+    // checks `allowResize`; `_hoveredOnEdge` (the out-of-bounds edge) and
+    // `isResizing` are the ones that were missing it.
+    final canResize = p.allowResize == true;
     final wantsResize =
-        p.isResizing || _hoveredOnEdge || _onHeaderResizeEdge(args);
+        (p.isResizing && canResize) ||
+        (_hoveredOnEdge && canResize) ||
+        _onHeaderResizeEdge(args);
     if (wantsResize) return SystemMouseCursors.resizeColumn;
 
     // `overFill || isFilling ? "crosshair"` (`:978-981`).
