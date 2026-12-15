@@ -1691,7 +1691,9 @@ class _SemiTreeState extends State<SemiTree> {
         padding: EdgeInsets.symmetric(
           vertical: t.spacingTreeOptionListPaddingY,
         ),
-        itemExtent: virtualize.itemSize,
+        // 空态不是普通行：`emptyContent` 可能是插图+文案（远高于行高），
+        // 固定 itemExtent 会把它裁掉，所以空态时放开高度约束。
+        itemExtent: noData ? null : virtualize.itemSize,
         itemCount: count,
         itemBuilder: (context, index) => noData
             ? _buildEmpty(t, global, rtl)

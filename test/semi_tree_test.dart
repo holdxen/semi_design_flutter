@@ -1376,6 +1376,24 @@ void main() {
         expect(find.text('b*'), findsOneWidget);
       });
 
+      testWidgets('emptyContent 不被行高裁剪（虚拟化）', (tester) async {
+        await pumpTree(
+          tester,
+          const SemiTree(
+            treeData: <SemiTreeNodeData>[],
+            virtualize: SemiTreeVirtualize(itemSize: 30),
+            emptyContent: SizedBox(key: ValueKey('empty-probe'), height: 200),
+          ),
+        );
+
+        expect(find.byKey(const ValueKey('empty-probe')), findsOneWidget);
+        expect(
+          tester.getSize(find.byKey(const ValueKey('empty-probe'))).height,
+          200,
+          reason: '空态内容高于 itemSize 时不能被压扁',
+        );
+      });
+
       testWidgets('expandIconSize：箭头图标与槽宽一起变大', (tester) async {
         await pumpTree(
           tester,
