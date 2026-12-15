@@ -1719,42 +1719,41 @@ class _SemiTreeState extends State<SemiTree> {
     final rows = _motionType == 'hide' && _cachedFlatten != null
         ? _cachedFlatten!
         : _rows;
-    final children = <Widget>[];
     if (noData) {
-      children.add(_buildEmpty(t, global, rtl));
-    } else {
-      var index = 0;
-      while (index < rows.length) {
-        final row = rows[index];
-        if (_motionKeys.contains(row.entity.key)) {
-          final group = <Widget>[];
-          while (index < rows.length &&
-              _motionKeys.contains(rows[index].entity.key)) {
-            group.add(
-              _buildRow(context, t, global, rtl, rows[index], horizontal),
-            );
-            index++;
-          }
-          children.add(
-            _TreeMotionBlock(
-              key: ValueKey('motion-${row.entity.key}'),
-              expand: _motionType != 'hide',
-              duration: _TreeMetrics.collapsibleDuration,
-              onMotionEnd: () => setState(() {
-                _motionKeys = <String>{};
-                _motionType = '';
-                _cachedFlatten = null;
-              }),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: group,
-              ),
-            ),
+      return Center(child: _buildEmpty(t, global, rtl));
+    }
+    final children = <Widget>[];
+    var index = 0;
+    while (index < rows.length) {
+      final row = rows[index];
+      if (_motionKeys.contains(row.entity.key)) {
+        final group = <Widget>[];
+        while (index < rows.length &&
+            _motionKeys.contains(rows[index].entity.key)) {
+          group.add(
+            _buildRow(context, t, global, rtl, rows[index], horizontal),
           );
-        } else {
-          children.add(_buildRow(context, t, global, rtl, row, horizontal));
           index++;
         }
+        children.add(
+          _TreeMotionBlock(
+            key: ValueKey('motion-${row.entity.key}'),
+            expand: _motionType != 'hide',
+            duration: _TreeMetrics.collapsibleDuration,
+            onMotionEnd: () => setState(() {
+              _motionKeys = <String>{};
+              _motionType = '';
+              _cachedFlatten = null;
+            }),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: group,
+            ),
+          ),
+        );
+      } else {
+        children.add(_buildRow(context, t, global, rtl, row, horizontal));
+        index++;
       }
     }
     return applySemiScrollWrap(
@@ -1799,9 +1798,13 @@ class _SemiTreeState extends State<SemiTree> {
       null => emptyText,
     };
     return Padding(
+      // 文字空态保持行内缩进；调用方给了自定义 `emptyContent`（比如整块的
+      // 空态组件）时不再加横向内边距——否则它会比别的容器里的同一组件窄。
       padding: EdgeInsets.symmetric(
         vertical: t.spacingTreeOptionPaddingTop,
-        horizontal: t.spacingTreeOptionLevel1PaddingLeft,
+        horizontal: widget.emptyContent is Widget
+            ? 0
+            : t.spacingTreeOptionLevel1PaddingLeft,
       ),
       child: Center(key: SemiTree.emptyKey, child: content),
     );
