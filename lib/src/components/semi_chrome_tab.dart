@@ -128,6 +128,8 @@ class SemiChromeTab extends StatefulWidget {
     this.onGroupDelete,
     this.renderTabIcon,
     this.renderTabTooltip,
+    this.leading,
+    this.trailing,
   });
 
   final List<SemiChromeTabItem> tabs;
@@ -166,6 +168,21 @@ class SemiChromeTab extends StatefulWidget {
 
   /// Custom tooltip content. Returning null disables the tooltip for that tab.
   final Widget? Function(SemiChromeTabItem tab)? renderTabTooltip;
+
+  /// Widget placed before the tab viewport, e.g. an inset that keeps the first
+  /// tab clear of the macOS traffic-light buttons when the strip doubles as a
+  /// window title bar.
+  ///
+  /// The slot is stretched to the strip height and does not receive tab
+  /// gestures; it takes its own width.
+  final Widget? leading;
+
+  /// Widget placed after the tab viewport and the group button, e.g. custom
+  /// window controls (minimize / maximize / close) on desktop platforms.
+  ///
+  /// The slot is stretched to the strip height and does not receive tab
+  /// gestures; it takes its own width.
+  final Widget? trailing;
 
   @override
   State<SemiChromeTab> createState() => _SemiChromeTabState();
@@ -757,6 +774,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              if (widget.leading != null) widget.leading!,
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) =>
@@ -764,6 +782,7 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
                 ),
               ),
               if (!widget.hideGroupButton) _buildGroupButton(context, theme),
+              if (widget.trailing != null) widget.trailing!,
             ],
           ),
         ),

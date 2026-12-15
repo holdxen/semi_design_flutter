@@ -107,6 +107,8 @@ SemiChromeTab _tabs({
   ValueChanged<String>? onGroupDelete,
   Widget? Function(SemiChromeTabItem tab)? renderTabIcon,
   Widget? Function(SemiChromeTabItem tab)? renderTabTooltip,
+  Widget? leading,
+  Widget? trailing,
 }) => SemiChromeTab(
   tabs: tabs,
   activeTabId: activeTabId,
@@ -130,6 +132,8 @@ SemiChromeTab _tabs({
   onGroupDelete: onGroupDelete,
   renderTabIcon: renderTabIcon,
   renderTabTooltip: renderTabTooltip,
+  leading: leading,
+  trailing: trailing,
 );
 
 ScrollPosition _scrollPosition(WidgetTester tester) => tester
@@ -1159,5 +1163,133 @@ void main() {
     expect(resolved.chromeTabHeight, 48);
     expect(resolved.chromeTabRadius, 12);
     expect(tester.getSize(find.byType(SemiChromeTab)).height, 48);
+  });
+
+  group('leading / trailing slots', () {
+    const leadingKey = ValueKey<String>('slot-leading');
+    const trailingKey = ValueKey<String>('slot-trailing');
+    Finder tabBox(String id) =>
+        find.byKey(ValueKey<String>('semi-chrome-tab-$id'));
+
+    testWidgets('no slots keeps the first tab at the strip origin', (
+      tester,
+    ) async {
+      await pumpHost(tester, _tabs(tabs: manyTabs(2), activeTabId: 't0'));
+      final strip = tester.getRect(find.byType(SemiChromeTab));
+      expect(strip.left, 0);
+      expect(tester.getRect(tabBox('t0')).left, strip.left);
+    });
+
+    testWidgets('leading shifts the first tab and stretches to strip height', (
+      tester,
+    ) async {
+      String? activated;
+      await pumpHost(
+        tester,
+        _tabs(
+          tabs: manyTabs(2),
+          activeTabId: 't0',
+          leading: const SizedBox(key: leadingKey, width: 72),
+          onTabActivate: (id) => activated = id,
+        ),
+      );
+      final strip = tester.getRect(find.byType(SemiChromeTab));
+      final slot = tester.getRect(find.byKey(leadingKey));
+      expect(slot.left, strip.left);
+      expect(slot.width, 72);
+      expect(slot.height, strip.height);
+
+      final first = tester.getRect(tabBox('t0'));
+      final second = tester.getRect(tabBox('t1'));
+      expect(first.left, strip.left + 72);
+      expect(first.right, lessThanOrEqualTo(second.left));
+
+      // The slot does not take tab gestures; the shifted tabs still receive
+      // theirs.
+      await tester.tapAt(slot.center);
+      await tester.pump();
+      expect(activated, isNull);
+      await tester.tap(tabBox('t1'));
+      await tester.pump();
+      expect(activated, 't1');
+      expect(_flexOverflows(tester), isEmpty);
+    });
+
+    testWidgets('trailing sits at the right edge, after the add button', (
+      tester,
+    ) async {
+      await pumpHost(
+        tester,
+        _tabs(
+          tabs: manyTabs(2),
+          activeTabId: 't0',
+          trailing: const SizedBox(key: trailingKey, width: 138),
+        ),
+      );
+      final strip = tester.getRect(find.byType(SemiChromeTab));
+      final trailing = tester.getRect(find.byKey(trailingKey));
+      expect(trailing.right, strip.right);
+      expect(trailing.width, 138);
+      expect(trailing.height, strip.height);
+      final add = tester.getRect(byLabel('Add tab'));
+      expect(add.right, lessThanOrEqualTo(trailing.left));
+      expect(_flexOverflows(tester), isEmpty);
+    });
+
+    testWidgets('group button stays before trailing', (tester) async {
+      await pumpHost(
+        tester,
+        _tabs(
+          tabs: manyTabs(2),
+          activeTabId: 't0',
+          groups: const <SemiChromeTabGroup>[
+            SemiChromeTabGroup(id: 'g', name: 'G'),
+          ],
+          activeGroupId: 'g',
+          trailing: const SizedBox(key: trailingKey, width: 138),
+        ),
+      );
+      final trailing = tester.getRect(find.byKey(trailingKey));
+      final group = tester.getRect(byLabel('Select group'));
+      expect(group.right, lessThanOrEqualTo(trailing.left));
+      expect(_flexOverflows(tester), isEmpty);
+    });
+
+    testWidgets('both slots with many tabs: no overlap, overflow or drift', (
+      tester,
+    ) async {
+      await pumpHost(
+        tester,
+        _tabs(
+          tabs: manyTabs(30),
+          activeTabId: 't0',
+          hideGroupButton: true,
+          leading: const SizedBox(key: leadingKey, width: 72),
+          trailing: const SizedBox(key: trailingKey, width: 138),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final strip = tester.getRect(find.byType(SemiChromeTab));
+      final slot = tester.getRect(find.byKey(leadingKey));
+      final trailing = tester.getRect(find.byKey(trailingKey));
+      expect(slot.left, strip.left);
+      expect(trailing.right, strip.right);
+      expect(slot.right, lessThanOrEqualTo(trailing.left));
+      final first = tester.getRect(tabBox('t0'));
+      expect(first.left, greaterThanOrEqualTo(slot.right));
+      expect(first.right, lessThanOrEqualTo(trailing.left));
+      expect(byLabel('Scroll tabs right'), findsOneWidget);
+      expect(_flexOverflows(tester), isEmpty);
+
+      // Scrolling the tabs leaves the slots fixed.
+      final gesture = await startMouse(tester);
+      await gesture.moveTo(tester.getCenter(byLabel('Scroll tabs right')));
+      await tester.tap(byLabel('Scroll tabs right'));
+      await tester.pumpAndSettle();
+      expect(_scrollPosition(tester).pixels, greaterThan(0));
+      expect(tester.getRect(find.byKey(leadingKey)), slot);
+      expect(tester.getRect(find.byKey(trailingKey)), trailing);
+      expect(_flexOverflows(tester), isEmpty);
+    });
   });
 }

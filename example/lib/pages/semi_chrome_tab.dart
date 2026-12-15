@@ -440,6 +440,40 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
     child: child,
   );
 
+  /// `leading` / `trailing` slots: the strip laid out like a frameless window
+  /// title bar. The slots are plain boxes here; a real app puts a traffic-light
+  /// inset / window-control buttons in them.
+  Widget _buildSlotsDemo() => ClipRRect(
+    key: const ValueKey('semi-chrome-tab-slots'),
+    borderRadius: BorderRadius.circular(8),
+    child: SemiChromeTabTheme(
+      data: _theme,
+      child: _withLocale(
+        SemiChromeTab(
+          tabs: List<SemiChromeTabItem>.of(_visibleTabs).take(3).toList(),
+          activeTabId: _activeTabId,
+          hideGroupButton: true,
+          leading: const SizedBox(
+            width: 72,
+            child: Center(
+              child: SizedBox(width: 52, height: 12, child: _TrafficLights()),
+            ),
+          ),
+          trailing: const SizedBox(
+            width: 138,
+            child: Row(
+              children: <Widget>[
+                Expanded(child: Center(child: _WindowButtonGlyph('—'))),
+                Expanded(child: Center(child: _WindowButtonGlyph('▢'))),
+                Expanded(child: Center(child: _WindowButtonGlyph('✕'))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _buildLocalePicker() => Row(
     key: const ValueKey('semi-chrome-tab-locale'),
     children: <Widget>[
@@ -689,7 +723,10 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
       _withLocale(
         SemiChromeTab(
           tabs: const <SemiChromeTabItem>[
-            SemiChromeTabItem(id: 'long', title: '一个非常非常长的标签标题，用来触发省略号和 tooltip'),
+            SemiChromeTabItem(
+              id: 'long',
+              title: '一个非常非常长的标签标题，用来触发省略号和 tooltip',
+            ),
             SemiChromeTabItem(id: 'short', title: '短标题'),
           ],
           activeTabId: 'long',
@@ -848,6 +885,13 @@ class _SemiChromeTabPageState extends State<SemiChromeTabPage> {
           ),
           const SizedBox(height: 24),
           _section(
+            key: const ValueKey('semi-chrome-tab-slots-section'),
+            title: '标题栏槽位（leading / trailing）',
+            description: '整条标签栏当窗口标题栏时，用 leading 避开 macOS 红绿灯、trailing 放桌面端窗口按钮；槽位只占位，不参与标签手势。',
+            children: <Widget>[_buildSlotsDemo()],
+          ),
+          const SizedBox(height: 24),
+          _section(
             key: const ValueKey('semi-chrome-tab-event-log-section'),
             title: '事件日志',
             description: '最近 8 条回调。',
@@ -886,4 +930,40 @@ class _ChromePreset {
 
   final String name;
   final SemiChromeTabThemeData data;
+}
+
+class _TrafficLights extends StatelessWidget {
+  const _TrafficLights();
+
+  @override
+  Widget build(BuildContext context) {
+    const colors = <Color>[
+      Color(0xFFFF5F57),
+      Color(0xFFFEBC2E),
+      Color(0xFF28C840),
+    ];
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        for (final c in colors)
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+          ),
+      ],
+    );
+  }
+}
+
+class _WindowButtonGlyph extends StatelessWidget {
+  const _WindowButtonGlyph(this.glyph);
+
+  final String glyph;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    glyph,
+    style: const TextStyle(fontSize: 12, color: Color(0xFF8C8C8C)),
+  );
 }
