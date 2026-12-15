@@ -23,6 +23,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -1396,7 +1397,16 @@ class _ModalContent extends StatefulWidget {
 class _ModalContentState extends State<_ModalContent> {
   /// 拖拽位移（[SemiModal.draggable] 打开时 header 手势累加，
   /// `Transform.translate` 应用）。
+  ///
+  /// 手势起点时缓存内容盒的「自然」（未平移）左上角与尺寸，之后用指针对
+  /// 位置相对起点的总位移直接求值（绝对定位 + clamp），不再每帧
+  /// `localToGlobal()` 回读上一帧渲染结果累加——那会把上一帧尚未提交的
+  /// 位移/夹取误差带进下一帧，抵边时出现"粘住/滞后"的不跟手感。
   Offset _dragOffset = Offset.zero;
+
+  Offset? _dragStartOffset;
+  Offset? _dragOriginTopLeft;
+  Size? _dragBoxSize;
 
   // Upstream `ModalFoundation` wraps footer callbacks in a 100ms
   // `debounce(..., { leading: true, trailing: false })` and cancels the
@@ -1463,29 +1473,61 @@ class _ModalContentState extends State<_ModalContent> {
     return Offset.zero & MediaQuery.sizeOf(context);
   }
 
-  void _handleDragUpdate(DragUpdateDetails details) {
+  void _handleDragStart(DragStartDetails details) {
+    _dragStartOffset = details.globalPosition;
     final box = _boxKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) {
-      setState(() => _dragOffset += details.delta);
+    if (box is RenderBox && box.hasSize) {
+      // 自然位置 = 当前屏幕位置减去当前平移量（不依赖帧是否已提交）。
+      _dragOriginTopLeft = box.localToGlobal(Offset.zero) - _dragOffset;
+      _dragBoxSize = box.size;
+    } else {
+      _dragOriginTopLeft = null;
+      _dragBoxSize = null;
+    }
+  }
+
+  void _resetDrag() {
+    _dragStartOffset = null;
+    _dragOriginTopLeft = null;
+    _dragBoxSize = null;
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    final start = _dragStartOffset;
+    final origin = _dragOriginTopLeft;
+    final size = _dragBoxSize;
+    if (start == null ||
+        origin == null ||
+        size == null ||
+        !mounted) {
+      final box = _boxKey.currentContext?.findRenderObject();
+      if (start == null || box is! RenderBox || !box.hasSize) {
+        setState(() => _dragOffset += details.delta);
+        return;
+      }
+      _dragOriginTopLeft = box.localToGlobal(Offset.zero) - _dragOffset;
+      _dragBoxSize = box.size;
       return;
     }
+    // 以「开始时的自然位置 + 指针总位移」求目标左上角（绝对、无累积）。
+    final desired = origin + (details.globalPosition - start);
+    double left = desired.dx;
+    double top = desired.dy;
     final bounds = _dragBounds(context);
-    final topLeft = box.localToGlobal(Offset.zero);
-    final size = box.size;
-    var dx = details.delta.dx;
-    var dy = details.delta.dy;
     // 内容盒比可用区域大时不夹取该轴（否则会来回抖）。
     if (bounds.width >= size.width + _dragMargin * 2) {
       final minLeft = bounds.left + _dragMargin;
       final maxLeft = bounds.right - size.width - _dragMargin;
-      dx = (topLeft.dx + dx).clamp(minLeft, maxLeft) - topLeft.dx;
+      left = left.clamp(minLeft, maxLeft).toDouble();
     }
     if (bounds.height >= size.height + _dragMargin * 2) {
       final minTop = bounds.top + _dragMargin;
       final maxTop = bounds.bottom - size.height - _dragMargin;
-      dy = (topLeft.dy + dy).clamp(minTop, maxTop) - topLeft.dy;
+      top = top.clamp(minTop, maxTop).toDouble();
     }
-    setState(() => _dragOffset += Offset(dx, dy));
+    final next = Offset(left, top) - origin;
+    if (next == _dragOffset) return;
+    setState(() => _dragOffset = next);
   }
 
   @override
@@ -1598,7 +1640,12 @@ class _ModalContentState extends State<_ModalContent> {
     if (_draggable && headerArea != null) {
       headerArea = GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onPanStart: _handleDragStart,
         onPanUpdate: _handleDragUpdate,
+        onPanEnd: (_) => _resetDrag(),
+        onPanCancel: _resetDrag,
+        // 手势在手势竞技场里胜出后立刻接管，不等 kTouchSlop 之外的二次确认。
+        dragStartBehavior: DragStartBehavior.down,
         child: headerArea,
       );
     }
