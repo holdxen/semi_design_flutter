@@ -109,6 +109,7 @@ SemiChromeTab _tabs({
   Widget? Function(SemiChromeTabItem tab)? renderTabTooltip,
   Widget? leading,
   Widget? trailing,
+  Widget? emptyArea,
 }) => SemiChromeTab(
   tabs: tabs,
   activeTabId: activeTabId,
@@ -134,6 +135,7 @@ SemiChromeTab _tabs({
   renderTabTooltip: renderTabTooltip,
   leading: leading,
   trailing: trailing,
+  emptyArea: emptyArea,
 );
 
 ScrollPosition _scrollPosition(WidgetTester tester) => tester
@@ -1289,6 +1291,79 @@ void main() {
       expect(_scrollPosition(tester).pixels, greaterThan(0));
       expect(tester.getRect(find.byKey(leadingKey)), slot);
       expect(tester.getRect(find.byKey(trailingKey)), trailing);
+      expect(_flexOverflows(tester), isEmpty);
+    });
+  });
+
+  group('emptyArea slot', () {
+    const areaKey = ValueKey<String>('slot-empty-area');
+
+    testWidgets('fills only the space after the last tab and add button', (
+      tester,
+    ) async {
+      await pumpHost(
+        tester,
+        _tabs(
+          tabs: manyTabs(2),
+          activeTabId: 't0',
+          emptyArea: const SizedBox(key: areaKey),
+        ),
+      );
+      final strip = tester.getRect(find.byType(SemiChromeTab));
+      final area = tester.getRect(find.byKey(areaKey));
+      final add = tester.getRect(byLabel('Add tab'));
+      final last = tester.getRect(
+        find.byKey(const ValueKey<String>('semi-chrome-tab-t1')),
+      );
+      expect(area.left, greaterThanOrEqualTo(add.right));
+      // 视口右侧留给 group 按钮（默认显示），所以它到分界为止。
+      expect(area.right, lessThanOrEqualTo(strip.right));
+      expect(area.height, strip.height);
+      expect(last.right, lessThanOrEqualTo(add.left));
+      expect(_flexOverflows(tester), isEmpty);
+    });
+
+    testWidgets('does not cover tabs or the add button, clicks still land', (
+      tester,
+    ) async {
+      String? activated;
+      var added = 0;
+      await pumpHost(
+        tester,
+        _tabs(
+          tabs: manyTabs(2),
+          activeTabId: 't0',
+          emptyArea: const SizedBox(key: areaKey),
+          onTabActivate: (id) => activated = id,
+          onTabAdd: () => added++,
+        ),
+      );
+      final area = tester.getRect(find.byKey(areaKey));
+      expect(area.width, greaterThan(50));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('semi-chrome-tab-t1')),
+      );
+      await tester.tap(byLabel('Add tab'));
+      await tester.pump();
+      expect(activated, 't1');
+      expect(added, 1);
+    });
+
+    testWidgets('many tabs: no empty area, no overlap', (tester) async {
+      await pumpHost(
+        tester,
+        _tabs(
+          tabs: manyTabs(30),
+          activeTabId: 't0',
+          emptyArea: const SizedBox(key: areaKey),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(areaKey).evaluate().isEmpty ||
+            tester.getSize(find.byKey(areaKey)).width == 0,
+        isTrue,
+      );
       expect(_flexOverflows(tester), isEmpty);
     });
   });

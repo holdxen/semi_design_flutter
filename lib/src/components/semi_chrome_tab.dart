@@ -130,6 +130,7 @@ class SemiChromeTab extends StatefulWidget {
     this.renderTabTooltip,
     this.leading,
     this.trailing,
+    this.emptyArea,
   });
 
   final List<SemiChromeTabItem> tabs;
@@ -183,6 +184,16 @@ class SemiChromeTab extends StatefulWidget {
   /// The slot is stretched to the strip height and does not receive tab
   /// gestures; it takes its own width.
   final Widget? trailing;
+
+  /// Widget placed in the space after the last tab and the add button, inside
+  /// the tab viewport, e.g. a window drag area when the strip doubles as a
+  /// title bar.
+  ///
+  /// The slot only exists while there is leftover width (`tabs` shorter than
+  /// the viewport) and never covers tabs or the add button, so tab gestures
+  /// stay theirs. With the default overflow layout the strip stays within
+  /// the viewport and the slot takes the remainder.
+  final Widget? emptyArea;
 
   @override
   State<SemiChromeTab> createState() => _SemiChromeTabState();
@@ -970,6 +981,14 @@ class _SemiChromeTabState extends State<SemiChromeTab> {
                   _scrollBy(-1);
                 },
               ),
+            ),
+          if (widget.emptyArea != null)
+            Positioned(
+              left: math.min(contentWidth, viewportWidth),
+              right: 0,
+              top: 0,
+              bottom: 0,
+              child: widget.emptyArea!,
             ),
           if (_canScrollRight)
             Positioned(
