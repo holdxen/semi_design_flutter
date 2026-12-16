@@ -766,9 +766,9 @@ void main() {
     );
     await tester.pump();
 
-    final Offset topLeft = tester.getTopLeft(find.byType(SemiCodeEditor));
+    final Offset topLeft = tester.getTopLeft(find.byType(MonacoEditorView));
     await tester.tapAt(
-      topLeft + const Offset(70, 20),
+      topLeft + const Offset(10, 20),
       buttons: kSecondaryButton,
       kind: PointerDeviceKind.mouse,
     );
@@ -852,6 +852,10 @@ void main() {
       find.byKey(const ValueKey<String>('monaco-glyph-margin')),
       findsOneWidget,
     );
+    final EditorGlyphMargin margin = tester.widget<EditorGlyphMargin>(
+      find.byType(EditorGlyphMargin),
+    );
+    expect(margin.width, greaterThan(16));
 
     controller.options = controller.options.copyWith(glyphMargin: false);
     await tester.pump();
@@ -921,7 +925,7 @@ void main() {
     await tester.sendEventToBinding(pointer.scroll(const Offset(0, -10)));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    expect(controller.options.fontSize, greaterThan(14));
+    expect(controller.options.zoomLevel, greaterThan(0));
   });
 
   testWidgets('sticky scroll pins enclosing lines while scrolling', (
@@ -1718,9 +1722,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump();
 
-    final Offset origin = tester.getTopLeft(find.byType(SemiCodeEditor));
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.tapAt(origin + const Offset(70, 20));
+    await tester.tapAt(origin + const Offset(10, 20));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     expect(opened, <String>['https://example.com']);

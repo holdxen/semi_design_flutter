@@ -88,7 +88,9 @@ class _MinimapPainter extends CustomPainter {
     final int lineCount = document.getLineCount();
     if (lineCount <= 0 || size.height <= 0) return;
 
-    final double lineScale = size.height / lineCount;
+    // 1:1: `minimapLineHeight` — a 2px line, not the document stretched to
+    // fill the whole minimap height.
+    const double minimapLineHeight = 2;
     // Sample lines so very large documents do not paint one rect per line.
     final int step = math.max(1, (lineCount / size.height).ceil());
     final Paint linePaint = Paint()
@@ -96,22 +98,31 @@ class _MinimapPainter extends CustomPainter {
     for (int line = 1; line <= lineCount; line += step) {
       final String content = document.getLineContent(line);
       if (content.trim().isEmpty) continue;
-      final double y = (line - 1) * lineScale;
+      final double y = (line - 1) * minimapLineHeight;
+      if (y > size.height) break;
       final double lineWidth = math.min(size.width, content.length * 1.1);
       canvas.drawRect(
-        Rect.fromLTWH(2, y, lineWidth, math.max(1, lineScale * step * 0.55)),
+        Rect.fromLTWH(
+          2,
+          y,
+          lineWidth,
+          math.max(1, minimapLineHeight * step * 0.55),
+        ),
         linePaint,
       );
     }
 
     final double contentHeight = scroll.contentHeight;
     if (contentHeight > 0) {
-      final double top =
-          (scroll.scrollTop / contentHeight).clamp(0.0, 1.0) * size.height;
       final double sliderHeight = math.max(
         12,
-        (scroll.viewportHeight / contentHeight).clamp(0.0, 1.0) * size.height,
+        (scroll.viewportHeight / contentHeight).clamp(0.0, 1.0) *
+            math.min(size.height, lineCount * minimapLineHeight),
       );
+      final double travel = math.max(0, size.height - sliderHeight);
+      final double top = scroll.maxScrollTop <= 0
+          ? 0
+          : (scroll.scrollTop / scroll.maxScrollTop).clamp(0.0, 1.0) * travel;
       final Paint sliderPaint = Paint()
         ..color =
             colors.minimapSlider ?? colors.foreground.withValues(alpha: 0.10);

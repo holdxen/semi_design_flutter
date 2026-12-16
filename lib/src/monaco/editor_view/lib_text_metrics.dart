@@ -13,11 +13,8 @@ import 'dart:ui' show TextDirection;
 
 import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
 
-/// The sample string used to derive the average advance.
-///
-/// Monaco measures `"abcdefghijklmnopqrstuvwxyz"` plus digits for its "typical"
-/// widths; the same idea here, kept short because each character is measured.
-const String _sampleText = 'abcdefghijklmnopqrstuvwxyz0123456789';
+/// Monaco's `typicalHalfwidthCharacterWidth` sample: a single `'n'`.
+const String _sampleText = 'n';
 
 /// Memoised measurements, keyed by `family|size`.
 final Map<String, double> _charWidthCache = <String, double>{};
@@ -27,8 +24,12 @@ final Map<String, double> _digitWidthCache = <String, double>{};
 ///
 /// Two calls that resolve to different fonts must not share a measurement: the fallback
 /// list changes which font the platform actually picks, and therefore the advance.
-String _key(String? family, double size, List<String>? fallback) =>
-    '${family ?? ''}|$size|${fallback?.join(',') ?? ''}';
+String _key(
+  String? family,
+  double size,
+  List<String>? fallback,
+  double letterSpacing,
+) => '${family ?? ''}|$size|${fallback?.join(',') ?? ''}|$letterSpacing';
 
 /// The advance width of one average character.
 ///
@@ -39,14 +40,24 @@ double measureCharWidth({
   required double fontSize,
   String? fontFamily,
   List<String>? fontFamilyFallback,
+  double letterSpacing = 0,
 }) {
-  final String key = _key(fontFamily, fontSize, fontFamilyFallback);
+  final String key = _key(
+    fontFamily,
+    fontSize,
+    fontFamilyFallback,
+    letterSpacing,
+  );
   final double? cached = _charWidthCache[key];
   if (cached != null) return cached;
 
-  final double width =
-      _measure(_sampleText, fontSize, fontFamily, fontFamilyFallback) /
-          _sampleText.length;
+  final double width = _measure(
+    _sampleText,
+    fontSize,
+    fontFamily,
+    fontFamilyFallback,
+    letterSpacing,
+  );
   _charWidthCache[key] = width;
   return width;
 }
@@ -59,15 +70,26 @@ double measureDigitWidth({
   required double fontSize,
   String? fontFamily,
   List<String>? fontFamilyFallback,
+  double letterSpacing = 0,
 }) {
-  final String key = _key(fontFamily, fontSize, fontFamilyFallback);
+  final String key = _key(
+    fontFamily,
+    fontSize,
+    fontFamilyFallback,
+    letterSpacing,
+  );
   final double? cached = _digitWidthCache[key];
   if (cached != null) return cached;
 
   double widest = 0;
   for (int code = 0x30; code <= 0x39; code++) {
     final double width = _measure(
-        String.fromCharCode(code), fontSize, fontFamily, fontFamilyFallback);
+      String.fromCharCode(code),
+      fontSize,
+      fontFamily,
+      fontFamilyFallback,
+      letterSpacing,
+    );
     if (width > widest) widest = width;
   }
   _digitWidthCache[key] = widest;
@@ -79,14 +101,15 @@ double measureSpaceWidth({
   required double fontSize,
   String? fontFamily,
   List<String>? fontFamilyFallback,
-}) =>
-    _measure(' ', fontSize, fontFamily, fontFamilyFallback);
+  double letterSpacing = 0,
+}) => _measure(' ', fontSize, fontFamily, fontFamilyFallback, letterSpacing);
 
 double _measure(
   String text,
   double fontSize,
   String? fontFamily,
   List<String>? fontFamilyFallback,
+  double letterSpacing,
 ) {
   final TextPainter painter = TextPainter(
     text: TextSpan(
@@ -99,6 +122,7 @@ double _measure(
         fontFamily: fontFamily,
         fontFamilyFallback: fontFamilyFallback,
         fontSize: fontSize,
+        letterSpacing: letterSpacing,
         height: 1.0,
       ),
     ),

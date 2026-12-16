@@ -470,14 +470,6 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     final double fontSize =
         widget.fontSize ?? MonacoEditorOptions.defaults.fontSize;
 
-    _textStyle = TextStyle(
-      fontFamily: family,
-      fontFamilyFallback: fallback,
-      fontSize: fontSize,
-      height: 1.0,
-      color: _theme.colors.foreground,
-    );
-
     // The host must measure because only Flutter knows the font. A `TextPainter`
     // on a representative string is what Monaco's font-measurement pass does.
     final double charWidth = measureCharWidth(
@@ -490,6 +482,14 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       fontSize: fontSize,
       lineHeight: widget.lineHeight,
       measuredCharWidth: charWidth,
+    );
+
+    _textStyle = TextStyle(
+      fontFamily: family,
+      fontFamilyFallback: fallback,
+      fontSize: fontSize,
+      height: _metrics.lineHeight / fontSize,
+      color: _theme.colors.foreground,
     );
   }
 

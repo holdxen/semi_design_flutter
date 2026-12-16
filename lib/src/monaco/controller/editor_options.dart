@@ -44,6 +44,7 @@ class MonacoEditorOptions {
   MonacoEditorOptions({
     this.readOnly = false,
     double? fontSize,
+    this.zoomLevel = 0,
     this.lineHeight = 0,
     Object? fontFamily = _unset,
     this.letterSpacing = 0,
@@ -52,6 +53,7 @@ class MonacoEditorOptions {
     this.wordWrap = MonacoWordWrap.off,
     this.wordWrapColumn = 80,
     this.scrollBeyondLastLine = true,
+    this.scrollBeyondLastColumn = 4,
     this.lineNumbers = true,
     this.showIndentGuides = true,
     this.showCurrentLine = true,
@@ -82,6 +84,10 @@ class MonacoEditorOptions {
   /// `editor.fontSize` in logical pixels.
   final double fontSize;
 
+  /// Monaco `EditorZoom` level (-5..20); effective font size is
+  /// `fontSize * (1 + zoomLevel * 0.1)`.
+  final int zoomLevel;
+
   /// `editor.lineHeight`; `0` means the platform's golden ratio.
   final double lineHeight;
 
@@ -106,6 +112,9 @@ class MonacoEditorOptions {
 
   /// `editor.scrollBeyondLastLine`.
   final bool scrollBeyondLastLine;
+
+  /// `editor.scrollBeyondLastColumn`.
+  final int scrollBeyondLastColumn;
 
   /// `editor.lineNumbers` (boolean subset for now; relative/interval later).
   final bool lineNumbers;
@@ -156,6 +165,7 @@ class MonacoEditorOptions {
   MonacoEditorOptions copyWith({
     bool? readOnly,
     double? fontSize,
+    int? zoomLevel,
     double? lineHeight,
     Object? fontFamily = _unset,
     double? letterSpacing,
@@ -164,6 +174,7 @@ class MonacoEditorOptions {
     MonacoWordWrap? wordWrap,
     int? wordWrapColumn,
     bool? scrollBeyondLastLine,
+    int? scrollBeyondLastColumn,
     bool? lineNumbers,
     bool? showIndentGuides,
     bool? showCurrentLine,
@@ -183,6 +194,7 @@ class MonacoEditorOptions {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
       fontSize: fontSize ?? this.fontSize,
+      zoomLevel: zoomLevel ?? this.zoomLevel,
       lineHeight: lineHeight ?? this.lineHeight,
       fontFamily: identical(fontFamily, _unset)
           ? this.fontFamily
@@ -193,6 +205,8 @@ class MonacoEditorOptions {
       wordWrap: wordWrap ?? this.wordWrap,
       wordWrapColumn: wordWrapColumn ?? this.wordWrapColumn,
       scrollBeyondLastLine: scrollBeyondLastLine ?? this.scrollBeyondLastLine,
+      scrollBeyondLastColumn:
+          scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
       lineNumbers: lineNumbers ?? this.lineNumbers,
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
       showCurrentLine: showCurrentLine ?? this.showCurrentLine,
@@ -219,6 +233,7 @@ class MonacoEditorOptions {
     return other is MonacoEditorOptions &&
         other.readOnly == readOnly &&
         other.fontSize == fontSize &&
+        other.zoomLevel == zoomLevel &&
         other.lineHeight == lineHeight &&
         other.fontFamily == fontFamily &&
         other.letterSpacing == letterSpacing &&
@@ -227,6 +242,7 @@ class MonacoEditorOptions {
         other.wordWrap == wordWrap &&
         other.wordWrapColumn == wordWrapColumn &&
         other.scrollBeyondLastLine == scrollBeyondLastLine &&
+        other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&
         other.showIndentGuides == showIndentGuides &&
         other.showCurrentLine == showCurrentLine &&
@@ -256,6 +272,7 @@ class MonacoEditorOptions {
     wordWrap,
     wordWrapColumn,
     scrollBeyondLastLine,
+    scrollBeyondLastColumn,
     lineNumbers,
     showIndentGuides,
     showCurrentLine,
@@ -277,10 +294,12 @@ class MonacoEditorOptions {
   String toString() =>
       'MonacoEditorOptions('
       'readOnly: $readOnly, fontSize: $fontSize, lineHeight: $lineHeight, '
+      'zoomLevel: $zoomLevel, '
       'fontFamily: $fontFamily, letterSpacing: $letterSpacing, '
       'tabSize: $tabSize, insertSpaces: $insertSpaces, wordWrap: $wordWrap, '
       'wordWrapColumn: $wordWrapColumn, '
       'scrollBeyondLastLine: $scrollBeyondLastLine, lineNumbers: $lineNumbers, '
+      'scrollBeyondLastColumn: $scrollBeyondLastColumn, '
       'showIndentGuides: $showIndentGuides, '
       'showCurrentLine: $showCurrentLine, showScrollbars: $showScrollbars, '
       'bracketPairColorization: $bracketPairColorization, '

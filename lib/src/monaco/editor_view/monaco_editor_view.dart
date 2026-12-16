@@ -92,6 +92,7 @@ class MonacoEditorView extends StatefulWidget {
     this.tabSize = 4,
     this.showScrollbars = true,
     this.scrollBeyondLastLine = true,
+    this.scrollBeyondLastColumn = 4,
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
     this.decorations = const <EditorDecoration>[],
@@ -171,6 +172,9 @@ class MonacoEditorView extends StatefulWidget {
   /// leave the view instead of stopping with the last line pinned to the bottom. This is the
   /// blank space Monaco lets you scroll into past the end of a file.
   final bool scrollBeyondLastLine;
+
+  /// 1:1: `editor.scrollBeyondLastColumn`.
+  final int scrollBeyondLastColumn;
 
   /// 可选的括号着色器；非空且 [bracketColorPalette] 非空时启用括号对着色。
   final BracketColorizer? bracketColorizer;
@@ -1159,12 +1163,32 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final double scrollHeight = widget.scrollBeyondLastLine
             ? contentHeight + math.max(0, height - widget.metrics.lineHeight)
             : contentHeight;
-        // `contentWidth` is the widest measured row, not the viewport width. Using the
-        // viewport width (an earlier version did) makes `maxScrollLeft` permanently 0,
-        // so horizontal scrolling silently does nothing.
-        final double contentWidth = _measuredContentWidth > width
-            ? _measuredContentWidth
-            : width;
+        // Prefer the actual shaped width of materialised rows. This enables the
+        // exact column path and keeps the horizontal scroll extent in step with
+        // proportional fonts; rows that are not built yet still contribute the
+        // viewport's widest-row estimate.
+        double shapedContentWidth = 0;
+        for (final MapEntry<int, RenderEditorLine> entry
+            in _rowRenderObjects.entries) {
+          final RenderEditorLine row = entry.value;
+          final int length = row.line.text.length;
+          if (length == 0) continue;
+          final double shaped = row.localOffsetOfColumn(length + 1);
+          if (shaped > shapedContentWidth) shapedContentWidth = shaped;
+          if ((shaped - length * widget.metrics.charWidth).abs() > 0.5) {
+            _needsExactColumns = true;
+          }
+        }
+        // 1:1: ViewLayout's content width: widest row + the columns allowed past
+        // the last character + the vertical scrollbar width.
+        final double widestRow = math.max(
+          _measuredContentWidth,
+          shapedContentWidth,
+        );
+        final double contentWidth =
+            widestRow +
+            widget.scrollBeyondLastColumn * widget.metrics.charWidth +
+            (widget.showScrollbars ? 14 : 0);
         _scroll.applyMetrics(
           contentWidth: contentWidth,
           contentHeight: scrollHeight,
@@ -1181,22 +1205,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           document: widget.document,
           viewLineCount: widget.viewModel?.viewLineCount,
         );
-
-        // Enable the exact path when a built row's shaped width disagrees with
-        // `charWidth * length`. This costs one comparison per built row and makes the
-        // rectangles right for proportional fonts without paying for the lookup when the font
-        // is monospaced.
-        for (final MapEntry<int, RenderEditorLine> entry
-            in _rowRenderObjects.entries) {
-          final RenderEditorLine row = entry.value;
-          final int length = row.line.text.length;
-          if (length == 0) continue;
-          final double shaped = row.localOffsetOfColumn(length + 1);
-          if ((shaped - length * widget.metrics.charWidth).abs() > 0.5) {
-            _needsExactColumns = true;
-            break;
-          }
-        }
 
         final EditorLayerGeometry geometry = EditorLayerGeometry(
           viewport: baseGeometry.viewport,
@@ -1477,7 +1485,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// shared [EditorScrollState] directly, so it stays in sync with the wheel, the keyboard
   /// and programmatic scrolling.
   Widget _wrapWithScrollbars(Widget child) {
-    const double thickness = 10;
+    const double verticalThickness = 14;
+    const double horizontalThickness = 12;
     final bool showVertical = _scroll.canScrollVertically;
     final bool showHorizontal = _scroll.canScrollHorizontally;
     // Adapt to the editor palette: a light theme gets a dark thumb, a dark theme a light
@@ -1505,7 +1514,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               // bottom-right corner belongs to the vertical bar.
               bottom: 0,
               right: 0,
-              width: thickness,
+              width: verticalThickness,
               child: EditorScrollbar(
                 key: const ValueKey<String>('editor-vertical-scrollbar'),
                 axis: Axis.vertical,
@@ -1518,6 +1527,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 thumbColor: thumb,
                 thumbHoverColor: thumbHover,
                 thumbActiveColor: thumbActive,
+                thickness: verticalThickness,
                 onScrollTo: (double target) =>
                     _scroll.setScrollPosition(top: target),
                 markers: widget.rulerMarkers,
@@ -1526,9 +1536,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           if (showHorizontal)
             Positioned(
               left: 0,
-              right: showVertical ? thickness : 0,
+              right: showVertical ? verticalThickness : 0,
               bottom: 0,
-              height: thickness,
+              height: horizontalThickness,
               child: EditorScrollbar(
                 key: const ValueKey<String>('editor-horizontal-scrollbar'),
                 axis: Axis.horizontal,
@@ -1541,6 +1551,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 thumbColor: thumb,
                 thumbHoverColor: thumbHover,
                 thumbActiveColor: thumbActive,
+                thickness: horizontalThickness,
                 onScrollTo: (double target) =>
                     _scroll.setScrollPosition(left: target),
               ),
