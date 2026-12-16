@@ -890,6 +890,74 @@ void main() {
     expect(controller.primarySelection, Selection(1, 1, 1, 4));
   });
 
+  testWidgets('right click outside the selection moves the caret and clamps', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 300,
+            height: 400,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    final Offset topLeft = tester.getTopLeft(find.byType(MonacoEditorView));
+    await tester.tapAt(
+      topLeft + Offset(editorRect.width - 30, editorRect.height - 10),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(controller.primarySelection.startLineNumber, 2);
+    final Finder menu = find.byKey(
+      const ValueKey<String>('monaco-context-menu'),
+    );
+    expect(menu, findsOneWidget);
+    final Rect menuRect = tester.getRect(menu);
+    expect(menuRect.right, lessThanOrEqualTo(editorRect.right + 0.5));
+    expect(menuRect.bottom, lessThanOrEqualTo(editorRect.bottom + 0.5));
+  });
+
+  testWidgets('Shift+F10 opens the context menu and Enter runs the item', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: 'a');
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await _pumpEditor(tester, controller, focus);
+    controller.applyTextInput(
+      'ab',
+      selectionAnchorOffset: 2,
+      selectionExtentOffset: 2,
+      closeUndoGroup: true,
+    );
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(find.text('撤销'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.value, 'a');
+    expect(find.text('撤销'), findsNothing);
+  });
+
   testWidgets('find history cycles through previous searches', (
     WidgetTester tester,
   ) async {

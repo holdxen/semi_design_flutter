@@ -1318,6 +1318,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       color: _menuBackground,
       elevation: 4,
       child: Container(
+        key: const ValueKey<String>('monaco-context-menu'),
         width: 196,
         decoration: BoxDecoration(
           border: Border.all(
