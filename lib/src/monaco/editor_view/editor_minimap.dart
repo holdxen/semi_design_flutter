@@ -12,6 +12,39 @@ import '../textbuffer/document.dart';
 import 'editor_scroll_state.dart';
 import 'layers/background_layer.dart' show EditorLayerColors;
 
+/// Height of one model line in the minimap.
+const double kMinimapLineHeight = 2;
+
+/// Minimap-space scroll offset matching an editor [scrollTop].
+double minimapScrollOffset(double scrollTop, double lineHeight) {
+  if (lineHeight <= 0) return 0;
+  return (scrollTop / lineHeight) * kMinimapLineHeight;
+}
+
+/// Model line whose minimap row contains [localY].
+int minimapLineAt(
+  double localY,
+  double scrollTop,
+  double lineHeight,
+  int lineCount,
+) {
+  final double contentY = localY + minimapScrollOffset(scrollTop, lineHeight);
+  final int line = (contentY / kMinimapLineHeight).floor() + 1;
+  return line.clamp(1, math.max(1, lineCount));
+}
+
+/// Editor scrollTop that puts [line] in the middle of the viewport.
+double minimapScrollTopToCenter(
+  int line,
+  double lineHeight,
+  double viewportHeight,
+  double maxScrollTop,
+) {
+  final double target =
+      (line - 1) * lineHeight - (viewportHeight - lineHeight) / 2;
+  return target.clamp(0.0, math.max(0.0, maxScrollTop)).toDouble();
+}
+
 class EditorMinimap extends StatelessWidget {
   const EditorMinimap({
     super.key,
@@ -19,12 +52,17 @@ class EditorMinimap extends StatelessWidget {
     required this.scroll,
     required this.colors,
     this.width = 84,
+    this.lineHeight = 20,
   });
 
   final Document document;
   final EditorScrollState scroll;
   final EditorLayerColors colors;
   final double width;
+
+  /// Height of one model line in the editor, used to map minimap positions
+  /// back to scroll offsets.
+  final double lineHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -42,10 +80,32 @@ class EditorMinimap extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTapDown: (TapDownDetails details) {
                     if (height <= 0) return;
-                    final double fraction = (details.localPosition.dy / height)
-                        .clamp(0.0, 1.0);
+                    // 1:1: clicking a minimap line centers that line in the
+                    // viewport (upstream scrolls the clicked position into the
+                    // middle instead of treating the map as a scrollbar).
+                    final int line = minimapLineAt(
+                      details.localPosition.dy,
+                      scroll.scrollTop,
+                      lineHeight,
+                      document.getLineCount(),
+                    );
                     scroll.setScrollPosition(
-                      top: fraction * scroll.maxScrollTop,
+                      top: minimapScrollTopToCenter(
+                        line,
+                        lineHeight,
+                        scroll.viewportHeight,
+                        scroll.maxScrollTop,
+                      ),
+                    );
+                  },
+                  onVerticalDragUpdate: (DragUpdateDetails details) {
+                    if (height <= 0) return;
+                    // Dragging moves the visible window: one minimap pixel is
+                    // lineHeight / minimapLineHeight editor pixels.
+                    scroll.scrollBy(
+                      dy: details.delta.dy *
+                          lineHeight /
+                          kMinimapLineHeight,
                     );
                   },
                   child: CustomPaint(
@@ -60,6 +120,7 @@ class EditorMinimap extends StatelessWidget {
                       maxScrollTop: scroll.maxScrollTop,
                       contentHeight: scroll.contentHeight,
                       viewportHeight: scroll.viewportHeight,
+                      lineHeight: lineHeight,
                     ),
                   ),
                 );
@@ -83,6 +144,7 @@ class _MinimapPainter extends CustomPainter {
     required this.maxScrollTop,
     required this.contentHeight,
     required this.viewportHeight,
+    required this.lineHeight,
   });
 
   final Document document;
@@ -94,6 +156,7 @@ class _MinimapPainter extends CustomPainter {
   final double maxScrollTop;
   final double contentHeight;
   final double viewportHeight;
+  final double lineHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -101,16 +164,21 @@ class _MinimapPainter extends CustomPainter {
     if (lineCount <= 0 || size.height <= 0) return;
 
     // 1:1: `minimapLineHeight` — a 2px line, not the document stretched to
-    // fill the whole minimap height.
-    const double minimapLineHeight = 2;
+    // fill the whole minimap height. The minimap window follows the editor's
+    // scroll position (it is a window into the document, not the whole file).
+    const double minimapLineHeight = kMinimapLineHeight;
     // Sample lines so very large documents do not paint one rect per line.
     final int step = math.max(1, (lineCount / size.height).ceil());
+    final double scrollOffset =
+        minimapScrollOffset(scrollTop, lineHeight);
     final Paint linePaint = Paint()
       ..color = colors.foreground.withValues(alpha: 0.38);
     for (int line = 1; line <= lineCount; line += step) {
       final String content = document.getLineContent(line);
       if (content.trim().isEmpty) continue;
-      final double y = (line - 1) * minimapLineHeight;
+      final double y =
+          (line - 1) * minimapLineHeight - scrollOffset;
+      if (y + minimapLineHeight < 0) continue;
       if (y > size.height) break;
       final double lineWidth = math.min(size.width, content.length * 1.1);
       canvas.drawRect(
@@ -159,5 +227,6 @@ class _MinimapPainter extends CustomPainter {
       oldDelegate.viewportHeight != viewportHeight ||
       oldDelegate.colors.foreground != colors.foreground ||
       oldDelegate.colors.minimapSlider != colors.minimapSlider ||
-      oldDelegate.height != height;
+      oldDelegate.height != height ||
+      oldDelegate.lineHeight != lineHeight;
 }

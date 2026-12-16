@@ -20,7 +20,7 @@ void main() {
         File('docs/monaco_parity/gaps.md').readAsStringSync();
     final RegExp row = RegExp(
       r'^\| G-(\d+\.\d+) \| (P[012]) \| ([^|]+) \| ([^|]+) \| (M\d) \| '
-      r'(open|in_progress|verified|wontfix) \|',
+      r'(open|in_progress|verified|partial|wontfix) \|',
       multiLine: true,
     );
     final Set<String> gapIds = <String>{};

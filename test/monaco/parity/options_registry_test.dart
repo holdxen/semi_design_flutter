@@ -89,34 +89,49 @@ void main() {
     }
   });
 
-  test('implemented options cover the high-impact groups', () {
+  test('full and partial option coverage is reported honestly', () {
     final Set<String> implemented = <String>{
       for (final MonacoOptionSpec spec in monacoOptionSpecs)
         if (spec.status == MonacoOptionStatus.implemented) spec.key,
     };
-    expect(implemented.length, greaterThanOrEqualTo(50));
+    expect(implemented.length, greaterThanOrEqualTo(40));
     for (final String key in <String>[
       'wordSeparators',
       'multiCursorModifier',
-      'cursorStyle',
       'cursorBlinking',
       'cursorWidth',
       'folding',
-      'showFoldingControls',
       'foldingMaximumRegions',
-      'find',
-      'suggest',
-      'inlayHints',
       'parameterHints',
       'ariaLabel',
       'domReadOnly',
       'readOnlyMessage',
-      'matchBrackets',
       'renderLineHighlight',
       'wordWrap',
       'fontSize',
     ]) {
       expect(implemented, contains(key), reason: key);
+    }
+    final Set<String> partial = <String>{
+      for (final MonacoOptionSpec spec in monacoOptionSpecs)
+        if (spec.status == MonacoOptionStatus.partial) spec.key,
+    };
+    for (final String key in <String>[
+      'bracketPairGuides',
+      'cursorStyle',
+      'find',
+      'inlayHints',
+      'lineNumbers',
+      'matchBrackets',
+      'minimap',
+      'quickSuggestions',
+      'rulers',
+      'scrollbar',
+      'showFoldingControls',
+      'stickyScroll',
+      'suggest',
+    ]) {
+      expect(partial, contains(key), reason: key);
     }
     // Every explicit exception must say why instead of being silently ignored.
     for (final MonacoOptionSpec spec in monacoOptionSpecs) {
@@ -124,9 +139,9 @@ void main() {
         expect(spec.note, isNotEmpty, reason: spec.key);
       }
     }
-    // Every implemented key names a covering test in the effect matrix.
+    // Every implemented or partial key names its validation/coverage source.
     for (final Map<String, Object?> entry in entries) {
-      if (entry['status'] == 'implemented') {
+      if (entry['status'] == 'implemented' || entry['status'] == 'partial') {
         expect(
           entry['coveredBy'],
           isNot(startsWith('—')),

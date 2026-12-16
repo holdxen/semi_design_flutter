@@ -1,8 +1,11 @@
 // Monaco's two built-in themes.
 //
 // Reference: `src/vs/editor/standalone/common/themes.ts` (the `vs` and `vs_dark`
-// exports) for chrome, and VS Code's default TextMate themes (`light_vs` /
-// `dark_vs`, generated into upstream_textmate_themes.dart) for token colours.
+// exports) for chrome and token rules. The token half is generated from the
+// captured Monaco 0.57 theme data (monaco_standalone_token_themes.dart), so the
+// TextMate matching semantics equal what Monaco 0.57 renders for a TextMate
+// grammar. VS Code's richer `light_vs`/`dark_vs` TextMate themes remain in
+// upstream_textmate_themes.dart as optional named themes.
 // Each theme has two halves:
 //
 //   * chrome — background, foreground, selection, current line, indent guides;
@@ -14,16 +17,16 @@
 // straight to the TextMate pipeline via [MonacoTheme.textMateTheme].
 //
 // Note on the token rules: Monaco's rules are keyed by *Monaco token names*
-// (`string`, `keyword.flow`, `type`, …), not full TextMate scope paths. They are
-// translated to TextMate selectors verbatim, and TextMate's own prefix matching
-// (`string` matches `string.quoted.double`) makes the common cases line up.
+// (`string`, `keyword.flow`, `type`, …). They are used verbatim as TextMate
+// selectors, which is exactly how Monaco's TokenTheme matches them against
+// TextMate scope stacks (prefix matching at dot boundaries).
 
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/widgets.dart' show Brightness, Color;
 
 import '../textmate/textmate.dart' show IOnigLib, RawGrammar, RawTheme;
 import 'semi_code_view.dart';
-import 'upstream_textmate_themes.dart';
+import 'monaco_standalone_token_themes.dart';
 import 'textmate_code_theme.dart';
 
 /// A complete Monaco theme: editor chrome plus token colours.
@@ -75,7 +78,7 @@ abstract final class MonacoThemes {
     id: 'vs',
     isDark: false,
     semiTheme: SemiCodeTheme.vs,
-    tokenTheme: vsTextMateTheme,
+    tokenTheme: monacoVsTokenTheme,
   );
 
   /// 1:1: `vs_dark` (Monaco id `vs-dark`).
@@ -83,7 +86,7 @@ abstract final class MonacoThemes {
     id: 'vs-dark',
     isDark: true,
     semiTheme: SemiCodeTheme.vsDark,
-    tokenTheme: vsDarkTextMateTheme,
+    tokenTheme: monacoVsDarkTokenTheme,
   );
 
   /// 1:1: `hc-black`.
@@ -91,7 +94,7 @@ abstract final class MonacoThemes {
     id: 'hc-black',
     isDark: true,
     semiTheme: SemiCodeTheme.hcBlack,
-    tokenTheme: hcBlackTextMateTheme,
+    tokenTheme: monacoHcBlackTokenTheme,
   );
 
   /// 1:1: `hc-light`.
@@ -99,7 +102,7 @@ abstract final class MonacoThemes {
     id: 'hc-light',
     isDark: false,
     semiTheme: SemiCodeTheme.hcLight,
-    tokenTheme: hcLightTextMateTheme,
+    tokenTheme: monacoHcLightTokenTheme,
   );
 
   static final Map<String, MonacoTheme> _themes = <String, MonacoTheme>{
@@ -129,6 +132,7 @@ abstract final class MonacoThemes {
     Map<String, Color> colors = const <String, Color>{},
     Map<String, Color> semanticTokenColors = const <String, Color>{},
     RawTheme? tokenTheme,
+    bool inherit = true,
   }) {
     final MonacoTheme? baseTheme = _themes[base];
     if (baseTheme == null) {
@@ -146,6 +150,19 @@ abstract final class MonacoThemes {
     semanticTokenColors.forEach((String key, Color color) {
       mergedSemantic[key] = color.toARGB32();
     });
+
+    RawTheme? token = tokenTheme;
+    if (token != null && inherit) {
+      token = _mergeTokenThemes(baseTheme.tokenTheme, token);
+    }
+    token ??= baseTheme.tokenTheme;
+    // 1:1: `standaloneThemeService` writes `colors['editor.foreground']` into
+    // the token theme's default rule, so unscoped text follows the theme color.
+    final Color? foreground = colors['editor.foreground'];
+    if (foreground != null) {
+      token = _withTokenDefaultForeground(token, foreground);
+    }
+
     final MonacoTheme theme = MonacoTheme(
       id: id,
       isDark: baseTheme.isDark,
@@ -154,20 +171,55 @@ abstract final class MonacoThemes {
         fallback: baseTheme.semiTheme,
         semanticTokenColors: mergedSemantic,
       ),
-      tokenTheme: tokenTheme ?? baseTheme.tokenTheme,
+      tokenTheme: token,
     );
     _themes[id] = theme;
     if (_current.value.id == id) _current.value = theme;
     return theme;
   }
 
+  static RawTheme _mergeTokenThemes(RawTheme base, RawTheme overlay) {
+    final Map<String, Object?> merged = Map<String, Object?>.of(base);
+    final List<Object?> settings = <Object?>[
+      ...((base['settings'] as List<Object?>?) ?? const <Object?>[]),
+      ...((overlay['settings'] as List<Object?>?) ?? const <Object?>[]),
+    ];
+    merged['settings'] = settings;
+    return merged;
+  }
+
+  static RawTheme _withTokenDefaultForeground(RawTheme theme, Color color) {
+    final String hex =
+        '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    final List<Object?> settings = List<Object?>.of(
+      (theme['settings'] as List<Object?>?) ?? const <Object?>[],
+    );
+    if (settings.isEmpty) {
+      settings.add(<String, Object?>{
+        'settings': <String, Object?>{'foreground': hex},
+      });
+    } else if (settings.first is Map) {
+      final Map<String, Object?> first = Map<String, Object?>.of(
+        (settings.first as Map).cast<String, Object?>(),
+      );
+      final Map<String, Object?> values = Map<String, Object?>.of(
+        ((first['settings'] as Map?) ?? const <String, Object?>{})
+            .cast<String, Object?>(),
+      );
+      values['foreground'] = hex;
+      first['settings'] = values;
+      settings[0] = first;
+    }
+    final Map<String, Object?> result = Map<String, Object?>.of(theme);
+    result['settings'] = settings;
+    return result;
+  }
+
   /// Equivalent of Monaco's `setTheme`: makes a registered theme current and
   /// notifies listeners, so chrome and token colors switch atomically.
   static void setTheme(String id) {
-    final MonacoTheme? theme = _themes[id];
-    if (theme == null) {
-      throw ArgumentError.value(id, 'id', 'Unknown theme');
-    }
+    // 1:1: an unknown theme id falls back to `vs` instead of throwing.
+    final MonacoTheme theme = _themes[id] ?? vs;
     if (_current.value != theme) _current.value = theme;
   }
 

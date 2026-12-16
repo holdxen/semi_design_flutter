@@ -216,10 +216,13 @@ void main() {
     controller.executeCommand('deleteWordRight');
     expect(controller.value, 'foobar');
 
+    // autoClosingDelete defaults to `auto`: the pair was not inserted by the
+    // editor, so only the character before the caret is removed.
     controller = MonacoEditorController(text: '()', languageId: 'dart');
     controller.setSelections(<Selection>[caret(1, 2)]);
     controller.executeCommand('deleteWordLeft');
-    expect(controller.value, '');
+    expect(controller.value, ')');
+    expect(controller.primarySelection, caret(1, 1));
   });
 
   test('tab inserts spaces to the next stop or a literal tab', () {

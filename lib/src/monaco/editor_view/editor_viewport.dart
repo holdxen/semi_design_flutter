@@ -47,6 +47,7 @@ class EditorViewport extends StatefulWidget {
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
     this.renderWhitespace = MonacoRenderWhitespace.none,
+    this.whitespaceColor,
     this.tabSize = 4,
     this.selections = const <Range>[],
     this.transformSpans,
@@ -106,6 +107,9 @@ class EditorViewport extends StatefulWidget {
 
   /// `editor.renderWhitespace` mode.
   final MonacoRenderWhitespace renderWhitespace;
+
+  /// `editorWhitespace.foreground`, used only for rendered whitespace markers.
+  final Color? whitespaceColor;
 
   /// Tab stop size used for visual expansion.
   final int tabSize;
@@ -309,12 +313,14 @@ class _EditorViewportState extends State<EditorViewport> {
     final String rawText = _rows.textOf(row);
     final int modelLine = _rows.modelLineOf(row);
     final int startColumn = _rows.startColumnOf(row);
+    final List<int> whitespaceOffsets = <int>[];
     final String display = buildDisplayText(
       rawText,
       widget.tabSize,
       mode: widget.renderWhitespace,
       modelStartColumn: startColumn,
       selections: _rowSelectionsFor(modelLine),
+      onWhitespaceMarker: whitespaceOffsets.add,
     );
     String text = indent > 0 ? '${' ' * indent}$display' : display;
     List<SyntaxSpan> spans = shiftSpansForTabs(
@@ -357,6 +363,17 @@ class _EditorViewportState extends State<EditorViewport> {
     if (widget.transformSpans != null) {
       spans = widget.transformSpans!(_rows.modelLineOf(row), text, spans);
     }
+    final Color? whitespaceColor = widget.whitespaceColor;
+    if (whitespaceColor != null && whitespaceOffsets.isNotEmpty) {
+      spans = _applyWhitespaceColor(
+        text: text,
+        spans: spans,
+        offsets: <int>[
+          for (final int offset in whitespaceOffsets) offset + indent,
+        ],
+        color: whitespaceColor,
+      );
+    }
     final List<EditorInlayHint> rowHints = _hintsForRow(row);
     if (rowHints.isNotEmpty) {
       final ({String text, List<SyntaxSpan> spans}) injected =
@@ -392,6 +409,61 @@ class _EditorViewportState extends State<EditorViewport> {
         ),
       ),
     );
+  }
+
+  List<SyntaxSpan> _applyWhitespaceColor({
+    required String text,
+    required List<SyntaxSpan> spans,
+    required List<int> offsets,
+    required Color color,
+  }) {
+    if (text.isEmpty || offsets.isEmpty) return spans;
+    final List<SyntaxSpan?> cells = List<SyntaxSpan?>.filled(text.length, null);
+    for (final SyntaxSpan span in spans) {
+      final int start = span.start.clamp(0, text.length);
+      final int end = span.end.clamp(0, text.length);
+      for (int i = start; i < end; i++) {
+        cells[i] = span;
+      }
+    }
+    for (final int rawOffset in offsets) {
+      if (rawOffset < 0 || rawOffset >= text.length) continue;
+      final SyntaxSpan? base = cells[rawOffset];
+      cells[rawOffset] = SyntaxSpan(
+        start: rawOffset,
+        end: rawOffset + 1,
+        foreground: color.toARGB32(),
+        background: base?.background,
+        fontStyle: base?.fontStyle ?? 0,
+      );
+    }
+    final List<SyntaxSpan> result = <SyntaxSpan>[];
+    int i = 0;
+    while (i < text.length) {
+      final SyntaxSpan? span = cells[i];
+      if (span == null) {
+        i++;
+        continue;
+      }
+      int end = i + 1;
+      while (end < text.length &&
+          cells[end]?.foreground == span.foreground &&
+          cells[end]?.background == span.background &&
+          cells[end]?.fontStyle == span.fontStyle) {
+        end++;
+      }
+      result.add(
+        SyntaxSpan(
+          start: i,
+          end: end,
+          foreground: span.foreground,
+          background: span.background,
+          fontStyle: span.fontStyle,
+        ),
+      );
+      i = end;
+    }
+    return result;
   }
 
   List<EditorInlayHint> _hintsForRow(int row) {

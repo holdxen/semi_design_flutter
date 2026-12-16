@@ -9,6 +9,9 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line_metrics.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_row_window.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/syntax_highlighter.dart'
+    show SyntaxSpan;
+import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/model_types.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
@@ -40,8 +43,12 @@ Widget _host(Widget child, {double width = 400, double height = 200}) {
   );
 }
 
-Widget _viewport(Document doc, {double scrollTop = 0, double height = 200,
-    int overscan = 2}) {
+Widget _viewport(
+  Document doc, {
+  double scrollTop = 0,
+  double height = 200,
+  int overscan = 2,
+}) {
   return _host(
     EditorViewport(
       document: doc,
@@ -58,13 +65,46 @@ int _rowCount(WidgetTester tester) =>
     tester.widgetList(find.byType(EditorLineWidget)).length;
 
 EditorRowWindow _windowOf(WidgetTester tester) {
-  final State<EditorViewport> state =
-      tester.state<State<EditorViewport>>(find.byType(EditorViewport));
+  final State<EditorViewport> state = tester.state<State<EditorViewport>>(
+    find.byType(EditorViewport),
+  );
   // ignore: avoid_dynamic_calls
   return (state as dynamic).debugWindow as EditorRowWindow;
 }
 
 void main() {
+  testWidgets('visible whitespace markers use editorWhitespace.foreground', (
+    WidgetTester tester,
+  ) async {
+    final Document doc = Document.create(' \tx');
+    addTearDown(doc.dispose);
+    await tester.pumpWidget(
+      _host(
+        EditorViewport(
+          document: doc,
+          metrics: _metrics,
+          textStyle: const TextStyle(fontSize: 14, fontFamily: 'monospace'),
+          renderWhitespace: MonacoRenderWhitespace.all,
+          whitespaceColor: const Color(0xFF123456),
+        ),
+      ),
+    );
+
+    final EditorLineWidget row = tester.widget<EditorLineWidget>(
+      find.byType(EditorLineWidget).first,
+    );
+    expect(row.line.text, '·→··x');
+    expect(
+      row.line.spans
+          .where((SyntaxSpan span) => span.foreground == 0xFF123456)
+          .map(
+            (SyntaxSpan span) => row.line.text.substring(span.start, span.end),
+          )
+          .join(),
+      '·→··',
+    );
+  });
+
   group('window arithmetic', () {
     test('a 200px viewport at 20px rows shows 10 rows plus overscan', () {
       final EditorRowWindow w = computeRowWindow(
@@ -135,54 +175,64 @@ void main() {
   group('rebuild decision', () {
     test('an unchanged window needs no rebuild', () {
       final EditorRowWindow a = computeRowWindow(
-          metrics: _metrics,
-          scrollTop: 0,
-          viewportHeight: 200,
-          totalLines: 1000);
+        metrics: _metrics,
+        scrollTop: 0,
+        viewportHeight: 200,
+        totalLines: 1000,
+      );
       final EditorRowWindow b = computeRowWindow(
-          metrics: _metrics,
-          scrollTop: 1, // sub-row scroll
-          viewportHeight: 200,
-          totalLines: 1000);
+        metrics: _metrics,
+        scrollTop: 1, // sub-row scroll
+        viewportHeight: 200,
+        totalLines: 1000,
+      );
 
-      expect(needsWindowRebuild(a, b), isFalse,
-          reason: 'a 1px scroll must not touch the widget tree');
+      expect(
+        needsWindowRebuild(a, b),
+        isFalse,
+        reason: 'a 1px scroll must not touch the widget tree',
+      );
     });
 
     test('scrolling past a row boundary needs a rebuild', () {
       final EditorRowWindow a = computeRowWindow(
-          metrics: _metrics,
-          scrollTop: 0,
-          viewportHeight: 200,
-          totalLines: 1000);
+        metrics: _metrics,
+        scrollTop: 0,
+        viewportHeight: 200,
+        totalLines: 1000,
+      );
       final EditorRowWindow b = computeRowWindow(
-          metrics: _metrics,
-          scrollTop: 20,
-          viewportHeight: 200,
-          totalLines: 1000);
+        metrics: _metrics,
+        scrollTop: 20,
+        viewportHeight: 200,
+        totalLines: 1000,
+      );
 
       expect(needsWindowRebuild(a, b), isTrue);
     });
 
     test('a line count change needs a rebuild', () {
       final EditorRowWindow a = computeRowWindow(
-          metrics: _metrics,
-          scrollTop: 0,
-          viewportHeight: 200,
-          totalLines: 1000);
+        metrics: _metrics,
+        scrollTop: 0,
+        viewportHeight: 200,
+        totalLines: 1000,
+      );
       final EditorRowWindow b = computeRowWindow(
-          metrics: _metrics,
-          scrollTop: 0,
-          viewportHeight: 200,
-          totalLines: 50000);
+        metrics: _metrics,
+        scrollTop: 0,
+        viewportHeight: 200,
+        totalLines: 50000,
+      );
 
       expect(needsWindowRebuild(a, b), isTrue);
     });
   });
 
   group('EditorViewport — materialisation', () {
-    testWidgets('100k lines materialise only the window',
-        (WidgetTester tester) async {
+    testWidgets('100k lines materialise only the window', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(100000);
       addTearDown(doc.dispose);
 
@@ -193,21 +243,24 @@ void main() {
       expect(_windowOf(tester).totalLines, 100000);
     });
 
-    testWidgets('the first row is line 1, not an offset placeholder',
-        (WidgetTester tester) async {
+    testWidgets('the first row is line 1, not an offset placeholder', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(1000);
       addTearDown(doc.dispose);
 
       await tester.pumpWidget(_viewport(doc));
 
-      final EditorLineWidget first =
-          tester.widgetList<EditorLineWidget>(find.byType(EditorLineWidget)).first;
+      final EditorLineWidget first = tester
+          .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+          .first;
       expect(first.line.lineNumber, 1);
       expect(first.line.text, 'line 1');
     });
 
-    testWidgets('scrolling builds the new band and drops the old',
-        (WidgetTester tester) async {
+    testWidgets('scrolling builds the new band and drops the old', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(100000);
       addTearDown(doc.dispose);
 
@@ -217,15 +270,19 @@ void main() {
       // Scroll to row 501 (10_000px / 20px + 1).
       await tester.pumpWidget(_viewport(doc, scrollTop: 10000));
 
-      expect(_rowCount(tester), lessThanOrEqualTo(14),
-          reason: 'the count stays bounded by the viewport, not the file');
+      expect(
+        _rowCount(tester),
+        lessThanOrEqualTo(14),
+        reason: 'the count stays bounded by the viewport, not the file',
+      );
       final EditorRowWindow w = _windowOf(tester);
       expect(w.firstVisible, 501);
       expect(w.firstBuilt, 499);
     });
 
-    testWidgets('a document edit that grows the file rebuilds',
-        (WidgetTester tester) async {
+    testWidgets('a document edit that grows the file rebuilds', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(3);
       addTearDown(doc.dispose);
 
@@ -235,7 +292,13 @@ void main() {
       // Insert a newline at the end of line 3: the document now has 4 lines.
       doc.applyEdits(<ValidAnnotatedEditOperation>[
         ValidAnnotatedEditOperation(
-            null, Range(3, 7, 3, 7), '\nline 4', false, false, false),
+          null,
+          Range(3, 7, 3, 7),
+          '\nline 4',
+          false,
+          false,
+          false,
+        ),
       ]);
       await tester.pump();
 
@@ -244,8 +307,9 @@ void main() {
       expect(_rowCount(tester), 4);
     });
 
-    testWidgets('an empty document still builds one row',
-        (WidgetTester tester) async {
+    testWidgets('an empty document still builds one row', (
+      WidgetTester tester,
+    ) async {
       final Document doc = Document.create('');
       addTearDown(doc.dispose);
 
@@ -255,8 +319,9 @@ void main() {
   });
 
   group('EditorViewport — scrolling stays within bounds', () {
-    testWidgets('scrolling past the end clamps to the last row',
-        (WidgetTester tester) async {
+    testWidgets('scrolling past the end clamps to the last row', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(50);
       addTearDown(doc.dispose);
 
@@ -268,16 +333,18 @@ void main() {
       expect(_rowCount(tester), lessThanOrEqualTo(50));
     });
 
-    testWidgets('row offsets follow the fixed line height',
-        (WidgetTester tester) async {
+    testWidgets('row offsets follow the fixed line height', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(100);
       addTearDown(doc.dispose);
 
       // 1000px / 20px per row = row 51 is at the top.
       await tester.pumpWidget(_viewport(doc, scrollTop: 1000));
 
-      final EditorLineWidget first =
-          tester.widgetList<EditorLineWidget>(find.byType(EditorLineWidget)).first;
+      final EditorLineWidget first = tester
+          .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+          .first;
       expect(first.line.lineNumber, 49, reason: 'row 51 minus 2 overscan');
       expect(first.lineHeight, 20);
       // Row 49 sits at 48 * 20 = 960px in content space.

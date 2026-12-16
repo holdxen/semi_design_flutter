@@ -11,6 +11,11 @@
 //    searcher expects.
 //  * `getNextCodePoint` uses Dart's `runes`-free manual surrogate check to keep
 //    the JS semantics exactly.
+//  * `nextCharLength` / `prevCharLength` use `package:characters` (the Unicode
+//    grapheme cluster segmentation library) instead of manually merging only
+//    surrogate pairs, mirroring upstream `GraphemeIterator`.
+
+import 'package:characters/characters.dart';
 
 /// 1:1: `escapeRegExpCharacters`.
 String escapeRegExpCharacters(String value) =>
@@ -26,31 +31,27 @@ bool isLowSurrogate(int code) => code >= 0xDC00 && code <= 0xDFFF;
 int computeCodePoint(int highSurrogate, int lowSurrogate) =>
     0x10000 + ((highSurrogate - 0xD800) << 10) + (lowSurrogate - 0xDC00);
 
-/// 1:1: `nextCharLength` for surrogate pairs.
+/// 1:1: `nextCharLength` — the length in UTF-16 code units of the grapheme
+/// cluster starting at [offset].
 ///
-/// Monaco's helper uses the full Unicode grapheme iterator; this port currently
-/// keeps a code-point boundary so an emoji/astral character is never split in
-/// half. Combining-mark and ZWJ clusters are handled by the M4 grapheme work.
+/// Uses `package:characters` grapheme cluster segmentation so combining marks,
+/// variation selectors and ZWJ emoji sequences move/delete as one cluster,
+/// matching upstream `GraphemeIterator.nextGraphemeLength`.
 int nextCharLength(String str, int offset) {
   if (offset < 0 || offset >= str.length) return 0;
-  if (isHighSurrogate(str.codeUnitAt(offset)) &&
-      offset + 1 < str.length &&
-      isLowSurrogate(str.codeUnitAt(offset + 1))) {
-    return 2;
-  }
-  return 1;
+  final Characters rest = str.substring(offset).characters;
+  if (rest.isEmpty) return 0;
+  return rest.first.length;
 }
 
-/// 1:1: `prevCharLength` for surrogate pairs.
+/// 1:1: `prevCharLength` — the length in UTF-16 code units of the grapheme
+/// cluster ending at [endOffset].
 int prevCharLength(String str, int endOffset) {
   if (endOffset <= 0) return 0;
   final int end = endOffset > str.length ? str.length : endOffset;
-  if (end >= 2 &&
-      isHighSurrogate(str.codeUnitAt(end - 2)) &&
-      isLowSurrogate(str.codeUnitAt(end - 1))) {
-    return 2;
-  }
-  return 1;
+  final Characters before = str.substring(0, end).characters;
+  if (before.isEmpty) return 0;
+  return before.last.length;
 }
 
 /// 1:1: `getNextCodePoint` — the full code point at [offset].

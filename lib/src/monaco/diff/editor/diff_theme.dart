@@ -99,7 +99,43 @@ class SemiDiffTheme {
     border: Color(0xFF2A2A2A),
   );
 
-  /// Picks the palette that matches [theme]'s brightness.
-  static SemiDiffTheme of(SemiCodeTheme theme) =>
-      theme.colors.background.computeLuminance() < 0.5 ? dark : light;
+  /// Resolves the palette from [theme]'s `diffEditor.*` color ids, falling
+  /// back to the built-in light/dark values when the theme does not carry them.
+  static SemiDiffTheme of(SemiCodeTheme theme) {
+    final SemiDiffTheme base =
+        theme.colors.background.computeLuminance() < 0.5 ? dark : light;
+    Color c(String key, Color fallback) => theme.color(key, fallback: fallback);
+    return SemiDiffTheme(
+      insertedLine: c('diffEditor.insertedLineBackground', base.insertedLine),
+      removedLine: c('diffEditor.removedLineBackground', base.removedLine),
+      insertedText: c('diffEditor.insertedTextBackground', base.insertedText),
+      removedText: c('diffEditor.removedTextBackground', base.removedText),
+      diagonalFill: c('diffEditor.diagonalFill', base.diagonalFill),
+      gutterInserted: c(
+        'diffEditorGutter.insertedLineBackground',
+        c('diffEditor.insertedLineBackground', base.gutterInserted),
+      ),
+      gutterRemoved: c(
+        'diffEditorGutter.removedLineBackground',
+        c('diffEditor.removedLineBackground', base.gutterRemoved),
+      ),
+      unchangedRegionBackground: c(
+        'diffEditor.unchangedRegionBackground',
+        base.unchangedRegionBackground,
+      ),
+      unchangedRegionForeground: c(
+        'diffEditor.unchangedRegionForeground',
+        base.unchangedRegionForeground,
+      ),
+      overviewInserted: c(
+        'diffEditorOverview.insertedForeground',
+        base.overviewInserted,
+      ),
+      overviewRemoved: c(
+        'diffEditorOverview.removedForeground',
+        base.overviewRemoved,
+      ),
+      border: c('diffEditor.border', base.border),
+    );
+  }
 }

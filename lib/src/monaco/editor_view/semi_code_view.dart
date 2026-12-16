@@ -619,6 +619,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               bracketColorPalette: _theme.bracketPalette,
               decorations: widget.decorations,
               viewModel: _viewModel,
+              whitespaceColor: _theme.color(
+                'editorWhitespace.foreground',
+                fallback: const Color(0x33333333),
+              ),
               // The viewer has no text input, so the caret must be drawn without
               // focus; blinking without focus would read as "this editor is active".
               showCaretWhenUnfocused: widget.showCaret,
@@ -722,6 +726,15 @@ class SemiCodeTheme {
             fromKey('editorIndentGuide.activeBackground1') ??
             fb?.indentGuideActive,
         cursor: fromKey('editorCursor.foreground') ?? fb?.cursor,
+        scrollbarSlider:
+            fromKey('scrollbarSlider.background') ?? fb?.scrollbarSlider,
+        scrollbarSliderHover:
+            fromKey('scrollbarSlider.hoverBackground') ??
+            fb?.scrollbarSliderHover,
+        scrollbarSliderActive:
+            fromKey('scrollbarSlider.activeBackground') ??
+            fb?.scrollbarSliderActive,
+        minimapSlider: fromKey('minimapSlider.background') ?? fb?.minimapSlider,
       ),
     );
   }
@@ -747,13 +760,18 @@ class SemiCodeTheme {
       colorOrNull(key) ?? fallback;
 
   /// Bracket-pair colors (`editorBracketHighlight.foreground1..6`).
+  ///
+  /// 1:1: `colorizedBracketPairsDecorationProvider` removes missing and
+  /// transparent entries before cycling (`theme.getColor(c)` + `!c.isTransparent()`).
+  /// Built-in themes only define foreground1..3; levels 4+ must cycle those
+  /// three instead of becoming invisible.
   List<int> get bracketPalette {
     final List<int> colors = <int>[];
     for (int i = 1; i <= 6; i++) {
       final int? value = themeColors['editorBracketHighlight.foreground$i'];
-      if (value != null) colors.add(value);
+      if (value != null && (value >>> 24) != 0) colors.add(value);
     }
-    return colors.length == 6
+    return colors.isNotEmpty
         ? colors
         : bracketPaletteFor(this.colors.background);
   }

@@ -1,5 +1,7 @@
 # 我方 Monaco 编辑器与上游的外观 / 行为差异审计
 
+> **基线说明（2026-12-16 后续更新）**：本文是修复前基线审计（审计日期 2026-12-16），其结论在大批修复后多数已不成立，**已被 `docs/monaco_upstream_remaining_diff.md`（当日剩余差异复核）取代**。文中 78 条发现的当前状态（34 条 verified、44 条按复核 §8 降为 partial）跟踪于 `docs/monaco_parity/gaps.md`；Phase 2 逐条差异与工作包见 `docs/monaco_parity/phase2_backlog.md`。请勿把本文结论当作现状。
+>
 > 审计日期：2026-12-16
 > 我方实现：`lib/src/monaco/**`（入口 `lib/monaco_editor.dart`、`SemiCodeEditor`、`SemiCodeView`、`MonacoEditorController`）
 > 上游基线：VS Code **1.148.0 @ `bfbf12b35b9`**（`$HOME/Documents/Code/Html/vscode`）与 Monaco Editor **0.57.0 @ `85549d05`**（`$HOME/Documents/Code/Html/monaco-editor`）。Monaco 0.57 的 editor 源码与 VS Code 同源；涉及默认值处已同时核对 `monaco-editor-core` 打包产物。

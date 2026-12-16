@@ -15,6 +15,7 @@
 
 import 'dart:async';
 
+import '../language/auto_closing.dart' as auto_closing;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../editor_view/bracket_matcher.dart';
@@ -146,6 +147,35 @@ abstract interface class MonacoEditorController {
     bool closeUndoGroup = false,
   });
 
+  /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
+  /// guards): whether typing [pair.open] at [caretOffset] should insert the
+  /// closing token as well.
+  bool canAutoClosePair(CharacterPair pair, int caretOffset);
+
+  /// Port of the `autoClosingOvertype` part of `isAutoClosingOvertype`
+  /// (`cursorTypeEditOperations.ts:1048-1088`): whether typing [ch] at
+  /// [caretOffset] skips over the existing closing character instead of
+  /// inserting another one.
+  bool canOvertypeCloseCharacter(String ch, int caretOffset);
+
+  /// Port of `isAutoClosingPairDelete` (`cursorDeleteOperations.ts:69-160`):
+  /// whether backspace at [caretOffset] (between an open and its close) may
+  /// delete both characters.
+  bool canDeleteAutoClosingPair(int caretOffset);
+
+  /// Port of `SurroundSelectionOperation._isSurroundSelectionType`
+  /// (`cursorTypeEditOperations.ts:430-487`): whether typing [pair] over the
+  /// selection [startOffset]..[endOffset] surrounds it.
+  bool canSurroundSelection(CharacterPair pair, int startOffset, int endOffset);
+
+  /// Effective surrounding pairs (language `surroundingPairs`, falling back
+  /// to `autoClosingPairs` when unset/empty).
+  List<CharacterPair> get surroundingPairs;
+
+  /// Records that the editor just auto-inserted [pair]'s closing token at
+  /// [closeOffset] (the opening token starts at [openStart]).
+  void noteAutoClosedPair({required int openStart, required int closeOffset});
+
   /// Runs a registered command. Unknown or read-only-blocked commands return
   /// false; known commands that ran (even when the cursor could not move)
   /// return true.
@@ -199,6 +229,7 @@ class _MonacoEditorController implements MonacoEditorController {
        _rangeFormattingService = rangeFormattingService {
     _cursors = CursorCollection(_document);
     _lastCursorSelection = _cursors.selections;
+    _lastKnownValue = _document.getValue();
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
     _registerBuiltins();
@@ -243,6 +274,15 @@ class _MonacoEditorController implements MonacoEditorController {
   bool _disposed = false;
   int? _detectedTabSize;
   bool? _detectedInsertSpaces;
+
+  /// Content of the document as of the last delivered content event. Used to
+  /// map cursor positions through programmatic/external model edits.
+  String _lastKnownValue = '';
+
+  /// Closing characters that were inserted by auto-closing. Upstream tracks
+  /// these as model decorations (`AutoClosedAction`); we keep their offsets
+  /// and transform them through every content change.
+  final List<_AutoClosedPair> _autoClosedPairs = <_AutoClosedPair>[];
 
   // ---------------------------------------------------------------------------
   // Reads / simple state
@@ -296,30 +336,159 @@ class _MonacoEditorController implements MonacoEditorController {
       _detectedInsertSpaces = null;
       return;
     }
-    final int lineCount = _document.getLineCount();
-    final int limit = lineCount < 500 ? lineCount : 500;
-    for (int line = 1; line <= limit; line++) {
-      final String text = _document.getLineContent(line);
-      if (text.trim().isEmpty) continue;
-      int i = 0;
-      while (i < text.length &&
-          (text.codeUnitAt(i) == 0x20 || text.codeUnitAt(i) == 0x09)) {
-        i++;
+    final ({int tabSize, bool insertSpaces}) guessed = _guessIndentation(
+      _document,
+      _options.tabSize,
+      _options.insertSpaces,
+    );
+    _detectedTabSize = guessed.tabSize;
+    _detectedInsertSpaces = guessed.insertSpaces;
+  }
+
+  /// 1:1 port of `guessIndentation` (`indentationGuesser.ts:105-211`):
+  /// scan at most the first 10k lines, count tab-indented vs space-indented
+  /// lines, vote for a tab size among `[2, 4, 6, 8, 3, 5, 7]` using the
+  /// indentation deltas between consecutive non-empty lines, and prefer 2 over
+  /// 4 when 2 has at least two thirds of 4's occurrences.
+  static ({int tabSize, bool insertSpaces}) _guessIndentation(
+    Document source,
+    int defaultTabSize,
+    bool defaultInsertSpaces,
+  ) {
+    const List<int> allowedTabSizeGuesses = <int>[2, 4, 6, 8, 3, 5, 7];
+    const int maxAllowedTabSizeGuess = 8;
+    final int linesCount = source.getLineCount() < 10000
+        ? source.getLineCount()
+        : 10000;
+    int linesIndentedWithTabsCount = 0;
+    int linesIndentedWithSpacesCount = 0;
+    String previousLineText = '';
+    int previousLineIndentation = 0;
+    final List<int> spacesDiffCount = List<int>.filled(9, 0);
+
+    for (int lineNumber = 1; lineNumber <= linesCount; lineNumber++) {
+      final String currentLineText = source.getLineContent(lineNumber);
+      bool currentLineHasContent = false;
+      int currentLineIndentation = 0;
+      int currentLineSpacesCount = 0;
+      int currentLineTabsCount = 0;
+      for (int j = 0; j < currentLineText.length; j++) {
+        final int charCode = currentLineText.codeUnitAt(j);
+        if (charCode == 0x09) {
+          currentLineTabsCount++;
+        } else if (charCode == 0x20) {
+          currentLineSpacesCount++;
+        } else {
+          currentLineHasContent = true;
+          currentLineIndentation = j;
+          break;
+        }
       }
-      if (i == 0) continue;
-      final String indent = text.substring(0, i);
-      if (indent.contains('\t')) {
-        _detectedInsertSpaces = false;
-        _detectedTabSize = _options.tabSize;
-        return;
+      if (!currentLineHasContent) continue;
+      if (currentLineTabsCount > 0) {
+        linesIndentedWithTabsCount++;
+      } else if (currentLineSpacesCount > 1) {
+        linesIndentedWithSpacesCount++;
       }
-      _detectedInsertSpaces = true;
-      final int width = indent.length;
-      _detectedTabSize = width >= 1 && width <= 8 ? width : _options.tabSize;
-      return;
+      final ({int spacesDiff, bool looksLikeAlignment}) diff =
+          _spacesDiffBetweenLines(
+            previousLineText,
+            previousLineIndentation,
+            currentLineText,
+            currentLineIndentation,
+          );
+      if (diff.looksLikeAlignment) {
+        if (!(defaultInsertSpaces && defaultTabSize == diff.spacesDiff)) {
+          continue;
+        }
+      }
+      if (diff.spacesDiff <= maxAllowedTabSizeGuess) {
+        spacesDiffCount[diff.spacesDiff]++;
+      }
+      previousLineText = currentLineText;
+      previousLineIndentation = currentLineIndentation;
     }
-    _detectedTabSize = null;
-    _detectedInsertSpaces = null;
+
+    bool insertSpaces = defaultInsertSpaces;
+    if (linesIndentedWithTabsCount != linesIndentedWithSpacesCount) {
+      insertSpaces = linesIndentedWithTabsCount < linesIndentedWithSpacesCount;
+    }
+    int tabSize = defaultTabSize;
+    if (insertSpaces) {
+      int tabSizeScore = 0;
+      for (final int possibleTabSize in allowedTabSizeGuesses) {
+        final int possibleTabSizeScore = spacesDiffCount[possibleTabSize];
+        if (possibleTabSizeScore > tabSizeScore) {
+          tabSizeScore = possibleTabSizeScore;
+          tabSize = possibleTabSize;
+        }
+      }
+      if (tabSize == 4 &&
+          spacesDiffCount[4] > 0 &&
+          spacesDiffCount[2] > 0 &&
+          spacesDiffCount[2] >= spacesDiffCount[4] * 2 / 3) {
+        tabSize = 2;
+      }
+    }
+    return (tabSize: tabSize, insertSpaces: insertSpaces);
+  }
+
+  /// 1:1 `spacesDiff` (`indentationGuesser.ts:24-93`).
+  static ({int spacesDiff, bool looksLikeAlignment}) _spacesDiffBetweenLines(
+    String a,
+    int aLength,
+    String b,
+    int bLength,
+  ) {
+    int i;
+    for (i = 0; i < aLength && i < bLength; i++) {
+      if (a.codeUnitAt(i) != b.codeUnitAt(i)) break;
+    }
+    int aSpacesCnt = 0;
+    int aTabsCount = 0;
+    for (int j = i; j < aLength; j++) {
+      if (a.codeUnitAt(j) == 0x20) {
+        aSpacesCnt++;
+      } else {
+        aTabsCount++;
+      }
+    }
+    int bSpacesCnt = 0;
+    int bTabsCount = 0;
+    for (int j = i; j < bLength; j++) {
+      if (b.codeUnitAt(j) == 0x20) {
+        bSpacesCnt++;
+      } else {
+        bTabsCount++;
+      }
+    }
+    if (aSpacesCnt > 0 && aTabsCount > 0) {
+      return (spacesDiff: 0, looksLikeAlignment: false);
+    }
+    if (bSpacesCnt > 0 && bTabsCount > 0) {
+      return (spacesDiff: 0, looksLikeAlignment: false);
+    }
+    final int tabsDiff = (aTabsCount - bTabsCount).abs();
+    final int spacesDiff = (aSpacesCnt - bSpacesCnt).abs();
+    if (tabsDiff == 0) {
+      bool looksLikeAlignment = false;
+      if (spacesDiff > 0 &&
+          0 <= bSpacesCnt - 1 &&
+          bSpacesCnt - 1 < a.length &&
+          bSpacesCnt < b.length) {
+        if (b.codeUnitAt(bSpacesCnt) != 0x20 &&
+            a.codeUnitAt(bSpacesCnt - 1) == 0x20) {
+          if (a.codeUnitAt(a.length - 1) == 0x2C) {
+            looksLikeAlignment = true;
+          }
+        }
+      }
+      return (spacesDiff: spacesDiff, looksLikeAlignment: looksLikeAlignment);
+    }
+    if (spacesDiff % tabsDiff == 0) {
+      return (spacesDiff: spacesDiff ~/ tabsDiff, looksLikeAlignment: false);
+    }
+    return (spacesDiff: 0, looksLikeAlignment: false);
   }
 
   @override
@@ -543,17 +712,26 @@ class _MonacoEditorController implements MonacoEditorController {
     final int oldEndOffset = oldValue.length - suffix;
     final String inserted = newText.substring(prefix, newText.length - suffix);
     final String oldChanged = oldValue.substring(prefix, oldEndOffset);
-    final Position startPosition = _document.getPositionAt(prefix);
-    final Position endPosition = _document.getPositionAt(oldEndOffset);
 
     if (_cursors.length > 1) {
       // Apply the same platform edit to every cursor. For IME/composition the
       // changed text sits immediately before each caret (the pre-edit text is
-      // not selected), so detect that case by matching `oldChanged`; ordinary
-      // typing replaces each selection.
+      // not selected). Look back by `oldChanged` only when the primary cursor
+      // was collapsed: if the primary replaced a non-empty selection, secondary
+      // collapsed cursors must insert/replace at their own selection instead of
+      // deleting matching text before them.
       final List<_EditPlan> plans = <_EditPlan>[];
       final List<CharacterPair> pairs = _autoClosingPairs();
-      for (final Selection selection in _cursors.selections) {
+      final List<({int index, int openLength})> autoClosed =
+          <({int index, int openLength})>[];
+      final List<Selection> selectionsSnapshot = _cursors.selections;
+      final ({int start, int end}) primaryOffsets = _selectionOffsets(
+        selectionsSnapshot.first,
+      );
+      final bool primaryWasCollapsed =
+          primaryOffsets.start == primaryOffsets.end;
+      for (int i = 0; i < selectionsSnapshot.length; i++) {
+        final Selection selection = selectionsSnapshot[i];
         final ({int start, int end}) offsets = _selectionOffsets(selection);
         int start = offsets.start;
         int end = offsets.end;
@@ -561,57 +739,93 @@ class _MonacoEditorController implements MonacoEditorController {
         int editEnd = end;
         String text = inserted;
         int caretBase = start + inserted.length;
-        if (oldChanged.isNotEmpty) {
-          if (offsets.start == offsets.end) {
-            final int candidateStart = offsets.start - oldChanged.length;
-            if (candidateStart >= 0 &&
-                oldValue.substring(candidateStart, offsets.start) ==
-                    oldChanged) {
-              editStart = candidateStart;
-              editEnd = offsets.start;
-              caretBase = editStart + inserted.length;
-            }
+        if (oldChanged.isNotEmpty &&
+            offsets.start == offsets.end &&
+            (i == 0 || primaryWasCollapsed)) {
+          final int candidateStart = offsets.start - oldChanged.length;
+          if (candidateStart >= 0 &&
+              oldValue.substring(candidateStart, offsets.start) ==
+                  oldChanged) {
+            editStart = candidateStart;
+            editEnd = offsets.start;
+            caretBase = editStart + inserted.length;
           }
         }
-        if (inserted.length == 1 &&
-            pairs.isNotEmpty &&
-            (oldChanged.isEmpty || offsets.start != offsets.end)) {
+        if (inserted.length == 1 && pairs.isNotEmpty) {
           final String ch = inserted;
           String? autoText;
           int? autoCaret;
-          for (final CharacterPair pair in pairs) {
-            // Typing a closing token over an existing one skips it.
-            if (start == end &&
-                pair.close == ch &&
-                _options.autoClosingOvertype !=
-                    MonacoAutoClosingOvertype.never &&
-                _autoCloseAllowed(pair, oldValue, end) &&
-                oldValue.startsWith(pair.close, end)) {
+          int? autoOpenLength;
+          bool handled = false;
+          if (start == end) {
+            // Overtype/skip over an existing closing token. This happens
+            // before auto-closing an opening token, like upstream
+            // `typeWithInterceptors`.
+            if (canOvertypeCloseCharacter(ch, end)) {
               autoText = '';
-              autoCaret = end + pair.close.length;
-              break;
+              autoCaret = end + ch.length;
+              handled = true;
             }
-            if (pair.open != ch) continue;
-            if (!_autoCloseAllowed(pair, oldValue, end)) continue;
-            if (start != end) {
-              if (!_autoSurroundAllowed(pair)) continue;
+            if (!handled) {
+              for (final CharacterPair pair in pairs) {
+                if (pair.open != ch) continue;
+                if (!canAutoClosePair(pair, end)) continue;
+                if (oldValue.startsWith(pair.close, end)) {
+                  autoText = pair.open;
+                  autoCaret = start + pair.open.length;
+                } else {
+                  autoText = '${pair.open}${pair.close}';
+                  autoCaret = start + pair.open.length;
+                  autoOpenLength = pair.open.length;
+                }
+                handled = true;
+                break;
+              }
+            }
+          } else {
+            // Typing an opening token over a selection surrounds it using
+            // the language's surroundingPairs.
+            for (final CharacterPair pair in surroundingPairs) {
+              if (pair.open != ch) continue;
+              if (!canSurroundSelection(pair, start, end)) continue;
               final String selected = oldValue.substring(start, end);
               autoText = '${pair.open}$selected${pair.close}';
               autoCaret = start + pair.open.length + selected.length;
-            } else if (oldValue.startsWith(pair.close, end)) {
-              autoText = pair.open;
-              autoCaret = start + pair.open.length;
-            } else {
-              autoText = '${pair.open}${pair.close}';
-              autoCaret = start + pair.open.length;
+              handled = true;
+              break;
             }
-            break;
           }
           if (autoText != null) {
             text = autoText;
             editStart = start;
             editEnd = autoText.isEmpty ? start : end;
             caretBase = autoCaret!;
+            if (autoOpenLength != null) {
+              autoClosed.add((index: i, openLength: autoOpenLength));
+            }
+          }
+        }
+        // Simple character overtype: replace the next grapheme on this line
+        // when nothing was auto-closed/skipped and no selection is present.
+        final bool alreadyAdjusted =
+            text != inserted ||
+            editStart != offsets.start ||
+            editEnd != offsets.end;
+        if (!alreadyAdjusted &&
+            _options.overtype &&
+            offsets.start == offsets.end &&
+            inserted.isNotEmpty &&
+            !inserted.contains('\n') &&
+            oldChanged.isEmpty) {
+          final Position caret = _document.getPositionAt(end);
+          final int lineEnd = _document.getOffsetAt(
+            caret.lineNumber,
+            _document.getLineMaxColumn(caret.lineNumber),
+          );
+          final int charLength = nextCharLength(oldValue, end);
+          if (charLength > 0 && end + charLength <= lineEnd) {
+            editEnd = end + charLength;
+            caretBase = start + inserted.length;
           }
         }
         plans.add(
@@ -628,8 +842,45 @@ class _MonacoEditorController implements MonacoEditorController {
         _document.pushStackElement();
         _editGroupType = null;
       }
+      if (autoClosed.isNotEmpty) {
+        final List<Selection> after = _cursors.selections;
+        for (final ({int index, int openLength}) marker in autoClosed) {
+          if (marker.index >= after.length) continue;
+          final Selection selection = after[marker.index];
+          final int closeOffset = _document.getOffsetAt(
+            selection.positionLineNumber,
+            selection.positionColumn,
+          );
+          noteAutoClosedPair(
+            openStart: closeOffset - marker.openLength,
+            closeOffset: closeOffset,
+          );
+        }
+      }
       return true;
     }
+
+    int editStart = prefix;
+    int editEnd = oldEndOffset;
+    String editText = inserted;
+    int selectionOffsetDelta = 0;
+    if (oldChanged.isEmpty && inserted.length == 1) {
+      final ({int start, int end, String text, int caretDelta})? autoIndentEdit =
+          _typingAutoIndentEdit(
+            oldValue: oldValue,
+            prefix: prefix,
+            oldEndOffset: oldEndOffset,
+            inserted: inserted,
+          );
+      if (autoIndentEdit != null) {
+        editStart = autoIndentEdit.start;
+        editEnd = autoIndentEdit.end;
+        editText = autoIndentEdit.text;
+        selectionOffsetDelta = autoIndentEdit.caretDelta;
+      }
+    }
+    final Position editStartPosition = _document.getPositionAt(editStart);
+    final Position editEndPosition = _document.getPositionAt(editEnd);
 
     _suspendModelSync = true;
     try {
@@ -640,12 +891,12 @@ class _MonacoEditorController implements MonacoEditorController {
           ValidAnnotatedEditOperation(
             null,
             Range(
-              startPosition.lineNumber,
-              startPosition.column,
-              endPosition.lineNumber,
-              endPosition.column,
+              editStartPosition.lineNumber,
+              editStartPosition.column,
+              editEndPosition.lineNumber,
+              editEndPosition.column,
             ),
-            inserted.isEmpty ? null : inserted,
+            editText.isEmpty ? null : editText,
             false,
             false,
             false,
@@ -655,7 +906,10 @@ class _MonacoEditorController implements MonacoEditorController {
           // The platform's offsets are against the post-edit text, so resolve
           // them after the buffer has been updated.
           _cursors.setSelections(<Selection>[
-            _selectionFromOffsets(selectionAnchorOffset, selectionExtentOffset),
+            _selectionFromOffsets(
+              selectionAnchorOffset + selectionOffsetDelta,
+              selectionExtentOffset + selectionOffsetDelta,
+            ),
           ]);
           after = _cursors.selections;
           return after;
@@ -707,15 +961,31 @@ class _MonacoEditorController implements MonacoEditorController {
   // ---------------------------------------------------------------------------
 
   void _handleDocumentChanged(DocumentContentChangedEvent event) {
+    final String oldValue = _lastKnownValue;
+    _lastKnownValue = _document.getValue();
+    if (event.isUndoing || event.isRedoing) {
+      _autoClosedPairs.clear();
+    } else {
+      _transformAutoClosedPairs(event.changes);
+    }
     if (_suspendModelSync) return;
     _smartSelectStack.clear();
     _smartSelectCurrent = null;
     final List<Selection> before = _cursors.selections;
     if (event.resultingSelection != null) {
       _cursors.restoreSelections(event.resultingSelection);
+    } else if (event.changes.isNotEmpty) {
+      // An external/programmatic `model.applyEdits` (undo/redo use
+      // `resultingSelection`): map cursor positions through the changes
+      // instead of merely clamping them, so editors built on an external
+      // Document keep sensible cursors.
+      _cursors.setSelections(
+        _mapSelectionsThroughChanges(before, oldValue, event.changes),
+      );
     } else {
       _cursors.clampToDocument();
     }
+    _pruneAutoClosedPairs();
     final bool selectionChanged = !Selection.selectionsArrEqual(
       before,
       _cursors.selections,
@@ -725,6 +995,96 @@ class _MonacoEditorController implements MonacoEditorController {
       selection: selectionChanged,
       userInitiated: _userCommandActive,
     );
+  }
+
+  /// Offsets in [text] for a model position. Used only to deduplicate the
+  /// pre-edit cursor coordinates of an external content change.
+  int _offsetAtInText(String text, int lineNumber, int column) {
+    int line = 1;
+    int lineStart = 0;
+    for (int i = 0; i < text.length && line < lineNumber; i++) {
+      if (text.codeUnitAt(i) == 0x0A) {
+        line++;
+        lineStart = i + 1;
+      }
+    }
+    return (lineStart + column - 1).clamp(0, text.length);
+  }
+
+  List<Selection> _mapSelectionsThroughChanges(
+    List<Selection> selections,
+    String oldValue,
+    List<DocumentContentChange> changes,
+  ) {
+    final List<DocumentContentChange> sorted = List<DocumentContentChange>.of(
+      changes,
+    )..sort(
+        (DocumentContentChange a, DocumentContentChange b) =>
+            a.rangeOffset.compareTo(b.rangeOffset),
+      );
+    int mapOffset(int offset) {
+      int delta = 0;
+      for (final DocumentContentChange change in sorted) {
+        final int start = change.rangeOffset;
+        final int oldEnd = start + change.rangeLength;
+        if (offset <= start) break;
+        if (offset >= oldEnd) {
+          delta += change.text.length - change.rangeLength;
+          continue;
+        }
+        return start + delta;
+      }
+      return offset + delta;
+    }
+
+    final List<Selection> mapped = <Selection>[];
+    for (final Selection selection in selections) {
+      final int anchor = mapOffset(
+        _offsetAtInText(
+          oldValue,
+          selection.selectionStartLineNumber,
+          selection.selectionStartColumn,
+        ),
+      );
+      final int extent = mapOffset(
+        _offsetAtInText(
+          oldValue,
+          selection.positionLineNumber,
+          selection.positionColumn,
+        ),
+      );
+      mapped.add(_selectionFromOffsets(anchor, extent));
+    }
+    return mapped;
+  }
+
+  void _transformAutoClosedPairs(List<DocumentContentChange> changes) {
+    if (_autoClosedPairs.isEmpty || changes.isEmpty) return;
+    final List<DocumentContentChange> sorted = List<DocumentContentChange>.of(
+      changes,
+    )..sort(
+        (DocumentContentChange a, DocumentContentChange b) =>
+            a.rangeOffset.compareTo(b.rangeOffset),
+      );
+    for (final DocumentContentChange change in sorted) {
+      final int start = change.rangeOffset;
+      final int oldEnd = start + change.rangeLength;
+      final int delta = change.text.length - change.rangeLength;
+      int? map(int offset) {
+        if (offset < start) return offset;
+        if (offset >= oldEnd) return offset + delta;
+        return null;
+      }
+
+      _autoClosedPairs.removeWhere((_AutoClosedPair pair) {
+        final int? open = map(pair.openStart);
+        final int? close = map(pair.closeStart);
+        if (open == null || close == null) return true;
+        pair.openStart = open;
+        pair.closeStart = close;
+        return false;
+      });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -751,8 +1111,8 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _moveCommand('cursorLineStart', CursorMove.lineStart);
     _moveCommand('cursorLineStartSelect', CursorMove.lineStart, extend: true);
-    _moveCommand('cursorEnd', CursorMove.lineEnd);
-    _moveCommand('cursorEndSelect', CursorMove.lineEnd, extend: true);
+    _moveCommand('cursorEnd', CursorMove.cursorEnd);
+    _moveCommand('cursorEndSelect', CursorMove.cursorEnd, extend: true);
     _moveCommand('cursorLineEnd', CursorMove.lineEnd);
     _moveCommand('cursorLineEndSelect', CursorMove.lineEnd, extend: true);
     _moveCommand('cursorWordLeft', CursorMove.wordLeft);
@@ -1082,6 +1442,9 @@ class _MonacoEditorController implements MonacoEditorController {
         extend: extend,
         viewportLines: viewportLines,
         wordSeparators: _options.wordSeparators,
+        // Upstream disables WordStartFast with multiple cursors so cursors do
+        // not stop at different positions.
+        wordStartFast: _cursors.length <= 1,
         positionMover: _positionMoverFor(move, viewportLines),
       );
       if (changed) {
@@ -1104,6 +1467,7 @@ class _MonacoEditorController implements MonacoEditorController {
       case CursorMove.pageUp:
       case CursorMove.pageDown:
       case CursorMove.lineStartNonWhitespace:
+      case CursorMove.cursorEnd:
         break;
       default:
         return null;
@@ -1127,6 +1491,25 @@ class _MonacoEditorController implements MonacoEditorController {
         memory.clear();
         return viewModel.viewToModelPosition(
           Position(viewPosition.lineNumber, targetColumn),
+        );
+      }
+      if (move == CursorMove.cursorEnd) {
+        final int viewLineMax = viewModel.getLineMaxColumn(
+          viewPosition.lineNumber,
+        );
+        final int modelLineMax = _document.getLineMaxColumn(
+          position.lineNumber,
+        );
+        final bool atEndOfViewLine = viewPosition.column == viewLineMax;
+        final bool atEndOfWrappedLine =
+            viewLineMax - viewPosition.column ==
+            modelLineMax - position.column;
+        memory.clear();
+        if (atEndOfViewLine || atEndOfWrappedLine) {
+          return Position(position.lineNumber, modelLineMax);
+        }
+        return viewModel.viewToModelPosition(
+          Position(viewPosition.lineNumber, viewLineMax),
         );
       }
       final bool page =
@@ -1199,6 +1582,10 @@ class _MonacoEditorController implements MonacoEditorController {
         );
         continue;
       }
+      if (!_options.emptySelectionClipboard) {
+        // Upstream `cut` cannot cut an empty selection when the option is off.
+        continue;
+      }
       final int lineNumber = selection.getPosition().lineNumber;
       final int lineCount = _document.getLineCount();
       final int lineStart = _document.getOffsetAt(lineNumber, 1);
@@ -1242,7 +1629,14 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _copy() {
+    final ({int start, int end}) primary = _selectionOffsets(
+      _cursors.primarySelection,
+    );
+    if (!_options.emptySelectionClipboard && primary.start == primary.end) {
+      return;
+    }
     final payload = _clipboardPayload();
+    if (payload.ranges.isEmpty) return;
     _writeClipboard(
       payload.text,
       fromEmptySelection: payload.fromEmptySelection,
@@ -1251,7 +1645,14 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _cut() {
+    final ({int start, int end}) primary = _selectionOffsets(
+      _cursors.primarySelection,
+    );
+    if (!_options.emptySelectionClipboard && primary.start == primary.end) {
+      return;
+    }
     final payload = _clipboardPayload();
+    if (payload.ranges.isEmpty) return;
     _writeClipboard(
       payload.text,
       fromEmptySelection: payload.fromEmptySelection,
@@ -1388,6 +1789,31 @@ class _MonacoEditorController implements MonacoEditorController {
     final String value = _document.getValue();
     final int length = value.length;
     final List<_EditPlan> plans = <_EditPlan>[];
+    if (left) {
+      // Upstream `deleteLeft` first checks whether every caret sits between an
+      // auto-closing pair and `autoClosingDelete` allows removing both chars.
+      bool allAutoClosingPair = _cursors.selections.isNotEmpty;
+      for (final Selection selection in _cursors.selections) {
+        final ({int start, int end}) offsets = _selectionOffsets(selection);
+        if (offsets.start != offsets.end ||
+            !canDeleteAutoClosingPair(offsets.start)) {
+          allAutoClosingPair = false;
+          break;
+        }
+      }
+      if (allAutoClosingPair) {
+        for (final Selection selection in _cursors.selections) {
+          final int caret = _selectionOffsets(selection).start;
+          final int start = caret - 1 < 0 ? 0 : caret - 1;
+          final int end = caret + 1 > length ? length : caret + 1;
+          plans.add(
+            _EditPlan(start: start, end: end, text: '', caretBase: start),
+          );
+        }
+        _applyUserEditPlans(plans);
+        return;
+      }
+    }
     for (final Selection selection in _cursors.selections) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
       if (offsets.start != offsets.end) {
@@ -1550,56 +1976,212 @@ class _MonacoEditorController implements MonacoEditorController {
       _languageConfigurations.get(_languageId)?.autoClosingPairs ??
       const <CharacterPair>[];
 
-  bool _autoCloseAllowed(CharacterPair pair, String oldValue, int caretOffset) {
-    final bool isQuote = pair.open == pair.close;
-    final MonacoAutoClosingBehavior mode = isQuote
-        ? _options.autoClosingQuotes
-        : _options.autoClosingBrackets;
-    if (mode == MonacoAutoClosingBehavior.never) return false;
-    if (mode == MonacoAutoClosingBehavior.beforeWhitespace &&
-        caretOffset < oldValue.length) {
-      final int c = oldValue.codeUnitAt(caretOffset);
-      if (c != 0x20 && c != 0x09 && c != 0x0A && c != 0x0D) return false;
+  /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
+  /// guards): whether typing [pair.open] at [caretOffset] should insert pair.
+  @override
+  bool canAutoClosePair(CharacterPair pair, int caretOffset) {
+    final int offset = caretOffset.clamp(0, _document.getValue().length);
+    final Position position = _document.getPositionAt(offset);
+    final String line = _document.getLineContent(position.lineNumber);
+    final String text = _document.getValue();
+    final String textAfterCaret =
+        offset < text.length ? text.substring(offset) : '';
+    return auto_closing.shouldAutoClosePair(
+      pair: pair,
+      lineContent: line,
+      caretOffsetInLine: position.column - 1,
+      pairs: _autoClosingPairs(),
+      mode: pair.open == pair.close
+          ? _options.autoClosingQuotes
+          : _options.autoClosingBrackets,
+      wordSeparators: _options.wordSeparators,
+      textAfterCaret: textAfterCaret,
+    );
+  }
+
+  /// `editor.autoClosingDelete` is an explicit-exception option stored via
+  /// `extraOptions`; default is `auto`.
+  String get _autoClosingDeleteMode =>
+      (_options.optionValue('autoClosingDelete') as String?) ?? 'auto';
+
+  @override
+  List<CharacterPair> get surroundingPairs {
+    final LanguageConfiguration? config = _languageConfigurations.get(
+      _languageId,
+    );
+    if (config == null) return const <CharacterPair>[];
+    return config.effectiveSurroundingPairs;
+  }
+
+  void _pruneAutoClosedPairs() {
+    if (_autoClosedPairs.isEmpty) return;
+    final String value = _document.getValue();
+    _autoClosedPairs.removeWhere((_AutoClosedPair pair) {
+      if (pair.openStart < 0 ||
+          pair.closeStart > value.length ||
+          pair.openStart + pair.openLength > pair.closeStart) {
+        return true;
+      }
+      for (final Selection selection in _cursors.selections) {
+        final ({int start, int end}) offsets = _selectionOffsets(selection);
+        if (offsets.start >= pair.openStart + pair.openLength &&
+            offsets.end <= pair.closeStart) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  @override
+  void noteAutoClosedPair({required int openStart, required int closeOffset}) {
+    _autoClosedPairs.add(
+      _AutoClosedPair(
+        openStart: openStart,
+        openLength: closeOffset - openStart,
+        closeStart: closeOffset,
+      ),
+    );
+  }
+
+  @override
+  bool canOvertypeCloseCharacter(String ch, int caretOffset) {
+    if (_options.autoClosingOvertype == MonacoAutoClosingOvertype.never) {
+      return false;
+    }
+    if (ch.length != 1) return false;
+    final List<CharacterPair> pairs = _autoClosingPairs();
+    if (!pairs.any(
+      (CharacterPair p) => p.close == ch && p.close.length == 1,
+    )) {
+      return false;
+    }
+    final String value = _document.getValue();
+    if (caretOffset < 0 || caretOffset >= value.length) return false;
+    if (value.codeUnitAt(caretOffset) != ch.codeUnitAt(0)) return false;
+    final Position position = _document.getPositionAt(caretOffset);
+    final String lineText = _document.getLineContent(position.lineNumber);
+    // Do not over-type quotes after a backslash.
+    final bool chIsQuote = ch == "'" || ch == '"' || ch == '`';
+    final int before = position.column > 2
+        ? lineText.codeUnitAt(position.column - 2)
+        : 0;
+    if (before == 0x5C /* backslash */ && chIsQuote) return false;
+    if (_options.autoClosingOvertype == MonacoAutoClosingOvertype.auto) {
+      _pruneAutoClosedPairs();
+      return _autoClosedPairs.any(
+        (_AutoClosedPair pair) => pair.closeStart == caretOffset,
+      );
     }
     return true;
   }
 
-  bool _autoSurroundAllowed(CharacterPair pair) {
-    final MonacoAutoSurround surround = _options.autoSurround;
-    if (surround == MonacoAutoSurround.never) return false;
-    final bool isQuote = pair.open == pair.close;
-    if (surround == MonacoAutoSurround.brackets && isQuote) return false;
-    if (surround == MonacoAutoSurround.quotes && !isQuote) return false;
-    final MonacoAutoClosingBehavior mode = isQuote
-        ? _options.autoClosingQuotes
-        : _options.autoClosingBrackets;
-    return mode != MonacoAutoClosingBehavior.never;
-  }
-
-  bool _tryAutoClosingPairDelete(Position caret, List<_EditPlan> plans) {
-    final String lineText = _document.getLineContent(caret.lineNumber);
-    final int beforeIndex = caret.column - 2;
-    final int afterIndex = caret.column - 1;
+  @override
+  bool canDeleteAutoClosingPair(int caretOffset) {
+    final String mode = _autoClosingDeleteMode;
+    if (mode == 'never') return false;
+    if (_options.autoClosingBrackets == MonacoAutoClosingBehavior.never &&
+        _options.autoClosingQuotes == MonacoAutoClosingBehavior.never) {
+      return false;
+    }
+    final String value = _document.getValue();
+    if (caretOffset <= 0 || caretOffset >= value.length) return false;
+    final Position position = _document.getPositionAt(caretOffset);
+    final String lineText = _document.getLineContent(position.lineNumber);
+    final int beforeIndex = position.column - 2;
+    final int afterIndex = position.column - 1;
     if (beforeIndex < 0 || afterIndex >= lineText.length) return false;
     final String before = lineText.substring(beforeIndex, beforeIndex + 1);
     final String after = lineText.substring(afterIndex, afterIndex + 1);
-    final pairs =
-        _languageConfigurations.get(_languageId)?.autoClosingPairs ??
-        const <CharacterPair>[];
-    for (final CharacterPair pair in pairs) {
+    bool found = false;
+    for (final CharacterPair pair in _autoClosingPairs()) {
+      if (pair.open.length != 1 || pair.close.length != 1) continue;
+      if (pair.open != before || pair.close != after) continue;
       final bool isQuote = pair.open == pair.close;
-      final MonacoAutoClosingBehavior mode = isQuote
-          ? _options.autoClosingQuotes
-          : _options.autoClosingBrackets;
-      if (mode == MonacoAutoClosingBehavior.never) continue;
+      if (isQuote) {
+        if (_options.autoClosingQuotes == MonacoAutoClosingBehavior.never) {
+          continue;
+        }
+      } else {
+        if (_options.autoClosingBrackets == MonacoAutoClosingBehavior.never) {
+          continue;
+        }
+      }
+      found = true;
+      break;
+    }
+    if (!found) return false;
+    if (mode == 'auto') {
+      _pruneAutoClosedPairs();
+      return _autoClosedPairs.any(
+        (_AutoClosedPair pair) =>
+            pair.closeStart == caretOffset &&
+            pair.openStart == caretOffset - 1,
+      );
+    }
+    return true;
+  }
+
+  @override
+  bool canSurroundSelection(CharacterPair pair, int startOffset, int endOffset) {
+    if (endOffset <= startOffset) return false;
+    final bool isQuote = pair.open == pair.close;
+    final MonacoAutoSurround surround = _options.autoSurround;
+    if (surround == MonacoAutoSurround.never) return false;
+    if (isQuote) {
+      if (surround != MonacoAutoSurround.quotes &&
+          surround != MonacoAutoSurround.languageDefined) {
+        return false;
+      }
+    } else {
+      if (surround != MonacoAutoSurround.brackets &&
+          surround != MonacoAutoSurround.languageDefined) {
+        return false;
+      }
+    }
+    final List<CharacterPair> pairs = surroundingPairs;
+    if (!pairs.any(
+      (CharacterPair p) => p.open == pair.open && p.close == pair.close,
+    )) {
+      return false;
+    }
+    final String value = _document.getValue();
+    final int start = startOffset.clamp(0, value.length);
+    final int end = endOffset.clamp(start, value.length);
+    final String selected = value.substring(start, end);
+    // Reject a whitespace-only selection (`[^ 	]` per selected line).
+    if (!RegExp(r'[^ \t\r\n]').hasMatch(selected)) return false;
+    // Typing a quote on top of another quote disables surround selection.
+    if (isQuote &&
+        end - start == 1 &&
+        (selected == "'" || selected == '"' || selected == '`')) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Used by `deleteWordLeft` (upstream `CursorDeleteOperations` runs the same
+  /// auto-closing-pair delete check at the start of word deletion).
+  bool _tryAutoClosingPairDelete(Position caret, List<_EditPlan> plans) {
+    final String value = _document.getValue();
+    final int caretOffset = _document.getOffsetAt(
+      caret.lineNumber,
+      caret.column,
+    );
+    if (!canDeleteAutoClosingPair(caretOffset)) return false;
+    final Position startPosition = _document.getPositionAt(caretOffset - 1);
+    final Position endPosition = _document.getPositionAt(caretOffset + 1);
+    final String before = value.substring(caretOffset - 1, caretOffset);
+    final String after = value.substring(caretOffset, caretOffset + 1);
+    for (final CharacterPair pair in _autoClosingPairs()) {
       if (pair.open == before && pair.close == after) {
         final int start = _document.getOffsetAt(
-          caret.lineNumber,
-          caret.column - 1,
+          startPosition.lineNumber,
+          startPosition.column,
         );
         final int end = _document.getOffsetAt(
-          caret.lineNumber,
-          caret.column + 1,
+          endPosition.lineNumber,
+          endPosition.column,
         );
         plans.add(
           _EditPlan(start: start, end: end, text: '', caretBase: start),
@@ -1673,16 +2255,95 @@ class _MonacoEditorController implements MonacoEditorController {
     _applyMonacoTextEdits(edits);
   }
 
+  /// 1:1 `TextModel._validatePosition` (surrogate-pair aware).
+  Position _validatePosition(int rawLineNumber, int rawColumn) {
+    final int lineCount = _document.getLineCount();
+    if (rawLineNumber < 1) return const Position(1, 1);
+    if (rawLineNumber > lineCount) {
+      return Position(lineCount, _document.getLineMaxColumn(lineCount));
+    }
+    final int lineNumber = rawLineNumber;
+    if (rawColumn <= 1) return Position(lineNumber, 1);
+    final String lineContent = _document.getLineContent(lineNumber);
+    final int maxColumn = lineContent.length + 1;
+    if (rawColumn >= maxColumn) return Position(lineNumber, maxColumn);
+    final int charCodeBefore = lineContent.codeUnitAt(rawColumn - 2);
+    if (charCodeBefore >= 0xD800 && charCodeBefore <= 0xDBFF) {
+      return Position(lineNumber, rawColumn - 1);
+    }
+    return Position(lineNumber, rawColumn);
+  }
+
+  /// 1:1 `TextModel.validateRange` with surrogate-pair expansion. Out-of-range
+  /// positions are clamped and ranges that split a high/low surrogate pair are
+  /// expanded to include the whole pair.
+  Range _validateRange(Range range) {
+    final Position start = _validatePosition(
+      range.startLineNumber,
+      range.startColumn,
+    );
+    final Position end = _validatePosition(
+      range.endLineNumber,
+      range.endColumn,
+    );
+    final int startLineNumber = start.lineNumber;
+    final int startColumn = start.column;
+    final int endLineNumber = end.lineNumber;
+    final int endColumn = end.column;
+    final String startLineText = _document.getLineContent(startLineNumber);
+    final bool startInsideSurrogatePair =
+        startColumn > 1 &&
+        startColumn - 2 < startLineText.length &&
+        startLineText.codeUnitAt(startColumn - 2) >= 0xD800 &&
+        startLineText.codeUnitAt(startColumn - 2) <= 0xDBFF;
+    final String endLineText = _document.getLineContent(endLineNumber);
+    final bool endInsideSurrogatePair =
+        endColumn > 1 &&
+        endColumn <= endLineText.length &&
+        endLineText.codeUnitAt(endColumn - 2) >= 0xD800 &&
+        endLineText.codeUnitAt(endColumn - 2) <= 0xDBFF;
+    if (!startInsideSurrogatePair && !endInsideSurrogatePair) {
+      return Range(
+        startLineNumber,
+        startColumn,
+        endLineNumber,
+        endColumn,
+      );
+    }
+    if (startLineNumber == endLineNumber && startColumn == endColumn) {
+      final int col = startColumn - 1 < 1 ? 1 : startColumn - 1;
+      return Range(startLineNumber, col, endLineNumber, col);
+    }
+    if (startInsideSurrogatePair && endInsideSurrogatePair) {
+      return Range(
+        startLineNumber,
+        startColumn - 1,
+        endLineNumber,
+        endColumn + 1,
+      );
+    }
+    if (startInsideSurrogatePair) {
+      return Range(
+        startLineNumber,
+        startColumn - 1,
+        endLineNumber,
+        endColumn,
+      );
+    }
+    return Range(startLineNumber, startColumn, endLineNumber, endColumn + 1);
+  }
+
   void _applyMonacoTextEdits(List<MonacoTextEdit> edits) {
     final List<_EditPlan> plans = <_EditPlan>[];
     for (final MonacoTextEdit edit in edits) {
+      final Range validated = _validateRange(edit.range);
       final int start = _document.getOffsetAt(
-        edit.range.startLineNumber,
-        edit.range.startColumn,
+        validated.startLineNumber,
+        validated.startColumn,
       );
       final int end = _document.getOffsetAt(
-        edit.range.endLineNumber,
-        edit.range.endColumn,
+        validated.endLineNumber,
+        validated.endColumn,
       );
       if (end < start) continue;
       plans.add(
@@ -1892,17 +2553,158 @@ class _MonacoEditorController implements MonacoEditorController {
     return content.substring(0, end);
   }
 
-  /// Approximates `getInheritIndentForLine`: the previous non-empty line's
-  /// indentation, plus one indent unit after an opening bracket.
-  String? _goodIndentForLine(int lineNumber) {
-    final bool insertSpaces = this.insertSpaces;
-    final int tabSize = this.tabSize;
+  bool _matchesPattern(String? pattern, String text) {
+    if (pattern == null || pattern.isEmpty) return false;
+    try {
+      return RegExp(pattern).hasMatch(text);
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// OnEnterRule patterns are optional upstream; an unset/empty pattern
+  /// matches everything (the old `new RegExp('')` behavior).
+  bool _matchesRulePattern(String? pattern, String text) {
+    if (pattern == null || pattern.isEmpty) return true;
+    return _matchesPattern(pattern, text);
+  }
+
+  String _unshiftIndent(String indentation) {
+    if (indentation.isEmpty) return indentation;
+    if (!insertSpaces) {
+      return indentation.startsWith('\t')
+          ? indentation.substring(1)
+          : indentation;
+    }
+    int end = indentation.length;
+    int remove = tabSize;
+    while (remove > 0 &&
+        end > 0 &&
+        indentation.codeUnitAt(end - 1) == 0x20) {
+      end--;
+      remove--;
+    }
+    return indentation.substring(0, end);
+  }
+
+  /// Port of the `decreaseIndentPattern` branch of `getIndentActionForType`
+  /// (`autoIndent.ts:360-420`): typing a character that makes the line match
+  /// `decreaseIndentPattern` outdents the line to its inherited indentation.
+  ({int start, int end, String text, int caretDelta})?
+  _typingAutoIndentEdit({
+    required String oldValue,
+    required int prefix,
+    required int oldEndOffset,
+    required String inserted,
+  }) {
+    if (_options.autoIndent != MonacoAutoIndent.full) return null;
+    if (inserted.length != 1 || oldEndOffset != prefix) return null;
+    final LanguageConfiguration? config = _languageConfigurations.get(
+      _languageId,
+    );
+    final IndentationRules? rules = config?.indentationRules;
+    if (rules == null) return null;
+    final Position position = _document.getPositionAt(prefix);
+    final String lineText = _document.getLineContent(position.lineNumber);
+    final String currentIndent = _leadingWhitespace(lineText);
+    final int lineStart = _document.getOffsetAt(position.lineNumber, 1);
+    if (prefix - lineStart < currentIndent.length) return null;
+    final String beforeLine = oldValue.substring(lineStart, prefix);
+    final String afterLine = oldValue.substring(
+      prefix,
+      lineStart + lineText.length,
+    );
+    final String textAround = beforeLine + afterLine;
+    final String textAroundWithCharacter = beforeLine + inserted + afterLine;
+    if (_matchesPattern(rules.decreaseIndentPattern, textAround) ||
+        !_matchesPattern(
+          rules.decreaseIndentPattern,
+          textAroundWithCharacter,
+        )) {
+      return null;
+    }
+    final ({String indent, bool actionIndent}) inherited =
+        _inheritIndentForLine(position.lineNumber);
+    String indentation = inherited.indent;
+    if (!inherited.actionIndent) indentation = _unshiftIndent(indentation);
+    if (indentation == currentIndent) return null;
+    final String codeBefore = beforeLine.substring(currentIndent.length);
+    final String newText = indentation + codeBefore + inserted;
+    return (
+      start: lineStart,
+      end: prefix,
+      text: newText,
+      caretDelta: indentation.length - currentIndent.length,
+    );
+  }
+
+  /// 1:1-ish `getInheritIndentForLine`: the previous non-empty line's
+  /// indentation, shifted by `indentationRules.increaseIndentPattern` /
+  /// `decreaseIndentPattern`. Falls back to the bracket heuristic when the
+  /// language has no indentation rules.
+  ({String indent, bool actionIndent}) _inheritIndentForLine(int lineNumber) {
+    final LanguageConfiguration? config = _languageConfigurations.get(
+      _languageId,
+    );
+    final IndentationRules? rules = config?.indentationRules;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     for (int line = lineNumber - 1; line >= 1; line--) {
       final String content = _document.getLineContent(line);
       if (content.trim().isEmpty) continue;
       final String leading = _leadingWhitespace(content);
+      if (rules != null) {
+        if (_matchesPattern(rules.increaseIndentPattern, content)) {
+          return (indent: leading + indentUnit, actionIndent: true);
+        }
+        if (_matchesPattern(rules.decreaseIndentPattern, content)) {
+          return (indent: leading, actionIndent: false);
+        }
+        return (indent: leading, actionIndent: false);
+      }
       final String trimmed = content.trimRight();
+      for (final CharacterPair pair
+          in config?.brackets ?? const <CharacterPair>[]) {
+        if (trimmed.endsWith(pair.open)) {
+          return (indent: leading + indentUnit, actionIndent: true);
+        }
+      }
+      if (trimmed.endsWith('{') ||
+          trimmed.endsWith('[') ||
+          trimmed.endsWith('(')) {
+        return (indent: leading + indentUnit, actionIndent: true);
+      }
+      return (indent: leading, actionIndent: false);
+    }
+    return (indent: '', actionIndent: false);
+  }
+
+  /// Used by Tab on an empty/whitespace-only line: upstream `TabOperation`
+  /// calls `_goodIndentForLine`, which uses the language indentation rules
+  /// (`increaseIndentPattern` from the previous non-empty line) rather than a
+  /// hard-coded bracket heuristic.
+  String? _goodIndentForLine(int lineNumber) {
+    final LanguageConfiguration? config = _languageConfigurations.get(
+      _languageId,
+    );
+    final IndentationRules? rules = config?.indentationRules;
+    final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
+    for (int line = lineNumber - 1; line >= 1; line--) {
+      final String content = _document.getLineContent(line);
+      if (content.trim().isEmpty) continue;
+      final String leading = _leadingWhitespace(content);
+      if (rules != null) {
+        if (_matchesPattern(rules.increaseIndentPattern, content)) {
+          return leading + indentUnit;
+        }
+        if (_matchesPattern(rules.decreaseIndentPattern, content)) {
+          return _unshiftIndent(leading);
+        }
+      }
+      final String trimmed = content.trimRight();
+      for (final CharacterPair pair
+          in config?.brackets ?? const <CharacterPair>[]) {
+        if (trimmed.endsWith(pair.open)) return leading + indentUnit;
+      }
       if (trimmed.endsWith('{') ||
           trimmed.endsWith('[') ||
           trimmed.endsWith('(')) {
@@ -1922,6 +2724,12 @@ class _MonacoEditorController implements MonacoEditorController {
     final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     final List<_EditPlan> plans = <_EditPlan>[];
+    final MonacoAutoIndent autoIndent = _options.autoIndent;
+    final bool advancedOrFull =
+        autoIndent == MonacoAutoIndent.advanced ||
+        autoIndent == MonacoAutoIndent.full;
+    final bool bracketsOrMore =
+        autoIndent == MonacoAutoIndent.brackets || advancedOrFull;
 
     for (final Selection selection in _cursors.selections) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
@@ -1929,98 +2737,145 @@ class _MonacoEditorController implements MonacoEditorController {
       final String lineContent = _document.getLineContent(
         startPosition.lineNumber,
       );
-      int indentEnd = 0;
-      while (indentEnd < lineContent.length &&
-          (lineContent.codeUnitAt(indentEnd) == 0x20 ||
-              lineContent.codeUnitAt(indentEnd) == 0x09)) {
-        indentEnd++;
-      }
-      final String currentIndent = lineContent.substring(0, indentEnd);
+      final String currentIndent = _leadingWhitespace(lineContent);
       final int caretIndex = (startPosition.column - 1).clamp(
         0,
         lineContent.length,
       );
       final String before = lineContent.substring(0, caretIndex);
       final String after = lineContent.substring(caretIndex);
+      final String previousLineText = startPosition.lineNumber > 1
+          ? _document.getLineContent(startPosition.lineNumber - 1)
+          : '';
 
-      final MonacoAutoIndent autoIndent = _options.autoIndent;
-      int delta = 0;
       bool handled = false;
-      if (autoIndent == MonacoAutoIndent.brackets ||
-          autoIndent == MonacoAutoIndent.advanced ||
-          autoIndent == MonacoAutoIndent.full) {
-        // Honor language-defined brackets when the line ends with an opener.
-        final String trimmedLine = lineContent.trimRight();
-        for (final CharacterPair pair
-            in config?.brackets ?? const <CharacterPair>[]) {
-          if (trimmedLine.endsWith(pair.open)) {
-            delta = 1;
-            handled = true;
-            break;
-          }
-        }
-      }
-      if (!handled &&
-          (autoIndent == MonacoAutoIndent.advanced ||
-              autoIndent == MonacoAutoIndent.full)) {
+      OnEnterAction action = OnEnterAction.none;
+      String appendText = '';
+      int removeText = 0;
+
+      // (1) onEnterRules, only at autoIndent >= advanced.
+      if (advancedOrFull) {
         for (final OnEnterRule rule
             in config?.onEnterRules ?? const <OnEnterRule>[]) {
-          try {
-            if (!RegExp(rule.afterPattern).hasMatch(before)) continue;
-            if (!RegExp(rule.beforePattern).hasMatch(after)) continue;
-          } on FormatException {
+          if (!_matchesRulePattern(rule.afterPattern, before)) continue;
+          if (!_matchesRulePattern(rule.beforePattern, after)) continue;
+          if (rule.previousLineText != null &&
+              !_matchesRulePattern(rule.previousLineText, previousLineText)) {
             continue;
           }
-          switch (rule.action) {
-            case OnEnterAction.indent:
-              delta = 1;
-              break;
-            case OnEnterAction.outdent:
-              delta = -1;
-              break;
-            case OnEnterAction.indentOutdent:
-              delta = 1;
-              break;
-            case OnEnterAction.none:
-              delta = 0;
-              break;
-          }
+          action = rule.action;
+          appendText = rule.appendText ?? '';
+          removeText = rule.removeText ?? 0;
           handled = true;
           break;
         }
       }
-      if (!handled && autoIndent == MonacoAutoIndent.full) {
-        final String? pattern = config?.indentationRules?.increaseIndentPattern;
-        if (pattern != null) {
-          try {
-            if (RegExp(pattern).hasMatch(lineContent)) delta = 1;
-          } on FormatException {
-            // A malformed language rule must not break typing.
+
+      // (2)/(4) bracket special cases, only at autoIndent >= brackets.
+      if (!handled && bracketsOrMore) {
+        final List<CharacterPair> brackets =
+            config?.brackets ??
+            const <CharacterPair>[
+              CharacterPair('(', ')'),
+              CharacterPair('{', '}'),
+              CharacterPair('[', ']'),
+            ];
+        bool beforeOpen = false;
+        bool afterClose = false;
+        if (before.isNotEmpty && before.trimRight().isNotEmpty) {
+          for (final CharacterPair pair in brackets) {
+            if (pair.open.isNotEmpty &&
+                before.trimRight().endsWith(pair.open)) {
+              beforeOpen = true;
+              break;
+            }
           }
+        }
+        if (after.isNotEmpty && after.trimLeft().isNotEmpty) {
+          for (final CharacterPair pair in brackets) {
+            if (pair.close.isNotEmpty &&
+                after.trimLeft().startsWith(pair.close)) {
+              afterClose = true;
+              break;
+            }
+          }
+        }
+        if (beforeOpen && afterClose) {
+          action = OnEnterAction.indentOutdent;
+          handled = true;
+        } else if (beforeOpen) {
+          action = OnEnterAction.indent;
+          handled = true;
         }
       }
 
-      String nextIndent = autoIndent == MonacoAutoIndent.none
-          ? ''
-          : currentIndent;
-      if (autoIndent != MonacoAutoIndent.none && delta > 0) {
-        nextIndent = currentIndent + indentUnit * delta;
-      } else if (autoIndent != MonacoAutoIndent.none && delta < 0) {
-        int remove = indentUnit.length;
-        int end = nextIndent.length;
-        while (remove > 0 && end > 0) {
-          end--;
-          remove--;
+      String nextIndent = currentIndent;
+      String inserted;
+      int caretBase;
+      if (autoIndent == MonacoAutoIndent.none) {
+        inserted = eol;
+        caretBase = offsets.start + inserted.length;
+      } else if (autoIndent == MonacoAutoIndent.keep) {
+        nextIndent = currentIndent;
+        inserted = eol + nextIndent;
+        caretBase = offsets.start + inserted.length;
+      } else if (handled) {
+        String indentation = currentIndent;
+        if (removeText > 0) {
+          final int end = indentation.length - removeText;
+          indentation = end <= 0 ? '' : indentation.substring(0, end);
         }
-        nextIndent = nextIndent.substring(0, end);
+        String append;
+        if (appendText.isEmpty) {
+          append = (action == OnEnterAction.indent ||
+                  action == OnEnterAction.indentOutdent)
+              ? indentUnit
+              : '';
+        } else if (action == OnEnterAction.indent) {
+          append = indentUnit + appendText;
+        } else {
+          append = appendText;
+        }
+        if (action == OnEnterAction.indentOutdent) {
+          final String increasedIndent = indentation + append;
+          final String normalIndent = indentation;
+          inserted = '$eol$increasedIndent$eol$normalIndent';
+          // Cursor lands on the first (indented) new line.
+          caretBase = offsets.start + eol.length + increasedIndent.length;
+        } else {
+          if (action == OnEnterAction.outdent) {
+            nextIndent = _unshiftIndent(indentation) + append;
+          } else {
+            nextIndent = indentation + append;
+          }
+          inserted = eol + nextIndent;
+          caretBase = offsets.start + inserted.length;
+        }
+      } else if (autoIndent == MonacoAutoIndent.full) {
+        final IndentationRules? rules = config?.indentationRules;
+        if (rules != null &&
+            _matchesPattern(rules.increaseIndentPattern, before)) {
+          nextIndent = currentIndent + indentUnit;
+        } else if (rules != null &&
+            after.trim().isNotEmpty &&
+            _matchesPattern(rules.decreaseIndentPattern, after)) {
+          nextIndent = currentIndent;
+        } else if (rules != null &&
+            _matchesPattern(rules.increaseIndentPattern, lineContent)) {
+          nextIndent = currentIndent + indentUnit;
+        }
+        inserted = eol + nextIndent;
+        caretBase = offsets.start + inserted.length;
+      } else {
+        inserted = eol + nextIndent;
+        caretBase = offsets.start + inserted.length;
       }
-      final String inserted = eol + nextIndent;
       plans.add(
         _EditPlan(
           start: offsets.start,
           end: offsets.end,
           text: inserted,
-          caretBase: offsets.start + inserted.length,
+          caretBase: caretBase,
         ),
       );
     }
@@ -3194,7 +4049,9 @@ class _MonacoEditorController implements MonacoEditorController {
   /// reuse the same engine.
   bool _applyUserEditPlans(List<_EditPlan> plans, {String? groupType}) {
     if (plans.isEmpty) return false;
-    _prepareEditGroup(groupType ?? _activeCommandId ?? 'command');
+    final String resolvedGroupType =
+        groupType ?? _activeCommandId ?? 'command';
+    _prepareEditGroup(resolvedGroupType);
     final List<Selection> before = _cursors.selections;
     final List<ValidAnnotatedEditOperation> operations =
         <ValidAnnotatedEditOperation>[];
@@ -3242,6 +4099,14 @@ class _MonacoEditorController implements MonacoEditorController {
         after = _cursors.selections;
         return after;
       });
+      // Upstream editing commands (paste/cut/comment/lines operations/...)
+      // call `pushUndoStop` both before and after the edit so consecutive
+      // identical commands are separate undo steps. Typing and deletion
+      // commands stay in their open group.
+      if (_shouldPushUndoStopAfter(resolvedGroupType)) {
+        _document.pushStackElement();
+        _editGroupType = null;
+      }
     } finally {
       _suspendModelSync = false;
     }
@@ -3251,6 +4116,21 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _emit(content: true, selection: selectionChanged, userInitiated: true);
     return true;
+  }
+
+  bool _shouldPushUndoStopAfter(String groupType) {
+    switch (groupType) {
+      case 'typing':
+      case 'deleteLeft':
+      case 'deleteRight':
+      case 'deleteWordLeft':
+      case 'deleteWordRight':
+      case 'tab':
+      case 'editor.action.insertNewline':
+        return false;
+      default:
+        return true;
+    }
   }
 
   void _selectAll() {
@@ -3339,7 +4219,9 @@ class _MonacoEditorController implements MonacoEditorController {
       _cursorRedoStack.clear();
       _lastCursorSelection = _cursors.selections;
       _columnSelectLastSelections = null;
+      _pruneAutoClosedPairs();
     } else if (selection) {
+      _pruneAutoClosedPairs();
       final List<Selection> current = _cursors.selections;
       if (!_replayingCursorHistory &&
           !Selection.selectionsArrEqual(_lastCursorSelection, current)) {
@@ -3399,4 +4281,18 @@ class _EditPlan {
   /// block comment wrapping uses `caretExtentBase` to keep a selection.
   final int caretBase;
   final int? caretExtentBase;
+}
+
+/// A closing character inserted by auto-closing. Offsets are UTF-16 offsets
+/// into the current document and are transformed on every content change.
+class _AutoClosedPair {
+  _AutoClosedPair({
+    required this.openStart,
+    required this.openLength,
+    required this.closeStart,
+  });
+
+  int openStart;
+  int openLength;
+  int closeStart;
 }

@@ -115,6 +115,7 @@ class CursorCollection {
     bool extend = false,
     int viewportLines = 0,
     String wordSeparators = usualWordSeparators,
+    bool wordStartFast = true,
     Position Function(Position position, CursorColumnMemory memory)?
     positionMover,
   }) {
@@ -122,29 +123,53 @@ class CursorCollection {
     for (final CursorState cursor in _states) {
       final Position before = cursor.position;
       final Selection old = cursor.selection;
+      final bool oldHasSelection =
+          old.selectionStartLineNumber != old.positionLineNumber ||
+          old.selectionStartColumn != old.positionColumn;
       // Monaco: Left/Right on a non-empty selection collapses to that edge
-      // without moving another character. Up/Down and word moves still start
-      // from the active end.
-      final bool collapseToEdge =
+      // without moving another character. Up/Down (and paging) on a non-empty
+      // selection collapse to the selection start/end respectively and then
+      // move from there; word moves still start from the active end.
+      final bool collapseToHorizontalEdge =
           !extend &&
-          (old.selectionStartLineNumber != old.positionLineNumber ||
-              old.selectionStartColumn != old.positionColumn) &&
+          oldHasSelection &&
           (move == CursorMove.left || move == CursorMove.right);
-      final Position next = collapseToEdge
-          ? (move == CursorMove.left
-                ? Position(old.startLineNumber, old.startColumn)
-                : Position(old.endLineNumber, old.endColumn))
-          : (positionMover?.call(before, cursor.columnMemory) ??
+      final bool collapseToVerticalEdge =
+          !extend &&
+          oldHasSelection &&
+          (move == CursorMove.up ||
+              move == CursorMove.down ||
+              move == CursorMove.pageUp ||
+              move == CursorMove.pageDown);
+      final Position base;
+      if (collapseToHorizontalEdge) {
+        base = move == CursorMove.left
+            ? Position(old.startLineNumber, old.startColumn)
+            : Position(old.endLineNumber, old.endColumn);
+      } else if (collapseToVerticalEdge) {
+        final bool upward = move == CursorMove.up || move == CursorMove.pageUp;
+        base = upward
+            ? Position(old.startLineNumber, old.startColumn)
+            : Position(old.endLineNumber, old.endColumn);
+      } else {
+        base = before;
+      }
+      final Position next = collapseToHorizontalEdge
+          ? base
+          : (positionMover?.call(base, cursor.columnMemory) ??
                 moveCursor(
                   document,
-                  before,
+                  base,
                   move: move,
                   memory: cursor.columnMemory,
                   viewportLines: viewportLines,
                   wordSeparators: wordSeparators,
+                  wordStartFast: wordStartFast,
                 ));
-      if (collapseToEdge) cursor.columnMemory.clear();
-      if (!collapseToEdge && next == before) continue;
+      if (collapseToHorizontalEdge || collapseToVerticalEdge) {
+        cursor.columnMemory.clear();
+      }
+      if (!extend && !oldHasSelection && next == before) continue;
       final Selection updated = extend
           ? Selection(
               old.selectionStartLineNumber,

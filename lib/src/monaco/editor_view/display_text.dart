@@ -65,6 +65,7 @@ String buildDisplayText(
   int? modelLineNumber,
   int? selectionStartLine,
   int? selectionEndLine,
+  void Function(int displayOffset)? onWhitespaceMarker,
 }) {
   if (raw.isEmpty) return raw;
   final bool hasTab = raw.contains('\t');
@@ -121,8 +122,10 @@ String buildDisplayText(
     if (c == 0x09) {
       final int width = _tabWidth(column, tabSize);
       if (shouldShow(i, modelColumn, true)) {
+        onWhitespaceMarker?.call(column);
         out.write('→');
         for (int k = 1; k < width; k++) {
+          onWhitespaceMarker?.call(column + k);
           out.write('·');
         }
       } else {
@@ -130,7 +133,12 @@ String buildDisplayText(
       }
       column += width;
     } else if (c == 0x20) {
-      out.write(shouldShow(i, modelColumn, false) ? '·' : ' ');
+      if (shouldShow(i, modelColumn, false)) {
+        onWhitespaceMarker?.call(column);
+        out.write('·');
+      } else {
+        out.write(' ');
+      }
       column++;
     } else {
       out.writeCharCode(c);

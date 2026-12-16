@@ -55,8 +55,11 @@ void main() {
   });
 
   test('outdentLines removes up to one level from each selected line', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: '    a\n  b\nc', languageId: 'dart');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '    a\n  b\nc',
+      languageId: 'dart',
+      options: MonacoEditorOptions(detectIndentation: false),
+    );
     controller.setSelections(<Selection>[sel(1, 1, 3, 2)]);
     controller.executeCommand('editor.action.outdentLines');
     expect(controller.value, 'a\nb\nc');

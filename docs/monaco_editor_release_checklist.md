@@ -2,7 +2,7 @@
 
 > 更新：2026-12-16
 > 测试基线：`flutter test` 全仓 **4484 passed / 118 skipped / 0 failed**；`flutter test test/monaco` **1123 passed / 118 skipped**；`flutter analyze lib/src/monaco test/monaco` **0 errors / 0 warnings**（158 infos）。
-> 选项：180/180 key 默认值 0 diff（58 implemented / 122 explicit exceptions，见 `docs/monaco_parity/options_matrix.md`）。
+> 选项：180/180 key 默认值 0 diff（43 implemented / 15 partial / 122 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 3 exceptions，见 `docs/monaco_parity/options_matrix.md`）。
 > Gaps：78 verified / 0 in_progress / 0 open（`docs/monaco_parity/gaps.md`）。
 > 上游漂移：`check_drift.py` 显示 VS Code `bfbf12b35b9` / monaco `85549d055d7` 与 manifest 一致。
 

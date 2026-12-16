@@ -35,6 +35,7 @@ import '../language/document_link.dart';
 import '../language/document_symbol.dart';
 import '../language/formatting.dart' show MonacoTextEdit;
 import '../language/hover.dart';
+import '../language/fuzzy_match.dart';
 import '../language/inlay_hint.dart';
 import '../language/inline_completion.dart';
 import '../language/marker_service.dart';
@@ -392,6 +393,52 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Color get _selectedWidgetBackground => _theme.color(
     'list.activeSelectionBackground',
     fallback: _theme.colors.selection,
+  );
+
+  Color get _widgetBorder => _theme.color(
+    'editorWidget.border',
+    fallback: _theme.colors.foreground.withValues(alpha: 0.2),
+  );
+
+  Color get _suggestBackground => _theme.color(
+    'editorSuggestWidget.background',
+    fallback: _widgetBackground,
+  );
+
+  Color get _suggestBorder =>
+      _theme.color('editorSuggestWidget.border', fallback: _widgetBorder);
+
+  Color get _suggestSelectedBackground => _theme.color(
+    'editorSuggestWidget.selectedBackground',
+    fallback: _selectedWidgetBackground,
+  );
+
+  Color get _suggestSelectedForeground => _theme.color(
+    'editorSuggestWidget.selectedForeground',
+    fallback: _theme.colors.foreground,
+  );
+
+  Color get _hoverBackground =>
+      _theme.color('editorHoverWidget.background', fallback: _widgetBackground);
+
+  Color get _hoverBorder =>
+      _theme.color('editorHoverWidget.border', fallback: _widgetBorder);
+
+  Color get _hoverForeground => _theme.color(
+    'editorHoverWidget.foreground',
+    fallback: _theme.colors.foreground,
+  );
+
+  Color get _menuBorder => _theme.color('menu.border', fallback: _widgetBorder);
+
+  Color get _menuSelectedBackground => _theme.color(
+    'menu.selectionBackground',
+    fallback: _selectedWidgetBackground,
+  );
+
+  Color get _menuSelectedForeground => _theme.color(
+    'menu.selectionForeground',
+    fallback: _theme.colors.foreground,
   );
 
   @override
@@ -933,6 +980,27 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   void _onFocusChanged() {
     if (_focus.hasFocus == _hadFocus) return;
     _hadFocus = _focus.hasFocus;
+    if (!_hadFocus && mounted) {
+      // 1:1: the editor hides suggest / signature help / inline completion /
+      // rename / hover / context menu when it loses text focus.
+      _hideSuggest();
+      _hideSignatureHelp();
+      _hideInlineCompletion();
+      // Rename owns its own text field and intentionally takes focus away
+      // from the editor. Wait until the focus manager has resolved that move;
+      // only close the widget if focus really left both the editor and rename
+      // input (for example, the user clicked elsewhere).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_focus.hasFocus &&
+            !_renameFocus.hasFocus &&
+            _renameVisible) {
+          _closeRenameInternal(restoreFocus: false);
+        }
+      });
+      _hideHover();
+      _closeContextMenu();
+    }
     widget.onFocusChanged?.call(_hadFocus);
   }
 
@@ -1114,22 +1182,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         );
       }
     }
-    for (final SemanticToken token in _semanticTokens) {
-      if (token.length <= 0) continue;
-      final Color? color = _semanticTokenColor(token.tokenType);
-      if (color == null) continue;
-      decorations.add(
-        EditorDecoration.underline(
-          range: Range(
-            token.line + 1,
-            token.character + 1,
-            token.line + 1,
-            token.character + token.length + 1,
-          ),
-          color: color,
-        ),
-      );
-    }
     if (_options.colorDecorators) {
       for (final MonacoColorInformation info in _documentColors) {
         decorations.add(
@@ -1168,20 +1220,40 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             match.range.startColumn == match.range.endColumn) {
           continue;
         }
-        decorations.add(
-          EditorDecoration.inline(
-            range: match.range,
-            color: i == current
-                ? _theme.color(
-                    'editor.findMatchBackground',
-                    fallback: const Color(0x99FFB74D),
-                  )
-                : _theme.color(
-                    'editor.findMatchHighlightBackground',
-                    fallback: const Color(0x55FFD54F),
-                  ),
-          ),
-        );
+        final bool isCurrent = i == current;
+        final int? background =
+            _theme.themeColors[isCurrent
+                ? 'editor.findMatchBackground'
+                : 'editor.findMatchHighlightBackground'];
+        final int? border =
+            _theme.themeColors[isCurrent
+                ? 'editor.findMatchBorder'
+                : 'editor.findMatchHighlightBorder'];
+        if (background == null && border != null) {
+          // High-contrast themes only define the border (`editor.findMatchBorder`).
+          decorations.add(
+            EditorDecoration.bracketMatch(
+              range: match.range,
+              color: const Color(0x00000000),
+              borderColor: Color(border),
+            ),
+          );
+        } else if (background != null && border != null) {
+          decorations.add(
+            EditorDecoration.bracketMatch(
+              range: match.range,
+              color: Color(background),
+              borderColor: Color(border),
+            ),
+          );
+        } else {
+          decorations.add(
+            EditorDecoration.inline(
+              range: match.range,
+              color: Color(background ?? (isCurrent ? 0x99FFB74D : 0x55FFD54F)),
+            ),
+          );
+        }
       }
     }
     return decorations;
@@ -1212,6 +1284,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
   }
 
+  /// Overview-ruler marker colors (`editorOverviewRuler.*Foreground`), which
+  /// are distinct from the inline diagnostic colors used by [_markerColor].
+  Color _overviewMarkerColor(MarkerSeverity severity) {
+    switch (severity) {
+      case MarkerSeverity.error:
+        return _theme.color(
+          'editorOverviewRuler.errorForeground',
+          fallback: const Color(0xB2FF1212),
+        );
+      case MarkerSeverity.warning:
+        return _theme.color(
+          'editorOverviewRuler.warningForeground',
+          fallback: const Color(0xFFBF8803),
+        );
+      case MarkerSeverity.info:
+        return _theme.color(
+          'editorOverviewRuler.infoForeground',
+          fallback: const Color(0xFF0063D3),
+        );
+      case MarkerSeverity.hint:
+        return _theme.color(
+          'editorOverviewRuler.infoForeground',
+          fallback: const Color(0xFF0063D3),
+        );
+    }
+  }
+
   List<EditorRulerMarker> _rulerMarkers() {
     final List<EditorRulerMarker> result = <EditorRulerMarker>[];
     final int lineCount = _controller.model.getLineCount();
@@ -1237,7 +1336,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         result.add(
           EditorRulerMarker(
             fraction: fractionForLine(marker.range.startLineNumber),
-            color: _markerColor(marker.severity),
+            color: _overviewMarkerColor(marker.severity),
           ),
         );
       }
@@ -1751,12 +1850,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             : null,
         child: Container(
           height: 28,
-          color: active
-              ? _theme.color(
-                  'list.activeSelectionBackground',
-                  fallback: _theme.colors.selection,
-                )
-              : null,
+          color: active ? _menuSelectedBackground : null,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: <Widget>[
@@ -1764,7 +1858,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                 child: Text(
                   item.label,
                   style: TextStyle(
-                    color: fg.withValues(alpha: item.enabled ? 0.88 : 0.32),
+                    color: active
+                        ? _menuSelectedForeground.withValues(
+                            alpha: item.enabled ? 1 : 0.32,
+                          )
+                        : fg.withValues(alpha: item.enabled ? 0.88 : 0.32),
                     fontSize: 12,
                   ),
                 ),
@@ -1796,9 +1894,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         key: const ValueKey<String>('monaco-context-menu'),
         width: 196,
         decoration: BoxDecoration(
-          border: Border.all(
-            color: _theme.colors.foreground.withValues(alpha: 0.2),
-          ),
+          border: Border.all(color: _menuBorder),
           borderRadius: BorderRadius.circular(4),
         ),
         child: Column(
@@ -1914,7 +2010,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     });
   }
 
-  void _closeRename() {
+  void _closeRename() => _closeRenameInternal(restoreFocus: true);
+
+  void _closeRenameInternal({required bool restoreFocus}) {
     _renamePreviewTimer?.cancel();
     _renamePreviewRequest++;
     _renameRequest++;
@@ -1927,7 +2025,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _renamePosition = null;
     });
     _renameFocus.unfocus();
-    _focus.requestFocus();
+    if (restoreFocus) _focus.requestFocus();
   }
 
   void _scheduleRenamePreview(String value) {
@@ -2010,7 +2108,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           width: 300,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            border: Border.all(color: fg.withValues(alpha: 0.2)),
+            border: Border.all(color: _widgetBorder),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Column(
@@ -2157,7 +2255,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           width: 240,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            border: Border.all(color: fg.withValues(alpha: 0.2)),
+            border: Border.all(color: _widgetBorder),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Row(
@@ -2354,7 +2452,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           width: 419,
           padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
           decoration: BoxDecoration(
-            border: Border.all(color: fg.withValues(alpha: 0.2)),
+            border: Border.all(color: _widgetBorder),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Column(
@@ -2560,7 +2658,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             key: const ValueKey<String>('monaco-code-action-picker'),
             width: 340,
             decoration: BoxDecoration(
-              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              border: Border.all(color: _widgetBorder),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Column(
@@ -2787,7 +2885,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         child: Container(
           width: 360,
           decoration: BoxDecoration(
-            border: Border.all(color: fg.withValues(alpha: 0.2)),
+            border: Border.all(color: _widgetBorder),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Column(
@@ -3028,7 +3126,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             key: const ValueKey<String>('monaco-location-picker'),
             width: 360,
             decoration: BoxDecoration(
-              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              border: Border.all(color: _widgetBorder),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Column(
@@ -3213,7 +3311,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             key: const ValueKey<String>('monaco-symbol-picker'),
             width: 360,
             decoration: BoxDecoration(
-              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              border: Border.all(color: _widgetBorder),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Column(
@@ -3472,7 +3570,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             constraints: const BoxConstraints(maxWidth: 340),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              border: Border.all(color: _widgetBorder),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Column(
@@ -3957,7 +4055,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     for (final SemanticToken token in lineTokens) {
       final int start = token.character.clamp(0, length);
       final int end = (token.character + token.length).clamp(0, length);
-      final Color? color = _semanticTokenColor(token.tokenType);
+      final Color? color = _semanticTokenColor(token);
       if (color == null) continue;
       for (int i = start; i < end; i++) {
         final SyntaxSpan? base = cells[i];
@@ -4003,9 +4101,24 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     return result;
   }
 
-  Color? _semanticTokenColor(String tokenType) {
-    final int? argb = _theme.semanticTokenColors[tokenType];
-    return argb == null ? null : Color(argb);
+  /// Semantic-token color lookup. Selectors follow Monaco's shape:
+  /// `type.modifier`, `type`, `*.modifier`, `*` (most specific first).
+  /// Font styles (`bold`/`italic`/`underline`/`strikethrough`) are not part of
+  /// the color map yet; see the Phase 2 backlog (C3).
+  Color? _semanticTokenColor(SemanticToken token) {
+    final Map<String, int> colors = _theme.semanticTokenColors;
+    for (final String modifier in token.tokenModifiers) {
+      final int? specific = colors['${token.tokenType}.$modifier'];
+      if (specific != null) return Color(specific);
+    }
+    final int? type = colors[token.tokenType];
+    if (type != null) return Color(type);
+    for (final String modifier in token.tokenModifiers) {
+      final int? wildcard = colors['*.$modifier'];
+      if (wildcard != null) return Color(wildcard);
+    }
+    final int? all = colors['*'];
+    return all == null ? null : Color(all);
   }
 
   void _scheduleCodeLenses() {
@@ -4082,7 +4195,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         child: Text(
                           entry.lens.command!.title,
                           style: TextStyle(
-                            color: fg.withValues(alpha: 0.7),
+                            color: _theme.color(
+                              'editorCodeLens.foreground',
+                              fallback: fg.withValues(alpha: 0.7),
+                            ),
                             fontSize: 11,
                             decoration: TextDecoration.underline,
                           ),
@@ -4486,7 +4602,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               item.insertText,
               key: const ValueKey<String>('monaco-inline-completion'),
               style: _textStyle.copyWith(
-                color: fg.withValues(alpha: 0.45),
+                color: _theme.color(
+                  'editorGhostText.foreground',
+                  fallback: fg.withValues(alpha: 0.45),
+                ),
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -4596,22 +4715,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _hideSuggest();
       return;
     }
-    final String prefix = _completionPrefix(position).toLowerCase();
-    final List<CompletionItem> filtered = <CompletionItem>[
-      for (final CompletionItem item in result.items)
-        if (prefix.isEmpty ||
-            (item.filterText ?? item.label).toLowerCase().startsWith(prefix))
-          item,
-    ];
-    if (filtered.isEmpty) {
+    final String prefix = _completionPrefix(position);
+    final List<({CompletionItem item, int score})> scored =
+        <({CompletionItem item, int score})>[];
+    for (final CompletionItem item in result.items) {
+      final int? score = fuzzyMatchScore(prefix, item.filterText ?? item.label);
+      if (score == null) continue;
+      scored.add((item: item, score: score));
+    }
+    if (scored.isEmpty) {
       _hideSuggest();
       return;
     }
-    filtered.sort((CompletionItem a, CompletionItem b) {
-      final String aKey = a.sortText ?? a.label;
-      final String bKey = b.sortText ?? b.label;
+    // 1:1: suggestions are fuzzy-filtered and ordered by score, then by
+    // sortText/label, like Monaco's `CompletionModel`.
+    scored.sort((
+      ({CompletionItem item, int score}) a,
+      ({CompletionItem item, int score}) b,
+    ) {
+      final int byScore = b.score.compareTo(a.score);
+      if (byScore != 0) return byScore;
+      final String aKey = a.item.sortText ?? a.item.label;
+      final String bKey = b.item.sortText ?? b.item.label;
       return aKey.compareTo(bKey);
     });
+    final List<CompletionItem> filtered = <CompletionItem>[
+      for (final ({CompletionItem item, int score}) entry in scored) entry.item,
+    ];
     setState(() {
       _suggestList = CompletionList(
         items: filtered,
@@ -4954,13 +5084,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       left: left,
       top: clampedTop,
       child: Material(
-        color: _widgetBackground,
+        color: _suggestBackground,
         elevation: 3,
         child: Container(
           key: const ValueKey<String>('monaco-suggest'),
           width: totalWidth,
           decoration: BoxDecoration(
-            border: Border.all(color: fg.withValues(alpha: 0.2)),
+            border: Border.all(color: _suggestBorder),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Row(
@@ -4988,7 +5118,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         onTap: () => _acceptSuggestion(item),
                         child: Container(
                           color: i == selectedIndex
-                              ? _selectedWidgetBackground
+                              ? _suggestSelectedBackground
                               : null,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Row(
@@ -5009,7 +5139,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                 child: Text(
                                   items[i].label,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: fg, fontSize: 12),
+                                  style: TextStyle(
+                                    color: i == selectedIndex
+                                        ? _suggestSelectedForeground
+                                        : fg,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                               if (items[i].detail != null &&
@@ -5174,7 +5309,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       0,
       math.max(0, viewportHeight - math.min(estimatedHeight, viewportHeight)),
     );
-    final Color fg = _theme.colors.foreground;
+    final Color hoverFg = _hoverForeground;
     return Positioned(
       left: resolvedLeft,
       top: clampedTop,
@@ -5190,20 +5325,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         child: Listener(
           onPointerDown: (_) => _hideHover(),
           child: Material(
-            color: _widgetBackground,
+            color: _hoverBackground,
             elevation: 3,
             child: Container(
               key: const ValueKey<String>('monaco-hover'),
               constraints: BoxConstraints(maxWidth: maxWidth),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
-                border: Border.all(color: fg.withValues(alpha: 0.2)),
+                border: Border.all(color: _hoverBorder),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text.rich(
                 parseMonacoMarkdown(
                   hover.contents,
-                  baseStyle: TextStyle(color: fg, fontSize: 12),
+                  baseStyle: TextStyle(color: hoverFg, fontSize: 12),
                 ),
               ),
             ),
@@ -5246,7 +5381,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           constraints: const BoxConstraints(maxWidth: 260),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            border: Border.all(color: fg.withValues(alpha: 0.2)),
+            border: Border.all(color: _widgetBorder),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(tooltip, style: TextStyle(color: fg, fontSize: 12)),
@@ -5752,6 +5887,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                               rulerMarkers: _rulerMarkers(),
                                               renderWhitespace:
                                                   options.renderWhitespace,
+                                              whitespaceColor: _theme.color(
+                                                'editorWhitespace.foreground',
+                                                fallback: const Color(
+                                                  0x33333333,
+                                                ),
+                                              ),
                                               onZoomChange:
                                                   options.mouseWheelZoom
                                                   ? _zoomBy
@@ -5923,8 +6064,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                       child: Text(
                                         options.placeholder!,
                                         style: _textStyle.copyWith(
-                                          color: _theme.colors.foreground
-                                              .withValues(alpha: 0.4),
+                                          color: _theme.color(
+                                            'editor.placeholder.foreground',
+                                            fallback: _theme.colors.foreground
+                                                .withValues(alpha: 0.4),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -6020,6 +6164,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         scroll: _scroll,
                         colors: _theme.colors,
                         width: minimapWidth,
+                        lineHeight: _metrics.lineHeight,
                       ),
                   ],
                 ),
@@ -6042,15 +6187,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   top: 0,
                   left: 0,
                   right: minimapWidth,
-                  child: IgnorePointer(
-                    child: ListenableBuilder(
-                      listenable: _scroll,
-                      builder: (BuildContext context, Widget? child) =>
-                          _buildStickyScroll(
-                            gutterWidth: gutterWidth,
-                            glyphWidth: glyphWidth,
-                          ),
-                    ),
+                  // Sticky lines are interactive (click jumps to the line, like
+                  // Monaco's sticky scroll widget); do not wrap in IgnorePointer.
+                  child: ListenableBuilder(
+                    listenable: _scroll,
+                    builder: (BuildContext context, Widget? child) =>
+                        _buildStickyScroll(
+                          gutterWidth: gutterWidth,
+                          glyphWidth: glyphWidth,
+                        ),
                   ),
                 ),
             ],

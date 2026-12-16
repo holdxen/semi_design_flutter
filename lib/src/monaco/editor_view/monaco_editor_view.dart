@@ -124,6 +124,7 @@ class MonacoEditorView extends StatefulWidget {
     this.onContextMenu,
     this.rulerMarkers = const <EditorRulerMarker>[],
     this.renderWhitespace = MonacoRenderWhitespace.none,
+    this.whitespaceColor,
     this.onZoomChange,
     this.onHoverPosition,
     this.onPreviewKeyEvent,
@@ -286,6 +287,9 @@ class MonacoEditorView extends StatefulWidget {
 
   /// `editor.renderWhitespace` mode.
   final MonacoRenderWhitespace renderWhitespace;
+
+  /// `editorWhitespace.foreground`, used for visible whitespace glyphs.
+  final Color? whitespaceColor;
 
   /// Called with a signed zoom step when Ctrl/Cmd + wheel is used.
   final ValueChanged<double>? onZoomChange;
@@ -1941,6 +1945,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       bracketColorizer: widget.bracketColorizer,
                       bracketColorPalette: widget.bracketColorPalette,
                       renderWhitespace: widget.renderWhitespace,
+                      whitespaceColor: widget.whitespaceColor,
                       tabSize: widget.tabSize,
                       selections: _selections,
                       transformSpans: widget.transformSpans,

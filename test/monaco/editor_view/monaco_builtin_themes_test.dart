@@ -137,7 +137,11 @@ void main() {
       expect(MonacoThemes.byId('custom-test'), same(theme));
       expect(theme.semiTheme.colors.background, const Color(0xFF101010));
       expect(theme.semiTheme.colors.cursor, const Color(0xFFFF0000));
-      expect(theme.tokenTheme, same(before.tokenTheme));
+      final Theme token = Theme.createFromRawTheme(theme.tokenTheme);
+      expect(
+        token.getColorMap()[token.getDefaults().foregroundId],
+        '#FFFFFF',
+      );
 
       MonacoThemes.setTheme('custom-test');
       expect(MonacoThemes.currentTheme, same(theme));
@@ -190,13 +194,17 @@ void main() {
         'source.dart',
         'constant.numeric.dart',
       ])!;
-      expect(colors[theme.match(number)!.foregroundId], '#098658');
+      // Monaco's standalone `vs` rules are short token names: a TextMate
+      // `constant.numeric.*` scope matches `constant`, not `number`.
+      expect(colors[theme.match(number)!.foregroundId], '#DD0000');
 
+      // No standalone rule matches a TextMate `entity.name.tag` scope; the
+      // tokenizer falls back to the default foreground.
       final ScopeStack tag = ScopeStack.from(<String>[
         'source.dart',
         'entity.name.tag.dart',
       ])!;
-      expect(colors[theme.match(tag)!.foregroundId], '#800000');
+      expect(theme.match(tag)!.foregroundId, 0);
     });
 
     test('vs-dark token theme resolves defaults and token rules', () {
@@ -219,7 +227,7 @@ void main() {
         'source.dart',
         'comment.line.dart',
       ])!;
-      expect(colors[theme.match(comment)!.foregroundId], '#6A9955');
+      expect(colors[theme.match(comment)!.foregroundId], '#608B4E');
 
       final ScopeStack string = ScopeStack.from(<String>[
         'source.dart',
@@ -231,7 +239,7 @@ void main() {
         'source.dart',
         'constant.numeric.dart',
       ])!;
-      expect(colors[theme.match(number)!.foregroundId], '#B5CEA8');
+      expect(colors[theme.match(number)!.foregroundId], '#569CD6');
     });
 
     test('font style rules are ported', () {
@@ -251,5 +259,42 @@ void main() {
         FontStyle.italic,
       );
     });
+  });
+
+  test('bracket palette drops transparent levels so deep nesting keeps cycling', () {
+    for (final SemiCodeTheme theme in <SemiCodeTheme>[
+      SemiCodeTheme.vs,
+      SemiCodeTheme.vsDark,
+      SemiCodeTheme.hcBlack,
+      SemiCodeTheme.hcLight,
+    ]) {
+      final List<int> palette = theme.bracketPalette;
+      expect(palette.length, 3);
+      expect(palette.every((int c) => (c >>> 24) != 0), isTrue);
+    }
+    expect(SemiCodeTheme.vs.bracketPalette[0], 0xFF0431FA);
+  });
+
+  test('defineTheme keeps scrollbar colors and editor.foreground token default', () {
+    final MonacoTheme theme = MonacoThemes.defineTheme(
+      id: 'custom-test-theme',
+      base: 'vs-dark',
+      colors: <String, Color>{
+        'editor.foreground': const Color(0xFF112233),
+        'scrollbarSlider.background': const Color(0x80AABBCC),
+        'minimapSlider.background': const Color(0x80DDEEFF),
+      },
+    );
+    expect(theme.semiTheme.colors.scrollbarSlider, const Color(0x80AABBCC));
+    expect(theme.semiTheme.colors.minimapSlider, const Color(0x80DDEEFF));
+    final Theme token = Theme.createFromRawTheme(theme.tokenTheme);
+    final List<String?> colors = token.getColorMap();
+    expect(colors[token.getDefaults().foregroundId], '#112233');
+  });
+
+  test('setTheme falls back to vs for an unknown id', () {
+    addTearDown(() => MonacoThemes.setTheme('vs'));
+    MonacoThemes.setTheme('does-not-exist');
+    expect(MonacoThemes.currentTheme.id, 'vs');
   });
 }

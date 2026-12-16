@@ -45,10 +45,31 @@ class OnEnterRule {
     required this.afterPattern,
     required this.beforePattern,
     required this.action,
+    this.previousLineText,
+    this.appendText,
+    this.removeText,
   });
 
+  /// Regex matched against the text on the current line before the caret
+  /// (upstream `OnEnterRule.beforeText`).
   final String afterPattern;
+
+  /// Regex matched against the text on the current line after the caret
+  /// (upstream `OnEnterRule.afterText`). Empty means "always matches".
   final String beforePattern;
+
+  /// Upstream `OnEnterRule.previousLineText`: regex matched against the
+  /// previous line's content.
+  final String? previousLineText;
+
+  /// Upstream `EnterAction.appendText`: text appended after the new line's
+  /// indentation.
+  final String? appendText;
+
+  /// Upstream `EnterAction.removeText`: number of characters removed from the
+  /// new line's indentation.
+  final int? removeText;
+
   final OnEnterAction action;
 }
 
@@ -64,7 +85,7 @@ class LanguageConfiguration {
     this.comments,
     this.brackets = const <CharacterPair>[],
     this.autoClosingPairs = const <CharacterPair>[],
-    this.surroundingPairs = const <CharacterPair>[],
+    this.surroundingPairs,
     this.indentationRules,
     this.onEnterRules = const <OnEnterRule>[],
     this.wordPattern,
@@ -73,7 +94,19 @@ class LanguageConfiguration {
   final CommentRule? comments;
   final List<CharacterPair> brackets;
   final List<CharacterPair> autoClosingPairs;
-  final List<CharacterPair> surroundingPairs;
+
+  /// Upstream `LanguageConfiguration.surroundingPairs`. `null` (or an empty
+  /// list) falls back to [autoClosingPairs], like `CharacterPairSupport` does
+  /// when a language does not declare surrounding pairs.
+  final List<CharacterPair>? surroundingPairs;
+
+  /// Effective surrounding pairs: explicit configuration when non-empty,
+  /// otherwise [autoClosingPairs].
+  List<CharacterPair> get effectiveSurroundingPairs {
+    final List<CharacterPair>? configured = surroundingPairs;
+    if (configured == null || configured.isEmpty) return autoClosingPairs;
+    return configured;
+  }
   final IndentationRules? indentationRules;
   final List<OnEnterRule> onEnterRules;
   final String? wordPattern;

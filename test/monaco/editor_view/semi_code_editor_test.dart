@@ -23,6 +23,8 @@ import 'package:semi_design_flutter/src/monaco/editor_view/monaco_content_widget
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_builtin_themes.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart'
+    show SemiCodeTheme;
 import 'package:semi_design_flutter/src/monaco/editor_view/textmate_code_theme.dart';
 import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
 import 'package:semi_design_flutter/src/monaco/language/code_action.dart';
@@ -96,6 +98,21 @@ class _TestLargeCompletionProvider implements CompletionProvider {
           insertText: 'item${i.toString().padLeft(2, '0')}',
           detail: 'detail $i',
         ),
+    ],
+  );
+}
+
+class _TestFuzzyCompletionProvider implements CompletionProvider {
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const CompletionList(
+    items: <CompletionItem>[
+      CompletionItem(label: 'fooBar'),
+      CompletionItem(label: 'farBelow'),
+      CompletionItem(label: 'unrelated'),
     ],
   );
 }
@@ -1861,6 +1878,116 @@ void main() {
     expect(controller.value, 'item09');
   });
 
+  testWidgets('suggest uses fuzzy subsequence matching', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestFuzzyCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          completionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'fb', caret: 2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    expect(find.text('fooBar'), findsOneWidget);
+    expect(find.text('farBelow'), findsOneWidget);
+    expect(find.text('unrelated'), findsNothing);
+  });
+
+  testWidgets('suggest uses component theme keys for selected row', (
+    WidgetTester tester,
+  ) async {
+    const Color selectedBackground = Color(0xFF123456);
+    const Color selectedForeground = Color(0xFFFF00FF);
+    const Color widgetBackground = Color(0xFF223344);
+    const Color widgetBorder = Color(0xFFABCDEF);
+    final SemiCodeTheme theme = SemiCodeTheme.fromThemeColors(<String, int>{
+      'editor.background': 0xFF202020,
+      'editor.foreground': 0xFFFFFFFF,
+      'editor.selectionBackground': 0xFF264F78,
+      'editorWidget.background': widgetBackground.toARGB32(),
+      'editorWidget.border': widgetBorder.toARGB32(),
+      'editorSuggestWidget.background': widgetBackground.toARGB32(),
+      'editorSuggestWidget.border': widgetBorder.toARGB32(),
+      'editorSuggestWidget.selectedBackground': selectedBackground.toARGB32(),
+      'editorSuggestWidget.selectedForeground': selectedForeground.toARGB32(),
+    });
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          completionService: service,
+          theme: theme,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'a', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    final Material material = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey<String>('monaco-suggest')),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(material.color, widgetBackground);
+    final Container root = tester.widget<Container>(
+      find.byKey(const ValueKey<String>('monaco-suggest')),
+    );
+    expect((root.decoration! as BoxDecoration).border!.top.color, widgetBorder);
+    final Text label = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('monaco-suggest-item-0')),
+        matching: find.text('alpha'),
+      ),
+    );
+    expect(label.style!.color, selectedForeground);
+    final Container selectedRow = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey<String>('monaco-suggest-item-0')),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(selectedRow.color, selectedBackground);
+  });
+
   testWidgets('suggest accepts the provider range and commit characters', (
     WidgetTester tester,
   ) async {
@@ -3088,7 +3215,7 @@ void main() {
     expect(commands.single.id, 'refs');
   });
 
-  testWidgets('semantic tokens render as colored underline decorations', (
+  testWidgets('semantic tokens color the text without underline decorations', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
@@ -3112,16 +3239,17 @@ void main() {
     final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
       find.byKey(const ValueKey<String>('editor-underlays')),
     );
-    final EditorContentDecorationsLayer layer = stack.layers
-        .whereType<EditorContentDecorationsLayer>()
-        .single;
+    final Iterable<EditorContentDecorationsLayer> layers = stack.layers
+        .whereType<EditorContentDecorationsLayer>();
     expect(
-      layer.decorations.any(
-        (EditorDecoration d) =>
-            d.kind == EditorDecorationKind.underline &&
-            d.color.toARGB32() == 0xFFA31515,
+      layers.any(
+        (EditorContentDecorationsLayer layer) => layer.decorations.any(
+          (EditorDecoration d) =>
+              d.kind == EditorDecorationKind.underline &&
+              d.color.toARGB32() == 0xFFA31515,
+        ),
       ),
-      isTrue,
+      isFalse,
     );
     final bool hasSemanticForeground = tester
         .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
@@ -3614,32 +3742,32 @@ void inputTests() {
     },
   );
 
-  testWidgets('typing over an existing closing token skips it', (
+  testWidgets('a quote after a word character is not auto-closed', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
-      text: 'if (x) {}',
+      text: 'don',
       languageId: 'dart',
     );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
     controller.setSelections(<Selection>[
-      Selection.collapsed(const Position(1, 9)),
+      Selection.collapsed(const Position(1, 4)),
     ]);
 
     await _pumpEditor(tester, controller, focus);
-    _input(tester, 'if (x) {}}', caret: 9);
+    _input(tester, "don'", caret: 4);
     await tester.pump();
-    expect(controller.value, 'if (x) {}');
-    expect(controller.primarySelection.getPosition(), const Position(1, 10));
+    expect(controller.value, "don'");
+    expect(controller.primarySelection.getPosition(), const Position(1, 5));
   });
 
-  testWidgets('backspace between an auto-closed pair removes both characters', (
+  testWidgets('an opener before an unmatched closer does not auto-close', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
-      text: '()',
+      text: 'a)',
       languageId: 'dart',
     );
     final FocusNode focus = FocusNode();
@@ -3650,11 +3778,98 @@ void inputTests() {
     ]);
 
     await _pumpEditor(tester, controller, focus);
-    _input(tester, ')', caret: 0);
+    _input(tester, 'a()', caret: 2);
     await tester.pump();
-    expect(controller.value, '');
-    expect(controller.primarySelection.getPosition(), const Position(1, 1));
+    expect(controller.value, 'a()');
+    expect(controller.primarySelection.getPosition(), const Position(1, 3));
   });
+
+  testWidgets('an opener before a word character does not auto-close', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'ab',
+      languageId: 'dart',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+
+    await _pumpEditor(tester, controller, focus);
+    _input(tester, 'a(b', caret: 2);
+    await tester.pump();
+    expect(controller.value, 'a(b');
+    expect(controller.primarySelection.getPosition(), const Position(1, 3));
+  });
+
+  testWidgets(
+    'typing an existing closing token inserts it unless the pair was auto-inserted',
+    (WidgetTester tester) async {
+      // `autoClosingOvertype: auto` only skips a close character that the
+      // editor itself inserted, so the user-typed `}` is duplicated here.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'if (x) {}',
+        languageId: 'dart',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 9)),
+      ]);
+
+      await _pumpEditor(tester, controller, focus);
+      _input(tester, 'if (x) {}}', caret: 9);
+      await tester.pump();
+      expect(controller.value, 'if (x) {}}');
+      expect(controller.primarySelection.getPosition(), const Position(1, 10));
+    },
+  );
+
+  testWidgets(
+    'backspace between a pair deletes both only when the pair was auto-inserted',
+    (WidgetTester tester) async {
+      // A user-typed '()' is not tracked: `autoClosingDelete: auto` removes
+      // only the opening character.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '()',
+        languageId: 'dart',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+
+      await _pumpEditor(tester, controller, focus);
+      _input(tester, ')', caret: 0);
+      await tester.pump();
+      expect(controller.value, ')');
+      expect(controller.primarySelection.getPosition(), const Position(1, 1));
+
+      // The pair produced by auto-closing is tracked and both characters are
+      // removed.
+      final MonacoEditorController auto = MonacoEditorController(
+        text: '',
+        languageId: 'dart',
+      );
+      final FocusNode autoFocus = FocusNode();
+      addTearDown(auto.dispose);
+      addTearDown(autoFocus.dispose);
+      await _pumpEditor(tester, auto, autoFocus);
+      _input(tester, '(', caret: 1);
+      await tester.pump();
+      expect(auto.value, '()');
+      _input(tester, ')', caret: 0);
+      await tester.pump();
+      expect(auto.value, '');
+      expect(auto.primarySelection.getPosition(), const Position(1, 1));
+    },
+  );
 
   testWidgets('typing an opening token over a selection wraps it', (
     WidgetTester tester,

@@ -10,11 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
 
 import '../controller/monaco_editor_controller.dart';
-import '../controller/editor_options.dart'
-    show
-        MonacoAutoClosingBehavior,
-        MonacoAutoClosingOvertype,
-        MonacoAutoSurround;
 import '../language/language_configuration.dart';
 import '../textbuffer/selection.dart';
 
@@ -186,21 +181,43 @@ class EditorInputBridge with TextInputClient {
       }
       if (wasComposing && !composingNow) {
         final bool changedText = value.text != controller.value;
+        // A finished composition must still run the auto-closing check when
+        // the committed text inserted a single opening character
+        // (upstream `compositionEndWithInterceptors`).
+        final ({
+          String text,
+          TextSelection selection,
+          int? autoClosedOpenStart,
+          int? autoClosedCloseOffset,
+        })?
+        adjusted = _autoClose(oldText: controller.value, value: value);
         _applying = true;
         try {
           controller.applyTextInput(
-            value.text,
-            selectionAnchorOffset: anchor,
-            selectionExtentOffset: extent,
+            adjusted?.text ?? value.text,
+            selectionAnchorOffset:
+                adjusted?.selection.baseOffset ?? anchor,
+            selectionExtentOffset:
+                adjusted?.selection.extentOffset ?? extent,
             closeUndoGroup: changedText,
           );
           _composing = TextRange.empty;
+          if (adjusted?.autoClosedOpenStart != null &&
+              adjusted?.autoClosedCloseOffset != null) {
+            controller.noteAutoClosedPair(
+              openStart: adjusted!.autoClosedOpenStart!,
+              closeOffset: adjusted.autoClosedCloseOffset!,
+            );
+          }
         } finally {
           _applying = false;
         }
         _deferredComposition = false;
         _preeditText = '';
         onCompositionChanged?.call();
+        if (adjusted != null) {
+          _connection?.setEditingState(_valueFromController());
+        }
         return;
       }
     }
@@ -209,15 +226,38 @@ class EditorInputBridge with TextInputClient {
     int adjustedAnchor = anchor;
     int adjustedExtent = extent;
     bool autoAdjusted = false;
+    int? autoClosedOpenStart;
+    int? autoClosedCloseOffset;
     if (!wasComposing && !composingNow) {
-      final ({String text, TextSelection selection})? adjusted =
-          _adjustOvertype(oldText: controller.value, value: value) ??
-          _autoClose(oldText: controller.value, value: value);
+      // Upstream `typeWithInterceptors` order: auto-closing overtype /
+      // skip-over, then auto-closing open chars, then surround, and only then
+      // simple-character overtype. So try `_autoClose` first.
+      ({
+        String text,
+        TextSelection selection,
+        int? autoClosedOpenStart,
+        int? autoClosedCloseOffset,
+      })?
+      adjusted = _autoClose(oldText: controller.value, value: value);
+      if (adjusted == null) {
+        final ({String text, TextSelection selection})? overtype =
+            _adjustOvertype(oldText: controller.value, value: value);
+        if (overtype != null) {
+          adjusted = (
+            text: overtype.text,
+            selection: overtype.selection,
+            autoClosedOpenStart: null,
+            autoClosedCloseOffset: null,
+          );
+        }
+      }
       if (adjusted != null) {
         adjustedText = adjusted.text;
         adjustedAnchor = adjusted.selection.baseOffset;
         adjustedExtent = adjusted.selection.extentOffset;
         autoAdjusted = true;
+        autoClosedOpenStart = adjusted.autoClosedOpenStart;
+        autoClosedCloseOffset = adjusted.autoClosedCloseOffset;
       }
     }
 
@@ -231,6 +271,12 @@ class EditorInputBridge with TextInputClient {
         // the open group so consecutive keys undo together.
         closeUndoGroup: wasComposing && !composingNow,
       );
+      if (autoClosedOpenStart != null && autoClosedCloseOffset != null) {
+        controller.noteAutoClosedPair(
+          openStart: autoClosedOpenStart,
+          closeOffset: autoClosedCloseOffset,
+        );
+      }
       _composing = value.composing;
     } finally {
       _applying = false;
@@ -289,14 +335,17 @@ class EditorInputBridge with TextInputClient {
     );
   }
 
-  ({String text, TextSelection selection})? _autoClose({
-    required String oldText,
-    required TextEditingValue value,
-  }) {
+  ({
+    String text,
+    TextSelection selection,
+    int? autoClosedOpenStart,
+    int? autoClosedCloseOffset,
+  })?
+  _autoClose({required String oldText, required TextEditingValue value}) {
     // Multi-cursor auto-closing is applied per cursor by the controller, since
     // the platform text only mirrors the primary cursor.
     if (controller.selections.length > 1) return null;
-    final pairs =
+    final List<CharacterPair> pairs =
         controller.languageConfiguration?.autoClosingPairs ??
         const <CharacterPair>[];
     if (pairs.isEmpty) return null;
@@ -326,47 +375,54 @@ class EditorInputBridge with TextInputClient {
       final String removed = oldText.substring(oldStart, oldEnd);
       if (inserted.isEmpty) return null;
 
-      // Typing an opening token over a selection wraps the selection.
+      // Typing an opening token over a selection surrounds it using the
+      // language's `surroundingPairs` (falling back to autoClosingPairs).
       if (removed.isNotEmpty) {
-        for (final CharacterPair pair in pairs) {
-          if (pair.open == inserted && _allowsSurround(pair)) {
-            final String adjusted =
-                oldText.substring(0, oldStart) +
-                pair.open +
-                removed +
-                pair.close +
-                oldText.substring(oldEnd);
-            final int caret = oldStart + pair.open.length + removed.length;
-            return (
-              text: adjusted,
-              selection: TextSelection.collapsed(offset: caret),
-            );
+        for (final CharacterPair pair in controller.surroundingPairs) {
+          if (pair.open != inserted) continue;
+          if (!controller.canSurroundSelection(pair, oldStart, oldEnd)) {
+            continue;
           }
+          final String adjusted =
+              oldText.substring(0, oldStart) +
+              pair.open +
+              removed +
+              pair.close +
+              oldText.substring(oldEnd);
+          final int caret = oldStart + pair.open.length + removed.length;
+          return (
+            text: adjusted,
+            selection: TextSelection.collapsed(offset: caret),
+            autoClosedOpenStart: null,
+            autoClosedCloseOffset: null,
+          );
         }
         return null;
       }
 
-      // Skip over a matching closing token already in front of the caret.
-      for (final CharacterPair pair in pairs) {
-        if (pair.close == inserted &&
-            controller.options.autoClosingOvertype !=
-                MonacoAutoClosingOvertype.never &&
-            _allowsAutoClose(pair, oldText, oldEnd) &&
-            oldText.startsWith(pair.close, oldEnd)) {
-          final int caret = oldEnd + pair.close.length;
-          return (
-            text: oldText,
-            selection: TextSelection.collapsed(offset: caret),
-          );
-        }
+      // Skip over a matching closing token already in front of the caret when
+      // `autoClosingOvertype` allows it (`auto` only for a character the
+      // editor inserted). This runs before auto-closing an opener.
+      if (inserted.length == 1 &&
+          controller.canOvertypeCloseCharacter(inserted, oldEnd)) {
+        final int caret = oldEnd + inserted.length;
+        return (
+          text: oldText,
+          selection: TextSelection.collapsed(offset: caret),
+          autoClosedOpenStart: null,
+          autoClosedCloseOffset: null,
+        );
       }
+
       for (final CharacterPair pair in pairs) {
         if (pair.open != inserted) continue;
-        if (!_allowsAutoClose(pair, oldText, oldEnd)) continue;
+        if (!controller.canAutoClosePair(pair, oldEnd)) continue;
         if (oldText.startsWith(pair.close, oldEnd)) {
           return (
             text: newText,
             selection: TextSelection.collapsed(offset: newCaret),
+            autoClosedOpenStart: null,
+            autoClosedCloseOffset: null,
           );
         }
         final String adjusted =
@@ -376,6 +432,8 @@ class EditorInputBridge with TextInputClient {
         return (
           text: adjusted,
           selection: TextSelection.collapsed(offset: newCaret),
+          autoClosedOpenStart: oldStart,
+          autoClosedCloseOffset: newCaret,
         );
       }
       return null;
@@ -388,47 +446,22 @@ class EditorInputBridge with TextInputClient {
           oldText.substring(0, newCaret) + oldText.substring(oldStart);
       if (matchesBackspace) {
         for (final CharacterPair pair in pairs) {
-          if (removed == pair.open &&
-              controller.options.autoClosingOvertype !=
-                  MonacoAutoClosingOvertype.never &&
-              _allowsAutoClose(pair, oldText, oldStart) &&
-              pair.open.isNotEmpty &&
-              oldText.startsWith(pair.close, oldStart)) {
-            final String adjusted =
-                oldText.substring(0, newCaret) +
-                oldText.substring(oldStart + pair.close.length);
-            return (
-              text: adjusted,
-              selection: TextSelection.collapsed(offset: newCaret),
-            );
-          }
+          if (removed != pair.open) continue;
+          if (!controller.canDeleteAutoClosingPair(oldStart)) continue;
+          if (!oldText.startsWith(pair.close, oldStart)) continue;
+          final String adjusted =
+              oldText.substring(0, newCaret) +
+              oldText.substring(oldStart + pair.close.length);
+          return (
+            text: adjusted,
+            selection: TextSelection.collapsed(offset: newCaret),
+            autoClosedOpenStart: null,
+            autoClosedCloseOffset: null,
+          );
         }
       }
     }
     return null;
-  }
-
-  bool _allowsAutoClose(CharacterPair pair, String oldText, int caretOffset) {
-    final bool isQuote = pair.open == pair.close;
-    final MonacoAutoClosingBehavior mode = isQuote
-        ? controller.options.autoClosingQuotes
-        : controller.options.autoClosingBrackets;
-    if (mode == MonacoAutoClosingBehavior.never) return false;
-    if (mode == MonacoAutoClosingBehavior.beforeWhitespace &&
-        caretOffset < oldText.length) {
-      final int c = oldText.codeUnitAt(caretOffset);
-      if (c != 0x20 && c != 0x09 && c != 0x0A && c != 0x0D) return false;
-    }
-    return true;
-  }
-
-  bool _allowsSurround(CharacterPair pair) {
-    final MonacoAutoSurround surround = controller.options.autoSurround;
-    if (surround == MonacoAutoSurround.never) return false;
-    final bool isQuote = pair.open == pair.close;
-    if (surround == MonacoAutoSurround.brackets && isQuote) return false;
-    if (surround == MonacoAutoSurround.quotes && !isQuote) return false;
-    return _allowsAutoClose(pair, '', 0);
   }
 
   @override

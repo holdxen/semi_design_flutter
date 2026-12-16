@@ -32,6 +32,10 @@ enum CursorMove {
   down,
   lineStart,
   lineEnd,
+  /// `cursorEnd`: end of the current *wrapped view line* when wrapped, then
+  /// the model line end on the next press. Unlike [lineEnd] (`cursorLineEnd`)
+  /// this depends on the attached ViewModel.
+  cursorEnd,
   lineStartNonWhitespace,
   wordLeft,
   wordRight,
@@ -185,6 +189,10 @@ Position moveCursor(
       return Position(line, 1);
 
     case CursorMove.lineEnd:
+    case CursorMove.cursorEnd:
+      // Without a ViewModel `cursorEnd` cannot know wrapped rows, so it lands
+      // at the model line end (the controller replaces this with a
+      // ViewModel-aware mover when a view is attached).
       memory?.clear();
       return Position(line, maxColumn);
 
@@ -338,11 +346,15 @@ Position _seekWordBackward(
   bool wordStartFast = true,
 }) {
   while (true) {
-    // At the line's start the break is the boundary: land after the previous line's last
-    // character. Continuing would then skip that whole word.
+    // At the line's start, upstream `moveWordLeft` first jumps to the end of
+    // the previous line and then continues searching for a word boundary, so
+    // word-left from column 1 lands on the previous word's start instead of
+    // stopping at the previous line's end.
     if (column - 1 <= 0) {
-      if (line <= 1) return Position(line, column);
-      return Position(line - 1, document.getLineMaxColumn(line - 1));
+      if (line <= 1) return Position(line, 1);
+      line = line - 1;
+      column = document.getLineMaxColumn(line);
+      continue;
     }
 
     final String text = document.getLineContent(line);
@@ -379,9 +391,6 @@ Position _seekWordBackward(
       }
     }
 
-    // Reached the line start: the boundary is column 1, but if the caller started at the
-    // line end the previous line may be the real target. Stop here either way; pressing
-    // again will cross.
     return Position(line, column);
   }
 }

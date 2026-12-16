@@ -220,10 +220,13 @@ void main() {
       expect(_move(doc, 1, 4, CursorMove.wordRight), const Position(2, 1));
     });
 
-    test('word left crosses to the previous line when the line starts', () {
+    test('word left continues to the previous word start at the line start', () {
       final Document doc = Document.create('foo\nbar');
       addTearDown(doc.dispose);
-      expect(_move(doc, 2, 1, CursorMove.wordLeft), const Position(1, 4));
+      // Upstream `moveWordLeft` jumps to the previous line's end and then
+      // keeps searching for the word start, so from (2,1) it lands on `foo`'s
+      // start, not at the previous line's end.
+      expect(_move(doc, 2, 1, CursorMove.wordLeft), const Position(1, 1));
     });
 
     test('word left at the document start stays put', () {

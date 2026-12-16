@@ -1,8 +1,8 @@
 # Monaco Editor 公开 API 与实现状态
 
-> 最后更新：2026-12-16（M7 完成，M8 进行中）
+> 最后更新：2026-12-16（M7 完成，M8 部分）
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0） / monaco-editor `85549d05`（0.57.0）
-> 对拍状态见 `docs/monaco_parity/gaps.md`；选项矩阵见 `docs/monaco_parity/options_matrix.md`。
+> 对拍状态见 `docs/monaco_parity/status.md`；旧 backlog 见 `docs/monaco_parity/gaps.md`；Phase 2 剩余差异与逐条状态见 `docs/monaco_upstream_remaining_diff.md` 与 `docs/monaco_parity/phase2_backlog.md`；选项矩阵见 `docs/monaco_parity/options_matrix.md`。
 
 ## 1. 导出入口
 
@@ -15,7 +15,7 @@
 | Widget | 状态 | 说明 |
 |---|---|---|
 | `SemiCodeEditor` | 已支持 | 可编辑代码编辑器：输入桥/IME preedit、剪贴板、撤销重做、多光标/列选、自动闭合/缩进、查找替换、折叠（宿主 `foldingRegions`/`collapsedRegions`）、建议/签名/hover/定义/引用/符号/Code Action/Rename、CodeLens/InlayHint/颜色/链接、minimap/sticky scroll/rulers、右键菜单、查找栏/转到行。 |
-| `SemiCodeView` | 已支持 | 只读查看器；内部使用只读 controller 与共享渲染管线；支持 `zoomLevel`/`mouseWheelZoom`、折叠、wrap、minimap 等。 |
+| `SemiCodeView` | 已支持 | 只读查看器；内部使用只读 controller 与共享渲染管线；支持 `zoomLevel`/`mouseWheelZoom`、折叠、wrap 等。构造参数不含 minimap/glyphMargin/renderWhitespace（无 minimap，见复核 O5）。 |
 | `SemiDiffEditor` | 已支持 | 只读并排/内联 diff，含 spacer 对齐、折叠未变更区、hunk 概览。 |
 | `EditableDiffEditor` | 部分 | 双 controller、实时 diff、变更行着色、hunk 导航（滚动定位）、采用左/右侧、全部采用、隐藏未变更区（折叠）、对齐预览、F7/Shift+F7。编辑态 spacer 行仍为 §8 C 类例外。 |
 
@@ -37,7 +37,7 @@
 ## 4. 选项
 
 - `MonacoEditorOptions` 为不可变值对象：`copyWith`、`==`/`hashCode`、`toString`。
-- **180 个上游 editor option key** 在 `options_registry.dart` 中全部建模（`options.json` 由 `build_options_reference.py` 生成）：58 个 `implemented`，122 个 `explicitException`（均带 note，不会静默忽略）。
+- **180 个上游 editor option key** 在 `options_registry.dart` 中全部建模：43 个 `implemented`、15 个 `partial`、122 个 `explicitException`。注册表另有 7 个模型/派生 key（4 个 implemented、3 个 explicit exception），合计 **187 spec：47 个 implemented、15 个 partial、125 个 explicit exception**。`partial` 明确记录已接入子集与剩余差距；默认值对拍通过不等同于完整行为对拍通过。
   - 已实现高影响字段/子对象：`readOnly`、`domReadOnly`、`readOnlyMessage`、`ariaLabel`、`fontSize`、`lineHeight`、`fontFamily`、`letterSpacing`、`padding`、`tabSize`/`insertSpaces`（模型）、`wordWrap`/`wordWrapColumn`/`wrappingIndent`、`wordSeparators`、`multiCursorModifier`、`cursorStyle`/`cursorBlinking`/`cursorWidth`、`folding`/`showFoldingControls`/`foldingMaximumRegions`、`find`、`suggest`、`inlayHints`、`parameterHints`、`quickSuggestions`/`quickSuggestionsDelay`/`suggestOnTriggerCharacters`/`acceptSuggestionOnCommitCharacter`、`acceptSuggestionOnEnter`、`matchBrackets`、`renderLineHighlight`、`renderWhitespace`、`codeLens`、`colorDecorators`、`links`、`minimap`、`glyphMargin`、`stickyScroll`、`rulers`、`placeholder`、`scrollbar`、`bracketPairColorization`、`bracketPairGuides`、`autoIndent`/`autoClosing*`/`autoSurround`、`emptySelectionClipboard`/`multiCursorPaste`/`columnSelection`、滚动相关选项等。
   - 模型级：`detectIndentation`（按前导空白探测 tabSize/insertSpaces）、`trimAutoWhitespace`（显式例外）、`largeFileOptimizations`（显式例外）、`bracketPairColorization.independentColorPoolPerBracketType`（显式例外）。
   - 显式例外可通过 `extraOptions: {'key': value}` 存取，并由 `optionValue(key)` 读取；不支持项不会伪装成已生效。
@@ -88,7 +88,7 @@ python3 tool/monaco_parity/build_options_reference.py # 重新生成 options.jso
 python3 tool/monaco_parity/gaps_report.py
 ```
 
-当前基线：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped（跳过项为缺 TextMate 语料）；`flutter analyze` 0 errors/0 warnings；选项注册表 180/180，默认值 0 diff；真实设备矩阵/IME 手测未执行（见发布检查清单）。
+当前基线：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped（跳过项为缺 TextMate 语料）；`flutter analyze` 0 errors/0 warnings；180 个上游 editor option key 默认值 0 diff；真实设备矩阵/IME 手测未执行（见发布检查清单）。
 
 ## 9. 显式例外（摘要）
 
@@ -96,5 +96,5 @@ python3 tool/monaco_parity/gaps_report.py
 
 - 颜色装饰器只提供色块与下划线，无上游取色器；折叠区域由宿主 `foldingRegions` 提供，无内置折叠 provider。
 - CodeLens 使用顶部 lens 条而非按行 `CodeLensViewZone`；InlayHint 注入只作用于模型行首段（折行续行不注入）。
-- EditableDiff 编辑态无 spacer 行；触摸长按/选区手柄、pen 选字未实现；真实设备 IME 矩阵未跑。
-- 122 个选项为显式例外（存值/可在矩阵查看原因），如 `trimAutoWhitespace`、`largeFileOptimizations`、`cursorHeight`、`cursorSurroundingLines`、`foldingStrategy`、`smoothScrolling` 及大部分 `suggest.*` 开关。
+- EditableDiff 编辑态无 spacer 行；触摸长按/选区手柄未实现（pen 按鼠标选择）；真实设备 IME 矩阵未跑。
+- 125 个选项为显式例外（存值/可在矩阵查看原因），如 `trimAutoWhitespace`、`largeFileOptimizations`、`cursorHeight`、`cursorSurroundingLines`、`foldingStrategy`、`smoothScrolling` 及大部分 `suggest.*` 开关。
