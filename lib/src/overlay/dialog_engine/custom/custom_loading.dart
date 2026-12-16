@@ -18,6 +18,10 @@ class CustomLoading extends BaseDialog {
   bool _canDismiss = false;
   Future<void> Function()? _canDismissCallback;
 
+  /// Re-entry guard for `_realDismiss` (the leastLoadingTime timer can
+  /// otherwise fire after an early dismiss and invoke `onDismiss` twice).
+  bool _disposing = false;
+
   Future<T?> showLoading<T>({required SmartShowLoadingParam param}) {
     List<SmartNonAnimationType> nonAnimations = [...param.nonAnimationTypes];
     var continueLoading = SmartNonAnimationType.continueLoading_nonAnimation;
@@ -28,6 +32,7 @@ class CustomLoading extends BaseDialog {
 
     SmartDialog.config.loading.isExist = true;
 
+    _disposing = false;
     _canDismiss = false;
     _canDismissCallback = null;
     _timer?.cancel();
@@ -81,6 +86,12 @@ class CustomLoading extends BaseDialog {
   }
 
   Future<void> _realDismiss({CloseType closeType = CloseType.normal}) async {
+    if (_disposing) return;
+    _disposing = true;
+    _timer?.cancel();
+    _timer = null;
+    _canDismiss = false;
+    _canDismissCallback = null;
     SmartDialog.config.loading.isExist = false;
     await mainDialog.dismiss<void>(closeType: closeType);
   }

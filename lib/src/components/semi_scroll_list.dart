@@ -549,7 +549,11 @@ class _SemiScrollItemState extends State<SemiScrollItem> {
   /// selectNode：吸附居中 + 同节点/同数据下标去重通知（`if
   /// (this._cachedSelectedNode !== node) {`）。
   void _selectVirtual(int virtual) {
+    // The settle/tap timers capture `virtual`; the data list may have shrunk
+    // while they were pending, so re-validate before indexing.
+    if (widget.list.isEmpty) return;
     final dataIndex = _dataOf(virtual);
+    if (dataIndex < 0 || dataIndex >= widget.list.length) return;
     final changed =
         _settledVirtual == null || _dataOf(_settledVirtual!) != dataIndex;
     setState(() => _settledVirtual = virtual);
@@ -579,6 +583,7 @@ class _SemiScrollItemState extends State<SemiScrollItem> {
   /// normal：`this.foundation.selectIndex(index, this.list)`——即点即通知、
   /// 无去重、不滚动。
   void _tapNormal(int dataIndex) {
+    if (dataIndex < 0 || dataIndex >= widget.list.length) return;
     _notify(dataIndex);
   }
 

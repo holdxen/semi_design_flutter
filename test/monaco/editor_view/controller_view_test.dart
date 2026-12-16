@@ -2,11 +2,13 @@
 // publishing and controller → view synchronisation. The legacy (no controller)
 // path stays covered by the existing keyboard/selection tests.
 import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line_metrics.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
@@ -21,25 +23,25 @@ const EditorLineMetrics _metrics = EditorLineMetrics(
 );
 
 Widget _host(Widget child) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: MediaQuery(
-        data: const MediaQueryData(),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(width: 500, height: 240, child: child),
-        ),
-      ),
-    );
+  textDirection: TextDirection.ltr,
+  child: MediaQuery(
+    data: const MediaQueryData(),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: 500, height: 240, child: child),
+    ),
+  ),
+);
 
 Widget _view(MonacoEditorController controller) => _host(
-      MonacoEditorView(
-        document: controller.model,
-        controller: controller,
-        metrics: _metrics,
-        textStyle: const TextStyle(fontSize: 14, fontFamily: 'monospace'),
-        colors: EditorLayerPalettes.light,
-      ),
-    );
+  MonacoEditorView(
+    document: controller.model,
+    controller: controller,
+    metrics: _metrics,
+    textStyle: const TextStyle(fontSize: 14, fontFamily: 'monospace'),
+    colors: EditorLayerPalettes.light,
+  ),
+);
 
 Future<void> _focus(WidgetTester tester) async {
   tester
@@ -61,16 +63,19 @@ void main() {
   testWidgets('arrow keys dispatch commands on the controller', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\ndef');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_view(controller));
     await _focus(tester);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
-    expect(controller.primarySelection,
-        Selection.collapsed(const Position(1, 2)));
+    expect(
+      controller.primarySelection,
+      Selection.collapsed(const Position(1, 2)),
+    );
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
@@ -83,8 +88,9 @@ void main() {
   testWidgets('ctrl+A selects all through the keybinding table', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\ndef');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_view(controller));
     await _focus(tester);
@@ -99,8 +105,9 @@ void main() {
   testWidgets('external controller selection changes repaint the view', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\ndef');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_view(controller));
     await _focus(tester);
@@ -113,8 +120,9 @@ void main() {
   testWidgets('Alt+click adds a cursor without replacing the existing one', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abcdef\nghijkl');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdef\nghijkl',
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_view(controller));
     await tester.pump();
@@ -133,19 +141,23 @@ void main() {
   testWidgets('Alt+drag creates a column selection across lines', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\ndef\nghi');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef\nghi',
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_view(controller));
     await tester.pump();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+      find.byType(EditorLineWidget).first,
+    );
     final TestGesture gesture = await tester.startGesture(
-      const Offset(8, 10),
+      Offset(row.localOffsetOfColumn(2), 10),
       kind: PointerDeviceKind.mouse,
       buttons: kPrimaryButton,
     );
-    await gesture.moveTo(const Offset(16, 50));
+    await gesture.moveTo(Offset(row.localOffsetOfColumn(3), 50));
     await tester.pump();
     await gesture.up();
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
@@ -161,8 +173,9 @@ void main() {
   testWidgets('mouse selection is published to the controller', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abcdef\nghijkl');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdef\nghijkl',
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_view(controller));
     await tester.pump();

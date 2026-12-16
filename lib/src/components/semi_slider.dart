@@ -301,7 +301,7 @@ class _SemiSliderState extends State<SemiSlider> {
   /// ★ outPutValue (foundation.ts:420-447): round to the step's decimal count
   /// (multiplier = 10^decimals(step); step 1 rounds to whole numbers).
   double _round(double v) {
-    final multiplier = _pow10(_decimals(widget.step));
+    final multiplier = _pow10(_decimals(_step));
     return (v * multiplier).roundToDouble() / multiplier;
   }
 
@@ -322,11 +322,16 @@ class _SemiSliderState extends State<SemiSlider> {
     return result;
   }
 
+  /// Snapping step; a non-positive step disables snapping instead of
+  /// producing `Infinity`/`NaN` (Dart has no JS `truthy` step guard).
+  double get _step => widget.step > 0 ? widget.step : 1;
+
   /// ★ Step snap relative to 0 (foundation.ts:349-351) — only when
   /// `step != 1` — then clamp to `[min, max]`.
   double _finalize(double v) {
-    final snapped = widget.step != 1
-        ? (v / widget.step).roundToDouble() * widget.step
+    final step = _step;
+    final snapped = step != 1
+        ? (v / step).roundToDouble() * step
         : v;
     return _clampV(snapped);
   }
@@ -591,7 +596,7 @@ class _SemiSliderState extends State<SemiSlider> {
     } else {
       // ★ RTL (horizontal only) inverts the arrows and PageUp/PageDown.
       final bool increase;
-      double amount = widget.step;
+      double amount = _step;
       if (key == LogicalKeyboardKey.arrowUp ||
           key == LogicalKeyboardKey.arrowRight) {
         increase = !_isRtl;
@@ -600,10 +605,10 @@ class _SemiSliderState extends State<SemiSlider> {
         increase = _isRtl;
       } else if (key == LogicalKeyboardKey.pageUp) {
         increase = !_isRtl;
-        amount = 10 * widget.step;
+        amount = 10 * _step;
       } else {
         increase = _isRtl;
-        amount = 10 * widget.step;
+        amount = 10 * _step;
       }
       raw = _stepValue(index, increase ? amount : -amount);
     }

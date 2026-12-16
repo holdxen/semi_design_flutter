@@ -646,7 +646,8 @@ class SemiTextMetrics {
     TextDirection textDirection = TextDirection.ltr,
     bool ellipsis = false,
   }) {
-    final key = '${style.hashCode}|$text|$maxWidth|$maxLines|$ellipsis';
+    final key =
+        '${style.hashCode}|$text|$maxWidth|$maxLines|$ellipsis|$textAlign|$textDirection';
     final cached = _cache[key];
     if (cached != null) return cached;
 

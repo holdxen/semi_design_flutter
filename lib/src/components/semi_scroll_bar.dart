@@ -33,6 +33,7 @@ class SemiScrollBar extends StatefulWidget {
     this.timeToFade,
     this.padding,
     this.notificationPredicate = defaultScrollNotificationPredicate,
+    this.fromBehavior = false,
   }) : assert(thickness == null || thickness >= 0),
        assert(minThumbLength == null || minThumbLength >= 0),
        assert(crossAxisMargin == null || crossAxisMargin >= 0),
@@ -89,6 +90,14 @@ class SemiScrollBar extends StatefulWidget {
   /// Predicate deciding which [ScrollNotification]s drive the scrollbar.
   final ScrollNotificationPredicate notificationPredicate;
 
+  /// True when the bar is installed by [SemiScrollBehavior.buildScrollbar],
+  /// i.e. [child] *is* the scrollable being decorated.
+  ///
+  /// In that mode the child must keep the ambient configuration: swallowing
+  /// it here would shadow the behavior for every scrollable nested below,
+  /// leaving inner scrollables with no scrollbar at all.
+  final bool fromBehavior;
+
   @override
   State<SemiScrollBar> createState() => _SemiScrollBarState();
 }
@@ -107,9 +116,13 @@ class _SemiScrollBarState extends State<SemiScrollBar> {
     final visible =
         (widget.thumbVisibility ?? false) || (widget.showOnHover && _hovered);
     // On desktop the ambient ScrollBehavior already wraps every Scrollable in
-    // its own RawScrollbar; suppress it or two thumbs would be painted.
-    final scrollBehavior = ScrollConfiguration.of(context)
-        .copyWith(scrollbars: false);
+    // its own RawScrollbar; suppress it or two thumbs would be painted. When
+    // installed *by* the behavior the child is the decorated scrollable, so
+    // this bar is the one that got installed and suppressing would strand
+    // nested scrollables with no scrollbar at all.
+    final scrollBehavior = widget.fromBehavior
+        ? null
+        : ScrollConfiguration.of(context).copyWith(scrollbars: false);
 
     final bar = _SemiRawScrollbar(
       controller: widget.controller,
@@ -126,7 +139,9 @@ class _SemiScrollBarState extends State<SemiScrollBar> {
       padding: widget.padding,
       interactive: widget.interactive,
       notificationPredicate: widget.notificationPredicate,
-      child: ScrollConfiguration(behavior: scrollBehavior, child: widget.child),
+      child: scrollBehavior == null
+          ? widget.child
+          : ScrollConfiguration(behavior: scrollBehavior, child: widget.child),
     );
 
     if (!widget.showOnHover) return bar;

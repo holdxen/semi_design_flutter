@@ -80,19 +80,19 @@ class SemiSparklineCellRenderer
     final data = cell.data;
     final theme = args.theme;
     final rect = args.rect;
+    if (data.yAxis.isEmpty || data.values.isEmpty) return;
     final minY = data.yAxis.first;
     final maxY = data.yAxis.last;
+    final delta = maxY - minY;
     var values = [
       for (final value in data.values)
-        ((value - minY) / (maxY - minY)).clamp(0.0, 1.0),
+        delta == 0 ? 0.5 : ((value - minY) / delta).clamp(0.0, 1.0),
     ];
-    if (values.isEmpty) return;
     final padX = theme.cellHorizontalPadding;
     final drawX = padX + rect.x;
     final y = rect.y + 3;
     final height = rect.height - 6;
     final width = rect.width - padX * 2;
-    final delta = maxY - minY;
     final zeroY = maxY <= 0
         ? y
         : minY >= 0

@@ -1,22 +1,17 @@
-// A small snippet parser (the syntax Monaco's snippet contrib consumes).
-//
-// Supported subset:
-//   $1 / $2 / $0           tab stops (0 is the final stop)
-//   ${1:placeholder}       placeholder with recursive snippet syntax inside
-//   \$ \} \\               escaped literals
-// Transforms (${1/regex/format/}) and variables ($TM_FILENAME) are intentionally
-// out of scope for this first slice; they can be added without changing the
-// parser result shape.
 class SnippetTabStop {
   const SnippetTabStop({
     required this.index,
     required this.start,
     required this.end,
+    this.choices = const <String>[],
   });
 
   final int index;
   final int start;
   final int end;
+
+  /// The available options for a choice placeholder, in source order.
+  final List<String> choices;
 }
 
 class Snippet {
@@ -36,124 +31,291 @@ class Snippet {
 class SnippetParser {
   const SnippetParser();
 
-  static Snippet parse(String source, {Map<String, String> variables = const <String, String>{}}) {
-    final _ParseResult result = _parse(source, variables: variables);
-    return Snippet(text: result.text, tabStops: result.stops);
+  /// Parses Monaco-style tab stops, placeholders, choices, and variables.
+  ///
+  /// Variables use the supplied value verbatim, including an empty string.
+  /// If a variable is absent, its default is parsed as a snippet; without a
+  /// default, its original spelling is kept as text. Transforms are not
+  /// evaluated.
+  static Snippet parse(
+    String source, {
+    Map<String, String> variables = const <String, String>{},
+  }) {
+    final List<_Part> parts = _Parser(source).parse();
+    return _Renderer(variables).render(parts);
   }
 }
 
-class _ParseResult {
-  _ParseResult(this.text, this.stops);
-  final String text;
-  final List<SnippetTabStop> stops;
+sealed class _Part {
+  const _Part();
 }
 
-_ParseResult _parse(String source, {int baseOffset = 0, Map<String, String> variables = const <String, String>{}}) {
-  final StringBuffer out = StringBuffer();
-  final List<SnippetTabStop> stops = <SnippetTabStop>[];
-  int i = 0;
-  while (i < source.length) {
-    final String ch = source[i];
-    if (ch == '\\' && i + 1 < source.length) {
-      final String next = source[i + 1];
-      if (next == r'$' || next == '}' || next == '\\') {
-        out.write(next);
-        i += 2;
-        continue;
-      }
-    }
-    if (ch == r'$' && i + 1 < source.length) {
-      final String next = source[i + 1];
-      if (next == '{') {
-        final int close = _findClosingBrace(source, i + 2);
-        if (close != -1) {
-          final String content = source.substring(i + 2, close);
-          final int colon = content.indexOf(':');
-          final String indexText = colon == -1 ? content : content.substring(0, colon);
-          final int? index = int.tryParse(indexText.trim());
-          if (index == null) {
-            final String name = indexText.trim();
-            final String? value = variables[name];
-            if (value != null) {
-              out.write(value);
-            } else if (colon != -1) {
-              final _ParseResult inner =
-                  _parse(content.substring(colon + 1), baseOffset: baseOffset + out.length, variables: variables);
-              out.write(inner.text);
-              stops.addAll(inner.stops);
-            } else {
-              out.write('\${$content}');
-            }
-            i = close + 1;
-            continue;
-          }
-          final int start = baseOffset + out.length;
-          if (colon == -1) {
-            stops.add(SnippetTabStop(index: index, start: start, end: start));
-          } else {
-            final String placeholder = content.substring(colon + 1);
-            final _ParseResult inner = _parse(placeholder, baseOffset: start);
-            final int end = start + inner.text.length;
-            stops.add(SnippetTabStop(index: index, start: start, end: end));
-            stops.addAll(inner.stops);
-            out.write(inner.text);
-          }
-          i = close + 1;
+class _Text extends _Part {
+  const _Text(this.value);
+
+  final String value;
+}
+
+class _Stop extends _Part {
+  const _Stop(
+    this.index, {
+    this.children = const <_Part>[],
+    this.choices = const <String>[],
+  });
+
+  final int index;
+  final List<_Part> children;
+  final List<String> choices;
+}
+
+class _Variable extends _Part {
+  const _Variable(this.name, this.spelling, [this.children]);
+
+  final String name;
+  final String spelling;
+  final List<_Part>? children;
+}
+
+class _Parser {
+  _Parser(this.source);
+
+  final String source;
+  int _offset = 0;
+
+  List<_Part> parse({bool inDefault = false}) {
+    final List<_Part> parts = <_Part>[];
+    final StringBuffer text = StringBuffer();
+
+    while (_offset < source.length) {
+      final String char = source[_offset];
+      if (inDefault && char == '}') break;
+      if (char == '\\' && _offset + 1 < source.length) {
+        final String escaped = source[_offset + 1];
+        if (escaped == r'$' || escaped == '}' || escaped == '\\') {
+          text.write(escaped);
+          _offset += 2;
           continue;
         }
-      } else if (next.codeUnitAt(0) >= 0x30 && next.codeUnitAt(0) <= 0x39) {
-        int j = i + 1;
-        while (j < source.length &&
-            source.codeUnitAt(j) >= 0x30 &&
-            source.codeUnitAt(j) <= 0x39) {
-          j++;
+      }
+      if (char == r'$') {
+        final List<_Part>? expression = _expression();
+        if (expression != null) {
+          if (text.isNotEmpty) {
+            parts.add(_Text(text.toString()));
+            text.clear();
+          }
+          parts.addAll(expression);
+          continue;
         }
-        final int index = int.parse(source.substring(i + 1, j));
-        final int at = baseOffset + out.length;
-        stops.add(SnippetTabStop(index: index, start: at, end: at));
-        i = j;
-        continue;
-      } else if (_isVariableStart(next)) {
-        int j = i + 1;
-        while (j < source.length && _isVariablePart(source[j])) {
-          j++;
+      }
+      text.write(char);
+      _offset++;
+    }
+    if (text.isNotEmpty) parts.add(_Text(text.toString()));
+    return parts;
+  }
+
+  List<_Part>? _expression() {
+    final int start = _offset;
+    int end = start + 1;
+    final bool braced = end < source.length && source[end] == '{';
+    if (braced) end++;
+    if (end >= source.length) return null;
+
+    final int identifierStart = end;
+    final bool isStop = _isDigit(source.codeUnitAt(end));
+    if (!isStop && !_isNameStart(source.codeUnitAt(end))) return null;
+    do {
+      end++;
+    } while (end < source.length &&
+        (_isDigit(source.codeUnitAt(end)) ||
+            (!isStop && _isNameStart(source.codeUnitAt(end)))));
+    final String identifier = source.substring(identifierStart, end);
+    final int? index = isStop ? int.tryParse(identifier) : null;
+    if (isStop && index == null) return null;
+
+    if (!braced || (end < source.length && source[end] == '}')) {
+      _offset = braced ? end + 1 : end;
+      return <_Part>[
+        if (index != null)
+          _Stop(index)
+        else
+          _Variable(identifier, source.substring(start, _offset)),
+      ];
+    }
+    if (end >= source.length) return null;
+
+    switch (source[end]) {
+      case ':':
+        _offset = end + 1;
+        final List<_Part> children = parse(inDefault: true);
+        if (_offset == source.length) {
+          // Like VS Code, keep an unterminated default's prefix and any
+          // expressions parsed inside it.
+          return <_Part>[_Text(source.substring(start, end + 1)), ...children];
         }
-        final String name = source.substring(i + 1, j);
-        final String? value = variables[name];
-        out.write(value ?? source.substring(i, j));
-        i = j;
-        continue;
+        _offset++;
+        return <_Part>[
+          if (index != null)
+            _Stop(index, children: children)
+          else
+            _Variable(identifier, source.substring(start, _offset), children),
+        ];
+      case '|':
+        if (index == null || index == 0) return null;
+        final List<String>? choices = _choices(end + 1);
+        if (choices == null) return null;
+        return <_Part>[
+          _Stop(
+            index,
+            children: <_Part>[_Text(choices.first)],
+            choices: choices,
+          ),
+        ];
+      case '/':
+        final int? transformEnd = _transformEnd(end + 1);
+        if (transformEnd == null) return null;
+        // Leave unsupported transforms literal, including references in their
+        // format strings.
+        _offset = transformEnd;
+        return <_Part>[_Text(source.substring(start, _offset))];
+      default:
+        return null;
+    }
+  }
+
+  List<String>? _choices(int cursor) {
+    final List<String> choices = <String>[];
+    final StringBuffer choice = StringBuffer();
+    for (; cursor < source.length; cursor++) {
+      final String char = source[cursor];
+      if (char == '\\' && cursor + 1 < source.length) {
+        final String next = source[cursor + 1];
+        if (next == ',' || next == '|' || next == '\\') {
+          choice.write(next);
+          cursor++;
+          continue;
+        }
+      }
+      if (char == ',' || char == '|') {
+        if (choice.isEmpty) return null;
+        choices.add(choice.toString());
+        choice.clear();
+        if (char == '|') {
+          if (cursor + 1 >= source.length || source[cursor + 1] != '}') {
+            return null;
+          }
+          _offset = cursor + 2;
+          return List<String>.unmodifiable(choices);
+        }
+      } else {
+        choice.write(char);
       }
     }
-    out.write(ch);
-    i++;
+    return null;
   }
-  return _ParseResult(out.toString(), stops);
+
+  int? _transformEnd(int cursor) {
+    // Scan the regex and format delimiters without interpreting either.
+    int section = 0;
+    int formatDepth = 0;
+    for (; cursor < source.length; cursor++) {
+      final String char = source[cursor];
+      if (char == '\\' && section < 2) {
+        cursor++;
+      } else if (section == 2) {
+        if (char == '}') return cursor + 1;
+      } else if (section == 1 &&
+          char == r'$' &&
+          cursor + 1 < source.length &&
+          source[cursor + 1] == '{') {
+        formatDepth++;
+        cursor++;
+      } else if (section == 1 && char == '}' && formatDepth > 0) {
+        formatDepth--;
+      } else if (char == '/' && formatDepth == 0) {
+        section++;
+      }
+    }
+    return null;
+  }
 }
 
-int _findClosingBrace(String source, int start) {
-  int depth = 0;
-  for (int i = start; i < source.length; i++) {
-    if (source[i] == '\\') {
-      i++;
-      continue;
-    }
-    if (source[i] == '{') {
-      depth++;
-    } else if (source[i] == '}') {
-      if (depth == 0) return i;
-      depth--;
+class _Renderer {
+  _Renderer(this.variables);
+
+  final Map<String, String> variables;
+  final Map<int, _Stop> _defaults = <int, _Stop>{};
+  final Set<int> _active = <int>{};
+  final StringBuffer _out = StringBuffer();
+  final List<SnippetTabStop> _stops = <SnippetTabStop>[];
+
+  Snippet render(List<_Part> parts) {
+    _collectDefaults(parts);
+    _renderParts(parts);
+    return Snippet(text: _out.toString(), tabStops: _stops);
+  }
+
+  void _collectDefaults(List<_Part> parts) {
+    for (final _Part part in parts) {
+      switch (part) {
+        case _Stop():
+          if (part.index != 0 && part.children.isNotEmpty) {
+            _defaults.putIfAbsent(part.index, () => part);
+          }
+          _collectDefaults(part.children);
+        case _Variable(:final children?):
+          _collectDefaults(children);
+        default:
+          break;
+      }
     }
   }
-  return -1;
+
+  void _renderParts(List<_Part> parts) {
+    for (final _Part part in parts) {
+      switch (part) {
+        case _Text():
+          _out.write(part.value);
+        case _Variable():
+          final String? value = variables[part.name];
+          final List<_Part>? children = part.children;
+          if (value != null) {
+            _out.write(value);
+          } else if (children != null) {
+            _renderParts(children);
+          } else {
+            _out.write(part.spelling);
+          }
+        case _Stop():
+          _renderStop(part);
+      }
+    }
+  }
+
+  void _renderStop(_Stop stop) {
+    final int index = stop.index;
+    final _Stop definition = _defaults[index] ?? stop;
+    final int start = _out.length;
+    final int slot = _stops.length;
+    // Reserve the enclosing range before emitting any nested ranges.
+    _stops.add(SnippetTabStop(index: index, start: start, end: start));
+    if (_active.add(index)) {
+      _renderParts(definition.children);
+      _active.remove(index);
+    }
+    _stops[slot] = SnippetTabStop(
+      index: index,
+      start: start,
+      end: _out.length,
+      choices: definition.choices,
+    );
+  }
 }
 
-bool _isVariableStart(String ch) {
-  final int c = ch.codeUnitAt(0);
-  return (c >= 0x41 && c <= 0x5A) || c == 0x5F || (c >= 0x61 && c <= 0x7A);
-}
+bool _isDigit(int char) => char >= 0x30 && char <= 0x39;
 
-bool _isVariablePart(String ch) {
-  final int c = ch.codeUnitAt(0);
-  return _isVariableStart(ch) || (c >= 0x30 && c <= 0x39);
-}
+bool _isNameStart(int char) =>
+    (char >= 0x41 && char <= 0x5A) ||
+    char == 0x5F ||
+    (char >= 0x61 && char <= 0x7A);

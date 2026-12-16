@@ -2,8 +2,8 @@
 // placeholders with model tracked ranges, and let the host navigate Tab stops.
 //
 // Tracking ranges (rather than fixed offsets) means typing inside a placeholder
-// moves later stops correctly. Placeholder mirroring, variables and transforms
-// are not implemented yet.
+// moves later stops correctly. Repeated stops are selected together so that
+// existing multi-cursor input can edit them in a single operation.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/interval_tree.dart' show TrackedRangeStickiness;
 import '../textbuffer/range.dart';
@@ -28,7 +28,7 @@ class SnippetSession {
   final Snippet snippet;
 
   final List<int> _orderedStops = <int>[];
-  final Map<int, String> _trackedIds = <int, String>{};
+  final Map<int, List<String>> _trackedIds = <int, List<String>>{};
   int _active = -1;
   bool _started = false;
   bool _finished = false;
@@ -70,17 +70,18 @@ class SnippetSession {
       ..addAll(indices.where((int i) => i > 0).toList()..sort())
       ..addAll(indices.contains(0) ? <int>[0] : const <int>[]);
 
-    for (final int index in indices) {
-      final SnippetTabStop stop =
-          snippet.tabStops.firstWhere((SnippetTabStop s) => s.index == index);
+    for (final SnippetTabStop stop in snippet.tabStops) {
+      final int index = stop.index;
       final int start = selectionStart + stop.start;
       final int end = selectionStart + stop.end;
       final String? actualId = controller.model.setTrackedRange(
-        'snippet-stop-$index',
+        'snippet-stop-$index-${_trackedIds[index]?.length ?? 0}',
         _rangeFromOffsets(controller, start, end),
         TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges,
       );
-      if (actualId != null) _trackedIds[index] = actualId;
+      if (actualId != null) {
+        _trackedIds.putIfAbsent(index, () => <String>[]).add(actualId);
+      }
     }
     if (_orderedStops.isEmpty) {
       _finished = true;
@@ -112,26 +113,28 @@ class SnippetSession {
   void _selectCurrent() {
     final int index = activeStopIndex;
     if (index < 0) return;
-    final String? id = _trackedIds[index];
-    if (id == null) return;
-    final range = controller.model.getTrackedRange(id);
-    if (range == null) return;
-    controller.setSelections(<Selection>[
-      Selection(
+    final List<Selection> selections = <Selection>[];
+    for (final String id in _trackedIds[index] ?? const <String>[]) {
+      final Range? range = controller.model.getTrackedRange(id);
+      if (range == null) continue;
+      selections.add(Selection(
         range.startLineNumber,
         range.startColumn,
         range.endLineNumber,
         range.endColumn,
-      ),
-    ]);
+      ));
+    }
+    if (selections.isNotEmpty) controller.setSelections(selections);
   }
 
   /// Ends the session and removes the tracked placeholder ranges.
   void finish() {
     if (_finished) return;
     _finished = true;
-    for (final String id in _trackedIds.values) {
-      controller.model.setTrackedRange(id, null, 0);
+    for (final List<String> ids in _trackedIds.values) {
+      for (final String id in ids) {
+        controller.model.setTrackedRange(id, null, 0);
+      }
     }
     _trackedIds.clear();
     _orderedStops.clear();

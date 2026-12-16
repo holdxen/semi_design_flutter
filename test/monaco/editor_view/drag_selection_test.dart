@@ -43,31 +43,38 @@ Future<List<Range?>> _dragAcross(
   // Re-pump so the callback list is the one the current widget holds.
   await tester.pump();
 
-  final MonacoEditorView view =
-      tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
+  final MonacoEditorView view = tester.widget<MonacoEditorView>(
+    find.byType(MonacoEditorView),
+  );
   final Rect editor = tester.getRect(find.byType(MonacoEditorView));
-  final double charWidth = view.metrics.charWidth;
+  final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+    find.byWidgetPredicate(
+      (Widget w) => w is EditorLineWidget && w.line.lineNumber == line,
+    ),
+  );
   final double lineHeight = view.metrics.lineHeight;
 
-  // `+0.5` puts the pointer in the *middle* of a character cell, so `round()` in the view's
-  // column maths lands on that cell. `+1` (an earlier version) nudged it into the next one,
-  // which made every assertion off by a column.
+  // Target actual caret stops, not the ambiguous midpoint between stops.
   Offset at(int column) => Offset(
-        editor.left + (column - 1) * charWidth + charWidth / 2,
-        editor.top + (line - 1) * lineHeight + lineHeight / 2,
-      );
+    editor.left + row.localOffsetOfColumn(column) + 0.1,
+    editor.top + (line - 1) * lineHeight + lineHeight / 2,
+  );
 
-  final TestGesture gesture =
-      await tester.startGesture(at(fromColumn), kind: PointerDeviceKind.mouse);
+  final TestGesture gesture = await tester.startGesture(
+    at(fromColumn),
+    kind: PointerDeviceKind.mouse,
+  );
   await tester.pump();
 
   // The sweep starts one cell in because `onPanStart` fires only after the touch slop. The
   // *anchor* is the press point (`onPanDown`), not this position — that distinction is what
   // these tests check.
   final int step = toColumn >= fromColumn ? 1 : -1;
-  for (int column = fromColumn + step;
-      step > 0 ? column <= toColumn : column >= toColumn;
-      column += step) {
+  for (
+    int column = fromColumn + step;
+    step > 0 ? column <= toColumn : column >= toColumn;
+    column += step
+  ) {
     await gesture.moveTo(at(column));
     await tester.pump();
   }
@@ -78,13 +85,18 @@ Future<List<Range?>> _dragAcross(
 
 void main() {
   group('drag with the demo configuration', () {
-    testWidgets('dragging right selects the swept text',
-        (WidgetTester tester) async {
+    testWidgets('dragging right selects the swept text', (
+      WidgetTester tester,
+    ) async {
       final List<Range?> reported = <Range?>[];
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'abcdefghijklmnop\nqrstuvwxyz',
-        onSelectionChanged: reported.add,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'abcdefghijklmnop\nqrstuvwxyz',
+            onSelectionChanged: reported.add,
+          ),
+        ),
+      );
       await tester.pump();
 
       await _dragAcross(tester, line: 1, fromColumn: 1, toColumn: 5);
@@ -92,84 +104,124 @@ void main() {
       expect(reported, isNotEmpty, reason: 'a drag must report selections');
       final Range? last = reported.last;
       expect(last, isNotNull);
-      expect(last!.isEmptyRange(), isFalse, reason: 'the selection must not collapse');
+      expect(
+        last!.isEmptyRange(),
+        isFalse,
+        reason: 'the selection must not collapse',
+      );
       expect(last.startLineNumber, 1);
       // The anchor is the *press* point, not where the pan recogniser picked up. Reading 2
       // here would mean the anchor drifted one cell, which is the bug `onPanDown` fixed.
-      expect(last.startColumn, 1,
-          reason: 'the anchor must be where the pointer went down');
+      expect(
+        last.startColumn,
+        1,
+        reason: 'the anchor must be where the pointer went down',
+      );
       expect(last.endColumn, 5);
     });
 
-    testWidgets('dragging survives the host rebuilding on every step',
-        (WidgetTester tester) async {
+    testWidgets('dragging survives the host rebuilding on every step', (
+      WidgetTester tester,
+    ) async {
       // `SemiCodeView` calls `setState` from `onCaretChanged` on every drag update, so the
       // view is rebuilt mid-drag. This is the scenario the `identical` guard broke.
       final List<Range?> reported = <Range?>[];
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'abcdefghijklmnop',
-        onCaretChanged: (_) {}, // forces the host rebuild path
-        onSelectionChanged: reported.add,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'abcdefghijklmnop',
+            onCaretChanged: (_) {}, // forces the host rebuild path
+            onSelectionChanged: reported.add,
+          ),
+        ),
+      );
       await tester.pump();
 
       await _dragAcross(tester, line: 1, fromColumn: 1, toColumn: 6);
 
       final Range? last = reported.last;
       expect(last, isNotNull);
-      expect(last!.endColumn, 6,
-          reason: 'the selection must reach the final drag position, not the first');
+      expect(
+        last!.endColumn,
+        6,
+        reason:
+            'the selection must reach the final drag position, not the first',
+      );
     });
 
-    testWidgets('dragging leftwards normalises the range',
-        (WidgetTester tester) async {
+    testWidgets('dragging leftwards normalises the range', (
+      WidgetTester tester,
+    ) async {
       final List<Range?> reported = <Range?>[];
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'abcdefghijklmnop',
-        onSelectionChanged: reported.add,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'abcdefghijklmnop',
+            onSelectionChanged: reported.add,
+          ),
+        ),
+      );
       await tester.pump();
 
       await _dragAcross(tester, line: 1, fromColumn: 9, toColumn: 3);
 
       final Range? last = reported.last;
       expect(last, isNotNull);
-      expect(last!.startColumn, 3,
-          reason: 'a backwards drag still reports a forward range');
-      expect(last.endColumn, 9,
-          reason: 'the anchor is the press point at column 9');
+      expect(
+        last!.startColumn,
+        3,
+        reason: 'a backwards drag still reports a forward range',
+      );
+      expect(
+        last.endColumn,
+        9,
+        reason: 'the anchor is the press point at column 9',
+      );
     });
 
-    testWidgets('drag with folding enabled still selects',
-        (WidgetTester tester) async {
+    testWidgets('drag with folding enabled still selects', (
+      WidgetTester tester,
+    ) async {
       // Folding routes the position through `viewToModelPosition`, a longer path than the
       // identity case.
       final List<Range?> reported = <Range?>[];
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'fn {\n  a\n  b\n}\nz',
-        folds: const <FoldingRegion>[],
-        onSelectionChanged: reported.add,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'fn {\n  a\n  b\n}\nz',
+            folds: const <FoldingRegion>[],
+            onSelectionChanged: reported.add,
+          ),
+        ),
+      );
       await tester.pump();
 
       await _dragAcross(tester, line: 1, fromColumn: 1, toColumn: 4);
 
       final Range? last = reported.last;
       expect(last, isNotNull);
-      expect(last!.isEmptyRange(), isFalse,
-          reason: 'the view model path must not swallow the drag');
+      expect(
+        last!.isEmptyRange(),
+        isFalse,
+        reason: 'the view model path must not swallow the drag',
+      );
     });
 
-    testWidgets('a drag inside a collapsed fold still selects its head',
-        (WidgetTester tester) async {
+    testWidgets('a drag inside a collapsed fold still selects its head', (
+      WidgetTester tester,
+    ) async {
       final List<Range?> reported = <Range?>[];
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'fn {\n  a\n  b\n}\nz',
-        folds: const <FoldingRegion>[
-          FoldingRegion(startLine: 1, endLine: 4, isCollapsed: true),
-        ],
-        onSelectionChanged: reported.add,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'fn {\n  a\n  b\n}\nz',
+            folds: const <FoldingRegion>[
+              FoldingRegion(startLine: 1, endLine: 4, isCollapsed: true),
+            ],
+            onSelectionChanged: reported.add,
+          ),
+        ),
+      );
       await tester.pump();
 
       // With lines 2..4 hidden, the visible rows are `fn {` and `z`.

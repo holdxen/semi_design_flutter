@@ -560,8 +560,10 @@ class _SemiUploadState extends State<SemiUpload> {
           _replaceAll([files.last]);
           return;
         }
+        // JS `slice(0, rest)` clamps a negative `rest` to an empty list;
+        // Dart's `take` throws, so guard the already-over-limit case.
         final rest = limit - current.length;
-        files = files.take(rest).toList();
+        files = rest > 0 ? files.take(rest).toList() : const <SemiUploadFile>[];
       }
     }
     if (files.isEmpty) {
@@ -701,9 +703,13 @@ class _SemiUploadState extends State<SemiUpload> {
     return false;
   }
 
+  /// Whether [file] is blocked by the size limits. Decisions must not depend
+  /// on the localized `validateMessage` text: a size-illegal file that carries
+  /// a custom message would otherwise slip through and upload anyway.
   bool _sizeInvalid(SemiUploadFile file) =>
       file.status == SemiUploadFileStatus.validateFail &&
-      file.validateMessage == SemiLocalizations.of(context).uploadIllegalSize;
+      (widget.maxSize != null || widget.minSize != null) &&
+      _sizeIllegal(file);
 
   SemiUploadFile _toListItem(SemiUploadFile file) => file.copyWith(
     status: file.status == SemiUploadFileStatus.validateFail
@@ -888,15 +894,16 @@ class _SemiUploadState extends State<SemiUpload> {
   // -- list operations -------------------------------------------------------
 
   Future<void> _removeFile(SemiUploadFile file) async {
-    final current = List.of(_effective);
     final guard = widget.beforeRemove;
     if (guard != null) {
-      final allowed = await guard(file, current);
+      final allowed = await guard(file, List.of(_effective));
       if (!allowed || !mounted) {
         return;
       }
     }
-    final next = current.where((item) => item.uid != file.uid).toList();
+    // Re-read after the (possibly async) guard: files added/removed while the
+    // guard was pending must not be reverted by a stale snapshot.
+    final next = _effective.where((item) => item.uid != file.uid).toList();
     if (!_controlled) {
       setState(() => _fileList = next);
     }

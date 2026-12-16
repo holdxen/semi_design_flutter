@@ -253,14 +253,11 @@ abstract final class _DatePickerMetrics {
 
   /// `locale.presets` of zh_CN.ts (`'快捷选择'`) — the left/right preset panel
   /// header (see [SemiDatePicker.presetHeader]).
-  static const String presetHeaderDefault = '快捷选择';
 
   /// `locale.selectDate` of zh_CN.ts — the yam overlay back button.
-  static const String yamBackLabel = '返回选择日期';
 
   /// `locale.selectTime` of zh_CN.ts (`'选择时间'`) — the dateTime time-panel
   /// header (monthsGrid.tsx:474 `const placeholder = locale.selectTime`).
-  static const String selectTimeLabel = '选择时间';
 
   /// `aria-label`s of navigation.tsx:105/113/131/141.
   static const String prevYearLabel = 'Previous year';
@@ -269,11 +266,8 @@ abstract final class _DatePickerMetrics {
   static const String nextYearLabel = 'Next year';
 
   /// `aria-label={... "Choose date" : "Change date"}` (datePicker.tsx:722).
-  static const String chooseDateLabel = 'Choose date';
-  static const String changeDateLabel = 'Change date';
 
   /// `aria-label="Clear range input value"` (dateInput.tsx:211).
-  static const String clearRangeLabel = 'Clear range input value';
 
   /// `0 0 1px rgba(0, 0, 0, .3)` / `0 4px 14px rgba(0, 0, 0, .1)` — the two
   /// `@include shadow-elevated` layers (packages/semi-theme-default/scss/global.scss)
@@ -1970,8 +1964,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       label:
           widget.semanticsLabel ??
           (_effectiveValue.isEmpty
-              ? _DatePickerMetrics.chooseDateLabel
-              : _DatePickerMetrics.changeDateLabel),
+              ? SemiLocalizations.of(context).chooseDate
+              : SemiLocalizations.of(context).changeDate),
       child: SemiTooltip(
         content: _buildPanel(theme),
         trigger: SemiTooltipTrigger.custom,
@@ -2289,7 +2283,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
                     onTap: widget.disabled ? null : _handleRangeInputClear,
                     child: Semantics(
                       button: true,
-                      label: _DatePickerMetrics.clearRangeLabel,
+                      label: SemiLocalizations.of(context)
+                          .clearRangeDate,
                       child: SemiIcon(
                         SemiIcons.clear,
                         color: _clearHovered
@@ -2529,7 +2524,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       value: time,
       format: widget.format ?? 'HH:mm:ss',
       panelHeader: Text(
-        _DatePickerMetrics.selectTimeLabel,
+        SemiLocalizations.of(context).selectTime,
         style: TextStyle(
           fontSize: _DatePickerMetrics.fontSizeRegular,
           color: t.colorDatepickerDayTextDefault,
@@ -3223,7 +3218,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
             children: [
               Semantics(
                 button: true,
-                label: _DatePickerMetrics.yamBackLabel,
+                label: SemiLocalizations.of(context).dateBackToSelect,
                 child: GestureDetector(
                   key: SemiDatePicker.yamBackKey,
                   onTap: () => setState(() {
@@ -3241,7 +3236,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
                         color: t.colorDatepickerNavIconTextDefault,
                       ),
                       Text(
-                        _DatePickerMetrics.yamBackLabel,
+                        SemiLocalizations.of(context).dateBackToSelect,
                         style: TextStyle(
                           fontSize: _DatePickerMetrics.fontSizeRegular,
                           color: t.colorDatepickerNavMonthIconTextDefault,
@@ -3330,7 +3325,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
             ),
             child: Text(
               // Upstream `locale.presets` (zh-CN `快捷选择`).
-              widget.presetHeader ?? _DatePickerMetrics.presetHeaderDefault,
+              widget.presetHeader ??
+                  SemiLocalizations.of(context).datePresets,
               style: TextStyle(
                 fontSize: _DatePickerMetrics.fontSizeRegular,
                 fontWeight: FontWeight.w600,

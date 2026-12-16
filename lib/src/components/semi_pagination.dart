@@ -173,7 +173,8 @@ class _SemiPaginationState extends State<SemiPagination> {
 
   bool get _controlled => widget.currentPage != null;
 
-  int get _totalPages => (widget.total / _pageSize).ceil();
+  int get _totalPages =>
+      _pageSize > 0 ? (widget.total / _pageSize).ceil() : 1;
 
   @override
   void initState() {
@@ -204,7 +205,14 @@ class _SemiPaginationState extends State<SemiPagination> {
       _currentPage = widget.currentPage!;
     }
     if (widget.pageSize != null && widget.pageSize != oldWidget.pageSize) {
-      _pageSize = widget.pageSize!;
+      // JS-truthy fallback, same as initState: a 0/empty candidate must never
+      // become the divisor of `_totalPages`.
+      final size = widget.pageSize!;
+      _pageSize = size != 0
+          ? size
+          : (widget.pageSizeOpts.isNotEmpty
+                ? widget.pageSizeOpts.first
+                : _PaginationMetrics.defaultPageSize);
     }
   }
 

@@ -1072,6 +1072,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       _rebuildRemAdjustment(16);
       _rebuildSizedColumns();
       _rebuildMangledColumns();
+      _reclampScrollPending = true;
     }
     final controlled = props.gridSelection;
     if (controlled != null) {
@@ -3812,16 +3813,40 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       (_markerOffset == 1 ? _rowMarkerWidth : 0) +
       _remAdjustment.overscrollX;
 
+  /// Width of the frozen prefix, read from the *sized* mangled columns so
+  /// auto-sized frozen columns and the row-marker column count, and clamped to
+  /// the column count (upstream never loops past `columns.length`).
   double get _stickyWidth {
     var total = 0.0;
-    for (var i = 0; i < widget.props.freezeColumns; i++) {
-      total += widget.props.columns[i].width ?? 0;
+    final freeze = math.min(_mangledFreezeColumns, _mangledColumns.length);
+    for (var i = 0; i < freeze; i++) {
+      total += _mangledColumns[i].width;
     }
     return total;
   }
 
-  double get _maxScrollX =>
-      math.max(0.0, _columnsWidth - (_viewportWidth - _stickyWidth));
+  /// Horizontal scroll extent: `scrollWidth - clientWidth`
+  /// (`scrolling-data-grid.tsx:105-117`). The frozen columns are pinned but
+  /// still part of the content, so subtracting them here would let the last
+  /// `stickyWidth` pixels of the grid become unreachable.
+  double get _maxScrollX => math.max(0.0, _columnsWidth - _viewportWidth);
+
+  /// Set by `didUpdateWidget` when row/column geometry changed; the next build
+  /// re-clamps the scroll offsets once the new viewport is known.
+  bool _reclampScrollPending = false;
+
+  /// Re-clamps the scroll offsets after the content or the viewport changed.
+  ///
+  /// `_applyScroll` is otherwise only driven by input handlers, so shrinking
+  /// the row count (or widening the window) would leave a stale
+  /// `_cellYOffset` past the end and paint a blank body.
+  void _reclampScroll() {
+    final nextX = clampDouble(_scrollX, 0, _maxScrollX);
+    final nextY = clampDouble(_scrollY, 0, _maxScrollY);
+    _scrollX = nextX;
+    _scrollY = nextY;
+    _applyScroll();
+  }
 
   /// Derives `cellXOffset`/`cellYOffset`/`translateX`/`translateY` from the
   /// current scroll offsets (`scrolling-data-grid.tsx:121-240`).
@@ -4183,6 +4208,13 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         );
         _rebuildSizedColumns();
         _rebuildMangledColumns();
+        if (_reclampScrollPending) {
+          _reclampScrollPending = false;
+          // Defer out of build: `_applyScroll` notifies consumers/setState.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _reclampScroll();
+          });
+        }
 
         final gridProps = SemiDataGridProps(
           width: _viewportWidth,

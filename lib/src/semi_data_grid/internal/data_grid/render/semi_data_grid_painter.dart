@@ -617,7 +617,8 @@ class SemiDataGridPainter extends CustomPainter {
     }
 
     var freezeY = a.height + 0.5;
-    for (var i = a.rows - a.freezeTrailingRows; i < a.rows; i++) {
+    final freezeTrailing = a.freezeTrailingRows.clamp(0, a.rows);
+    for (var i = a.rows - freezeTrailing; i < a.rows; i++) {
       final rh = a.rowHeight(i);
       freezeY -= rh;
       canvas.drawLine(
@@ -631,7 +632,10 @@ class SemiDataGridPainter extends CustomPainter {
 
     var y = totalHeaderHeight + 0.5;
     var row = a.cellYOffset;
-    while (y + a.translateY < freezeY) {
+    // Bound by the row count: upstream JS survives an out-of-range
+    // `rowHeight(row)` (undefined -> NaN ends the loop), Dart throws. With
+    // variable row heights a short data set would otherwise crash the paint.
+    while (row < a.rows && y + a.translateY < freezeY) {
       final ty = y + a.translateY;
       final rowTheme = a.getRowThemeOverride?.call(row);
       canvas.drawLine(

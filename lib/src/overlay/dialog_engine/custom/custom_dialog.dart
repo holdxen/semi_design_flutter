@@ -155,9 +155,9 @@ class CustomDialog extends BaseDialog {
     Duration? displayTime,
     DialogInfo dialogInfo,
   ) {
-    if (dialogInfo.tag == SmartTag.keepSingle) {
-      dialogInfo.displayTimer?.cancel();
-    }
+    // Cancel any previous auto-dismiss timer regardless of tag: a re-shown
+    // keepSingle dialog with an explicit tag must not keep the old timer.
+    dialogInfo.displayTimer?.cancel();
 
     Timer? timer;
     final tag = dialogInfo.tag;
@@ -328,6 +328,14 @@ class CustomDialog extends BaseDialog {
 
     await _closeInfo<T>(info: info, result: result, closeType: closeType);
   }
+
+  /// Dismisses one specific [DialogInfo] (used by the navigator observer when
+  /// an external route pop removed a `useSystem` dialog's route).
+  static Future<void> dismissInfo(
+    DialogInfo info, {
+    Object? result,
+    CloseType closeType = CloseType.normal,
+  }) => _closeInfo<Object?>(info: info, result: result, closeType: closeType);
 
   static Future<void> _closeInfo<T>({
     required DialogInfo info,

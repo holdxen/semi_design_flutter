@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:semi_design_flutter/src/overlay/dialog_engine/custom/custom_dialog.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/data/smart_tag.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/helper/route_record.dart';
 import 'package:flutter/widgets.dart';
@@ -27,6 +28,9 @@ class SmartNavigatorObserver extends NavigatorObserver {
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route == RouteRecord.curRoute) {
+      RouteRecord.curRoute = previousRoute;
+    }
     RouteRecord.instance.remove(route);
     _removeDialog(route);
   }
@@ -81,13 +85,15 @@ class SmartNavigatorObserver extends NavigatorObserver {
     // SmartDialog.show(useSystem: true) would hang forever. Route the pop
     // through dismiss so waiting callers are released.
     if (route.settings.name == SmartTag.systemDialog) {
-      if (checkDialog) {
-        unawaited(
-          DialogProxy.instance.dismiss<void>(
-            status: SmartStatus.dialog,
-            closeType: CloseType.route,
-          ),
-        );
+      // Dismiss the DialogInfo that owns this system route — never an
+      // arbitrary dialog from the queue.
+      for (final info in DialogProxy.instance.dialogQueue) {
+        if (info.useSystem && info.dialog.mainDialog.systemRoute == route) {
+          unawaited(
+            CustomDialog.dismissInfo(info, closeType: CloseType.route),
+          );
+          break;
+        }
       }
       return;
     }

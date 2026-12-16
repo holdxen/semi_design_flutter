@@ -463,6 +463,10 @@ class SemiFormController {
 
   bool get isBound => _notifyState != null;
 
+  /// While true, per-field state updates only mutate state; the caller fires
+  /// a single notification at the end (upstream `notNotify: true` per field).
+  bool _batchingNotify = false;
+
   /// [SemiForm] 绑定（useForm 代理 __bind 等效）。
   void _bind({
     required void Function(SemiFormState state) notifyState,
@@ -603,7 +607,7 @@ class SemiFormController {
     } else {
       _pathSet(_values, field, value);
     }
-    if (!notNotify) {
+    if (!notNotify && !_batchingNotify) {
       _notify();
       _notifyValueChange?.call(_values, {field: value});
     }
@@ -619,7 +623,7 @@ class SemiFormController {
     } else {
       _pathSet(_errors, field, error);
     }
-    if (!notNotify) {
+    if (!notNotify && !_batchingNotify) {
       _notify();
     }
     _notifyErrorChange?.call(_errors, {field: error});
@@ -631,7 +635,7 @@ class SemiFormController {
     bool notNotify = false,
   }) {
     _pathSet(_touched, field, touched);
-    if (!notNotify) _notify();
+    if (!notNotify && !_batchingNotify) _notify();
   }
 
   // -- FormApi (foundation.ts:718-738 getFormApi) ---------------------------
@@ -670,11 +674,18 @@ class SemiFormController {
   /// `setValues(values, {isOverride})`（foundation.ts:486-517）。
   void setValues(Map<String, Object?> values, {bool isOverride = false}) {
     final copy = _deepCopyMap(values);
-    for (final staff in _fields.values) {
-      // merge（isOverride: false）只覆盖传入路径；override 全量对齐。
-      if (!isOverride && !_pathHas(copy, staff.field)) continue;
-      final v = _pathGet(copy, staff.field);
-      staff.fieldApi.setValue(v is Map<String, Object?> ? _deepCopyMap(v) : v);
+    _batchingNotify = true;
+    try {
+      for (final staff in _fields.values) {
+        // merge（isOverride: false）只覆盖传入路径；override 全量对齐。
+        if (!isOverride && !_pathHas(copy, staff.field)) continue;
+        final v = _pathGet(copy, staff.field);
+        staff.fieldApi.setValue(
+          v is Map<String, Object?> ? _deepCopyMap(v) : v,
+        );
+      }
+    } finally {
+      _batchingNotify = false;
     }
     for (final key in _arrayFields.keys.toList()) {
       _bumpArrayField(key);
@@ -682,6 +693,8 @@ class SemiFormController {
     if (isOverride) {
       _values = copy;
     }
+    // One notification for the whole call (foundation.ts passes notNotify to
+    // every fieldApi.setValue and calls onChange once at the end).
     _notify();
     _notifyValueChange?.call(_values, copy);
   }
@@ -867,13 +880,18 @@ class SemiFormController {
   }) async {
     final targets = _operateFields(fields);
     final futures = <Future<void>>[];
-    for (final staff in targets.values) {
-      futures.add(staff.fieldApi.validate());
-      if (!silent) {
-        staff.fieldApi.setTouched(true);
+    _batchingNotify = true;
+    try {
+      for (final staff in targets.values) {
+        futures.add(staff.fieldApi.validate());
+        if (!silent) {
+          staff.fieldApi.setTouched(true);
+        }
       }
+      await Future.wait(futures);
+    } finally {
+      _batchingNotify = false;
     }
-    await Future.wait(futures);
     if (!silent) _notify();
     final valid = _isValid(targets.keys.toList());
     if (valid) return _deepCopyMap(_values);
@@ -1514,7 +1532,12 @@ class _SemiFormFieldState extends State<SemiFormField> {
       _registered = false;
       _register();
     }
-    _initVal = widget.initValue ?? _controller.getValue(widget.field);
+    // The registered reset closure captures the mount-time init value
+    // (withField.tsx effect `[field]`), so an ordinary ancestor rebuild must
+    // not overwrite it with the live value; only a changed prop refreshes it.
+    if (widget.initValue != oldWidget.initValue) {
+      _initVal = widget.initValue ?? _controller.getInitValue(widget.field);
+    }
   }
 
   @override
@@ -1676,6 +1699,20 @@ class _SemiFormFieldState extends State<SemiFormField> {
     if (rule.whitespace && value is String && value.trim().isEmpty) {
       return rule.message ?? strings.formWhitespace(label);
     }
+    // async-validator's `getValidationMethod`: a rule whose only constraint
+    // is `required` runs the required validator alone — it never type-checks
+    // the value against the default `type: 'string'`. Without this shortcut
+    // a switch/checkbox/number field with `rules: [required]` can never pass.
+    final requiredOnly =
+        rule.required &&
+        rule.type == SemiFormFieldRuleType.string &&
+        rule.pattern == null &&
+        rule.min == null &&
+        rule.max == null &&
+        rule.len == null &&
+        rule.values == null &&
+        !rule.whitespace;
+    if (requiredOnly) return null;
     switch (rule.type) {
       case SemiFormFieldRuleType.string:
         if (value is! String) {
@@ -1702,7 +1739,9 @@ class _SemiFormFieldState extends State<SemiFormField> {
                     : 'number',
               );
         }
-        if (rule.type == SemiFormFieldRuleType.integer && n is! int) {
+        if (rule.type == SemiFormFieldRuleType.integer &&
+            n is! int &&
+            n != n.roundToDouble()) {
           return rule.message ?? strings.formType(label, 'integer');
         }
         if (rule.len != null && n != rule.len) {
@@ -2086,7 +2125,7 @@ class _SemiFormFieldState extends State<SemiFormField> {
                       fontSize: _FormMetrics.fontSizeRegular,
                     ),
                   )
-                : widget.helpText!,
+                : (widget.helpText ?? const SizedBox.shrink()),
           ),
         ],
       ),

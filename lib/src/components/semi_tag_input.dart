@@ -844,7 +844,12 @@ class _SemiTagInputState extends State<SemiTagInput> {
 
     final stackChildren = <Widget>[
       box,
-      if (_dragIndex != null && _overlayOffset != null)
+      // A controlled `value` can shrink mid-drag (or an `onChanged` consumer
+      // can remove tags); never index past the current list.
+      if (_dragIndex != null &&
+          _dragIndex! >= 0 &&
+          _dragIndex! < tags.length &&
+          _overlayOffset != null)
         // `-drag-item-move` — `z-index: $z-tagInput_drag_item_move` (the CSS
         // z-order has no Flutter counterpart: the overlay rides the tail Stack
         // slot, which paints on top — the field is documented, not consumed).

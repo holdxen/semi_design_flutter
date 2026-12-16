@@ -42,3 +42,15 @@ Source: `~/Documents/Code/Html/vscode` @ `bfbf12b35b9` (2026-11-21), `src/vs/edi
 | ICodeEditorOpener | 460 |
 | registerEditorOpener | 479 |
 | createMonacoEditorAPI | 502 |
+
+## Flutter widget integration
+
+`SemiCodeEditor(monaco: facade)` uses that facade's registered commands, keybindings,
+and markers; omitting `monaco` uses `Monaco.instance`. An explicit `markers` service
+takes precedence. Keybinding subscriptions update mounted editors on the next frame;
+disposing a subscription removes its binding. When the editor's controller shares a
+registered model's `Document`, `setModelLanguage` also updates its language ID.
+
+This does not implement the full upstream lifecycle: disposing a command registration
+does not yet unregister it from existing controllers, and widget-attached editors are
+not enumerated by `Monaco.getEditors()` unless created through the facade.

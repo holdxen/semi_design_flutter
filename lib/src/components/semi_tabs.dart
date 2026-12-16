@@ -325,14 +325,25 @@ class _SemiTabsState extends State<SemiTabs> {
   }
 
   void _handleClose(SemiTabData tab) {
+    if (tab.disabled) return;
     widget.onTabClose?.call(tab.itemKey);
+  }
+
+  /// Number of tabs rendered in the bar; tabs past this index live behind
+  /// the `more` trigger and have no attached focus node.
+  int get _visibleTabCount {
+    final list = widget.tabList;
+    final more = widget.collapsible ? null : widget.more;
+    if (more == null) return list.length;
+    return list.length - (more < list.length ? more : list.length);
   }
 
   KeyEventResult _handleKey(int index, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    final visibleCount = _visibleTabCount;
     final enabled = <int>[
-      for (var i = 0; i < widget.tabList.length; i++)
+      for (var i = 0; i < visibleCount; i++)
         if (!widget.tabList[i].disabled) i,
     ];
     if (enabled.isEmpty) return KeyEventResult.ignored;
@@ -361,7 +372,7 @@ class _SemiTabsState extends State<SemiTabs> {
     if (key == LogicalKeyboardKey.delete ||
         key == LogicalKeyboardKey.backspace) {
       final tab = _tabAt(index);
-      if (tab.closable) _handleClose(tab);
+      if (tab.closable && !tab.disabled) _handleClose(tab);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home) {
@@ -1351,7 +1362,7 @@ class _TabItemState extends State<_TabItem> {
               padding: const EdgeInsetsDirectional.only(start: 10),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: widget.onClose,
+                onTap: _disabled ? null : widget.onClose,
                 child: Semantics(
                   button: true,
                   label: strings.close,

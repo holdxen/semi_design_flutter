@@ -103,6 +103,7 @@ abstract class SemiLocalizations {
   List<String> get months;
   String get datePresets;
   String get dateBackToSelect;
+  String get selectTime;
   String monthTitle(int year, int month);
   String monthLabel(int month);
   String get previousYear;
@@ -310,6 +311,7 @@ class _SemiLocalePack extends SemiLocalizations {
   String get datePresets => _s('datePresets');
   @override
   String get dateBackToSelect => _s('dateBackToSelect');
+  String get selectTime => _s('selectTime');
   @override
   String monthTitle(int year, int month) =>
       _s('monthTitle')

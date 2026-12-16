@@ -279,9 +279,16 @@ class _SemiTooltipState extends State<SemiTooltip>
       (MediaQuery.maybeOf(context)?.disableAnimations ?? false) ||
       !TickerMode.valuesOf(context).enabled;
 
+  /// Local-history hook that fires when a route is pushed on top of (or popped
+  /// back to) the trigger's page; see [_handleRouteChanged].
+  LocalHistoryEntry? _routeEntry;
+
   bool get _needsOutsideBarrier =>
       widget.trigger == SemiTooltipTrigger.click ||
       widget.trigger == SemiTooltipTrigger.contextMenu ||
+      // On touch devices the hover trigger is opened by a tap and never sees
+      // a pointer-exit, so an outside tap must dismiss it explicitly.
+      widget.trigger == SemiTooltipTrigger.hover ||
       widget.trigger == SemiTooltipTrigger.focus ||
       // Managed-visibility custom consumers (SemiAutoComplete) need the
       // outside tap to report `onVisibleChange(false)`; visibility itself
@@ -295,6 +302,9 @@ class _SemiTooltipState extends State<SemiTooltip>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     )..addStatusListener(_handleStatus);
+    _hostRoute?.addLocalHistoryEntry(
+      _routeEntry = LocalHistoryEntry(onRemove: _handleRouteChanged),
+    );
     if (widget.visible == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_disposed) _show();
@@ -344,6 +354,8 @@ class _SemiTooltipState extends State<SemiTooltip>
   @override
   void dispose() {
     _disposed = true;
+    _routeEntry?.remove();
+    _routeEntry = null;
     _clearTimer();
     _ancestorScope?.removeRegion(_exemptRegion);
     _entry?.remove();
@@ -515,6 +527,17 @@ class _SemiTooltipState extends State<SemiTooltip>
 
   /// Waits for both popup dimensions before the first positioning (upstream
   /// renders the popup offscreen and only shows it once positioned).
+  /// The [ModalRoute] the trigger lives on; the popup is dismissed when that
+  /// route stops being current (a page push must not leave it floating above
+  /// the new page).
+  ModalRoute<dynamic>? get _hostRoute => ModalRoute.of(context);
+
+  void _handleRouteChanged() {
+    if (!_disposed && ModalRoute.of(context)?.isCurrent == false) {
+      _requestHide();
+    }
+  }
+
   void _firstPosition() {
     if (_disposed || _entry == null) return;
     final popupBox = _popupKey.currentContext?.findRenderObject() as RenderBox?;
@@ -724,6 +747,12 @@ class _SemiTooltipState extends State<SemiTooltip>
     // the trigger leaves the focused state for every trigger kind.
     _focusNode.unfocus();
     widget.onClickOutSide?.call();
+    // The hover trigger closes on pointer exit for mice; a touch tap outside
+    // has no exit event, so only touch pointers dismiss it here.
+    if (widget.trigger == SemiTooltipTrigger.hover &&
+        event.kind != PointerDeviceKind.touch) {
+      return;
+    }
     _requestHide();
   }
 

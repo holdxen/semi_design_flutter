@@ -3065,13 +3065,19 @@ void main() {
         .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
         .firstWhere((EditorLineWidget row) => row.line.lineNumber == 1);
     expect(row.line.text, 'var : int  x');
+    final RenderEditorLine renderedRow = tester.renderObject<RenderEditorLine>(
+      find.byWidget(row),
+    );
     final MonacoEditorView view = tester.widget<MonacoEditorView>(
       find.byType(MonacoEditorView),
     );
     final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
     await tester.tapAt(
       origin +
-          Offset(view.metrics.charWidth * 11.5, view.metrics.lineHeight / 2),
+          Offset(
+            renderedRow.localOffsetOfColumn(12),
+            view.metrics.lineHeight / 2,
+          ),
     );
     await tester.pump();
     expect(

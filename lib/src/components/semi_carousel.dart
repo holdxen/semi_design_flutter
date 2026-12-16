@@ -197,7 +197,10 @@ class _SemiCarouselState extends State<SemiCarousel>
   @override
   void initState() {
     super.initState();
-    _activeIndex = widget.activeIndex ?? widget.defaultActiveIndex;
+    // Clamp here too: an out-of-range `defaultActiveIndex` would otherwise
+    // render no slide at all (`_buildContent` matches neither isCurrent nor
+    // isOutgoing), and `didUpdateWidget` only corrects later.
+    _activeIndex = _validIndex(widget.activeIndex ?? widget.defaultActiveIndex);
     _fromIndex = _activeIndex;
     widget.controller?._attach(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleAutoPlay());

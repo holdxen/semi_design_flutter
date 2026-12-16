@@ -11,7 +11,7 @@ enum SemiNumeralRule {
 /// Round ties toward positive infinity, or round toward the indicated bound.
 enum SemiNumeralTruncate { round, ceil, floor }
 
-final _fragments = RegExp(r'(-?[0-9]*\.?[0-9]+([eE]-?[0-9]+)?)|([^-\d\.]+)');
+final _fragments = RegExp(r'(-?[0-9]*\.?[0-9]+([eE][+-]?[0-9]+)?)|([^-\d\.]+)');
 
 /// Formats numeric fragments using Semi Typography's extraction rules.
 /// A custom [parser] takes precedence, including over precision validation.

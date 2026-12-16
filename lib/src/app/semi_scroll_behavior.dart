@@ -17,12 +17,20 @@ import '../components/semi_scroll_bar.dart';
 class SemiScrollBehavior extends ScrollBehavior {
   const SemiScrollBehavior();
 
+  /// Decorates the scrollable. `fromBehavior: true` tells [SemiScrollBar] its
+  /// child *is* the decorated scrollable, so it must not install the
+  /// scrollbar-suppressing config that shadows the behavior for every nested
+  /// scrollable below it.
   @override
   Widget buildScrollbar(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
   ) {
-    return SemiScrollBar(controller: details.controller, child: child);
+    return SemiScrollBar(
+      controller: details.controller,
+      fromBehavior: true,
+      child: child,
+    );
   }
 }

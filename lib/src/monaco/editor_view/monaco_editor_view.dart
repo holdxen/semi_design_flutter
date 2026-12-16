@@ -20,7 +20,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, listEquals;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
@@ -464,7 +464,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   late final SelectionController _selection = SelectionController();
 
   /// Built-in keymap for the current platform; only the controller path uses it.
-  KeybindingResolver get _keybindingResolver =>
+  late KeybindingResolver _keybindingResolver = _buildKeybindingResolver();
+
+  KeybindingResolver _buildKeybindingResolver() =>
       KeybindingResolver(<KeybindingRule>[
         ...defaultMonacoKeybindings(os: currentMonacoOperatingSystem()),
         ...widget.extraKeybindings,
@@ -657,6 +659,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   @override
   void didUpdateWidget(MonacoEditorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.extraKeybindings, widget.extraKeybindings)) {
+      _keybindingResolver = _buildKeybindingResolver();
+      _pendingChord = null;
+    }
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller?.removeListener(_onControllerChanged);
       widget.controller?.addListener(_onControllerChanged);

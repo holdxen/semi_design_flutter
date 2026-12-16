@@ -253,7 +253,10 @@ class _SemiBreadcrumbState extends State<SemiBreadcrumb> {
     // index.tsx:235 `shouldCollapse`——★len > maxItemCount 严格大于。
     final shouldCollapse =
         widget.autoCollapse && length > widget.maxItemCount && _isCollapsed;
-    final restLength = length - widget.maxItemCount;
+    // Clamp: `maxItemCount <= 0` must not index past the last entry (JS
+    // `slice` silently clamps; a direct index would throw).
+    final maxItemCount = widget.maxItemCount.clamp(1, length);
+    final restLength = length - maxItemCount;
     final fontSize = widget.compact
         ? t.fontBreadcrumbCompactFontSize
         : t.fontBreadcrumbLooseFontSize;

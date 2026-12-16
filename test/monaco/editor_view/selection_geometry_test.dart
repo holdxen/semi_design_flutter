@@ -38,7 +38,8 @@ Widget _host(Widget child, {double width = 500, double height = 300}) =>
   int line = 1,
 }) {
   final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
-      find.byKey(const ValueKey<String>('editor-underlays')));
+    find.byKey(const ValueKey<String>('editor-underlays')),
+  );
   final EditorLayerGeometry g = stack.geometry;
   return (
     left: g.columnLeft(startColumn, lineNumber: line),
@@ -51,38 +52,47 @@ void main() {
   tearDown(clearFontMeasurementCache);
 
   group('measured width matches the rendered glyphs', () {
-    testWidgets('with the default font, charWidth * length equals the shaped width',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(_host(const SemiCodeView(text: 'iiiiiiiiii MMMMMMMMMM')));
-      await tester.pump();
+    testWidgets(
+      'with the default font, charWidth * length equals the shaped width',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          _host(const SemiCodeView(text: 'iiiiiiiiii MMMMMMMMMM')),
+        );
+        await tester.pump();
 
-      final MonacoEditorView view =
-          tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
-      final RenderEditorLine row = tester
-          .renderObject<RenderEditorLine>(find.byType(EditorLineWidget).first);
+        final MonacoEditorView view = tester.widget<MonacoEditorView>(
+          find.byType(MonacoEditorView),
+        );
+        final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+          find.byType(EditorLineWidget).first,
+        );
 
-      // 21 characters. A proportional font makes this assertion fail loudly, which is the
-      // point: it would mean the measurement and the glyphs disagree.
-      final double shaped = row.localOffsetOfColumn(row.line.text.length + 1);
-      expect(
-        (shaped - row.line.text.length * view.metrics.charWidth).abs(),
-        lessThan(0.5),
-        reason: 'measured charWidth must match the font the rows actually use',
+        // 21 characters. A proportional font makes this assertion fail loudly, which is the
+        // point: it would mean the measurement and the glyphs disagree.
+        final double shaped = row.localOffsetOfColumn(row.line.text.length + 1);
+        expect(
+          (shaped - row.line.text.length * view.metrics.charWidth).abs(),
+          lessThan(0.5),
+          reason:
+              'measured charWidth must match the font the rows actually use',
+        );
+      },
+    );
+
+    testWidgets('a custom monospace family measures to its real advance', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(const SemiCodeView(text: 'abcdefgh', fontFamily: 'monospace')),
       );
-    });
-
-    testWidgets('a custom monospace family measures to its real advance',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(_host(const SemiCodeView(
-        text: 'abcdefgh',
-        fontFamily: 'monospace',
-      )));
       await tester.pump();
 
-      final MonacoEditorView view =
-          tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
-      final RenderEditorLine row = tester
-          .renderObject<RenderEditorLine>(find.byType(EditorLineWidget).first);
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+        find.byType(EditorLineWidget).first,
+      );
       expect(
         (row.localOffsetOfColumn(9) - 8 * view.metrics.charWidth).abs(),
         lessThan(0.5),
@@ -91,56 +101,75 @@ void main() {
   });
 
   group('rectangle covers the word', () {
-    testWidgets('edges land on the first and last glyph boundaries',
-        (WidgetTester tester) async {
+    testWidgets('edges land on the first and last glyph boundaries', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'foo bar baz')));
       await tester.pump();
 
-      final RenderEditorLine row = tester
-          .renderObject<RenderEditorLine>(find.byType(EditorLineWidget).first);
+      final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+        find.byType(EditorLineWidget).first,
+      );
 
       // `bar` is columns 5..7, so its rectangle runs from the column-5 boundary to the
       // column-8 boundary.
-      final ({double left, double right}) edges =
-          _edges(tester, 5, 8);
+      final ({double left, double right}) edges = _edges(tester, 5, 8);
       expect(edges.left, closeTo(row.localOffsetOfColumn(5), 0.01));
       expect(edges.right, closeTo(row.localOffsetOfColumn(8), 0.01));
     });
 
-    testWidgets('the right edge is not short of the last character',
-        (WidgetTester tester) async {
+    testWidgets('the right edge is not short of the last character', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'foo bar baz')));
       await tester.pump();
 
-      final RenderEditorLine row = tester
-          .renderObject<RenderEditorLine>(find.byType(EditorLineWidget).first);
+      final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+        find.byType(EditorLineWidget).first,
+      );
       final ({double left, double right}) edges = _edges(tester, 5, 8);
       final double lastGlyphRight = row.localOffsetOfColumn(8);
 
-      expect(edges.right, greaterThanOrEqualTo(lastGlyphRight - 0.01),
-          reason: 'a short right edge is the reported bug: the box cuts the word');
+      expect(
+        edges.right,
+        greaterThanOrEqualTo(lastGlyphRight - 0.01),
+        reason: 'a short right edge is the reported bug: the box cuts the word',
+      );
     });
   });
 
   group('after a real drag', () {
-    testWidgets('the painted range matches the drag', (WidgetTester tester) async {
+    testWidgets('the painted range matches the drag', (
+      WidgetTester tester,
+    ) async {
       final List<Range?> reported = <Range?>[];
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'alpha beta gamma',
-        onSelectionChanged: reported.add,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'alpha beta gamma',
+            onSelectionChanged: reported.add,
+          ),
+        ),
+      );
       await tester.pump();
 
-      final MonacoEditorView view =
-          tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
       final Rect box = tester.getRect(find.byType(MonacoEditorView));
-      final double cw = view.metrics.charWidth;
+      final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+        find.byType(EditorLineWidget).first,
+      );
 
-      // Sweep cells 0..4 (`alpha`).
-      Offset at(int cell) => Offset(box.left + cell * cw + cw / 2,
-          box.top + view.metrics.lineHeight / 2);
-      final TestGesture g =
-          await tester.startGesture(at(0), kind: PointerDeviceKind.mouse);
+      // Sweep the shaped caret stops preceding the letters of `alpha`.
+      Offset at(int cell) => Offset(
+        box.left + row.localOffsetOfColumn(cell + 1) + 0.1,
+        box.top + view.metrics.lineHeight / 2,
+      );
+      final TestGesture g = await tester.startGesture(
+        at(0),
+        kind: PointerDeviceKind.mouse,
+      );
       await tester.pump();
       for (int cell = 1; cell <= 4; cell++) {
         await g.moveTo(at(cell));
@@ -151,19 +180,19 @@ void main() {
 
       final Range last = reported.last!;
       expect(last.startColumn, 1);
-      // Sweeping cells 0..4 anchors at column 1 and ends at column 5 — the caret sits *before*
-      // cell 4's character, i.e. column 5, so a 5-character word swept by its 5 cells ends at
-      // column 6 only if the sweep reaches cell 5 (the space).
-      expect(last.endColumn, 5,
-          reason: 'the caret after cell 4 is column 5, not 6');
+      expect(last.endColumn, 5);
 
       // And the geometry for that range must line up with the shaped text.
-      final RenderEditorLine row = tester
-          .renderObject<RenderEditorLine>(find.byType(EditorLineWidget).first);
-      final ({double left, double right}) edges =
-          _edges(tester, last.startColumn, last.endColumn);
+      final ({double left, double right}) edges = _edges(
+        tester,
+        last.startColumn,
+        last.endColumn,
+      );
       expect(edges.left, closeTo(row.localOffsetOfColumn(1), 0.01));
-      expect(edges.right, closeTo(row.localOffsetOfColumn(last.endColumn), 0.01));
+      expect(
+        edges.right,
+        closeTo(row.localOffsetOfColumn(last.endColumn), 0.01),
+      );
     });
   });
 }

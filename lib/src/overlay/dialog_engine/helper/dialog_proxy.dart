@@ -185,6 +185,9 @@ class DialogProxy {
     if (_loadingInitialized) {
       loadingInfo.loadingWidget.resetForTest();
     }
+    // Detach the persistent loading entry before dropping the reference so a
+    // later bind() does not stack a second, orphaned entry in the overlay.
+    entryLoading?.remove();
     loadingInfo.backType = null;
     loadingInfo.onBack = null;
 

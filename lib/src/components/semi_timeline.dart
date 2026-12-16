@@ -243,7 +243,9 @@ class SemiTimeline extends StatelessWidget {
         textAlign: textAlign,
       );
     }
-    return value! as Widget;
+    // Debug-only type asserts cannot protect release builds: any other value
+    // renders nothing (upstream React ignores it too) instead of throwing.
+    return value is Widget ? value : const SizedBox.shrink();
   }
 
   /// content -> extra -> time, matching upstream render order.

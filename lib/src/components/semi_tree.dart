@@ -814,6 +814,11 @@ class _SemiTreeState extends State<SemiTree> {
         _filteredKeys = <String>{};
         _filteredExpanded = <String>{};
         _filteredShownKeys = <String>{};
+        // Clear any pending collapse motion so `_buildPlainList` renders the
+        // live flattening instead of a frozen cached snapshot.
+        _motionKeys = <String>{};
+        _motionType = '';
+        _cachedFlatten = null;
         _flattenNodes = _flatten(_expanded);
       } else {
         _applyFilter();

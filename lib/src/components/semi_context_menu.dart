@@ -200,6 +200,20 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   @override
   void didUpdateWidget(covariant SemiContextMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.nodes, widget.nodes) && _levels.isNotEmpty) {
+      // A controlled menu (or externally refreshed data) can change its nodes
+      // while open: the root level snapshots the list at open time, so
+      // rebuild it instead of rendering stale rows. The overlay's own widgets
+      // rebuild on the next frame anyway, so no explicit markNeedsBuild.
+      final hadFocus = _levels.first.focus.hasFocus;
+      _disposeLevels();
+      _levels.add(_MenuLevel(widget.nodes));
+      if (hadFocus) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _levels.isNotEmpty) _levels.first.focus.requestFocus();
+        });
+      }
+    }
     if (oldWidget.visible != widget.visible) {
       if (_effectiveVisible) {
         if (_entry == null && !_showScheduled) {

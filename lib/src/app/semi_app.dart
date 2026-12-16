@@ -88,6 +88,23 @@ class SemiApp extends StatelessWidget {
               initialRoute == null &&
               navigatorObservers.isEmpty),
     );
+    // Resolve the theme brightness *before* WidgetsApp so the task/system
+    // color (`WidgetsApp.color`) follows the same theme the builder applies.
+    // `MediaQuery` may not exist yet at this level, so fall back to the
+    // platform dispatcher brightness (the builder below still reacts to any
+    // inner MediaQuery override).
+    final platformDark =
+        (MediaQuery.maybePlatformBrightnessOf(context) ??
+            WidgetsBinding.instance.platformDispatcher.platformBrightness) ==
+        Brightness.dark;
+    final dark = switch (themeMode) {
+      SemiThemeMode.system => platformDark,
+      SemiThemeMode.light => false,
+      SemiThemeMode.dark => true,
+    };
+    final resolvedTheme = dark
+        ? darkTheme ?? const SemiThemeData.dark()
+        : theme ?? const SemiThemeData.light();
     // Builder-only apps have no Navigator (child == null) — WidgetsApp
     // rejects observers without one; the engine binds manually there.
     final hasNavigator =
@@ -111,7 +128,7 @@ class SemiApp extends StatelessWidget {
       initialRoute: initialRoute,
       pageRouteBuilder: pageRouteBuilder ?? _pageRoute,
       title: title,
-      color: color ?? (theme ?? const SemiThemeData.light()).colors.colorBg0,
+      color: color ?? resolvedTheme.colors.colorBg0,
       locale: locale,
       localizationsDelegates: <LocalizationsDelegate<dynamic>>[
         SemiLocalizations.delegate,

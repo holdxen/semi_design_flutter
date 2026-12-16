@@ -333,6 +333,21 @@ class _SemiNavigationState extends State<SemiNavigation> {
       _selectedKeys = _withLevelZeroParents(
         List<Object>.of(widget.selectedKeys!),
       );
+      // upstream `getWillOpenKeys` + `updateOpenKeys` on selectedKeys change:
+      // the ancestors of a newly selected item must open, or the selection
+      // stays hidden inside a collapsed Sub.
+      if (widget.openKeys == null &&
+          widget.defaultOpenKeys == null &&
+          widget.mode == SemiNavigationMode.vertical) {
+        _openKeys = _withAncestors(_openKeys, _selectedKeys);
+      }
+    }
+    if (widget.items != oldWidget.items &&
+        widget.openKeys == null &&
+        widget.defaultOpenKeys == null &&
+        widget.mode == SemiNavigationMode.vertical) {
+      _selectedKeys = _withLevelZeroParents(List<Object>.of(_selectedKeys));
+      _openKeys = _withAncestors(_openKeys, _selectedKeys);
     }
     if (widget.openKeys != null && widget.openKeys != oldWidget.openKeys) {
       _openKeys = List<Object>.of(widget.openKeys!);
@@ -388,17 +403,25 @@ class _SemiNavigationState extends State<SemiNavigation> {
     return out;
   }
 
+  /// One-step parent of [key]: the nearest Sub that directly contains it.
+  ///
+  /// Checking only the *direct* children before recursing matters: flattening
+  /// the whole subtree first (as `_walk` does) always answers with the
+  /// top-level ancestor, so `_withAncestors` could never climb past one level.
   Object? _parentOf(Object key) {
     Object? walk(List<Object> raws) {
       for (final raw in raws) {
         final item = _normalize(raw);
-        if (item.items == null) {
+        final children = item.items;
+        if (children == null) {
           continue;
         }
-        if (_walk(item.items!).any((i) => i.itemKey == key)) {
-          return item.itemKey;
+        for (final rawChild in children) {
+          if (_normalize(rawChild).itemKey == key) {
+            return item.itemKey;
+          }
         }
-        final deeper = walk(item.items!);
+        final deeper = walk(children);
         if (deeper != null) {
           return deeper;
         }

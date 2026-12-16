@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_inlay_hint.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line_metrics.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
@@ -91,6 +90,31 @@ void main() {
       origin + Offset(afterCjk * 0.75, _metrics.lineHeight / 2),
     );
     expect(reports.last, const Position(1, 2));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tapAt(
+      origin + Offset(afterCjk + (afterEmoji - afterCjk) * 0.8, 16),
+    );
+    expect(reports.last, const Position(1, 4));
+  });
+
+  testWidgets('hit testing crosses expanded tabs in model coordinates', (
+    WidgetTester tester,
+  ) async {
+    final Document document = Document.create('\txyz');
+    addTearDown(document.dispose);
+    final List<Position> reports = <Position>[];
+    await tester.pumpWidget(_view(document, onCaretMoved: reports.add));
+
+    final Finder line = find.byType(EditorLineWidget).first;
+    final RenderEditorLine row = tester.renderObject<RenderEditorLine>(line);
+    final int afterX =
+        tester.widget<EditorLineWidget>(line).line.text.indexOf('x') + 2;
+    expect(afterX, greaterThan(4));
+    await tester.tapAt(
+      tester.getTopLeft(find.byType(MonacoEditorView)) +
+          Offset(row.localOffsetOfColumn(afterX), 16),
+    );
+    expect(reports.last, const Position(1, 3));
   });
 
   testWidgets('shaped offsets preserve view-to-model and inlay mappings', (

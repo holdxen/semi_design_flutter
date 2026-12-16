@@ -27,6 +27,14 @@ class MainDialog {
   Widget _widget;
   bool _hasShown = false;
 
+  /// The system route pushed for `useSystem: true`; tracked so dismiss pops
+  /// (or removes) exactly this route instead of whatever sits on top.
+  Route<void>? _systemRoute;
+
+  /// Exposed so the navigator observer can match an externally popped
+  /// system-dialog route back to its [DialogInfo].
+  Route<void>? get systemRoute => _systemRoute;
+
   Future<T?> show<T>({required SmartMainDialogParam param}) {
     //custom dialog
     _widget = SmartDialogWidget(
@@ -151,18 +159,23 @@ class MainDialog {
     if (useSystem && DialogProxy.contextNavigator != null) {
       var tempWidget = _widget;
       _widget = Container();
+      // Same route as `showGeneralDialog` builds, but captured so dismiss can
+      // pop/remove exactly this system route.
+      final route = RawDialogRoute<void>(
+        pageBuilder: (BuildContext context, _, _) => tempWidget,
+        barrierColor: const Color(0x00000000),
+        barrierDismissible: false,
+        barrierLabel: '',
+        transitionDuration: const Duration(milliseconds: 200),
+        settings: const RouteSettings(name: SmartTag.systemDialog),
+      );
+      _systemRoute = route;
       ViewUtils.addSafeUse(() {
         unawaited(
-          showGeneralDialog<void>(
-            context: DialogProxy.contextNavigator!,
-            barrierColor: const Color(0x00000000),
-            barrierDismissible: false,
-            barrierLabel: '',
-            routeSettings: const RouteSettings(name: SmartTag.systemDialog),
-            // Upstream used material `showDialog(useSafeArea: false)`; the
-            // widgets-level route renders [tempWidget] as-is.
-            pageBuilder: (BuildContext context, _, _) => tempWidget,
-          ),
+          Navigator.of(
+            DialogProxy.contextNavigator!,
+            rootNavigator: true,
+          ).push(route),
         );
       });
     }
@@ -181,7 +194,9 @@ class MainDialog {
     CloseType closeType = CloseType.normal,
   }) async {
     //dialog prepare dismiss
-    _onDismiss?.call();
+    final onDismiss = _onDismiss;
+    _onDismiss = null;
+    onDismiss?.call();
 
     //close animation
     await _controller?.dismiss(closeType: closeType);
@@ -191,7 +206,21 @@ class MainDialog {
     overlayEntry.markNeedsBuild();
 
     if (useSystem && DialogProxy.contextNavigator != null) {
-      Navigator.pop(DialogProxy.contextNavigator!);
+      final route = _systemRoute;
+      _systemRoute = null;
+      if (route != null && route.isActive) {
+        final navigator = Navigator.of(
+          DialogProxy.contextNavigator!,
+          rootNavigator: true,
+        );
+        if (route.isCurrent) {
+          navigator.pop();
+        } else {
+          // A page was pushed on top of the system dialog: remove only the
+          // dialog's own route.
+          navigator.removeRoute(route);
+        }
+      }
     }
 
     // safety await

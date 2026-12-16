@@ -594,10 +594,22 @@ class _SemiButtonState extends State<SemiButton> {
       SemiButtonSize.normal => t.spacingButtonDefaultPaddingLeft,
       SemiButtonSize.large => t.spacingButtonLargePaddingLeft,
     };
+    // Upstream `padding-right: $spacing-button_*-paddingRight` — the end side
+    // has its own token (equal defaults today, but an override must apply).
+    final padXEnd = switch (size) {
+      SemiButtonSize.small => t.spacingButtonSmallPaddingRight,
+      SemiButtonSize.normal => t.spacingButtonDefaultPaddingRight,
+      SemiButtonSize.large => t.spacingButtonLargePaddingRight,
+    };
     final iconPadX = switch (size) {
       SemiButtonSize.small => t.spacingButtonIconOnlySmallPaddingLeft,
       SemiButtonSize.normal => t.spacingButtonIconOnlyDefaultPaddingLeft,
       SemiButtonSize.large => t.spacingButtonIconOnlyLargePaddingLeft,
+    };
+    final iconPadXEnd = switch (size) {
+      SemiButtonSize.small => t.spacingButtonIconOnlySmallPaddingRight,
+      SemiButtonSize.normal => t.spacingButtonIconOnlyDefaultPaddingRight,
+      SemiButtonSize.large => t.spacingButtonIconOnlyLargePaddingRight,
     };
     // Upstream `padding-bottom: $spacing-button_default-paddingTop` (the
     // default size reads the top token; small/large use their own).
@@ -641,7 +653,7 @@ class _SemiButtonState extends State<SemiButton> {
             top: iconOnly ? iconPadTop : padTop,
             bottom: iconOnly ? iconPadBottom : padBottom,
             start: (iconOnly ? iconPadX : padX) * startFactor,
-            end: (iconOnly ? iconPadX : padX) * endFactor,
+            end: (iconOnly ? iconPadXEnd : padXEnd) * endFactor,
           );
     if (inGroup) {
       // The group zeroes the button box padding and moves the horizontal
@@ -651,7 +663,7 @@ class _SemiButtonState extends State<SemiButton> {
       content = Padding(
         padding: EdgeInsetsDirectional.only(
           start: iconOnly ? iconPadX : padX,
-          end: iconOnly ? iconPadX : padX,
+          end: iconOnly ? iconPadXEnd : padXEnd,
         ),
         child: content,
       );
@@ -778,7 +790,10 @@ class _SemiButtonState extends State<SemiButton> {
     );
     box = Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: disabled
+      // `loading` blocks the tap (`pointerEnabled`), and upstream
+      // `pointer-events: none` produces no `:active`, so gate the pressed
+      // feedback the same way.
+      onPointerDown: disabled || widget.loading
           ? null
           : (_) => setState(() {
               _pressed = true;
