@@ -42,6 +42,7 @@ export 'src/monaco/diff/editor/semi_diff_editor.dart';
 export 'src/monaco/diff/editor/editable_diff_editor.dart';
 export 'src/monaco/standalone/monaco.dart';
 export 'src/monaco/textbuffer/document.dart';
+export 'src/monaco/textbuffer/folding_model.dart';
 export 'src/monaco/textbuffer/position.dart';
 export 'src/monaco/textbuffer/range.dart';
 export 'src/monaco/textbuffer/selection.dart';

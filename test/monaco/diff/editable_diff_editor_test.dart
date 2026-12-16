@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 
@@ -95,6 +96,80 @@ void main() {
     b.value = 'still usable';
     expect(a.value, 'still usable');
     expect(b.value, 'still usable');
+  });
+
+  testWidgets('hideUnchangedRegions folds unchanged line runs', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController original =
+        MonacoEditorController(text: 'a\nb\nc\nd\ne');
+    final MonacoEditorController modified =
+        MonacoEditorController(text: 'a\nb\nX\nd\ne');
+    addTearDown(original.dispose);
+    addTearDown(modified.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: SizedBox(
+        width: 700,
+        height: 300,
+        child: EditableDiffEditor(
+          originalController: original,
+          modifiedController: modified,
+          hideUnchangedRegions: true,
+        ),
+      ),
+    ));
+    await tester.pump();
+    final List<String> visibleRows = <String>[
+      for (final EditorLineWidget row
+          in tester.widgetList<EditorLineWidget>(find.byType(EditorLineWidget)))
+        row.line.text,
+    ];
+    expect(visibleRows, contains('c'));
+    expect(visibleRows, contains('X'));
+    expect(visibleRows, isNot(contains('b')));
+    expect(visibleRows, isNot(contains('e')));
+  });
+
+  testWidgets('toolbar toggle shows and hides unchanged regions', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController original =
+        MonacoEditorController(text: 'a\nb\nc');
+    final MonacoEditorController modified =
+        MonacoEditorController(text: 'a\nb\nX');
+    addTearDown(original.dispose);
+    addTearDown(modified.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: SizedBox(
+        width: 700,
+        height: 300,
+        child: EditableDiffEditor(
+          originalController: original,
+          modifiedController: modified,
+        ),
+      ),
+    ));
+    await tester.pump();
+    List<String> visibleRows() => <String>[
+          for (final EditorLineWidget row in tester
+              .widgetList<EditorLineWidget>(find.byType(EditorLineWidget)))
+            row.line.text,
+        ];
+    expect(visibleRows(), contains('b'));
+
+    await tester.tap(find.byKey(
+      const ValueKey<String>('editable-diff-toggle-unchanged'),
+    ));
+    await tester.pump();
+    expect(visibleRows(), isNot(contains('b')));
+
+    await tester.tap(find.byKey(
+      const ValueKey<String>('editable-diff-toggle-unchanged'),
+    ));
+    await tester.pump();
+    expect(visibleRows(), contains('b'));
   });
 
   testWidgets('editable diff renders two editors and changed line tints', (

@@ -101,6 +101,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.semanticTokensService,
     this.extraKeybindings = const <KeybindingRule>[],
     this.decorations = const <EditorDecoration>[],
+    this.collapsedRegions = const <FoldingRegion>[],
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -214,6 +215,9 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Optional host decorations merged with built-in markers/find/links.
   final List<EditorDecoration> decorations;
+
+  /// Host-provided collapsed fold regions (e.g. editable diff hiding unchanged lines).
+  final List<FoldingRegion> collapsedRegions;
 
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
@@ -445,6 +449,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       widget.markers?.addListener(_onMarkersChanged);
       setState(() {});
     }
+    if (!_sameFoldingRegions(oldWidget.collapsedRegions, widget.collapsedRegions)) {
+      _viewModel.setCollapsedRegions(widget.collapsedRegions);
+      setState(() {});
+    }
+  }
+
+  bool _sameFoldingRegions(List<FoldingRegion> a, List<FoldingRegion> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   void _onMarkersChanged() {
@@ -544,6 +560,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   void _rebuildViewModel() {
     _viewModel = ViewModel(TextModel.wrap(_controller.model));
+    _viewModel.setCollapsedRegions(widget.collapsedRegions);
     _applyWrap();
   }
 

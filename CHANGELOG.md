@@ -11,10 +11,10 @@
 - 公开 API：`lib/monaco_editor.dart` 导出 controller/widgets/语言服务/diff/commands/keybindings/decoration/scroll/syntax；`Monaco` standalone facade、`MonacoEditorController.registerCommand`、`extraKeybindings`。
 - 示例：`codeEditor` 可编辑页、`codeEditorLanguage` 语言服务 demo、`diffEditor` 只读 diff。
 - 文档：计划 v4、API 规格、基线、parity status、发布检查清单、IME 手测清单。
-- 测试：`flutter test test/monaco` 当前 989 passed / 118 skipped；`flutter analyze lib/src/monaco test/monaco` 0 errors。benchmark 阈值断言与 `tool/monaco_ci.sh`。
+- 测试：`flutter test test/monaco` 当前 991 passed / 118 skipped；`flutter analyze lib/src/monaco test/monaco` 0 errors。benchmark 阈值断言与 `tool/monaco_ci.sh`。
 
 ### 已知限制
 
 - 真实 macOS/Web IME 仍需按 `docs/monaco_editor_ime_checklist.md` 手动验证。
-- `EditableDiffEditor` 尚未实现 spacer 行与隐藏未变更区域。
+- `EditableDiffEditor` 尚未实现 spacer 行；隐藏未变更区域为基于折叠的简化实现，并支持工具栏切换。
 - view zone/block decoration、hover markdown、suggest 触发字符/完整图标、snippet 变量 transform/镜像、semantic tokens 增量/修饰符、LSP adapter 等未完成。

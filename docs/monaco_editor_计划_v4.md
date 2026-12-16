@@ -44,7 +44,8 @@
 > 与 public API smoke 测试；新增 `tool/monaco_ci.sh` 串行执行 monaco 测试、analyze 与 benchmark，
 > 并为 benchmark 加入回归阈值断言；README 增加快速使用示例，新增 IME 手测清单；barrel 最终补齐
 > `EditorDecoration`/`EditorScrollState`/`SyntaxHighlighter` 等视图扩展导出，API 文档公开扩展点已按现状校对；
-> `EditableDiffEditor` 行内采用按钮、diff 选项变更刷新与插入 hunk 处理已补，CHANGELOG 已整理。测试 **989 passed / 118 skipped**。
+> `EditableDiffEditor` 行内采用按钮、diff 选项变更刷新、插入 hunk 与折叠式隐藏未变更区域已补，CHANGELOG 已整理；CI 脚本使用
+> `--no-fatal-warnings --no-fatal-infos` 以 0 errors 为门槛。测试 **991 passed / 118 skipped**。
 
 ---
 

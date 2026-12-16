@@ -16,6 +16,7 @@ import '../../editor_view/editor_scroll_state.dart';
 import '../../editor_view/semi_code_editor.dart';
 import '../../editor_view/monaco_content_widget.dart';
 import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
+import '../../textbuffer/folding_model.dart';
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'diff_theme.dart';
@@ -32,6 +33,7 @@ class EditableDiffEditor extends StatefulWidget {
     this.maxComputationTimeMs = 5000,
     this.options,
     this.scrollState,
+    this.hideUnchangedRegions = false,
   });
 
   final MonacoEditorController originalController;
@@ -42,6 +44,9 @@ class EditableDiffEditor extends StatefulWidget {
   final int maxComputationTimeMs;
   final MonacoEditorOptions? options;
   final EditorScrollState? scrollState;
+
+  /// Collapse unchanged line runs in both panes (simplified hide-unchanged).
+  final bool hideUnchangedRegions;
 
   @override
   State<EditableDiffEditor> createState() => _EditableDiffEditorState();
@@ -56,12 +61,14 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   List<EditorDecoration> _modifiedDecorations = const <EditorDecoration>[];
   List<DetailedLineRangeMapping> _changes = const <DetailedLineRangeMapping>[];
   int _hunkIndex = 0;
+  late bool _hideUnchangedRegions;
 
   @override
   void initState() {
     super.initState();
     _scroll = widget.scrollState ?? EditorScrollState();
     _ownsScroll = widget.scrollState == null;
+    _hideUnchangedRegions = widget.hideUnchangedRegions;
     widget.originalController.addListener(_onControllerChanged);
     widget.modifiedController.addListener(_onControllerChanged);
     _recompute();
@@ -84,6 +91,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       if (_ownsScroll) _scroll.dispose();
       _scroll = widget.scrollState ?? EditorScrollState();
       _ownsScroll = widget.scrollState == null;
+    }
+    if (oldWidget.hideUnchangedRegions != widget.hideUnchangedRegions) {
+      _hideUnchangedRegions = widget.hideUnchangedRegions;
     }
     if (oldWidget.ignoreTrimWhitespace != widget.ignoreTrimWhitespace ||
         oldWidget.maxComputationTimeMs != widget.maxComputationTimeMs ||
@@ -193,6 +203,52 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     destination.value = _joinText(destination.value, next);
   }
 
+  List<FoldingRegion> _collapsedRegions({required bool originalSide}) {
+    if (!_hideUnchangedRegions) {
+      return const <FoldingRegion>[];
+    }
+    final List<String> lines = _splitText(
+      originalSide
+          ? widget.originalController.value
+          : widget.modifiedController.value,
+    );
+    final Set<int> changed = <int>{};
+    for (final DetailedLineRangeMapping change in _changes) {
+      final LineRange range =
+          originalSide ? change.original : change.modified;
+      if (range.startLineNumber == range.endLineNumberExclusive) {
+        changed.add(range.startLineNumber.clamp(1, lines.length));
+        continue;
+      }
+      for (int line = range.startLineNumber;
+          line < range.endLineNumberExclusive;
+          line++) {
+        changed.add(line);
+      }
+    }
+    final List<FoldingRegion> regions = <FoldingRegion>[];
+    int line = 1;
+    while (line <= lines.length) {
+      if (changed.contains(line)) {
+        line++;
+        continue;
+      }
+      int end = line;
+      while (end + 1 <= lines.length && !changed.contains(end + 1)) {
+        end++;
+      }
+      if (end > line) {
+        regions.add(FoldingRegion(
+          startLine: line,
+          endLine: end,
+          isCollapsed: true,
+        ));
+      }
+      line = end + 1;
+    }
+    return regions;
+  }
+
   List<MonacoContentWidget> _buildInlineHunkWidgets({
     required bool originalSide,
     required SemiDiffTheme diffTheme,
@@ -291,6 +347,11 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
             action('editable-diff-all-right', '全部右侧',
                 () => _acceptAll(fromOriginal: false)),
           ],
+          action(
+            'editable-diff-toggle-unchanged',
+            _hideUnchangedRegions ? '显示未变更' : '隐藏未变更',
+            () => setState(() => _hideUnchangedRegions = !_hideUnchangedRegions),
+          ),
         ],
       ),
     );
@@ -314,6 +375,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                   options: widget.options,
                   scrollState: _scroll,
                   decorations: _originalDecorations,
+                  collapsedRegions: _collapsedRegions(originalSide: true),
                   contentWidgets: _buildInlineHunkWidgets(
                     originalSide: true,
                     diffTheme: diffTheme,
@@ -328,6 +390,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                   options: widget.options,
                   scrollState: _scroll,
                   decorations: _modifiedDecorations,
+                  collapsedRegions: _collapsedRegions(originalSide: false),
                   contentWidgets: _buildInlineHunkWidgets(
                     originalSide: false,
                     diffTheme: diffTheme,
