@@ -70,6 +70,8 @@ SemiCodeEditor(
 // 宿主拥有 controller 时，记得在页面销毁时 dispose。
 ```
 
+Web 示例构建可通过 `tool/build_example_web.sh` 执行（当前示例依赖存在 icon tree-shaking 兼容问题）。
+
 更多说明见 [docs/monaco_editor_api.md](docs/monaco_editor_api.md) 与 [docs/monaco_editor_ime_checklist.md](docs/monaco_editor_ime_checklist.md)。
 
 ## Additional information
