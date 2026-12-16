@@ -216,10 +216,11 @@ class KeybindingResolver {
         'textInputFocus': true,
         'editorFocus': true,
         'editorReadOnly': false,
+        'editorReadonly': false,
         'writable': true,
-      'editorTabMovesFocus': false,
-      'tabDoesNotMoveFocus': true,
-      'editorColumnSelection': false,
+        'editorTabMovesFocus': false,
+        'tabDoesNotMoveFocus': true,
+        'editorColumnSelection': false,
       });
 
   /// All rules, for diagnostics and tests.

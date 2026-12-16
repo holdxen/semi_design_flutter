@@ -811,6 +811,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       'textInputFocus': _focus.hasFocus,
       'editorFocus': _focus.hasFocus,
       'editorReadOnly': controller.readOnly,
+      'editorReadonly': controller.readOnly,
       'writable': !controller.readOnly,
       'editorHasSelection': selections.any(
         (Selection s) =>

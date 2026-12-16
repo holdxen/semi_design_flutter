@@ -63,10 +63,10 @@
 | G-3.14 | P2 | C | IME preedit 直接写入文档 | M4 | verified | semi_code_editor_test；单光标 preedit 暂存 overlay，多光标保留即时分发，真实设备矩阵未验证 |
 | G-4.1 | P0 | A | 默认键位表不区分平台地双绑 Ctrl/Meta，劫持系统快捷键 | M1 | verified | keybinding_test |
 | G-4.2 | P0 | A | 查找/替换/跳转快捷键在 macOS/Windows 上错绑 | M1 | verified | find_shortcuts_platform_test |
-| G-4.3 | P1 | B | 大量默认键位/核心命令缺失，键位模型不支持 KeyChord | M5 | open | |
-| G-4.4 | P1 | A | 列选择命令语义错误 | M5 | open | |
-| G-4.5 | P1 | A | Alt+点击 / 鼠标多光标语义不完整 | M5 | open | |
-| G-4.6 | P1 | A | `when` 上下文与只读保护不一致 | M5 | open | |
+| G-4.3 | P1 | B | 大量默认键位/核心命令缺失，键位模型不支持 KeyChord | M5 | verified | keybinding_test + m4_edit_test；KeyChord/核心命令已补齐，全量 379 条键位快照留 M8 校准 |
+| G-4.4 | P1 | A | 列选择命令语义错误 | M5 | verified | keybinding_test + m4_edit_test + semi_code_editor_test |
+| G-4.5 | P1 | A | Alt+点击 / 鼠标多光标语义不完整 | M5 | verified | semi_code_editor_test；Alt toggle/双击/三击/只读与 gutter 选行 |
+| G-4.6 | P1 | A | `when` 上下文与只读保护不一致 | M5 | verified | context_key_service_test + keybinding_test + semi_code_editor_test |
 | G-5.1 | P1 | A | 触摸拖动被实现为拖选，移动端无法用手指滚动正文 | M6 | open | |
 | G-5.2 | P1 | A | Minimap 滚动/编辑后不重绘，滑块始终不动 | M6 | open | |
 | G-5.3 | P1 | A | 选区拖拽的边缘自动滚动在视口内 24px 就触发 | M6 | open | |

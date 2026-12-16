@@ -4,7 +4,7 @@
 // against the same scroll state and metrics. The widget key
 // `editor-line-number-gutter` is kept for existing diagnostics and tests.
 
-import 'package:flutter/gestures.dart' show PointerSignalEvent;
+import 'package:flutter/gestures.dart' show PointerSignalEvent, kPrimaryButton;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -69,37 +69,42 @@ class EditorLineNumberGutter extends StatelessWidget {
                 pressed.contains(LogicalKeyboardKey.shiftRight);
             registerWheelScroll(event, scroll, shiftPressed: shift);
           },
-          child: GestureDetector(
+          child: Listener(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (TapDownDetails details) =>
-                _reportLineTap(details.localPosition, false),
-            onPanStart: (DragStartDetails details) =>
-                _reportLineTap(details.localPosition, true),
-            onPanUpdate: (DragUpdateDetails details) =>
-                _reportLineTap(details.localPosition, true),
-            child: ListenableBuilder(
-            // 行号区是 `MonacoEditorView` 的兄弟节点，滚动的 `setState` 只重建 view 自身，
-            // 不会带着 gutter 一起重建 —— 所以这里必须自己监听 `scroll`，否则行号会一直
-            // 停在首屏（滚动时文字走了，行号却不动）。
-            listenable: scroll,
-            builder: (BuildContext context, Widget? child) {
-              final Color numberColor =
-                  lineNumberColor ?? colors.foreground.withValues(alpha: 0.55);
-              return CustomPaint(
-                key: const ValueKey<String>('editor-line-number-gutter'),
-                painter: EditorGutterPainter(
-                  document: document,
-                  metrics: metrics,
-                  scrollTop: scroll.scrollTop,
-                  padding: padding,
-                  color: numberColor,
-                  textStyle: textStyle.copyWith(color: numberColor),
-                  viewModel: viewModel,
-                  activeLineNumber: activeLineNumber,
-                  activeColor: activeLineNumberColor ?? numberColor,
-                ),
-              );
+            onPointerDown: (PointerDownEvent event) {
+              if ((event.buttons & kPrimaryButton) != 0) {
+                _reportLineTap(event.localPosition, false);
+              }
             },
+            onPointerMove: (PointerMoveEvent event) {
+              if ((event.buttons & kPrimaryButton) != 0) {
+                _reportLineTap(event.localPosition, true);
+              }
+            },
+            child: ListenableBuilder(
+              // 行号区是 `MonacoEditorView` 的兄弟节点，滚动的 `setState` 只重建 view 自身，
+              // 不会带着 gutter 一起重建 —— 所以这里必须自己监听 `scroll`，否则行号会一直
+              // 停在首屏（滚动时文字走了，行号却不动）。
+              listenable: scroll,
+              builder: (BuildContext context, Widget? child) {
+                final Color numberColor =
+                    lineNumberColor ??
+                    colors.foreground.withValues(alpha: 0.55);
+                return CustomPaint(
+                  key: const ValueKey<String>('editor-line-number-gutter'),
+                  painter: EditorGutterPainter(
+                    document: document,
+                    metrics: metrics,
+                    scrollTop: scroll.scrollTop,
+                    padding: padding,
+                    color: numberColor,
+                    textStyle: textStyle.copyWith(color: numberColor),
+                    viewModel: viewModel,
+                    activeLineNumber: activeLineNumber,
+                    activeColor: activeLineNumberColor ?? numberColor,
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -110,8 +115,7 @@ class EditorLineNumberGutter extends StatelessWidget {
   void _reportLineTap(Offset localPosition, bool extend) {
     final void Function(int lineNumber, {bool extend})? callback = onLineTap;
     if (callback == null) return;
-    final int totalRows =
-        viewModel?.viewLineCount ?? document.getLineCount();
+    final int totalRows = viewModel?.viewLineCount ?? document.getLineCount();
     if (totalRows <= 0) return;
     final int row = metrics
         .rowAtContentY(scroll.scrollTop + localPosition.dy)

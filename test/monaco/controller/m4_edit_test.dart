@@ -194,4 +194,34 @@ void main() {
     expect(controller.value, '  foo\n  ');
     expect(controller.primarySelection, caret(2, 3));
   });
+
+  test('cursorColumnSelect creates a same-column multi-cursor selection', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcd\nefgh\nij',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[caret(1, 3)]);
+    controller.executeCommand('cursorColumnSelectDown');
+    expect(controller.selections, <Selection>[
+      Selection(1, 3, 1, 3),
+      Selection(2, 3, 2, 3),
+    ]);
+    controller.executeCommand('cursorColumnSelectRight');
+    expect(controller.selections, <Selection>[
+      Selection(1, 3, 1, 4),
+      Selection(2, 3, 2, 4),
+    ]);
+    controller.executeCommand('cursorColumnSelectDown');
+    expect(controller.selections, <Selection>[
+      Selection(1, 3, 1, 4),
+      Selection(2, 3, 2, 4),
+      Selection(3, 3, 3, 3),
+    ]);
+    controller.executeCommand('cursorColumnSelectLeft');
+    expect(controller.selections, <Selection>[
+      Selection(1, 3, 1, 3),
+      Selection(2, 3, 2, 3),
+      Selection(3, 3, 3, 3),
+    ]);
+  });
 }

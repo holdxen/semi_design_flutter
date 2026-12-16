@@ -2034,6 +2034,75 @@ void main() {
     expect(calls, 1);
   });
 
+  testWidgets('when context keys reflect writable and selection state', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    int calls = 0;
+    controller.registerCommand('custom.context', (Object? argument) {
+      calls++;
+    });
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          extraKeybindings: const <KeybindingRule>[
+            KeybindingRule(
+              EditorKeyChord(EditorKey.keyJ, ctrl: true),
+              'custom.context',
+              when: 'writable && editorHasSelection',
+              weight: 100,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    Future<void> pressCtrlJ() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+    }
+
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 1)),
+    ]);
+    await pressCtrlJ();
+    expect(calls, 0);
+    controller.setSelections(<Selection>[Selection(1, 1, 1, 2)]);
+    await pressCtrlJ();
+    expect(calls, 1);
+    controller.options = controller.options.copyWith(readOnly: true);
+    await pressCtrlJ();
+    expect(calls, 1);
+  });
+
+  testWidgets('Ctrl+K Ctrl+C adds a line comment', (WidgetTester tester) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+      languageId: 'dart',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await _pumpEditor(tester, controller, focus);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(controller.value, '// abc');
+  });
+
   testWidgets('hover service shows an overlay after a mouse hover', (
     WidgetTester tester,
   ) async {
@@ -2576,5 +2645,69 @@ void inputTests() {
     expect(rows.first.line.text, '    alpha ');
     expect(rows[1].line.text.startsWith('    '), isTrue);
     expect(rows[1].line.lineNumber, 1);
+  });
+
+  testWidgets('Alt+click toggles cursors and clicking gutter selects a line', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef\nghi',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 1)),
+    ]);
+    await _pumpEditor(tester, controller, focus);
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+    final double lineHeight = view.metrics.lineHeight;
+    final double charWidth = view.metrics.charWidth;
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    final Offset line2Target =
+        origin + Offset(charWidth * 1.2, lineHeight * 1.5);
+    await tester.tapAt(line2Target);
+    await tester.pump();
+    expect(controller.selections, hasLength(2));
+    // A second Alt+click inside an existing selection removes that cursor.
+    await tester.tapAt(origin + Offset(1, lineHeight * 0.5));
+    await tester.pump();
+    expect(controller.selections, hasLength(1));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+
+    final Offset gutterTopLeft = tester.getTopLeft(
+      find.byKey(const ValueKey<String>('editor-line-number-gutter')),
+    );
+    await tester.tapAt(gutterTopLeft + Offset(10, lineHeight * 1.5));
+    await tester.pump();
+    expect(controller.primarySelection, Selection(2, 1, 3, 1));
+  });
+
+  testWidgets('columnSelection mode turns Shift+Down into column select', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcd\nefgh',
+      options: MonacoEditorOptions(columnSelection: true),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 3)),
+    ]);
+    await _pumpEditor(tester, controller, focus);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(controller.selections, <Selection>[
+      Selection(1, 3, 1, 3),
+      Selection(2, 3, 2, 3),
+    ]);
   });
 }

@@ -107,13 +107,23 @@ void main() {
     );
     controller.setSelections(<Selection>[caret(1, 3)]);
     controller.executeCommand('cursorColumnSelectDown');
-    expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
+    expect(controller.selections, <Selection>[
+      Selection(1, 3, 1, 3),
+      Selection(2, 3, 2, 3),
+    ]);
     controller.setSelections(<Selection>[caret(3, 3)]);
     controller.executeCommand('cursorColumnSelectUp');
-    expect(controller.selections, <Selection>[caret(3, 3), caret(2, 3)]);
+    expect(controller.selections, <Selection>[
+      Selection(2, 3, 2, 3),
+      Selection(3, 3, 3, 3),
+    ]);
     controller.setSelections(<Selection>[caret(1, 3)]);
     controller.executeCommand('cursorColumnSelectPageDown', 2);
-    expect(controller.selections, <Selection>[caret(1, 3), caret(3, 3)]);
+    expect(controller.selections, <Selection>[
+      Selection(1, 3, 1, 3),
+      Selection(2, 3, 2, 3),
+      Selection(3, 3, 3, 3),
+    ]);
     controller.dispose();
   });
 

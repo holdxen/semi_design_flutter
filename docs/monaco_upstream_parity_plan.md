@@ -33,6 +33,8 @@
 - **M3 完成**：G-2.4–G-2.16 全部 verified；下一步进入 M4。
 - **M4 完成（2026-12-16）**：G-3.6–G-3.14 全部 verified：`cursorUndo` 改为普通选区变化自动入栈（上限 50、内容变化清空）；`deleteWord` 空白启发式/自动闭合对删除/`WordStartFast`；粘贴 metadata（空选区整行 `pasteOnNewLine`、多光标 `multicursorText`/`spread` 分发）；自动闭合与 `autoSurround`/`autoClosingOvertype` 按全部光标与四值选项；`autoIndent` 五策略；行操作/大小写/排序/去重/转置全部 selection、空选区大小写与 deleteLines 保列；Tab 三种语义与可见列；overtype 不跨行；只读保护覆盖 `applyTextInput`/加光标；单光标 IME preedit 暂存输入层并用 overlay 渲染，提交/取消单 undo。`gaps.md` 现为 **45 verified / 0 in_progress / 33 open，M4 全部 gap 关闭**。
 - **M4 下一步**：进入 M5（命令、键位、上下文）。
+- **M5 完成（2026-12-16）**：G-4.3–G-4.6 全部 verified：`KeybindingRule` 支持 `nextChord`，解析器支持两段 KeyChord、权重/顺序与单键优先级；view 维护 pending chord，并补齐 `]`/`[`/`\`/B/N/O/P 等键与映射；新增 `editor.action.jumpToBracket`、`insertLineBefore/After`、`scrollLineUp/Down/PageUp/Down` 与 `indentLines/outdentLines`、`Ctrl+K Ctrl+C/U` 注释键位；`ContextKeyService` 支持 `in` / `not in` / `=~`，view 注入 `editorTextFocus`/`textInputFocus`/`editorFocus`/`writable`/`editorReadOnly(r)`/`editorHasSelection`/`editorHasMultipleSelections`/`editorColumnSelection` 等键；新增 `columnSelection` 选项与 `cursorColumnSelect*` 矩形列选（左右扩展、上下/翻页、Tab 键位对齐）；Alt+点击 toggle、双击/三击更新最后光标、只读拒绝、行号栏点击/拖动选行。`gaps.md` 现为 **49 verified / 0 in_progress / 29 open，M5 全部 gap 关闭**。
+- **M5 下一步**：进入 M6（鼠标、滚动、触摸、焦点）。说明：全量 379 条默认键位快照与占位功能键（F1/F5 等）计划在 M8 选项/API 对齐时统一校准。
 
 ## 已确认的决策（2026-12-16）
 

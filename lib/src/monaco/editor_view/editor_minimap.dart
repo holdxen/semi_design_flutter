@@ -56,6 +56,11 @@ class EditorMinimap extends StatelessWidget {
                       colors: colors,
                       width: width,
                       height: height,
+                      versionId: document.getVersionId(),
+                      scrollTop: scroll.scrollTop,
+                      maxScrollTop: scroll.maxScrollTop,
+                      contentHeight: scroll.contentHeight,
+                      viewportHeight: scroll.viewportHeight,
                     ),
                   ),
                 );
@@ -75,6 +80,11 @@ class _MinimapPainter extends CustomPainter {
     required this.colors,
     required this.width,
     required this.height,
+    required this.versionId,
+    required this.scrollTop,
+    required this.maxScrollTop,
+    required this.contentHeight,
+    required this.viewportHeight,
   });
 
   final Document document;
@@ -82,6 +92,11 @@ class _MinimapPainter extends CustomPainter {
   final EditorLayerColors colors;
   final double width;
   final double height;
+  final int versionId;
+  final double scrollTop;
+  final double maxScrollTop;
+  final double contentHeight;
+  final double viewportHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -112,17 +127,16 @@ class _MinimapPainter extends CustomPainter {
       );
     }
 
-    final double contentHeight = scroll.contentHeight;
     if (contentHeight > 0) {
       final double sliderHeight = math.max(
         12,
-        (scroll.viewportHeight / contentHeight).clamp(0.0, 1.0) *
+        (viewportHeight / contentHeight).clamp(0.0, 1.0) *
             math.min(size.height, lineCount * minimapLineHeight),
       );
       final double travel = math.max(0, size.height - sliderHeight);
-      final double top = scroll.maxScrollTop <= 0
+      final double top = maxScrollTop <= 0
           ? 0
-          : (scroll.scrollTop / scroll.maxScrollTop).clamp(0.0, 1.0) * travel;
+          : (scrollTop / maxScrollTop).clamp(0.0, 1.0) * travel;
       final Paint sliderPaint = Paint()
         ..color =
             colors.minimapSlider ?? colors.foreground.withValues(alpha: 0.10);
@@ -141,7 +155,12 @@ class _MinimapPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MinimapPainter oldDelegate) =>
       oldDelegate.document != document ||
-      oldDelegate.scroll.scrollTop != scroll.scrollTop ||
+      oldDelegate.versionId != versionId ||
+      oldDelegate.scrollTop != scrollTop ||
+      oldDelegate.maxScrollTop != maxScrollTop ||
+      oldDelegate.contentHeight != contentHeight ||
+      oldDelegate.viewportHeight != viewportHeight ||
       oldDelegate.colors.foreground != colors.foreground ||
+      oldDelegate.colors.minimapSlider != colors.minimapSlider ||
       oldDelegate.height != height;
 }

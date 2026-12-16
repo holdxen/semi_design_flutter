@@ -646,6 +646,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     widget.onFocusChanged?.call(_hadFocus);
   }
 
+  void _handleGutterLineTap(int lineNumber, {bool extend = false}) {
+    final int lineCount = _controller.model.getLineCount();
+    final int line = lineNumber.clamp(1, lineCount);
+    final Position start = Position(line, 1);
+    final Position end = line < lineCount
+        ? Position(line + 1, 1)
+        : Position(line, _controller.model.getLineMaxColumn(line));
+    if (extend) {
+      final Selection primary = _controller.primarySelection;
+      final Position anchor = primary.getStartPosition();
+      _controller.setSelections(<Selection>[
+        Selection(anchor.lineNumber, anchor.column, end.lineNumber, end.column),
+      ]);
+    } else {
+      _controller.setSelections(<Selection>[
+        Selection(start.lineNumber, start.column, end.lineNumber, end.column),
+      ]);
+    }
+  }
+
   void _onGlobalThemeChanged() {
     if (widget.theme != null || !mounted) return;
     _measureMetrics();
@@ -3606,6 +3626,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         'editorLineNumber.activeForeground',
                         fallback: _theme.colors.foreground,
                       ),
+                      onLineTap: _handleGutterLineTap,
                     ),
                   Expanded(
                     child: LayoutBuilder(
