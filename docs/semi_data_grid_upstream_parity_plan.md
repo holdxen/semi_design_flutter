@@ -10,7 +10,7 @@
 ## 当前进度（2026-12-16）
 
 - **Phase 1：完成**。默认行高 34、`enableGroups` 自动推导、selected sprite 用上游 `white`；已补 3 个回归用例。
-- **Phase 2：完成（除有意差异）**。已对齐 Text hover 指示、URI 链接态、Protected、RowID、Number 分隔符、Loading 随机序列与颜色、Bubble 无障碍截断、Drilldown 缩略图/测量/阴影、Image 的 `imageEditorOverride`、Markdown 内置预览与 `markdownViewBuilder` 钩子；并补对应像素/行为测试。
+- **Phase 2：完成（除有意差异）**。已对齐 Text hover 指示、URI 链接态、Protected、RowID、Number 分隔符、Loading 随机序列与颜色、Bubble 无障碍截断、Drilldown 缩略图/测量/阴影、Image 的 `imageEditorOverride`、Markdown 内置预览、`markdownViewBuilder` 钩子与 `onMarkdownLinkTap` 链接回调；并补对应像素/行为测试。
 - **Phase 2 待定**：Text 编辑/删除同步 `displayData` 是否保留（计划中的“待确认”项，目前保留）。
 - **Phase 3：完成**。焦点环改为上游 `highlightRegions` 的 1px 混合色 `solid-outline`，补齐 `splitRectIntoRegions` / `hugRectToTarget` 与 5/3 虚线；冻结阴影改固定黑色并加入 200ms 透明度过渡（`smoothScrollX/Y` 时即时切换）；编辑浮层改 2px 圆角、上游三层阴影和 60ms 淡入。
 - **Phase 4：基本完成**。`trapFocus` 已从编辑器透传；`drawFocusRingMode: SemiDrawFocusRingMode.noEditor` 已实现并有测试；`getBounds(null, null)` 含表头与滚动偏移；`getMouseArgsForPosition` 改回原始坐标并另留 business 版本；追加行列改为一帧检查 + 50/150/350ms 退避（500ms 截止）；`emit` 的 copy/paste 经核对与上游一致；`scrollTo` 支持 cell/px 目标、padding、`hAlign/vAlign`、轴向与 `behavior: smooth` 动画（像素级对齐需 `smoothScrollX/Y: true`）；剪贴板新增可注入 `writeHtml` 平台钩子；粘贴不再强制依赖 `getCellsForSelection`；浮层支持 `isOutsideClick`；异步取数的 `SemiCancellationSignal` 已核对存在；`onCellFocused` 仅由无障碍焦点触发（已有语义动作测试）。待继续：`damage/updateCells` 局部刷新（Flutter 整层重画限制）。

@@ -140,6 +140,7 @@
 - [x] sticky scroll（缩进祖先行，最多 3 行）
 - [x] content widget（简化：模型位置锚定、随滚动）
 - [x] overlay widget（视口对齐 + 偏移）
+- [x] goto line（Ctrl/Cmd+G，行号输入与滚动定位）
 - [ ] view zone / block decoration
 - [x] 基础右键菜单（撤销/重做/剪切/复制/粘贴/全选）
 - [x] Ctrl/Cmd+滚轮缩放（mouseWheelZoom）
