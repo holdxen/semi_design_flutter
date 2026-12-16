@@ -279,14 +279,41 @@ void main() {
       expect(recorder.calls, contains('rect(50,20,350,20)'));
     });
 
-    test('is skipped when unfocused', () {
+    test(
+      'still paints when unfocused (renderLineHighlightOnlyWhenFocus=false)',
+      () {
+        final _Recorder recorder = _Recorder();
+        final Document doc = Document.create('a\nb');
+        const EditorCurrentLineLayer layer = EditorCurrentLineLayer(
+          color: Color(0xFFEEEEEE),
+        );
+
+        layer.paint(_context(recorder, doc, focused: false));
+        expect(recorder.calls, contains('rect(50,0,350,20)'));
+      },
+    );
+
+    test('renderOnFocus skips the layer when unfocused', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('a\nb');
       const EditorCurrentLineLayer layer = EditorCurrentLineLayer(
         color: Color(0xFFEEEEEE),
+        renderOnFocus: true,
       );
 
       layer.paint(_context(recorder, doc, focused: false));
+      expect(recorder.calls, isEmpty);
+    });
+
+    test('hides the content highlight while a selection exists', () {
+      final _Recorder recorder = _Recorder();
+      final Document doc = Document.create('abc');
+      const EditorCurrentLineLayer layer = EditorCurrentLineLayer(
+        color: Color(0xFFEEEEEE),
+        borderColor: Color(0xFFCCCCCC),
+      );
+
+      layer.paint(_context(recorder, doc, selection: Range(1, 1, 1, 3)));
       expect(recorder.calls, isEmpty);
     });
 

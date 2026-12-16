@@ -12,7 +12,8 @@
 - **M0 发现**：Monaco standalone 的真实默认值以 `editor.api.js` 覆盖为准（`wrappingIndent=none`、`glyphMargin=false`、`autoIndent=advanced`、`overviewRulerLanes=2`）；VS Code 1.148 的 180 个 option key 中有 6 个不在 Monaco 0.57 的 `EditorOptions` 中，M8 需单独标注。
 - **M1 进展（2026-12-16，round 1）**：`vs` / `vs-dark` 的 token 主题已切换为 VS Code `light_vs` / `dark_vs` 的 TextMate 主题（`upstream_textmate_themes.dart`，G-1.1）；选区非空时活动端仍绘制光标（G-2.17）；按操作类型切分撤销组（G-3.3）；移动/删除按 code point 处理代理对（G-3.4）。`gaps.md` 中 4 条已 `verified`，M1 剩余 10 条。
 - **M1 进展（2026-12-16，round 2）**：缩进参考线接上默认数据源（G-2.2）；选区变化后在视图层自动 reveal 光标（G-3.5）；默认键位改为平台表，消除 Ctrl/Meta 双绑（G-4.1）；查找/替换/跳转快捷键按平台修正，macOS Ctrl+H 回归 deleteLeft（G-4.2）。多光标键入已作用于全部光标、左右键折叠选区已完成（G-3.1/G-3.2 标为 `in_progress`，IME 组合与折行纵向移动待办）。`gaps.md` 现为 **8 verified / 2 in_progress / 68 open**。
-- **下一步**：M1 剩余 5 条 P0：G-2.1 view line 坐标、G-7.1 默认值、G-1.2 当前行、G-3.1 的 IME 部分、G-3.2 的折行纵向移动；以及 P1 的 G-2.3 默认字体。
+- **M1 进展（2026-12-16，round 3）**：当前行高亮改为上游语义（G-1.2）：`vs` / `vs-dark` 使用 2px `editor.lineHighlightBorder`、无背景填充；有选区时隐藏内容区高亮；`renderLineHighlightOnlyWhenFocus=false`（失焦仍显示），并保留 `renderOnFocus` 供显式模式切换。`gaps.md` 现为 **9 verified / 2 in_progress / 67 open**。
+- **下一步**：M1 剩余 4 条 P0：G-2.1 view line 坐标、G-7.1 默认值、G-3.1 的 IME 部分、G-3.2 的折行纵向移动；以及 P1 的 G-2.3 默认字体。
 
 ## 已确认的决策（2026-12-16）
 

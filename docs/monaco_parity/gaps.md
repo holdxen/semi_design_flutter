@@ -20,7 +20,7 @@
 | ID | 级别 | 类型 | 标题 | 里程碑 | 状态 | 关闭测试 |
 |---|---|---|---|---|---|---|
 | G-1.1 | P0 | A | token 规则直接拿 Monaco token 名当 TextMate scope，配色系统性错乱 | M1 | verified | monaco_builtin_themes_test |
-| G-1.2 | P0 | A | 当前行高亮画成整行实心填充，上游默认是 2px 边框 | M1 | open | |
+| G-1.2 | P0 | A | 当前行高亮画成整行实心填充，上游默认是 2px 边框 | M1 | verified | layer_stack_test + monaco_builtin_themes_test |
 | G-1.3 | P1 | A | 光标颜色取 `editor.foreground`，行号颜色用前景色 55% 透明度 | M2 | open | |
 | G-1.4 | P1 | A | 诊断、查找和辅助色大量硬编码，不随主题切换 | M2 | open | |
 | G-1.5 | P1 | A | 浮层表面色与选中色用错主题键 | M2 | open | |
