@@ -18,11 +18,9 @@ import 'editor_line_metrics.dart';
 
 /// Scroll position plus the extents it is clamped against.
 class EditorScrollState extends ChangeNotifier {
-  EditorScrollState({
-    double scrollTop = 0,
-    double scrollLeft = 0,
-  })  : _scrollTop = scrollTop,
-        _scrollLeft = scrollLeft;
+  EditorScrollState({double scrollTop = 0, double scrollLeft = 0})
+    : _scrollTop = scrollTop,
+      _scrollLeft = scrollLeft;
 
   double _scrollTop;
   double _scrollLeft;
@@ -71,8 +69,7 @@ class EditorScrollState extends ChangeNotifier {
 
     final double clampedTop = _clampTop(_scrollTop);
     final double clampedLeft = _clampLeft(_scrollLeft);
-    final bool changed =
-        clampedTop != _scrollTop || clampedLeft != _scrollLeft;
+    final bool changed = clampedTop != _scrollTop || clampedLeft != _scrollLeft;
     _scrollTop = clampedTop;
     _scrollLeft = clampedLeft;
     return changed;
@@ -143,7 +140,8 @@ class EditorScrollState extends ChangeNotifier {
   }
 
   @override
-  String toString() => 'EditorScrollState(top: $scrollTop, left: $scrollLeft, '
+  String toString() =>
+      'EditorScrollState(top: $scrollTop, left: $scrollLeft, '
       'viewport: ${viewportWidth}x$viewportHeight, '
       'content: ${contentWidth}x$contentHeight)';
 }
@@ -171,24 +169,23 @@ void registerWheelScroll(
   double stepY = 60,
 }) {
   if (event is! PointerScrollEvent) return;
-  GestureBinding.instance.pointerSignalResolver.register(
-    event,
-    (PointerSignalEvent resolved) {
-      if (resolved is! PointerScrollEvent) return;
-      applyWheelScroll(
-        scroll,
-        dx: resolved.scrollDelta.dx,
-        dy: resolved.scrollDelta.dy,
-        shiftPressed: shiftPressed,
-        altPressed: altPressed,
-        sensitivity: sensitivity,
-        fastSensitivity: fastSensitivity,
-        predominantAxis: predominantAxis,
-        stepX_: stepX,
-        stepY_: stepY,
-      );
-    },
-  );
+  GestureBinding.instance.pointerSignalResolver.register(event, (
+    PointerSignalEvent resolved,
+  ) {
+    if (resolved is! PointerScrollEvent) return;
+    applyWheelScroll(
+      scroll,
+      dx: resolved.scrollDelta.dx,
+      dy: resolved.scrollDelta.dy,
+      shiftPressed: shiftPressed,
+      altPressed: altPressed,
+      sensitivity: sensitivity,
+      fastSensitivity: fastSensitivity,
+      predominantAxis: predominantAxis,
+      stepX_: stepX,
+      stepY_: stepY,
+    );
+  });
 }
 
 /// Applies a wheel event's deltas to [scroll].

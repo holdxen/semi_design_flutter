@@ -22,6 +22,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
+        PointerDeviceKind,
         PointerHoverEvent,
         PointerScrollEvent,
         PointerSignalEvent,
@@ -655,8 +656,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     } else {
       linesPerSecond = math.max(200, viewportLines * (7 + outsideLines));
     }
-    final double pixelsPerFrame =
-        linesPerSecond * lineHeight * (16 / 1000);
+    final double pixelsPerFrame = linesPerSecond * lineHeight * (16 / 1000);
     return direction * pixelsPerFrame;
   }
 
@@ -1141,6 +1141,58 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     controller.setSelections(next);
   }
 
+  void _dropDraggedText(Offset localPosition) {
+    final MonacoEditorController? controller = widget.controller;
+    final Range? source = _textDragSource;
+    _isDraggingText = false;
+    _pendingTextDrag = false;
+    _textDragSource = null;
+    _textDragPosition = null;
+    _pressPosition = null;
+    if (controller == null || source == null) return;
+    final Position? target = _modelPositionAt(localPosition);
+    if (target == null) return;
+    final String value = widget.document.getValue();
+    final int start = widget.document.getOffsetAt(
+      source.startLineNumber,
+      source.startColumn,
+    );
+    final int end = widget.document.getOffsetAt(
+      source.endLineNumber,
+      source.endColumn,
+    );
+    if (end <= start) return;
+    final String selected = value.substring(start, end);
+    int targetOffset = widget.document.getOffsetAt(
+      target.lineNumber,
+      target.column,
+    );
+    final bool copy = _ctrlOrMetaPressed();
+    String next;
+    int caret;
+    if (copy) {
+      final int insert = targetOffset.clamp(0, value.length);
+      next = value.substring(0, insert) + selected + value.substring(insert);
+      caret = insert + selected.length;
+    } else {
+      if (targetOffset >= start && targetOffset <= end) targetOffset = end;
+      final String without = value.substring(0, start) + value.substring(end);
+      int insert = targetOffset <= start
+          ? targetOffset
+          : targetOffset - selected.length;
+      insert = insert.clamp(0, without.length);
+      next =
+          without.substring(0, insert) + selected + without.substring(insert);
+      caret = insert + selected.length;
+    }
+    controller.applyTextInput(
+      next,
+      selectionAnchorOffset: caret,
+      selectionExtentOffset: caret,
+      closeUndoGroup: true,
+    );
+  }
+
   /// Selects the whole document.
   ///
   /// 1:1: `ViewController._selectAll` — reached by a fourth click or Cmd/Ctrl+A.
@@ -1291,13 +1343,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         widget.onZoomChange != null) {
       // Claim the event so the page around the editor does not scroll while
       // zooming (upstream calls preventDefault/stopPropagation).
-      GestureBinding.instance.pointerSignalResolver.register(
-        event,
-        (PointerSignalEvent resolved) {
-          if (resolved is! PointerScrollEvent) return;
-          _applyZoomWheel(resolved.scrollDelta.dy);
-        },
-      );
+      GestureBinding.instance.pointerSignalResolver.register(event, (
+        PointerSignalEvent resolved,
+      ) {
+        if (resolved is! PointerScrollEvent) return;
+        _applyZoomWheel(resolved.scrollDelta.dy);
+      });
       return;
     }
     _zoomWheelAccumulator = 0;
@@ -1319,7 +1370,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (dy == 0) return;
     final DateTime now = DateTime.now();
     final DateTime? last = _lastZoomWheelTime;
-    if (last == null || now.difference(last) > const Duration(milliseconds: 50)) {
+    if (last == null ||
+        now.difference(last) > const Duration(milliseconds: 50)) {
       _zoomWheelAccumulator = 0;
     }
     _lastZoomWheelTime = now;
@@ -1555,7 +1607,33 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 return;
               }
             }
+            // Pressing inside an existing selection starts a text drag; a
+            // click without movement is resolved on pointer-up.
+            final MonacoEditorController? controller = widget.controller;
+            final Position? target = _modelPositionAt(event.localPosition);
+            if (controller != null &&
+                target != null &&
+                !_altPressed() &&
+                !_shiftPressed()) {
+              final Selection primary = controller.primarySelection;
+              final bool nonEmpty =
+                  primary.startLineNumber != primary.endLineNumber ||
+                  primary.startColumn != primary.endColumn;
+              final Range source = primary.getRange();
+              if (nonEmpty && _positionInRange(source, target)) {
+                _pendingTextDrag = true;
+                _textDragSource = source;
+                _textDragPosition = event.localPosition;
+                return;
+              }
+            }
             _handleTapDown(event.localPosition);
+          },
+          onPointerUp: (PointerUpEvent event) {
+            if (_pendingTextDrag && !_isDraggingText) {
+              _pendingTextDrag = false;
+              _handleTapDown(_pressPosition ?? event.localPosition);
+            }
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -1578,6 +1656,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               if (_activePointerKind == PointerDeviceKind.touch) {
                 _isTouchScrolling = true;
                 _touchLastPosition = details.localPosition;
+                return;
+              }
+              if (_pendingTextDrag) {
+                _pendingTextDrag = false;
+                _isDraggingText = true;
+                _textDragPosition = details.localPosition;
                 return;
               }
               if (widget.focusable) _focus.requestFocus();
@@ -1611,6 +1695,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 _touchLastPosition = null;
                 return;
               }
+              if (_isDraggingText) {
+                _dropDraggedText(details.localPosition);
+                return;
+              }
               if (_isColumnDragging) {
                 _isColumnDragging = false;
                 _columnDragStart = null;
@@ -1624,6 +1712,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               if (_isTouchScrolling) {
                 _isTouchScrolling = false;
                 _touchLastPosition = null;
+                return;
+              }
+              if (_isDraggingText || _pendingTextDrag) {
+                _isDraggingText = false;
+                _pendingTextDrag = false;
+                _textDragSource = null;
+                _textDragPosition = null;
+                _pressPosition = null;
                 return;
               }
               if (_isColumnDragging) {
@@ -1641,6 +1737,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 final Offset delta = details.localPosition - last;
                 _touchLastPosition = details.localPosition;
                 _scroll.scrollBy(dx: -delta.dx, dy: -delta.dy);
+                return;
+              }
+              if (_isDraggingText) {
+                _textDragPosition = details.localPosition;
                 return;
               }
               if (_isColumnDragging) {

@@ -3644,8 +3644,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         fallback: _theme.colors.foreground,
                       ),
                       onLineTap: _handleGutterLineTap,
-                      wheelSensitivity:
-                          options.mouseWheelScrollSensitivity,
+                      wheelSensitivity: options.mouseWheelScrollSensitivity,
                       fastScrollSensitivity: options.fastScrollSensitivity,
                       scrollPredominantAxis: options.scrollPredominantAxis,
                     ),
@@ -3705,9 +3704,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                                 options.scrollBeyondLastLine,
                                             scrollBeyondLastColumn:
                                                 options.scrollBeyondLastColumn,
-                                            mouseWheelScrollSensitivity:
-                                                options
-                                                    .mouseWheelScrollSensitivity,
+                                            mouseWheelScrollSensitivity: options
+                                                .mouseWheelScrollSensitivity,
                                             fastScrollSensitivity:
                                                 options.fastScrollSensitivity,
                                             scrollPredominantAxis:
