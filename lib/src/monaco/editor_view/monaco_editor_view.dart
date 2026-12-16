@@ -1041,6 +1041,28 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     return <Range>[_primarySelection];
   }
 
+  /// Active-end positions matching [_selections]. Controls and the legacy
+  /// selection controller both know which end is active; a normalized Range
+  /// does not, so the caret layer needs these separately.
+  List<Position> get _caretPositions {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller != null) {
+      final List<Position> fromController = <Position>[
+        for (final Selection selection in controller.selections)
+          selection.getPosition(),
+      ];
+      if (fromController.isNotEmpty) return fromController;
+    }
+    final List<Range>? given = widget.selections;
+    if (given != null && given.isNotEmpty) {
+      return <Position>[
+        for (final Range range in given)
+          Position(range.endLineNumber, range.endColumn),
+      ];
+    }
+    return <Position>[_selection.caret];
+  }
+
   Range get _primarySelection {
     final MonacoEditorController? controller = widget.controller;
     if (controller != null) return controller.primarySelection.getRange();
@@ -1292,6 +1314,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                         document: widget.document,
                         selection: _primarySelection,
                         selections: _selections,
+                        caretPositions: _caretPositions,
                         focused: _focus.hasFocus,
                       ),
                     ),
@@ -1336,6 +1359,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                           document: widget.document,
                           selection: _primarySelection,
                           selections: _selections,
+                          caretPositions: _caretPositions,
                           focused: _focus.hasFocus,
                         ),
                       ),
@@ -1475,6 +1499,7 @@ class EditorLayerStackView extends StatefulWidget {
     required this.document,
     required this.selection,
     required this.selections,
+    required this.caretPositions,
     required this.focused,
   });
 
@@ -1483,6 +1508,7 @@ class EditorLayerStackView extends StatefulWidget {
   final Document document;
   final Range selection;
   final List<Range> selections;
+  final List<Position> caretPositions;
   final bool focused;
 
   @override
@@ -1517,6 +1543,7 @@ class _EditorLayerStackViewState extends State<EditorLayerStackView> {
         document: widget.document,
         selection: widget.selection,
         selections: widget.selections,
+        caretPositions: widget.caretPositions,
         focused: widget.focused,
       ),
     );
@@ -1530,6 +1557,7 @@ class _LayerStackPainter extends CustomPainter {
     required this.document,
     required this.selection,
     required this.selections,
+    required this.caretPositions,
     required this.focused,
   });
 
@@ -1538,6 +1566,7 @@ class _LayerStackPainter extends CustomPainter {
   final Document document;
   final Range selection;
   final List<Range> selections;
+  final List<Position> caretPositions;
   final bool focused;
 
   @override
@@ -1549,6 +1578,7 @@ class _LayerStackPainter extends CustomPainter {
         geometry: geometry,
         selection: selection,
         selections: selections,
+        caretPositions: caretPositions,
         focused: focused,
       ),
     );
@@ -1561,7 +1591,17 @@ class _LayerStackPainter extends CustomPainter {
       oldDelegate.focused != focused ||
       oldDelegate.selection != selection ||
       oldDelegate.selections != selections ||
+      !_samePositions(oldDelegate.caretPositions, caretPositions) ||
       oldDelegate.document.getVersionId() != document.getVersionId();
+}
+
+bool _samePositions(List<Position> a, List<Position> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 /// A thin adapter so the caret layer can be built from the same enum the render
@@ -1606,9 +1646,14 @@ class _CaretLayer extends EditorLayer {
     final bool blinkAsFocused = context.focused || alwaysVisible;
 
     final EditorLayerGeometry g = context.geometry;
-    for (final Range selection in context.selections) {
-      if (!selection.isEmptyRange()) continue;
-      final int line = selection.startLineNumber;
+    final List<Position> carets = context.caretPositions.isNotEmpty
+        ? context.caretPositions
+        : <Position>[
+            for (final Range selection in context.selections)
+              Position(selection.endLineNumber, selection.endColumn),
+          ];
+    for (final Position caret in carets) {
+      final int line = caret.lineNumber;
       if (!g.isLineVisible(line)) continue;
 
       // Wrap into the animation's span. `frameAt` treats `elapsed >= total` as "the
@@ -1628,7 +1673,7 @@ class _CaretLayer extends EditorLayer {
       if (frame.isInvisible) continue;
 
       // Same reasoning as the selection layer: exact offsets when available.
-      final double left = g.columnLeft(selection.startColumn, lineNumber: line);
+      final double left = g.columnLeft(caret.column, lineNumber: line);
       final double top = g.lineTop(line);
       final Paint paint = Paint()
         ..color = color.withValues(alpha: color.a * frame.opacity)

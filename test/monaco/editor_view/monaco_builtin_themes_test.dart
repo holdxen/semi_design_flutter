@@ -91,6 +91,14 @@ void main() {
       final ScopeStack string =
           ScopeStack.from(<String>['source.dart', 'string.quoted.dart'])!;
       expect(colors[theme.match(string)!.foregroundId], '#A31515');
+
+      final ScopeStack number =
+          ScopeStack.from(<String>['source.dart', 'constant.numeric.dart'])!;
+      expect(colors[theme.match(number)!.foregroundId], '#098658');
+
+      final ScopeStack tag =
+          ScopeStack.from(<String>['source.dart', 'entity.name.tag.dart'])!;
+      expect(colors[theme.match(tag)!.foregroundId], '#800000');
     });
 
     test('vs-dark token theme resolves defaults and token rules', () {
@@ -108,11 +116,15 @@ void main() {
 
       final ScopeStack comment =
           ScopeStack.from(<String>['source.dart', 'comment.line.dart'])!;
-      expect(colors[theme.match(comment)!.foregroundId], '#608B4E');
+      expect(colors[theme.match(comment)!.foregroundId], '#6A9955');
 
       final ScopeStack string =
           ScopeStack.from(<String>['source.dart', 'string.quoted.dart'])!;
       expect(colors[theme.match(string)!.foregroundId], '#CE9178');
+
+      final ScopeStack number =
+          ScopeStack.from(<String>['source.dart', 'constant.numeric.dart'])!;
+      expect(colors[theme.match(number)!.foregroundId], '#B5CEA8');
     });
 
     test('font style rules are ported', () {

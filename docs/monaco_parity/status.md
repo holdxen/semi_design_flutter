@@ -3,6 +3,11 @@
 > 最后更新：2026-12-16（M0/M1 完成，M2 进行中；折叠/折行/多 change 增量与可变行高 ViewLayout 按决策推迟到 M6）。状态取值：`未开始` / `部分` / `已支持`。
 > 自动清单见同目录的 `options.md`、`commands.md`、`contribs.md`、`view_parts.md`、`providers.md`。
 > 每完成一个里程碑更新一次本表；不要用自动生成脚本覆盖本文件。
+>
+> **2026-12-16 上游对齐修订**：本表的“已支持/部分”与实现存在漂移（见
+> `docs/monaco_upstream_appearance_behavior_diff.md`）。新的逐条 backlog 在
+> `docs/monaco_parity/gaps.md`，对齐计划在 `docs/monaco_upstream_parity_plan.md`；
+> 本表将在 M8 按实际代码重新校准，期间以 gaps.md 的 `verified` 状态为准。
 
 ## 编辑内核
 

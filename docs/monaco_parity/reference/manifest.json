@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T06:53:19.831Z",
+  "generatedAt": "2026-12-16T06:57:34.916Z",
   "platform": "mac",
   "monacoHome": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor",
   "monacoVersion": "0.57.0",
@@ -15,5 +15,10 @@
     "font14-wrap",
     "dark-font14-selection"
   ],
-  "optionsCount": 174
+  "optionsCount": 174,
+  "keybindingCounts": {
+    "mac": 379,
+    "win": 313,
+    "linux": 306
+  }
 }

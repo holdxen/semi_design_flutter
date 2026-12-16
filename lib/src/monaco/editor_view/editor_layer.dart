@@ -22,6 +22,7 @@
 import 'dart:ui' show Canvas, Rect, Size;
 
 import '../textbuffer/document.dart';
+import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 
 /// The layers this editor paints, in ascending paint order.
@@ -140,6 +141,7 @@ class EditorLayerContext {
     required this.selection,
     required this.selections,
     required this.focused,
+    this.caretPositions = const <Position>[],
   });
 
   final Canvas canvas;
@@ -151,6 +153,12 @@ class EditorLayerContext {
 
   /// All selections, primary first.
   final List<Range> selections;
+
+  /// Active-end positions for each selection, in the same order as
+  /// [selections]. A non-empty selection still draws a caret at its active
+  /// end in Monaco; without these positions a normalized [Range] cannot tell
+  /// which end is active.
+  final List<Position> caretPositions;
 
   /// Whether the editor has focus (a caret is hidden when it does not).
   final bool focused;

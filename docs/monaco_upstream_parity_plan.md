@@ -5,6 +5,13 @@
 > 计划日期：2026-12-16
 > 估算口径：1 名全职工程师；人日为粗估，范围 ±30%
 
+## 执行状态
+
+- **M0 基础设施完成（2026-12-16）**：上游参考捕获器 `tool/monaco_reference/capture.mjs`、参考快照 `docs/monaco_parity/reference/`（174 个 Monaco 0.57 runtime options、model defaults、三平台键位、4 套内置主题、6 个 VS Code TextMate 主题、5 个布局场景与截图）、gap registry `docs/monaco_parity/gaps.md`（78 条）、Dart 侧默认值对比与 gap 覆盖测试已完成；`flutter test test/monaco` 全绿（998 passed / 118 skipped）。
+- **M0 收尾项**：G-1.1（token 配色）与 G-2.1（折叠/折行坐标）的对照测试与首次失败复现留作 M1 的第一个 PR；`parity_report.dart` 已能报告默认值差异（当前 8 项）。
+- **M0 发现**：Monaco standalone 的真实默认值以 `editor.api.js` 覆盖为准（`wrappingIndent=none`、`glyphMargin=false`、`autoIndent=advanced`、`overviewRulerLanes=2`）；VS Code 1.148 的 180 个 option key 中有 6 个不在 Monaco 0.57 的 `EditorOptions` 中，M8 需单独标注。
+- **下一步**：M1（P0 纠偏）；M1 的第一个 PR 从 G-1.1 token 主题映射与 G-2.1 view line 坐标开始。
+
 ## 已确认的决策（2026-12-16）
 
 - **D1 参照对象**：按建议，以 **Monaco standalone 0.57 的编辑器行为** + **VS Code 1.148 默认 TextMate 主题颜色**为基准；M0 参考捕获器先验证“TextMate 语法 + 内置主题”的真实上游颜色。选项默认值以 Monaco standalone 的覆盖为准（`MonacoEditorOptions` 对齐 `editor.api.js` 覆盖后的值）。
@@ -110,11 +117,13 @@
 
 ### M0 — 基准与对拍基础设施（4–5 人日）
 
-1. 固化版本与文档：在上游 checkout 记录 commit；`tool/monaco_parity/extract.py` 扩展输出：
-   - `options.json`：180 个 key 的默认值、类型、值域、平台差异；
-   - `keybindings.json`：每平台每命令的 primary/secondary、when、precondition；
-   - `themes.json`：`vs` / `vs-dark` / `hc-black` / `hc-light` 的 colors、token rules、颜色注册表默认值；
-   - `css.json`：字号/行高/行号/滚动条/minimap/find/suggest/hover 的 CSS 常数。
+1. 固化版本与清单：`tool/monaco_parity/extract.py` 继续维护 180 个 key 的静态清单；运行时快照由 `tool/monaco_reference/capture.mjs` 生成：
+   - `defaults.json`：Monaco 0.57 实际的 174 个 `EditorOptions` 默认值（含 standalone 覆盖）；
+   - `model-defaults.json`：默认 `ITextModel` 选项（`tabSize`、`insertSpaces`、`trimAutoWhitespace`、括号着色选项）；
+   - `keybindings.json`：`mac` / `win` / `linux` 三平台由 `KeybindingsRegistry` 解析出的默认键位（command、when、weight、chord）；
+   - `themes.json`：`vs` / `vs_dark` / `hc_black` / `hc_light` 的 colors、token rules；
+   - `textmate-themes.json`：VS Code 1.148 默认 TextMate 主题 JSON（`light_vs`、`dark_vs`、`light_plus`、`dark_plus`、`hc_*`）；
+   - `layout.json` + `screenshots/`：运行时几何/颜色语义快照与截图（替代单独的 CSS 常数表，CSS 数值以计算样式和 `getLayoutInfo()` 为准）。
 2. 建 `tool/monaco_reference/`：
    - 用 Playwright 启动本地 Monaco 0.57，加载测试文档与测试主题/语法；
    - 场景：默认、主题切换、长短行、tab/CJK/emoji/CRLF、wrap/fold/scroll、各浮层、各输入序列；
