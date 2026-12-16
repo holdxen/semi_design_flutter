@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../../components/semi_button.dart';
 import '../../components/semi_input.dart';
 import '../internal/data_grid/render/semi_draw_text.dart';
-import '../internal/data_grid/semi_types.dart';
 import '../internal/data_grid_overlay_editor/private/semi_markdown_view.dart';
 import 'semi_cell_types.dart';
 
@@ -21,8 +20,8 @@ class SemiArticleCellData {
 /// `ArticleCell` (`article-cell-types.ts:8`).
 class SemiArticleCell extends SemiCustomCell<SemiArticleCellData> {
   const SemiArticleCell({
-    required SemiArticleCellData data,
-    bool readonly = false,
+    required super.data,
+    super.readonly,
     super.allowOverlay,
     super.lastUpdated,
     super.style,
@@ -31,7 +30,7 @@ class SemiArticleCell extends SemiCustomCell<SemiArticleCellData> {
     super.contentAlign,
     super.cursor,
     super.activationBehaviorOverride,
-  }) : super(data: data, copyData: '', readonly: readonly);
+  }) : super(copyData: '');
 
   @override
   SemiArticleCell withSpan(SemiSpan span) => SemiArticleCell(
