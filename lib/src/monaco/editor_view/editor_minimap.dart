@@ -103,9 +103,7 @@ class EditorMinimap extends StatelessWidget {
                     // Dragging moves the visible window: one minimap pixel is
                     // lineHeight / minimapLineHeight editor pixels.
                     scroll.scrollBy(
-                      dy: details.delta.dy *
-                          lineHeight /
-                          kMinimapLineHeight,
+                      dy: details.delta.dy * lineHeight / kMinimapLineHeight,
                     );
                   },
                   child: CustomPaint(
@@ -169,15 +167,15 @@ class _MinimapPainter extends CustomPainter {
     const double minimapLineHeight = kMinimapLineHeight;
     // Sample lines so very large documents do not paint one rect per line.
     final int step = math.max(1, (lineCount / size.height).ceil());
-    final double scrollOffset =
-        minimapScrollOffset(scrollTop, lineHeight);
+    final double scrollOffset = minimapScrollOffset(scrollTop, lineHeight);
+    final int firstSample =
+        ((scrollOffset / minimapLineHeight) ~/ step) * step + 1;
     final Paint linePaint = Paint()
       ..color = colors.foreground.withValues(alpha: 0.38);
-    for (int line = 1; line <= lineCount; line += step) {
+    for (int line = firstSample; line <= lineCount; line += step) {
       final String content = document.getLineContent(line);
       if (content.trim().isEmpty) continue;
-      final double y =
-          (line - 1) * minimapLineHeight - scrollOffset;
+      final double y = (line - 1) * minimapLineHeight - scrollOffset;
       if (y + minimapLineHeight < 0) continue;
       if (y > size.height) break;
       final double lineWidth = math.min(size.width, content.length * 1.1);

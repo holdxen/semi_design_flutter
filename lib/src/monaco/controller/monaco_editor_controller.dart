@@ -744,8 +744,7 @@ class _MonacoEditorController implements MonacoEditorController {
             (i == 0 || primaryWasCollapsed)) {
           final int candidateStart = offsets.start - oldChanged.length;
           if (candidateStart >= 0 &&
-              oldValue.substring(candidateStart, offsets.start) ==
-                  oldChanged) {
+              oldValue.substring(candidateStart, offsets.start) == oldChanged) {
             editStart = candidateStart;
             editEnd = offsets.start;
             caretBase = editStart + inserted.length;
@@ -865,13 +864,13 @@ class _MonacoEditorController implements MonacoEditorController {
     String editText = inserted;
     int selectionOffsetDelta = 0;
     if (oldChanged.isEmpty && inserted.length == 1) {
-      final ({int start, int end, String text, int caretDelta})? autoIndentEdit =
-          _typingAutoIndentEdit(
-            oldValue: oldValue,
-            prefix: prefix,
-            oldEndOffset: oldEndOffset,
-            inserted: inserted,
-          );
+      final ({int start, int end, String text, int caretDelta})?
+      autoIndentEdit = _typingAutoIndentEdit(
+        oldValue: oldValue,
+        prefix: prefix,
+        oldEndOffset: oldEndOffset,
+        inserted: inserted,
+      );
       if (autoIndentEdit != null) {
         editStart = autoIndentEdit.start;
         editEnd = autoIndentEdit.end;
@@ -1016,12 +1015,11 @@ class _MonacoEditorController implements MonacoEditorController {
     String oldValue,
     List<DocumentContentChange> changes,
   ) {
-    final List<DocumentContentChange> sorted = List<DocumentContentChange>.of(
-      changes,
-    )..sort(
-        (DocumentContentChange a, DocumentContentChange b) =>
-            a.rangeOffset.compareTo(b.rangeOffset),
-      );
+    final List<DocumentContentChange> sorted =
+        List<DocumentContentChange>.of(changes)..sort(
+          (DocumentContentChange a, DocumentContentChange b) =>
+              a.rangeOffset.compareTo(b.rangeOffset),
+        );
     int mapOffset(int offset) {
       int delta = 0;
       for (final DocumentContentChange change in sorted) {
@@ -1060,12 +1058,11 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _transformAutoClosedPairs(List<DocumentContentChange> changes) {
     if (_autoClosedPairs.isEmpty || changes.isEmpty) return;
-    final List<DocumentContentChange> sorted = List<DocumentContentChange>.of(
-      changes,
-    )..sort(
-        (DocumentContentChange a, DocumentContentChange b) =>
-            a.rangeOffset.compareTo(b.rangeOffset),
-      );
+    final List<DocumentContentChange> sorted =
+        List<DocumentContentChange>.of(changes)..sort(
+          (DocumentContentChange a, DocumentContentChange b) =>
+              a.rangeOffset.compareTo(b.rangeOffset),
+        );
     for (final DocumentContentChange change in sorted) {
       final int start = change.rangeOffset;
       final int oldEnd = start + change.rangeLength;
@@ -1131,6 +1128,16 @@ class _MonacoEditorController implements MonacoEditorController {
     _register(
       'editor.action.selectAll',
       (Object? _) => _selectAll(),
+      allowReadOnly: true,
+    );
+    _register(
+      'cancelSelection',
+      (Object? _) => _cancelSelection(),
+      allowReadOnly: true,
+    );
+    _register(
+      'removeSecondaryCursors',
+      (Object? _) => _removeSecondaryCursors(),
       allowReadOnly: true,
     );
     _register('undo', (Object? _) => _document.undo(), allowReadOnly: false);
@@ -1502,8 +1509,7 @@ class _MonacoEditorController implements MonacoEditorController {
         );
         final bool atEndOfViewLine = viewPosition.column == viewLineMax;
         final bool atEndOfWrappedLine =
-            viewLineMax - viewPosition.column ==
-            modelLineMax - position.column;
+            viewLineMax - viewPosition.column == modelLineMax - position.column;
         memory.clear();
         if (atEndOfViewLine || atEndOfWrappedLine) {
           return Position(position.lineNumber, modelLineMax);
@@ -1984,8 +1990,9 @@ class _MonacoEditorController implements MonacoEditorController {
     final Position position = _document.getPositionAt(offset);
     final String line = _document.getLineContent(position.lineNumber);
     final String text = _document.getValue();
-    final String textAfterCaret =
-        offset < text.length ? text.substring(offset) : '';
+    final String textAfterCaret = offset < text.length
+        ? text.substring(offset)
+        : '';
     return auto_closing.shouldAutoClosePair(
       pair: pair,
       lineContent: line,
@@ -2051,9 +2058,7 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     if (ch.length != 1) return false;
     final List<CharacterPair> pairs = _autoClosingPairs();
-    if (!pairs.any(
-      (CharacterPair p) => p.close == ch && p.close.length == 1,
-    )) {
+    if (!pairs.any((CharacterPair p) => p.close == ch && p.close.length == 1)) {
       return false;
     }
     final String value = _document.getValue();
@@ -2115,15 +2120,18 @@ class _MonacoEditorController implements MonacoEditorController {
       _pruneAutoClosedPairs();
       return _autoClosedPairs.any(
         (_AutoClosedPair pair) =>
-            pair.closeStart == caretOffset &&
-            pair.openStart == caretOffset - 1,
+            pair.closeStart == caretOffset && pair.openStart == caretOffset - 1,
       );
     }
     return true;
   }
 
   @override
-  bool canSurroundSelection(CharacterPair pair, int startOffset, int endOffset) {
+  bool canSurroundSelection(
+    CharacterPair pair,
+    int startOffset,
+    int endOffset,
+  ) {
     if (endOffset <= startOffset) return false;
     final bool isQuote = pair.open == pair.close;
     final MonacoAutoSurround surround = _options.autoSurround;
@@ -2303,12 +2311,7 @@ class _MonacoEditorController implements MonacoEditorController {
         endLineText.codeUnitAt(endColumn - 2) >= 0xD800 &&
         endLineText.codeUnitAt(endColumn - 2) <= 0xDBFF;
     if (!startInsideSurrogatePair && !endInsideSurrogatePair) {
-      return Range(
-        startLineNumber,
-        startColumn,
-        endLineNumber,
-        endColumn,
-      );
+      return Range(startLineNumber, startColumn, endLineNumber, endColumn);
     }
     if (startLineNumber == endLineNumber && startColumn == endColumn) {
       final int col = startColumn - 1 < 1 ? 1 : startColumn - 1;
@@ -2323,12 +2326,7 @@ class _MonacoEditorController implements MonacoEditorController {
       );
     }
     if (startInsideSurrogatePair) {
-      return Range(
-        startLineNumber,
-        startColumn - 1,
-        endLineNumber,
-        endColumn,
-      );
+      return Range(startLineNumber, startColumn - 1, endLineNumber, endColumn);
     }
     return Range(startLineNumber, startColumn, endLineNumber, endColumn + 1);
   }
@@ -2578,9 +2576,7 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     int end = indentation.length;
     int remove = tabSize;
-    while (remove > 0 &&
-        end > 0 &&
-        indentation.codeUnitAt(end - 1) == 0x20) {
+    while (remove > 0 && end > 0 && indentation.codeUnitAt(end - 1) == 0x20) {
       end--;
       remove--;
     }
@@ -2590,8 +2586,7 @@ class _MonacoEditorController implements MonacoEditorController {
   /// Port of the `decreaseIndentPattern` branch of `getIndentActionForType`
   /// (`autoIndent.ts:360-420`): typing a character that makes the line match
   /// `decreaseIndentPattern` outdents the line to its inherited indentation.
-  ({int start, int end, String text, int caretDelta})?
-  _typingAutoIndentEdit({
+  ({int start, int end, String text, int caretDelta})? _typingAutoIndentEdit({
     required String oldValue,
     required int prefix,
     required int oldEndOffset,
@@ -2827,7 +2822,8 @@ class _MonacoEditorController implements MonacoEditorController {
         }
         String append;
         if (appendText.isEmpty) {
-          append = (action == OnEnterAction.indent ||
+          append =
+              (action == OnEnterAction.indent ||
                   action == OnEnterAction.indentOutdent)
               ? indentUnit
               : '';
@@ -4049,8 +4045,7 @@ class _MonacoEditorController implements MonacoEditorController {
   /// reuse the same engine.
   bool _applyUserEditPlans(List<_EditPlan> plans, {String? groupType}) {
     if (plans.isEmpty) return false;
-    final String resolvedGroupType =
-        groupType ?? _activeCommandId ?? 'command';
+    final String resolvedGroupType = groupType ?? _activeCommandId ?? 'command';
     _prepareEditGroup(resolvedGroupType);
     final List<Selection> before = _cursors.selections;
     final List<ValidAnnotatedEditOperation> operations =
@@ -4139,6 +4134,27 @@ class _MonacoEditorController implements MonacoEditorController {
     _cursors.setSelections(<Selection>[
       Selection(1, 1, lastLine, _document.getLineMaxColumn(lastLine)),
     ]);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
+  void _cancelSelection() {
+    if (_cursors.selections.isEmpty) return;
+    _document.pushStackElement();
+    final Position active = _cursors.primarySelection.getPosition();
+    final List<Selection> before = _cursors.selections;
+    _cursors.setSelections(<Selection>[Selection.collapsed(active)]);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
+  void _removeSecondaryCursors() {
+    if (_cursors.length <= 1) return;
+    _document.pushStackElement();
+    final List<Selection> before = _cursors.selections;
+    _cursors.setSelections(<Selection>[_cursors.primarySelection]);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }

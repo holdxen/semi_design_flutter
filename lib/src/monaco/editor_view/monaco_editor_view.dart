@@ -433,6 +433,20 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     return row.localOffsetOfColumn(visual + 1);
   }
 
+  /// Display-text offset nearest to a content-space x coordinate.
+  ///
+  /// The row painter includes wrapped indentation, expanded tabs, and injected
+  /// inlay text, so its shaped caret positions are the source of truth whenever
+  /// that row is materialised. The fixed-cell fallback is retained for rows
+  /// outside the virtualised window.
+  int _displayOffsetAt(int rowNumber, double contentX, String rowText) {
+    final RenderEditorLine? row = _rowRenderObjects[rowNumber];
+    if (row != null) {
+      return (row.columnAtLocalOffset(contentX) - 1).clamp(0, rowText.length);
+    }
+    return (contentX / widget.metrics.charWidth).floor().clamp(0, rowText.length);
+  }
+
   /// Layers painted below the glyphs this frame.
   List<EditorLayer> _underlayLayers = const <EditorLayer>[];
 
@@ -1328,16 +1342,20 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         viewModel?.getLine(row).content ?? widget.document.getLineContent(row);
 
     final double contentX = localPosition.dx + _scroll.scrollLeft;
-    // `floor`, for the same reason as `_reportCaretAt`: character `i` spans
-    // `[i * charWidth, (i + 1) * charWidth)` and column `i + 1` is the caret before it.
-    int column =
-        (contentX / widget.metrics.charWidth).floor().clamp(0, rowText.length) +
+    // The rendered row includes indentation, tab expansion, and injected hints;
+    // remove those display-only prefixes when mapping the shaped offset back.
+    final int displayColumn = _displayOffsetAt(row, contentX, rowText);
+    final int indent = viewModel?.getLine(row).indent ?? 0;
+    int column = rawIndexForVisualColumn(
+          rowText,
+          (displayColumn - indent).clamp(0, rowText.length),
+          widget.tabSize,
+        ) +
         1;
     if (widget.inlayHints.isNotEmpty) {
       final int modelLine = viewModel?.getLine(row).modelLineNumber ?? row;
       final int startColumn = viewModel?.getLine(row).startColumn ?? 1;
       if (startColumn == 1 && _inlayHintsForLine(modelLine).isNotEmpty) {
-        final int displayColumn = (contentX / widget.metrics.charWidth).floor();
         column = _inlayModelColumnForDisplay(
           modelLine: modelLine,
           raw: rowText,
@@ -1378,16 +1396,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final String rowText =
         viewModel?.getLine(row).content ?? widget.document.getLineContent(row);
 
-    // Column from the horizontal offset.
-    //
-    // Character `i` occupies `[i * charWidth, (i + 1) * charWidth)`, and column `i + 1` is
-    // the caret position *before* it. Clicking the middle of character `i` therefore means
-    // "before character `i`" — column `i + 1` — which is `floor(x / charWidth) + 1`.
-    //
-    // `round()` was wrong: it mapped the centre of a cell (x = i*cw + cw/2) to i+1, i.e. one
-    // column past where the pointer was. Every click and every drag therefore reported a
-    // caret one column to the right, which is also why a drag looked like it selected the
-    // wrong text.
     final double contentX = localPosition.dx + _scroll.scrollLeft;
     final int indent =
         viewModel != null && row >= 1 && row <= viewModel.viewLineCount
@@ -1408,7 +1416,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         indent +
         visualColumnForRawIndex(rowText, rowText.length, widget.tabSize) +
         hintTotal;
-    final int displayColumn = (contentX / metrics.charWidth).floor().clamp(
+    final int displayColumn = _displayOffsetAt(row, contentX, rowText).clamp(
       0,
       maxDisplay,
     );

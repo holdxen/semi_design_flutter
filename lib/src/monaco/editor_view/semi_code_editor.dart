@@ -46,6 +46,7 @@ import '../language/semantic_tokens.dart';
 import '../language/signature_help.dart';
 import '../language/snippet.dart';
 import '../language/snippet_session.dart';
+import '../standalone/monaco.dart' show Monaco;
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
@@ -98,6 +99,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.contentWidgets = const <MonacoContentWidget>[],
     this.overlayWidgets = const <MonacoOverlayWidget>[],
     this.markers,
+    this.monaco,
     this.hoverService,
     this.completionService,
     this.signatureHelpService,
@@ -173,6 +175,10 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional marker service; its markers are drawn as underlines and overview
   /// marks for this editor's model (M7).
   final MarkerService? markers;
+
+  /// Standalone facade supplying global commands, keybindings and markers.
+  /// An explicit [markers] service takes priority over its marker service.
+  final Monaco? monaco;
 
   /// Optional hover service; results are shown in a small overlay (M7).
   final HoverService? hoverService;
@@ -253,6 +259,8 @@ class SemiCodeEditor extends StatefulWidget {
 }
 
 class _SemiCodeEditorState extends State<SemiCodeEditor> {
+  Monaco get _monaco => widget.monaco ?? Monaco.instance;
+  MarkerService get _markerService => widget.markers ?? _monaco.markers;
   MonacoEditorController? _ownedController;
   MonacoEditorController get _controller =>
       widget.controller ?? _ownedController!;
@@ -456,6 +464,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _lastPrimary = _controller.primarySelection;
     _suggestBaseValue = _controller.value;
     _controller.addListener(_onControllerChanged);
+    _monaco.attachEditor(_controller);
+    _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
     _focus.addListener(_onFocusChanged);
     _scroll.addListener(_onScrollForHover);
@@ -468,7 +478,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _rebuildViewModel();
     _createInputBridge();
     _createFindController();
-    widget.markers?.addListener(_onMarkersChanged);
+    _markerService.addListener(_onMarkersChanged);
     _renameFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
       if (event is KeyDownEvent &&
           event.logicalKey == LogicalKeyboardKey.escape) {
@@ -558,6 +568,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       oldWidget.controller,
       widget.controller,
     );
+    final bool monacoChanged = !identical(oldWidget.monaco, widget.monaco);
+    final Monaco oldMonaco = oldWidget.monaco ?? Monaco.instance;
+    final MonacoEditorController? previousController =
+        oldWidget.controller ?? _ownedController;
     if (controllerChanged) {
       _findController?.dispose();
       _findController = null;
@@ -565,6 +579,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _onControllerChanged,
       );
       (oldWidget.controller ?? _ownedController)?.attachViewModel(null);
+      if (previousController != null) {
+        oldMonaco.detachEditor(previousController);
+      }
       if (oldWidget.controller == null && widget.controller != null) {
         // Moving from an owned controller to an external one: release ours.
         _ownedController?.dispose();
@@ -579,10 +596,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         );
       }
       _controller.addListener(_onControllerChanged);
+      _monaco.attachEditor(_controller);
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
       _viewModel.dispose();
       _rebuildViewModel();
+    }
+
+    if (monacoChanged && !controllerChanged && previousController != null) {
+      oldMonaco.detachEditor(previousController);
+      _monaco.attachEditor(previousController);
+    }
+    if (monacoChanged) {
+      oldMonaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
+      _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
     }
 
     if (!identical(oldWidget.focusNode, widget.focusNode)) {
@@ -638,9 +665,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (controllerChanged) {
       _createFindController();
     }
-    if (!identical(oldWidget.markers, widget.markers)) {
-      oldWidget.markers?.removeListener(_onMarkersChanged);
-      widget.markers?.addListener(_onMarkersChanged);
+    final MarkerService oldMarkerService =
+        oldWidget.markers ?? (oldWidget.monaco ?? Monaco.instance).markers;
+    if (!identical(oldMarkerService, _markerService)) {
+      oldMarkerService.removeListener(_onMarkersChanged);
+      _markerService.addListener(_onMarkersChanged);
       setState(() {});
     }
     final bool foldingChanged = !_sameFoldingRegions(
@@ -736,7 +765,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _suggestScrollController.dispose();
     _signatureTimer?.cancel();
     _snippetSession?.dispose();
-    widget.markers?.removeListener(_onMarkersChanged);
+    _markerService.removeListener(_onMarkersChanged);
     _inputBridge?.dispose();
     _findController?.dispose();
     _findSearchController.dispose();
@@ -759,6 +788,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _lensTimer?.cancel();
     _semanticTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
+    _monaco.detachEditor(_controller);
+    _monaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.removeListener(_onGlobalThemeChanged);
     _focus.removeListener(_onFocusChanged);
     _controller.attachViewModel(null);
@@ -1030,6 +1061,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     setState(() {});
   }
 
+  void _onGlobalKeybindingsChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onControllerChanged(MonacoEditorChange change) {
     if (!mounted) return;
     if (change.options) {
@@ -1169,18 +1204,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         );
       }
     }
-    final MarkerService? markerService = widget.markers;
-    if (markerService != null) {
-      for (final MarkerData marker in markerService.markersFor(
-        _controller.model,
-      )) {
-        decorations.add(
-          EditorDecoration.underline(
-            range: marker.range,
-            color: _markerColor(marker.severity),
-          ),
-        );
-      }
+    for (final MarkerData marker in _markerService.markersFor(
+      _controller.model,
+    )) {
+      decorations.add(
+        EditorDecoration.underline(
+          range: marker.range,
+          color: _markerColor(marker.severity),
+        ),
+      );
     }
     if (_options.colorDecorators) {
       for (final MonacoColorInformation info in _documentColors) {
@@ -1228,7 +1260,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         final int? border =
             _theme.themeColors[isCurrent
                 ? 'editor.findMatchBorder'
-                : 'editor.findMatchHighlightBorder'];
+                : 'editor.findMatchHighlightBorder'] ??
+            _theme.themeColors['editor.findMatchBorder'];
         if (background == null && border != null) {
           // High-contrast themes only define the border (`editor.findMatchBorder`).
           decorations.add(
@@ -1328,18 +1361,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           .clamp(0.0, 1.0);
     }
 
-    final MarkerService? markerService = widget.markers;
-    if (markerService != null) {
-      for (final MarkerData marker in markerService.markersFor(
-        _controller.model,
-      )) {
-        result.add(
-          EditorRulerMarker(
-            fraction: fractionForLine(marker.range.startLineNumber),
-            color: _overviewMarkerColor(marker.severity),
-          ),
-        );
-      }
+    for (final MarkerData marker in _markerService.markersFor(
+      _controller.model,
+    )) {
+      result.add(
+        EditorRulerMarker(
+          fraction: fractionForLine(marker.range.startLineNumber),
+          color: _overviewMarkerColor(marker.severity),
+        ),
+      );
     }
     final FindController? find = _findController;
     if (_findVisible && find != null && find.matches.isNotEmpty) {

@@ -423,5 +423,20 @@ List<KeybindingRule> defaultMonacoKeybindings({
     add(_c(EditorKey.keyY, ctrl: true), 'redo');
   }
 
+  // Escape first removes secondary cursors (higher priority) and then
+  // collapses the remaining selection, matching Monaco's core commands.
+  addWhen(
+    _c(EditorKey.escape),
+    'removeSecondaryCursors',
+    'editorHasMultipleSelections && textInputFocus',
+    weight: 1001,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'cancelSelection',
+    'editorHasSelection && textInputFocus',
+    weight: 1000,
+  );
+
   return rules;
 }

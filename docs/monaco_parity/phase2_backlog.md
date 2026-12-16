@@ -14,25 +14,25 @@
 | ID | Level | Class | Title | WP | Status | Covering test | Evidence |
 |---|---|---|---|---|---|---|---|
 | C1 | P0 | A | 括号层级 ≥4 的括号变透明（新回归） | WP1 | verified | monaco_builtin_themes_test | fixed in this round; `bracketPalette` drops alpha=0 entries and cycles the 3 visible colors |
-| C2 | P1 | C | 内置 vs/vs-dark 的 token 主题与 Monaco 0.57 standalone 不同（计划已声明） | WP1 | open |  |  |
-| C3 | P1 | A | 语义 token 双重绘制，且忽略 tokenModifiers / fontStyle | WP1 | open |  |  |
-| C4 | P1 | A | 浮层主题键没有按组件区分；Suggest 选中项前景色错误 | WP1 | open |  |  |
-| C5 | P1 | A | 高对比度主题的查找匹配色错误 | WP1 | open |  |  |
-| C6 | P2 | A/B | `defineTheme` 语义损失 | WP1 | open |  |  |
-| C7 | P2 | A | CodeLens / placeholder / ghost title / 空白字符颜色仍由前景派生 | WP1 | open |  |  |
-| C8 | P2 | A | Overview ruler 诊断颜色用错键 | WP1 | open |  |  |
+| C2 | P1 | C | 内置 vs/vs-dark 的 token 主题与 Monaco 0.57 standalone 不同（计划已声明） | WP1 | verified | monaco_builtin_themes_test | Built-in token rules are generated from the Monaco 0.57 standalone theme snapshot; TextMate behavior is asserted |
+| C3 | P1 | A | 语义 token 双重绘制，且忽略 tokenModifiers / fontStyle | WP1 | in_progress | semi_code_editor_test | Removed the duplicate underline; modifier selectors and semantic font styles remain |
+| C4 | P1 | A | 浮层主题键没有按组件区分；Suggest 选中项前景色错误 | WP1 | verified | semi_code_editor_test（suggest uses component theme keys） | Suggest surface, border, selected background and selected foreground use their component colors |
+| C5 | P1 | A | 高对比度主题的查找匹配色错误 | WP1 | verified | semi_code_editor_test（high-contrast find matches use the theme border） | HC find matches now fall back to the theme's border key |
+| C6 | P2 | A/B | `defineTheme` 语义损失 | WP1 | in_progress | monaco_builtin_themes_test | Foreground/default token color and scrollbar/minimap colors are wired; inherit=false and full token-rule merge semantics remain |
+| C7 | P2 | A | CodeLens / placeholder / ghost title / 空白字符颜色仍由前景派生 | WP1 | in_progress | editor_viewport_test（visible whitespace markers use editorWhitespace.foreground） | CodeLens, placeholder, ghost text and whitespace colors are keyed; validate each surface and its fallback |
+| C8 | P2 | A | Overview ruler 诊断颜色用错键 | WP1 | in_progress |  | Diagnostic ruler markers now read editorOverviewRuler.*Foreground; add a painter-level assertion |
 | C9 | P2 | A/B/C | 括号着色算法的简化 | WP1 | open |  |  |
 | C10 | P2 | B | 431 色表实际消费很少；minimap 高亮未接 | WP1 | open |  |  |
-| C11 | P2 | B | 无高对比度自动检测；`setTheme` 未知 id 抛异常 | WP1 | open |  |  |
-| C12 | P2 | A | Diff 编辑器主题是硬编码色 | WP1 | open |  |  |
+| C11 | P2 | B | 无高对比度自动检测；`setTheme` 未知 id 抛异常 | WP1 | in_progress | monaco_builtin_themes_test | Unknown ids now fall back to vs; platform high-contrast auto-detection remains |
+| C12 | P2 | A | Diff 编辑器主题是硬编码色 | WP1 | verified | diff_theme_test | DiffEditor resolves inserted/removed, gutter, unchanged-region, overview and border colors from active theme keys |
 | L1 | P1 | A | 点击/拖拽列映射仍按固定 charWidth | WP2 | open |  |  |
 | L2 | P1 | A | `wordWrap` 断点与宽度算法不一致 | WP2 | open |  |  |
 | L3 | P2 | A | 空白字符颜色与折行 trailing/填充符 | WP2 | open |  |  |
 | L4 | P2 | A/B | Gutter 宽度与 `lineNumbers` 模式 | WP2 | open |  |  |
 | L5 | P2 | A | 缩进参考线 active 范围与 tab 列；`bracketPairGuides` 未接线 | WP2 | open |  |  |
 | L6 | P2 | A | 折叠控件显示时机/外观 | WP2 | open |  |  |
-| L7 | P1 | A/C | Minimap 仍是轻量行条图，且长文档采样坐标错误 | WP2 | open |  |  |
-| L8 | P1 | A/B | Sticky scroll 交互失效、数据模型未对齐 | WP2 | open |  |  |
+| L7 | P1 | A/C | Minimap 仍是轻量行条图，且长文档采样坐标错误 | WP2 | in_progress | editor_minimap_test | Fixed scroll-window sampling, click-to-center and drag; full character rendering/options/highlights remain |
+| L8 | P1 | A/B | Sticky scroll 交互失效、数据模型未对齐 | WP2 | in_progress | semi_code_editor_test（sticky scroll pins enclosing lines while scrolling） | Sticky rows are clickable now; outline model/options/hover and hidden-fold filtering remain |
 | L9 | P2 | A | 滚动条可见性与子选项；overview ruler 过简 | WP2 | open |  |  |
 | L10 | P2 | A | `renderLineHighlight: gutter/all` 缺 gutter 背景/边框 | WP2 | open |  |  |
 | L11 | P2 | A | Block 光标是纯色块覆盖，不是反色字形 | WP2 | open |  |  |
@@ -55,7 +55,7 @@
 | E14 | P2 | C/B | Snippet 只实现子集 | WP3 | open |  | Full choices, mirrors, variables, transforms and insertSnippet command remain to implement |
 | E15 | P2 | A | 多光标 IME / composition 边界 | WP3 | verified | upstream_input_parity_test + text_input_bridge_test | Secondary cursor lookback and composition-end auto-close covered; full device matrix remains E16 |
 | E16 | P2 | A | IME 候选窗 / preedit 定位等低置信项（需实机） | WP0 | open |  | low-confidence; needs runtime/device verification (WP0 checklist) |
-| K1 | P1 | B | Escape 取消选区 / 移除额外光标命令缺失 | WP4 | open |  |  |
+| K1 | P1 | B | Escape 取消选区 / 移除额外光标命令缺失 | WP4 | verified | upstream_input_parity_test + keybinding_test + semi_code_editor_test | Commands and platform-neutral Escape bindings remove secondary cursors first, then collapse selection; widget sequence covered |
 | K2 | P1 | B | 查找/补全/重命名/快速修复等命令 ID 未注册 | WP4 | open |  |  |
 | K3 | P1 | A | 大量快捷键硬编码在 `SemiCodeEditor`，绕过解析器且跨平台双绑 | WP4 | open |  |  |
 | K4 | P1 | A | `extraKeybindings` 无法覆盖默认键位；`Monaco.addKeybindingRule(s)` 是空操作 | WP4 | open |  |  |
@@ -72,7 +72,7 @@
 | M1 | P1 | A | 双击/三击后的拖选与 Shift 组合 | WP5 | open |  |  |
 | M2 | P1 | A | Alt/列选鼠标语义 | WP5 | open |  |  |
 | M3 | P1 | A | 修饰键平台语义：链接/定义、Mac Ctrl+点击、拖拽复制 | WP5 | open |  |  |
-| M4 | P1 | A | 失焦不关闭浮层 | WP5 | open |  |  |
+| M4 | P1 | A | 失焦不关闭浮层 | WP5 | in_progress | semi_code_editor_test（rename and overlay flows） | Suggest/signature/inline/hover/menu close on blur; rename preserves its own input focus; add explicit outside-focus behavior test |
 | M5 | P2 | A | Minimap 交互（渲染问题见 L7） | WP5 | open |  |  |
 | M6 | P2 | A | 内部拖放反馈与启动条件 | WP5 | open |  |  |
 | M7 | P2 | A | 外部 drop 忽略指针位置 | WP5 | open |  |  |
@@ -84,7 +84,7 @@
 | M13 | P2 | C | 触摸/笔 | WP5 | open |  |  |
 | M14 | P2 | A | 触控板捏合、滚轮归一化、120Hz 拖选滚动（需实机） | WP0 | open |  | low-confidence; needs runtime/device verification (WP0 checklist) |
 | U1 | P1 | A | Find 选项与交互缺口 | WP6 | open |  |  |
-| U2 | P1 | A+B | Suggest 过滤是前缀匹配，不是 fuzzy | WP6 | open |  |  |
+| U2 | P1 | A+B | Suggest 过滤是前缀匹配，不是 fuzzy | WP6 | in_progress | fuzzy_match_test + semi_code_editor_test（suggest uses fuzzy subsequence matching） | Fuzzy subsequence and word-start behavior wired; upstream score ordering, match highlight and suggest.* filters remain |
 | U3 | P1 | A+B | Hover 内容与定位 | WP6 | open |  |  |
 | U4 | P1 | A | Rename UI 简化 | WP6 | open |  |  |
 | U5 | P1 | A+B | Quick Pick 过滤/尺寸 | WP6 | open |  |  |
@@ -103,7 +103,7 @@
 | O2 | P1 | B | Editor 命令式 API 与细粒度事件缺失 | WP7 | open |  |  |
 | O3 | P1 | B | Model/URI API 不完整 | WP7 | open |  |  |
 | O4 | P1 | A | `controller.value =` 与上游 `setValue` 语义不同 | WP7 | open |  |  |
-| O5 | P1 | A | 大量 `implemented` 选项只是窄化实现/仅存值 | WP7 | open |  |  |
+| O5 | P1 | A | 大量 `implemented` 选项只是窄化实现/仅存值 | WP7 | verified | options_registry_test + options_matrix.md | Split 180 upstream keys into 43 implemented / 15 partial / 122 exceptions; 7 model/derived keys counted separately |
 | O6 | P2 | B | 语言注册 API 不完整 | WP7 | open |  |  |
 | O7 | P2 | A | 值域校验与参考元数据仍有错 | WP7 | open |  |  |
 | O8 | P2 | A | 运行时通过 controller 更新 options 的刷新路径不全 | WP7 | open |  |  |

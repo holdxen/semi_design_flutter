@@ -130,6 +130,30 @@ void main() {
       defaultMonacoKeybindings(os: MonacoOperatingSystem.windows),
     );
 
+    test('Escape removes secondary cursors then cancels a selection', () {
+      for (final MonacoOperatingSystem os in MonacoOperatingSystem.values) {
+        final List<KeybindingRule> rules = defaultMonacoKeybindings(os: os);
+        expect(
+          rules.any(
+            (KeybindingRule r) =>
+                r.chord.key == EditorKey.escape &&
+                r.commandId == 'removeSecondaryCursors' &&
+                r.when == 'editorHasMultipleSelections && textInputFocus',
+          ),
+          isTrue,
+        );
+        expect(
+          rules.any(
+            (KeybindingRule r) =>
+                r.chord.key == EditorKey.escape &&
+                r.commandId == 'cancelSelection' &&
+                r.when == 'editorHasSelection && textInputFocus',
+          ),
+          isTrue,
+        );
+      }
+    });
+
     test('arrows and shift variants', () {
       expect(mac.resolve(chord(EditorKey.arrowLeft)), 'cursorLeft');
       expect(

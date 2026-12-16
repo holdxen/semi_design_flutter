@@ -138,10 +138,7 @@ void main() {
       expect(theme.semiTheme.colors.background, const Color(0xFF101010));
       expect(theme.semiTheme.colors.cursor, const Color(0xFFFF0000));
       final Theme token = Theme.createFromRawTheme(theme.tokenTheme);
-      expect(
-        token.getColorMap()[token.getDefaults().foregroundId],
-        '#FFFFFF',
-      );
+      expect(token.getColorMap()[token.getDefaults().foregroundId], '#FFFFFF');
 
       MonacoThemes.setTheme('custom-test');
       expect(MonacoThemes.currentTheme, same(theme));
@@ -261,36 +258,42 @@ void main() {
     });
   });
 
-  test('bracket palette drops transparent levels so deep nesting keeps cycling', () {
-    for (final SemiCodeTheme theme in <SemiCodeTheme>[
-      SemiCodeTheme.vs,
-      SemiCodeTheme.vsDark,
-      SemiCodeTheme.hcBlack,
-      SemiCodeTheme.hcLight,
-    ]) {
-      final List<int> palette = theme.bracketPalette;
-      expect(palette.length, 3);
-      expect(palette.every((int c) => (c >>> 24) != 0), isTrue);
-    }
-    expect(SemiCodeTheme.vs.bracketPalette[0], 0xFF0431FA);
-  });
+  test(
+    'bracket palette drops transparent levels so deep nesting keeps cycling',
+    () {
+      for (final SemiCodeTheme theme in <SemiCodeTheme>[
+        SemiCodeTheme.vs,
+        SemiCodeTheme.vsDark,
+        SemiCodeTheme.hcBlack,
+        SemiCodeTheme.hcLight,
+      ]) {
+        final List<int> palette = theme.bracketPalette;
+        expect(palette.length, 3);
+        expect(palette.every((int c) => (c >>> 24) != 0), isTrue);
+      }
+      expect(SemiCodeTheme.vs.bracketPalette[0], 0xFF0431FA);
+    },
+  );
 
-  test('defineTheme keeps scrollbar colors and editor.foreground token default', () {
-    final MonacoTheme theme = MonacoThemes.defineTheme(
-      id: 'custom-test-theme',
-      base: 'vs-dark',
-      colors: <String, Color>{
-        'editor.foreground': const Color(0xFF112233),
-        'scrollbarSlider.background': const Color(0x80AABBCC),
-        'minimapSlider.background': const Color(0x80DDEEFF),
-      },
-    );
-    expect(theme.semiTheme.colors.scrollbarSlider, const Color(0x80AABBCC));
-    expect(theme.semiTheme.colors.minimapSlider, const Color(0x80DDEEFF));
-    final Theme token = Theme.createFromRawTheme(theme.tokenTheme);
-    final List<String?> colors = token.getColorMap();
-    expect(colors[token.getDefaults().foregroundId], '#112233');
-  });
+  test(
+    'defineTheme keeps scrollbar colors and editor.foreground token default',
+    () {
+      final MonacoTheme theme = MonacoThemes.defineTheme(
+        id: 'custom-test-theme',
+        base: 'vs-dark',
+        colors: <String, Color>{
+          'editor.foreground': const Color(0xFF112233),
+          'scrollbarSlider.background': const Color(0x80AABBCC),
+          'minimapSlider.background': const Color(0x80DDEEFF),
+        },
+      );
+      expect(theme.semiTheme.colors.scrollbarSlider, const Color(0x80AABBCC));
+      expect(theme.semiTheme.colors.minimapSlider, const Color(0x80DDEEFF));
+      final Theme token = Theme.createFromRawTheme(theme.tokenTheme);
+      final List<String?> colors = token.getColorMap();
+      expect(colors[token.getDefaults().foregroundId], '#112233');
+    },
+  );
 
   test('setTheme falls back to vs for an unknown id', () {
     addTearDown(() => MonacoThemes.setTheme('vs'));

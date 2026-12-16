@@ -1,7 +1,7 @@
 # Monaco 对拍状态
 
 > 最后更新：2026-12-16（M0–M7 完成，M8 部分；自动清单见 `options.md`/`commands.md`/`contribs.md`/`view_parts.md`/`providers.md`/`standalone_api.md`）。
-> 剩余差异见 `docs/monaco_upstream_remaining_diff.md`（2026-12-16 复核，95 条 + 3 条低置信项）与 `docs/monaco_parity/phase2_backlog.md`（逐条 WP / 状态 / 证据）；旧 backlog 见 `docs/monaco_parity/gaps.md`（78 条，当前 **34 verified / 44 partial / 0 in_progress / 0 open**，44 条按复核 §8 降为 partial）。
+> 剩余差异见 `docs/monaco_upstream_remaining_diff.md`（2026-12-16 复核，95 条 + 3 条低置信项）与 `docs/monaco_parity/phase2_backlog.md`（逐条 WP / 状态 / 证据）；旧 backlog 见 `docs/monaco_parity/gaps.md`（78 条，当前 **36 verified / 42 partial / 0 in_progress / 0 open**，另有 2 条在本轮输入修正后复核关闭）。
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0）/ monaco-editor `85549d05`（0.57.0）。
 
 ## 里程碑

@@ -799,6 +799,56 @@ void main() {
     expect(find.text('2/2'), findsOneWidget);
   });
 
+  testWidgets('high-contrast find matches use the theme border', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar foo',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _host(
+          SemiCodeEditor(
+            controller: controller,
+            focusNode: focus,
+            theme: SemiCodeTheme.hcBlack,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-find-search')),
+      'foo',
+    );
+    await tester.pump();
+
+    final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+      find.byKey(const ValueKey<String>('editor-underlays')),
+    );
+    final EditorContentDecorationsLayer layer = stack.layers
+        .whereType<EditorContentDecorationsLayer>()
+        .single;
+    expect(
+      layer.decorations
+          .where(
+            (EditorDecoration d) => d.kind == EditorDecorationKind.bracketMatch,
+          )
+          .map((EditorDecoration d) => d.borderColor)
+          .toSet(),
+      <Color?>{SemiCodeTheme.hcBlack.colorOrNull('editor.findMatchBorder')},
+    );
+  });
+
   testWidgets('find replace all replaces matches and is undoable', (
     WidgetTester tester,
   ) async {
@@ -1576,6 +1626,14 @@ void main() {
     final BoxDecoration decoration = sticky.decoration! as BoxDecoration;
     expect(decoration.color, const Color(0xFFFFFFFE));
     expect(decoration.border, isNull);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
+        matching: find.text('class A {'),
+      ),
+    );
+    await tester.pump();
+    expect(scroll.scrollTop, lessThan(60));
   });
 
   testWidgets('content widgets are anchored to model positions', (
@@ -3426,6 +3484,31 @@ void main() {
     controller.options = controller.options.copyWith(readOnly: true);
     await pressCtrlJ();
     expect(calls, 1);
+  });
+
+  testWidgets('Escape removes secondary cursors then collapses selection', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdef',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection(1, 2, 1, 5),
+      Selection.collapsed(const Position(1, 6)),
+    ]);
+    await _pumpEditor(tester, controller, focus);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(controller.selections, <Selection>[Selection(1, 2, 1, 5)]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(controller.selections, <Selection>[
+      Selection.collapsed(const Position(1, 5)),
+    ]);
   });
 
   testWidgets('Ctrl+K Ctrl+C adds a line comment', (WidgetTester tester) async {

@@ -15,6 +15,8 @@
 import 'dart:convert' show HtmlEscape;
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+
 import '../commands/keybinding.dart';
 import '../controller/clipboard.dart';
 import '../controller/editor_options.dart';
@@ -300,7 +302,10 @@ class Monaco {
   _commands =
       <String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>{};
   final List<KeybindingRule> _keybindingRules = <KeybindingRule>[];
+  final ValueNotifier<int> _keybindingRevision = ValueNotifier<int>(0);
   final List<MonacoEditorController> _editors = <MonacoEditorController>[];
+  final Set<MonacoEditorController> _attachedEditors =
+      <MonacoEditorController>{};
   final List<MonacoDiffEditor> _diffEditors = <MonacoDiffEditor>[];
   final List<MonacoLinkOpener> _linkOpeners = <MonacoLinkOpener>[];
   final List<MonacoCodeEditorOpener> _editorOpeners =
@@ -322,6 +327,14 @@ class Monaco {
     models.addCreateListener(onDidCreateModel.emit);
     models.addWillDisposeListener(onWillDisposeModel.emit);
     models.addLanguageListener((MonacoModel model, String language) {
+      for (final MonacoEditorController controller in <MonacoEditorController>{
+        ..._editors,
+        ..._attachedEditors,
+      }) {
+        if (identical(controller.model, model.document)) {
+          controller.languageId = language;
+        }
+      }
       onDidChangeModelLanguage.emit((model, language));
     });
     markers.addListener(() => onDidChangeMarkers.emit(null));
@@ -350,13 +363,19 @@ class Monaco {
   List<KeybindingRule> get keybindingRules =>
       List<KeybindingRule>.unmodifiable(_keybindingRules);
 
+  /// Changes whenever a global keybinding is added or removed.
+  ValueListenable<int> get keybindingRevision => _keybindingRevision;
+
   void registerCommand(
     String id,
     MonacoEditorCommandHandler handler, {
     bool allowReadOnly = false,
   }) {
     _commands[id] = (handler: handler, allowReadOnly: allowReadOnly);
-    for (final MonacoEditorController controller in _editors) {
+    for (final MonacoEditorController controller in <MonacoEditorController>{
+      ..._editors,
+      ..._attachedEditors,
+    }) {
       controller.registerCommand(id, handler, allowReadOnly: allowReadOnly);
     }
   }
@@ -387,12 +406,65 @@ class Monaco {
     });
   }
 
-  void addKeybindingRule(KeybindingRule rule) {
-    _keybindingRules.add(rule);
+  MonacoSubscription addKeybindingRule(KeybindingRule rule) {
+    final KeybindingRule effective = _withGlobalWeight(rule);
+    _keybindingRules.add(effective);
+    _keybindingRevision.value++;
+    return MonacoSubscription(() {
+      if (_keybindingRules.remove(effective)) _keybindingRevision.value++;
+    });
   }
 
-  void addKeybindingRules(Iterable<KeybindingRule> rules) {
-    _keybindingRules.addAll(rules);
+  MonacoSubscription addKeybindingRules(Iterable<KeybindingRule> rules) {
+    final List<KeybindingRule> added = <KeybindingRule>[
+      for (final KeybindingRule rule in rules) _withGlobalWeight(rule),
+    ];
+    _keybindingRules.addAll(added);
+    if (added.isNotEmpty) _keybindingRevision.value++;
+    return MonacoSubscription(() {
+      bool changed = false;
+      for (final KeybindingRule rule in added) {
+        changed = _keybindingRules.remove(rule) || changed;
+      }
+      if (changed) _keybindingRevision.value++;
+    });
+  }
+
+  KeybindingRule _withGlobalWeight(KeybindingRule rule) => KeybindingRule(
+    rule.chord,
+    rule.commandId,
+    when: rule.when,
+    weight: rule.weight < 1000 ? 1000 : rule.weight,
+    nextChord: rule.nextChord,
+  );
+
+  /// Connect a widget-owned or host-owned controller to this facade's globals.
+  void attachEditor(MonacoEditorController controller) {
+    _attachedEditors.add(controller);
+    for (final MapEntry<
+          String,
+          ({MonacoEditorCommandHandler handler, bool allowReadOnly})
+        >
+        entry
+        in _commands.entries) {
+      controller.registerCommand(
+        entry.key,
+        entry.value.handler,
+        allowReadOnly: entry.value.allowReadOnly,
+      );
+    }
+    MonacoModel? model;
+    for (final MonacoModel candidate in models.models) {
+      if (identical(candidate.document, controller.model)) {
+        model = candidate;
+        break;
+      }
+    }
+    if (model != null) controller.languageId = model.languageId;
+  }
+
+  void detachEditor(MonacoEditorController controller) {
+    _attachedEditors.remove(controller);
   }
 
   MonacoModel createModel({
@@ -680,6 +752,7 @@ class Monaco {
       controller.dispose();
     }
     _editors.clear();
+    _attachedEditors.clear();
     for (final MonacoDiffEditor editor in List<MonacoDiffEditor>.of(
       _diffEditors,
     )) {

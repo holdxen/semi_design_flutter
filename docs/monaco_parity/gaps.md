@@ -4,7 +4,7 @@
 > 后续由人工维护 Status / Test / Evidence 列。状态取值：`open` / `in_progress` / `verified` / `partial` / `wontfix`。`partial` = 主症状已修但复核 §8 指出明确残余。
 > `wontfix` 只能对应计划 §8 显式例外。
 
-共 **78** 条。按严重度：P0 13、P1 52、P2 13。按类型：A 71、B 6、C 1。按状态：verified 34、partial 44（2026-12-16 复核 §8 降级）。
+共 **78** 条。按严重度：P0 13、P1 52、P2 13。按类型：A 71、B 6、C 1。按状态：verified 36、partial 42（2026-12-16 复核 §8 降级；本轮 E4/E5/E8 关闭了 2 条残余）。
 
 | 里程碑 | 条目数 |
 |---|---:|
@@ -48,8 +48,8 @@
 | G-2.16 | P2 | A | Rulers 颜色/高度/定位 | M3 | verified | semi_code_editor_test |
 | G-2.17 | P0 | A | 存在选区时活动端光标不绘制 | M1 | verified | caret_visible_test |
 | G-3.1 | P0 | A | 多光标键入 / IME 输入只作用于主光标，并清空其他光标 | M1 | verified | multicursor_input_test |
-| G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | partial | selection_collapse_test + wrapped_cursor_movement_test；partial 残余（复核 §8）：Up/Down 选区基点、折行 cursorEnd |
-| G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | partial | undo_grouping_test；partial 残余（复核 §8）：命令末尾 undo stop |
+| G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | verified | selection_collapse_test + wrapped_cursor_movement_test + upstream_input_parity_test（Up/Down selection edge、wrapped cursorEnd） |
+| G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | verified | undo_grouping_test + upstream_input_parity_test（consecutive paste/deleteLines separate undo elements） |
 | G-3.4 | P0 | A | 代理对（emoji 等）按 UTF-16 code unit 移动/删除 | M1 | verified | surrogate_pairs_test |
 | G-3.5 | P0 | A | 键盘移动/翻页/输入后不自动把光标滚动到可见区 | M1 | verified | caret_reveal_test |
 | G-3.6 | P1 | A | cursorUndo 历史采集范围不对 | M4 | verified | m4_edit_test（滚动由 caret reveal 兜底） |
