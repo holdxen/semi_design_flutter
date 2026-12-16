@@ -260,6 +260,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   final FocusNode _findFocus = FocusNode();
   final FocusNode _replaceFocus = FocusNode();
   bool _findVisible = false;
+  bool _findReplaceVisible = false;
   bool _findMatchCase = false;
   bool _findWholeWord = false;
   bool _findRegex = false;
@@ -267,6 +268,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Range? _findSelectionSeed;
   final List<String> _findHistory = <String>[];
   int _findHistoryIndex = -1;
+  final List<String> _replaceHistory = <String>[];
+  int _replaceHistoryIndex = -1;
   Offset? _contextMenuPosition;
   int _contextMenuIndex = 0;
   Timer? _hoverTimer;
@@ -288,10 +291,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   SnippetSession? _snippetSession;
   bool _symbolPickerVisible = false;
   List<DocumentSymbol> _symbols = const <DocumentSymbol>[];
+  List<({DocumentSymbol symbol, String? container})> _symbolEntries =
+      const <({DocumentSymbol symbol, String? container})>[];
+  final TextEditingController _symbolFilterController = TextEditingController();
+  final FocusNode _symbolFilterFocus = FocusNode();
   int _symbolIndex = 0;
   int _symbolRequest = 0;
   bool _locationPickerVisible = false;
   List<MonacoLocation> _locations = const <MonacoLocation>[];
+  String _locationEmptyMessage = '未找到结果';
   int _locationIndex = 0;
   int _locationRequest = 0;
   String _locationPickerTitle = '定义';
@@ -308,6 +316,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       TextEditingController();
   final FocusNode _workspaceQueryFocus = FocusNode();
   int _workspaceQueryRequest = 0;
+  List<WorkspaceSymbol> _workspaceSymbols = const <WorkspaceSymbol>[];
+  int _workspaceSymbolIndex = 0;
   Timer? _inlineTimer;
   MonacoInlineCompletion? _inlineCompletion;
   int _inlineRequest = 0;
@@ -393,10 +403,69 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       return KeyEventResult.ignored;
     };
     _workspaceQueryFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
-      if (event is KeyDownEvent &&
-          event.logicalKey == LogicalKeyboardKey.escape) {
-        _closeWorkspaceQuery();
-        return KeyEventResult.handled;
+      if (event is KeyDownEvent) {
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _closeWorkspaceQuery();
+          return KeyEventResult.handled;
+        }
+        if (_workspaceSymbols.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          setState(() {
+            _workspaceSymbolIndex =
+                (_workspaceSymbolIndex + 1) % _workspaceSymbols.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (_workspaceSymbols.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          setState(() {
+            _workspaceSymbolIndex =
+                (_workspaceSymbolIndex - 1 + _workspaceSymbols.length) %
+                _workspaceSymbols.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (_workspaceSymbols.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.enter) {
+          _acceptWorkspaceSymbol(
+            _workspaceSymbols[_workspaceSymbolIndex.clamp(
+              0,
+              _workspaceSymbols.length - 1,
+            )],
+          );
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    };
+    _symbolFilterFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
+      if (event is KeyDownEvent) {
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _hideSymbolPicker();
+          _focus.requestFocus();
+          return KeyEventResult.handled;
+        }
+        final List<({DocumentSymbol symbol, String? container})> visible =
+            _visibleSymbols();
+        if (visible.isEmpty) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          setState(() {
+            _symbolIndex = (_symbolIndex + 1) % visible.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          setState(() {
+            _symbolIndex = (_symbolIndex - 1 + visible.length) % visible.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.enter) {
+          _acceptSymbol(
+            visible[_symbolIndex.clamp(0, visible.length - 1)].symbol,
+          );
+          return KeyEventResult.handled;
+        }
       }
       return KeyEventResult.ignored;
     };
@@ -564,6 +633,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _renameFocus.dispose();
     _workspaceQueryController.dispose();
     _workspaceQueryFocus.dispose();
+    _symbolFilterController.dispose();
+    _symbolFilterFocus.dispose();
     _inlineTimer?.cancel();
     _linkTimer?.cancel();
     _inlayTimer?.cancel();
@@ -718,6 +789,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _lastPrimary = primary;
       if (primaryChanged) widget.onSelectionChanged?.call(primary);
       if (selectionsChanged) widget.onSelectionsChanged?.call(selections);
+      if (change.selection &&
+          !change.content &&
+          _findVisible &&
+          _findInSelection) {
+        _syncFindScopeFromSelections();
+      }
     }
     if (change.content && !_suppressSuggest) {
       _scheduleSuggest();
@@ -980,7 +1057,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _scroll.revealLineMinimal(viewLine, _metrics);
   }
 
+  void _syncFindScopeFromSelections() {
+    final List<Range> ranges = <Range>[
+      for (final Selection selection in _controller.selections)
+        if (!selection.getRange().isEmptyRange()) selection.getRange(),
+    ];
+    if (ranges.isEmpty) return;
+    final FindMatch? current = _findController?.currentMatch;
+    if (ranges.length == 1 &&
+        current != null &&
+        current.range == ranges.first) {
+      return;
+    }
+    _findController?.setSearchScopes(ranges);
+  }
+
   void _openFind({bool focusReplace = false}) {
+    final bool wasVisible = _findVisible;
     String seed = '';
     final Selection selection = _controller.primarySelection;
     final int start = _controller.model.getOffsetAt(
@@ -997,6 +1090,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
     setState(() {
       _findVisible = true;
+      _findReplaceVisible =
+          focusReplace || (wasVisible && _findReplaceVisible);
       _findSelectionSeed = start != end
           ? Range(
               selection.startLineNumber,
@@ -1024,17 +1119,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       setState(() {
         _findInSelection = false;
       });
-      _findController?.setSearchScope(null);
+      _findController?.setSearchScopes(null);
       _applyFindOptions(selectFirst: true);
       return;
     }
-    final Range range =
-        _findSelectionSeed ?? _controller.primarySelection.getRange();
-    if (range.isEmptyRange()) return;
+    final List<Range> ranges = <Range>[
+      for (final Selection selection in _controller.selections)
+        if (!selection.getRange().isEmptyRange()) selection.getRange(),
+    ];
+    if (ranges.isEmpty) return;
     setState(() {
       _findInSelection = true;
     });
-    _findController?.setSearchScope(range);
+    _findController?.setSearchScopes(ranges);
     _applyFindOptions(selectFirst: true);
   }
 
@@ -1042,10 +1139,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (!_findVisible) return;
     setState(() {
       _findVisible = false;
+      _findReplaceVisible = false;
       _findInSelection = false;
       _findSelectionSeed = null;
     });
-    _findController?.setSearchScope(null);
+    _findController?.setSearchScopes(null);
     _findFocus.unfocus();
     _focus.requestFocus();
   }
@@ -1081,6 +1179,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   void _replaceCurrent() {
     _rememberFind();
+    _rememberReplace();
     final FindController? find = _findController;
     if (find == null) return;
     find.setReplaceString(_findReplaceController.text);
@@ -1090,6 +1189,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   void _replaceAll() {
     _rememberFind();
+    _rememberReplace();
     final FindController? find = _findController;
     if (find == null) return;
     find.setReplaceString(_findReplaceController.text);
@@ -1104,6 +1204,48 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       if (_findHistory.length > 20) _findHistory.removeAt(0);
     }
     _findHistoryIndex = _findHistory.length - 1;
+  }
+
+  void _rememberReplace() {
+    final String text = _findReplaceController.text;
+    if (text.isEmpty) return;
+    if (_replaceHistory.isEmpty || _replaceHistory.last != text) {
+      _replaceHistory.add(text);
+      if (_replaceHistory.length > 20) _replaceHistory.removeAt(0);
+    }
+    _replaceHistoryIndex = _replaceHistory.length - 1;
+  }
+
+  void _cycleReplaceHistory() {
+    if (_replaceHistory.isEmpty) return;
+    int next;
+    if (_replaceHistoryIndex < 0) {
+      next = _replaceHistory.length - 1;
+    } else {
+      next = (_replaceHistoryIndex - 1 + _replaceHistory.length) %
+          _replaceHistory.length;
+    }
+    _replaceHistoryIndex = next;
+    final String value = _replaceHistory[next];
+    _findReplaceController.value = TextEditingValue(
+      text: value,
+      selection: TextSelection(baseOffset: 0, extentOffset: value.length),
+    );
+    _findController?.setReplaceString(value);
+  }
+
+  void _selectAllMatches() {
+    final FindController? find = _findController;
+    if (find == null || find.matches.isEmpty) return;
+    _controller.setSelections(<Selection>[
+      for (final FindMatch match in find.matches)
+        Selection(
+          match.range.startLineNumber,
+          match.range.startColumn,
+          match.range.endLineNumber,
+          match.range.endColumn,
+        ),
+    ]);
   }
 
   void _cycleFindHistory() {
@@ -1135,11 +1277,38 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final bool shift =
         pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool alt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    if (alt) {
+      _selectAllMatches();
+      return;
+    }
     if (shift) {
       _findPrevious();
     } else {
       _findNext();
     }
+  }
+
+  void _onReplaceSubmitted(String _) {
+    _rememberReplace();
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool alt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    final bool ctrl =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+    final bool meta =
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+    if (alt && (ctrl || meta)) {
+      _replaceAll();
+      return;
+    }
+    _replaceCurrent();
   }
 
   Position? _modelPositionAtLocal(Offset local) {
@@ -1877,6 +2046,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final String selected = _selectedText();
     setState(() {
       _workspaceQueryVisible = true;
+      _workspaceSymbols = const <WorkspaceSymbol>[];
+      _workspaceSymbolIndex = 0;
       _workspaceQueryController.value = TextEditingValue(
         text: selected,
         selection: TextSelection(baseOffset: 0, extentOffset: selected.length),
@@ -1906,15 +2077,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   void _closeWorkspaceQuery() {
     if (!_workspaceQueryVisible) return;
-    setState(() => _workspaceQueryVisible = false);
+    _workspaceQueryRequest++;
+    setState(() {
+      _workspaceQueryVisible = false;
+      _workspaceSymbols = const <WorkspaceSymbol>[];
+      _workspaceSymbolIndex = 0;
+    });
     _workspaceQueryFocus.unfocus();
     _focus.requestFocus();
   }
 
-  Future<void> _submitWorkspaceQuery(String query) async {
+  Future<void> _queryWorkspaceSymbols(String query) async {
     final WorkspaceSymbolService? service = widget.workspaceSymbolService;
     if (service == null) {
-      _closeWorkspaceQuery();
       return;
     }
     final int request = ++_workspaceQueryRequest;
@@ -1923,59 +2098,156 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       query: query,
     );
     if (!mounted || request != _workspaceQueryRequest) return;
-    _closeWorkspaceQuery();
-    if (symbols.isEmpty) return;
     setState(() {
-      _locations = <MonacoLocation>[
-        for (final WorkspaceSymbol symbol in symbols) symbol.location,
-      ];
-      _locationIndex = 0;
-      _locationPickerTitle = '工作区符号';
-      _locationPickerVisible = true;
+      _workspaceSymbols = symbols;
+      _workspaceSymbolIndex = 0;
     });
+  }
+
+  Future<void> _submitWorkspaceQuery(String query) async {
+    if (_workspaceSymbols.isNotEmpty) {
+      _acceptWorkspaceSymbol(
+        _workspaceSymbols[_workspaceSymbolIndex.clamp(
+          0,
+          _workspaceSymbols.length - 1,
+        )],
+      );
+      return;
+    }
+    await _queryWorkspaceSymbols(query);
+  }
+
+  void _acceptWorkspaceSymbol(WorkspaceSymbol symbol) {
+    _closeWorkspaceQuery();
+    _acceptLocation(symbol.location);
   }
 
   Widget _buildWorkspaceQueryBar() {
     final Color fg = _theme.colors.foreground;
+    final List<WorkspaceSymbol> results = _workspaceSymbols;
     return Material(
       color: _widgetBackground,
       elevation: 3,
       child: Container(
-        width: 300,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        width: 360,
         decoration: BoxDecoration(
           border: Border.all(color: fg.withValues(alpha: 0.2)),
           borderRadius: BorderRadius.circular(4),
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(
-              '工作区符号',
-              style: TextStyle(color: fg.withValues(alpha: 0.65), fontSize: 12),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                key: const ValueKey<String>('monaco-workspace-query'),
-                controller: _workspaceQueryController,
-                focusNode: _workspaceQueryFocus,
-                style: TextStyle(color: fg, fontSize: 12),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: '查询',
-                  hintStyle: TextStyle(
-                    color: fg.withValues(alpha: 0.4),
-                    fontSize: 12,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              child: Row(
+                children: <Widget>[
+                  Text(
+                    '工作区符号',
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.65),
+                      fontSize: 12,
+                    ),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 5,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey<String>('monaco-workspace-query'),
+                      controller: _workspaceQueryController,
+                      focusNode: _workspaceQueryFocus,
+                      style: TextStyle(color: fg, fontSize: 12),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        hintText: '查询',
+                        hintStyle: TextStyle(
+                          color: fg.withValues(alpha: 0.4),
+                          fontSize: 12,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 5,
+                        ),
+                      ),
+                      onChanged: _queryWorkspaceSymbols,
+                      onSubmitted: _submitWorkspaceQuery,
+                    ),
                   ),
-                ),
-                onSubmitted: _submitWorkspaceQuery,
+                ],
               ),
             ),
+            if (results.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '未找到符号',
+                    key: const ValueKey<String>('monaco-workspace-empty'),
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.5),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: Container(
+                  key: const ValueKey<String>('monaco-location-picker'),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: fg.withValues(alpha: 0.12)),
+                    ),
+                  ),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: results.length,
+                    itemBuilder: (BuildContext context, int i) {
+                      final WorkspaceSymbol symbol = results[i];
+                      final String detail = <String>[
+                        if (symbol.containerName != null &&
+                            symbol.containerName!.isNotEmpty)
+                          symbol.containerName!,
+                        if (symbol.kind != null && symbol.kind!.isNotEmpty)
+                          symbol.kind!,
+                      ].join(' · ');
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _acceptWorkspaceSymbol(symbol),
+                        child: Container(
+                          color: i == _workspaceSymbolIndex
+                              ? _selectedWidgetBackground
+                              : null,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  symbol.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: fg, fontSize: 12),
+                                ),
+                              ),
+                              if (detail.isNotEmpty)
+                                Text(
+                                  detail,
+                                  style: TextStyle(
+                                    color: fg.withValues(alpha: 0.55),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -1994,11 +2266,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       position: position ?? _controller.primarySelection.getPosition(),
     );
     if (!mounted || request != _locationRequest) return;
-    if (locations.isEmpty) return;
+    if (locations.length == 1) {
+      _acceptLocation(locations.first);
+      return;
+    }
     setState(() {
       _locations = locations;
       _locationIndex = 0;
       _locationPickerTitle = '定义';
+      _locationEmptyMessage = '未找到定义';
       _locationPickerVisible = true;
     });
   }
@@ -2015,11 +2291,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       position: _controller.primarySelection.getPosition(),
     );
     if (!mounted || request != _locationRequest) return;
-    if (locations.isEmpty) return;
+    if (locations.length == 1) {
+      _acceptLocation(locations.first);
+      return;
+    }
     setState(() {
       _locations = locations;
       _locationIndex = 0;
       _locationPickerTitle = '引用';
+      _locationEmptyMessage = '未找到引用';
       _locationPickerVisible = true;
     });
   }
@@ -2055,11 +2335,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   Widget _buildLocationPickerOverlay() {
-    if (!_locationPickerVisible || _locations.isEmpty) {
+    if (!_locationPickerVisible) {
       return const SizedBox.shrink();
     }
     final Color fg = _theme.colors.foreground;
-    final int count = _locations.length < 8 ? _locations.length : 8;
     return Positioned(
       top: 8,
       left: 0,
@@ -2071,7 +2350,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           elevation: 4,
           child: Container(
             key: const ValueKey<String>('monaco-location-picker'),
-            width: 340,
+            width: 360,
             decoration: BoxDecoration(
               border: Border.all(color: fg.withValues(alpha: 0.2)),
               borderRadius: BorderRadius.circular(4),
@@ -2090,26 +2369,50 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                     ),
                   ),
                 ),
-                for (int i = 0; i < count; i++)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _acceptLocation(_locations[i]),
-                    child: Container(
-                      color: i == _locationIndex
-                          ? _selectedWidgetBackground
-                          : null,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
+                if (_locations.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
                       child: Text(
-                        _locations[i].uri == null
-                            ? '第 ${_locations[i].range.startLineNumber} 行，'
-                                  '第 ${_locations[i].range.startColumn} 列'
-                            : '${_locations[i].uri}:${_locations[i].range.startLineNumber}',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: fg, fontSize: 12),
+                        _locationEmptyMessage,
+                        key: const ValueKey<String>('monaco-location-empty'),
+                        style: TextStyle(
+                          color: fg.withValues(alpha: 0.5),
+                          fontSize: 12,
+                        ),
                       ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: _locations.length,
+                      itemBuilder: (BuildContext context, int i) {
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _acceptLocation(_locations[i]),
+                          child: Container(
+                            color: i == _locationIndex
+                                ? _selectedWidgetBackground
+                                : null,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            child: Text(
+                              _locations[i].uri == null
+                                  ? '第 ${_locations[i].range.startLineNumber} 行，'
+                                        '第 ${_locations[i].range.startColumn} 列'
+                                  : '${_locations[i].uri}:${_locations[i].range.startLineNumber}',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: fg, fontSize: 12),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
               ],
@@ -2131,12 +2434,54 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       controller: _controller,
     );
     if (!mounted || request != _symbolRequest) return;
-    if (symbols.isEmpty) return;
+    final List<({DocumentSymbol symbol, String? container})> flattened =
+        _flattenSymbols(symbols);
     setState(() {
       _symbols = symbols;
+      _symbolEntries = flattened;
+      _symbolFilterController.value = const TextEditingValue();
       _symbolIndex = 0;
       _symbolPickerVisible = true;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _symbolPickerVisible) {
+        _symbolFilterFocus.requestFocus();
+      }
+    });
+  }
+
+  List<({DocumentSymbol symbol, String? container})> _flattenSymbols(
+    List<DocumentSymbol> symbols, [
+    String? container,
+  ]) {
+    final List<({DocumentSymbol symbol, String? container})> result =
+        <({DocumentSymbol symbol, String? container})>[];
+    for (final DocumentSymbol symbol in symbols) {
+      result.add((symbol: symbol, container: container));
+      if (symbol.children.isNotEmpty) {
+        result.addAll(
+          _flattenSymbols(
+            symbol.children,
+            container == null || container.isEmpty
+                ? symbol.name
+                : '$container.${symbol.name}',
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
+  List<({DocumentSymbol symbol, String? container})> _visibleSymbols() {
+    final String query = _symbolFilterController.text.toLowerCase();
+    if (query.isEmpty) return _symbolEntries;
+    return <({DocumentSymbol symbol, String? container})>[
+      for (final ({DocumentSymbol symbol, String? container}) entry
+          in _symbolEntries)
+        if (entry.symbol.name.toLowerCase().contains(query) ||
+            (entry.container?.toLowerCase().contains(query) ?? false))
+          entry,
+    ];
   }
 
   void _hideSymbolPicker() {
@@ -2144,6 +2489,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _symbolRequest++;
     if (!mounted) return;
     setState(() => _symbolPickerVisible = false);
+    _symbolFilterFocus.unfocus();
   }
 
   void _acceptSymbol(DocumentSymbol symbol) {
@@ -2166,11 +2512,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   Widget _buildSymbolPickerOverlay() {
-    if (!_symbolPickerVisible || _symbols.isEmpty) {
+    if (!_symbolPickerVisible) {
       return const SizedBox.shrink();
     }
     final Color fg = _theme.colors.foreground;
-    final int count = _symbols.length < 8 ? _symbols.length : 8;
+    final List<({DocumentSymbol symbol, String? container})> visible =
+        _visibleSymbols();
     return Positioned(
       top: 8,
       left: 0,
@@ -2182,7 +2529,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           elevation: 4,
           child: Container(
             key: const ValueKey<String>('monaco-symbol-picker'),
-            width: 320,
+            width: 360,
             decoration: BoxDecoration(
               border: Border.all(color: fg.withValues(alpha: 0.2)),
               borderRadius: BorderRadius.circular(4),
@@ -2190,37 +2537,100 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                for (int i = 0; i < count; i++)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _acceptSymbol(_symbols[i]),
-                    child: Container(
-                      color: i == _symbolIndex
-                          ? _selectedWidgetBackground
-                          : null,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  child: SizedBox(
+                    height: 24,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: <Widget>[
+                        if (_symbolFilterController.text.isEmpty)
+                          IgnorePointer(
                             child: Text(
-                              _symbols[i].name,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: fg, fontSize: 12),
-                            ),
-                          ),
-                          if (_symbols[i].kind != null)
-                            Text(
-                              _symbols[i].kind!,
+                              '筛选符号',
                               style: TextStyle(
-                                color: fg.withValues(alpha: 0.55),
-                                fontSize: 11,
+                                color: fg.withValues(alpha: 0.4),
+                                fontSize: 12,
                               ),
                             ),
-                        ],
+                          ),
+                        EditableText(
+                          key: const ValueKey<String>('monaco-symbol-filter'),
+                          controller: _symbolFilterController,
+                          focusNode: _symbolFilterFocus,
+                          style: TextStyle(color: fg, fontSize: 12),
+                          cursorColor: fg,
+                          backgroundCursorColor: fg,
+                          onChanged: (_) {
+                            setState(() => _symbolIndex = 0);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (visible.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '无匹配符号',
+                        key: const ValueKey<String>('monaco-symbol-empty'),
+                        style: TextStyle(
+                          color: fg.withValues(alpha: 0.5),
+                          fontSize: 12,
+                        ),
                       ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: visible.length,
+                      itemBuilder: (BuildContext context, int i) {
+                        final DocumentSymbol symbol = visible[i].symbol;
+                        final String? container = visible[i].container;
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _acceptSymbol(symbol),
+                          child: Container(
+                            color: i == _symbolIndex
+                                ? _selectedWidgetBackground
+                                : null,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    container == null
+                                        ? symbol.name
+                                        : '$container › ${symbol.name}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: fg, fontSize: 12),
+                                  ),
+                                ),
+                                if (symbol.kind != null)
+                                  Text(
+                                    symbol.kind!,
+                                    style: TextStyle(
+                                      color: fg.withValues(alpha: 0.55),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
               ],
@@ -2457,6 +2867,39 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _openContextMenuAtCaret();
         return KeyEventResult.handled;
       }
+      if (_workspaceQueryVisible) {
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _closeWorkspaceQuery();
+          return KeyEventResult.handled;
+        }
+        if (_workspaceSymbols.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          setState(() {
+            _workspaceSymbolIndex =
+                (_workspaceSymbolIndex + 1) % _workspaceSymbols.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (_workspaceSymbols.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          setState(() {
+            _workspaceSymbolIndex =
+                (_workspaceSymbolIndex - 1 + _workspaceSymbols.length) %
+                _workspaceSymbols.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (_workspaceSymbols.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.enter) {
+          _acceptWorkspaceSymbol(
+            _workspaceSymbols[_workspaceSymbolIndex.clamp(
+              0,
+              _workspaceSymbols.length - 1,
+            )],
+          );
+          return KeyEventResult.handled;
+        }
+      }
     }
     final SnippetSession? snippet = _snippetSession;
     if (snippet != null && snippet.isActive && event is KeyDownEvent) {
@@ -2515,21 +2958,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         return KeyEventResult.handled;
       }
       if (_symbolPickerVisible) {
-        if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
+        final List<({DocumentSymbol symbol, String? container})> visible =
+            _visibleSymbols();
+        if (visible.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.arrowDown &&
+            !shift) {
           setState(() {
-            _symbolIndex = (_symbolIndex + 1) % _symbols.length;
+            _symbolIndex = (_symbolIndex + 1) % visible.length;
           });
           return KeyEventResult.handled;
         }
-        if (event.logicalKey == LogicalKeyboardKey.arrowUp && !shift) {
+        if (visible.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.arrowUp &&
+            !shift) {
           setState(() {
-            _symbolIndex =
-                (_symbolIndex - 1 + _symbols.length) % _symbols.length;
+            _symbolIndex = (_symbolIndex - 1 + visible.length) % visible.length;
           });
           return KeyEventResult.handled;
         }
-        if (event.logicalKey == LogicalKeyboardKey.enter && !shift) {
-          _acceptSymbol(_symbols[_symbolIndex]);
+        if (visible.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.enter &&
+            !shift) {
+          _acceptSymbol(
+            visible[_symbolIndex.clamp(0, visible.length - 1)].symbol,
+          );
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.escape) {

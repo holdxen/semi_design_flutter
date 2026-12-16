@@ -73,7 +73,7 @@ class FindController {
   final MonacoEditorController editor;
 
   FindOptions _options;
-  Range? _searchScope;
+  List<Range>? _searchScopes;
   List<FindMatch> _matches = const <FindMatch>[];
   int _currentIndex = -1;
   bool _selecting = false;
@@ -83,13 +83,35 @@ class FindController {
   static const int _matchLimit = 20000;
 
   FindOptions get options => _options;
-  Range? get searchScope => _searchScope;
+  Range? get searchScope =>
+      _searchScopes != null && _searchScopes!.length == 1
+      ? _searchScopes!.first
+      : null;
 
   /// Restricts matching to [scope] when non-null (find-in-selection).
-  void setSearchScope(Range? scope) {
-    if (_disposed || scope == _searchScope) return;
-    _searchScope = scope;
+  void setSearchScope(Range? scope) => setSearchScopes(
+    scope == null ? null : <Range>[scope],
+  );
+
+  /// Restricts matching to the given ranges (find-in-selection with multiple
+  /// cursors); null means the whole document.
+  void setSearchScopes(List<Range>? scopes) {
+    if (_disposed) return;
+    final List<Range>? next = scopes == null || scopes.isEmpty
+        ? null
+        : List<Range>.unmodifiable(scopes);
+    if (_sameScopes(next, _searchScopes)) return;
+    _searchScopes = next;
     _refresh();
+  }
+
+  bool _sameScopes(List<Range>? a, List<Range>? b) {
+    if (a == null || b == null) return a == b;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
   List<FindMatch> get matches => List<FindMatch>.unmodifiable(_matches);
   int get matchCount => _matches.length;
@@ -141,14 +163,38 @@ class FindController {
       lastLine,
       editor.model.getLineMaxColumn(lastLine),
     );
-    final Range range = _searchScope ?? fullRange;
-    _matches = TextModelSearch.findMatches(
-      editor.model,
-      params,
-      range,
-      true,
-      _matchLimit,
-    );
+    final List<Range> ranges = _searchScopes ?? <Range>[fullRange];
+    final List<FindMatch> found = <FindMatch>[];
+    for (final Range range in ranges) {
+      if (found.length >= _matchLimit) break;
+      found.addAll(
+        TextModelSearch.findMatches(
+          editor.model,
+          params,
+          range,
+          true,
+          _matchLimit - found.length,
+        ),
+      );
+    }
+    found.sort((FindMatch a, FindMatch b) {
+      final int aStart = _offsetOfPosition(
+        Position(a.range.startLineNumber, a.range.startColumn),
+      );
+      final int bStart = _offsetOfPosition(
+        Position(b.range.startLineNumber, b.range.startColumn),
+      );
+      return aStart.compareTo(bStart);
+    });
+    final Set<String> seen = <String>{};
+    _matches = <FindMatch>[
+      for (final FindMatch match in found)
+        if (seen.add(
+          '${match.range.startLineNumber}:${match.range.startColumn}:'
+          '${match.range.endLineNumber}:${match.range.endColumn}',
+        ))
+          match,
+    ];
     _currentIndex = -1;
     _notify();
   }

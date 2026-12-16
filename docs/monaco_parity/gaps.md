@@ -83,12 +83,12 @@
 | G-6.4 | P1 | A | 查找/替换键盘与状态不完整 | M7 | open | |
 | G-6.5 | P1 | A | Suggest 列表固定最多 8 项且不能滚动 | M7 | open | |
 | G-6.6 | P1 | A | Suggest 接受忽略 `range`/`commitCharacters`/Enter 策略 | M7 | open | |
-| G-6.7 | P1 | A/B | F12/引用/文档符号 picker：无过滤、无空态、丢弃符号名 | M7 | open | |
+| G-6.7 | P1 | A/B | F12/引用/文档符号 picker：无过滤、无空态、丢弃符号名 | M7 | verified | semi_code_editor_test（单结果直达、符号过滤/子符号/空态、工作区实时查询与名称/容器） |
 | G-6.8 | P1 | A/B | Code Action 与 Rename 缺命令执行、禁用/首选/空态、预填/校验 | M7 | open | |
 | G-6.9 | P1 | A | 右键菜单固定 6–7 项，不移动光标，无快捷键/子菜单/边缘避让/键盘入口 | M7 | verified | semi_code_editor_test（光标移动/键位标签/动态项/边缘避让/Shift+F10+方向键+Enter） |
 | G-6.10 | P1 | B | 浮层交互控件不可键盘聚焦、无读屏语义、无焦点环 | M7 | open | |
 | G-6.11 | P1 | A | Inline completion 忽略 `range/filterText`，ghost text 直接叠在后缀上 | M7 | verified | semi_code_editor_test（range 替换/覆盖后缀、filterText 校验） |
-| G-6.12 | P1 | A | EditableDiff：hunk 导航不滚动定位，采用按钮叠在代码第 1 列 | M7 | open | |
+| G-6.12 | P1 | A | EditableDiff：hunk 导航不滚动定位，采用按钮叠在代码第 1 列 | M7 | verified | editable_diff_editor_test；spacer 行仍为 §8 C 例外 |
 | G-6.13 | P2 | A | Hover 固定在下方且不可交互 | M7 | verified | semi_code_editor_test + hover_service_test |
 | G-6.14 | P2 | A/B | SignatureHelp 无手动触发键、无重载切换、不显示参数文档；`Ctrl+Shift+Space` 被补全逻辑吞掉 | M7 | verified | semi_code_editor_test |
 | G-6.15 | P2 | B | 折叠控件、括号匹配高亮、颜色装饰器和链接状态未完成 | M7 | open | |

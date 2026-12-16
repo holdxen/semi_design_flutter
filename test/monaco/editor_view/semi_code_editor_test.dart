@@ -164,6 +164,50 @@ class _TestSymbolProvider implements DocumentSymbolProvider {
   ];
 }
 
+class _TestNestedSymbolProvider implements DocumentSymbolProvider {
+  @override
+  Future<List<DocumentSymbol>?> provideDocumentSymbols(
+    Document model,
+    CancellationToken token,
+  ) async => <DocumentSymbol>[
+    DocumentSymbol(
+      name: 'Foo',
+      kind: 'class',
+      range: Range(1, 1, 4, 1),
+      selectionRange: Range(1, 1, 1, 4),
+      children: <DocumentSymbol>[
+        DocumentSymbol(
+          name: 'bar',
+          kind: 'method',
+          range: Range(2, 1, 2, 5),
+          selectionRange: Range(2, 1, 2, 4),
+        ),
+      ],
+    ),
+  ];
+}
+
+class _TestEmptyReferenceProvider implements ReferenceProvider {
+  @override
+  Future<List<MonacoLocation>?> provideReferences(
+    Document model,
+    Position position,
+    CancellationToken token, {
+    required bool includeDeclaration,
+  }) async => const <MonacoLocation>[];
+}
+
+class _TestManyDefinitionProvider implements DefinitionProvider {
+  @override
+  Future<List<MonacoLocation>?> provideDefinition(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => <MonacoLocation>[
+    for (int i = 1; i <= 12; i++) MonacoLocation(range: Range(i, 1, i, 4)),
+  ];
+}
+
 class _TestDefinitionProvider implements DefinitionProvider {
   @override
   Future<List<MonacoLocation>?> provideDefinition(
@@ -1580,7 +1624,72 @@ void main() {
     );
   });
 
-  testWidgets('F12 opens the definition picker and jumps to the location', (
+  testWidgets('symbol picker filters nested symbols and shows an empty state', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'class Foo {\n  void bar() {}\n}\n',
+    );
+    final DocumentSymbolService service = DocumentSymbolService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestNestedSymbolProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          documentSymbolService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(find.text('Foo'), findsOneWidget);
+    expect(find.text('Foo › bar'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-symbol-filter')),
+      'bar',
+    );
+    await tester.pump();
+    expect(find.text('Foo › bar'), findsOneWidget);
+    expect(find.text('Foo'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.primarySelection, Selection(2, 1, 2, 4));
+
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-symbol-filter')),
+      'zzz',
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-symbol-empty')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('F12 jumps directly when there is a single definition', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
@@ -1608,13 +1717,6 @@ void main() {
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.f12);
-    await tester.pump();
-    expect(
-      find.byKey(const ValueKey<String>('monaco-location-picker')),
-      findsOneWidget,
-    );
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(controller.primarySelection, Selection(2, 1, 2, 4));
     expect(
@@ -1663,6 +1765,43 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(controller.primarySelection, Selection(1, 1, 1, 4));
+  });
+
+  testWidgets('empty reference results show an empty state', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
+    final ReferenceService service = ReferenceService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestEmptyReferenceProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          referenceService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      findsOneWidget,
+    );
+    expect(find.text('未找到引用'), findsOneWidget);
   });
 
   testWidgets('Ctrl+. opens the code action picker and applies its edit', (
@@ -1837,7 +1976,6 @@ void main() {
     );
     expect(queryField, findsOneWidget);
     await tester.enterText(queryField, 'main');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     expect(
       find.byKey(const ValueKey<String>('monaco-location-picker')),
@@ -1845,9 +1983,10 @@ void main() {
     );
     expect(find.text('工作区符号'), findsWidgets);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     expect(controller.primarySelection, Selection(1, 1, 1, 4));
+    expect(queryField, findsNothing);
   });
 
   testWidgets('inline completion ghost text is accepted with Tab', (
@@ -3067,7 +3206,7 @@ void inputTests() {
     expect(controller.value, 'foo  bazbar');
   });
 
-  testWidgets('Ctrl+click on a word opens the definition picker', (
+  testWidgets('Ctrl+click jumps directly to a single definition', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
@@ -3102,9 +3241,10 @@ void inputTests() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 10));
+    expect(controller.primarySelection, Selection(2, 1, 2, 4));
     expect(
       find.byKey(const ValueKey<String>('monaco-location-picker')),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
