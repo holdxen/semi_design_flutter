@@ -147,6 +147,7 @@ class EditorLayerColors {
   final ui.Color? indentGuide;
   final ui.Color? indentGuideActive;
   final ui.Color? cursor;
+
   /// 1:1: `editorCursor.background` — glyph color painted inside a block caret.
   final ui.Color? cursorBackground;
   final ui.Color? scrollbarSlider;

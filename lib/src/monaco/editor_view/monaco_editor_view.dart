@@ -37,6 +37,7 @@ import 'package:flutter/widgets.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import '../textbuffer/strings.dart' show nextCharLength;
 import '../textbuffer/selection.dart';
 import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
 import '../controller/monaco_editor_controller.dart';
@@ -1656,6 +1657,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             EditorContentDecorationsLayer(decorations: widget.decorations),
           _CaretLayer(
             color: widget.colors.cursor ?? widget.colors.foreground,
+            cursorBackground: widget.colors.cursorBackground,
+            textStyle: widget.textStyle,
             style: widget.cursorStyle,
             blinking: widget.cursorBlinking,
             caretWidth: widget.cursorWidth,
@@ -2200,6 +2203,8 @@ bool _samePositions(List<Position> a, List<Position> b) {
 class _CaretLayer extends EditorLayer {
   const _CaretLayer({
     required this.color,
+    required this.cursorBackground,
+    required this.textStyle,
     required this.style,
     required this.blinking,
     required this.caretWidth,
@@ -2207,6 +2212,8 @@ class _CaretLayer extends EditorLayer {
   });
 
   final Color color;
+  final Color? cursorBackground;
+  final TextStyle textStyle;
   final EditorCursorStyle style;
   final EditorCursorBlinking blinking;
   final double caretWidth;
@@ -2287,14 +2294,14 @@ class _CaretLayer extends EditorLayer {
             paint,
           );
         case EditorCursorStyle.block:
-          // A filled block covers the character it sits on. Monaco redraws the glyph
-          // inverted; that needs the shaped text, which this layer does not have — so the
-          // character is covered. `EditorCursorStyle.block` is therefore not usable until
-          // the caret layer is given a text painter; `line` (the default) is.
-          context.canvas.drawRect(
-            Rect.fromLTWH(left, top, g.charWidth, g.lineHeight),
-            paint,
+          final Rect block = Rect.fromLTWH(
+            left,
+            top,
+            g.charWidth,
+            g.lineHeight,
           );
+          context.canvas.drawRect(block, paint);
+          _paintBlockGlyph(context, caret, block, frame.opacity);
         case EditorCursorStyle.blockOutline:
           // An outline, not a fill: the character stays visible.
           final Paint outline = Paint()
@@ -2317,6 +2324,44 @@ class _CaretLayer extends EditorLayer {
           );
       }
     }
+  }
+
+  void _paintBlockGlyph(
+    EditorLayerContext context,
+    Position caret,
+    Rect block,
+    double opacity,
+  ) {
+    final String line = context.viewModel != null
+        ? context.viewModel!.getLine(caret.lineNumber).content
+        : context.document.getLineContent(
+            caret.lineNumber.clamp(1, context.document.getLineCount()),
+          );
+    final int offset = (caret.column - 1).clamp(0, line.length);
+    if (offset >= line.length || line[offset] == '\t') return;
+    final String glyph = line.substring(
+      offset,
+      offset + nextCharLength(line, offset),
+    );
+    final Color glyphColor = cursorGlyphColor(
+      color,
+      background: cursorBackground,
+    );
+    final TextPainter painter = TextPainter(
+      text: TextSpan(
+        text: glyph,
+        style: textStyle.copyWith(
+          color: glyphColor.withValues(alpha: glyphColor.a * opacity),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    painter.paint(
+      context.canvas,
+      Offset(block.left, block.top + (block.height - painter.height) / 2),
+    );
+    painter.dispose();
   }
 }
 

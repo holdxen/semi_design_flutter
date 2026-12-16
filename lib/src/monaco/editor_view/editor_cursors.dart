@@ -82,8 +82,16 @@ class EditorCaret {
       other.textStyle == textStyle;
 
   @override
-  int get hashCode => Object.hash(left, top, lineHeight, charWidth, isPrimary,
-      text, caretHeight, textStyle);
+  int get hashCode => Object.hash(
+    left,
+    top,
+    lineHeight,
+    charWidth,
+    isPrimary,
+    text,
+    caretHeight,
+    textStyle,
+  );
 
   @override
   String toString() =>
@@ -153,7 +161,9 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
 
   @override
   void updateRenderObject(
-      BuildContext context, RenderEditorCursors renderObject) {
+    BuildContext context,
+    RenderEditorCursors renderObject,
+  ) {
     renderObject
       ..carets = carets
       ..color = color
@@ -181,16 +191,16 @@ class RenderEditorCursors extends RenderBox {
     EditorCursorBlinking blinking = EditorCursorBlinking.blink,
     DateTime? blinkEpoch,
     Duration? blinkElapsed,
-  })  : _carets = carets,
-        _color = color,
-        _style = style,
-        _caretWidth = caretWidth,
-        _visible = visible,
-        _scrollTop = scrollTop,
-        _scrollLeft = scrollLeft,
-        _blinking = blinking,
-        _blinkEpoch = blinkEpoch,
-        _blinkElapsed = blinkElapsed;
+  }) : _carets = carets,
+       _color = color,
+       _style = style,
+       _caretWidth = caretWidth,
+       _visible = visible,
+       _scrollTop = scrollTop,
+       _scrollLeft = scrollLeft,
+       _blinking = blinking,
+       _blinkEpoch = blinkEpoch,
+       _blinkElapsed = blinkElapsed;
 
   List<EditorCaret> _carets;
   List<EditorCaret> get carets => _carets;
@@ -281,15 +291,19 @@ class RenderEditorCursors extends RenderBox {
   CaretFrame get _frame {
     final Duration? explicit = _blinkElapsed;
     if (explicit != null) {
-      return CaretAnimation.frameAt(explicit,
-          blinking: _blinking, focused: _visible);
+      return CaretAnimation.frameAt(
+        explicit,
+        blinking: _blinking,
+        focused: _visible,
+      );
     }
     final DateTime? epoch = _blinkEpoch;
     if (epoch != null) {
       return CaretAnimation.frameAt(
-          DateTime.now().difference(epoch),
-          blinking: _blinking,
-          focused: _visible);
+        DateTime.now().difference(epoch),
+        blinking: _blinking,
+        focused: _visible,
+      );
     }
     return CaretFrame(opacity: _visible ? 1 : 0);
   }
@@ -313,8 +327,8 @@ class RenderEditorCursors extends RenderBox {
     final double caretHeight = caret.caretHeight == null
         ? caret.lineHeight
         : (caret.caretHeight! > caret.lineHeight
-            ? caret.lineHeight
-            : caret.caretHeight!);
+              ? caret.lineHeight
+              : caret.caretHeight!);
     // Centre a short caret inside the line.
     final double y = lineTop + (caret.lineHeight - caretHeight) / 2;
 
@@ -332,10 +346,18 @@ class RenderEditorCursors extends RenderBox {
       case EditorCursorStyle.underline:
         // `top += lineHeight - 2; height = 2;`
         return Rect.fromLTWH(
-            x, lineTop + caret.lineHeight - 2, caret.charWidth, 2);
+          x,
+          lineTop + caret.lineHeight - 2,
+          caret.charWidth,
+          2,
+        );
       case EditorCursorStyle.underlineThin:
         return Rect.fromLTWH(
-            x, lineTop + caret.lineHeight - 1, caret.charWidth, 1);
+          x,
+          lineTop + caret.lineHeight - 1,
+          caret.charWidth,
+          1,
+        );
     }
   }
 
@@ -382,7 +404,11 @@ class RenderEditorCursors extends RenderBox {
           final double centre = rect.center.dy;
           final double scaledHeight = rect.height * frame.scaleY;
           rect = Rect.fromLTWH(
-              rect.left, centre - scaledHeight / 2, rect.width, scaledHeight);
+            rect.left,
+            centre - scaledHeight / 2,
+            rect.width,
+            scaledHeight,
+          );
         }
 
         final Rect drawn = rect.shift(offset);
@@ -396,14 +422,18 @@ class RenderEditorCursors extends RenderBox {
         final String text = caret.text;
         final TextStyle? textStyle = caret.textStyle;
         if (text.isNotEmpty && textStyle != null) {
-          final bool isBlock = _style == EditorCursorStyle.block ||
+          final bool isBlock =
+              _style == EditorCursorStyle.block ||
               _style == EditorCursorStyle.blockOutline;
-          final bool isWideLine = _style == EditorCursorStyle.line &&
-              _caretWidth >= 2;
+          final bool isWideLine =
+              _style == EditorCursorStyle.line && _caretWidth >= 2;
           if (!isBlock && !isWideLine) continue;
 
           final TextPainter painter = TextPainter(
-            text: TextSpan(text: text, style: textStyle),
+            text: TextSpan(
+              text: text,
+              style: textStyle.copyWith(color: cursorGlyphColor(_color)),
+            ),
             textDirection: TextDirection.ltr,
             maxLines: 1,
           )..layout();
@@ -434,8 +464,14 @@ class RenderEditorCursors extends RenderBox {
     properties.add(IntProperty('carets', _carets.length));
     properties.add(EnumProperty<EditorCursorStyle>('style', _style));
     properties.add(DoubleProperty('caretWidth', _caretWidth));
-    properties.add(FlagProperty('visible',
-        value: _visible, ifTrue: 'visible', ifFalse: 'hidden'));
+    properties.add(
+      FlagProperty(
+        'visible',
+        value: _visible,
+        ifTrue: 'visible',
+        ifFalse: 'hidden',
+      ),
+    );
   }
 }
 

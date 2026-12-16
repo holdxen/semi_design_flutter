@@ -95,6 +95,7 @@ void main() {
         controller: controller,
         source: r'${1:name} = $1$0',
       )..start();
+      expect(session.isActive, isTrue);
 
       controller.applyTextInput(
         'long = name',

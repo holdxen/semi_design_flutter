@@ -18,7 +18,6 @@ import 'dart:async';
 import '../language/auto_closing.dart' as auto_closing;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
-import '../language/snippet.dart';
 import '../language/snippet_session.dart';
 import '../editor_view/bracket_matcher.dart';
 import '../editor_view/view_model.dart';

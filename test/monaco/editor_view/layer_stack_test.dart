@@ -4,11 +4,13 @@
 // the text, carets over it, and the caret-only path must skip the expensive text
 // layer. Those are the invariants that Monaco encodes in DOM append order and
 // that a `CustomPainter` gets wrong silently.
-import 'dart:ui' show Canvas, ClipOp, Offset, Paint, Path, Rect, Size;
+import 'dart:ui'
+    show Canvas, ClipOp, Offset, Paint, Paragraph, Path, Rect, Size;
 
 import 'package:flutter/painting.dart' show Color, TextStyle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_layer.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_cursor_style.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_layer_stack.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/background_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/indent_guides_layer.dart';
@@ -31,6 +33,13 @@ class _Recorder implements Canvas {
   );
 
   final List<Color> fillColors = <Color>[];
+  int paragraphs = 0;
+
+  @override
+  void drawParagraph(Paragraph paragraph, Offset offset) {
+    paragraphs++;
+    calls.add('paragraph');
+  }
 
   @override
   void drawPath(Path path, Paint paint) {
@@ -511,6 +520,31 @@ void main() {
       layer.paint(_context(recorder, doc, selection: Range(1, 2, 1, 2)));
       expect(recorder.calls, contains('rect(58,0,8,20)'));
     });
+
+    test(
+      'a block caret repaints the glyph with the cursor background color',
+      () {
+        final _Recorder recorder = _Recorder();
+        final Document doc = Document.create('abc');
+        const EditorViewCursorsLayer layer = EditorViewCursorsLayer(
+          color: Color(0xFF000000),
+          cursorBackground: Color(0xFFFFFFFF),
+          textStyle: TextStyle(fontSize: 16, color: Color(0xFFFF0000)),
+          style: EditorCursorStyle.block,
+        );
+
+        layer.paint(_context(recorder, doc, selection: Range(1, 2, 1, 2)));
+        expect(recorder.paragraphs, 1);
+        expect(
+          cursorGlyphColor(const Color(0xFF000000)),
+          const Color(0xFFFFFFFF),
+        );
+        expect(
+          cursorGlyphColor(const Color(0xFFFFFFFF)),
+          const Color(0xFF000000),
+        );
+      },
+    );
 
     test('a non-empty selection paints no caret', () {
       final _Recorder recorder = _Recorder();

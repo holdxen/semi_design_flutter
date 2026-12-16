@@ -35,7 +35,7 @@
 | L8 | P1 | A/B | Sticky scroll 交互失效、数据模型未对齐 | WP2 | in_progress | semi_code_editor_test（sticky scroll pins enclosing lines while scrolling） | Sticky rows are clickable now; outline model/options/hover and hidden-fold filtering remain |
 | L9 | P2 | A | 滚动条可见性与子选项；overview ruler 过简 | WP2 | open |  |  |
 | L10 | P2 | A | `renderLineHighlight: gutter/all` 缺 gutter 背景/边框 | WP2 | open |  |  |
-| L11 | P2 | A | Block 光标是纯色块覆盖，不是反色字形 | WP2 | open |  |  |
+| L11 | P2 | A | Block 光标是纯色块覆盖，不是反色字形 | WP2 | verified | layer_stack_test + monaco_builtin_themes_test | Block caret repaints the grapheme using editorCursor.background (opposite of cursor color when absent); canvas layer test records the glyph paint and palette maps the theme key |
 | L12 | P2 | B | Glyph margin 无交互 | WP2 | open |  |  |
 | L13 | P2 | A | Rulers 仅 `List<int>`，且层叠可能压文字 | WP2 | open |  |  |
 | L14 | P2 | C | 仍是固定行高架构 | WP2b | open |  |  |

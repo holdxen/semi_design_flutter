@@ -76,6 +76,17 @@ void main() {
     expect(SemiCodeTheme.hcBlack.colors.minimapSlider, const Color(0x4D6FC3DF));
   });
 
+  test('block cursor background comes from editorCursor.background', () {
+    final SemiCodeTheme theme = SemiCodeTheme.fromThemeColors(
+      const <String, int>{
+        'editorCursor.foreground': 0xFF112233,
+        'editorCursor.background': 0xFFAABBCC,
+      },
+    );
+    expect(theme.colors.cursor, const Color(0xFF112233));
+    expect(theme.colors.cursorBackground, const Color(0xFFAABBCC));
+  });
+
   test('fromColors uses upstream chrome defaults', () {
     final SemiCodeTheme light = SemiCodeTheme.fromColors(
       0xFFFFFFFF,

@@ -181,7 +181,9 @@ class EditorViewCursorsLayer extends EditorLayer {
     final TextPainter painter = TextPainter(
       text: TextSpan(
         text: glyph,
-        style: base.copyWith(color: cursorGlyphColor(color, background: cursorBackground)),
+        style: base.copyWith(
+          color: cursorGlyphColor(color, background: cursorBackground),
+        ),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
