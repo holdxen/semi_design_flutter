@@ -120,6 +120,28 @@ List<KeybindingRule> defaultMonacoKeybindings({
       'cursorWordRight',
       'cursorWordRightSelect',
     );
+    // Word-part movement: Ctrl+Alt+Arrow on macOS (upstream
+    // `wordPartOperations.ts` binds these only on macOS).
+    addWhen(
+      _c(EditorKey.arrowLeft, ctrl: true, alt: true),
+      'cursorWordPartLeft',
+      'textInputFocus',
+    );
+    addWhen(
+      _c(EditorKey.arrowLeft, ctrl: true, alt: true, shift: true),
+      'cursorWordPartLeftSelect',
+      'textInputFocus',
+    );
+    addWhen(
+      _c(EditorKey.arrowRight, ctrl: true, alt: true),
+      'cursorWordPartRight',
+      'textInputFocus',
+    );
+    addWhen(
+      _c(EditorKey.arrowRight, ctrl: true, alt: true, shift: true),
+      'cursorWordPartRightSelect',
+      'textInputFocus',
+    );
     // macOS raw line start/end: Ctrl+A / Ctrl+E.
     addPair(
       _c(EditorKey.keyA, ctrl: true),
@@ -147,6 +169,19 @@ List<KeybindingRule> defaultMonacoKeybindings({
   // Select all: Cmd+A on macOS, Ctrl+A elsewhere.
   add(ctrlCmd(EditorKey.keyA), 'editor.action.selectAll');
 
+  // Expand line selection: Cmd+L on macOS, Ctrl+L elsewhere (upstream
+  // `lineSelection.ts`). Selection-only, so it also works when read-only.
+  addWhen(ctrlCmd(EditorKey.keyL), 'expandLineSelection', 'textInputFocus');
+
+  // Transpose letters: Ctrl+T on macOS only (upstream `transpose.ts`).
+  if (mac) {
+    addWhen(
+      _c(EditorKey.keyT, ctrl: true),
+      'editor.action.transposeLetters',
+      'editorTextFocus && !editorReadonly',
+    );
+  }
+
   // Editing keys. macOS uses Option+Backspace/Delete for words and
   // Ctrl+Backspace/Delete as secondary single-character deletes.
   add(_c(EditorKey.backspace), 'deleteLeft');
@@ -157,6 +192,17 @@ List<KeybindingRule> defaultMonacoKeybindings({
     add(_c(EditorKey.delete, ctrl: true), 'deleteRight');
     add(_c(EditorKey.backspace, alt: true), 'deleteWordLeft');
     add(_c(EditorKey.delete, alt: true), 'deleteWordRight');
+    // Word-part delete: Ctrl+Alt+Backspace / Ctrl+Alt+Delete on macOS only.
+    addWhen(
+      _c(EditorKey.backspace, ctrl: true, alt: true),
+      'deleteWordPartLeft',
+      'editorTextFocus && !editorReadonly',
+    );
+    addWhen(
+      _c(EditorKey.delete, ctrl: true, alt: true),
+      'deleteWordPartRight',
+      'editorTextFocus && !editorReadonly',
+    );
   } else {
     add(_c(EditorKey.backspace, ctrl: true), 'deleteWordLeft');
     add(_c(EditorKey.delete, ctrl: true), 'deleteWordRight');

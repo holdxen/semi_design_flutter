@@ -1,0 +1,2074 @@
+{
+  "schema": "monaco-behavior-reference/v1",
+  "family": "find",
+  "generatedAt": "2026-12-16T16:03:02.855Z",
+  "generator": "tool/monaco_behavior/capture_behavior.mjs",
+  "upstream": {
+    "monacoVersion": "0.57.0",
+    "monacoCoreVersion": "0.56.0-dev-20260625",
+    "monacoCommit": "85549d055d7",
+    "vscodeCommit": "bfbf12b35b9",
+    "platform": "mac",
+    "browser": "158.0.8127.37",
+    "node": "v26.11.1",
+    "playwright": "1.56.1"
+  },
+  "scenarios": {
+    "matches.plain.case-insensitive": {
+      "description": "Plain search is case-insensitive by default; matches on all three lines, including the capitalized 'Foo'.",
+      "input": {
+        "text": "foo Foo foo\nfoo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 4,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 5,
+            "endLineNumber": 1,
+            "endColumn": 8,
+            "text": "Foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 2,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.plain.case-sensitive": {
+      "description": "matchCase filters out 'Foo'; three exact 'foo' occurrences remain.",
+      "input": {
+        "text": "foo Foo foo\nfoo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": true,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 3,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 2,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.plain.no-match": {
+      "description": "A query with no occurrences reports zero matches without error.",
+      "input": {
+        "text": "abc\ndef",
+        "options": {
+          "searchString": "xyz",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 0,
+        "steps": [],
+        "matches": []
+      }
+    },
+    "matches.plain.adjacent": {
+      "description": "Adjacent occurrences are reported without overlap: 'aa' in 'aaaa' matches at 1:1 and 1:3.",
+      "input": {
+        "text": "aaaa",
+        "options": {
+          "searchString": "aa",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 3,
+            "text": "aa"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 3,
+            "endLineNumber": 1,
+            "endColumn": 5,
+            "text": "aa"
+          }
+        ]
+      }
+    },
+    "matches.whole-word.separators": {
+      "description": "wholeWord uses Monaco's default word separators: '_' is not a separator, while '-', '.', '(' and ')' are.",
+      "input": {
+        "text": "foo foo_bar foo-bar foo.bar (foo) foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": true,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 5,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 13,
+            "endLineNumber": 1,
+            "endColumn": 16,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 21,
+            "endLineNumber": 1,
+            "endColumn": 24,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 30,
+            "endLineNumber": 1,
+            "endColumn": 33,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 35,
+            "endLineNumber": 1,
+            "endColumn": 38,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.whole-word.hyphen": {
+      "description": "'known' is a whole word after a hyphen separator; the inner 'ell' of 'well' is not.",
+      "input": {
+        "text": "well-known known",
+        "options": {
+          "searchString": "known",
+          "matchCase": false,
+          "wholeWord": true,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 6,
+            "endLineNumber": 1,
+            "endColumn": 11,
+            "text": "known"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 12,
+            "endLineNumber": 1,
+            "endColumn": 17,
+            "text": "known"
+          }
+        ]
+      }
+    },
+    "matches.regex.digits": {
+      "description": "Regex query finds digit runs of different lengths.",
+      "input": {
+        "text": "id1 id22 id333",
+        "options": {
+          "searchString": "id\\d+",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 3,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "id1"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 5,
+            "endLineNumber": 1,
+            "endColumn": 9,
+            "text": "id22"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 10,
+            "endLineNumber": 1,
+            "endColumn": 15,
+            "text": "id333"
+          }
+        ]
+      }
+    },
+    "matches.regex.groups": {
+      "description": "Regex matches report the full match range for key=value pairs (capture groups are exercised via replacement scenarios).",
+      "input": {
+        "text": "key=value foo=bar",
+        "options": {
+          "searchString": "(\\w+)=(\\w+)",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 10,
+            "text": "key=value"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 11,
+            "endLineNumber": 1,
+            "endColumn": 18,
+            "text": "foo=bar"
+          }
+        ]
+      }
+    },
+    "matches.regex.multiline": {
+      "description": "A regex containing an explicit newline matches across lines; the range spans line 1 to line 2.",
+      "input": {
+        "text": "aaa\nbbb\nccc",
+        "options": {
+          "searchString": "aaa\\nbbb",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 1,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "aaa\nbbb"
+          }
+        ]
+      }
+    },
+    "matches.regex.invalid": {
+      "description": "An invalid regex reports no matches instead of throwing.",
+      "input": {
+        "text": "abc",
+        "options": {
+          "searchString": "(",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 0,
+        "steps": [],
+        "matches": []
+      }
+    },
+    "matches.regex.line-starts": {
+      "description": "'^ab' is not detected as a multiline regex source, so search runs line by line: both line 1 and line 3 match.",
+      "input": {
+        "text": "ab\ncd\nab",
+        "options": {
+          "searchString": "^ab",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 3,
+            "text": "ab"
+          },
+          {
+            "startLineNumber": 3,
+            "startColumn": 1,
+            "endLineNumber": 3,
+            "endColumn": 3,
+            "text": "ab"
+          }
+        ]
+      }
+    },
+    "matches.regex.non-overlapping": {
+      "description": "Regex matching advances past each match, so 'aa' in 'aaaa' yields two non-overlapping matches.",
+      "input": {
+        "text": "aaaa",
+        "options": {
+          "searchString": "aa",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 3,
+            "text": "aa"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 3,
+            "endLineNumber": 1,
+            "endColumn": 5,
+            "text": "aa"
+          }
+        ]
+      }
+    },
+    "matches.unicode.surrogate": {
+      "description": "Columns are UTF-16 code units, so a surrogate pair (emoji) shifts later match columns by two.",
+      "input": {
+        "text": "a😀b foo 😀foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 6,
+            "endLineNumber": 1,
+            "endColumn": 9,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 12,
+            "endLineNumber": 1,
+            "endColumn": 15,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.crlf.plain": {
+      "description": "Plain search works on a CRLF document.",
+      "input": {
+        "text": "foo\r\nbar\r\nfoo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 3,
+            "startColumn": 1,
+            "endLineNumber": 3,
+            "endColumn": 4,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.crlf.multiline-regex": {
+      "description": "A multiline regex over a CRLF document maps joined offsets back to CRLF-aware line/column ranges.",
+      "input": {
+        "text": "foo\r\nbar\r\nfoo",
+        "options": {
+          "searchString": "foo\\r?\\nbar",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 1,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "foo\r\nbar"
+          }
+        ]
+      }
+    },
+    "matches.scope.single-line": {
+      "description": "A single-line find scope restricts matches to that exact range: only the second 'foo' on line 1 is inside 1:5-1:12.",
+      "input": {
+        "text": "foo bar foo\nbaz foo qux",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 1,
+          "endColumn": 12
+        },
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 1,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.scope.multiline-expands": {
+      "description": "A find scope that spans several lines is expanded to whole lines by Monaco's find model (first line from column 1, last line to its max column).",
+      "input": {
+        "text": "foo bar foo\nbaz foo qux",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 2,
+          "endColumn": 6
+        },
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 3,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 2,
+            "startColumn": 5,
+            "endLineNumber": 2,
+            "endColumn": 8,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.scope.multiline-end-column-1": {
+      "description": "For a multi-line find scope whose end column is 1, Monaco drops the end line and extends the preceding line to its max column, so only line 1 is in scope.",
+      "input": {
+        "text": "foo bar foo\nbaz foo qux",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 2,
+          "endColumn": 1
+        },
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "matches.limit.matches-limit": {
+      "description": "Monaco's find model caps reported matches at MATCHES_LIMIT = 19999; 20001 single-character matches are truncated to 19999.",
+      "input": {
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "options": {
+          "searchString": "a",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [],
+        "matchDetail": "count"
+      },
+      "expected": {
+        "matchCount": 19999,
+        "steps": []
+      }
+    },
+    "nav.next.from-caret": {
+      "description": "Repeated findNext from a caret at 2:1 selects the match at the caret, advances, wraps to the first match, and findPrevious returns to it.",
+      "input": {
+        "text": "foo bar foo\nfoo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 2,
+          "startColumn": 1,
+          "endLineNumber": 2,
+          "endColumn": 1
+        },
+        "steps": [
+          "findNext",
+          "findNext",
+          "findNext",
+          "findPrevious"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 3,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 2,
+              "startColumn": 1,
+              "endLineNumber": 2,
+              "endColumn": 4
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          },
+          {
+            "op": "findPrevious",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 2,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.next.from-middle": {
+      "description": "findNext from a caret before the second match selects it; the next call wraps around to the first match.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 1,
+          "endColumn": 5
+        },
+        "steps": [
+          "findNext",
+          "findNext"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.previous.from-middle": {
+      "description": "findPrevious from a caret inside the second match on line 2 backs up to the previous match on line 1, then to the first match.",
+      "input": {
+        "text": "foo bar foo\nfoo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 2,
+          "startColumn": 2,
+          "endLineNumber": 2,
+          "endColumn": 2
+        },
+        "steps": [
+          "findPrevious",
+          "findPrevious"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 3,
+        "steps": [
+          {
+            "op": "findPrevious",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          },
+          {
+            "op": "findPrevious",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 2,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.previous.wrap": {
+      "description": "findPrevious from the very start of the document wraps to the last match; another call steps back to the match before it.",
+      "input": {
+        "text": "foo bar foo\nfoo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [
+          "findPrevious",
+          "findPrevious"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 3,
+        "steps": [
+          {
+            "op": "findPrevious",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 2,
+              "startColumn": 1,
+              "endLineNumber": 2,
+              "endColumn": 4
+            }
+          },
+          {
+            "op": "findPrevious",
+            "matchCount": 3,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 2,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.next.from-start-on-match": {
+      "description": "findNext with a caret at the start of a match first re-selects that match (matchAfterPosition includes the current match start), then advances and wraps.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [
+          "findNext",
+          "findNext",
+          "findNext"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.selection-on-match.next": {
+      "description": "When the whole first match is selected, findNext moves to the next match AFTER the selection (selection end is the search start).",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 4
+        },
+        "steps": [
+          "findNext"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.selection-on-match.previous": {
+      "description": "When the whole first match is selected, findPrevious searches before the selection start and wraps to the last match.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 4
+        },
+        "steps": [
+          "findPrevious"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "findPrevious",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.loop-disabled": {
+      "description": "With loop disabled, findNext from the first match advances to the second match and then stays on it instead of wrapping.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": false
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [
+          "findNext",
+          "findNext",
+          "findNext"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 12
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "nav.no-match": {
+      "description": "With no matches, findNext and findPrevious leave the selection untouched.",
+      "input": {
+        "text": "abc",
+        "options": {
+          "searchString": "xyz",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 2,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "steps": [
+          "findNext",
+          "findPrevious"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 0,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 0,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 2,
+              "endLineNumber": 1,
+              "endColumn": 2
+            }
+          },
+          {
+            "op": "findPrevious",
+            "matchCount": 0,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 2,
+              "endLineNumber": 1,
+              "endColumn": 2
+            }
+          }
+        ],
+        "matches": []
+      }
+    },
+    "replaceAll.static": {
+      "description": "Replace-all with a fixed replacement: both 'foo' occurrences become 'X'; the caret at the end of the first match ends up after its replacement.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "X",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 4,
+          "endLineNumber": 1,
+          "endColumn": 4
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 0,
+            "text": "X bar X",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 2,
+              "endLineNumber": 1,
+              "endColumn": 2
+            },
+            "replaceCount": 2
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "replaceAll.empty-removal": {
+      "description": "Replacing every match with the empty string deletes them; the caret at 1:1 stays at 1:1.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 0,
+            "text": " bar ",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 1
+            },
+            "replaceCount": 2
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "replaceAll.regex.groups": {
+      "description": "Regex replace-all expands $1, $2, $& and $$; a caret at the end of the first match lands right after its expanded replacement.",
+      "input": {
+        "text": "a1 a22",
+        "options": {
+          "searchString": "a(\\d)(\\d?)",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "[$1][$2][$&][$$]",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 3,
+          "endLineNumber": 1,
+          "endColumn": 3
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 2,
+            "text": "[1][][a1][$] [2][2][a22][$]",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 13,
+              "endLineNumber": 1,
+              "endColumn": 13
+            },
+            "replaceCount": 2
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 3,
+            "text": "a1"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 4,
+            "endLineNumber": 1,
+            "endColumn": 7,
+            "text": "a22"
+          }
+        ]
+      }
+    },
+    "replaceAll.multiline-regex": {
+      "description": "Replace-all over a match that spans lines collapses it into the replacement; a caret at the end of the match lands after the replacement.",
+      "input": {
+        "text": "foo\nbar\nfoo",
+        "options": {
+          "searchString": "foo\\nbar",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "X",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 2,
+          "startColumn": 4,
+          "endLineNumber": 2,
+          "endColumn": 4
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 1,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 0,
+            "text": "X\nfoo",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 2,
+              "endLineNumber": 1,
+              "endColumn": 2
+            },
+            "replaceCount": 1
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 2,
+            "endColumn": 4,
+            "text": "foo\nbar"
+          }
+        ]
+      }
+    },
+    "replaceAll.regex.escapes": {
+      "description": "In a regex replacement Monaco parses \\n, \\t and \\\\ into a newline, tab and backslash.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "(foo)",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "a\\nb\\t\\\\c",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 4,
+          "endLineNumber": 1,
+          "endColumn": 4
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 0,
+            "text": "a\nb\t\\c bar a\nb\t\\c",
+            "selection": {
+              "startLineNumber": 2,
+              "startColumn": 5,
+              "endLineNumber": 2,
+              "endColumn": 5
+            },
+            "replaceCount": 2
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "replaceAll.regex.case-ops": {
+      "description": "In a regex replacement \\U upper-cases all following characters of the $1 match ('foo' -> 'FOO').",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "(foo)",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "\\U$1",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 4,
+          "endLineNumber": 1,
+          "endColumn": 4
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 2,
+            "text": "FOO bar FOO",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 4,
+              "endLineNumber": 1,
+              "endColumn": 4
+            },
+            "replaceCount": 2
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "replaceAll.selection-range-preserved": {
+      "description": "Replace-all tracks the editor selection through the edits: a selection inside 'bar' shifts with the earlier replacement and keeps its non-empty range.",
+      "input": {
+        "text": "x foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "longer",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 6,
+          "endLineNumber": 1,
+          "endColumn": 7
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 0,
+            "text": "x longer bar longer",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 9,
+              "endLineNumber": 1,
+              "endColumn": 10
+            },
+            "replaceCount": 2
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 3,
+            "endLineNumber": 1,
+            "endColumn": 6,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 11,
+            "endLineNumber": 1,
+            "endColumn": 14,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "replaceAll.selection-caret-tracked": {
+      "description": "Replace-all tracks a collapsed caret: a caret between matches shifts with the replacement that happened before it.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "X",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 1,
+          "endColumn": 5
+        },
+        "steps": [
+          "replaceAll"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "replaceAll",
+            "matchCount": 0,
+            "text": "X bar X",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 3,
+              "endLineNumber": 1,
+              "endColumn": 3
+            },
+            "replaceCount": 2
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "replace.one.static": {
+      "description": "findNext selects the first match and replace swaps just that match for 'X'; the selection then moves to the next remaining match.",
+      "input": {
+        "text": "foo bar foo",
+        "options": {
+          "searchString": "foo",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": false,
+          "replaceString": "X",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [
+          "findNext",
+          "replace"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 4
+            }
+          },
+          {
+            "op": "replace",
+            "matchCount": 1,
+            "text": "X bar foo",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 7,
+              "endLineNumber": 1,
+              "endColumn": 10
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 4,
+            "text": "foo"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 9,
+            "endLineNumber": 1,
+            "endColumn": 12,
+            "text": "foo"
+          }
+        ]
+      }
+    },
+    "replace.one.regex-groups": {
+      "description": "findNext then replace with a regex group replacement; after the replacement the selection moves to the next match at its shifted range.",
+      "input": {
+        "text": "a1 a22",
+        "options": {
+          "searchString": "a(\\d)(\\d?)",
+          "matchCase": false,
+          "wholeWord": false,
+          "isRegex": true,
+          "replaceString": "<$1>",
+          "loop": true
+        },
+        "scope": null,
+        "selection": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "steps": [
+          "findNext",
+          "replace",
+          "findNext"
+        ],
+        "matchDetail": "all"
+      },
+      "expected": {
+        "matchCount": 2,
+        "steps": [
+          {
+            "op": "findNext",
+            "matchCount": 2,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 1,
+              "endLineNumber": 1,
+              "endColumn": 3
+            }
+          },
+          {
+            "op": "replace",
+            "matchCount": 1,
+            "text": "<1> a22",
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 5,
+              "endLineNumber": 1,
+              "endColumn": 8
+            }
+          },
+          {
+            "op": "findNext",
+            "matchCount": 1,
+            "selection": {
+              "startLineNumber": 1,
+              "startColumn": 5,
+              "endLineNumber": 1,
+              "endColumn": 8
+            }
+          }
+        ],
+        "matches": [
+          {
+            "startLineNumber": 1,
+            "startColumn": 1,
+            "endLineNumber": 1,
+            "endColumn": 3,
+            "text": "a1"
+          },
+          {
+            "startLineNumber": 1,
+            "startColumn": 4,
+            "endLineNumber": 1,
+            "endColumn": 7,
+            "text": "a22"
+          }
+        ]
+      }
+    }
+  }
+}

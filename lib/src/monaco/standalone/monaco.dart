@@ -356,6 +356,26 @@ class Monaco {
 
   void setTheme(String id) => MonacoThemes.setTheme(id);
 
+  /// Toggles between the current theme and its high-contrast counterpart;
+  /// subsequent calls restore the previously active theme. Dart equivalent of
+  /// the upstream `editor.action.toggleHighContrast` action.
+  void toggleHighContrast() => MonacoThemes.toggleHighContrast();
+
+  /// Enables/disables automatic high-contrast theme switching from a
+  /// platform/host high-contrast signal.
+  void setAutoDetectHighContrast(bool autoDetect) =>
+      MonacoThemes.setAutoDetectHighContrast(autoDetect);
+
+  /// Reports a host/platform high-contrast state; while auto-detection is
+  /// enabled this switches the active theme to its high-contrast counterpart
+  /// (or back) while preserving the dark/light base.
+  void setHighContrastActive(bool active) =>
+      MonacoThemes.setHighContrastActive(active);
+
+  bool get isHighContrastActive => MonacoThemes.highContrastActive;
+
+  bool get autoDetectHighContrast => MonacoThemes.autoDetectHighContrast;
+
   /// Font metrics are re-measured by the widgets on rebuild; the facade hook is
   /// kept for API parity and does not need to invalidate a global cache.
   void remeasureFonts() {}

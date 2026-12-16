@@ -32,9 +32,12 @@ import '../textbuffer/text_model_search.dart';
 import '../textbuffer/word_character_classifier.dart'
     show WordCharacterClass, WordCharacterClassifier, getMapForWordSeparators;
 import 'clipboard.dart';
+import 'caret_operations.dart';
 import 'cursor_collection.dart';
 import 'cursor_movement.dart';
 import 'editor_options.dart';
+import 'line_selection.dart' as line_selection;
+import 'word_part_operations.dart';
 
 /// A controller change notification. At least one flag is true.
 final class MonacoEditorChange {
@@ -1118,6 +1121,44 @@ class _MonacoEditorController implements MonacoEditorController {
     _moveCommand('cursorWordLeftSelect', CursorMove.wordLeft, extend: true);
     _moveCommand('cursorWordRight', CursorMove.wordRight);
     _moveCommand('cursorWordRightSelect', CursorMove.wordRight, extend: true);
+    // Word-part movement (`contrib/wordPartOperations`). Unlike the plain
+    // word moves, these stop at camel/snake/kebab boundaries too and, when
+    // extending, keep the original anchor.
+    _register(
+      'cursorWordPartLeft',
+      (Object? _) => _moveWordPart(left: true, extend: false),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorWordPartLeftSelect',
+      (Object? _) => _moveWordPart(left: true, extend: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorWordPartStartLeft',
+      (Object? _) => _moveWordPart(left: true, extend: false),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorWordPartStartLeftSelect',
+      (Object? _) => _moveWordPart(left: true, extend: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorWordPartRight',
+      (Object? _) => _moveWordPart(left: false, extend: false),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorWordPartRightSelect',
+      (Object? _) => _moveWordPart(left: false, extend: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'expandLineSelection',
+      (Object? _) => _expandLineSelection(),
+      allowReadOnly: true,
+    );
     _moveCommand('cursorPageUp', CursorMove.pageUp);
     _moveCommand('cursorPageUpSelect', CursorMove.pageUp, extend: true);
     _moveCommand('cursorPageDown', CursorMove.pageDown);
@@ -1168,6 +1209,16 @@ class _MonacoEditorController implements MonacoEditorController {
     _register(
       'deleteWordRight',
       (Object? _) => _deleteByWord(left: false),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteWordPartLeft',
+      (Object? _) => _deleteWordPart(left: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteWordPartRight',
+      (Object? _) => _deleteWordPart(left: false),
       allowReadOnly: false,
     );
     _register('tab', (Object? _) => _insertTab(), allowReadOnly: false);
@@ -1319,6 +1370,36 @@ class _MonacoEditorController implements MonacoEditorController {
     _register(
       'editor.action.transpose',
       (Object? _) => _transpose(),
+      allowReadOnly: false,
+    );
+    // `contrib/caretOperations`: transpose the two letters around each empty
+    // cursor, and move single-line selected text one character left/right
+    // (the latter are exposed without default keybindings upstream).
+    _register(
+      'editor.action.transposeLetters',
+      (Object? _) => _transposeLetters(),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.moveCarretLeftAction',
+      (Object? _) => _moveCaret(left: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.moveCarretRightAction',
+      (Object? _) => _moveCaret(left: false),
+      allowReadOnly: false,
+    );
+    // Upstream's ids use the historical "Carret" typo; register the corrected
+    // spelling as an alias too so Dart callers do not have to remember it.
+    _register(
+      'editor.action.moveCaretLeftAction',
+      (Object? _) => _moveCaret(left: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.moveCaretRightAction',
+      (Object? _) => _moveCaret(left: false),
       allowReadOnly: false,
     );
     _register(
@@ -3352,6 +3433,233 @@ class _MonacoEditorController implements MonacoEditorController {
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
+  // ---------------------------------------------------------------------------
+  // contrib/caretOperations, contrib/lineSelection, contrib/wordPartOperations
+  // ---------------------------------------------------------------------------
+
+  /// `editor.action.moveCarretLeftAction` / `...RightAction`
+  /// (`contrib/caretOperations/browser/moveCaretCommand.ts`).
+  ///
+  /// Each single-line, non-empty selection moves one character left/right by
+  /// swapping the selected text with the adjacent character. Multi-line,
+  /// empty and boundary selections produce no operations and keep their
+  /// selection. The action wraps the command batch in undo stops.
+  void _moveCaret({required bool left}) {
+    final List<_CursorEditCommand> commands = <_CursorEditCommand>[];
+    final List<Selection> selections = _cursors.selections;
+    for (int i = 0; i < selections.length; i++) {
+      final Selection selection = selections[i];
+      final _CursorEditCommand command = _CursorEditCommand(i);
+      commands.add(command);
+
+      if (selection.startLineNumber != selection.endLineNumber ||
+          selection.getRange().isEmptyRange()) {
+        continue;
+      }
+      final int lineNumber = selection.startLineNumber;
+      final int startColumn = selection.startColumn;
+      final int endColumn = selection.endColumn;
+      final int lastColumn = _document.getLineMaxColumn(lineNumber);
+      if (left && startColumn == 1) continue;
+      if (!left && endColumn == lastColumn) continue;
+
+      final int startOffset = _document.getOffsetAt(lineNumber, startColumn);
+      final int endOffset = _document.getOffsetAt(lineNumber, endColumn);
+      if (left) {
+        final String charBefore = _document.getValueInRange(
+          Range(lineNumber, startColumn - 1, lineNumber, startColumn),
+        );
+        command.operations.add(_CursorEditOp(startOffset - 1, startOffset, ''));
+        command.operations.add(_CursorEditOp(endOffset, endOffset, charBefore));
+        command.fixedCursorState = Selection(
+          lineNumber,
+          startColumn - 1,
+          selection.endLineNumber,
+          endColumn - 1,
+        );
+      } else {
+        final String charAfter = _document.getValueInRange(
+          Range(lineNumber, endColumn, lineNumber, endColumn + 1),
+        );
+        command.operations.add(_CursorEditOp(endOffset, endOffset + 1, ''));
+        command.operations.add(
+          _CursorEditOp(startOffset, startOffset, charAfter),
+        );
+        command.fixedCursorState = Selection(
+          lineNumber,
+          startColumn + 1,
+          selection.endLineNumber,
+          endColumn + 1,
+        );
+      }
+    }
+    _executePerCursorEdits(
+      commands,
+      groupType: left
+          ? 'editor.action.moveCarretLeftAction'
+          : 'editor.action.moveCarretRightAction',
+    );
+  }
+
+  /// `editor.action.transposeLetters` (`contrib/caretOperations/browser/
+  /// transpose.ts`).
+  ///
+  /// For every empty selection: at the end of a line the two characters before
+  /// the cursor are swapped; elsewhere the characters on either side of the
+  /// cursor are swapped. A cursor at the very beginning of the file is left
+  /// alone, as is a cursor at the end of a single-character first line. The
+  /// cursor lands at the end of the replaced text.
+  void _transposeLetters() {
+    final List<_CursorEditCommand> commands = <_CursorEditCommand>[];
+    final List<Selection> selections = _cursors.selections;
+    for (int i = 0; i < selections.length; i++) {
+      final Selection selection = selections[i];
+      final TransposeLettersEdit? edit = transposeLettersEdit(
+        _document,
+        selection,
+      );
+      if (edit == null) continue;
+      final _CursorEditCommand command = _CursorEditCommand(i);
+      final int startOffset = _document.getOffsetAt(
+        edit.start.lineNumber,
+        edit.start.column,
+      );
+      final int endOffset = _document.getOffsetAt(
+        edit.end.lineNumber,
+        edit.end.column,
+      );
+      command.operations.add(
+        _CursorEditOp(startOffset, endOffset, edit.replacement),
+      );
+      command.fixedCursorState = Selection.collapsed(edit.cursor);
+      commands.add(command);
+    }
+    // Upstream only pushes undo stops when at least one command was produced.
+    if (commands.isEmpty) return;
+    _executePerCursorEdits(
+      commands,
+      groupType: 'editor.action.transposeLetters',
+    );
+  }
+
+  /// `cursorWordPartLeft` / `cursorWordPartRight` and their `...Select`
+  /// variants (`contrib/wordPartOperations`).
+  ///
+  /// Unlike the plain word moves these keep the existing anchor when
+  /// extending and start from the active end of the selection. They only move
+  /// cursors, so they are allowed on a read-only model.
+  void _moveWordPart({required bool left, required bool extend}) {
+    _document.pushStackElement();
+    _editGroupType = null;
+    final WordCharacterClassifier wordSeparators = getMapForWordSeparators(
+      _options.wordSeparators,
+    );
+    final bool hasMulticursor = _cursors.length > 1;
+    final List<Selection> before = _cursors.selections;
+    final List<Selection> next = <Selection>[];
+    for (final Selection selection in before) {
+      final Position inPosition = Position(
+        selection.positionLineNumber,
+        selection.positionColumn,
+      );
+      final Position outPosition = left
+          ? moveWordPartLeft(
+              wordSeparators,
+              _document,
+              inPosition,
+              hasMulticursor: hasMulticursor,
+            )
+          : moveWordPartRight(wordSeparators, _document, inPosition);
+      next.add(
+        extend
+            ? Selection(
+                selection.selectionStartLineNumber,
+                selection.selectionStartColumn,
+                outPosition.lineNumber,
+                outPosition.column,
+              )
+            : Selection.collapsed(outPosition),
+      );
+    }
+    _cursors.setSelections(next);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
+  /// `deleteWordPartLeft` / `deleteWordPartRight` (`contrib/
+  /// wordPartOperations`).
+  ///
+  /// For each empty selection the delete range is the largest-end (left) or
+  /// smallest-start (right) candidate among the whole-word delete and the
+  /// part-boundary delete; non-empty selections are deleted outright. The
+  /// action wraps the batch in undo stops, and each empty cursor keeps the
+  /// auto-closing-pair delete behaviour of `deleteWordLeft/Right`.
+  void _deleteWordPart({required bool left}) {
+    final WordCharacterClassifier wordSeparators = getMapForWordSeparators(
+      _options.wordSeparators,
+    );
+    final List<_CursorEditCommand> commands = <_CursorEditCommand>[];
+    final List<Selection> selections = _cursors.selections;
+    for (int i = 0; i < selections.length; i++) {
+      final Selection selection = selections[i];
+      final bool autoClosingPairDelete =
+          selection.getRange().isEmptyRange() &&
+          canDeleteAutoClosingPair(
+            _document.getOffsetAt(
+              selection.positionLineNumber,
+              selection.positionColumn,
+            ),
+          );
+      final DeleteWordContext ctx = DeleteWordContext(
+        wordSeparators: wordSeparators,
+        model: _document,
+        selection: selection,
+        whitespaceHeuristics: true,
+        autoClosingPairDelete: autoClosingPairDelete,
+      );
+      final Range range = left
+          ? deleteWordPartLeft(ctx)
+          : deleteWordPartRight(ctx);
+      final int start = _document.getOffsetAt(
+        range.startLineNumber,
+        range.startColumn,
+      );
+      final int end = _document.getOffsetAt(
+        range.endLineNumber,
+        range.endColumn,
+      );
+      final _CursorEditCommand command = _CursorEditCommand(i);
+      command.operations.add(_CursorEditOp(start, end, ''));
+      command.collapseAtPreEditOffset = start;
+      commands.add(command);
+    }
+    _executePerCursorEdits(
+      commands,
+      groupType: left ? 'deleteWordPartLeft' : 'deleteWordPartRight',
+    );
+  }
+
+  /// `expandLineSelection` (`contrib/lineSelection/browser/lineSelection.ts`).
+  ///
+  /// Extends every cursor's selection down by one line, resetting its anchor
+  /// to column 1 of the line where the selection started. Selection-only, so
+  /// it works on a read-only model; `pushStackElement` closes the current
+  /// undo group like upstream `model.pushStackElement()`.
+  void _expandLineSelection() {
+    _document.pushStackElement();
+    _editGroupType = null;
+    final List<Selection> before = _cursors.selections;
+    final List<Selection> next = <Selection>[
+      for (final Selection selection in before)
+        line_selection.expandLineSelection(_document, selection),
+    ];
+    _cursors.setSelections(next);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
   void _joinSelectedLines() {
     final int lineCount = _document.getLineCount();
     final String eol = _document.getEOL();
@@ -4099,6 +4407,203 @@ class _MonacoEditorController implements MonacoEditorController {
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
+  /// Executes one batch of per-cursor edit commands with upstream
+  /// `CommandExecutor.executeCommands` semantics:
+  ///
+  ///  * operations are grouped by the cursor that produced them;
+  ///  * when two cursors' operations overlap, the cursor with the larger index
+  ///    loses and all of its operations are dropped (if the primary cursor
+  ///    loses, the whole batch is ignored);
+  ///  * cursors whose commands produced no operation keep their pre-command
+  ///    selection;
+  ///  * the resulting selection list follows the original cursor order, so
+  ///    the primary cursor stays first before normalization.
+  ///
+  /// The batch is wrapped in explicit undo stops, matching the
+  /// `pushUndoStop()` before/after each upstream action.
+  bool _executePerCursorEdits(
+    List<_CursorEditCommand> commands, {
+    required String groupType,
+  }) {
+    if (commands.isEmpty) return false;
+    // pushUndoStop() before the command batch: close any open typing group.
+    _document.pushStackElement();
+    _editGroupType = null;
+
+    final List<_IndexedEditOp> all = <_IndexedEditOp>[];
+    for (final _CursorEditCommand command in commands) {
+      for (final _CursorEditOp op in command.operations) {
+        if (op.start == op.end && op.text.isEmpty) {
+          // Upstream `addEditOperation` drops an empty-range, empty-text edit.
+          continue;
+        }
+        all.add(_IndexedEditOp(command.cursorIndex, op.start, op.end, op.text));
+      }
+    }
+    if (all.isEmpty) return false;
+
+    // Replicates `CommandExecutor._getLoserCursorMap` (cursor.ts): sort by
+    // range end descending, then repeatedly resolve the first overlap by
+    // dropping every operation of the higher-indexed cursor involved.
+    final List<_IndexedEditOp> remaining = List<_IndexedEditOp>.of(all)
+      ..sort((_IndexedEditOp a, _IndexedEditOp b) {
+        final int byEnd = b.end.compareTo(a.end);
+        return byEnd != 0 ? byEnd : b.start.compareTo(a.start);
+      });
+    final Set<int> losers = <int>{};
+    int i = 1;
+    while (i < remaining.length) {
+      final _IndexedEditOp previous = remaining[i - 1];
+      final _IndexedEditOp current = remaining[i];
+      // Range.getStartPosition(previous).isBefore(Range.getEndPosition(current))
+      if (previous.start < current.end) {
+        final int loserMajor = previous.major > current.major
+            ? previous.major
+            : current.major;
+        losers.add(loserMajor);
+        for (int j = 0; j < remaining.length; j++) {
+          if (remaining[j].major == loserMajor) {
+            remaining.removeAt(j);
+            if (j < i) i--;
+            j--;
+          }
+        }
+        // Mirrors the for-loop's `if (i > 0) i--;` followed by `i++`: net
+        // unchanged for i > 0, and i becomes 1 when it had reached 0.
+        if (i > 0) i--;
+        i++;
+        continue;
+      }
+      i++;
+    }
+    if (losers.contains(0)) {
+      // "These commands are very messed up": upstream ignores the batch.
+      return false;
+    }
+
+    final List<_IndexedEditOp> operations = List<_IndexedEditOp>.of(remaining)
+      ..sort((_IndexedEditOp a, _IndexedEditOp b) {
+        final int byStart = a.start.compareTo(b.start);
+        return byStart != 0 ? byStart : a.end.compareTo(b.end);
+      });
+
+    final List<Selection> before = _cursors.selections;
+    // Selections are installed inside the cursor-state callback, after the
+    // buffer mutation, because a collapse offset has to be resolved against
+    // the post-edit document.
+    final List<Selection?> fixedStates = List<Selection?>.filled(
+      before.length,
+      null,
+    );
+    final List<int?> collapseOffsets = List<int?>.filled(before.length, null);
+    for (int index = 0; index < before.length; index++) {
+      _CursorEditCommand? command;
+      for (final _CursorEditCommand candidate in commands) {
+        if (candidate.cursorIndex == index) {
+          command = candidate;
+          break;
+        }
+      }
+      if (command == null) {
+        // Upstream leaves the pre-command selection in place.
+        continue;
+      }
+      final bool hasOperations =
+          !losers.contains(index) &&
+          command.operations.any(
+            (_CursorEditOp op) => !(op.start == op.end && op.text.isEmpty),
+          );
+      if (!hasOperations) {
+        continue;
+      }
+      if (command.fixedCursorState != null) {
+        fixedStates[index] = command.fixedCursorState;
+      } else if (command.collapseAtPreEditOffset != null) {
+        collapseOffsets[index] = _mapOffsetThroughIndexedOps(
+          command.collapseAtPreEditOffset!,
+          operations,
+        );
+      }
+    }
+
+    final List<ValidAnnotatedEditOperation> documentOperations =
+        <ValidAnnotatedEditOperation>[];
+    for (final _IndexedEditOp op in operations) {
+      final Position start = _document.getPositionAt(op.start);
+      final Position end = _document.getPositionAt(op.end);
+      documentOperations.add(
+        ValidAnnotatedEditOperation(
+          null,
+          Range(start.lineNumber, start.column, end.lineNumber, end.column),
+          op.text.isEmpty ? null : op.text,
+          false,
+          false,
+          false,
+        ),
+      );
+    }
+
+    _prepareEditGroup(groupType);
+    List<Selection>? after;
+    _suspendModelSync = true;
+    try {
+      _document.pushEditOperations(before, documentOperations, (
+        List<IValidEditOperation> inverse,
+      ) {
+        final List<Selection> afterSelections = <Selection>[];
+        for (int index = 0; index < before.length; index++) {
+          final Selection? fixed = fixedStates[index];
+          final int? collapseOffset = collapseOffsets[index];
+          if (fixed != null) {
+            afterSelections.add(fixed);
+          } else if (collapseOffset != null) {
+            afterSelections.add(
+              Selection.collapsed(_document.getPositionAt(collapseOffset)),
+            );
+          } else {
+            afterSelections.add(before[index]);
+          }
+        }
+        _cursors.setSelections(afterSelections);
+        after = _cursors.selections;
+        return after;
+      });
+      if (_shouldPushUndoStopAfter(groupType)) {
+        _document.pushStackElement();
+        _editGroupType = null;
+      }
+    } finally {
+      _suspendModelSync = false;
+    }
+    final List<Selection> resulting = after ?? _cursors.selections;
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      resulting,
+    );
+    _emit(content: true, selection: selectionChanged, userInitiated: true);
+    return true;
+  }
+
+  /// Maps a pre-edit offset through a sorted, non-overlapping operation list.
+  /// Used to collapse a delete command's cursor onto the post-edit start of
+  /// its deleted range.
+  int _mapOffsetThroughIndexedOps(int offset, List<_IndexedEditOp> operations) {
+    int delta = 0;
+    for (final _IndexedEditOp op in operations) {
+      if (op.start == op.end) {
+        if (offset >= op.start) delta += op.text.length;
+        continue;
+      }
+      if (offset <= op.start) break;
+      if (offset >= op.end) {
+        delta += op.text.length - (op.end - op.start);
+        continue;
+      }
+      return op.start + delta;
+    }
+    return offset + delta;
+  }
+
   /// Applies several non-overlapping user edits as one undo element and
   /// collapses every cursor onto [ _EditPlan.caretBase ] plus the delta of
   /// earlier edits. Used by delete/cut/paste; multi-cursor editing (M5) will
@@ -4359,6 +4864,44 @@ class _EditPlan {
   /// block comment wrapping uses `caretExtentBase` to keep a selection.
   final int caretBase;
   final int? caretExtentBase;
+}
+
+/// One edit operation produced for a cursor by a `contrib` command, in
+/// pre-edit UTF-16 offsets.
+class _CursorEditOp {
+  const _CursorEditOp(this.start, this.end, this.text);
+
+  final int start;
+  final int end;
+  final String text;
+}
+
+/// All edits + the resulting cursor state for one cursor of a command batch.
+class _CursorEditCommand {
+  _CursorEditCommand(this.cursorIndex);
+
+  final int cursorIndex;
+  final List<_CursorEditOp> operations = <_CursorEditOp>[];
+
+  /// Post-edit selection for this cursor (commands that are length-neutral per
+  /// cursor, like move-caret and transpose). When null and no collapse offset
+  /// is set, the pre-command selection is kept.
+  Selection? fixedCursorState;
+
+  /// Pre-edit offset that the cursor collapses onto after the batch, mapped
+  /// through the surviving operations (word deletes).
+  int? collapseAtPreEditOffset;
+}
+
+/// An operation with the index of the cursor that owns it, used to reproduce
+/// `CommandExecutor`'s overlap/loser handling.
+class _IndexedEditOp {
+  const _IndexedEditOp(this.major, this.start, this.end, this.text);
+
+  final int major;
+  final int start;
+  final int end;
+  final String text;
 }
 
 /// A closing character inserted by auto-closing. Offsets are UTF-16 offsets

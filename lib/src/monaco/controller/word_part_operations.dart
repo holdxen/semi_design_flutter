@@ -1,0 +1,822 @@
+// Word-part movement and deletion.
+//
+// 1:1 port of the non-Intl subset of vscode's
+// `common/cursor/cursorWordOperations.ts` that backs the
+// `contrib/wordPartOperations` feature: `moveWordPartLeft/Right` are the
+// maximum/minimum of the two whole-word moves and the camel/snake/kebab
+// boundary search, and `deleteWordPartLeft/Right` are the maximum/minimum of
+// the two whole-word deletes and the matching part delete.
+//
+// The whole-word helpers stop at a *word* boundary (a run of separators or a
+// run of regular characters); the `_moveWordPart*` helpers additionally stop
+// inside a word at `snake_case`, `kebab-case`, `camelCase` and
+// `XMLHttpRequest`-style boundaries. Taking max (left) / min (right) of all
+// candidates is what makes a single keypress stop at the nearest boundary of
+// either kind.
+//
+// Intl.Segmenter word data is intentionally absent, matching
+// `WordCharacterClassifier` in this port (see `word_character_classifier.dart`).
+
+import '../textbuffer/document.dart';
+import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
+import '../textbuffer/selection.dart';
+import '../textbuffer/word_character_classifier.dart';
+
+/// 1:1: `WordNavigationType` (only the variants word-part operations use).
+enum WordNavigationType {
+  /// Stop at the start of a word.
+  wordStart,
+
+  /// Stop at the end of a word.
+  wordEnd,
+}
+
+/// 1:1: `DeleteWordContext` — the inputs a word delete reads.
+class DeleteWordContext {
+  const DeleteWordContext({
+    required this.wordSeparators,
+    required this.model,
+    required this.selection,
+    required this.whitespaceHeuristics,
+    this.autoClosingPairDelete = false,
+  });
+
+  final WordCharacterClassifier wordSeparators;
+  final Document model;
+  final Selection selection;
+  final bool whitespaceHeuristics;
+
+  /// Whether `CursorDeleteOperations.isAutoClosingPairDelete` holds for this
+  /// selection (the controller evaluates the option/pair checks and passes the
+  /// boolean in).
+  final bool autoClosingPairDelete;
+}
+
+const int _wordTypeNone = 0;
+const int _wordTypeRegular = 1;
+const int _wordTypeSeparator = 2;
+
+/// 1:1: `IFindWordResult`.
+class _FindWordResult {
+  const _FindWordResult(
+    this.start,
+    this.end,
+    this.wordType,
+    this.nextCharClass,
+  );
+
+  final int start;
+  final int end;
+  final int wordType;
+
+  /// The class of the character that ended the word (whitespace at end of
+  /// line), used by the WordEnd navigation separator heuristic.
+  final int nextCharClass;
+}
+
+bool _isSpaceOrTab(int chCode) => chCode == 0x20 || chCode == 0x09;
+
+bool _isLowerAsciiLetter(int chCode) => chCode >= 0x61 && chCode <= 0x7A;
+
+bool _isUpperAsciiLetter(int chCode) => chCode >= 0x41 && chCode <= 0x5A;
+
+bool _isAsciiDigit(int chCode) => chCode >= 0x30 && chCode <= 0x39;
+
+// ---------------------------------------------------------------------------
+// Finding words on a line
+// ---------------------------------------------------------------------------
+
+/// 1:1: `WordOperations._findPreviousWordOnLine`.
+_FindWordResult? _findPreviousWordOnLine(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Position position,
+) {
+  final String lineContent = model.getLineContent(position.lineNumber);
+  int wordType = _wordTypeNone;
+  for (int chIndex = position.column - 2; chIndex >= 0; chIndex--) {
+    final int chCode = lineContent.codeUnitAt(chIndex);
+    final int chClass = wordSeparators.get(chCode);
+    if (chClass == WordCharacterClass.regular) {
+      if (wordType == _wordTypeSeparator) {
+        return _FindWordResult(
+          chIndex + 1,
+          _findEndOfWord(lineContent, wordSeparators, wordType, chIndex + 1),
+          wordType,
+          chClass,
+        );
+      }
+      wordType = _wordTypeRegular;
+    } else if (chClass == WordCharacterClass.wordSeparator) {
+      if (wordType == _wordTypeRegular) {
+        return _FindWordResult(
+          chIndex + 1,
+          _findEndOfWord(lineContent, wordSeparators, wordType, chIndex + 1),
+          wordType,
+          chClass,
+        );
+      }
+      wordType = _wordTypeSeparator;
+    } else if (chClass == WordCharacterClass.whitespace) {
+      if (wordType != _wordTypeNone) {
+        return _FindWordResult(
+          chIndex + 1,
+          _findEndOfWord(lineContent, wordSeparators, wordType, chIndex + 1),
+          wordType,
+          chClass,
+        );
+      }
+    }
+  }
+  if (wordType != _wordTypeNone) {
+    return _FindWordResult(
+      0,
+      _findEndOfWord(lineContent, wordSeparators, wordType, 0),
+      wordType,
+      WordCharacterClass.whitespace,
+    );
+  }
+  return null;
+}
+
+/// 1:1: `WordOperations._findEndOfWord`.
+int _findEndOfWord(
+  String lineContent,
+  WordCharacterClassifier wordSeparators,
+  int wordType,
+  int startIndex,
+) {
+  final int len = lineContent.length;
+  for (int chIndex = startIndex; chIndex < len; chIndex++) {
+    final int chCode = lineContent.codeUnitAt(chIndex);
+    final int chClass = wordSeparators.get(chCode);
+    if (chClass == WordCharacterClass.whitespace) return chIndex;
+    if (wordType == _wordTypeRegular &&
+        chClass == WordCharacterClass.wordSeparator) {
+      return chIndex;
+    }
+    if (wordType == _wordTypeSeparator &&
+        chClass == WordCharacterClass.regular) {
+      return chIndex;
+    }
+  }
+  return len;
+}
+
+/// 1:1: `WordOperations._findNextWordOnLine`.
+_FindWordResult? _findNextWordOnLine(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Position position,
+) {
+  final String lineContent = model.getLineContent(position.lineNumber);
+  final int len = lineContent.length;
+  int wordType = _wordTypeNone;
+  for (int chIndex = position.column - 1; chIndex < len; chIndex++) {
+    final int chCode = lineContent.codeUnitAt(chIndex);
+    final int chClass = wordSeparators.get(chCode);
+    if (chClass == WordCharacterClass.regular) {
+      if (wordType == _wordTypeSeparator) {
+        return _FindWordResult(
+          _findStartOfWord(lineContent, wordSeparators, wordType, chIndex - 1),
+          chIndex,
+          wordType,
+          chClass,
+        );
+      }
+      wordType = _wordTypeRegular;
+    } else if (chClass == WordCharacterClass.wordSeparator) {
+      if (wordType == _wordTypeRegular) {
+        return _FindWordResult(
+          _findStartOfWord(lineContent, wordSeparators, wordType, chIndex - 1),
+          chIndex,
+          wordType,
+          chClass,
+        );
+      }
+      wordType = _wordTypeSeparator;
+    } else if (chClass == WordCharacterClass.whitespace) {
+      if (wordType != _wordTypeNone) {
+        return _FindWordResult(
+          _findStartOfWord(lineContent, wordSeparators, wordType, chIndex - 1),
+          chIndex,
+          wordType,
+          chClass,
+        );
+      }
+    }
+  }
+  if (wordType != _wordTypeNone) {
+    return _FindWordResult(
+      _findStartOfWord(lineContent, wordSeparators, wordType, len - 1),
+      len,
+      wordType,
+      WordCharacterClass.whitespace,
+    );
+  }
+  return null;
+}
+
+/// 1:1: `WordOperations._findStartOfWord`.
+int _findStartOfWord(
+  String lineContent,
+  WordCharacterClassifier wordSeparators,
+  int wordType,
+  int startIndex,
+) {
+  for (int chIndex = startIndex; chIndex >= 0; chIndex--) {
+    final int chCode = lineContent.codeUnitAt(chIndex);
+    final int chClass = wordSeparators.get(chCode);
+    if (chClass == WordCharacterClass.whitespace) return chIndex + 1;
+    if (wordType == _wordTypeRegular &&
+        chClass == WordCharacterClass.wordSeparator) {
+      return chIndex + 1;
+    }
+    if (wordType == _wordTypeSeparator &&
+        chClass == WordCharacterClass.regular) {
+      return chIndex + 1;
+    }
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Whole-word movement (the two candidates word-part movement competes with)
+// ---------------------------------------------------------------------------
+
+/// 1:1: `WordOperations.moveWordLeft` for WordStart/WordEnd navigation.
+Position moveWordLeft(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Position position,
+  WordNavigationType wordNavigationType, {
+  bool hasMulticursor = false,
+}) {
+  int lineNumber = position.lineNumber;
+  int column = position.column;
+
+  if (column == 1) {
+    if (lineNumber > 1) {
+      lineNumber = lineNumber - 1;
+      column = model.getLineMaxColumn(lineNumber);
+    }
+  }
+
+  _FindWordResult? prevWordOnLine = _findPreviousWordOnLine(
+    wordSeparators,
+    model,
+    Position(lineNumber, column),
+  );
+
+  if (wordNavigationType == WordNavigationType.wordStart) {
+    return Position(
+      lineNumber,
+      prevWordOnLine != null ? prevWordOnLine.start + 1 : 1,
+    );
+  }
+
+  // WordEnd: stop at the end of the previous word.
+  if (prevWordOnLine != null && column <= prevWordOnLine.end + 1) {
+    prevWordOnLine = _findPreviousWordOnLine(
+      wordSeparators,
+      model,
+      Position(lineNumber, prevWordOnLine.start + 1),
+    );
+  }
+  return Position(
+    lineNumber,
+    prevWordOnLine != null ? prevWordOnLine.end + 1 : 1,
+  );
+}
+
+/// 1:1: `WordOperations.moveWordRight` for WordStart/WordEnd navigation.
+Position moveWordRight(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Position position,
+  WordNavigationType wordNavigationType,
+) {
+  int lineNumber = position.lineNumber;
+  int column = position.column;
+
+  bool movedDown = false;
+  if (column == model.getLineMaxColumn(lineNumber)) {
+    if (lineNumber < model.getLineCount()) {
+      movedDown = true;
+      lineNumber = lineNumber + 1;
+      column = 1;
+    }
+  }
+
+  _FindWordResult? nextWordOnLine = _findNextWordOnLine(
+    wordSeparators,
+    model,
+    Position(lineNumber, column),
+  );
+
+  if (wordNavigationType == WordNavigationType.wordEnd) {
+    if (nextWordOnLine != null &&
+        nextWordOnLine.wordType == _wordTypeSeparator) {
+      if (nextWordOnLine.end - nextWordOnLine.start == 1 &&
+          nextWordOnLine.nextCharClass == WordCharacterClass.regular) {
+        // Skip over a word made up of one single separator and followed by a
+        // regular character.
+        nextWordOnLine = _findNextWordOnLine(
+          wordSeparators,
+          model,
+          Position(lineNumber, nextWordOnLine.end + 1),
+        );
+      }
+    }
+    column = nextWordOnLine != null
+        ? nextWordOnLine.end + 1
+        : model.getLineMaxColumn(lineNumber);
+  } else {
+    if (nextWordOnLine != null &&
+        !movedDown &&
+        column >= nextWordOnLine.start + 1) {
+      nextWordOnLine = _findNextWordOnLine(
+        wordSeparators,
+        model,
+        Position(lineNumber, nextWordOnLine.end + 1),
+      );
+    }
+    column = nextWordOnLine != null
+        ? nextWordOnLine.start + 1
+        : model.getLineMaxColumn(lineNumber);
+  }
+
+  return Position(lineNumber, column);
+}
+
+// ---------------------------------------------------------------------------
+// Part-boundary movement
+// ---------------------------------------------------------------------------
+
+/// 1:1: `WordOperations._moveWordPartLeft`.
+Position moveWordPartLeftBySegment(Document model, Position position) {
+  final int lineNumber = position.lineNumber;
+  final int maxColumn = model.getLineMaxColumn(lineNumber);
+
+  if (position.column == 1) {
+    return lineNumber > 1
+        ? Position(lineNumber - 1, model.getLineMaxColumn(lineNumber - 1))
+        : position;
+  }
+
+  final String lineContent = model.getLineContent(lineNumber);
+  for (int column = position.column - 1; column > 1; column--) {
+    final int left = lineContent.codeUnitAt(column - 2);
+    final int right = lineContent.codeUnitAt(column - 1);
+
+    if (left == 0x5F /* _ */ && right != 0x5F) {
+      // snake_case_variables
+      return Position(lineNumber, column);
+    }
+
+    if (left == 0x2D /* - */ && right != 0x2D) {
+      // kebab-case-variables
+      return Position(lineNumber, column);
+    }
+
+    if ((_isLowerAsciiLetter(left) || _isAsciiDigit(left)) &&
+        _isUpperAsciiLetter(right)) {
+      // camelCaseVariables
+      return Position(lineNumber, column);
+    }
+
+    if (_isUpperAsciiLetter(left) && _isUpperAsciiLetter(right)) {
+      // thisIsACamelCaseWithOneLetterWords
+      if (column + 1 < maxColumn) {
+        final int rightRight = lineContent.codeUnitAt(column);
+        if (_isLowerAsciiLetter(rightRight) || _isAsciiDigit(rightRight)) {
+          return Position(lineNumber, column);
+        }
+      }
+    }
+  }
+
+  return Position(lineNumber, 1);
+}
+
+/// 1:1: `WordOperations._moveWordPartRight`.
+Position moveWordPartRightBySegment(Document model, Position position) {
+  final int lineNumber = position.lineNumber;
+  final int maxColumn = model.getLineMaxColumn(lineNumber);
+
+  if (position.column == maxColumn) {
+    return lineNumber < model.getLineCount()
+        ? Position(lineNumber + 1, 1)
+        : position;
+  }
+
+  final String lineContent = model.getLineContent(lineNumber);
+  for (int column = position.column + 1; column < maxColumn; column++) {
+    final int left = lineContent.codeUnitAt(column - 2);
+    final int right = lineContent.codeUnitAt(column - 1);
+
+    if (left != 0x5F /* _ */ && right == 0x5F) {
+      // snake_case_variables
+      return Position(lineNumber, column);
+    }
+
+    if (left != 0x2D /* - */ && right == 0x2D) {
+      // kebab-case-variables
+      return Position(lineNumber, column);
+    }
+
+    if ((_isLowerAsciiLetter(left) || _isAsciiDigit(left)) &&
+        _isUpperAsciiLetter(right)) {
+      // camelCaseVariables
+      return Position(lineNumber, column);
+    }
+
+    if (_isUpperAsciiLetter(left) && _isUpperAsciiLetter(right)) {
+      // thisIsACamelCaseWithOneLetterWords
+      if (column + 1 < maxColumn) {
+        final int rightRight = lineContent.codeUnitAt(column);
+        if (_isLowerAsciiLetter(rightRight) || _isAsciiDigit(rightRight)) {
+          return Position(lineNumber, column);
+        }
+      }
+    }
+  }
+
+  return Position(lineNumber, maxColumn);
+}
+
+/// 1:1: `WordPartOperations.moveWordPartLeft` — the furthest right of the two
+/// whole-word left stops and the part-boundary stop.
+Position moveWordPartLeft(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Position position, {
+  bool hasMulticursor = false,
+}) {
+  final List<Position> candidates = <Position>[
+    moveWordLeft(
+      wordSeparators,
+      model,
+      position,
+      WordNavigationType.wordStart,
+      hasMulticursor: hasMulticursor,
+    ),
+    moveWordLeft(
+      wordSeparators,
+      model,
+      position,
+      WordNavigationType.wordEnd,
+      hasMulticursor: hasMulticursor,
+    ),
+    moveWordPartLeftBySegment(model, position),
+  ];
+  // Stable sort by position, then pick the last (upstream `candidates[2]`):
+  // on ties the later candidate wins, matching the insertion order above.
+  Position best = candidates[0];
+  for (int i = 1; i < candidates.length; i++) {
+    if (Position.compare(candidates[i], best) >= 0) best = candidates[i];
+  }
+  return best;
+}
+
+/// 1:1: `WordPartOperations.moveWordPartRight` — the furthest left of the two
+/// whole-word right stops and the part-boundary stop.
+Position moveWordPartRight(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Position position,
+) {
+  final List<Position> candidates = <Position>[
+    moveWordRight(
+      wordSeparators,
+      model,
+      position,
+      WordNavigationType.wordStart,
+    ),
+    moveWordRight(wordSeparators, model, position, WordNavigationType.wordEnd),
+    moveWordPartRightBySegment(model, position),
+  ];
+  // Stable ascending sort, pick the first (upstream `candidates[0]`).
+  Position best = candidates[0];
+  for (int i = 1; i < candidates.length; i++) {
+    if (Position.compare(candidates[i], best) < 0) best = candidates[i];
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// Deletion candidates
+// ---------------------------------------------------------------------------
+
+int _lastNonWhitespaceIndex(String str, int startIndex) {
+  for (int i = startIndex; i >= 0; i--) {
+    if (!_isSpaceOrTab(str.codeUnitAt(i))) return i;
+  }
+  return -1;
+}
+
+int _firstNonWhitespaceIndex(String str, int startIndex) {
+  for (int i = startIndex; i < str.length; i++) {
+    if (!_isSpaceOrTab(str.codeUnitAt(i))) return i;
+  }
+  return str.length;
+}
+
+/// 1:1: `WordOperations._deleteWordLeftWhitespace`.
+Range? _deleteWordLeftWhitespace(Document model, Position position) {
+  final String lineContent = model.getLineContent(position.lineNumber);
+  final int startIndex = position.column - 2;
+  final int lastNonWhitespace = _lastNonWhitespaceIndex(
+    lineContent,
+    startIndex,
+  );
+  if (lastNonWhitespace + 1 < startIndex) {
+    return Range(
+      position.lineNumber,
+      lastNonWhitespace + 2,
+      position.lineNumber,
+      position.column,
+    );
+  }
+  return null;
+}
+
+/// 1:1: `WordOperations._deleteWordRightWhitespace`.
+Range? _deleteWordRightWhitespace(Document model, Position position) {
+  final String lineContent = model.getLineContent(position.lineNumber);
+  final int startIndex = position.column - 1;
+  final int firstNonWhitespace = _firstNonWhitespaceIndex(
+    lineContent,
+    startIndex,
+  );
+  if (startIndex < firstNonWhitespace) {
+    return Range(
+      position.lineNumber,
+      position.column,
+      position.lineNumber,
+      firstNonWhitespace + 1,
+    );
+  }
+  return null;
+}
+
+/// 1:1: `WordOperations.deleteWordLeft`. Returns null at the beginning of the
+/// file (for an empty selection).
+Range? deleteWordLeft(
+  DeleteWordContext ctx,
+  WordNavigationType wordNavigationType,
+) {
+  final Document model = ctx.model;
+  final Selection selection = ctx.selection;
+  final WordCharacterClassifier wordSeparators = ctx.wordSeparators;
+
+  if (!selection.getRange().isEmptyRange()) {
+    return selection.getRange();
+  }
+
+  if (ctx.autoClosingPairDelete) {
+    final Position position = selection.getPosition();
+    return Range(
+      position.lineNumber,
+      position.column - 1,
+      position.lineNumber,
+      position.column + 1,
+    );
+  }
+
+  final Position position = selection.getPosition();
+
+  int lineNumber = position.lineNumber;
+  int column = position.column;
+
+  if (lineNumber == 1 && column == 1) {
+    // Ignore deleting at beginning of file
+    return null;
+  }
+
+  if (ctx.whitespaceHeuristics) {
+    final Range? r = _deleteWordLeftWhitespace(model, position);
+    if (r != null) return r;
+  }
+
+  _FindWordResult? prevWordOnLine = _findPreviousWordOnLine(
+    wordSeparators,
+    model,
+    position,
+  );
+
+  if (wordNavigationType == WordNavigationType.wordStart) {
+    if (prevWordOnLine != null) {
+      column = prevWordOnLine.start + 1;
+    } else {
+      if (column > 1) {
+        column = 1;
+      } else {
+        lineNumber--;
+        column = model.getLineMaxColumn(lineNumber);
+      }
+    }
+  } else {
+    if (prevWordOnLine != null && column <= prevWordOnLine.end + 1) {
+      prevWordOnLine = _findPreviousWordOnLine(
+        wordSeparators,
+        model,
+        Position(lineNumber, prevWordOnLine.start + 1),
+      );
+    }
+    if (prevWordOnLine != null) {
+      column = prevWordOnLine.end + 1;
+    } else {
+      if (column > 1) {
+        column = 1;
+      } else {
+        lineNumber--;
+        column = model.getLineMaxColumn(lineNumber);
+      }
+    }
+  }
+
+  return Range(lineNumber, column, position.lineNumber, position.column);
+}
+
+/// 1:1: `WordOperations.deleteWordRight`. Returns null at the end of the file
+/// (for an empty selection).
+Range? deleteWordRight(
+  DeleteWordContext ctx,
+  WordNavigationType wordNavigationType,
+) {
+  final Document model = ctx.model;
+  final Selection selection = ctx.selection;
+  final WordCharacterClassifier wordSeparators = ctx.wordSeparators;
+
+  if (!selection.getRange().isEmptyRange()) {
+    return selection.getRange();
+  }
+
+  final Position position = selection.getPosition();
+
+  int lineNumber = position.lineNumber;
+  int column = position.column;
+
+  final int lineCount = model.getLineCount();
+  final int maxColumn = model.getLineMaxColumn(lineNumber);
+  if (lineNumber == lineCount && column == maxColumn) {
+    // Ignore deleting at end of file
+    return null;
+  }
+
+  if (ctx.whitespaceHeuristics) {
+    final Range? r = _deleteWordRightWhitespace(model, position);
+    if (r != null) return r;
+  }
+
+  _FindWordResult? nextWordOnLine = _findNextWordOnLine(
+    wordSeparators,
+    model,
+    position,
+  );
+
+  if (wordNavigationType == WordNavigationType.wordEnd) {
+    if (nextWordOnLine != null) {
+      column = nextWordOnLine.end + 1;
+    } else {
+      if (column < maxColumn || lineNumber == lineCount) {
+        column = maxColumn;
+      } else {
+        lineNumber++;
+        nextWordOnLine = _findNextWordOnLine(
+          wordSeparators,
+          model,
+          Position(lineNumber, 1),
+        );
+        column = nextWordOnLine != null
+            ? nextWordOnLine.start + 1
+            : model.getLineMaxColumn(lineNumber);
+      }
+    }
+  } else {
+    if (nextWordOnLine != null && column >= nextWordOnLine.start + 1) {
+      nextWordOnLine = _findNextWordOnLine(
+        wordSeparators,
+        model,
+        Position(lineNumber, nextWordOnLine.end + 1),
+      );
+    }
+    if (nextWordOnLine != null) {
+      column = nextWordOnLine.start + 1;
+    } else {
+      if (column < maxColumn || lineNumber == lineCount) {
+        column = maxColumn;
+      } else {
+        lineNumber++;
+        nextWordOnLine = _findNextWordOnLine(
+          wordSeparators,
+          model,
+          Position(lineNumber, 1),
+        );
+        column = nextWordOnLine != null
+            ? nextWordOnLine.start + 1
+            : model.getLineMaxColumn(lineNumber);
+      }
+    }
+  }
+
+  return Range(lineNumber, column, position.lineNumber, position.column);
+}
+
+/// 1:1: `WordOperations._deleteWordPartLeft`.
+Range _deleteWordPartLeft(Document model, Selection selection) {
+  if (!selection.getRange().isEmptyRange()) return selection.getRange();
+  final Position pos = selection.getPosition();
+  final Position toPosition = moveWordPartLeftBySegment(model, pos);
+  return Range(
+    pos.lineNumber,
+    pos.column,
+    toPosition.lineNumber,
+    toPosition.column,
+  );
+}
+
+/// 1:1: `WordOperations._deleteWordPartRight`.
+Range _deleteWordPartRight(Document model, Selection selection) {
+  if (!selection.getRange().isEmptyRange()) return selection.getRange();
+  final Position pos = selection.getPosition();
+  final Position toPosition = moveWordPartRightBySegment(model, pos);
+  return Range(
+    pos.lineNumber,
+    pos.column,
+    toPosition.lineNumber,
+    toPosition.column,
+  );
+}
+
+/// 1:1: `WordPartOperations.deleteWordPartLeft` — the delete range with the
+/// greatest end among the two whole-word left deletes and the part delete.
+Range deleteWordPartLeft(DeleteWordContext ctx) {
+  final List<Range> candidates = <Range>[];
+  final Range? wordStart = deleteWordLeft(ctx, WordNavigationType.wordStart);
+  if (wordStart != null) candidates.add(wordStart);
+  final Range? wordEnd = deleteWordLeft(ctx, WordNavigationType.wordEnd);
+  if (wordEnd != null) candidates.add(wordEnd);
+  candidates.add(_deleteWordPartLeft(ctx.model, ctx.selection));
+
+  // Upstream sorts by ends (tie-breaking on the start, which is what makes a
+  // whole-word delete win over the longer part delete when both end at the
+  // caret) and takes candidates[2]; exact ties keep insertion order, so the
+  // later candidate wins.
+  Range best = candidates[0];
+  for (int i = 1; i < candidates.length; i++) {
+    if (_compareRangesUsingEnds(candidates[i], best) >= 0) {
+      best = candidates[i];
+    }
+  }
+  return best;
+}
+
+/// 1:1: `WordPartOperations.deleteWordPartRight` — the delete range with the
+/// smallest start among the two whole-word right deletes and the part delete.
+Range deleteWordPartRight(DeleteWordContext ctx) {
+  final List<Range> candidates = <Range>[];
+  final Range? wordStart = deleteWordRight(ctx, WordNavigationType.wordStart);
+  if (wordStart != null) candidates.add(wordStart);
+  final Range? wordEnd = deleteWordRight(ctx, WordNavigationType.wordEnd);
+  if (wordEnd != null) candidates.add(wordEnd);
+  candidates.add(_deleteWordPartRight(ctx.model, ctx.selection));
+
+  // Upstream sorts by starts (tie-breaking on the end) and takes
+  // candidates[0]; exact ties keep insertion order, so the earlier candidate
+  // wins.
+  Range best = candidates[0];
+  for (int i = 1; i < candidates.length; i++) {
+    if (_compareRangesUsingStarts(candidates[i], best) < 0) {
+      best = candidates[i];
+    }
+  }
+  return best;
+}
+
+/// 1:1: `Range.compareRangesUsingEnds` (including the start tie-break that
+/// the Dart `Range` helper omits).
+int _compareRangesUsingEnds(Range a, Range b) {
+  if (a.endLineNumber != b.endLineNumber) {
+    return a.endLineNumber - b.endLineNumber;
+  }
+  if (a.endColumn != b.endColumn) return a.endColumn - b.endColumn;
+  if (a.startLineNumber != b.startLineNumber) {
+    return a.startLineNumber - b.startLineNumber;
+  }
+  return a.startColumn - b.startColumn;
+}
+
+/// 1:1: `Range.compareRangesUsingStarts` (including the end tie-break).
+int _compareRangesUsingStarts(Range a, Range b) {
+  if (a.startLineNumber != b.startLineNumber) {
+    return a.startLineNumber - b.startLineNumber;
+  }
+  if (a.startColumn != b.startColumn) return a.startColumn - b.startColumn;
+  if (a.endLineNumber != b.endLineNumber) {
+    return a.endLineNumber - b.endLineNumber;
+  }
+  return a.endColumn - b.endColumn;
+}
