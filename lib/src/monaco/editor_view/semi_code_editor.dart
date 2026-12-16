@@ -328,6 +328,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   MonacoEditorOptions get _options => _controller.options;
 
+  Color get _widgetBackground => widget.theme.color(
+        'editorWidget.background',
+        fallback: widget.theme.colors.background,
+      );
+
+  Color get _menuBackground => widget.theme.color(
+        'menu.background',
+        fallback: _widgetBackground,
+      );
+
+  Color get _selectedWidgetBackground => widget.theme.color(
+        'list.activeSelectionBackground',
+        fallback: widget.theme.colors.selection,
+      );
+
   @override
   void initState() {
     super.initState();
@@ -997,7 +1012,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Widget _buildContextMenu() {
     final bool readOnly = _controller.readOnly;
     return Material(
-      color: widget.theme.colors.background,
+      color: _menuBackground,
       elevation: 4,
       child: Container(
         width: 150,
@@ -1099,7 +1114,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Widget _buildRenameBar() {
     final Color fg = widget.theme.colors.foreground;
     return Material(
-      color: widget.theme.colors.background,
+      color: _widgetBackground,
       elevation: 3,
       child: Container(
         width: 260,
@@ -1187,7 +1202,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Widget _buildGotoLineBar() {
     final Color fg = widget.theme.colors.foreground;
     return Material(
-      color: widget.theme.colors.background,
+      color: _widgetBackground,
       elevation: 3,
       child: Container(
         width: 240,
@@ -1316,7 +1331,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
-          color: active ? widget.theme.colors.selection : null,
+          color: active ? _selectedWidgetBackground : null,
           borderRadius: BorderRadius.circular(3),
         ),
         child: Text(
@@ -1347,7 +1362,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
     );
     return Material(
-      color: widget.theme.colors.background,
+      color: _widgetBackground,
       elevation: 2,
       child: Container(
         width: 460,
@@ -1484,7 +1499,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
-          color: widget.theme.colors.background,
+          color: _widgetBackground,
           elevation: 4,
           child: Container(
             key: const ValueKey<String>('monaco-code-action-picker'),
@@ -1502,7 +1517,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                     onTap: () => _runCodeAction(_codeActions[i]),
                     child: Container(
                       color: i == _codeActionIndex
-                          ? widget.theme.colors.selection
+                          ? _selectedWidgetBackground
                           : null,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -1603,7 +1618,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Widget _buildWorkspaceQueryBar() {
     final Color fg = widget.theme.colors.foreground;
     return Material(
-      color: widget.theme.colors.background,
+      color: _widgetBackground,
       elevation: 3,
       child: Container(
         width: 300,
@@ -1732,7 +1747,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
-          color: widget.theme.colors.background,
+          color: _widgetBackground,
           elevation: 4,
           child: Container(
             key: const ValueKey<String>('monaco-location-picker'),
@@ -1761,7 +1776,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                     onTap: () => _acceptLocation(_locations[i]),
                     child: Container(
                       color: i == _locationIndex
-                          ? widget.theme.colors.selection
+                          ? _selectedWidgetBackground
                           : null,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -1843,7 +1858,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
-          color: widget.theme.colors.background,
+          color: _widgetBackground,
           elevation: 4,
           child: Container(
             key: const ValueKey<String>('monaco-symbol-picker'),
@@ -1861,7 +1876,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                     onTap: () => _acceptSymbol(_symbols[i]),
                     child: Container(
                       color: i == _symbolIndex
-                          ? widget.theme.colors.selection
+                          ? _selectedWidgetBackground
                           : null,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -1996,7 +2011,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       top: top < 0 ? 0 : top,
       child: IgnorePointer(
         child: Material(
-          color: widget.theme.colors.background,
+          color: _widgetBackground,
           elevation: 3,
           child: Container(
             key: const ValueKey<String>('monaco-signature-help'),
@@ -2433,7 +2448,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onCodeLensCommand?.call(command),
         child: Container(
-          color: widget.theme.colors.background.withValues(alpha: 0.92),
+          color: _widgetBackground.withValues(alpha: 0.92),
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
             command.title,
@@ -3020,7 +3035,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       left: left < 0 ? 0 : left,
       top: top < 0 ? 0 : top,
       child: Material(
-        color: widget.theme.colors.background,
+        color: _widgetBackground,
         elevation: 3,
         child: Container(
           key: const ValueKey<String>('monaco-suggest'),
@@ -3039,7 +3054,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   onTap: () => _acceptSuggestion(items[i]),
                   child: Container(
                     color: i == _suggestIndex
-                        ? widget.theme.colors.selection
+                        ? _selectedWidgetBackground
                         : null,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -3156,7 +3171,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       top: top < 0 ? 0 : top,
       child: IgnorePointer(
         child: Material(
-          color: widget.theme.colors.background,
+          color: _widgetBackground,
           elevation: 3,
           child: Container(
             constraints: const BoxConstraints(maxWidth: 320),
@@ -3245,8 +3260,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     return Container(
       key: const ValueKey<String>('monaco-sticky-scroll'),
       decoration: BoxDecoration(
-        color: widget.theme.colors.background.withValues(alpha: 0.96),
-        border: Border(bottom: BorderSide(color: fg.withValues(alpha: 0.12))),
+        color: widget.theme.color(
+          'editorStickyScroll.background',
+          fallback: widget.theme.colors.background,
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -3320,6 +3337,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               colors: widget.theme.colors,
               textStyle: _textStyle,
               viewModel: _viewModel,
+              lineNumberColor: widget.theme.color(
+                'editorLineNumber.foreground',
+                fallback: widget.theme.colors.foreground.withValues(alpha: 0.55),
+              ),
             ),
           Expanded(
             child: Focus(

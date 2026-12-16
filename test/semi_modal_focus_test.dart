@@ -422,6 +422,42 @@ void showLayerTests() {
       expect(await handle.result, 1);
     });
 
+    testWidgets('onResult waits for the modal close animation', (tester) async {
+      late final SemiModalLayerHandle<int> handle;
+      await tester.pumpWidget(
+        regionHost(
+          Builder(
+            builder: (context) => _trigger(
+              '打开',
+              () => handle = SemiModalRegion.showLayer<int>(
+                context,
+                builder: (onResult) => SemiModal(
+                  visible: true,
+                  motion: true,
+                  title: '动画关闭',
+                  content: const Text('内容'),
+                  onOk: () => onResult(7),
+                ),
+              )!,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      expect(find.text('动画关闭'), findsOneWidget);
+
+      await tester.tap(find.byType(SemiButton).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // 120ms hide animation is still running.
+      expect(find.text('动画关闭'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      expect(await handle.result, 7);
+      expect(find.text('动画关闭'), findsNothing);
+    });
+
     testWidgets('区域先被销毁时，Future 以 null 完成', (tester) async {
       final show = ValueNotifier<bool>(true);
       addTearDown(show.dispose);

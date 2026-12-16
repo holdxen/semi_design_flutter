@@ -759,6 +759,13 @@ class _SemiRadioGroupState extends State<SemiRadioGroup> {
   /// Member states in registration (tree) order — the roving registry.
   final List<_SemiRadioState> _members = [];
 
+  /// Members register while the first subtree builds, so the selected/roving
+  /// value may not have a registered match yet. Until the members have
+  /// settled, keep deriving the Tab stop from the value (the pre-existing
+  /// behavior); afterwards an unmatched/disabled value falls back safely.
+  bool _membersSettled = false;
+  bool _memberRefreshScheduled = false;
+
   @override
   void initState() {
     super.initState();
@@ -785,6 +792,7 @@ class _SemiRadioGroupState extends State<SemiRadioGroup> {
 
   void _register(_SemiRadioState member) {
     _members.add(member);
+    _scheduleMemberRefresh();
   }
 
   void _unregister(_SemiRadioState member) {
@@ -792,6 +800,19 @@ class _SemiRadioGroupState extends State<SemiRadioGroup> {
     if (_roving != null && !_members.any((m) => m.widget.value == _roving)) {
       _roving = null;
     }
+    _scheduleMemberRefresh();
+  }
+
+  void _scheduleMemberRefresh() {
+    if (_memberRefreshScheduled) return;
+    _memberRefreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _memberRefreshScheduled = false;
+      if (!mounted) return;
+      _membersSettled = true;
+      // Membership changes can alter which member owns the group's Tab stop.
+      setState(() {});
+    });
   }
 
   List<_SemiRadioState> get _enabledMembers => [
@@ -801,14 +822,23 @@ class _SemiRadioGroupState extends State<SemiRadioGroup> {
 
   /// Roving tabindex current member value (the group's single Tab stop):
   /// the roving override, else the selected value, else the first enabled
-  /// member (registration order == tree order).
+  /// member (registration order == tree order). Values that match no member,
+  /// or only a disabled member, are skipped so the group keeps a Tab stop.
   Object? get currentRoving {
-    if (_roving != null) return _roving;
-    if (_value != null) return _value;
-    for (final member in _enabledMembers) {
-      return member.widget.value;
+    final enabled = _enabledMembers;
+    if (_roving != null) {
+      for (final member in enabled) {
+        if (member.widget.value == _roving) return _roving;
+      }
+      if (!_membersSettled) return _roving;
     }
-    return null;
+    if (_value != null) {
+      for (final member in enabled) {
+        if (member.widget.value == _value) return _value;
+      }
+      if (!_membersSettled) return _value;
+    }
+    return enabled.isEmpty ? null : enabled.first.widget.value;
   }
 
   /// Group-first notification (upstream radio.tsx :176-184 fires the group

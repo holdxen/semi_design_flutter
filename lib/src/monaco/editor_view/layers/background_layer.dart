@@ -127,6 +127,7 @@ class EditorLayerColors {
     this.inactiveSelection,
     this.indentGuide,
     this.indentGuideActive,
+    this.cursor,
   });
 
   final ui.Color background;
@@ -140,6 +141,7 @@ class EditorLayerColors {
   final ui.Color? currentLineBorder;
   final ui.Color? indentGuide;
   final ui.Color? indentGuideActive;
+  final ui.Color? cursor;
 }
 
 /// Convenience: the current line for a caret-only selection.

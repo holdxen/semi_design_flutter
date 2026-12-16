@@ -84,6 +84,22 @@ abstract final class MonacoThemes {
     tokenTheme: vsDarkTextMateTheme,
   );
 
+  /// 1:1: `hc-black`.
+  static const MonacoTheme hcBlack = MonacoTheme(
+    id: 'hc-black',
+    isDark: true,
+    semiTheme: SemiCodeTheme.hcBlack,
+    tokenTheme: hcBlackTextMateTheme,
+  );
+
+  /// 1:1: `hc-light`.
+  static const MonacoTheme hcLight = MonacoTheme(
+    id: 'hc-light',
+    isDark: false,
+    semiTheme: SemiCodeTheme.hcLight,
+    tokenTheme: hcLightTextMateTheme,
+  );
+
   /// The built-in theme matching a [Brightness].
   static MonacoTheme of(Brightness brightness) =>
       brightness == Brightness.dark ? vsDark : vs;

@@ -1288,6 +1288,7 @@ void main() {
           ),
         ),
       );
+      await tester.pump();
       expect(memberFocus(tester, 'a').skipTraversal, isFalse);
       expect(memberFocus(tester, 'b').skipTraversal, isTrue);
       expect(memberFocus(tester, 'c').skipTraversal, isTrue);
@@ -1308,6 +1309,48 @@ void main() {
       expect(memberFocus(tester, 'a').skipTraversal, isTrue);
       expect(memberFocus(tester, 'b').skipTraversal, isFalse);
     });
+
+    testWidgets('unmatched controlled value falls back to the first enabled '
+        'member', (tester) async {
+      await tester.pumpWidget(
+        host(
+          const SemiRadioGroup(
+            value: 'missing',
+            children: [
+              SemiRadio('A', value: 'a'),
+              SemiRadio('B', value: 'b'),
+              SemiRadio('C', value: 'c'),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(memberFocus(tester, 'a').skipTraversal, isFalse);
+      expect(memberFocus(tester, 'b').skipTraversal, isTrue);
+      expect(memberFocus(tester, 'c').skipTraversal, isTrue);
+    });
+
+    testWidgets(
+      'disabled selected member does not consume the group Tab stop',
+      (tester) async {
+        await tester.pumpWidget(
+          host(
+            const SemiRadioGroup(
+              value: 'b',
+              children: [
+                SemiRadio('A', value: 'a'),
+                SemiRadio('B', value: 'b', disabled: true),
+                SemiRadio('C', value: 'c'),
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(memberFocus(tester, 'a').skipTraversal, isFalse);
+        expect(memberFocus(tester, 'b').skipTraversal, isTrue);
+        expect(memberFocus(tester, 'c').skipTraversal, isTrue);
+      },
+    );
 
     testWidgets('arrow keys move and select with wrap and disabled skip', (
       tester,

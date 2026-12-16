@@ -108,6 +108,19 @@ class _SemiScrollAreaState extends State<SemiScrollArea> {
       _ownController?.dispose();
       _ownController = null;
     }
+    if (!identical(oldWidget.child, widget.child)) {
+      // Metrics notifications only arrive while a scrollable is alive. When
+      // the child is replaced (for example, the scrollable is removed), no
+      // further notification tells us the old overflow is gone, so reconcile
+      // against the live positions once this frame has laid out.
+      if (!_overflowCheckScheduled) {
+        _overflowCheckScheduled = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _overflowCheckScheduled = false;
+          _syncOverflowFromPositions();
+        });
+      }
+    }
   }
 
   @override
@@ -119,6 +132,7 @@ class _SemiScrollAreaState extends State<SemiScrollArea> {
   bool _overflowVertical = false;
   bool _overflowHorizontal = false;
   bool _rebuildScheduled = false;
+  bool _overflowCheckScheduled = false;
 
   bool _onMetrics(ScrollMetricsNotification notification) {
     if (!widget.notificationPredicate(notification.asScrollUpdate())) {
@@ -154,6 +168,35 @@ class _SemiScrollAreaState extends State<SemiScrollArea> {
   static bool _overflows(ScrollMetrics metrics) =>
       metrics.maxScrollExtent - metrics.minScrollExtent >
       precisionErrorTolerance;
+
+  /// Re-derives both overflow flags from the controller's live positions.
+  ///
+  /// Called after a child replacement. Rebuilding an area with an equivalent
+  /// scrolling child leaves the flags unchanged (no gutter flicker); removing
+  /// the last scrollable clears them once no position can report overflow.
+  void _syncOverflowFromPositions() {
+    if (!mounted) return;
+    final controller = widget.controller ?? _ownController;
+    var vertical = false;
+    var horizontal = false;
+    if (controller != null) {
+      for (final position in controller.positions) {
+        final overflow = _overflows(position);
+        if (position.axis == Axis.vertical) {
+          vertical = vertical || overflow;
+        } else {
+          horizontal = horizontal || overflow;
+        }
+      }
+    }
+    if (vertical == _overflowVertical && horizontal == _overflowHorizontal) {
+      return;
+    }
+    setState(() {
+      _overflowVertical = vertical;
+      _overflowHorizontal = horizontal;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

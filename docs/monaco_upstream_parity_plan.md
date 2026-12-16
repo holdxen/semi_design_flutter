@@ -17,6 +17,7 @@
 - **M1 进展（2026-12-16，round 5）**：view line 坐标系（G-2.1）：图层几何改用 `ViewModel.viewLineCount`，光标/当前行/选区/装饰/缩进参考线/行号栏/glyph margin 都通过 `modelToViewPosition/modelToViewLine` 映射；选区与装饰按折行分段、跳过折叠隐藏行，新增 `view_line_selection_test`。`gaps.md` 现为 **11 verified / 2 in_progress / 65 open**。
 - **M1 进展（2026-12-16，round 6）**：折行纵向移动（G-3.2）：控制器新增 `attachViewModel`，`cursorUp/Down/PageUp/PageDown` 与 smart Home 使用 view line 投影和可视列记忆，控制器/view 正确挂接/解除 ViewModel，新增 `wrapped_cursor_movement_test`；多光标 IME（G-3.1）：平台文本 diff 对每个光标按其选区或光标前 composition 文本应用，新增多光标组合/提交测试。`gaps.md` 现为 **13 verified / 0 in_progress / 65 open，P0 剩余 0**。
 - **M1 结论**：M1 的全部 P0 纠偏已完成（theme、view line 坐标、indent guides、defaults、caret、undo、surrogate、reveal、平台键位、多光标输入、折行移动）；唯一剩余的 M1 项是 P1 的 **G-2.3**（`SemiCodeView` 历史 13px 默认字号与整体默认字体族）。后续按计划进入 M2（完整主题系统）。
+- **M1 全部完成（2026-12-16，M2 round 1）**：关闭 G-2.3：`SemiCodeView` 默认字号改为跟随 `MonacoEditorOptions.defaults`（平台默认），新增 `font_family.dart` 把 Monaco 的 CSS 字体族列表解析为 Flutter 的 primary family + fallback；`SemiCodeEditor` / `SemiCodeView` 都使用该解析，修正 CSS 列表被当成单个 Flutter family 的问题。`gaps.md` 现为 **14 verified / 64 open，M1 剩余 0**；开始进入 M2。
 
 ## 已确认的决策（2026-12-16）
 

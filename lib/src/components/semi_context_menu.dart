@@ -143,6 +143,10 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   CapturedThemes? _captured;
   final GlobalKey _stackKey = GlobalKey();
 
+  /// Focus owner from before the overlay grabbed focus. Restored when the root
+  /// menu closes (Radix returns focus to the trigger/previous element).
+  FocusNode? _restoreFocus;
+
   /// Global pointer anchor of the root menu.
   Offset _anchor = Offset.zero;
 
@@ -280,6 +284,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       from: context,
       to: Overlay.of(context).context,
     );
+    _restoreFocus = FocusManager.instance.primaryFocus;
     if (!_anchorSet) {
       final box = _triggerKey.currentContext?.findRenderObject() as RenderBox?;
       if (box != null && box.hasSize) {
@@ -324,12 +329,18 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _removeOverlay() {
+    final focusedInside = _levels.any((level) => level.focus.hasFocus);
+    final restoreFocus = _restoreFocus;
     _entry?.remove();
     _entry = null;
     _fade?.dispose();
     _fade = null;
     _disposeLevels();
     _hoveredRowCount = 0;
+    _restoreFocus = null;
+    if (focusedInside && restoreFocus != null && restoreFocus.context != null) {
+      restoreFocus.requestFocus();
+    }
   }
 
   void _requestShow(Offset point) {
@@ -524,7 +535,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _measure();
-      child.focus.requestFocus();
+      // A hover-opened submenu must not steal focus from the parent menu;
+      // only keyboard-opened submenus move the focus chain into the child.
+      if (viaKeyboard) {
+        child.focus.requestFocus();
+      }
       if (viaKeyboard && _keyboardUsed) {
         final first = _enabledRowIndexes(child);
         if (first.isNotEmpty) _moveHighlight(child, first.first);
@@ -553,10 +568,16 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   void _closeLevelsFrom(int index) {
     if (index < 0 || index >= _levels.length) return;
+    final hadFocus = _levels.skip(index).any((level) => level.focus.hasFocus);
     for (var i = index; i < _levels.length; i++) {
       _levels[i].focus.dispose();
     }
     _levels.removeRange(index, _levels.length);
+    // Keep keyboard events in the menu tree when the focused submenu closes
+    // (e.g. the pointer moves to another row / the grace timer fires).
+    if (hadFocus && index > 0) {
+      _levels[index - 1].focus.requestFocus();
+    }
     _refresh();
   }
 

@@ -10,8 +10,8 @@ import 'package:semi_design_flutter/semi_design_flutter.dart';
 
 final _hostBody = ValueNotifier<Widget>(const SizedBox.shrink());
 
-Widget host(Widget child) {
-  _hostBody.value = KeyedSubtree(key: UniqueKey(), child: child);
+Widget host(Widget child, {Key? bodyKey}) {
+  _hostBody.value = KeyedSubtree(key: bodyKey ?? UniqueKey(), child: child);
   return SemiTheme(
     data: const SemiThemeData.light(),
     child: Directionality(
@@ -35,9 +35,9 @@ Widget host(Widget child) {
   );
 }
 
-Future<void> pumpHost(WidgetTester tester, Widget child) async {
+Future<void> pumpHost(WidgetTester tester, Widget child, {Key? bodyKey}) async {
   await tester.binding.setSurfaceSize(const Size(1200, 1200));
-  await tester.pumpWidget(host(child));
+  await tester.pumpWidget(host(child, bodyKey: bodyKey));
 }
 
 typedef _Patch = SemiFormThemeData Function(Object v);
@@ -1216,6 +1216,154 @@ void main() {
       );
       final input = tester.widget<SemiInput>(find.byType(SemiInput));
       expect(input.insetLabel, '名称');
+    });
+
+    testWidgets('form-level validator prop updates apply on rebuild', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      const bodyKey = ValueKey('form-rebind-validator');
+      Widget build(SemiFormValidator? validator) => SemiForm(
+        controller: controller,
+        validator: validator,
+        child: const SemiFormInput(field: 'name', label: '名称'),
+      );
+      await pumpHost(tester, build(null), bodyKey: bodyKey);
+      // No form validator yet, and the field has no rules: validation passes.
+      expect(await controller.validate(), isEmpty);
+      _hostBody.value = KeyedSubtree(
+        key: bodyKey,
+        child: build(
+          (values) => const <String, Object?>{'name': 'form bad'},
+        ),
+      );
+      await tester.pump();
+      await expectLater(controller.validate(), throwsA(isA<Map>()));
+      expect(controller.getError('name'), 'form bad');
+    });
+
+    testWidgets('allowEmpty prop updates apply to the controller', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      const bodyKey = ValueKey('form-rebind-allow-empty');
+      Widget build(bool allowEmpty) => SemiForm(
+        controller: controller,
+        allowEmpty: allowEmpty,
+        child: const SemiFormInput(field: 'name', label: '名称'),
+      );
+      await pumpHost(tester, build(false), bodyKey: bodyKey);
+      controller.setValue('ghost', '');
+      expect(controller.getValue('ghost'), isNull);
+      _hostBody.value = KeyedSubtree(key: bodyKey, child: build(true));
+      await tester.pump();
+      controller.setValue('ghost', '');
+      expect(controller.getValue('ghost'), '');
+    });
+
+    testWidgets('autoScrollToError prop updates apply on rebuild', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      const bodyKey = ValueKey('form-rebind-autoscroll');
+      Widget build(bool autoScroll) => SemiForm(
+        controller: controller,
+        autoScrollToError: autoScroll,
+        child: SingleChildScrollView(
+          controller: scroll,
+          child: const Column(
+            children: [
+              SizedBox(height: 2000),
+              SemiFormInput(
+                field: 'name',
+                label: '名称',
+                rules: [SemiFormFieldRule(required: true)],
+              ),
+            ],
+          ),
+        ),
+      );
+      await pumpHost(tester, build(false), bodyKey: bodyKey);
+      _hostBody.value = KeyedSubtree(key: bodyKey, child: build(true));
+      await tester.pump();
+      try {
+        await controller.validate();
+      } catch (_) {}
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, greaterThan(0));
+    });
+
+    testWidgets('replacing the controller re-binds the form and fields', (
+      tester,
+    ) async {
+      final first = SemiFormController();
+      final second = SemiFormController();
+      const bodyKey = ValueKey('form-controller-swap');
+      Widget build(SemiFormController controller, String init) => SemiForm(
+        controller: controller,
+        initValues: {'name': init},
+        child: const SemiFormInput(field: 'name', label: '名称'),
+      );
+      await pumpHost(tester, build(first, 'one'), bodyKey: bodyKey);
+      expect(first.getValue('name'), 'one');
+      expect(second.getValue('name'), isNull);
+
+      _hostBody.value = KeyedSubtree(
+        key: bodyKey,
+        child: build(second, 'two'),
+      );
+      await tester.pumpAndSettle();
+      expect(second.getValue('name'), 'two');
+      expect(second.getFieldExist('name'), isTrue);
+      expect(first.getFieldExist('name'), isFalse);
+
+      await tester.enterText(find.byType(SemiInput), 'three');
+      await tester.pump();
+      expect(second.getValue('name'), 'three');
+      expect(first.getValue('name'), 'one');
+    });
+
+    testWidgets('replacing a keyed SemiArrayField keeps the new registration', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      const bodyKey = ValueKey('form-array-owner');
+      Widget build(Key arrayKey) => SemiForm(
+        controller: controller,
+        child: SemiArrayField(
+          key: arrayKey,
+          field: 'people',
+          initValue: const [
+            {'name': 'a'},
+          ],
+          builder: (context, api) => Column(
+            children: [
+              for (final item in api.items)
+                SemiFormInput(field: '${item.field}.name', label: '名称'),
+            ],
+          ),
+        ),
+      );
+      await pumpHost(tester, build(const ValueKey('old')), bodyKey: bodyKey);
+      expect(find.byType(SemiInput), findsOneWidget);
+      // The old instance's dispose now runs after the new one registered the
+      // same path; it must not remove the new registration.
+      _hostBody.value = KeyedSubtree(
+        key: bodyKey,
+        child: build(const ValueKey('new')),
+      );
+      await tester.pumpAndSettle();
+      // A registered array field bumps updateKey on setValue, which remounts
+      // the rows from the controller values (2 items).
+      controller.setValue('people', const [
+        {'name': 'a'},
+        {'name': 'b'},
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.byType(SemiInput), findsNWidgets(2));
     });
   });
 }

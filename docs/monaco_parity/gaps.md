@@ -32,7 +32,7 @@
 | G-1.11 | P2 | B | 括号匹配高亮（`editorBracketMatch.*`）未实现 | M2 | open | |
 | G-2.1 | P0 | A | 折叠/折行启用后，文本与叠加层不在同一坐标系 | M1 | verified | view_line_selection_test + full suite |
 | G-2.2 | P0 | A/B | 缩进参考线实际不会绘制 | M1 | verified | layer_stack_test |
-| G-2.3 | P1 | A | 默认字号、字体族与上游不同（macOS 差 2px） | M1 | open | |
+| G-2.3 | P1 | A | 默认字号、字体族与上游不同（macOS 差 2px） | M1 | verified | semi_code_view_test + reference_defaults_test |
 | G-2.4 | P1 | A | 字符宽度测量口径不同，且 `letterSpacing` 不进入度量 | M3 | open | |
 | G-2.5 | P1 | A | 水平内容宽度少算“末列后 4 列 + 垂直滚动条宽度”，也未用实际 shaped 宽度 | M3 | open | |
 | G-2.6 | P1 | A | Tab 不会按 tabSize 展开；空白字符渲染只是字符替换 | M3 | open | |

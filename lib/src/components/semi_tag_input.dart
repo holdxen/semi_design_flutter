@@ -890,6 +890,10 @@ class _SemiTagInputState extends State<SemiTagInput> {
         }),
         child: Focus(
           focusNode: _rootFocusNode,
+          // Ancestor-only focus boundary: the inner input owns the single Tab
+          // stop, and the input's key events still bubble through this node.
+          canRequestFocus: false,
+          skipTraversal: true,
           onKeyEvent: _handleRootKey,
           onFocusChange: (focused) => setState(() => _active = focused),
           child: GestureDetector(

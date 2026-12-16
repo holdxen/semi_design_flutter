@@ -821,6 +821,42 @@ void main() {
       expect(closed, 1);
     });
 
+    testWidgets('popup close/reopen race does not emit a stale close', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      final events = <bool>[];
+      var closed = 0;
+      Widget feedback(bool visible) => SemiFeedback(
+        visible: visible,
+        afterClose: () => closed++,
+        afterVisibleChange: events.add,
+      );
+      await setFeedback(tester, feedback(true));
+      await pumpOpen(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(events, [true]);
+
+      // Close, then reopen before the first dismiss animation / show Future
+      // has resolved.
+      await setFeedback(tester, feedback(false));
+      await tester.pump(const Duration(milliseconds: 16));
+      await setFeedback(tester, feedback(true));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The stale first show Future must not clear the new cycle or report the
+      // popup closed while it is visible again.
+      expect(events, [true, true]);
+      expect(closed, 0);
+
+      // A later real close still reports exactly once.
+      await setFeedback(tester, feedback(false));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(events, [true, true, false]);
+      expect(closed, 1);
+    });
+
     testWidgets('modal mode: SemiModal shell with width-feedback 400 and the '
         'Modal-lookalike footer (tertiary cancel + solid ok)', (tester) async {
       await pumpHost(tester);

@@ -1230,7 +1230,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           if (widget.decorations.isNotEmpty)
             EditorContentDecorationsLayer(decorations: widget.decorations),
           _CaretLayer(
-            color: widget.colors.foreground,
+            color: widget.colors.cursor ?? widget.colors.foreground,
             style: widget.cursorStyle,
             blinking: widget.cursorBlinking,
             caretWidth: widget.cursorWidth,

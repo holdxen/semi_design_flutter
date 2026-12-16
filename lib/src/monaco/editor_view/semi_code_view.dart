@@ -22,6 +22,7 @@ import 'editor_line_metrics.dart';
 import 'editor_decoration.dart';
 import 'editor_scroll_state.dart';
 import 'font_family.dart';
+import 'upstream_theme_colors.dart';
 import 'bracket_pair_colorizer.dart';
 import 'layers/background_layer.dart';
 import 'monaco_editor_view.dart';
@@ -527,6 +528,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               colors: widget.theme.colors,
               textStyle: _textStyle,
               viewModel: _viewModel,
+              lineNumberColor: widget.theme.color(
+                'editorLineNumber.foreground',
+                fallback: widget.theme.colors.foreground.withValues(alpha: 0.55),
+              ),
             ),
           Expanded(
             child: MonacoEditorView(
@@ -572,7 +577,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 /// 1:1: the few theme colours the read-only viewer needs, resolved once so the
 /// render path never touches a theme registry.
 class SemiCodeTheme {
-  const SemiCodeTheme({required this.colors});
+  const SemiCodeTheme({
+    required this.colors,
+    this.themeColors = const <String, int>{},
+  });
 
   /// Derives a palette from a TextMate theme's own background and foreground.
   ///
@@ -606,6 +614,21 @@ class SemiCodeTheme {
 
   final EditorLayerColors colors;
 
+  /// Resolved upstream theme colors keyed by their Monaco color id
+  /// (`editor.background`, `editorWidget.background`, …). Empty for legacy
+  /// hand-built themes, which fall back through [color].
+  final Map<String, int> themeColors;
+
+  /// A resolved theme color, or null when this palette does not carry it.
+  Color? colorOrNull(String key) {
+    final int? argb = themeColors[key];
+    return argb == null ? null : Color(argb);
+  }
+
+  /// A resolved theme color, falling back to [fallback] for legacy themes.
+  Color color(String key, {required Color fallback}) =>
+      colorOrNull(key) ?? fallback;
+
   /// 1:1: `vs` — VSCode / Monaco's default light theme.
   ///
   /// Colours are the ones `src/vs/editor/standalone/common/themes.ts` sets,
@@ -614,6 +637,7 @@ class SemiCodeTheme {
   /// `editor.lineHighlightBackground`; the current line therefore uses the
   /// default 2px `editor.lineHighlightBorder` (`#EEEEEE`).
   static const SemiCodeTheme vs = SemiCodeTheme(
+    themeColors: vsThemeColors,
     colors: EditorLayerColors(
       background: Color(0xFFFFFFFE),
       foreground: Color(0xFF000000),
@@ -623,11 +647,13 @@ class SemiCodeTheme {
       currentLineBorder: Color(0xFFEEEEEE),
       indentGuide: Color(0xFFD3D3D3),
       indentGuideActive: Color(0xFF939393),
+      cursor: Color(0xFF000000),
     ),
   );
 
   /// 1:1: `vs-dark` — Monaco's default dark theme.
   static const SemiCodeTheme vsDark = SemiCodeTheme(
+    themeColors: vsDarkThemeColors,
     colors: EditorLayerColors(
       background: Color(0xFF1E1E1E),
       foreground: Color(0xFFD4D4D4),
@@ -637,6 +663,39 @@ class SemiCodeTheme {
       currentLineBorder: Color(0xFF282828),
       indentGuide: Color(0xFF404040),
       indentGuideActive: Color(0xFF707070),
+      cursor: Color(0xFFAEAFAD),
+    ),
+  );
+
+  /// 1:1: `hc-black`.
+  static const SemiCodeTheme hcBlack = SemiCodeTheme(
+    themeColors: hcBlackThemeColors,
+    colors: EditorLayerColors(
+      background: Color(0xFF000000),
+      foreground: Color(0xFFFFFFFF),
+      selection: Color(0xFFF3F518),
+      inactiveSelection: Color(0xB3F3F518),
+      currentLine: Color(0x00000000),
+      currentLineBorder: Color(0xFFF38518),
+      indentGuide: Color(0xFFFFFFFF),
+      indentGuideActive: Color(0xFFFFFFFF),
+      cursor: Color(0xFFFFFFFF),
+    ),
+  );
+
+  /// 1:1: `hc-light`.
+  static const SemiCodeTheme hcLight = SemiCodeTheme(
+    themeColors: hcLightThemeColors,
+    colors: EditorLayerColors(
+      background: Color(0xFFFFFFFF),
+      foreground: Color(0xFF292929),
+      selection: Color(0xFF0F4A85),
+      inactiveSelection: Color(0x800F4A85),
+      currentLine: Color(0x00000000),
+      currentLineBorder: Color(0xFF0F4A85),
+      indentGuide: Color(0xFF292929),
+      indentGuideActive: Color(0xFF292929),
+      cursor: Color(0xFF0F4A85),
     ),
   );
 

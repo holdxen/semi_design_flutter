@@ -973,6 +973,40 @@ void main() {
       expect(find.text('D'), findsNothing);
     });
 
+    testWidgets('clearing the search reports the selected ancestors', (
+      tester,
+    ) async {
+      final inputs = <String>[];
+      final expandedArgs = <List<String>>[];
+      await pumpHost(
+        tester,
+        SemiTreeSelect(
+          treeData: data,
+          motion: false,
+          defaultValue: 'b',
+          filterTreeNode: true,
+          onSearch: (input, keys, nodes) {
+            inputs.add(input);
+            expandedArgs.add(keys);
+          },
+        ),
+      );
+      await tester.tap(find.byType(SemiTreeSelect));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(SemiTreeSelect.searchInputKey),
+        'x',
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(SemiTreeSelect.searchInputKey),
+        '',
+      );
+      await tester.pumpAndSettle();
+      expect(inputs, ['x', '']);
+      expect(expandedArgs, [isEmpty, ['a']]);
+    });
+
     testWidgets('remote skips local filtering and reports empty filter keys', (
       tester,
     ) async {

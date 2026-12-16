@@ -901,6 +901,53 @@ void main() {
       );
     });
 
+    test('number renderer paste follows parseFloat and keeps display text', () {
+      const renderer = SemiNumberCellRenderer();
+      const cell = SemiNumberCell(data: 1234.5, displayData: '1,234.5');
+
+      // Leading-number extraction and no formattedString: the old display
+      // string is preserved (`number-cell.tsx` onPaste).
+      final leading =
+          renderer.onPaste('42abc', cell, const SemiPasteDetails())!
+              as SemiNumberCell;
+      expect(leading.data, 42);
+      expect(leading.displayData, '1,234.5');
+
+      // JS parseFloat stops at the comma.
+      final grouped =
+          renderer.onPaste('1,234.5', cell, const SemiPasteDetails())!
+              as SemiNumberCell;
+      expect(grouped.data, 1);
+      expect(grouped.displayData, '1,234.5');
+
+      // A clipboard formattedString wins over the old display.
+      final formatted =
+          renderer.onPaste(
+                'ignored',
+                cell,
+                const SemiPasteDetails(
+                  rawValue: '42',
+                  formattedString: '42.00',
+                ),
+              )!
+              as SemiNumberCell;
+      expect(formatted.data, 42);
+      expect(formatted.displayData, '42.00');
+
+      // Numeric rawValue is used directly even when formatted is present.
+      final rawNumber =
+          renderer.onPaste(
+                'ignored',
+                cell,
+                const SemiPasteDetails(rawValue: 42, formattedString: '42.00'),
+              )!
+              as SemiNumberCell;
+      expect(rawNumber.data, 42);
+      expect(rawNumber.displayData, '42.00');
+
+      expect(renderer.onPaste('abc', cell, const SemiPasteDetails()), isNull);
+    });
+
     testWidgets('markdown preview strips markup and keeps block structure', (
       tester,
     ) async {

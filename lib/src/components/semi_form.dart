@@ -413,10 +413,19 @@ class _FieldStaff {
 
 /// ArrayField 注册桩（foundation.ts `ArrayFieldStaff`——updateKey 重挂载）。
 class _ArrayFieldStaff {
-  _ArrayFieldStaff({required this.initValue, this.updateKey = 0});
+  _ArrayFieldStaff({
+    required this.initValue,
+    this.updateKey = 0,
+    this.owner,
+  });
 
   final Object? initValue;
   final int updateKey;
+
+  /// Registering `SemiArrayField` State (upstream `ArrayFieldStaff.owner`) —
+  /// a replaced instance must not unregister its replacement (foundation.ts
+  /// `unRegisterArrayField`).
+  final Object? owner;
 }
 
 /// 表单控制器（上游 FormApi + FormFoundation 数据面——
@@ -780,7 +789,17 @@ class SemiFormController {
     _arrayFields[field] = _ArrayFieldStaff(
       initValue: staff.initValue,
       updateKey: staff.updateKey + 1, // getUuidv4 重挂载语义
+      owner: staff.owner,
     );
+  }
+
+  /// `unRegisterArrayField(arrayField, owner)` (foundation.ts:200-205): a
+  /// replaced instance unmounts after its replacement registered the same
+  /// path, so only the owner may remove the registration.
+  void _unRegisterArrayField(String field, Object owner) {
+    final current = _arrayFields[field];
+    if (current != null && !identical(current.owner, owner)) return;
+    _arrayFields.remove(field);
   }
 
   Object? _deepCopyValue(Object? v) {
@@ -1164,7 +1183,7 @@ class SemiForm extends StatefulWidget {
 }
 
 class _SemiFormState extends State<SemiForm> {
-  late final SemiFormController _controller =
+  late SemiFormController _controller =
       widget.controller ?? SemiFormController();
   bool _bound = false;
 
@@ -1179,18 +1198,30 @@ class _SemiFormState extends State<SemiForm> {
   @override
   void didUpdateWidget(SemiForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    var controllerSwapped = false;
     if (widget.controller != oldWidget.controller) {
       _controller._unbind();
-      _bound = false;
-      _bind();
+      _controller = widget.controller ?? SemiFormController();
+      // A swapped-in controller starts from the form's initValues, exactly
+      // like a fresh mount; fields then re-register against it.
+      _controller._resetData(Map.of(widget.initValues));
+      controllerSwapped = true;
     }
     if (widget.initValues != oldWidget.initValues) {
       _controller._initValues = _deepCopyMap(widget.initValues);
     }
+    // The callbacks bound in `_bind` close over `widget` and are already
+    // live; the validator / allowEmpty / autoScrollToError values are copied
+    // into the controller, so those rebuilds must re-bind.
+    if (controllerSwapped ||
+        widget.validator != oldWidget.validator ||
+        widget.allowEmpty != oldWidget.allowEmpty ||
+        widget.autoScrollToError != oldWidget.autoScrollToError) {
+      _bind();
+    }
   }
 
   void _bind() {
-    if (_bound) return;
     _bound = true;
     _controller._bind(
       notifyState: (_) {
@@ -1405,8 +1436,19 @@ class _SemiFormFieldState extends State<SemiFormField> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = _FormScope.of(context);
+    // A controller swap notifies the scope; the old form already unbound its
+    // controller, so drop the local form-owned state and register this field
+    // on the new controller (the old registration no longer exists).
+    final switched = _registered && !identical(_controller, scope.controller);
     _controller = scope.controller;
     _formProps = scope.props;
+    if (switched) {
+      _validateSeq++; // invalidate in-flight validation from the old controller
+      _registered = false;
+      _error = null;
+      _touched = false;
+      _status = SemiFormValidateStatus.normal;
+    }
     if (!_registered) _register();
   }
 
@@ -2081,32 +2123,43 @@ class _SemiArrayFieldState extends State<SemiArrayField> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = _FormScope.of(context);
+    final switched = _registered && !identical(_controller, scope.controller);
     _controller = scope.controller;
     if (!_registered) {
       _registered = true;
       if (widget.field != null) {
-        // foundation.ts:191-197 `registerArrayField`（initValue + updateKey）。
-        _controller._arrayFields[widget.field!] = _ArrayFieldStaff(
-          initValue: _listCopy(widget.initValue) ?? <Object?>[],
-        );
-        // 行字段的值源：initValue 播种进 values（仅缺失时）。
-        if (!_pathHas(_controller._values, widget.field!)) {
-          _controller._updateStateValue(
-            widget.field!,
-            _listCopy(widget.initValue) ?? <Object?>[],
-            notNotify: true,
-          );
-        }
-        _syncFromValues();
+        _registerArray();
       } else {
         _rowKeys.addAll([
           for (final _ in widget.initValue ?? const <Object?>[])
             'array-${_keySeq++}',
         ]);
       }
+    } else if (switched && widget.field != null) {
+      // Re-register the same array on the swapped-in controller.
+      _seenUpdateKey = -1;
+      _registerArray();
     } else {
       _maybeResync();
     }
+  }
+
+  /// foundation.ts:191-197 `registerArrayField`（initValue + updateKey）.
+  void _registerArray() {
+    final base = widget.field!;
+    _controller._arrayFields[base] = _ArrayFieldStaff(
+      initValue: _listCopy(widget.initValue) ?? <Object?>[],
+      owner: this,
+    );
+    // 行字段的值源：initValue 播种进 values（仅缺失时）。
+    if (!_pathHas(_controller._values, base)) {
+      _controller._updateStateValue(
+        base,
+        _listCopy(widget.initValue) ?? <Object?>[],
+        notNotify: true,
+      );
+    }
+    _syncFromValues();
   }
 
   void _maybeResync() {
@@ -2179,8 +2232,8 @@ class _SemiArrayFieldState extends State<SemiArrayField> {
   void dispose() {
     final base = widget.field;
     if (base != null) {
-      // foundation.ts:200-205 `unRegisterArrayField`。
-      _controller._arrayFields.remove(base);
+      // foundation.ts:200-205 `unRegisterArrayField` (owner guard).
+      _controller._unRegisterArrayField(base, this);
     }
     _arrayVersion.dispose();
     super.dispose();

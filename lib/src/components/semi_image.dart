@@ -402,7 +402,7 @@ class _SemiImageState extends State<SemiImage> {
       // getDerivedStateFromProps：`props.src !== state.src` → 重置 loading。
       _loadStatus = SemiImageLoadStatus.loading;
       _frame = null;
-      _resolveImage();
+      _resolveImage(force: true);
     }
     final visible = widget.previewProps?.visible;
     if (visible != null && visible != _previewVisible) {
@@ -410,11 +410,16 @@ class _SemiImageState extends State<SemiImage> {
     }
   }
 
-  void _resolveImage() {
+  void _resolveImage({bool force = false}) {
+    final stream = widget.image.resolve(createLocalImageConfiguration(context));
+    // A dependency change (MediaQuery/Theme/Directionality) re-runs
+    // didChangeDependencies; resolving the same cached completer again must
+    // not remove/re-add the listener, which would replay `onLoad` for an
+    // already-loaded source.
+    if (!force && _stream?.key == stream.key) return;
     if (_listener != null) {
       _stream?.removeListener(_listener!);
     }
-    final stream = widget.image.resolve(createLocalImageConfiguration(context));
     final listener = ImageStreamListener(
       (info, synchronousCall) {
         if (!mounted) return;

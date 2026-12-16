@@ -938,6 +938,49 @@ void main() {
       expect(changes, [1, 0, 1, 2, 0]);
     });
 
+    testWidgets('controlled activeIndex auto-plays by reporting onChange', (
+      tester,
+    ) async {
+      final changes = <List<int>>[];
+      var index = 0;
+      late StateSetter setHostState;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            setHostState = setState;
+            return SemiCarousel(
+              activeIndex: index,
+              autoPlayInterval: const Duration(milliseconds: 100),
+              speed: const Duration(milliseconds: 50),
+              children: slides,
+              onChange: (next, previous) {
+                changes.add([next, previous]);
+                setHostState(() => index = next);
+              },
+            );
+          },
+        ),
+      );
+      // Upstream handleAutoPlay/next has no controlled guard: each interval
+      // calls next, which reports onChange for the parent to apply.
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(changes, [
+        [1, 0],
+      ]);
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(changes, [
+        [1, 0],
+        [2, 1],
+      ]);
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(changes, [
+        [1, 0],
+        [2, 1],
+        [0, 2],
+      ]);
+    });
+
     testWidgets('hover pauses autoplay and leaving resumes it', (tester) async {
       final changes = <int>[];
       await pumpHost(

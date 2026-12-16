@@ -188,6 +188,54 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('gutter is released when the scrolling child is removed', (
+      tester,
+    ) async {
+      const scrollKey = ValueKey('scrolling-child');
+      const plainKey = ValueKey('plain-child');
+      Widget area(Widget child) => SemiApp(
+        builder: (_, _) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox.fromSize(
+              size: size,
+              child: SemiScrollArea(child: child),
+            ),
+          ),
+        ),
+      );
+      Widget scrollingList() => ListView.builder(
+        key: scrollKey,
+        itemExtent: 40,
+        itemCount: 10, // 400 > 200
+        itemBuilder: (_, index) => Text('$index'),
+      );
+
+      await tester.pumpWidget(area(scrollingList()));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(scrollKey)).width, size.width - gutter);
+
+      // Rebuilding the same kind of scrollable must keep the gutter (no
+      // one-frame flicker from the reconciliation below).
+      await tester.pumpWidget(area(scrollingList()));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(scrollKey)).width, size.width - gutter);
+
+      // The scrollable is removed: no metrics notification follows, but the
+      // stale gutter must still be released.
+      await tester.pumpWidget(
+        area(const SizedBox(key: plainKey, width: 200, height: 20)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(plainKey)).width, size.width);
+
+      // A new scrollable restores it.
+      await tester.pumpWidget(area(scrollingList()));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(scrollKey)).width, size.width - gutter);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('gutter follows the theme thickness', (tester) async {
       final controller = ScrollController();
       addTearDown(controller.dispose);

@@ -5,6 +5,18 @@ import '../internal/data_grid/render/semi_draw_text.dart' as text;
 import '../internal/data_grid_overlay_editor/private/semi_number_overlay_editor.dart';
 import 'semi_cell_types.dart';
 
+/// JS `Number.parseFloat` leading-number extraction (`"42abc"` → 42,
+/// `"1,234"` → 1, no leading number → null/NaN).
+final RegExp _jsParseFloatPattern = RegExp(
+  r'^[+-]?(?:Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)',
+);
+
+num? _jsParseFloat(String input) {
+  final match = _jsParseFloatPattern.firstMatch(input.trimLeft());
+  if (match == null) return null;
+  return double.tryParse(match.group(0)!);
+}
+
 /// `numberCellRenderer` (`cells/number-cell.tsx:11-...`).
 class SemiNumberCellRenderer extends SemiCellRenderer {
   const SemiNumberCellRenderer();
@@ -76,8 +88,9 @@ class SemiNumberCellRenderer extends SemiCellRenderer {
   SemiGridCell? onDelete(SemiGridCell cell) =>
       (cell as SemiNumberCell).copyWith(clearData: true, displayData: '');
 
-  /// `onPaste` (`number-cell.tsx`): raw number or `parseFloat`, falling back to
-  /// the previous value when the paste is not numeric.
+  /// `onPaste` (`number-cell.tsx`): raw number or `parseFloat` (leading-number
+  /// extraction), keeping the pasted display string when the clipboard
+  /// provides one.
   @override
   SemiGridCell? onPaste(
     String toPaste,
@@ -88,10 +101,13 @@ class SemiNumberCellRenderer extends SemiCellRenderer {
     final raw = details.rawValue;
     final num? newNumber = raw is num
         ? raw
-        : num.tryParse(raw is String ? raw : toPaste);
+        : _jsParseFloat(raw is String ? raw : toPaste);
     if (newNumber == null) return null;
     if (newNumber == numberCell.data) return null;
-    return numberCell.copyWith(data: newNumber, displayData: '$newNumber');
+    return numberCell.copyWith(
+      data: newNumber,
+      displayData: details.formattedString ?? numberCell.displayData,
+    );
   }
 
   @override

@@ -1454,6 +1454,20 @@ void main() {
       controller.blur();
       await tester.pump();
     });
+
+    testWidgets('root focus boundary is not an extra Tab stop', (tester) async {
+      await tester.pumpWidget(host(const SemiTagInput()));
+      final root = tester
+          .widgetList<Focus>(
+            find.descendant(
+              of: find.byType(SemiTagInput),
+              matching: find.byType(Focus),
+            ),
+          )
+          .firstWhere((f) => f.focusNode?.debugLabel == 'SemiTagInput.root');
+      expect(root.canRequestFocus, isFalse);
+      expect(root.skipTraversal, isTrue);
+    });
   });
 
   group('addOnBlur, renderTagItem and showContentTooltip', () {

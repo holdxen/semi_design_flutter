@@ -6,7 +6,7 @@
 
 `SemiCarousel({children: const [], activeIndex, defaultActiveIndex: 0, animation: slide, autoPlay: true, autoPlayInterval: 2000ms, hoverToPause: true, speed: 300ms, theme: light, showArrow: true, showIndicator: true, indicatorType: dot, indicatorSize: small, indicatorPosition: center, indicatorTrigger: click, arrowType: always, slideDirection: left, prevArrowIcon, nextArrowIcon, controller, onChange, semanticLabel})`。
 
-children `List<Widget>`（轮播项）。activeIndex `int?`（非 null 即受控：交互只回调，不内部切换；受控时不自动播放）。defaultActiveIndex `0`（`DEFAULT_ACTIVE_INDEX`）。animation `SemiCarouselAnimation`（slide/fade）。autoPlay `bool`（`children.length > 1` 且非受控才生效）。autoPlayInterval `Duration`（`DEFAULT_INTERVAL: 2000`；实际切换间隔 = interval + speed）。hoverToPause `bool`（缺省 true；hover 400ms 后暂停、离开 400ms 后恢复）。speed `Duration`（`DEFAULT_SPEED: 300`，切换动画时长）。theme `SemiCarouselThemeColor`（dark/primary/light）。showArrow / showIndicator `bool`（且 children > 1）。indicatorType / indicatorSize / indicatorPosition / indicatorTrigger 见枚举。arrowType `always/hover`（hover → 指针进入才显示）。slideDirection `left/right`（反向 slide 方向）。prevArrowIcon / nextArrowIcon `Widget?`（自定义箭头，替代 chevron）。controller `SemiCarouselController?`。onChange `(index, preIndex)`。semanticLabel `String?`。
+children `List<Widget>`（轮播项）。activeIndex `int?`（非 null 即受控：交互只回调，不内部切换；自动播放仍按间隔回调 onChange，由父级更新 activeIndex）。defaultActiveIndex `0`（`DEFAULT_ACTIVE_INDEX`）。animation `SemiCarouselAnimation`（slide/fade）。autoPlay `bool`（`children.length > 1` 才生效）。autoPlayInterval `Duration`（`DEFAULT_INTERVAL: 2000`；实际切换间隔 = interval + speed）。hoverToPause `bool`（缺省 true；hover 400ms 后暂停、离开 400ms 后恢复）。speed `Duration`（`DEFAULT_SPEED: 300`，切换动画时长）。theme `SemiCarouselThemeColor`（dark/primary/light）。showArrow / showIndicator `bool`（且 children > 1）。indicatorType / indicatorSize / indicatorPosition / indicatorTrigger 见枚举。arrowType `always/hover`（hover → 指针进入才显示）。slideDirection `left/right`（反向 slide 方向）。prevArrowIcon / nextArrowIcon `Widget?`（自定义箭头，替代 chevron）。controller `SemiCarouselController?`。onChange `(index, preIndex)`。semanticLabel `String?`。
 
 `SemiCarouselController()`：`next()` / `prev()` / `goTo(int)` / `play({Duration? interval})`（即使 autoPlay: false 也强制播放）/ `stop()`；`isAttached`。
 
@@ -18,7 +18,7 @@ children `List<Widget>`（轮播项）。activeIndex `int?`（非 null 即受控
 
 ### 自动播放
 
-`children > 1` 且非受控且 `autoPlay` → 以 `interval + speed` 间隔自动 `next`（foundation.ts:118 getSwitchingTime）。`next/prev` 会先 `stop` 再重新排程；`goTo`/指示器不重启计时器，也不打断当前自动播放计时（与上游 foundation.goTo/onIndicatorChange 一致）。hover：进入 400ms 后停止（`hoverToPause`），离开 400ms 后恢复；`play()` 强制播放、`stop()` 取消（受控下同样可强制）。
+`children > 1` 且 `autoPlay` → 以 `interval + speed` 间隔自动 `next`（foundation.ts:118 getSwitchingTime）；受控时 `next` 经 `_notifyChange` 回调 `onChange`（不内部切换）。`next/prev` 会先 `stop` 再重新排程；`goTo`/指示器不重启计时器，也不打断当前自动播放计时（与上游 foundation.goTo/onIndicatorChange 一致）。hover：进入 400ms 后停止（`hoverToPause`），离开 400ms 后恢复；`play()` 强制播放、`stop()` 取消（受控下同样可强制）。
 
 ### 视觉
 
@@ -99,7 +99,7 @@ RTL：内容方向随 `Directionality`，指示器 dot/columnar 外边距换侧�
 
 ## 差异清单
 
-- **autoPlay 对象形态**：上游 `autoPlay: {interval, hoverToPause}` → Flutter `autoPlay` + `autoPlayInterval` + `hoverToPause`；受控组件不自动播放（上游同），`controller.play()` 可强制。
+- **autoPlay 对象形态**：上游 `autoPlay: {interval, hoverToPause}` → Flutter `autoPlay` + `autoPlayInterval` + `hoverToPause`；受控组件同样按间隔触发 `onChange`（上游同），`controller.play()` 可强制。
 - **arrowProps**：上游可透传 DOM props → Flutter 仅 `prevArrowIcon`/`nextArrowIcon`（图标替换，无 tabIndex/aria 透传）。
 - **未移植 API**：`className`/`style`（外层布局承担）、`Carousel.Indicator`/`Carousel.Arrow` 独立使用（内部组件私有）。
 - **键盘**：上游 `handleKeyDown` 在 index.tsx 中未接线；Flutter 同样不提供键盘切换。

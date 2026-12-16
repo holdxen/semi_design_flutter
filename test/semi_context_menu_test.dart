@@ -288,6 +288,30 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('closing the menu restores the previously focused node', (
+      tester,
+    ) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: _basicNodes(<String>[]),
+            child: Focus(focusNode: node, child: _trigger()),
+          ),
+        ),
+      );
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+      await _rightClickAt(tester, const Offset(150, 120));
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+      expect(find.byType(SemiMenuSurface), findsNothing);
+      expect(node.hasFocus, isTrue);
+    });
+
     testWidgets('renders without any Material dependency', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
@@ -656,6 +680,73 @@ void main() {
       await _settle(tester);
       expect(find.text('Nested'), findsOneWidget);
     });
+
+    testWidgets('hover-opening a submenu does not steal keyboard focus', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
+      );
+      await _rightClickAt(
+        tester,
+        const Offset(150, 120),
+        kind: PointerDeviceKind.touch,
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(-10, -10));
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      await mouse.moveTo(tester.getCenter(find.text('Open more')));
+      await tester.pump();
+      await tester.pump(kSemiContextMenuSubmenuOpenDelay);
+      await _settle(tester);
+      expect(find.text('Nested'), findsOneWidget);
+      // Focus stayed on the root menu: Down moves from the hovered submenu
+      // row to Tail and Enter activates Tail (focus inside the child would
+      // activate Nested instead).
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+      expect(hits, ['tail']);
+    });
+
+    testWidgets(
+      'closing a keyboard-opened submenu by hover keeps focus in the menu',
+      (tester) async {
+        final hits = <String>[];
+        await tester.pumpWidget(
+          _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
+        );
+        await _rightClickAt(
+          tester,
+          const Offset(150, 120),
+          kind: PointerDeviceKind.touch,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await _settle(tester);
+        expect(find.text('Nested'), findsOneWidget);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: const Offset(-10, -10));
+        addTearDown(mouse.removePointer);
+        await tester.pump();
+        // Moving to another parent row closes the submenu via hover.
+        await mouse.moveTo(tester.getCenter(find.text('Tail')));
+        await tester.pump();
+        await _settle(tester);
+        expect(find.text('Nested'), findsNothing);
+
+        // The parent menu is still keyboard-operable: Tail wraps to Plain.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _settle(tester);
+        expect(hits, ['plain']);
+        expect(find.byType(SemiMenuSurface), findsNothing);
+      },
+    );
   });
 
   group('keyboard', () {

@@ -784,6 +784,11 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   /// 置 false，show Future 完成后据此判是否补发 `(false)`。
   bool _notifyClose = false;
 
+  /// Visibility cycle token. Every open increments it so stale show Futures
+  /// and delayed afterVisibleChange callbacks from an earlier cycle cannot
+  /// touch the current cycle's `_slide` or report a close for a visible popup.
+  int _cycle = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -809,6 +814,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
     if (widget.visible && !_open) {
       _open = true;
       _notifyClose = true;
+      final cycle = ++_cycle;
       final s = SemiSideSheetTheme.resolve(context);
       unawaited(() async {
         await SmartDialog.show<void>(
@@ -831,11 +837,18 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
           animationTime: s.animationDurationSideSheetInnerShow,
           // 回写 body controller 后原样返回——滑移在内容层驱动。
           animationBuilder: (controller, child, param) {
-            _slide = widget.motion ? controller : null;
+            if (cycle == _cycle) {
+              _slide = widget.motion ? controller : null;
+            }
             return child;
           },
           builder: (_) => _buildContent(),
         );
+        if (!mounted || cycle != _cycle) return;
+        // A show Future may resolve while this cycle is still visible (the
+        // dialog engine can complete pending completers early); the close path
+        // below reports `(false)` for that case.
+        if (_open) return;
         _slide = null;
         // show Future 在关闭动画完成后返回——补发 `(false)`。
         if (_notifyClose) {
@@ -843,28 +856,40 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
           widget.afterVisibleChange?.call(false);
         }
       }());
-      _notifyVisible(s);
+      _notifyVisible(s, cycle);
     } else if (!widget.visible && _open) {
       _open = false;
-      unawaited(SmartDialog.dismiss<void>(tag: _tag));
+      final cycle = _cycle;
+      unawaited(() async {
+        await SmartDialog.dismiss<void>(tag: _tag);
+        if (!mounted || cycle != _cycle || _open) return;
+        if (_notifyClose) {
+          _notifyClose = false;
+          _slide = null;
+          widget.afterVisibleChange?.call(false);
+        }
+      }());
     }
   }
 
   /// 入场动画完成后通知 `(true)`（上游 onAnimationEnd → notifyVisibleChange）。
-  void _notifyVisible(SemiResolvedSideSheetThemeData s) {
+  void _notifyVisible(SemiResolvedSideSheetThemeData s, int cycle) {
     if (!widget.motion) {
-      widget.afterVisibleChange?.call(true);
+      if (cycle == _cycle && _open) widget.afterVisibleChange?.call(true);
       return;
     }
     unawaited(
       Future<void>.delayed(s.animationDurationSideSheetInnerShow, () {
-        if (mounted && _open) widget.afterVisibleChange?.call(true);
+        if (mounted && cycle == _cycle && _open) {
+          widget.afterVisibleChange?.call(true);
+        }
       }),
     );
   }
 
   @override
   void dispose() {
+    _cycle++;
     if (_open) {
       _open = false;
       _notifyClose = false;

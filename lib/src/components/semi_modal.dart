@@ -200,8 +200,8 @@ class SemiModalLayerHandle<T extends Object?> {
 /// 结束后把自己从区域里摘掉。
 ///
 /// 结果只接受一次：`onResult` 被重复调用（连点、Esc 与按钮竞争）时只有
-/// 第一次生效。拿到结果后先完成 Future，再播 [SemiModal] 自己的关闭动画，
-/// 最后由区域卸载本层。
+/// 第一次生效。拿到结果后先完成 Future，再请求 builder 里挂载的 [SemiModal]
+/// 播完关闭动画，最后由区域卸载本层。
 // `StatefulWidget` 约定不可变，但宿主必须持有可变的 State 引用与结果
 // Future：`showLayer` 返回的句柄要在弹层挂载后调 `_close`，结果也要跨重建
 // 保持同一个 Future。字段只在挂载/卸载时写，语义上仍是「每个宿主一份」。
@@ -224,8 +224,50 @@ class _RegionDialogHost<T extends Object?> extends StatefulWidget {
   State<_RegionDialogHost<T>> createState() => _RegionDialogHostState<T>();
 }
 
+/// Coordinates the close animation of [SemiModal]s created inside a
+/// [SemiModalRegion.showLayer] builder. The builder's modals render through
+/// their own region layers, so the host cannot animate them directly; it asks
+/// each registered modal to run its normal animated dismissal and waits for
+/// them before removing its own wrapper layer.
+class _RegionDialogCloseCoordinator {
+  final Map<Object, Future<void> Function()> _closers =
+      <Object, Future<void> Function()>{};
+
+  void register(Object owner, Future<void> Function() close) {
+    _closers[owner] = close;
+  }
+
+  void unregister(Object owner) {
+    _closers.remove(owner);
+  }
+
+  Future<void> closeAll() async {
+    final closers = _closers.values.toList(growable: false);
+    _closers.clear();
+    if (closers.isEmpty) return;
+    await Future.wait([for (final close in closers) close()]);
+  }
+}
+
+class _RegionDialogCloseScope extends InheritedWidget {
+  const _RegionDialogCloseScope({
+    required this.coordinator,
+    required super.child,
+  });
+
+  final _RegionDialogCloseCoordinator coordinator;
+
+  @override
+  bool updateShouldNotify(_RegionDialogCloseScope oldWidget) =>
+      !identical(coordinator, oldWidget.coordinator);
+}
+
 class _RegionDialogHostState<T extends Object?>
     extends State<_RegionDialogHost<T>> {
+  final _RegionDialogCloseCoordinator _closeCoordinator =
+      _RegionDialogCloseCoordinator();
+  bool _finishing = false;
+
   @override
   void initState() {
     super.initState();
@@ -238,13 +280,16 @@ class _RegionDialogHostState<T extends Object?>
       if (!widget._completer.isCompleted) widget._completer.complete(null);
       return;
     }
-    final first = !widget._completer.isCompleted;
-    if (first) widget._completer.complete(value);
-    // 关闭动画由内容里的 SemiModal 自己播；播完后内容消失，这一层就没有
-    // 可见部分了，下一帧把它从区域里摘掉。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onDone(widget);
-    });
+    if (_finishing) return;
+    _finishing = true;
+    if (!widget._completer.isCompleted) widget._completer.complete(value);
+    unawaited(_finishClose());
+  }
+
+  Future<void> _finishClose() async {
+    await _closeCoordinator.closeAll();
+    if (!mounted) return;
+    widget.onDone(widget);
   }
 
   @override
@@ -256,7 +301,10 @@ class _RegionDialogHostState<T extends Object?>
 
   @override
   Widget build(BuildContext context) {
-    return widget.builder(_finish);
+    return _RegionDialogCloseScope(
+      coordinator: _closeCoordinator,
+      child: widget.builder(_finish),
+    );
   }
 }
 
@@ -1132,12 +1180,27 @@ class _SemiModalState extends State<SemiModal> {
   bool _open = false;
   bool _okPending = false;
   bool _cancelPending = false;
+  bool _closingAfterResult = false;
+  _RegionDialogCloseCoordinator? _resultCloseCoordinator;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // initState 里不能 dependOnInheritedWidget（主题解析）——首同步放这里。
     _sync();
+    _bindResultCloseScope();
+  }
+
+  /// Registers this modal with an enclosing `showLayer` host so that the host
+  /// can wait for this modal's close animation before removing its wrapper.
+  void _bindResultCloseScope() {
+    final coordinator = context
+        .dependOnInheritedWidgetOfExactType<_RegionDialogCloseScope>()
+        ?.coordinator;
+    if (identical(coordinator, _resultCloseCoordinator)) return;
+    _resultCloseCoordinator?.unregister(this);
+    _resultCloseCoordinator = coordinator;
+    coordinator?.register(this, _dismissAfterResult);
   }
 
   @override
@@ -1154,7 +1217,7 @@ class _SemiModalState extends State<SemiModal> {
   }
 
   void _syncNow() {
-    if (!mounted) return;
+    if (!mounted || _closingAfterResult) return;
     if (widget.visible && !_open) {
       _open = true;
       _host = SemiModal._installEntry(
@@ -1179,6 +1242,15 @@ class _SemiModalState extends State<SemiModal> {
     }
   }
 
+  Future<void> _dismissAfterResult() async {
+    if (!_open) return;
+    _closingAfterResult = true;
+    _open = false;
+    final host = _host;
+    _host = null;
+    await host?.dismiss();
+  }
+
   /// 声明式：只通知（上游 handleOk/handleCancel + promise 时按钮 loading），
   /// 关闭权在使用方（改 `visible`）。
   Future<void> _notify(
@@ -1200,6 +1272,8 @@ class _SemiModalState extends State<SemiModal> {
 
   @override
   void dispose() {
+    _resultCloseCoordinator?.unregister(this);
+    _resultCloseCoordinator = null;
     if (_open) {
       _open = false;
       unawaited(_host?.dismiss(force: true));

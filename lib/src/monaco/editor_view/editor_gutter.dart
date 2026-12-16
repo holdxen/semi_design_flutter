@@ -30,6 +30,7 @@ class EditorLineNumberGutter extends StatelessWidget {
     required this.colors,
     required this.textStyle,
     this.viewModel,
+    this.lineNumberColor,
   });
 
   final Document document;
@@ -40,6 +41,7 @@ class EditorLineNumberGutter extends StatelessWidget {
   final EditorLayerColors colors;
   final TextStyle textStyle;
   final ViewModel? viewModel;
+  final Color? lineNumberColor;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +69,8 @@ class EditorLineNumberGutter extends StatelessWidget {
             // 停在首屏（滚动时文字走了，行号却不动）。
             listenable: scroll,
             builder: (BuildContext context, Widget? child) {
+              final Color numberColor = lineNumberColor ??
+                  colors.foreground.withValues(alpha: 0.55);
               return CustomPaint(
                 key: const ValueKey<String>('editor-line-number-gutter'),
                 painter: EditorGutterPainter(
@@ -74,10 +78,8 @@ class EditorLineNumberGutter extends StatelessWidget {
                   metrics: metrics,
                   scrollTop: scroll.scrollTop,
                   padding: padding,
-                  color: colors.foreground.withValues(alpha: 0.55),
-                  textStyle: textStyle.copyWith(
-                    color: colors.foreground.withValues(alpha: 0.55),
-                  ),
+                  color: numberColor,
+                  textStyle: textStyle.copyWith(color: numberColor),
                   viewModel: viewModel,
                 ),
               );

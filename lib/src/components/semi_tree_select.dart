@@ -1083,15 +1083,14 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
         return;
       }
       if (value.isEmpty) {
-        // foundation.ts:648-651：清空搜索时把选中项祖先补进展开集（未受控）。
+        // foundation.ts:648-651：清空搜索时把选中项祖先补进展开集，并把
+        // 这些祖先作为 filteredExpandedKeys 回传 onSearch（未受控才合并）。
+        final selectedAncestors = _findAncestorKeys(_selectedKeys, self: false);
         if (!_expandControlled) {
-          _expanded = {
-            ..._expanded,
-            ..._findAncestorKeys(_selectedKeys, self: false),
-          };
+          _expanded = {..._expanded, ...selectedAncestors};
         }
         _filteredKeys = <String>{};
-        _filteredExpanded = <String>{};
+        _filteredExpanded = selectedAncestors;
         _filteredShownKeys = <String>{};
         _lastFilteredNodes = <SemiTreeNodeData>[];
         _motionKeys = <String>{};

@@ -129,7 +129,7 @@ class SemiCarousel extends StatefulWidget {
 
   final SemiCarouselAnimation animation;
 
-  /// 自动播放（受控时不自动播放，与上游一致）。
+  /// 自动播放（受控时同样按间隔触发 onChange，由父级更新 activeIndex）。
   final bool autoPlay;
 
   /// 自动播放间隔（上游 `DEFAULT_INTERVAL: 2000`；实际切换间隔还要加 speed）。
@@ -311,7 +311,6 @@ class _SemiCarouselState extends State<SemiCarousel>
     if (!mounted) return;
     _stopTimer();
     if (_count <= 1) return;
-    if (_controlled && !_forcePlay) return;
     if (!widget.autoPlay && !_forcePlay) return;
     if (_hovered && widget.hoverToPause) return;
     _timer = Timer(_switchingTime(), _next);

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T06:57:34.916Z",
+  "generatedAt": "2026-12-16T07:43:18.334Z",
   "platform": "mac",
   "monacoHome": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor",
   "monacoVersion": "0.57.0",
@@ -20,5 +20,6 @@
     "mac": 379,
     "win": 313,
     "linux": 306
-  }
+  },
+  "colorCount": 431
 }
