@@ -793,8 +793,29 @@ class _SemiCascaderState extends State<SemiCascader> {
     }
     if (raw is List && raw.isEmpty) return <List<String>>[];
     if (raw is List) {
-      // 异构 List（如 List<Object>）按单条路径处理。
-      return <List<String>>[raw.map((e) => e.toString()).toList()];
+      // `onChange` 多选回传 `<Object?>[...]`（运行时类型不是
+      // `List<List<String>>`）。外层每一项都是路径时按多条路径处理，
+      // 否则仍按单条路径（单选路径或 `onChangeWithObject` 单路径）处理。
+      if (raw.every((path) => path is List)) {
+        return <List<String>>[
+          for (final path in raw)
+            <String>[
+              for (final part in path as List)
+                part is SemiCascaderData ? part.value : part.toString(),
+            ],
+        ];
+      }
+      return <List<String>>[
+        <String>[
+          for (final part in raw)
+            part is SemiCascaderData ? part.value : part.toString(),
+        ],
+      ];
+    }
+    if (raw is SemiCascaderData) {
+      return <List<String>>[
+        <String>[raw.value],
+      ];
     }
     return <List<String>>[
       <String>[raw.toString()],

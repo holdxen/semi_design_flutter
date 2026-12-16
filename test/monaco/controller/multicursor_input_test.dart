@@ -45,4 +45,44 @@ void main() {
     );
     expect(controller.selections, hasLength(2));
   });
+
+  test('IME composition update and commit apply to every cursor', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'ab\ncd',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+      Selection.collapsed(const Position(2, 2)),
+    ]);
+
+    // Composition starts: the platform adds "n" at the primary caret.
+    controller.applyTextInput(
+      'anb\ncd',
+      selectionAnchorOffset: 2,
+      selectionExtentOffset: 2,
+    );
+    expect(controller.value, 'anb\ncnd');
+
+    // Composition updates to "ni".
+    controller.applyTextInput(
+      'anib\ncnd',
+      selectionAnchorOffset: 3,
+      selectionExtentOffset: 3,
+    );
+    expect(controller.value, 'anib\ncnid');
+
+    // Commit replaces the primary composition with "你"; each cursor's own
+    // composition text must be replaced as well.
+    controller.applyTextInput(
+      'a\u4f60b\ncnid',
+      selectionAnchorOffset: 2,
+      selectionExtentOffset: 2,
+    );
+    expect(controller.value, 'a\u4f60b\nc\u4f60d');
+    expect(controller.selections, <Selection>[
+      Selection.collapsed(const Position(1, 3)),
+      Selection.collapsed(const Position(2, 3)),
+    ]);
+  });
 }

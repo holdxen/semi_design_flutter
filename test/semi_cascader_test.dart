@@ -1776,6 +1776,56 @@ void main() {
       );
     });
 
+    testWidgets('controlled multiple round-trips its own onChange payload', (
+      tester,
+    ) async {
+      // `onChange` emits `<Object?>[...]`, whose runtime type is not
+      // `List<List<String>>`; a parent feeding it straight back into `value`
+      // must still keep the checks and display.
+      Object? value = const <Object?>[];
+      late StateSetter setState;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setS) {
+            setState = setS;
+            return SemiCascader(
+              treeData: data,
+              multiple: true,
+              motion: false,
+              value: value,
+              onChange: (next) => setState(() => value = next),
+            );
+          },
+        ),
+      );
+      await tester.tap(find.byType(SemiCascader));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SemiCascader.optionKey('zhejiang')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(SemiCascader.optionCheckboxKey(k('zhejiang/hangzhou'))),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SemiCheckbox>(
+              find.byKey(
+                SemiCascader.optionCheckboxKey(k('zhejiang/hangzhou')),
+              ),
+            )
+            .checked,
+        isTrue,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SemiTag),
+          matching: find.text('Hangzhou'),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('controlled value only notifies and keeps the display', (
       tester,
     ) async {

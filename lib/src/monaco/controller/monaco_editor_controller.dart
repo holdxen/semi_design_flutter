@@ -478,30 +478,49 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     final int oldEndOffset = oldValue.length - suffix;
     final String inserted = newText.substring(prefix, newText.length - suffix);
+    final String oldChanged = oldValue.substring(prefix, oldEndOffset);
     final Position startPosition = _document.getPositionAt(prefix);
     final Position endPosition = _document.getPositionAt(oldEndOffset);
 
     if (_cursors.length > 1) {
-      final ({int start, int end}) primaryOffsets = _selectionOffsets(
-        _cursors.primarySelection,
-      );
-      if (primaryOffsets.start == prefix &&
-          primaryOffsets.end == oldEndOffset) {
-        // The platform edit is aligned with the primary selection. Apply the
-        // same inserted/deleted text to every cursor, which is how Monaco's
-        // type operations handle multiple selections.
-        final List<_EditPlan> plans = <_EditPlan>[];
-        for (final Selection selection in _cursors.selections) {
-          final ({int start, int end}) offsets = _selectionOffsets(selection);
-          plans.add(
-            _EditPlan(
-              start: offsets.start,
-              end: offsets.end,
-              text: inserted,
-              caretBase: offsets.start + inserted.length,
-            ),
-          );
+      // Apply the same platform edit to every cursor. For IME/composition the
+      // changed text sits immediately before each caret (the pre-edit text is
+      // not selected), so detect that case by matching `oldChanged`; ordinary
+      // typing replaces each selection.
+      final List<_EditPlan> plans = <_EditPlan>[];
+      bool applicable = true;
+      for (final Selection selection in _cursors.selections) {
+        final ({int start, int end}) offsets = _selectionOffsets(selection);
+        int start = offsets.start;
+        int end = offsets.end;
+        if (oldChanged.isNotEmpty) {
+          if (offsets.start == offsets.end) {
+            final int candidateStart = offsets.start - oldChanged.length;
+            if (candidateStart >= 0 &&
+                oldValue.substring(candidateStart, offsets.start) ==
+                    oldChanged) {
+              start = candidateStart;
+              end = offsets.start;
+            } else {
+              applicable = false;
+              break;
+            }
+          } else if (oldValue.substring(offsets.start, offsets.end) !=
+              oldChanged) {
+            applicable = false;
+            break;
+          }
         }
+        plans.add(
+          _EditPlan(
+            start: start,
+            end: end,
+            text: inserted,
+            caretBase: start + inserted.length,
+          ),
+        );
+      }
+      if (applicable) {
         _applyUserEditPlans(plans, groupType: _activeCommandId ?? 'typing');
         if (closeUndoGroup) {
           _document.pushStackElement();
