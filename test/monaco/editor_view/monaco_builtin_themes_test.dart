@@ -48,6 +48,50 @@ void main() {
     });
   });
 
+  test('upstream theme colors are addressable by key', () {
+    expect(
+      SemiCodeTheme.vs.colorOrNull('editorLineNumber.foreground'),
+      const Color(0xFF237893),
+    );
+    expect(
+      SemiCodeTheme.vsDark.colorOrNull('editorCursor.foreground'),
+      const Color(0xFFAEAFAD),
+    );
+    expect(
+      SemiCodeTheme.vsDark.colorOrNull('editorWidget.background'),
+      const Color(0xFF252526),
+    );
+    expect(
+      SemiCodeTheme.vsDark.colorOrNull('editorLineNumber.activeForeground'),
+      const Color(0xFFC6C6C6),
+    );
+  });
+
+  test('scrollbar and minimap slider colors come from the theme', () {
+    expect(SemiCodeTheme.vs.colors.scrollbarSlider, const Color(0x66646464));
+    expect(
+      SemiCodeTheme.vsDark.colors.scrollbarSliderActive,
+      const Color(0x66BFBFBF),
+    );
+    expect(SemiCodeTheme.hcBlack.colors.minimapSlider, const Color(0x4D6FC3DF));
+  });
+
+  test('fromColors uses upstream chrome defaults', () {
+    final SemiCodeTheme light = SemiCodeTheme.fromColors(
+      0xFFFFFFFF,
+      0xFF000000,
+    );
+    expect(light.colors.selection, const Color(0xFFADD6FF));
+    expect(light.colors.currentLine, const Color(0x00000000));
+    expect(light.colors.currentLineBorder, const Color(0xFFEEEEEE));
+    expect(light.colors.indentGuide, const Color(0x33333333));
+
+    final SemiCodeTheme dark = SemiCodeTheme.fromColors(0xFF1E1E1E, 0xFFD4D4D4);
+    expect(dark.colors.selection, const Color(0xFF264F78));
+    expect(dark.colors.currentLineBorder, const Color(0xFF282828));
+    expect(dark.colors.indentGuide, const Color(0x29E3E4E2));
+  });
+
   test('SemiCodeTheme.of follows brightness', () {
     expect(SemiCodeTheme.of(Brightness.light), SemiCodeTheme.vs);
     expect(SemiCodeTheme.of(Brightness.dark), SemiCodeTheme.vsDark);
@@ -60,6 +104,49 @@ void main() {
   });
 
   group('MonacoThemes', () {
+    test('exposes the two high-contrast themes', () {
+      expect(MonacoThemes.hcBlack.id, 'hc-black');
+      expect(MonacoThemes.hcBlack.isDark, isTrue);
+      expect(MonacoThemes.hcBlack.semiTheme, SemiCodeTheme.hcBlack);
+      expect(MonacoThemes.hcLight.id, 'hc-light');
+      expect(MonacoThemes.hcLight.isDark, isFalse);
+      expect(MonacoThemes.hcLight.semiTheme, SemiCodeTheme.hcLight);
+      expect(
+        MonacoThemes.hcBlack.semiTheme.colorOrNull('editorCursor.foreground'),
+        const Color(0xFFFFFFFF),
+      );
+      expect(
+        MonacoThemes.hcLight.semiTheme.colorOrNull('editorCursor.foreground'),
+        const Color(0xFF0F4A85),
+      );
+    });
+
+    test('defineTheme derives a theme and setTheme switches it atomically', () {
+      final MonacoTheme before = MonacoThemes.currentTheme;
+      addTearDown(() => MonacoThemes.setTheme(before.id));
+
+      final MonacoTheme theme = MonacoThemes.defineTheme(
+        id: 'custom-test',
+        base: 'vs',
+        colors: const <String, Color>{
+          'editor.background': Color(0xFF101010),
+          'editor.foreground': Color(0xFFFFFFFF),
+          'editorCursor.foreground': Color(0xFFFF0000),
+        },
+      );
+      expect(MonacoThemes.byId('custom-test'), same(theme));
+      expect(theme.semiTheme.colors.background, const Color(0xFF101010));
+      expect(theme.semiTheme.colors.cursor, const Color(0xFFFF0000));
+      expect(theme.tokenTheme, same(before.tokenTheme));
+
+      MonacoThemes.setTheme('custom-test');
+      expect(MonacoThemes.currentTheme, same(theme));
+      expect(
+        MonacoThemes.currentTheme.semiTheme.colors.foreground,
+        const Color(0xFFFFFFFF),
+      );
+    });
+
     test('exposes both built-in themes', () {
       expect(MonacoThemes.vs.id, 'vs');
       expect(MonacoThemes.vs.isDark, isFalse);

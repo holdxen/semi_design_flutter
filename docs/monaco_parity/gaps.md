@@ -26,7 +26,7 @@
 | G-1.5 | P1 | A | 浮层表面色与选中色用错主题键 | M2 | open | |
 | G-1.6 | P1 | A | 滚动条 / minimap 滑块颜色用前景透明度推导 | M2 | open | |
 | G-1.7 | P1 | A | chrome 与 token 主题分离，切换主题不是原子操作 | M2 | open | |
-| G-1.8 | P1 | A | 自定义主题可配置键过少；无高对比度主题、无 `defineTheme`/`setTheme` 等价物 | M2 | open | |
+| G-1.8 | P1 | A | 自定义主题可配置键过少；无高对比度主题、无 `defineTheme`/`setTheme` 等价物 | M2 | verified | monaco_builtin_themes_test |
 | G-1.9 | P1 | A | `SemiCodeTheme.fromColors` 推导的默认 chrome 与上游颜色默认值不符 | M2 | open | |
 | G-1.10 | P2 | A | sticky scroll 背景半透明 + 常驻下边框 | M2 | open | |
 | G-1.11 | P2 | B | 括号匹配高亮（`editorBracketMatch.*`）未实现 | M2 | open | |

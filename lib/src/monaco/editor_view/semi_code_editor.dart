@@ -329,19 +329,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   MonacoEditorOptions get _options => _controller.options;
 
   Color get _widgetBackground => widget.theme.color(
-        'editorWidget.background',
-        fallback: widget.theme.colors.background,
-      );
+    'editorWidget.background',
+    fallback: widget.theme.colors.background,
+  );
 
-  Color get _menuBackground => widget.theme.color(
-        'menu.background',
-        fallback: _widgetBackground,
-      );
+  Color get _menuBackground =>
+      widget.theme.color('menu.background', fallback: _widgetBackground);
 
   Color get _selectedWidgetBackground => widget.theme.color(
-        'list.activeSelectionBackground',
-        fallback: widget.theme.colors.selection,
-      );
+    'list.activeSelectionBackground',
+    fallback: widget.theme.colors.selection,
+  );
 
   @override
   void initState() {
@@ -725,7 +723,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       decorations.add(
         EditorDecoration.underline(
           range: link.range,
-          color: const Color(0xFF4DA3FF),
+          color: widget.theme.color(
+            'editorLink.activeForeground',
+            fallback: const Color(0xFF4DA3FF),
+          ),
         ),
       );
     }
@@ -743,8 +744,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           EditorDecoration.inline(
             range: match.range,
             color: i == current
-                ? const Color(0x99FFB74D)
-                : const Color(0x55FFD54F),
+                ? widget.theme.color(
+                    'editor.findMatchBackground',
+                    fallback: const Color(0x99FFB74D),
+                  )
+                : widget.theme.color(
+                    'editor.findMatchHighlightBackground',
+                    fallback: const Color(0x55FFD54F),
+                  ),
           ),
         );
       }
@@ -755,13 +762,25 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Color _markerColor(MarkerSeverity severity) {
     switch (severity) {
       case MarkerSeverity.error:
-        return const Color(0xFFE51400);
+        return widget.theme.color(
+          'editorError.foreground',
+          fallback: const Color(0xFFE51400),
+        );
       case MarkerSeverity.warning:
-        return const Color(0xFFBF8803);
+        return widget.theme.color(
+          'editorWarning.foreground',
+          fallback: const Color(0xFFBF8803),
+        );
       case MarkerSeverity.info:
-        return const Color(0xFF1A85FF);
+        return widget.theme.color(
+          'editorInfo.foreground',
+          fallback: const Color(0xFF1A85FF),
+        );
       case MarkerSeverity.hint:
-        return const Color(0xFF6A9955);
+        return widget.theme.color(
+          'editorHint.foreground',
+          fallback: const Color(0xFF6A9955),
+        );
     }
   }
 
@@ -791,8 +810,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           EditorRulerMarker(
             fraction: (line - 1) / lineCount,
             color: i == current
-                ? const Color(0xCCFFB74D)
-                : const Color(0x88FFD54F),
+                ? widget.theme.color(
+                    'editorOverviewRuler.findMatchForeground',
+                    fallback: const Color(0xCCFFB74D),
+                  )
+                : widget.theme.color(
+                    'editorOverviewRuler.findMatchForeground',
+                    fallback: const Color(0x88FFD54F),
+                  ),
           ),
         );
       }
@@ -3339,7 +3364,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               viewModel: _viewModel,
               lineNumberColor: widget.theme.color(
                 'editorLineNumber.foreground',
-                fallback: widget.theme.colors.foreground.withValues(alpha: 0.55),
+                fallback: widget.theme.colors.foreground.withValues(
+                  alpha: 0.55,
+                ),
+              ),
+              activeLineNumber: _controller.primarySelection
+                  .getPosition()
+                  .lineNumber,
+              activeLineNumberColor: widget.theme.color(
+                'editorLineNumber.activeForeground',
+                fallback: widget.theme.colors.foreground,
               ),
             ),
           Expanded(
@@ -3395,9 +3429,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                 // the view must not double-report selections to the host.
                                 highlighter: widget.highlighter,
                                 bracketColorizer: _bracketColorizer,
-                                bracketColorPalette: bracketPaletteFor(
-                                  widget.theme.colors.background,
-                                ),
+                                bracketColorPalette:
+                                    widget.theme.bracketPalette,
                                 viewModel: _viewModel,
                                 decorations: _decorations(),
                                 showCaretWhenUnfocused: false,

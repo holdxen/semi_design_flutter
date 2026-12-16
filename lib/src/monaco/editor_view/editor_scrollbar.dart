@@ -36,6 +36,7 @@ class EditorScrollbar extends StatefulWidget {
     required this.visible,
     required this.thumbColor,
     required this.thumbHoverColor,
+    this.thumbActiveColor,
     required this.onScrollTo,
     this.thickness = 10,
     this.radius = const Radius.circular(5),
@@ -65,6 +66,9 @@ class EditorScrollbar extends StatefulWidget {
 
   /// Thumb color while the thumb itself is hovered or dragged.
   final Color thumbHoverColor;
+
+  /// Thumb color while dragging; falls back to [thumbHoverColor].
+  final Color? thumbActiveColor;
 
   /// Called with the absolute offset the editor should scroll to.
   final ValueChanged<double> onScrollTo;
@@ -160,10 +164,12 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
         curve: Curves.easeOut,
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            final double trackExtent =
-                _horizontal ? constraints.maxWidth : constraints.maxHeight;
-            final double crossExtent =
-                _horizontal ? constraints.maxHeight : constraints.maxWidth;
+            final double trackExtent = _horizontal
+                ? constraints.maxWidth
+                : constraints.maxHeight;
+            final double crossExtent = _horizontal
+                ? constraints.maxHeight
+                : constraints.maxWidth;
             final double fraction = widget.thumbFraction.clamp(0.0, 1.0);
             if (trackExtent <= 0 ||
                 widget.maxScrollOffset <= 0 ||
@@ -185,11 +191,19 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
             final double start = travel * progress;
             final double crossStart = (crossExtent - widget.thickness) / 2;
             final Rect thumbRect = _horizontal
-                ? Rect.fromLTWH(start, crossStart, thumbLength, widget.thickness)
+                ? Rect.fromLTWH(
+                    start,
+                    crossStart,
+                    thumbLength,
+                    widget.thickness,
+                  )
                 : Rect.fromLTWH(
-                    crossStart, start, widget.thickness, thumbLength);
+                    crossStart,
+                    start,
+                    widget.thickness,
+                    thumbLength,
+                  );
 
-            final bool active = _thumbHovered || _dragging;
             final List<Rect> markerBars = _horizontal
                 ? const <Rect>[]
                 : <Rect>[
@@ -225,9 +239,11 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
                   size: Size(constraints.maxWidth, constraints.maxHeight),
                   painter: _EditorScrollbarThumbPainter(
                     thumbRect: thumbRect,
-                    color: active
-                        ? widget.thumbHoverColor
-                        : widget.thumbColor,
+                    color: _dragging
+                        ? (widget.thumbActiveColor ?? widget.thumbHoverColor)
+                        : (_thumbHovered
+                              ? widget.thumbHoverColor
+                              : widget.thumbColor),
                     radius: widget.radius,
                     markerBars: markerBars,
                     markerColors: <Color>[

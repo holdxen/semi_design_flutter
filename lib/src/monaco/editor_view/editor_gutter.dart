@@ -31,6 +31,8 @@ class EditorLineNumberGutter extends StatelessWidget {
     required this.textStyle,
     this.viewModel,
     this.lineNumberColor,
+    this.activeLineNumber,
+    this.activeLineNumberColor,
   });
 
   final Document document;
@@ -42,6 +44,8 @@ class EditorLineNumberGutter extends StatelessWidget {
   final TextStyle textStyle;
   final ViewModel? viewModel;
   final Color? lineNumberColor;
+  final int? activeLineNumber;
+  final Color? activeLineNumberColor;
 
   @override
   Widget build(BuildContext context) {
@@ -69,8 +73,8 @@ class EditorLineNumberGutter extends StatelessWidget {
             // 停在首屏（滚动时文字走了，行号却不动）。
             listenable: scroll,
             builder: (BuildContext context, Widget? child) {
-              final Color numberColor = lineNumberColor ??
-                  colors.foreground.withValues(alpha: 0.55);
+              final Color numberColor =
+                  lineNumberColor ?? colors.foreground.withValues(alpha: 0.55);
               return CustomPaint(
                 key: const ValueKey<String>('editor-line-number-gutter'),
                 painter: EditorGutterPainter(
@@ -81,6 +85,8 @@ class EditorLineNumberGutter extends StatelessWidget {
                   color: numberColor,
                   textStyle: textStyle.copyWith(color: numberColor),
                   viewModel: viewModel,
+                  activeLineNumber: activeLineNumber,
+                  activeColor: activeLineNumberColor ?? numberColor,
                 ),
               );
             },
@@ -100,6 +106,8 @@ class EditorGutterPainter extends CustomPainter {
     required this.color,
     required this.textStyle,
     this.viewModel,
+    this.activeLineNumber,
+    required this.activeColor,
   });
 
   final Document document;
@@ -109,6 +117,8 @@ class EditorGutterPainter extends CustomPainter {
   final Color color;
   final TextStyle textStyle;
   final ViewModel? viewModel;
+  final int? activeLineNumber;
+  final Color activeColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -131,8 +141,12 @@ class EditorGutterPainter extends CustomPainter {
         line = modelLine;
       }
       final String label = '$line';
+      final bool active = activeLineNumber != null && line == activeLineNumber;
       final TextPainter painter = TextPainter(
-        text: TextSpan(text: label, style: textStyle),
+        text: TextSpan(
+          text: label,
+          style: active ? textStyle.copyWith(color: activeColor) : textStyle,
+        ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
@@ -153,5 +167,7 @@ class EditorGutterPainter extends CustomPainter {
       old.document.getVersionId() != document.getVersionId() ||
       old.metrics.lineHeight != metrics.lineHeight ||
       old.color != color ||
+      old.activeLineNumber != activeLineNumber ||
+      old.activeColor != activeColor ||
       !identical(old.viewModel, viewModel);
 }

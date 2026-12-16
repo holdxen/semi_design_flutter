@@ -1673,7 +1673,7 @@ void main() {
       layer.decorations.any(
         (EditorDecoration d) =>
             d.kind == EditorDecorationKind.underline &&
-            d.color.toARGB32() == 0xFF4DA3FF,
+            d.color.toARGB32() == 0xFF0000FF,
       ),
       isTrue,
     );

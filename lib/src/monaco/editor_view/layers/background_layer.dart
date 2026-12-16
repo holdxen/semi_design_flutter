@@ -128,6 +128,10 @@ class EditorLayerColors {
     this.indentGuide,
     this.indentGuideActive,
     this.cursor,
+    this.scrollbarSlider,
+    this.scrollbarSliderHover,
+    this.scrollbarSliderActive,
+    this.minimapSlider,
   });
 
   final ui.Color background;
@@ -142,6 +146,10 @@ class EditorLayerColors {
   final ui.Color? indentGuide;
   final ui.Color? indentGuideActive;
   final ui.Color? cursor;
+  final ui.Color? scrollbarSlider;
+  final ui.Color? scrollbarSliderHover;
+  final ui.Color? scrollbarSliderActive;
+  final ui.Color? minimapSlider;
 }
 
 /// Convenience: the current line for a caret-only selection.

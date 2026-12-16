@@ -18,7 +18,8 @@
 // translated to TextMate selectors verbatim, and TextMate's own prefix matching
 // (`string` matches `string.quoted.double`) makes the common cases line up.
 
-import 'package:flutter/widgets.dart' show Brightness;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/widgets.dart' show Brightness, Color;
 
 import '../textmate/textmate.dart' show IOnigLib, RawGrammar, RawTheme;
 import 'semi_code_view.dart';
@@ -99,6 +100,67 @@ abstract final class MonacoThemes {
     semiTheme: SemiCodeTheme.hcLight,
     tokenTheme: hcLightTextMateTheme,
   );
+
+  static final Map<String, MonacoTheme> _themes = <String, MonacoTheme>{
+    'vs': vs,
+    'vs-dark': vsDark,
+    'hc-black': hcBlack,
+    'hc-light': hcLight,
+  };
+
+  static final ValueNotifier<MonacoTheme> _current = ValueNotifier<MonacoTheme>(
+    vs,
+  );
+
+  /// The current global theme. Widgets or hosts can listen to this to switch
+  /// both editor chrome and token colors together.
+  static ValueListenable<MonacoTheme> get current => _current;
+
+  static MonacoTheme get currentTheme => _current.value;
+
+  static MonacoTheme? byId(String id) => _themes[id];
+
+  /// Equivalent of Monaco's `defineTheme`: derives a theme from [base] and
+  /// registers it, optionally overriding colors and token rules.
+  static MonacoTheme defineTheme({
+    required String id,
+    required String base,
+    Map<String, Color> colors = const <String, Color>{},
+    RawTheme? tokenTheme,
+  }) {
+    final MonacoTheme? baseTheme = _themes[base];
+    if (baseTheme == null) {
+      throw ArgumentError.value(base, 'base', 'Unknown base theme');
+    }
+    final Map<String, int> merged = Map<String, int>.of(
+      baseTheme.semiTheme.themeColors,
+    );
+    colors.forEach((String key, Color color) {
+      merged[key] = color.toARGB32();
+    });
+    final MonacoTheme theme = MonacoTheme(
+      id: id,
+      isDark: baseTheme.isDark,
+      semiTheme: SemiCodeTheme.fromThemeColors(
+        merged,
+        fallback: baseTheme.semiTheme,
+      ),
+      tokenTheme: tokenTheme ?? baseTheme.tokenTheme,
+    );
+    _themes[id] = theme;
+    if (_current.value.id == id) _current.value = theme;
+    return theme;
+  }
+
+  /// Equivalent of Monaco's `setTheme`: makes a registered theme current and
+  /// notifies listeners, so chrome and token colors switch atomically.
+  static void setTheme(String id) {
+    final MonacoTheme? theme = _themes[id];
+    if (theme == null) {
+      throw ArgumentError.value(id, 'id', 'Unknown theme');
+    }
+    if (_current.value != theme) _current.value = theme;
+  }
 
   /// The built-in theme matching a [Brightness].
   static MonacoTheme of(Brightness brightness) =>

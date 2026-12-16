@@ -3,13 +3,18 @@
 // It owns global model/command/keybinding registration and creates controllers
 // that inherit the registered commands. Widgets still take an explicit
 // controller, so the facade is optional and not a singleton requirement.
+import 'dart:ui' show Color;
+
 import '../commands/keybinding.dart';
 import '../controller/clipboard.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../editor_view/monaco_builtin_themes.dart'
+    show MonacoTheme, MonacoThemes;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../textbuffer/document.dart';
+import '../textmate/textmate.dart' show RawTheme;
 
 class MonacoModel {
   MonacoModel({
@@ -60,6 +65,22 @@ class Monaco {
   _commands =
       <String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>{};
   final List<KeybindingRule> _keybindingRules = <KeybindingRule>[];
+
+  /// Equivalent of `monaco.editor.defineTheme`.
+  MonacoTheme defineTheme({
+    required String id,
+    required String base,
+    Map<String, Color> colors = const <String, Color>{},
+    RawTheme? tokenTheme,
+  }) => MonacoThemes.defineTheme(
+    id: id,
+    base: base,
+    colors: colors,
+    tokenTheme: tokenTheme,
+  );
+
+  /// Equivalent of `monaco.editor.setTheme`.
+  void setTheme(String id) => MonacoThemes.setTheme(id);
 
   List<KeybindingRule> get keybindingRules =>
       List<KeybindingRule>.unmodifiable(_keybindingRules);

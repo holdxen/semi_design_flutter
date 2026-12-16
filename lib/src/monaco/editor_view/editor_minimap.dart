@@ -42,9 +42,11 @@ class EditorMinimap extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTapDown: (TapDownDetails details) {
                     if (height <= 0) return;
-                    final double fraction =
-                        (details.localPosition.dy / height).clamp(0.0, 1.0);
-                    scroll.setScrollPosition(top: fraction * scroll.maxScrollTop);
+                    final double fraction = (details.localPosition.dy / height)
+                        .clamp(0.0, 1.0);
+                    scroll.setScrollPosition(
+                      top: fraction * scroll.maxScrollTop,
+                    );
                   },
                   child: CustomPaint(
                     key: const ValueKey<String>('monaco-minimap'),
@@ -95,8 +97,7 @@ class _MinimapPainter extends CustomPainter {
       final String content = document.getLineContent(line);
       if (content.trim().isEmpty) continue;
       final double y = (line - 1) * lineScale;
-      final double lineWidth =
-          math.min(size.width, content.length * 1.1);
+      final double lineWidth = math.min(size.width, content.length * 1.1);
       canvas.drawRect(
         Rect.fromLTWH(2, y, lineWidth, math.max(1, lineScale * step * 0.55)),
         linePaint,
@@ -105,14 +106,15 @@ class _MinimapPainter extends CustomPainter {
 
     final double contentHeight = scroll.contentHeight;
     if (contentHeight > 0) {
-      final double top = (scroll.scrollTop / contentHeight).clamp(0.0, 1.0) *
-          size.height;
+      final double top =
+          (scroll.scrollTop / contentHeight).clamp(0.0, 1.0) * size.height;
       final double sliderHeight = math.max(
         12,
         (scroll.viewportHeight / contentHeight).clamp(0.0, 1.0) * size.height,
       );
       final Paint sliderPaint = Paint()
-        ..color = colors.foreground.withValues(alpha: 0.10);
+        ..color =
+            colors.minimapSlider ?? colors.foreground.withValues(alpha: 0.10);
       canvas.drawRect(
         Rect.fromLTWH(
           0,

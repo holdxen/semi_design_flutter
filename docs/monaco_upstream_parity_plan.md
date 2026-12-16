@@ -18,6 +18,9 @@
 - **M1 进展（2026-12-16，round 6）**：折行纵向移动（G-3.2）：控制器新增 `attachViewModel`，`cursorUp/Down/PageUp/PageDown` 与 smart Home 使用 view line 投影和可视列记忆，控制器/view 正确挂接/解除 ViewModel，新增 `wrapped_cursor_movement_test`；多光标 IME（G-3.1）：平台文本 diff 对每个光标按其选区或光标前 composition 文本应用，新增多光标组合/提交测试。`gaps.md` 现为 **13 verified / 0 in_progress / 65 open，P0 剩余 0**。
 - **M1 结论**：M1 的全部 P0 纠偏已完成（theme、view line 坐标、indent guides、defaults、caret、undo、surrogate、reveal、平台键位、多光标输入、折行移动）；唯一剩余的 M1 项是 P1 的 **G-2.3**（`SemiCodeView` 历史 13px 默认字号与整体默认字体族）。后续按计划进入 M2（完整主题系统）。
 - **M1 全部完成（2026-12-16，M2 round 1）**：关闭 G-2.3：`SemiCodeView` 默认字号改为跟随 `MonacoEditorOptions.defaults`（平台默认），新增 `font_family.dart` 把 Monaco 的 CSS 字体族列表解析为 Flutter 的 primary family + fallback；`SemiCodeEditor` / `SemiCodeView` 都使用该解析，修正 CSS 列表被当成单个 Flutter family 的问题。`gaps.md` 现为 **14 verified / 64 open，M1 剩余 0**；开始进入 M2。
+- **M2 进展（2026-12-16，round 1）**：参考捕获器新增 `theme-colors.json`（4 套主题 × 431 个 color id 的实际解析值）；生成 `upstream_theme_colors.dart`（vs 353 / vs-dark 352 / hc-black 305 / hc-light 318 个颜色常量）；`SemiCodeTheme` 增加 `themeColors` / `color()` / `bracketPalette`，新增 `SemiCodeTheme.hcBlack` / `hcLight` 与 `MonacoThemes.hcBlack` / `hcLight`。已接入主题键：行号、光标、浮层表面/菜单/选中行、find 匹配、诊断、document link、overview ruler、sticky scroll 背景、括号调色板。`flutter test test/monaco` 全绿（1022 passed / 118 skipped）。
+- **M2 进展（2026-12-16，round 2）**：实现 `MonacoThemes.defineTheme` / `setTheme` / `current`（`ValueNotifier<MonacoTheme>`）与 `Monaco` facade 同名 API，自定义主题以 base theme + 任意 color id 覆盖派生；`SemiCodeTheme.fromThemeColors` 从完整 color map 构造 chrome。G-1.8 已 verified；4 套内置主题（含 HC）和主题切换数据模型测试通过。`gaps.md` 现为 **15 verified / 63 open，M2 剩余 8**。
+- **M2 下一步**：widget 监听全局主题并在切换时同时重建 chrome/highlighter；semantic token 主题、括号匹配高亮、scrollbar/minimap 主题色、`fromColors` 默认值，以及 G-1.3/1.4/1.5/1.6/1.7/1.9/1.10/1.11 的收尾与测试。
 
 ## 已确认的决策（2026-12-16）
 

@@ -530,7 +530,14 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               viewModel: _viewModel,
               lineNumberColor: widget.theme.color(
                 'editorLineNumber.foreground',
-                fallback: widget.theme.colors.foreground.withValues(alpha: 0.55),
+                fallback: widget.theme.colors.foreground.withValues(
+                  alpha: 0.55,
+                ),
+              ),
+              activeLineNumber: _caret.lineNumber,
+              activeLineNumberColor: widget.theme.color(
+                'editorLineNumber.activeForeground',
+                fallback: widget.theme.colors.foreground,
               ),
             ),
           Expanded(
@@ -552,9 +559,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               mouseStyle: widget.mouseStyle,
               highlighter: widget.highlighter,
               bracketColorizer: _bracketColorizer,
-              bracketColorPalette: bracketPaletteFor(
-                widget.theme.colors.background,
-              ),
+              bracketColorPalette: widget.theme.bracketPalette,
               decorations: widget.decorations,
               viewModel: _viewModel,
               // The viewer has no text input, so the caret must be drawn without
@@ -584,10 +589,11 @@ class SemiCodeTheme {
 
   /// Derives a palette from a TextMate theme's own background and foreground.
   ///
-  /// The secondary colours (selection, current line, indent guides) are tints of the
-  /// foreground over the background, which is what Monaco's generated themes do when a
-  /// theme omits them. Polarity comes from the background's luminance, so a light
-  /// grammar theme produces light chrome.
+  /// The chrome defaults follow Monaco's color registry: opaque selection,
+  /// inactive selection at 50%, no line-highlight fill (the 2px border is used),
+  /// and indentation guides from `editorWhitespace.foreground`. Polarity comes
+  /// from the background's luminance, so a light grammar theme produces light
+  /// chrome.
   factory SemiCodeTheme.fromColors(int background, int foreground) {
     final Color bg = Color(background);
     final Color fg = Color(foreground);
@@ -601,13 +607,60 @@ class SemiCodeTheme {
       colors: EditorLayerColors(
         background: bg,
         foreground: fg,
-        selection: selection.withValues(alpha: 0.6),
+        selection: selection,
         // 1:1: `editor.inactiveSelectionBackground` is the selection colour at
         // half opacity (`transparent(editorSelectionBackground, 0.5)`).
-        inactiveSelection: selection.withValues(alpha: 0.3),
-        currentLine: isDark ? const Color(0xFF282828) : const Color(0xFFF3F3F3),
-        indentGuide: fg.withValues(alpha: isDark ? 0.16 : 0.20),
+        inactiveSelection: selection.withValues(alpha: 0.5),
+        currentLine: const Color(0x00000000),
+        currentLineBorder: isDark
+            ? const Color(0xFF282828)
+            : const Color(0xFFEEEEEE),
+        indentGuide: isDark ? const Color(0x29E3E4E2) : const Color(0x33333333),
         indentGuideActive: fg.withValues(alpha: isDark ? 0.34 : 0.40),
+      ),
+    );
+  }
+
+  /// Builds a palette from a full Monaco color-id map, falling back to
+  /// [fallback] for keys the map does not carry.
+  factory SemiCodeTheme.fromThemeColors(
+    Map<String, int> themeColors, {
+    SemiCodeTheme? fallback,
+  }) {
+    final EditorLayerColors? fb = fallback?.colors;
+    Color? fromKey(String key) {
+      final int? argb = themeColors[key];
+      return argb == null ? null : Color(argb);
+    }
+
+    const Color transparent = Color(0x00000000);
+    return SemiCodeTheme(
+      themeColors: themeColors,
+      colors: EditorLayerColors(
+        background:
+            fromKey('editor.background') ??
+            fb?.background ??
+            const Color(0xFFFFFFFE),
+        foreground:
+            fromKey('editor.foreground') ??
+            fb?.foreground ??
+            const Color(0xFF000000),
+        selection:
+            fromKey('editor.selectionBackground') ??
+            fb?.selection ??
+            const Color(0xFFADD6FF),
+        inactiveSelection:
+            fromKey('editor.inactiveSelectionBackground') ??
+            fb?.inactiveSelection,
+        currentLine: fromKey('editor.lineHighlightBackground') ?? transparent,
+        currentLineBorder:
+            fromKey('editor.lineHighlightBorder') ?? fb?.currentLineBorder,
+        indentGuide:
+            fromKey('editorIndentGuide.background1') ?? fb?.indentGuide,
+        indentGuideActive:
+            fromKey('editorIndentGuide.activeBackground1') ??
+            fb?.indentGuideActive,
+        cursor: fromKey('editorCursor.foreground') ?? fb?.cursor,
       ),
     );
   }
@@ -629,6 +682,18 @@ class SemiCodeTheme {
   Color color(String key, {required Color fallback}) =>
       colorOrNull(key) ?? fallback;
 
+  /// Bracket-pair colors (`editorBracketHighlight.foreground1..6`).
+  List<int> get bracketPalette {
+    final List<int> colors = <int>[];
+    for (int i = 1; i <= 6; i++) {
+      final int? value = themeColors['editorBracketHighlight.foreground$i'];
+      if (value != null) colors.add(value);
+    }
+    return colors.length == 6
+        ? colors
+        : bracketPaletteFor(this.colors.background);
+  }
+
   /// 1:1: `vs` — VSCode / Monaco's default light theme.
   ///
   /// Colours are the ones `src/vs/editor/standalone/common/themes.ts` sets,
@@ -648,6 +713,10 @@ class SemiCodeTheme {
       indentGuide: Color(0xFFD3D3D3),
       indentGuideActive: Color(0xFF939393),
       cursor: Color(0xFF000000),
+      scrollbarSlider: Color(0x66646464),
+      scrollbarSliderHover: Color(0xB3646464),
+      scrollbarSliderActive: Color(0x99000000),
+      minimapSlider: Color(0x33646464),
     ),
   );
 
@@ -664,6 +733,10 @@ class SemiCodeTheme {
       indentGuide: Color(0xFF404040),
       indentGuideActive: Color(0xFF707070),
       cursor: Color(0xFFAEAFAD),
+      scrollbarSlider: Color(0x66797979),
+      scrollbarSliderHover: Color(0xB3646464),
+      scrollbarSliderActive: Color(0x66BFBFBF),
+      minimapSlider: Color(0x33797979),
     ),
   );
 
@@ -680,6 +753,10 @@ class SemiCodeTheme {
       indentGuide: Color(0xFFFFFFFF),
       indentGuideActive: Color(0xFFFFFFFF),
       cursor: Color(0xFFFFFFFF),
+      scrollbarSlider: Color(0x996FC3DF),
+      scrollbarSliderHover: Color(0xCC6FC3DF),
+      scrollbarSliderActive: Color(0xFF6FC3DF),
+      minimapSlider: Color(0x4D6FC3DF),
     ),
   );
 
@@ -696,6 +773,10 @@ class SemiCodeTheme {
       indentGuide: Color(0xFF292929),
       indentGuideActive: Color(0xFF292929),
       cursor: Color(0xFF0F4A85),
+      scrollbarSlider: Color(0x660F4A85),
+      scrollbarSliderHover: Color(0xCC0F4A85),
+      scrollbarSliderActive: Color(0xFF0F4A85),
+      minimapSlider: Color(0x330F4A85),
     ),
   );
 

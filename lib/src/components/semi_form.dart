@@ -1436,6 +1436,7 @@ class _SemiFormFieldState extends State<SemiFormField> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = _FormScope.of(context);
+    final previousFormTrigger = _registered ? _formProps.trigger : null;
     // A controller swap notifies the scope; the old form already unbound its
     // controller, so drop the local form-owned state and register this field
     // on the new controller (the old registration no longer exists).
@@ -1448,6 +1449,11 @@ class _SemiFormFieldState extends State<SemiFormField> {
       _error = null;
       _touched = false;
       _status = SemiFormValidateStatus.normal;
+    }
+    // Form-level trigger is resolved at registration (field > form); keep
+    // already-registered fields in sync when the form prop changes.
+    if (_registered && _formProps.trigger != previousFormTrigger) {
+      _triggers = [widget.trigger ?? _formProps.trigger];
     }
     if (!_registered) _register();
   }
@@ -1499,6 +1505,9 @@ class _SemiFormFieldState extends State<SemiFormField> {
   @override
   void didUpdateWidget(SemiFormField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.trigger != oldWidget.trigger) {
+      _triggers = [widget.trigger ?? _formProps.trigger];
+    }
     if (widget.field != oldWidget.field) {
       // withField.tsx:547-577（field 变更重注册）。
       _controller._unRegisterStaff(oldWidget.field, _staff);

@@ -1482,8 +1482,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final bool showHorizontal = _scroll.canScrollHorizontally;
     // Adapt to the editor palette: a light theme gets a dark thumb, a dark theme a light
     // one. Matching `foreground` keeps the bars legible against the code background.
-    final Color thumb = widget.colors.foreground.withValues(alpha: 0.32);
-    final Color thumbHover = widget.colors.foreground.withValues(alpha: 0.62);
+    final Color thumb =
+        widget.colors.scrollbarSlider ??
+        widget.colors.foreground.withValues(alpha: 0.32);
+    final Color thumbHover =
+        widget.colors.scrollbarSliderHover ??
+        widget.colors.foreground.withValues(alpha: 0.62);
+    final Color thumbActive = widget.colors.scrollbarSliderActive ?? thumbHover;
 
     return Listener(
       // Catch the wheel even when the pointer is over a bar (the bar absorbs the hit test,
@@ -1512,6 +1517,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 visible: true,
                 thumbColor: thumb,
                 thumbHoverColor: thumbHover,
+                thumbActiveColor: thumbActive,
                 onScrollTo: (double target) =>
                     _scroll.setScrollPosition(top: target),
                 markers: widget.rulerMarkers,
@@ -1534,6 +1540,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 visible: true,
                 thumbColor: thumb,
                 thumbHoverColor: thumbHover,
+                thumbActiveColor: thumbActive,
                 onScrollTo: (double target) =>
                     _scroll.setScrollPosition(left: target),
               ),

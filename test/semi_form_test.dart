@@ -1261,6 +1261,41 @@ void main() {
       expect(controller.getValue('ghost'), '');
     });
 
+    testWidgets('form-level trigger prop updates apply to registered fields', (
+      tester,
+    ) async {
+      final controller = SemiFormController();
+      const bodyKey = ValueKey('form-rebind-trigger');
+      Widget build(SemiFormTrigger trigger) => SemiForm(
+        controller: controller,
+        trigger: trigger,
+        child: const SemiFormInput(
+          field: 'name',
+          label: '名称',
+          rules: [SemiFormFieldRule(required: true)],
+        ),
+      );
+      await pumpHost(
+        tester,
+        build(SemiFormTrigger.blur),
+        bodyKey: bodyKey,
+      );
+      // Blur-only: typing does not validate yet.
+      await tester.enterText(find.byType(SemiInput), 'x');
+      await tester.pump();
+      expect(controller.getError('name'), isNull);
+
+      _hostBody.value = KeyedSubtree(
+        key: bodyKey,
+        child: build(SemiFormTrigger.change),
+      );
+      await tester.pump();
+      // The registered field must pick up the new form-level trigger.
+      await tester.enterText(find.byType(SemiInput), '');
+      await tester.pump();
+      expect(controller.getError('name'), isNotNull);
+    });
+
     testWidgets('autoScrollToError prop updates apply on rebuild', (
       tester,
     ) async {
