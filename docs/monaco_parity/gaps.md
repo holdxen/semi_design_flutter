@@ -31,7 +31,7 @@
 | G-1.10 | P2 | A | sticky scroll 背景半透明 + 常驻下边框 | M2 | open | |
 | G-1.11 | P2 | B | 括号匹配高亮（`editorBracketMatch.*`）未实现 | M2 | open | |
 | G-2.1 | P0 | A | 折叠/折行启用后，文本与叠加层不在同一坐标系 | M1 | open | |
-| G-2.2 | P0 | A/B | 缩进参考线实际不会绘制 | M1 | open | |
+| G-2.2 | P0 | A/B | 缩进参考线实际不会绘制 | M1 | verified | layer_stack_test |
 | G-2.3 | P1 | A | 默认字号、字体族与上游不同（macOS 差 2px） | M1 | open | |
 | G-2.4 | P1 | A | 字符宽度测量口径不同，且 `letterSpacing` 不进入度量 | M3 | open | |
 | G-2.5 | P1 | A | 水平内容宽度少算“末列后 4 列 + 垂直滚动条宽度”，也未用实际 shaped 宽度 | M3 | open | |
@@ -51,7 +51,7 @@
 | G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | open | |
 | G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | verified | undo_grouping_test |
 | G-3.4 | P0 | A | 代理对（emoji 等）按 UTF-16 code unit 移动/删除 | M1 | verified | surrogate_pairs_test |
-| G-3.5 | P0 | A | 键盘移动/翻页/输入后不自动把光标滚动到可见区 | M1 | open | |
+| G-3.5 | P0 | A | 键盘移动/翻页/输入后不自动把光标滚动到可见区 | M1 | verified | caret_reveal_test |
 | G-3.6 | P1 | A | cursorUndo 历史采集范围不对 | M4 | open | |
 | G-3.7 | P1 | A | deleteWord 缺空白启发式/自动闭合对删除，且 mac 键位冲突 | M4 | open | |
 | G-3.8 | P1 | A | 粘贴：空选区整行粘贴与多光标按行分发缺失 | M4 | open | |
@@ -62,7 +62,7 @@
 | G-3.13 | P1 | A | 只读保护不完整 | M4 | open | |
 | G-3.14 | P2 | C | IME preedit 直接写入文档 | M4 | open | |
 | G-4.1 | P0 | A | 默认键位表不区分平台地双绑 Ctrl/Meta，劫持系统快捷键 | M1 | open | |
-| G-4.2 | P0 | A | 查找/替换/跳转快捷键在 macOS/Windows 上错绑 | M1 | open | |
+| G-4.2 | P0 | A | 查找/替换/跳转快捷键在 macOS/Windows 上错绑 | M1 | verified | find_shortcuts_platform_test |
 | G-4.3 | P1 | B | 大量默认键位/核心命令缺失，键位模型不支持 KeyChord | M5 | open | |
 | G-4.4 | P1 | A | 列选择命令语义错误 | M5 | open | |
 | G-4.5 | P1 | A | Alt+点击 / 鼠标多光标语义不完整 | M5 | open | |

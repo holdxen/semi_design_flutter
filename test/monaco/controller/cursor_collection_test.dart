@@ -31,10 +31,7 @@ void main() {
 
   test('setSelections keeps the first selection as primary', () {
     final CursorCollection cursors = CursorCollection(document);
-    cursors.setSelections(<Selection>[
-      sel(1, 3, 1, 3),
-      sel(3, 2, 3, 2),
-    ]);
+    cursors.setSelections(<Selection>[sel(1, 3, 1, 3), sel(3, 2, 3, 2)]);
     expect(cursors.length, 2);
     expect(cursors.primarySelection, sel(1, 3, 1, 3));
     expect(cursors.selections[1], sel(3, 2, 3, 2));
@@ -58,9 +55,9 @@ void main() {
     expect(cursors.primarySelection, sel(1, 4, 1, 2));
     expect(cursors.primarySelection.isReversed(), isTrue);
 
-    // A plain move collapses onto the new active end.
+    // A plain arrow collapses to the selection edge without moving a character.
     expect(cursors.moveSelections(CursorMove.right), isTrue);
-    expect(cursors.primarySelection, Selection.collapsed(const Position(1, 3)));
+    expect(cursors.primarySelection, Selection.collapsed(const Position(1, 4)));
   });
 
   test('vertical movement remembers the preferred column', () {
@@ -85,7 +82,10 @@ void main() {
       Selection.collapsed(const Position(2, 1)),
     ]);
     expect(cursors.length, 2);
-    expect(cursors.selections.contains(Selection.collapsed(const Position(1, 2))), isTrue);
+    expect(
+      cursors.selections.contains(Selection.collapsed(const Position(1, 2))),
+      isTrue,
+    );
   });
 
   test('overlapping selections merge and the primary keeps its direction', () {
@@ -102,10 +102,7 @@ void main() {
   test('touching cursors merge only when one is collapsed', () {
     final CursorCollection cursors = CursorCollection(document);
     // Two non-collapsed ranges touching at column 3 do not overlap.
-    cursors.setSelections(<Selection>[
-      sel(1, 1, 1, 3),
-      sel(1, 3, 1, 5),
-    ]);
+    cursors.setSelections(<Selection>[sel(1, 1, 1, 3), sel(1, 3, 1, 5)]);
     expect(cursors.length, 2);
 
     // A collapsed cursor at the end of a range touches it, so it merges.
@@ -129,7 +126,9 @@ void main() {
     cursors.removeCursor(2);
     expect(cursors.length, 2);
     cursors.killSecondaryCursors();
-    expect(cursors.selections, <Selection>[Selection.collapsed(const Position(1, 1))]);
+    expect(cursors.selections, <Selection>[
+      Selection.collapsed(const Position(1, 1)),
+    ]);
   });
 
   test('clamping after a document shrink pulls cursors inside', () {

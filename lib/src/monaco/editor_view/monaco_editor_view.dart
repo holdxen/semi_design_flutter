@@ -89,6 +89,7 @@ class MonacoEditorView extends StatefulWidget {
     this.cursorWidth = 2,
     this.showCurrentLine = true,
     this.showIndentGuides = true,
+    this.tabSize = 4,
     this.showScrollbars = true,
     this.scrollBeyondLastLine = true,
     this.bracketColorizer,
@@ -155,6 +156,7 @@ class MonacoEditorView extends StatefulWidget {
 
   final bool showCurrentLine;
   final bool showIndentGuides;
+  final int tabSize;
 
   /// Whether overlay scrollbars are drawn on the right and bottom edges.
   ///
@@ -426,8 +428,46 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       restartCaretBlink();
       widget.onCaretMoved?.call(_selection.caret);
       widget.onSelectionChanged?.call(_selection.selectionRange);
+      if (!_isDragging) _revealCaret();
     }
     setState(() {});
+  }
+
+  /// Scrolls the minimum amount needed to keep the active caret in view.
+  ///
+  /// Monaco calls `revealAll` after cursor commands and input. The view owns
+  /// the scroll state, so the reveal happens here after a controller selection
+  /// change rather than inside the controller.
+  void _revealCaret() {
+    final Position caret = _selection.caret;
+    final Position viewPosition =
+        widget.viewModel?.modelToViewPosition(caret) ?? caret;
+    final double top = widget.metrics.rowTop(viewPosition.lineNumber);
+    final double bottom = top + widget.metrics.lineHeight;
+    final double viewportHeight = _scroll.viewportHeight;
+    double? nextTop;
+    if (top < _scroll.scrollTop) {
+      nextTop = top;
+    } else if (viewportHeight > 0 &&
+        bottom > _scroll.scrollTop + viewportHeight) {
+      nextTop = bottom - viewportHeight;
+    }
+
+    final double charWidth = widget.metrics.charWidth;
+    final double left = (viewPosition.column - 1) * charWidth;
+    final double viewportWidth = _scroll.viewportWidth;
+    double? nextLeft;
+    if (left < _scroll.scrollLeft) {
+      nextLeft = left;
+    } else if (viewportWidth > 0 &&
+        charWidth > 0 &&
+        left + charWidth > _scroll.scrollLeft + viewportWidth) {
+      nextLeft = left + charWidth - viewportWidth;
+    }
+
+    if (nextTop != null || nextLeft != null) {
+      _scroll.setScrollPosition(top: nextTop, left: nextLeft);
+    }
   }
 
   /// Reports a locally produced selection (click, drag, select-all) to the
@@ -1181,6 +1221,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             EditorIndentGuidesLayer(
               guideColor: widget.colors.indentGuide,
               activeGuideColor: widget.colors.indentGuideActive,
+              tabSize: widget.tabSize,
             ),
           if (widget.decorations.isNotEmpty)
             EditorContentDecorationsLayer(decorations: widget.decorations),

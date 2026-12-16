@@ -23,11 +23,12 @@ class _Recorder implements Canvas {
   final List<String> calls = <String>[];
 
   @override
-  void drawRect(Rect rect, Paint paint) =>
-      calls.add('rect(${rect.left.toStringAsFixed(0)},'
-          '${rect.top.toStringAsFixed(0)},'
-          '${rect.width.toStringAsFixed(0)},'
-          '${rect.height.toStringAsFixed(0)})');
+  void drawRect(Rect rect, Paint paint) => calls.add(
+    'rect(${rect.left.toStringAsFixed(0)},'
+    '${rect.top.toStringAsFixed(0)},'
+    '${rect.width.toStringAsFixed(0)},'
+    '${rect.height.toStringAsFixed(0)})',
+  );
 
   final List<Color> fillColors = <Color>[];
 
@@ -35,15 +36,18 @@ class _Recorder implements Canvas {
   void drawPath(Path path, Paint paint) {
     fillColors.add(paint.color);
     final Rect bounds = path.getBounds();
-    calls.add('path(${bounds.left.toStringAsFixed(0)},'
-        '${bounds.top.toStringAsFixed(0)},'
-        '${bounds.width.toStringAsFixed(0)},'
-        '${bounds.height.toStringAsFixed(0)})');
+    calls.add(
+      'path(${bounds.left.toStringAsFixed(0)},'
+      '${bounds.top.toStringAsFixed(0)},'
+      '${bounds.width.toStringAsFixed(0)},'
+      '${bounds.height.toStringAsFixed(0)})',
+    );
   }
 
   @override
-  void drawLine(Offset p1, Offset p2, Paint paint) =>
-      calls.add('line(${p1.dx.toStringAsFixed(0)},${p1.dy.toStringAsFixed(0)})');
+  void drawLine(Offset p1, Offset p2, Paint paint) => calls.add(
+    'line(${p1.dx.toStringAsFixed(0)},${p1.dy.toStringAsFixed(0)})',
+  );
 
   @override
   void save() => calls.add('save');
@@ -52,8 +56,11 @@ class _Recorder implements Canvas {
   void restore() => calls.add('restore');
 
   @override
-  void clipRect(Rect rect, {ClipOp clipOp = ClipOp.intersect, bool doAntiAlias = true}) =>
-      calls.add('clip');
+  void clipRect(
+    Rect rect, {
+    ClipOp clipOp = ClipOp.intersect,
+    bool doAntiAlias = true,
+  }) => calls.add('clip');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -63,29 +70,31 @@ EditorLayerGeometry _geometry({
   int firstVisibleLine = 1,
   int lastVisibleLine = 10,
   double scrollTop = 0,
-}) =>
-    EditorLayerGeometry(
-      viewport: const Size(400, 200),
-      scrollTop: scrollTop,
-      scrollLeft: 0,
-      lineHeight: 20,
-      charWidth: 8,
-      contentLeft: 50,
-      paddingTop: 0,
-      firstVisibleLine: firstVisibleLine,
-      lastVisibleLine: lastVisibleLine,
-    );
+}) => EditorLayerGeometry(
+  viewport: const Size(400, 200),
+  scrollTop: scrollTop,
+  scrollLeft: 0,
+  lineHeight: 20,
+  charWidth: 8,
+  contentLeft: 50,
+  paddingTop: 0,
+  firstVisibleLine: firstVisibleLine,
+  lastVisibleLine: lastVisibleLine,
+);
 
-EditorLayerContext _context(Canvas canvas, Document doc,
-        {Range? selection, bool focused = true}) =>
-    EditorLayerContext(
-      canvas: canvas,
-      document: doc,
-      geometry: _geometry(),
-      selection: selection ?? Range(1, 1, 1, 1),
-      selections: <Range>[selection ?? Range(1, 1, 1, 1)],
-      focused: focused,
-    );
+EditorLayerContext _context(
+  Canvas canvas,
+  Document doc, {
+  Range? selection,
+  bool focused = true,
+}) => EditorLayerContext(
+  canvas: canvas,
+  document: doc,
+  geometry: _geometry(),
+  selection: selection ?? Range(1, 1, 1, 1),
+  selections: <Range>[selection ?? Range(1, 1, 1, 1)],
+  focused: focused,
+);
 
 void main() {
   group('paint order', () {
@@ -105,54 +114,71 @@ void main() {
 
     test('background precedes text precedes cursors', () {
       // The invariant from view.ts: overlays under ViewLines, cursors after it.
-      expect(EditorLayerKind.background.index,
-          lessThan(EditorLayerKind.selections.index));
-      expect(EditorLayerKind.selections.index,
-          lessThan(EditorLayerKind.viewLines.index));
-      expect(EditorLayerKind.viewLines.index,
-          lessThan(EditorLayerKind.viewCursors.index));
+      expect(
+        EditorLayerKind.background.index,
+        lessThan(EditorLayerKind.selections.index),
+      );
+      expect(
+        EditorLayerKind.selections.index,
+        lessThan(EditorLayerKind.viewLines.index),
+      );
+      expect(
+        EditorLayerKind.viewLines.index,
+        lessThan(EditorLayerKind.viewCursors.index),
+      );
     });
 
     test('indent guides sit between selections and text', () {
-      expect(EditorLayerKind.selections.index,
-          lessThan(EditorLayerKind.indentGuides.index));
-      expect(EditorLayerKind.indentGuides.index,
-          lessThan(EditorLayerKind.viewLines.index));
+      expect(
+        EditorLayerKind.selections.index,
+        lessThan(EditorLayerKind.indentGuides.index),
+      );
+      expect(
+        EditorLayerKind.indentGuides.index,
+        lessThan(EditorLayerKind.viewLines.index),
+      );
     });
 
     test('layers added later still land in kind order', () {
       final EditorLayerStack stack = EditorLayerStack(<EditorLayer>[
         const EditorViewCursorsLayer(color: Color(0xFF000000)),
-      ])
-        ..add(const EditorBackgroundLayer(color: Color(0xFFFFFFFF)));
+      ])..add(const EditorBackgroundLayer(color: Color(0xFFFFFFFF)));
 
       expect(stack.kindsInPaintOrder.first, EditorLayerKind.background);
       expect(stack.kindsInPaintOrder.last, EditorLayerKind.viewCursors);
     });
 
     test('same-kind layers keep insertion order', () {
-      final EditorBackgroundLayer surface =
-          const EditorBackgroundLayer(color: Color(0xFFFFFFFF));
-      final EditorCurrentLineLayer currentLine =
-          const EditorCurrentLineLayer(color: Color(0xFFEEEEEE));
+      final EditorBackgroundLayer surface = const EditorBackgroundLayer(
+        color: Color(0xFFFFFFFF),
+      );
+      final EditorCurrentLineLayer currentLine = const EditorCurrentLineLayer(
+        color: Color(0xFFEEEEEE),
+      );
 
-      final EditorLayerStack stack =
-          EditorLayerStack(<EditorLayer>[surface, currentLine]);
+      final EditorLayerStack stack = EditorLayerStack(<EditorLayer>[
+        surface,
+        currentLine,
+      ]);
 
-      expect(stack.layers, <EditorLayer>[surface, currentLine],
-          reason: 'surface first, current-line on top of it');
+      expect(stack.layers, <EditorLayer>[
+        surface,
+        currentLine,
+      ], reason: 'surface first, current-line on top of it');
     });
 
     test('replace swaps a layer without changing its slot', () {
-      final EditorBackgroundLayer first =
-          const EditorBackgroundLayer(color: Color(0xFFFFFFFF));
+      final EditorBackgroundLayer first = const EditorBackgroundLayer(
+        color: Color(0xFFFFFFFF),
+      );
       final EditorLayerStack stack = EditorLayerStack(<EditorLayer>[
         first,
         const EditorViewCursorsLayer(color: Color(0xFF000000)),
       ]);
 
-      final EditorBackgroundLayer second =
-          const EditorBackgroundLayer(color: Color(0xFF000000));
+      final EditorBackgroundLayer second = const EditorBackgroundLayer(
+        color: Color(0xFF000000),
+      );
       stack.replace(EditorLayerKind.background, second);
 
       expect(stack.layers.contains(first), isFalse);
@@ -161,9 +187,12 @@ void main() {
     });
 
     test('remove drops a layer', () {
-      final EditorSelectionsLayer selections =
-          const EditorSelectionsLayer(color: Color(0xFF0000FF));
-      final EditorLayerStack stack = EditorLayerStack(<EditorLayer>[selections]);
+      final EditorSelectionsLayer selections = const EditorSelectionsLayer(
+        color: Color(0xFF0000FF),
+      );
+      final EditorLayerStack stack = EditorLayerStack(<EditorLayer>[
+        selections,
+      ]);
       expect(stack.remove(selections), isTrue);
       expect(stack.layers, isEmpty);
     });
@@ -171,19 +200,26 @@ void main() {
 
   group('caret-only repaint', () {
     test('only caret layers are marked', () {
-      const EditorViewCursorsLayer cursors =
-          EditorViewCursorsLayer(color: Color(0xFF000000));
-      const EditorSelectionsLayer selections =
-          EditorSelectionsLayer(color: Color(0xFF0000FF));
-      final EditorViewLinesLayer lines =
-          EditorViewLinesLayer(textStyle: const TextStyle());
-      const EditorBackgroundLayer background =
-          EditorBackgroundLayer(color: Color(0xFFFFFFFF));
+      const EditorViewCursorsLayer cursors = EditorViewCursorsLayer(
+        color: Color(0xFF000000),
+      );
+      const EditorSelectionsLayer selections = EditorSelectionsLayer(
+        color: Color(0xFF0000FF),
+      );
+      final EditorViewLinesLayer lines = EditorViewLinesLayer(
+        textStyle: const TextStyle(),
+      );
+      const EditorBackgroundLayer background = EditorBackgroundLayer(
+        color: Color(0xFFFFFFFF),
+      );
 
       expect(cursors.repaintsOnCaretOnly, isTrue);
       expect(selections.repaintsOnCaretOnly, isTrue);
-      expect(lines.repaintsOnCaretOnly, isFalse,
-          reason: 'shaping text on every blink would be wasteful');
+      expect(
+        lines.repaintsOnCaretOnly,
+        isFalse,
+        reason: 'shaping text on every blink would be wasteful',
+      );
       expect(background.repaintsOnCaretOnly, isFalse);
     });
 
@@ -195,9 +231,10 @@ void main() {
       final EditorLayerStack stack = EditorLayerStack(<EditorLayer>[
         const EditorBackgroundLayer(color: Color(0xFFFFFFFF)),
         const _CountingLayer(
-            kind: EditorLayerKind.viewLines,
-            onPaint: _increment,
-            caretOnly: false),
+          kind: EditorLayerKind.viewLines,
+          onPaint: _increment,
+          caretOnly: false,
+        ),
         const EditorViewCursorsLayer(color: Color(0xFF000000)),
       ]);
       // ignore: unused_local_variable
@@ -207,8 +244,10 @@ void main() {
 
       // The background is skipped too (it does not repaint on caret moves), so
       // only the caret layer draws.
-      expect(recorder.calls.where((String c) => c.startsWith('rect')).length,
-          greaterThan(0));
+      expect(
+        recorder.calls.where((String c) => c.startsWith('rect')).length,
+        greaterThan(0),
+      );
     });
   });
 
@@ -216,8 +255,9 @@ void main() {
     test('fills the whole viewport', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abc');
-      const EditorBackgroundLayer layer =
-          EditorBackgroundLayer(color: Color(0xFFFFFFFF));
+      const EditorBackgroundLayer layer = EditorBackgroundLayer(
+        color: Color(0xFFFFFFFF),
+      );
 
       layer.paint(_context(recorder, doc));
 
@@ -229,11 +269,11 @@ void main() {
     test('highlights the caret line when focused', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('a\nb\nc');
-      const EditorCurrentLineLayer layer =
-          EditorCurrentLineLayer(color: Color(0xFFEEEEEE));
+      const EditorCurrentLineLayer layer = EditorCurrentLineLayer(
+        color: Color(0xFFEEEEEE),
+      );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(2, 1, 2, 1)));
+      layer.paint(_context(recorder, doc, selection: Range(2, 1, 2, 1)));
 
       // Line 2 top = (2-1)*20 = 20.
       expect(recorder.calls, contains('rect(50,20,350,20)'));
@@ -242,8 +282,9 @@ void main() {
     test('is skipped when unfocused', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('a\nb');
-      const EditorCurrentLineLayer layer =
-          EditorCurrentLineLayer(color: Color(0xFFEEEEEE));
+      const EditorCurrentLineLayer layer = EditorCurrentLineLayer(
+        color: Color(0xFFEEEEEE),
+      );
 
       layer.paint(_context(recorder, doc, focused: false));
       expect(recorder.calls, isEmpty);
@@ -252,11 +293,11 @@ void main() {
     test('is skipped for a line outside the window', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('a\nb\nc');
-      const EditorCurrentLineLayer layer =
-          EditorCurrentLineLayer(color: Color(0xFFEEEEEE));
+      const EditorCurrentLineLayer layer = EditorCurrentLineLayer(
+        color: Color(0xFFEEEEEE),
+      );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(3, 1, 3, 1)));
+      layer.paint(_context(recorder, doc, selection: Range(3, 1, 3, 1)));
       // The default geometry only exposes lines 1..10, so line 3 IS painted;
       // narrow the window instead.
       recorder.calls.clear();
@@ -278,22 +319,22 @@ void main() {
     test('an empty selection paints nothing', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abcdef');
-      const EditorSelectionsLayer layer =
-          EditorSelectionsLayer(color: Color(0xFF0000FF));
+      const EditorSelectionsLayer layer = EditorSelectionsLayer(
+        color: Color(0xFF0000FF),
+      );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(1, 2, 1, 2)));
+      layer.paint(_context(recorder, doc, selection: Range(1, 2, 1, 2)));
       expect(recorder.calls, isEmpty);
     });
 
     test('a one-character selection is one character wide', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abcdef');
-      const EditorSelectionsLayer layer =
-          EditorSelectionsLayer(color: Color(0xFF0000FF));
+      const EditorSelectionsLayer layer = EditorSelectionsLayer(
+        color: Color(0xFF0000FF),
+      );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(1, 2, 1, 3)));
+      layer.paint(_context(recorder, doc, selection: Range(1, 2, 1, 3)));
 
       // column 2 -> x = 50 + 1*8 = 58; width = 8.
       expect(recorder.calls, contains('path(58,0,8,20)'));
@@ -302,14 +343,15 @@ void main() {
     test('a multi-line selection paints one rect per line', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abc\ndef\nghi');
-      const EditorSelectionsLayer layer =
-          EditorSelectionsLayer(color: Color(0xFF0000FF));
+      const EditorSelectionsLayer layer = EditorSelectionsLayer(
+        color: Color(0xFF0000FF),
+      );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(1, 2, 3, 2)));
+      layer.paint(_context(recorder, doc, selection: Range(1, 2, 3, 2)));
 
-      final int pieces =
-          recorder.calls.where((String c) => c.startsWith('path')).length;
+      final int pieces = recorder.calls
+          .where((String c) => c.startsWith('path'))
+          .length;
       // Line 1: the text + a line-break stub; line 2: full width + stub;
       // line 3: up to column 2.
       expect(pieces, 3);
@@ -323,8 +365,9 @@ void main() {
         inactiveColor: Color(0xFF00FF00),
       );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(1, 1, 1, 3), focused: false));
+      layer.paint(
+        _context(recorder, doc, selection: Range(1, 1, 1, 3), focused: false),
+      );
       expect(recorder.fillColors, isNotEmpty);
       expect(recorder.fillColors, everyElement(const Color(0xFF00FF00)));
 
@@ -339,8 +382,9 @@ void main() {
     test('paints only lines inside the window', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('a\nb\nc\nd\ne');
-      final EditorViewLinesLayer layer =
-          EditorViewLinesLayer(textStyle: const TextStyle(fontSize: 12));
+      final EditorViewLinesLayer layer = EditorViewLinesLayer(
+        textStyle: const TextStyle(fontSize: 12),
+      );
 
       final EditorLayerContext context = EditorLayerContext(
         canvas: recorder,
@@ -360,24 +404,29 @@ void main() {
     test('the painter cache reuses rows across frames', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('aaa\nbbb');
-      final EditorViewLinesLayer layer =
-          EditorViewLinesLayer(textStyle: const TextStyle(fontSize: 12));
+      final EditorViewLinesLayer layer = EditorViewLinesLayer(
+        textStyle: const TextStyle(fontSize: 12),
+      );
 
       final EditorLayerContext context = _context(recorder, doc);
       layer.paint(context);
       final int sizeAfterFirst = layer.cacheSize;
       layer.paint(context);
 
-      expect(layer.cacheSize, sizeAfterFirst,
-          reason: 'the same rows were reused, not re-created');
+      expect(
+        layer.cacheSize,
+        sizeAfterFirst,
+        reason: 'the same rows were reused, not re-created',
+      );
       layer.disposeLayer();
     });
 
     test('empty lines are not cached', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('a\n\nb');
-      final EditorViewLinesLayer layer =
-          EditorViewLinesLayer(textStyle: const TextStyle(fontSize: 12));
+      final EditorViewLinesLayer layer = EditorViewLinesLayer(
+        textStyle: const TextStyle(fontSize: 12),
+      );
 
       layer.paint(_context(recorder, doc));
       expect(layer.cacheSize, 2, reason: 'lines 1 and 3; line 2 is empty');
@@ -387,8 +436,9 @@ void main() {
     test('invalidate drops the cache', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abc');
-      final EditorViewLinesLayer layer =
-          EditorViewLinesLayer(textStyle: const TextStyle(fontSize: 12));
+      final EditorViewLinesLayer layer = EditorViewLinesLayer(
+        textStyle: const TextStyle(fontSize: 12),
+      );
 
       layer.paint(_context(recorder, doc));
       expect(layer.cacheSize, 1);
@@ -401,8 +451,9 @@ void main() {
     test('paints nothing when unfocused', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abc');
-      const EditorViewCursorsLayer layer =
-          EditorViewCursorsLayer(color: Color(0xFF000000));
+      const EditorViewCursorsLayer layer = EditorViewCursorsLayer(
+        color: Color(0xFF000000),
+      );
 
       layer.paint(_context(recorder, doc, focused: false));
       expect(recorder.calls, isEmpty);
@@ -411,11 +462,12 @@ void main() {
     test('a line caret is caretWidth wide and one line tall', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abc');
-      const EditorViewCursorsLayer layer =
-          EditorViewCursorsLayer(color: Color(0xFF000000), caretWidth: 2);
+      const EditorViewCursorsLayer layer = EditorViewCursorsLayer(
+        color: Color(0xFF000000),
+        caretWidth: 2,
+      );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(1, 3, 1, 3)));
+      layer.paint(_context(recorder, doc, selection: Range(1, 3, 1, 3)));
 
       // column 3 -> x = 50 + 2*8 = 66.
       expect(recorder.calls, contains('rect(66,0,2,20)'));
@@ -429,19 +481,18 @@ void main() {
         style: EditorCursorStyle.block,
       );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(1, 2, 1, 2)));
+      layer.paint(_context(recorder, doc, selection: Range(1, 2, 1, 2)));
       expect(recorder.calls, contains('rect(58,0,8,20)'));
     });
 
     test('a non-empty selection paints no caret', () {
       final _Recorder recorder = _Recorder();
       final Document doc = Document.create('abcdef');
-      const EditorViewCursorsLayer layer =
-          EditorViewCursorsLayer(color: Color(0xFF000000));
+      const EditorViewCursorsLayer layer = EditorViewCursorsLayer(
+        color: Color(0xFF000000),
+      );
 
-      layer.paint(_context(recorder, doc,
-          selection: Range(1, 2, 1, 5)));
+      layer.paint(_context(recorder, doc, selection: Range(1, 2, 1, 5)));
       expect(recorder.calls, isEmpty);
     });
 
@@ -473,8 +524,10 @@ void main() {
       final _Recorder recorder = _Recorder();
       final EditorLayerContext context = _context(recorder, doc);
 
-      final List<IndentGuideRow> rows =
-          computeSimpleIndentGuides(context, tabSize: 4);
+      final List<IndentGuideRow> rows = computeSimpleIndentGuides(
+        context,
+        tabSize: 4,
+      );
 
       expect(rows, hasLength(1));
       // Guides at columns 5 and 9 (tabSize+1, then +4).
@@ -485,23 +538,25 @@ void main() {
       final Document doc = Document.create('  abc');
       final _Recorder recorder = _Recorder();
       final List<IndentGuideRow> rows = computeSimpleIndentGuides(
-          _context(recorder, doc),
-          tabSize: 4);
+        _context(recorder, doc),
+        tabSize: 4,
+      );
       expect(rows, isEmpty);
     });
 
     test('guides are drawn as vertical lines', () {
       final Document doc = Document.create('        abc');
       final _Recorder recorder = _Recorder();
-      indentGuideRowsForContext =
-          (EditorLayerContext c) => computeSimpleIndentGuides(c, tabSize: 4);
-      addTearDown(() => indentGuideRowsForContext = null);
 
-      const EditorIndentGuidesLayer layer =
-          EditorIndentGuidesLayer(guideColor: Color(0xFFCCCCCC));
+      const EditorIndentGuidesLayer layer = EditorIndentGuidesLayer(
+        guideColor: Color(0xFFCCCCCC),
+      );
       layer.paint(_context(recorder, doc));
 
-      expect(recorder.calls.where((String c) => c.startsWith('line')).length, 2);
+      expect(
+        recorder.calls.where((String c) => c.startsWith('line')).length,
+        2,
+      );
     });
   });
 }

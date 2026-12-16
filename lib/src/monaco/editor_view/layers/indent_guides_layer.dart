@@ -46,6 +46,7 @@ class EditorIndentGuidesLayer extends EditorLayer {
     this.guideColor,
     this.activeGuideColor,
     this.lineWidth = 1,
+    this.tabSize = 4,
   });
 
   /// 1:1: `editorIndentGuide.background1`.
@@ -56,6 +57,9 @@ class EditorIndentGuidesLayer extends EditorLayer {
 
   /// 1:1: `editorIndentGuide.background1`'s width, in logical pixels.
   final double lineWidth;
+
+  /// Indentation width used when no host-provided guide rows exist.
+  final int tabSize;
 
   @override
   EditorLayerKind get kind => EditorLayerKind.indentGuides;
@@ -102,14 +106,16 @@ class EditorIndentGuidesLayer extends EditorLayer {
   /// indirection exists so the layer can be driven from a view model later
   /// without changing this file.
   List<IndentGuideRow> _rowsOf(EditorLayerContext context) =>
-      indentGuideRowsForContext?.call(context) ?? const <IndentGuideRow>[];
+      indentGuideRowsForContext?.call(context) ??
+      computeSimpleIndentGuides(context, tabSize: tabSize);
 }
 
 /// Supplies indent guides for a frame.
 ///
 /// A function rather than a field on the layer so `EditorIndentGuidesLayer` stays
 /// `const`-constructible and free of per-editor state.
-List<IndentGuideRow> Function(EditorLayerContext context)? indentGuideRowsForContext;
+List<IndentGuideRow> Function(EditorLayerContext context)?
+indentGuideRowsForContext;
 
 /// Computes guides from the document, for the common "indent every N columns"
 /// case.
@@ -146,12 +152,18 @@ List<IndentGuideRow> computeSimpleIndentGuides(
       // The caret's own indent level, if it sits past the first guide.
       final int caretIndent = _leadingWhitespaceLength(content);
       if (caretColumn > tabSize + 1 && caretIndent >= tabSize) {
-        activeLevel = tabSize + 1 + ((caretColumn - 1) ~/ tabSize - 1) * tabSize;
+        activeLevel =
+            tabSize + 1 + ((caretColumn - 1) ~/ tabSize - 1) * tabSize;
       }
     }
 
-    rows.add(IndentGuideRow(
-        lineNumber: line, levels: levels, activeLevel: activeLevel));
+    rows.add(
+      IndentGuideRow(
+        lineNumber: line,
+        levels: levels,
+        activeLevel: activeLevel,
+      ),
+    );
   }
 
   return rows;

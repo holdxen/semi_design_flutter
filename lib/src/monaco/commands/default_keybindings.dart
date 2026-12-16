@@ -15,8 +15,7 @@ EditorKeyChord _c(
   bool shift = false,
   bool alt = false,
   bool meta = false,
-}) =>
-    EditorKeyChord(key, ctrl: ctrl, shift: shift, alt: alt, meta: meta);
+}) => EditorKeyChord(key, ctrl: ctrl, shift: shift, alt: alt, meta: meta);
 
 EditorKeyChord _withShift(EditorKeyChord chord, [bool shift = true]) =>
     EditorKeyChord(
@@ -37,11 +36,7 @@ List<KeybindingRule> defaultMonacoKeybindings({
     rules.add(KeybindingRule(chord, command));
   }
 
-  void addPair(
-    EditorKeyChord chord,
-    String command,
-    String selectCommand,
-  ) {
+  void addPair(EditorKeyChord chord, String command, String selectCommand) {
     add(chord, command);
     add(_withShift(chord), selectCommand);
   }
@@ -63,23 +58,51 @@ List<KeybindingRule> defaultMonacoKeybindings({
   // platform; Ctrl+Home/End is the Windows/Linux convention and stays as a
   // second rule so either input works.
   addPair(_c(EditorKey.arrowUp, meta: true), 'cursorTop', 'cursorTopSelect');
-  addPair(_c(EditorKey.arrowDown, meta: true), 'cursorBottom', 'cursorBottomSelect');
+  addPair(
+    _c(EditorKey.arrowDown, meta: true),
+    'cursorBottom',
+    'cursorBottomSelect',
+  );
   addPair(_c(EditorKey.home, ctrl: true), 'cursorTop', 'cursorTopSelect');
   addPair(_c(EditorKey.end, ctrl: true), 'cursorBottom', 'cursorBottomSelect');
   addPair(_c(EditorKey.home, meta: true), 'cursorTop', 'cursorTopSelect');
   addPair(_c(EditorKey.end, meta: true), 'cursorBottom', 'cursorBottomSelect');
 
   // Word movement.
-  addPair(_c(EditorKey.arrowLeft, ctrl: true), 'cursorWordLeft', 'cursorWordLeftSelect');
-  addPair(_c(EditorKey.arrowRight, ctrl: true), 'cursorWordRight', 'cursorWordRightSelect');
+  addPair(
+    _c(EditorKey.arrowLeft, ctrl: true),
+    'cursorWordLeft',
+    'cursorWordLeftSelect',
+  );
+  addPair(
+    _c(EditorKey.arrowRight, ctrl: true),
+    'cursorWordRight',
+    'cursorWordRightSelect',
+  );
   if (os == MonacoOperatingSystem.mac) {
-    addPair(_c(EditorKey.arrowLeft, alt: true), 'cursorWordLeft', 'cursorWordLeftSelect');
-    addPair(_c(EditorKey.arrowRight, alt: true), 'cursorWordRight', 'cursorWordRightSelect');
+    addPair(
+      _c(EditorKey.arrowLeft, alt: true),
+      'cursorWordLeft',
+      'cursorWordLeftSelect',
+    );
+    addPair(
+      _c(EditorKey.arrowRight, alt: true),
+      'cursorWordRight',
+      'cursorWordRightSelect',
+    );
     // macOS: Cmd+Left/Right go to the line's start/end; keep Ctrl+Left/Right
     // working as word movement for compatibility with the existing tests and
     // users coming from the read-only viewer.
-    addPair(_c(EditorKey.arrowLeft, meta: true), 'cursorHome', 'cursorHomeSelect');
-    addPair(_c(EditorKey.arrowRight, meta: true), 'cursorEnd', 'cursorEndSelect');
+    addPair(
+      _c(EditorKey.arrowLeft, meta: true),
+      'cursorHome',
+      'cursorHomeSelect',
+    );
+    addPair(
+      _c(EditorKey.arrowRight, meta: true),
+      'cursorEnd',
+      'cursorEndSelect',
+    );
   }
 
   // Select all.
@@ -89,6 +112,10 @@ List<KeybindingRule> defaultMonacoKeybindings({
   // Editing keys.
   add(_c(EditorKey.backspace), 'deleteLeft');
   add(_c(EditorKey.delete), 'deleteRight');
+  if (os == MonacoOperatingSystem.mac) {
+    // macOS uses Ctrl+H as a secondary binding for deleteLeft.
+    add(_c(EditorKey.keyH, ctrl: true), 'deleteLeft');
+  }
   add(_c(EditorKey.backspace, ctrl: true), 'deleteWordLeft');
   add(_c(EditorKey.delete, ctrl: true), 'deleteWordRight');
   if (os == MonacoOperatingSystem.mac) {
@@ -97,61 +124,98 @@ List<KeybindingRule> defaultMonacoKeybindings({
   }
   add(_c(EditorKey.tab), 'tab');
   add(_c(EditorKey.tab, shift: true), 'outdent');
-  add(_c(EditorKey.keyA, alt: true, shift: true),
-      'editor.action.blockComment');
-  add(_c(EditorKey.keyK, ctrl: true, shift: true),
-      'editor.action.deleteLines');
-  add(_c(EditorKey.keyK, meta: true, shift: true),
-      'editor.action.deleteLines');
+  add(_c(EditorKey.keyA, alt: true, shift: true), 'editor.action.blockComment');
+  add(_c(EditorKey.keyK, ctrl: true, shift: true), 'editor.action.deleteLines');
+  add(_c(EditorKey.keyK, meta: true, shift: true), 'editor.action.deleteLines');
   add(_c(EditorKey.keyJ, ctrl: true), 'editor.action.joinLines');
   add(_c(EditorKey.keyJ, meta: true), 'editor.action.joinLines');
-  add(_c(EditorKey.arrowUp, ctrl: true, alt: true),
-      'editor.action.insertCursorAbove');
-  add(_c(EditorKey.arrowUp, meta: true, alt: true),
-      'editor.action.insertCursorAbove');
-  add(_c(EditorKey.arrowDown, ctrl: true, alt: true),
-      'editor.action.insertCursorBelow');
-  add(_c(EditorKey.arrowDown, meta: true, alt: true),
-      'editor.action.insertCursorBelow');
-  add(_c(EditorKey.keyD, ctrl: true),
-      'editor.action.addSelectionToNextFindMatch');
-  add(_c(EditorKey.keyD, meta: true),
-      'editor.action.addSelectionToNextFindMatch');
-  add(_c(EditorKey.keyL, ctrl: true, shift: true),
-      'editor.action.selectHighlights');
-  add(_c(EditorKey.keyL, meta: true, shift: true),
-      'editor.action.selectHighlights');
+  add(
+    _c(EditorKey.arrowUp, ctrl: true, alt: true),
+    'editor.action.insertCursorAbove',
+  );
+  add(
+    _c(EditorKey.arrowUp, meta: true, alt: true),
+    'editor.action.insertCursorAbove',
+  );
+  add(
+    _c(EditorKey.arrowDown, ctrl: true, alt: true),
+    'editor.action.insertCursorBelow',
+  );
+  add(
+    _c(EditorKey.arrowDown, meta: true, alt: true),
+    'editor.action.insertCursorBelow',
+  );
+  add(
+    _c(EditorKey.keyD, ctrl: true),
+    'editor.action.addSelectionToNextFindMatch',
+  );
+  add(
+    _c(EditorKey.keyD, meta: true),
+    'editor.action.addSelectionToNextFindMatch',
+  );
+  add(
+    _c(EditorKey.keyL, ctrl: true, shift: true),
+    'editor.action.selectHighlights',
+  );
+  add(
+    _c(EditorKey.keyL, meta: true, shift: true),
+    'editor.action.selectHighlights',
+  );
   add(_c(EditorKey.keyU, ctrl: true), 'cursorUndo');
   add(_c(EditorKey.keyU, meta: true), 'cursorUndo');
-  add(_c(EditorKey.arrowUp, ctrl: true, alt: true, shift: true),
-      'cursorColumnSelectUp');
-  add(_c(EditorKey.arrowDown, ctrl: true, alt: true, shift: true),
-      'cursorColumnSelectDown');
-  add(_c(EditorKey.arrowUp, meta: true, alt: true, shift: true),
-      'cursorColumnSelectUp');
-  add(_c(EditorKey.arrowDown, meta: true, alt: true, shift: true),
-      'cursorColumnSelectDown');
-  add(_c(EditorKey.pageUp, ctrl: true, alt: true, shift: true),
-      'cursorColumnSelectPageUp');
-  add(_c(EditorKey.pageDown, ctrl: true, alt: true, shift: true),
-      'cursorColumnSelectPageDown');
+  add(
+    _c(EditorKey.arrowUp, ctrl: true, alt: true, shift: true),
+    'cursorColumnSelectUp',
+  );
+  add(
+    _c(EditorKey.arrowDown, ctrl: true, alt: true, shift: true),
+    'cursorColumnSelectDown',
+  );
+  add(
+    _c(EditorKey.arrowUp, meta: true, alt: true, shift: true),
+    'cursorColumnSelectUp',
+  );
+  add(
+    _c(EditorKey.arrowDown, meta: true, alt: true, shift: true),
+    'cursorColumnSelectDown',
+  );
+  add(
+    _c(EditorKey.pageUp, ctrl: true, alt: true, shift: true),
+    'cursorColumnSelectPageUp',
+  );
+  add(
+    _c(EditorKey.pageDown, ctrl: true, alt: true, shift: true),
+    'cursorColumnSelectPageDown',
+  );
   if (os == MonacoOperatingSystem.mac) {
-    add(_c(EditorKey.arrowRight, meta: true, ctrl: true, shift: true),
-        'editor.action.smartSelect.expand');
-    add(_c(EditorKey.arrowLeft, meta: true, ctrl: true, shift: true),
-        'editor.action.smartSelect.shrink');
+    add(
+      _c(EditorKey.arrowRight, meta: true, ctrl: true, shift: true),
+      'editor.action.smartSelect.expand',
+    );
+    add(
+      _c(EditorKey.arrowLeft, meta: true, ctrl: true, shift: true),
+      'editor.action.smartSelect.shrink',
+    );
   } else {
-    add(_c(EditorKey.arrowRight, alt: true, shift: true),
-        'editor.action.smartSelect.expand');
-    add(_c(EditorKey.arrowLeft, alt: true, shift: true),
-        'editor.action.smartSelect.shrink');
+    add(
+      _c(EditorKey.arrowRight, alt: true, shift: true),
+      'editor.action.smartSelect.expand',
+    );
+    add(
+      _c(EditorKey.arrowLeft, alt: true, shift: true),
+      'editor.action.smartSelect.shrink',
+    );
   }
   add(_c(EditorKey.arrowUp, alt: true), 'editor.action.moveLinesUpAction');
   add(_c(EditorKey.arrowDown, alt: true), 'editor.action.moveLinesDownAction');
-  add(_c(EditorKey.arrowUp, alt: true, shift: true),
-      'editor.action.copyLinesUpAction');
-  add(_c(EditorKey.arrowDown, alt: true, shift: true),
-      'editor.action.copyLinesDownAction');
+  add(
+    _c(EditorKey.arrowUp, alt: true, shift: true),
+    'editor.action.copyLinesUpAction',
+  );
+  add(
+    _c(EditorKey.arrowDown, alt: true, shift: true),
+    'editor.action.copyLinesDownAction',
+  );
   add(_c(EditorKey.keyC, ctrl: true), 'editor.action.clipboardCopyAction');
   add(_c(EditorKey.keyC, meta: true), 'editor.action.clipboardCopyAction');
   add(_c(EditorKey.keyX, ctrl: true), 'editor.action.clipboardCutAction');

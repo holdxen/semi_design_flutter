@@ -22,15 +22,16 @@ import 'cursor_movement.dart';
 /// One cursor: its selection plus the column remembered for vertical motion.
 class CursorState {
   CursorState(this.selection, {CursorColumnMemory? columnMemory})
-      : columnMemory = columnMemory ?? CursorColumnMemory();
+    : columnMemory = columnMemory ?? CursorColumnMemory();
 
   Selection selection;
   final CursorColumnMemory columnMemory;
 
   Position get position => selection.getPosition();
   bool get hasSelection => !Selection.selectionsEqual(
-      selection,
-      Selection.collapsed(selection.getPosition()));
+    selection,
+    Selection.collapsed(selection.getPosition()),
+  );
 }
 
 /// Owns an ordered, non-empty list of cursors; index 0 is the primary cursor.
@@ -54,12 +55,11 @@ class CursorCollection {
     Document document, {
     Position position = const Position(1, 1),
     bool mergeOverlapping = true,
-  }) =>
-      CursorCollection(
-        document,
-        selections: <Selection>[Selection.collapsed(position)],
-        mergeOverlapping: mergeOverlapping,
-      );
+  }) => CursorCollection(
+    document,
+    selections: <Selection>[Selection.collapsed(position)],
+    mergeOverlapping: mergeOverlapping,
+  );
 
   int get length => _states.length;
   bool get isEmpty => _states.isEmpty;
@@ -72,8 +72,7 @@ class CursorCollection {
   Selection get primarySelection => _states.first.selection;
 
   /// Internal cursor states; not exposed in the public API.
-  List<CursorState> get states =>
-      List<CursorState>.unmodifiable(_states);
+  List<CursorState> get states => List<CursorState>.unmodifiable(_states);
 
   /// Replaces the whole cursor set. The first selection is the primary one.
   ///
@@ -85,8 +84,7 @@ class CursorCollection {
         ? <Selection>[Selection.collapsed(const Position(1, 1))]
         : List<Selection>.of(selections);
     _states = <CursorState>[
-      for (final Selection selection in next)
-        CursorState(_clamp(selection)),
+      for (final Selection selection in next) CursorState(_clamp(selection)),
     ];
     _normalize();
   }
@@ -121,16 +119,29 @@ class CursorCollection {
     bool changed = false;
     for (final CursorState cursor in _states) {
       final Position before = cursor.position;
-      final Position next = moveCursor(
-        document,
-        before,
-        move: move,
-        memory: cursor.columnMemory,
-        viewportLines: viewportLines,
-        wordSeparators: wordSeparators,
-      );
-      if (next == before) continue;
       final Selection old = cursor.selection;
+      // Monaco: Left/Right on a non-empty selection collapses to that edge
+      // without moving another character. Up/Down and word moves still start
+      // from the active end.
+      final bool collapseToEdge =
+          !extend &&
+          (old.selectionStartLineNumber != old.positionLineNumber ||
+              old.selectionStartColumn != old.positionColumn) &&
+          (move == CursorMove.left || move == CursorMove.right);
+      final Position next = collapseToEdge
+          ? (move == CursorMove.left
+                ? Position(old.startLineNumber, old.startColumn)
+                : Position(old.endLineNumber, old.endColumn))
+          : moveCursor(
+              document,
+              before,
+              move: move,
+              memory: cursor.columnMemory,
+              viewportLines: viewportLines,
+              wordSeparators: wordSeparators,
+            );
+      if (collapseToEdge) cursor.columnMemory.clear();
+      if (!collapseToEdge && next == before) continue;
       final Selection updated = extend
           ? Selection(
               old.selectionStartLineNumber,
@@ -154,7 +165,9 @@ class CursorCollection {
     if (positions.isEmpty) return;
     final List<Selection> next = <Selection>[];
     for (int i = 0; i < positions.length; i++) {
-      final int source = i == 0 ? primaryIndex.clamp(0, positions.length - 1) : i;
+      final int source = i == 0
+          ? primaryIndex.clamp(0, positions.length - 1)
+          : i;
       next.add(Selection.collapsed(positions[source]));
     }
     setSelections(next);
@@ -232,8 +245,12 @@ class CursorCollection {
         if (!_shouldMerge(current, next)) continue;
 
         // Primary (index 0) wins. Otherwise the earlier cursor wins.
-        final int winnerOriginal = currentIndex < nextIndex ? currentIndex : nextIndex;
-        final int looserOriginal = winnerOriginal == currentIndex ? nextIndex : currentIndex;
+        final int winnerOriginal = currentIndex < nextIndex
+            ? currentIndex
+            : nextIndex;
+        final int looserOriginal = winnerOriginal == currentIndex
+            ? nextIndex
+            : currentIndex;
         final Selection winner = _states[winnerOriginal].selection;
         final Selection looser = _states[looserOriginal].selection;
 
@@ -248,8 +265,18 @@ class CursorCollection {
           );
           final bool winnerReversed = winner.isReversed();
           final Selection mergedSelection = winnerReversed
-              ? Selection(end.lineNumber, end.column, start.lineNumber, start.column)
-              : Selection(start.lineNumber, start.column, end.lineNumber, end.column);
+              ? Selection(
+                  end.lineNumber,
+                  end.column,
+                  start.lineNumber,
+                  start.column,
+                )
+              : Selection(
+                  start.lineNumber,
+                  start.column,
+                  end.lineNumber,
+                  end.column,
+                );
           _states[winnerOriginal].selection = mergedSelection;
           _states[winnerOriginal].columnMemory.clear();
         }
