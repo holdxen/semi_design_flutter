@@ -34,7 +34,7 @@
 | L7 | P1 | A/C | Minimap 仍是轻量行条图，且长文档采样坐标错误 | WP2 | in_progress | editor_minimap_test | Fixed scroll-window sampling, click-to-center and drag; full character rendering/options/highlights remain |
 | L8 | P1 | A/B | Sticky scroll 交互失效、数据模型未对齐 | WP2 | in_progress | semi_code_editor_test（sticky scroll pins enclosing lines while scrolling） | Sticky rows are clickable now; outline model/options/hover and hidden-fold filtering remain |
 | L9 | P2 | A | 滚动条可见性与子选项；overview ruler 过简 | WP2 | open |  |  |
-| L10 | P2 | A | `renderLineHighlight: gutter/all` 缺 gutter 背景/边框 | WP2 | open |  |  |
+| L10 | P2 | A | `renderLineHighlight: gutter/all` 缺 gutter 背景/边框 | WP2 | verified | gutter_highlight_test + options_behavior_test | Gutter paints the active line's editor.lineHighlightBackground and 2px border in gutter/all modes, including wrapped rows, and the option test asserts the mode reaches the gutter |
 | L11 | P2 | A | Block 光标是纯色块覆盖，不是反色字形 | WP2 | verified | layer_stack_test + monaco_builtin_themes_test | Block caret repaints the grapheme using editorCursor.background (opposite of cursor color when absent); canvas layer test records the glyph paint and palette maps the theme key |
 | L12 | P2 | B | Glyph margin 无交互 | WP2 | open |  |  |
 | L13 | P2 | A | Rulers 仅 `List<int>`，且层叠可能压文字 | WP2 | open |  |  |
@@ -59,7 +59,7 @@
 | K2 | P1 | B | 查找/补全/重命名/快速修复等命令 ID 未注册 | WP4 | open |  |  |
 | K3 | P1 | A | 大量快捷键硬编码在 `SemiCodeEditor`，绕过解析器且跨平台双绑 | WP4 | open |  |  |
 | K4 | P1 | A | `extraKeybindings` 无法覆盖默认键位；`Monaco.addKeybindingRule(s)` 是空操作 | WP4 | open |  |  |
-| K5 | P1 | B | 格式化无默认键位 | WP4 | open |  |  |
+| K5 | P1 | B | 格式化无默认键位 | WP4 | verified | keybinding_test | Shift+Alt+F formats the document (Linux Ctrl+Shift+I), and Ctrl/Cmd+K Ctrl/Cmd+F formats the selection; added the missing keyI logical key mapping |
 | K6 | P1 | B | 浮层类 `when` 上下文键从不注入 | WP4 | open |  |  |
 | K7 | P2 | A/B | 键位 API 表达力/生命周期 | WP4 | open |  |  |
 | K8 | P2 | A | Chord 状态无超时/失焦清理，非法第二键落入普通快捷键 | WP4 | open |  |  |
@@ -77,7 +77,7 @@
 | M6 | P2 | A | 内部拖放反馈与启动条件 | WP5 | open |  |  |
 | M7 | P2 | A | 外部 drop 忽略指针位置 | WP5 | open |  |  |
 | M8 | P2 | A | 拖选自动滚动：轴与时钟 | WP5 | open |  |  |
-| M9 | P2 | A | 鼠标中键被当左键 | WP5 | open |  |  |
+| M9 | P2 | A | 鼠标中键被当左键 | WP5 | verified | controller_view_test | Middle-button press and drag now create a column selection by default, matching scrollOnMiddleClick=false; automatic middle-click scrolling for the true option remains an explicit option exception |
 | M10 | P2 | A | 链接 hover 激活与修饰键无关 | WP5 | open |  |  |
 | M11 | P2 | A | `scrollBy` 步长仍是空操作 | WP5 | open |  |  |
 | M12 | P2 | A | 行号栏缺多光标修饰键 | WP5 | open |  |  |

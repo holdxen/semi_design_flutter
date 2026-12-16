@@ -344,6 +344,39 @@ void main() {
       );
     });
 
+    test('formatting shortcuts match upstream per platform', () {
+      expect(
+        mac.resolve(chord(EditorKey.keyF, alt: true, shift: true)),
+        'editor.action.formatDocument',
+      );
+      expect(
+        windows.resolve(chord(EditorKey.keyF, alt: true, shift: true)),
+        'editor.action.formatDocument',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.keyI, ctrl: true, shift: true)),
+        'editor.action.formatDocument',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.keyF, alt: true, shift: true)),
+        isNull,
+      );
+      expect(
+        mac.resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, meta: true),
+          chord(EditorKey.keyF, meta: true),
+        ]),
+        'editor.action.formatSelection',
+      );
+      expect(
+        linux.resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, ctrl: true),
+          chord(EditorKey.keyF, ctrl: true),
+        ]),
+        'editor.action.formatSelection',
+      );
+    });
+
     test('select all and history', () {
       expect(
         mac.resolve(chord(EditorKey.keyA, meta: true)),

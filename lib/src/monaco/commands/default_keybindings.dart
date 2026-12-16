@@ -227,6 +227,28 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editorTextFocus && !editorReadonly',
   );
 
+  // Formatting providers. The commands are registered only when a formatting
+  // service is supplied; these bindings mirror upstream formatActions.ts.
+  if (linux) {
+    addWhen(
+      _c(EditorKey.keyI, ctrl: true, shift: true),
+      'editor.action.formatDocument',
+      'editorTextFocus && !editorReadonly',
+    );
+  } else {
+    addWhen(
+      _c(EditorKey.keyF, alt: true, shift: true),
+      'editor.action.formatDocument',
+      'editorTextFocus && !editorReadonly',
+    );
+  }
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyF),
+    'editor.action.formatSelection',
+    'editorTextFocus && !editorReadonly',
+  );
+
   // Scroll commands (executed by the view).
   addWhen(_c(EditorKey.arrowUp, ctrl: true), 'scrollLineUp', 'textInputFocus');
   addWhen(

@@ -10,8 +10,8 @@
 
 - **M10 / WP0 初始基线完成（2026-12-16）**：旧 gaps 78 项重新核对为 34 verified / 44 partial；新增 98 行 phase2 backlog（95 个有优先级差异 + 3 个低置信实机项）；确认 Flutter SDK 可运行，Phase 1 `test/monaco` 基线为 1123 passed / 118 skipped。
 - **M11 首批（2026-12-16）**：修复 C1 深层括号透明色、E1 自动闭合保护、E2–E12/E15 输入语义主路径；主题按 Monaco 0.57 standalone token rules 重设；新增 Monaco token 主题生成器、空白字符主题色、minimap 长文档滚动窗口/居中点击/拖动、sticky scroll 点击、suggest fuzzy 与组件主题色。
-- **本轮追加**：关闭 G-3.2/G-3.3 两项 P0 残余；补上 Escape selection/cursor 命令；完成 shaped pointer hit testing（比例/CJK/emoji、wrap、inlay）；Hover Markdown 支持代码围栏、标题、引用、列表和可见链接 URL；连接 standalone facade 的全局命令、动态 keybindings、markers 与 model language。
-- **本轮验证**：`tool/monaco_ci.sh` exit 0；`flutter test test/monaco` 1197 passed / 118 skipped；`flutter analyze --no-fatal-warnings --no-fatal-infos lib/src/monaco test/monaco` 0 errors / 0 warnings / 159 infos；`check_drift.py` 通过，选项参考报告 0 diff。旧 gaps 当前 36 verified / 42 partial / 0 open；O5 的 15 个窄化选项仍按 `partial` 计数，几何、API、view zone、完整 snippet、Hover 定位/marker 交互、触摸手柄等仍未完成。
+- **本轮追加**：关闭 G-3.2/G-3.3 两项 P0 残余；补上 Escape selection/cursor 命令；完成 shaped pointer hit testing（比例/CJK/emoji、wrap、inlay）；Hover Markdown 支持代码围栏、标题、引用、列表和可见链接 URL；连接 standalone facade 的全局命令、动态 keybindings、markers 与 model language；snippet 解析/会话扩展到嵌套 placeholder、choices、mirrors、variables 和 insertSnippet 命令；完成 block cursor 反色字形、gutter 当前行背景/边框、格式化快捷键与中键列选。
+- **本轮验证**：`tool/monaco_ci.sh` exit 0；`flutter test test/monaco` 1221 passed / 118 skipped；`flutter analyze --no-fatal-warnings --no-fatal-infos lib/src/monaco test/monaco` 0 errors / 0 warnings / 159 infos；`check_drift.py` 通过，选项参考报告 0 diff。旧 gaps 当前 36 verified / 42 partial / 0 open；O5 的 15 个窄化选项仍按 `partial` 计数，L10/L11/K5/M9 已补行为测试，snippet transform、API、view zone、Hover 定位/marker 交互、触摸手柄等仍未完成。
 
 ---
 

@@ -108,6 +108,7 @@ void main() {
           .widget<EditorLineNumberGutter>(find.byType(EditorLineNumberGutter));
       expect(view.showCurrentLine, line, reason: mode.name);
       expect(gutterWidget.activeLineNumber != null, gutter, reason: mode.name);
+      expect(gutterWidget.showLineHighlight, gutter, reason: mode.name);
     }
 
     await check(MonacoRenderLineHighlight.none, line: false, gutter: false);

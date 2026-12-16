@@ -5815,6 +5815,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                           'editorLineNumber.activeForeground',
                           fallback: _theme.colors.foreground,
                         ),
+                        showLineHighlight:
+                            options.renderLineHighlight ==
+                                MonacoRenderLineHighlight.gutter ||
+                            options.renderLineHighlight ==
+                                MonacoRenderLineHighlight.all,
                         onLineTap: _handleGutterLineTap,
                         wheelSensitivity: options.mouseWheelScrollSensitivity,
                         fastScrollSensitivity: options.fastScrollSensitivity,

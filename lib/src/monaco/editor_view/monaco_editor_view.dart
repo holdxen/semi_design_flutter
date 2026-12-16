@@ -28,6 +28,7 @@ import 'package:flutter/gestures.dart'
         PointerHoverEvent,
         PointerScrollEvent,
         PointerSignalEvent,
+        kMiddleMouseButton,
         kSecondaryButton;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
@@ -504,6 +505,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// Alt+drag column (box) selection anchor and state.
   Position? _columnDragStart;
   bool _isColumnDragging = false;
+  int? _middlePointer;
 
   /// First chord of a pending multi-chord binding (e.g. `Ctrl+K`).
   EditorKeyChord? _pendingChord;
@@ -1683,6 +1685,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               widget.onContextMenu?.call(event.localPosition);
               return;
             }
+            if ((event.buttons & kMiddleMouseButton) != 0) {
+              _middlePointer = event.pointer;
+              _pressPosition = event.localPosition;
+              if (widget.focusable) _focus.requestFocus();
+              final Position? target = _modelPositionAt(event.localPosition);
+              if (widget.controller != null && target != null) {
+                _columnDragStart = target;
+                _isColumnDragging = true;
+                _updateColumnSelection(target);
+              }
+              return;
+            }
             _activePointerKind = event.kind;
             _pressPosition = event.localPosition;
             if (widget.focusable) _focus.requestFocus();
@@ -1721,6 +1735,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             _handleTapDown(event.localPosition);
           },
           onPointerUp: (PointerUpEvent event) {
+            if (_middlePointer == event.pointer) {
+              _middlePointer = null;
+              _isColumnDragging = false;
+              _columnDragStart = null;
+              return;
+            }
             if (_pendingTouchTap && !_isTouchScrolling) {
               _pendingTouchTap = false;
               _handleTapDown(_pressPosition ?? event.localPosition);
@@ -1728,6 +1748,19 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             if (_pendingTextDrag && !_isDraggingText) {
               _pendingTextDrag = false;
               _handleTapDown(_pressPosition ?? event.localPosition);
+            }
+          },
+          onPointerMove: (PointerMoveEvent event) {
+            if (_middlePointer == event.pointer && _isColumnDragging) {
+              final Position? position = _modelPositionAt(event.localPosition);
+              if (position != null) _updateColumnSelection(position);
+            }
+          },
+          onPointerCancel: (PointerCancelEvent event) {
+            if (_middlePointer == event.pointer) {
+              _middlePointer = null;
+              _isColumnDragging = false;
+              _columnDragStart = null;
             }
           },
           child: GestureDetector(

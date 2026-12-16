@@ -33,6 +33,7 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.lineNumberColor,
     this.activeLineNumber,
     this.activeLineNumberColor,
+    this.showLineHighlight = false,
     this.onLineTap,
     this.wheelSensitivity = 1,
     this.fastScrollSensitivity = 5,
@@ -50,6 +51,10 @@ class EditorLineNumberGutter extends StatelessWidget {
   final Color? lineNumberColor;
   final int? activeLineNumber;
   final Color? activeLineNumberColor;
+
+  /// `renderLineHighlight: gutter | all` — paint the active line's margin
+  /// background and border behind the line number.
+  final bool showLineHighlight;
   final void Function(int lineNumber, {bool extend})? onLineTap;
   final double wheelSensitivity;
   final double fastScrollSensitivity;
@@ -119,6 +124,9 @@ class EditorLineNumberGutter extends StatelessWidget {
                     viewModel: viewModel,
                     activeLineNumber: activeLineNumber,
                     activeColor: activeLineNumberColor ?? numberColor,
+                    showLineHighlight: showLineHighlight,
+                    highlightColor: colors.currentLine,
+                    highlightBorder: colors.currentLineBorder,
                   ),
                 );
               },
@@ -160,6 +168,9 @@ class EditorGutterPainter extends CustomPainter {
     this.viewModel,
     this.activeLineNumber,
     required this.activeColor,
+    this.showLineHighlight = false,
+    required this.highlightColor,
+    this.highlightBorder,
   });
 
   final Document document;
@@ -171,6 +182,9 @@ class EditorGutterPainter extends CustomPainter {
   final ViewModel? viewModel;
   final int? activeLineNumber;
   final Color activeColor;
+  final bool showLineHighlight;
+  final Color highlightColor;
+  final Color? highlightBorder;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -184,13 +198,21 @@ class EditorGutterPainter extends CustomPainter {
 
     for (int row = range.startLineNumber; row <= range.endLineNumber; row++) {
       int line = row;
+      final double rowTop = metrics.rowTop(row) - scrollTop;
       if (vm != null) {
         final int modelLine = vm.getLine(row).modelLineNumber;
+        if (showLineHighlight &&
+            activeLineNumber != null &&
+            modelLine == activeLineNumber) {
+          _paintHighlight(canvas, size, rowTop);
+        }
         // Wrapped continuation rows do not repeat the line number.
         if (row > 1 && vm.getLine(row - 1).modelLineNumber == modelLine) {
           continue;
         }
         line = modelLine;
+      } else if (showLineHighlight && activeLineNumber == line) {
+        _paintHighlight(canvas, size, rowTop);
       }
       final String label = '$line';
       final bool active = activeLineNumber != null && line == activeLineNumber;
@@ -203,13 +225,27 @@ class EditorGutterPainter extends CustomPainter {
         maxLines: 1,
       )..layout();
 
-      final double top =
-          metrics.rowTop(row) -
-          scrollTop +
-          (metrics.lineHeight - painter.height) / 2;
+      final double top = rowTop + (metrics.lineHeight - painter.height) / 2;
       // Right-align: Monaco's line numbers sit against the content edge.
       painter.paint(canvas, Offset(size.width - padding - painter.width, top));
       painter.dispose();
+    }
+  }
+
+  void _paintHighlight(Canvas canvas, Size size, double top) {
+    final Rect rect = Rect.fromLTWH(0, top, size.width, metrics.lineHeight);
+    if (highlightColor.a > 0) {
+      canvas.drawRect(rect, Paint()..color = highlightColor);
+    }
+    final Color? border = highlightBorder;
+    if (border != null) {
+      canvas.drawRect(
+        rect.deflate(1),
+        Paint()
+          ..color = border
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
     }
   }
 
@@ -221,5 +257,8 @@ class EditorGutterPainter extends CustomPainter {
       old.color != color ||
       old.activeLineNumber != activeLineNumber ||
       old.activeColor != activeColor ||
+      old.showLineHighlight != showLineHighlight ||
+      old.highlightColor != highlightColor ||
+      old.highlightBorder != highlightBorder ||
       !identical(old.viewModel, viewModel);
 }

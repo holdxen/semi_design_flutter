@@ -3,7 +3,7 @@
 // path stays covered by the existing keyboard/selection tests.
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/gestures.dart' show kMiddleMouseButton, kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -168,6 +168,34 @@ void main() {
       Selection(2, 2, 2, 3),
       Selection(3, 2, 3, 3),
     ]);
+  });
+
+  testWidgets('Middle-button drag creates a column selection by default', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef\nghi',
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_view(controller));
+    await tester.pump();
+    final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
+      find.byType(EditorLineWidget).first,
+    );
+    final TestGesture gesture = await tester.startGesture(
+      Offset(row.localOffsetOfColumn(2), 10),
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await gesture.moveTo(Offset(row.localOffsetOfColumn(3), 50));
+    await tester.pump();
+    expect(controller.selections, <Selection>[
+      Selection(1, 2, 1, 3),
+      Selection(2, 2, 2, 3),
+      Selection(3, 2, 3, 3),
+    ]);
+    await gesture.up();
+    await tester.pump();
   });
 
   testWidgets('mouse selection is published to the controller', (
