@@ -26,6 +26,33 @@ bool isLowSurrogate(int code) => code >= 0xDC00 && code <= 0xDFFF;
 int computeCodePoint(int highSurrogate, int lowSurrogate) =>
     0x10000 + ((highSurrogate - 0xD800) << 10) + (lowSurrogate - 0xDC00);
 
+/// 1:1: `nextCharLength` for surrogate pairs.
+///
+/// Monaco's helper uses the full Unicode grapheme iterator; this port currently
+/// keeps a code-point boundary so an emoji/astral character is never split in
+/// half. Combining-mark and ZWJ clusters are handled by the M4 grapheme work.
+int nextCharLength(String str, int offset) {
+  if (offset < 0 || offset >= str.length) return 0;
+  if (isHighSurrogate(str.codeUnitAt(offset)) &&
+      offset + 1 < str.length &&
+      isLowSurrogate(str.codeUnitAt(offset + 1))) {
+    return 2;
+  }
+  return 1;
+}
+
+/// 1:1: `prevCharLength` for surrogate pairs.
+int prevCharLength(String str, int endOffset) {
+  if (endOffset <= 0) return 0;
+  final int end = endOffset > str.length ? str.length : endOffset;
+  if (end >= 2 &&
+      isHighSurrogate(str.codeUnitAt(end - 2)) &&
+      isLowSurrogate(str.codeUnitAt(end - 1))) {
+    return 2;
+  }
+  return 1;
+}
+
 /// 1:1: `getNextCodePoint` — the full code point at [offset].
 int getNextCodePoint(String str, int len, int offset) {
   if (offset < 0 || offset >= len) return 0;
@@ -84,18 +111,25 @@ class VscodeRegex {
 
 /// 1:1: `createRegExp(searchString, isRegex, options)`.
 VscodeRegex createRegExp(
-    String searchString, bool isRegex, RegExpOptions options) {
+  String searchString,
+  bool isRegex,
+  RegExpOptions options,
+) {
   if (searchString.isEmpty) {
     throw ArgumentError('Cannot create regex from empty string');
   }
-  String pattern = isRegex ? searchString : escapeRegExpCharacters(searchString);
+  String pattern = isRegex
+      ? searchString
+      : escapeRegExpCharacters(searchString);
 
   if (options.wholeWord) {
-    if (!RegExp(r'\B').hasMatch(pattern.isEmpty ? '' : pattern.substring(0, 1))) {
+    if (!RegExp(r'\B')
+        .hasMatch(pattern.isEmpty ? '' : pattern.substring(0, 1))) {
       pattern = '\\b$pattern';
     }
-    if (!RegExp(r'\B').hasMatch(
-        pattern.isEmpty ? '' : pattern.substring(pattern.length - 1))) {
+    if (!RegExp(
+      r'\B',
+    ).hasMatch(pattern.isEmpty ? '' : pattern.substring(pattern.length - 1))) {
       pattern = '$pattern\\b';
     }
   }

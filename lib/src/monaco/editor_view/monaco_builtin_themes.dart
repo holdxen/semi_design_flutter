@@ -54,14 +54,13 @@ class MonacoTheme {
     RawGrammar rawGrammar, {
     String? scopeName,
     IOnigLib? onigLib,
-  }) =>
-      TextMateCodeTheme.fromGrammar(
-        rawGrammar: rawGrammar,
-        rawTheme: tokenTheme,
-        scopeName: scopeName,
-        semiTheme: semiTheme,
-        onigLib: onigLib,
-      );
+  }) => TextMateCodeTheme.fromGrammar(
+    rawGrammar: rawGrammar,
+    rawTheme: tokenTheme,
+    scopeName: scopeName,
+    semiTheme: semiTheme,
+    onigLib: onigLib,
+  );
 
   @override
   String toString() => 'MonacoTheme($id)';

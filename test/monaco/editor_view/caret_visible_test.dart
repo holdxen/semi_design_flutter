@@ -10,8 +10,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 Widget _host(Widget child, {double width = 400, double height = 200}) =>
     Directionality(
@@ -38,14 +40,16 @@ int _caretDrawBytes(EditorLayerStackView stack) {
   for (final EditorLayer layer in stack.layers) {
     if (!layer.repaintsOnCaretOnly) continue;
     final ui.PictureRecorder recorder = ui.PictureRecorder();
-    layer.paint(EditorLayerContext(
-      canvas: Canvas(recorder),
-      document: stack.document,
-      geometry: stack.geometry,
-      selection: stack.selection,
-      selections: stack.selections,
-      focused: stack.focused,
-    ));
+    layer.paint(
+      EditorLayerContext(
+        canvas: Canvas(recorder),
+        document: stack.document,
+        geometry: stack.geometry,
+        selection: stack.selection,
+        selections: stack.selections,
+        focused: stack.focused,
+      ),
+    );
     final ui.Picture picture = recorder.endRecording();
     bytes += picture.approximateBytesUsed;
     picture.dispose();
@@ -55,62 +59,107 @@ int _caretDrawBytes(EditorLayerStackView stack) {
 
 void main() {
   group('caret visibility', () {
-    testWidgets('the read-only viewer draws a caret without focus',
-        (WidgetTester tester) async {
+    testWidgets('a non-empty selection still has a caret at its active end', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abcdef',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[Selection(1, 2, 1, 5)]);
+      await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
+      await tester.pump();
+
+      final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+        find.byKey(const ValueKey<String>('editor-overlays')),
+      );
+      expect(stack.selections.single.isEmptyRange(), isFalse);
+      expect(stack.caretPositions.single, const Position(1, 5));
+    });
+
+    testWidgets('the read-only viewer draws a caret without focus', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'abc\ndef')));
       await tester.pump();
 
-      final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
+      final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+        find.byKey(const ValueKey<String>('editor-underlays')),
+      );
 
       // The point of `showCaretWhenUnfocused`: no focus has ever been given, and the
       // caret layer must still be willing to paint.
-      expect(stack.focused, isFalse,
-          reason: 'nothing has focused the viewer in this test');
-      final Iterable<EditorLayer> caretLayers =
-          stack.layers.where((EditorLayer l) => l.repaintsOnCaretOnly);
+      expect(
+        stack.focused,
+        isFalse,
+        reason: 'nothing has focused the viewer in this test',
+      );
+      final Iterable<EditorLayer> caretLayers = stack.layers.where(
+        (EditorLayer l) => l.repaintsOnCaretOnly,
+      );
       expect(caretLayers, isNotEmpty, reason: 'a caret layer must be present');
-      expect(_caretDrawBytes(stack), greaterThan(0),
-          reason: 'the caret layer must record draw commands');
+      expect(
+        _caretDrawBytes(stack),
+        greaterThan(0),
+        reason: 'the caret layer must record draw commands',
+      );
     });
 
-    testWidgets('showCaret: false removes the caret from the selection',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(_host(
-        const SemiCodeView(text: 'abc', showCaret: false),
-      ));
+    testWidgets('showCaret: false removes the caret from the selection', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(const SemiCodeView(text: 'abc', showCaret: false)),
+      );
       await tester.pump();
 
-      final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
+      final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+        find.byKey(const ValueKey<String>('editor-underlays')),
+      );
       // With no caret the view is given no selection, so the caret layer's loop over
       // selections finds nothing to draw.
       expect(stack.selections, hasLength(1));
-      expect(stack.selections.single.isEmptyRange(), isTrue,
-          reason: 'the default selection is the caret at 1:1 — but it is not drawn '
-              'because showCaret is false and the layer checks focus');
+      expect(
+        stack.selections.single.isEmptyRange(),
+        isTrue,
+        reason:
+            'the default selection is the caret at 1:1 — but it is not drawn '
+            'because showCaret is false and the layer checks focus',
+      );
     });
 
-    testWidgets('an initial caret position reaches the selection',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(_host(const SemiCodeView(
-        text: 'abc\ndef\nghi',
-        initialCaret: Position(2, 3),
-      )));
+    testWidgets('an initial caret position reaches the selection', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const SemiCodeView(
+            text: 'abc\ndef\nghi',
+            initialCaret: Position(2, 3),
+          ),
+        ),
+      );
       await tester.pump();
 
-      final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
+      final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+        find.byKey(const ValueKey<String>('editor-underlays')),
+      );
       expect(stack.selection.startLineNumber, 2);
       expect(stack.selection.startColumn, 3);
     });
 
-    testWidgets('tapping reports a model position', (WidgetTester tester) async {
+    testWidgets('tapping reports a model position', (
+      WidgetTester tester,
+    ) async {
       Position? reported;
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'abcdef\nghijkl',
-        onCaretChanged: (Position p) => reported = p,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'abcdef\nghijkl',
+            onCaretChanged: (Position p) => reported = p,
+          ),
+        ),
+      );
       await tester.pump();
 
       // Tap the second row *of the editor*, not of the widget: the line-number gutter
@@ -122,18 +171,26 @@ void main() {
       await tester.pump();
 
       expect(reported, isNotNull, reason: 'a tap must move the caret');
-      expect(reported!.lineNumber, 2,
-          reason: 'the tap landed on the second row');
+      expect(
+        reported!.lineNumber,
+        2,
+        reason: 'the tap landed on the second row',
+      );
       expect(reported!.column, greaterThanOrEqualTo(1));
     });
 
-    testWidgets('a tap past the end of a line clamps to its max column',
-        (WidgetTester tester) async {
+    testWidgets('a tap past the end of a line clamps to its max column', (
+      WidgetTester tester,
+    ) async {
       Position? reported;
-      await tester.pumpWidget(_host(SemiCodeView(
-        text: 'ab\ncd',
-        onCaretChanged: (Position p) => reported = p,
-      )));
+      await tester.pumpWidget(
+        _host(
+          SemiCodeView(
+            text: 'ab\ncd',
+            onCaretChanged: (Position p) => reported = p,
+          ),
+        ),
+      );
       await tester.pump();
 
       final Rect editor = tester.getRect(find.byType(MonacoEditorView));
@@ -144,52 +201,65 @@ void main() {
 
       expect(reported, isNotNull);
       expect(reported!.lineNumber, 1);
-      expect(reported!.column, 3,
-          reason: 'column 3 is the position after "ab"');
+      expect(
+        reported!.column,
+        3,
+        reason: 'column 3 is the position after "ab"',
+      );
     });
 
-    testWidgets('the caret is clamped when the document shrinks',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(_host(const SemiCodeView(
-        text: 'aaa\nbbb\nccc',
-        initialCaret: Position(3, 3),
-      )));
+    testWidgets('the caret is clamped when the document shrinks', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const SemiCodeView(
+            text: 'aaa\nbbb\nccc',
+            initialCaret: Position(3, 3),
+          ),
+        ),
+      );
       await tester.pump();
 
       // Replace with a one-line document. A caret left at line 3 would be off-screen and
       // would report a position the model rejects.
-      await tester.pumpWidget(_host(const SemiCodeView(
-        text: 'x',
-        initialCaret: Position(3, 3),
-      )));
+      await tester.pumpWidget(
+        _host(const SemiCodeView(text: 'x', initialCaret: Position(3, 3))),
+      );
       await tester.pump();
 
-      final EditorLayerStackView stack =
-          tester.widget<EditorLayerStackView>(find.byKey(const ValueKey<String>('editor-underlays')));
+      final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+        find.byKey(const ValueKey<String>('editor-underlays')),
+      );
       expect(stack.selection.startLineNumber, 1);
       expect(stack.selection.startColumn, 2);
     });
   });
 
   group('blink', () {
-    testWidgets('the ticker keeps repainting while a caret is shown',
-        (WidgetTester tester) async {
+    testWidgets('the ticker keeps repainting while a caret is shown', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'abc')));
       await tester.pump();
 
       // A ticker that never ticks would leave the caret frozen at its first opacity.
       // `pump` advances the clock, so consecutive frames must differ in opacity — checked
       // indirectly: the layer stack is rebuilt (a new `EditorLayer` list) each frame.
-      expect(tester.binding.hasScheduledFrame || tester.binding.transientCallbackCount > 0,
-          isTrue,
-          reason: 'a blink needs scheduled frames');
+      expect(
+        tester.binding.hasScheduledFrame ||
+            tester.binding.transientCallbackCount > 0,
+        isTrue,
+        reason: 'a blink needs scheduled frames',
+      );
     });
 
-    testWidgets('a viewer with no caret schedules no frames',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(_host(
-        const SemiCodeView(text: 'abc', showCaret: false),
-      ));
+    testWidgets('a viewer with no caret schedules no frames', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(const SemiCodeView(text: 'abc', showCaret: false)),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 

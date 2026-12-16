@@ -10,7 +10,8 @@
 - **M0 基础设施完成（2026-12-16）**：上游参考捕获器 `tool/monaco_reference/capture.mjs`、参考快照 `docs/monaco_parity/reference/`（174 个 Monaco 0.57 runtime options、model defaults、三平台键位、4 套内置主题、6 个 VS Code TextMate 主题、5 个布局场景与截图）、gap registry `docs/monaco_parity/gaps.md`（78 条）、Dart 侧默认值对比与 gap 覆盖测试已完成；`flutter test test/monaco` 全绿（998 passed / 118 skipped）。
 - **M0 收尾项**：G-1.1（token 配色）与 G-2.1（折叠/折行坐标）的对照测试与首次失败复现留作 M1 的第一个 PR；`parity_report.dart` 已能报告默认值差异（当前 8 项）。
 - **M0 发现**：Monaco standalone 的真实默认值以 `editor.api.js` 覆盖为准（`wrappingIndent=none`、`glyphMargin=false`、`autoIndent=advanced`、`overviewRulerLanes=2`）；VS Code 1.148 的 180 个 option key 中有 6 个不在 Monaco 0.57 的 `EditorOptions` 中，M8 需单独标注。
-- **下一步**：M1（P0 纠偏）；M1 的第一个 PR 从 G-1.1 token 主题映射与 G-2.1 view line 坐标开始。
+- **M1 进展（2026-12-16，round 1）**：`vs` / `vs-dark` 的 token 主题已切换为 VS Code `light_vs` / `dark_vs` 的 TextMate 主题（`upstream_textmate_themes.dart`，G-1.1）；选区非空时活动端仍绘制光标（G-2.17）；按操作类型切分撤销组（G-3.3）；移动/删除按 code point 处理代理对（G-3.4）。`gaps.md` 中 4 条已 `verified`，M1 剩余 10 条。
+- **下一步**：继续 M1：G-2.1 view line 坐标、G-2.2 缩进参考线、G-7.1 默认值、G-3.1 多光标输入、G-3.2 水平移动折叠、G-3.5 自动 reveal、G-4.1/4.2 平台键位、G-1.2 当前行、G-2.3 默认字体。
 
 ## 已确认的决策（2026-12-16）
 
@@ -139,6 +140,8 @@
 ### M1 — P0 纠偏（15–20 人日）
 
 目标是让“默认打开就看到”的差异消失，并修掉会导致编辑结果错误、光标丢失、撤销错乱的行为问题。
+
+> **M1 主题落地约定**：Monaco 的 `vs` / `vs-dark` 分别使用 VS Code `light_vs` / `dark_vs` 的 TextMate token 主题，以保持主题 id、chrome 色与 Monaco 内置主题的对应关系；VS Code 1.148 自己的默认 `Light 2026` / `Dark 2026` 作为独立命名主题，后续再提供，不替换 `vs` / `vs-dark` 的语义。
 
 1. **主题 token → scope**（G-1.1）
    - 先用 M0 参考捕获器确认 Monaco 0.57 在“TextMate 语法 + 内置 vs/vs-dark 主题”下的真实期望色（避免把 Monarch 规则和 TextMate 规则混为一谈）。

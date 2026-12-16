@@ -20,7 +20,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
-    show PointerHoverEvent, PointerScrollEvent, PointerSignalEvent, kSecondaryButton;
+    show
+        PointerHoverEvent,
+        PointerScrollEvent,
+        PointerSignalEvent,
+        kSecondaryButton;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -115,6 +119,7 @@ class MonacoEditorView extends StatefulWidget {
   });
 
   final Document document;
+
   /// Optional controller. When supplied it becomes the source of truth for
   /// selections (and later content/input); key presses are resolved through the
   /// keybinding table and dispatched as commands on this controller.
@@ -182,13 +187,16 @@ class MonacoEditorView extends StatefulWidget {
   /// the keyboard scroll, and neither of those registers a text-input client. What would
   /// is an `EditableText` in the tree, and there is none.
   final bool focusable;
+
   /// Whether keyboard commands are dispatched. A viewer that hides its caret or
   /// deliberately ignores keys passes false; the controller path otherwise
   /// treats every focusable controller-backed view as keyboard-driven.
   final bool keyboardEnabled;
+
   /// Optional focus node for the editor. When omitted the view creates and
   /// disposes its own.
   final FocusNode? focusNode;
+
   /// Whether the editor requests focus when first mounted; only meaningful
   /// when it is focusable.
   final bool autofocus;
@@ -269,8 +277,12 @@ class MonacoEditorView extends StatefulWidget {
   final bool Function(Position position)? onLinkActivated;
 
   /// Optional last-step span transform (e.g. semantic token colours).
-  final List<SyntaxSpan> Function(int modelLine, String text, List<SyntaxSpan> spans)?
-      transformSpans;
+  final List<SyntaxSpan> Function(
+    int modelLine,
+    String text,
+    List<SyntaxSpan> spans,
+  )?
+  transformSpans;
 
   /// Host keybinding rules; merged with platform defaults (higher weight wins).
   final List<KeybindingRule> extraKeybindings;
@@ -396,10 +408,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final MonacoEditorController? controller = widget.controller;
     if (controller == null) return false;
     final Selection primary = controller.primarySelection;
-    return _selection.set(SelectionState(
-      anchor: primary.getStartPosition(),
-      caret: primary.getPosition(),
-    ));
+    return _selection.set(
+      SelectionState(
+        anchor: primary.getStartPosition(),
+        caret: primary.getPosition(),
+      ),
+    );
   }
 
   void _onControllerChanged(MonacoEditorChange change) {
@@ -810,10 +824,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final MonacoEditorController? controller = widget.controller;
     final Position? start = _columnDragStart;
     if (controller == null || start == null) return;
-    final int startLine =
-        start.lineNumber <= current.lineNumber ? start.lineNumber : current.lineNumber;
-    final int endLine =
-        start.lineNumber <= current.lineNumber ? current.lineNumber : start.lineNumber;
+    final int startLine = start.lineNumber <= current.lineNumber
+        ? start.lineNumber
+        : current.lineNumber;
+    final int endLine = start.lineNumber <= current.lineNumber
+        ? current.lineNumber
+        : start.lineNumber;
     final List<Selection> selections = <Selection>[];
     for (int line = startLine; line <= endLine; line++) {
       final int maxColumn = widget.document.getLineMaxColumn(line);
@@ -835,7 +851,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         HardwareKeyboard.instance.logicalKeysPressed;
     final bool altPressed =
         pressedKeys.contains(LogicalKeyboardKey.altLeft) ||
-            pressedKeys.contains(LogicalKeyboardKey.altRight);
+        pressedKeys.contains(LogicalKeyboardKey.altRight);
     if (altPressed && widget.controller != null && target != null) {
       final MonacoEditorController controller = widget.controller!;
       controller.setSelections(<Selection>[
@@ -999,9 +1015,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         pressed.contains(LogicalKeyboardKey.shiftRight);
     final bool ctrlOrMeta =
         pressed.contains(LogicalKeyboardKey.controlLeft) ||
-            pressed.contains(LogicalKeyboardKey.controlRight) ||
-            pressed.contains(LogicalKeyboardKey.metaLeft) ||
-            pressed.contains(LogicalKeyboardKey.metaRight);
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
     if (event is PointerScrollEvent &&
         ctrlOrMeta &&
         widget.onZoomChange != null) {
@@ -1200,7 +1216,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               if (widget.focusable) _focus.requestFocus();
               _pressPosition = details.localPosition;
               if (widget.onLinkActivated != null && _ctrlOrMetaPressed()) {
-                final Position? target = _modelPositionAt(details.localPosition);
+                final Position? target = _modelPositionAt(
+                  details.localPosition,
+                );
                 if (target != null && widget.onLinkActivated!(target)) {
                   return;
                 }
@@ -1225,8 +1243,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             onPanStart: (DragStartDetails details) {
               if (widget.focusable) _focus.requestFocus();
               if (widget.controller != null && _altPressed()) {
-                final Position? start =
-                    _modelPositionAt(_pressPosition ?? details.localPosition);
+                final Position? start = _modelPositionAt(
+                  _pressPosition ?? details.localPosition,
+                );
                 if (start != null) {
                   _isColumnDragging = true;
                   _columnDragStart = start;
@@ -1269,7 +1288,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             },
             onPanUpdate: (DragUpdateDetails details) {
               if (_isColumnDragging) {
-                final Position? position = _modelPositionAt(details.localPosition);
+                final Position? position = _modelPositionAt(
+                  details.localPosition,
+                );
                 if (position != null) _updateColumnSelection(position);
                 return;
               }

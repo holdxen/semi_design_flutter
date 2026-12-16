@@ -125,8 +125,12 @@ class EditorLayerGeometry {
       lineNumber >= firstVisibleLine && lineNumber <= lastVisibleLine;
 
   /// The text area rect (everything right of the gutter).
-  Rect get textArea =>
-      Rect.fromLTWH(contentLeft, 0, viewport.width - contentLeft, viewport.height);
+  Rect get textArea => Rect.fromLTWH(
+    contentLeft,
+    0,
+    viewport.width - contentLeft,
+    viewport.height,
+  );
 
   /// The full editor rect.
   Rect get fullArea => Rect.fromLTWH(0, 0, viewport.width, viewport.height);

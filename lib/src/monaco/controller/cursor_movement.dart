@@ -18,6 +18,7 @@
 
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
+import '../textbuffer/strings.dart' show nextCharLength, prevCharLength;
 import '../textbuffer/word_character_classifier.dart';
 
 /// The movement intents a keyboard can express.
@@ -87,7 +88,11 @@ Position moveCursor(
     // -------------------------------------------------------------------------
     case CursorMove.left:
       memory?.clear();
-      if (column > 1) return Position(line, column - 1);
+      if (column > 1) {
+        final String content = document.getLineContent(line);
+        final int length = prevCharLength(content, column - 1);
+        return Position(line, column - length);
+      }
       if (line > 1) {
         final int previousLine = line - 1;
         return Position(previousLine, document.getLineMaxColumn(previousLine));
@@ -96,31 +101,51 @@ Position moveCursor(
 
     case CursorMove.right:
       memory?.clear();
-      if (column < maxColumn) return Position(line, column + 1);
+      if (column < maxColumn) {
+        final String content = document.getLineContent(line);
+        final int length = nextCharLength(content, column - 1);
+        return Position(line, column + (length < 1 ? 1 : length));
+      }
       if (line < lineCount) return Position(line + 1, 1);
       return Position(line, column);
 
     case CursorMove.wordLeft:
       memory?.clear();
-      return _seekWord(document, Position(line, column), forward: false,
-          wordSeparators: wordSeparators);
+      return _seekWord(
+        document,
+        Position(line, column),
+        forward: false,
+        wordSeparators: wordSeparators,
+      );
 
     case CursorMove.wordRight:
       memory?.clear();
-      return _seekWord(document, Position(line, column), forward: true,
-          wordSeparators: wordSeparators);
+      return _seekWord(
+        document,
+        Position(line, column),
+        forward: true,
+        wordSeparators: wordSeparators,
+      );
 
     // Select variants move identically; the difference is what the caller does with the
     // returned position, so they are aliases here rather than duplicated logic.
     case CursorMove.wordLeftSelect:
       memory?.clear();
-      return _seekWord(document, Position(line, column), forward: false,
-          wordSeparators: wordSeparators);
+      return _seekWord(
+        document,
+        Position(line, column),
+        forward: false,
+        wordSeparators: wordSeparators,
+      );
 
     case CursorMove.wordRightSelect:
       memory?.clear();
-      return _seekWord(document, Position(line, column), forward: true,
-          wordSeparators: wordSeparators);
+      return _seekWord(
+        document,
+        Position(line, column),
+        forward: true,
+        wordSeparators: wordSeparators,
+      );
 
     // -------------------------------------------------------------------------
     // Vertical
@@ -133,11 +158,21 @@ Position moveCursor(
 
     case CursorMove.pageUp:
       return _moveVertically(
-          document, line, column, -(viewportLines < 1 ? 1 : viewportLines), memory);
+        document,
+        line,
+        column,
+        -(viewportLines < 1 ? 1 : viewportLines),
+        memory,
+      );
 
     case CursorMove.pageDown:
       return _moveVertically(
-          document, line, column, viewportLines < 1 ? 1 : viewportLines, memory);
+        document,
+        line,
+        column,
+        viewportLines < 1 ? 1 : viewportLines,
+        memory,
+      );
 
     // -------------------------------------------------------------------------
     // Line bounds
@@ -155,8 +190,7 @@ Position moveCursor(
       // Toggle: from the first non-whitespace column, Home goes to column 1. This is why
       // it is not simply "first non-whitespace" — pressing Home twice must leave the line.
       final int firstNonWhitespace = _firstNonWhitespaceColumn(document, line);
-      final int target =
-          firstNonWhitespace == 0 ? 1 : firstNonWhitespace;
+      final int target = firstNonWhitespace == 0 ? 1 : firstNonWhitespace;
       return Position(line, column == target ? 1 : target);
 
     // -------------------------------------------------------------------------
@@ -223,8 +257,9 @@ Position _seekWord(
   required bool forward,
   required String wordSeparators,
 }) {
-  final WordCharacterClassifier classifier =
-      getMapForWordSeparators(wordSeparators);
+  final WordCharacterClassifier classifier = getMapForWordSeparators(
+    wordSeparators,
+  );
 
   int line = position.lineNumber;
   int column = position.column;
@@ -332,12 +367,10 @@ int _firstNonWhitespaceColumn(Document document, int line) {
   final String text = document.getLineContent(line);
   for (int i = 0; i < text.length; i++) {
     final int c = text.codeUnitAt(i);
-    if (c != 0x20 /* space */ && c != 0x09 /* tab */) return i + 1;
+    if (c != 0x20 /* space */ && c != 0x09 /* tab */ ) return i + 1;
   }
   return 0;
 }
-
-
 
 /// The word around [position], or null when there is no word there.
 ///
@@ -365,8 +398,9 @@ PositionRange? wordRangeAt(
   int index = position.column.clamp(1, text.length + 1) - 1;
   if (index >= text.length) return null;
 
-  final WordCharacterClassifier classifier =
-      getMapForWordSeparators(wordSeparators);
+  final WordCharacterClassifier classifier = getMapForWordSeparators(
+    wordSeparators,
+  );
 
   // A selection must not span two classes: `foo` and `.` are separate runs even though
   // both are non-whitespace.

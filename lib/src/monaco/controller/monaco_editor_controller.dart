@@ -23,6 +23,7 @@ import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/piece_tree_types.dart' show FindMatch;
 import '../textbuffer/selection.dart';
+import '../textbuffer/strings.dart' show nextCharLength, prevCharLength;
 import '../textbuffer/text_model_search.dart';
 import 'clipboard.dart';
 import 'cursor_collection.dart';
@@ -43,13 +44,15 @@ final class MonacoEditorChange {
   final bool selection;
   final bool options;
   final bool language;
+
   /// True when the change was produced by a command dispatched through
   /// [executeCommand] (keyboard input, actions), false for programmatic
   /// controller mutations such as the `value` setter.
   final bool userInitiated;
 
   @override
-  String toString() => 'MonacoEditorChange(content: $content, '
+  String toString() =>
+      'MonacoEditorChange(content: $content, '
       'selection: $selection, options: $options, language: $language, '
       'userInitiated: $userInitiated)';
 }
@@ -166,19 +169,19 @@ class _MonacoEditorController implements MonacoEditorController {
     LanguageConfigurationRegistry? languageConfigurations,
     DocumentFormattingService? formattingService,
     DocumentRangeFormattingService? rangeFormattingService,
-  })  : assert(
-          !(text != null && model != null),
-          'Pass either text or model to MonacoEditorController, not both.',
-        ),
-        _document = model ?? Document.create(text ?? ''),
-        _ownsDocument = model == null,
-        _languageId = languageId,
-        _options = options,
-        _clipboard = clipboard,
-        _languageConfigurations =
-            languageConfigurations ?? defaultLanguageConfigurations,
-        _formattingService = formattingService,
-        _rangeFormattingService = rangeFormattingService {
+  }) : assert(
+         !(text != null && model != null),
+         'Pass either text or model to MonacoEditorController, not both.',
+       ),
+       _document = model ?? Document.create(text ?? ''),
+       _ownsDocument = model == null,
+       _languageId = languageId,
+       _options = options,
+       _clipboard = clipboard,
+       _languageConfigurations =
+           languageConfigurations ?? defaultLanguageConfigurations,
+       _formattingService = formattingService,
+       _rangeFormattingService = rangeFormattingService {
     _cursors = CursorCollection(_document);
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
@@ -203,6 +206,8 @@ class _MonacoEditorController implements MonacoEditorController {
   /// a half-finished state between buffer mutation and cursor restore.
   bool _suspendModelSync = false;
   bool _userCommandActive = false;
+  String? _activeCommandId;
+  String? _editGroupType;
   final List<List<Selection>> _cursorUndoStack = <List<Selection>>[];
   final List<List<Selection>> _cursorRedoStack = <List<Selection>>[];
   final List<List<Selection>> _smartSelectStack = <List<Selection>>[];
@@ -283,8 +288,9 @@ class _MonacoEditorController implements MonacoEditorController {
     // Smallest single edit: strip the common prefix and suffix. This keeps
     // unchanged regions, decorations and folding ranges stable.
     int prefix = 0;
-    final int minLength =
-        oldValue.length < value.length ? oldValue.length : value.length;
+    final int minLength = oldValue.length < value.length
+        ? oldValue.length
+        : value.length;
     while (prefix < minLength &&
         oldValue.codeUnitAt(prefix) == value.codeUnitAt(prefix)) {
       prefix++;
@@ -308,18 +314,18 @@ class _MonacoEditorController implements MonacoEditorController {
     // longer refer to the same positions.
     final List<({int anchor, int active})> beforeOffsets =
         <({int anchor, int active})>[
-      for (final Selection selection in before)
-        (
-          anchor: _document.getOffsetAt(
-            selection.getStartPosition().lineNumber,
-            selection.getStartPosition().column,
-          ),
-          active: _document.getOffsetAt(
-            selection.getPosition().lineNumber,
-            selection.getPosition().column,
-          ),
-        ),
-    ];
+          for (final Selection selection in before)
+            (
+              anchor: _document.getOffsetAt(
+                selection.getStartPosition().lineNumber,
+                selection.getStartPosition().column,
+              ),
+              active: _document.getOffsetAt(
+                selection.getPosition().lineNumber,
+                selection.getPosition().column,
+              ),
+            ),
+        ];
     List<Selection>? after;
 
     _suspendModelSync = true;
@@ -360,12 +366,14 @@ class _MonacoEditorController implements MonacoEditorController {
               oldEndOffset: oldEndOffset,
               delta: delta,
             );
-            mapped.add(Selection(
-              anchor.lineNumber,
-              anchor.column,
-              active.lineNumber,
-              active.column,
-            ));
+            mapped.add(
+              Selection(
+                anchor.lineNumber,
+                anchor.column,
+                active.lineNumber,
+                active.column,
+              ),
+            );
           }
           _cursors.setSelections(mapped);
           after = _cursors.selections;
@@ -380,8 +388,10 @@ class _MonacoEditorController implements MonacoEditorController {
     }
 
     final List<Selection> afterSelections = after ?? _cursors.selections;
-    final bool selectionChanged =
-        !Selection.selectionsArrEqual(before, afterSelections);
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      afterSelections,
+    );
     _emit(content: true, selection: selectionChanged);
   }
 
@@ -422,9 +432,14 @@ class _MonacoEditorController implements MonacoEditorController {
       _cursors.setSelections(<Selection>[
         _selectionFromOffsets(selectionAnchorOffset, selectionExtentOffset),
       ]);
-      if (closeUndoGroup) _document.pushStackElement();
-      final bool selectionChanged =
-          !Selection.selectionsArrEqual(before, _cursors.selections);
+      if (closeUndoGroup) {
+        _document.pushStackElement();
+        _editGroupType = null;
+      }
+      final bool selectionChanged = !Selection.selectionsArrEqual(
+        before,
+        _cursors.selections,
+      );
       if (selectionChanged) {
         _emit(selection: true, userInitiated: true);
       }
@@ -432,8 +447,9 @@ class _MonacoEditorController implements MonacoEditorController {
     }
 
     int prefix = 0;
-    final int minLength =
-        oldValue.length < newText.length ? oldValue.length : newText.length;
+    final int minLength = oldValue.length < newText.length
+        ? oldValue.length
+        : newText.length;
     while (prefix < minLength &&
         oldValue.codeUnitAt(prefix) == newText.codeUnitAt(prefix)) {
       prefix++;
@@ -452,6 +468,7 @@ class _MonacoEditorController implements MonacoEditorController {
 
     _suspendModelSync = true;
     try {
+      _prepareEditGroup(_activeCommandId ?? 'typing');
       _document.pushEditOperations(
         before,
         <ValidAnnotatedEditOperation>[
@@ -473,21 +490,23 @@ class _MonacoEditorController implements MonacoEditorController {
           // The platform's offsets are against the post-edit text, so resolve
           // them after the buffer has been updated.
           _cursors.setSelections(<Selection>[
-            _selectionFromOffsets(
-              selectionAnchorOffset,
-              selectionExtentOffset,
-            ),
+            _selectionFromOffsets(selectionAnchorOffset, selectionExtentOffset),
           ]);
           after = _cursors.selections;
           return after;
         },
       );
-      if (closeUndoGroup) _document.pushStackElement();
+      if (closeUndoGroup) {
+        _document.pushStackElement();
+        _editGroupType = null;
+      }
     } finally {
       _suspendModelSync = false;
     }
-    final bool selectionChanged =
-        !Selection.selectionsArrEqual(before, after ?? _cursors.selections);
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      after ?? _cursors.selections,
+    );
     _emit(content: true, selection: selectionChanged, userInitiated: true);
     return true;
   }
@@ -532,8 +551,10 @@ class _MonacoEditorController implements MonacoEditorController {
     } else {
       _cursors.clampToDocument();
     }
-    final bool selectionChanged =
-        !Selection.selectionsArrEqual(before, _cursors.selections);
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      _cursors.selections,
+    );
     _emit(
       content: true,
       selection: selectionChanged,
@@ -558,8 +579,11 @@ class _MonacoEditorController implements MonacoEditorController {
     _moveCommand('cursorDown', CursorMove.down);
     _moveCommand('cursorDownSelect', CursorMove.down, extend: true);
     _moveCommand('cursorHome', CursorMove.lineStartNonWhitespace);
-    _moveCommand('cursorHomeSelect', CursorMove.lineStartNonWhitespace,
-        extend: true);
+    _moveCommand(
+      'cursorHomeSelect',
+      CursorMove.lineStartNonWhitespace,
+      extend: true,
+    );
     _moveCommand('cursorLineStart', CursorMove.lineStart);
     _moveCommand('cursorLineStartSelect', CursorMove.lineStart, extend: true);
     _moveCommand('cursorEnd', CursorMove.lineEnd);
@@ -771,18 +795,14 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register(
       'cursorColumnSelectPageUp',
-      (Object? argument) => _addCursor(
-        up: true,
-        steps: _viewportLinesFromArgument(argument),
-      ),
+      (Object? argument) =>
+          _addCursor(up: true, steps: _viewportLinesFromArgument(argument)),
       allowReadOnly: true,
     );
     _register(
       'cursorColumnSelectPageDown',
-      (Object? argument) => _addCursor(
-        up: false,
-        steps: _viewportLinesFromArgument(argument),
-      ),
+      (Object? argument) =>
+          _addCursor(up: false, steps: _viewportLinesFromArgument(argument)),
       allowReadOnly: true,
     );
     _register(
@@ -821,32 +841,20 @@ class _MonacoEditorController implements MonacoEditorController {
         allowReadOnly: false,
       );
     }
-    _register(
-      'editor.action.applyTextEdits',
-      (Object? argument) {
-        if (argument is List<MonacoTextEdit>) {
-          _applyMonacoTextEdits(argument);
-        }
-      },
-      allowReadOnly: false,
-    );
-    _register(
-      'editor.action.dropText',
-      (Object? argument) {
-        if (argument is String && argument.isNotEmpty) {
-          _insertDroppedText(argument);
-        }
-      },
-      allowReadOnly: false,
-    );
-    _register(
-      'editor.action.toggleOvertypeInsertMode',
-      (Object? _) {
-        _options = _options.copyWith(overtype: !_options.overtype);
-        _emit(options: true, userInitiated: true);
-      },
-      allowReadOnly: true,
-    );
+    _register('editor.action.applyTextEdits', (Object? argument) {
+      if (argument is List<MonacoTextEdit>) {
+        _applyMonacoTextEdits(argument);
+      }
+    }, allowReadOnly: false);
+    _register('editor.action.dropText', (Object? argument) {
+      if (argument is String && argument.isNotEmpty) {
+        _insertDroppedText(argument);
+      }
+    }, allowReadOnly: false);
+    _register('editor.action.toggleOvertypeInsertMode', (Object? _) {
+      _options = _options.copyWith(overtype: !_options.overtype);
+      _emit(options: true, userInitiated: true);
+    }, allowReadOnly: true);
     _register(
       'editor.action.smartSelect.expand',
       (Object? _) => _smartSelect(expand: true),
@@ -878,22 +886,18 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _moveCommand(String id, CursorMove move, {bool extend = false}) {
-    _register(
-      id,
-      (Object? argument) {
-        _document.pushStackElement();
-        final int viewportLines = _viewportLinesFromArgument(argument);
-        final bool changed = _cursors.moveSelections(
-          move,
-          extend: extend,
-          viewportLines: viewportLines,
-        );
-        if (changed) {
-          _emit(selection: true, userInitiated: _userCommandActive);
-        }
-      },
-      allowReadOnly: true,
-    );
+    _register(id, (Object? argument) {
+      _document.pushStackElement();
+      final int viewportLines = _viewportLinesFromArgument(argument);
+      final bool changed = _cursors.moveSelections(
+        move,
+        extend: extend,
+        viewportLines: viewportLines,
+      );
+      if (changed) {
+        _emit(selection: true, userInitiated: _userCommandActive);
+      }
+    }, allowReadOnly: true);
   }
 
   int _viewportLinesFromArgument(Object? argument) {
@@ -936,8 +940,7 @@ class _MonacoEditorController implements MonacoEditorController {
       }
       final int lineNumber = selection.getPosition().lineNumber;
       final int lineCount = _document.getLineCount();
-      final int lineStart =
-          _document.getOffsetAt(lineNumber, 1);
+      final int lineStart = _document.getOffsetAt(lineNumber, 1);
       final int lineEnd = lineNumber < lineCount
           ? _document.getOffsetAt(lineNumber + 1, 1)
           : _document.getOffsetAt(
@@ -953,8 +956,12 @@ class _MonacoEditorController implements MonacoEditorController {
     final String value = _document.getValue();
     final String eol = _document.getEOL();
     return ranges
-        .map((({int start, int end}) r) =>
-            value.substring(r.start.clamp(0, value.length), r.end.clamp(0, value.length)))
+        .map(
+          (({int start, int end}) r) => value.substring(
+            r.start.clamp(0, value.length),
+            r.end.clamp(0, value.length),
+          ),
+        )
         .join(eol);
   }
 
@@ -985,23 +992,34 @@ class _MonacoEditorController implements MonacoEditorController {
   void _paste() {
     final MonacoClipboard? clipboard = _clipboard;
     if (clipboard == null) return;
-    unawaited(clipboard.readText().then((String? text) {
-      if (_disposed || text == null) return;
-      final String eol = _document.getEOL();
-      final String normalized =
-          text.replaceAll(RegExp(r'\r\n|\r|\n'), eol);
-      final List<_EditPlan> plans = <_EditPlan>[];
-      for (final Selection selection in _cursors.selections) {
-        final ({int start, int end}) offsets = _selectionOffsets(selection);
-        plans.add(_EditPlan(
-          start: offsets.start,
-          end: offsets.end,
-          text: normalized,
-          caretBase: offsets.start + normalized.length,
-        ));
-      }
-      _applyUserEditPlans(plans);
-    }).catchError((Object _) {}));
+    unawaited(
+      clipboard
+          .readText()
+          .then((String? text) {
+            if (_disposed || text == null) return;
+            final String eol = _document.getEOL();
+            final String normalized = text.replaceAll(
+              RegExp(r'\r\n|\r|\n'),
+              eol,
+            );
+            final List<_EditPlan> plans = <_EditPlan>[];
+            for (final Selection selection in _cursors.selections) {
+              final ({int start, int end}) offsets = _selectionOffsets(
+                selection,
+              );
+              plans.add(
+                _EditPlan(
+                  start: offsets.start,
+                  end: offsets.end,
+                  text: normalized,
+                  caretBase: offsets.start + normalized.length,
+                ),
+              );
+            }
+            _applyUserEditPlans(plans);
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   void _deleteByCharacter({required bool left}) {
@@ -1011,26 +1029,35 @@ class _MonacoEditorController implements MonacoEditorController {
     for (final Selection selection in _cursors.selections) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
       if (offsets.start != offsets.end) {
-        plans.add(_EditPlan(
-          start: offsets.start,
-          end: offsets.end,
-          text: '',
-          caretBase: offsets.start,
-        ));
+        plans.add(
+          _EditPlan(
+            start: offsets.start,
+            end: offsets.end,
+            text: '',
+            caretBase: offsets.start,
+          ),
+        );
       } else if (left && offsets.start > 0) {
-        plans.add(_EditPlan(
-          start: offsets.start - 1,
-          end: offsets.start,
-          text: '',
-          caretBase: offsets.start - 1,
-        ));
+        final int length = prevCharLength(value, offsets.start);
+        final int start = offsets.start - (length < 1 ? 1 : length);
+        plans.add(
+          _EditPlan(
+            start: start,
+            end: offsets.start,
+            text: '',
+            caretBase: start,
+          ),
+        );
       } else if (!left && offsets.end < length) {
-        plans.add(_EditPlan(
-          start: offsets.start,
-          end: offsets.start + 1,
-          text: '',
-          caretBase: offsets.start,
-        ));
+        final int charLength = nextCharLength(value, offsets.start);
+        plans.add(
+          _EditPlan(
+            start: offsets.start,
+            end: offsets.start + (charLength < 1 ? 1 : charLength),
+            text: '',
+            caretBase: offsets.start,
+          ),
+        );
       }
     }
     if (plans.isEmpty) return;
@@ -1042,12 +1069,14 @@ class _MonacoEditorController implements MonacoEditorController {
     for (final Selection selection in _cursors.selections) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
       if (offsets.start != offsets.end) {
-        plans.add(_EditPlan(
-          start: offsets.start,
-          end: offsets.end,
-          text: '',
-          caretBase: offsets.start,
-        ));
+        plans.add(
+          _EditPlan(
+            start: offsets.start,
+            end: offsets.end,
+            text: '',
+            caretBase: offsets.start,
+          ),
+        );
         continue;
       }
       final Position caret = selection.getPosition();
@@ -1062,20 +1091,24 @@ class _MonacoEditorController implements MonacoEditorController {
       );
       if (left) {
         if (targetOffset < offsets.start) {
-          plans.add(_EditPlan(
-            start: targetOffset,
-            end: offsets.start,
-            text: '',
-            caretBase: targetOffset,
-          ));
+          plans.add(
+            _EditPlan(
+              start: targetOffset,
+              end: offsets.start,
+              text: '',
+              caretBase: targetOffset,
+            ),
+          );
         }
       } else if (targetOffset > offsets.end) {
-        plans.add(_EditPlan(
-          start: offsets.end,
-          end: targetOffset,
-          text: '',
-          caretBase: offsets.end,
-        ));
+        plans.add(
+          _EditPlan(
+            start: offsets.end,
+            end: targetOffset,
+            text: '',
+            caretBase: offsets.end,
+          ),
+        );
       }
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
@@ -1085,8 +1118,9 @@ class _MonacoEditorController implements MonacoEditorController {
     final DocumentFormattingService? service = _formattingService;
     if (service == null) return;
     final int version = _document.getVersionId();
-    final List<MonacoTextEdit>? edits =
-        await service.provideFormatting(controller: this);
+    final List<MonacoTextEdit>? edits = await service.provideFormatting(
+      controller: this,
+    );
     if (_disposed || edits == null || edits.isEmpty) return;
     if (_document.getVersionId() != version) return;
     _applyMonacoTextEdits(edits);
@@ -1124,12 +1158,9 @@ class _MonacoEditorController implements MonacoEditorController {
         edit.range.endColumn,
       );
       if (end < start) continue;
-      plans.add(_EditPlan(
-        start: start,
-        end: end,
-        text: edit.newText,
-        caretBase: start,
-      ));
+      plans.add(
+        _EditPlan(start: start, end: end, text: edit.newText, caretBase: start),
+      );
     }
     if (plans.isEmpty) return;
     plans.sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
@@ -1138,12 +1169,13 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _insertDroppedText(String text) {
     final String eol = _document.getEOL();
-    final String normalized =
-        text.replaceAll(RegExp(r'\r\n|\r|\n'), eol);
+    final String normalized = text.replaceAll(RegExp(r'\r\n|\r|\n'), eol);
     final String value = _document.getValue();
-    final ({int start, int end}) offsets =
-        _selectionOffsets(_cursors.primarySelection);
-    final String next = value.substring(0, offsets.start) +
+    final ({int start, int end}) offsets = _selectionOffsets(
+      _cursors.primarySelection,
+    );
+    final String next =
+        value.substring(0, offsets.start) +
         normalized +
         value.substring(offsets.end);
     final int caret = offsets.start + normalized.length;
@@ -1156,9 +1188,7 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _insertTab() {
-    final bool hasSelection = _cursors.selections.any((
-      Selection selection,
-    ) {
+    final bool hasSelection = _cursors.selections.any((Selection selection) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
       return offsets.start != offsets.end;
     });
@@ -1174,21 +1204,23 @@ class _MonacoEditorController implements MonacoEditorController {
       final Position startPosition = _document.getPositionAt(offsets.start);
       final int column = startPosition.column - 1;
       final int spacesToNextStop = tabSize - (column % tabSize);
-      final String indent =
-          insertSpaces ? ' ' * spacesToNextStop : '\t';
-      plans.add(_EditPlan(
-        start: offsets.start,
-        end: offsets.end,
-        text: indent,
-        caretBase: offsets.start + indent.length,
-      ));
+      final String indent = insertSpaces ? ' ' * spacesToNextStop : '\t';
+      plans.add(
+        _EditPlan(
+          start: offsets.start,
+          end: offsets.end,
+          text: indent,
+          caretBase: offsets.start + indent.length,
+        ),
+      );
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
   void _insertNewline() {
-    final LanguageConfiguration? config =
-        _languageConfigurations.get(_languageId);
+    final LanguageConfiguration? config = _languageConfigurations.get(
+      _languageId,
+    );
     final String eol = _document.getEOL();
     final bool insertSpaces = _options.insertSpaces;
     final int tabSize = _options.tabSize <= 0 ? 1 : _options.tabSize;
@@ -1198,7 +1230,9 @@ class _MonacoEditorController implements MonacoEditorController {
     for (final Selection selection in _cursors.selections) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
       final Position startPosition = _document.getPositionAt(offsets.start);
-      final String lineContent = _document.getLineContent(startPosition.lineNumber);
+      final String lineContent = _document.getLineContent(
+        startPosition.lineNumber,
+      );
       int indentEnd = 0;
       while (indentEnd < lineContent.length &&
           (lineContent.codeUnitAt(indentEnd) == 0x20 ||
@@ -1206,13 +1240,17 @@ class _MonacoEditorController implements MonacoEditorController {
         indentEnd++;
       }
       final String currentIndent = lineContent.substring(0, indentEnd);
-      final int caretIndex = (startPosition.column - 1).clamp(0, lineContent.length);
+      final int caretIndex = (startPosition.column - 1).clamp(
+        0,
+        lineContent.length,
+      );
       final String before = lineContent.substring(0, caretIndex);
       final String after = lineContent.substring(caretIndex);
 
       int delta = 0;
       bool handled = false;
-      for (final OnEnterRule rule in config?.onEnterRules ?? const <OnEnterRule>[]) {
+      for (final OnEnterRule rule
+          in config?.onEnterRules ?? const <OnEnterRule>[]) {
         try {
           if (!RegExp(rule.afterPattern).hasMatch(before)) continue;
           if (!RegExp(rule.beforePattern).hasMatch(after)) continue;
@@ -1247,8 +1285,7 @@ class _MonacoEditorController implements MonacoEditorController {
         }
       }
 
-      String nextIndent =
-          _options.autoIndent ? currentIndent : '';
+      String nextIndent = _options.autoIndent ? currentIndent : '';
       if (_options.autoIndent && delta > 0) {
         nextIndent = currentIndent + indentUnit * delta;
       } else if (_options.autoIndent && delta < 0) {
@@ -1261,12 +1298,14 @@ class _MonacoEditorController implements MonacoEditorController {
         nextIndent = nextIndent.substring(0, end);
       }
       final String inserted = eol + nextIndent;
-      plans.add(_EditPlan(
-        start: offsets.start,
-        end: offsets.end,
-        text: inserted,
-        caretBase: offsets.start + inserted.length,
-      ));
+      plans.add(
+        _EditPlan(
+          start: offsets.start,
+          end: offsets.end,
+          text: inserted,
+          caretBase: offsets.start + inserted.length,
+        ),
+      );
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
@@ -1301,8 +1340,10 @@ class _MonacoEditorController implements MonacoEditorController {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
       Selection next = selection;
       if (offsets.start == offsets.end) {
-        final PositionRange? word =
-            wordRangeAt(_document, selection.getPosition());
+        final PositionRange? word = wordRangeAt(
+          _document,
+          selection.getPosition(),
+        );
         if (word != null) {
           next = Selection(
             word.start.lineNumber,
@@ -1352,9 +1393,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final List<Selection> before = _cursors.selections;
     final List<Selection> selections = <Selection>[
       for (int line = range.startLine; line <= range.endLine; line++)
-        Selection.collapsed(
-          Position(line, _document.getLineMaxColumn(line)),
-        ),
+        Selection.collapsed(Position(line, _document.getLineMaxColumn(line))),
     ];
     if (selections.isEmpty) return;
     _cursors.setSelections(selections);
@@ -1390,8 +1429,10 @@ class _MonacoEditorController implements MonacoEditorController {
       final Position position = selection.getPosition();
       final int line = position.lineNumber + (up ? -steps : steps);
       if (line < 1 || line > lineCount) continue;
-      final int column =
-          position.column.clamp(1, _document.getLineMaxColumn(line));
+      final int column = position.column.clamp(
+        1,
+        _document.getLineMaxColumn(line),
+      );
       targets.add(Position(line, column));
     }
     if (targets.isEmpty) return;
@@ -1440,12 +1481,14 @@ class _MonacoEditorController implements MonacoEditorController {
       _pushCursorHistory(before);
       _emit(selection: true, userInitiated: true);
     }
-    return _document.getValueInRange(Range(
-      word.start.lineNumber,
-      word.start.column,
-      word.end.lineNumber,
-      word.end.column,
-    ));
+    return _document.getValueInRange(
+      Range(
+        word.start.lineNumber,
+        word.start.column,
+        word.end.lineNumber,
+        word.end.column,
+      ),
+    );
   }
 
   void _addOccurrence({required bool forward}) {
@@ -1459,7 +1502,10 @@ class _MonacoEditorController implements MonacoEditorController {
       _selectionOrWordText(selectWord: true);
       return;
     }
-    text = _document.getValue().substring(primaryOffsets.start, primaryOffsets.end);
+    text = _document.getValue().substring(
+      primaryOffsets.start,
+      primaryOffsets.end,
+    );
     int referenceStart = primaryOffsets.start;
     int referenceEnd = primaryOffsets.end;
     for (final Selection selection in before) {
@@ -1533,7 +1579,9 @@ class _MonacoEditorController implements MonacoEditorController {
   void _duplicateSelection() {
     final List<Selection> selections = _cursors.selections;
     if (selections.length == 1) {
-      final ({int start, int end}) offsets = _selectionOffsets(selections.first);
+      final ({int start, int end}) offsets = _selectionOffsets(
+        selections.first,
+      );
       if (offsets.start == offsets.end) {
         _copySelectedLines(up: false);
         return;
@@ -1545,13 +1593,15 @@ class _MonacoEditorController implements MonacoEditorController {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
       if (offsets.start == offsets.end) continue;
       final String selected = value.substring(offsets.start, offsets.end);
-      plans.add(_EditPlan(
-        start: offsets.end,
-        end: offsets.end,
-        text: selected,
-        caretBase: offsets.end,
-        caretExtentBase: offsets.end + selected.length,
-      ));
+      plans.add(
+        _EditPlan(
+          start: offsets.end,
+          end: offsets.end,
+          text: selected,
+          caretBase: offsets.end,
+          caretExtentBase: offsets.end + selected.length,
+        ),
+      );
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
@@ -1589,7 +1639,10 @@ class _MonacoEditorController implements MonacoEditorController {
         caret.lineNumber,
         caret.column - 1 < 1 ? 1 : caret.column - 1,
       );
-      final int endOffset = _document.getOffsetAt(caret.lineNumber, caret.column + 1);
+      final int endOffset = _document.getOffsetAt(
+        caret.lineNumber,
+        caret.column + 1,
+      );
       final String swapped = value
           .substring(startOffset, endOffset)
           .split('')
@@ -1612,10 +1665,10 @@ class _MonacoEditorController implements MonacoEditorController {
     final String eol = _document.getEOL();
     final int rangeStart = _document.getOffsetAt(range.startLine, 1);
     final bool atEnd = range.endLine == lineCount;
-    final int rangeEnd =
-        atEnd ? _document.getValue().length : _document.getOffsetAt(range.endLine + 1, 1);
-    final String replacement =
-        newLines.join(eol) + (atEnd ? '' : eol);
+    final int rangeEnd = atEnd
+        ? _document.getValue().length
+        : _document.getOffsetAt(range.endLine + 1, 1);
+    final String replacement = newLines.join(eol) + (atEnd ? '' : eol);
     _applyUserEditPlans(<_EditPlan>[
       _EditPlan(
         start: rangeStart,
@@ -1684,7 +1737,10 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _reverseLines() {
     final ({int startLine, int endLine}) range = _primaryLineRange();
-    final List<String> lines = _lineContents(range.startLine, range.endLine).reversed.toList();
+    final List<String> lines = _lineContents(
+      range.startLine,
+      range.endLine,
+    ).reversed.toList();
     _replaceSelectedLines(lines);
   }
 
@@ -1692,8 +1748,10 @@ class _MonacoEditorController implements MonacoEditorController {
     final Selection selection = _cursors.primarySelection;
     final ({int start, int end}) offsets = _selectionOffsets(selection);
     if (offsets.start == offsets.end) return;
-    final String selected =
-        _document.getValue().substring(offsets.start, offsets.end);
+    final String selected = _document.getValue().substring(
+      offsets.start,
+      offsets.end,
+    );
     final String transformed = transform(selected);
     if (transformed == selected) return;
     _applyUserEditPlans(<_EditPlan>[
@@ -1708,8 +1766,9 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   static List<String> _words(String input) {
-    final String spaced =
-        input.replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (Match m) {
+    final String spaced = input.replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (
+      Match m,
+    ) {
       return '${m.group(1)} ${m.group(2)}';
     });
     return spaced
@@ -1723,7 +1782,10 @@ class _MonacoEditorController implements MonacoEditorController {
     final List<String> words = _words(input);
     if (words.isEmpty) return input;
     return words.first +
-        words.skip(1).map((String w) => w[0].toUpperCase() + w.substring(1)).join();
+        words
+            .skip(1)
+            .map((String w) => w[0].toUpperCase() + w.substring(1))
+            .join();
   }
 
   static String _pascalCase(String input) {
@@ -1735,7 +1797,10 @@ class _MonacoEditorController implements MonacoEditorController {
   static String _titleCase(String input) {
     return input
         .split(' ')
-        .map((String w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1).toLowerCase())
+        .map(
+          (String w) =>
+              w.isEmpty ? w : w[0].toUpperCase() + w.substring(1).toLowerCase(),
+        )
         .join(' ');
   }
 
@@ -1748,9 +1813,9 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   List<String> _lineContents(int startLine, int endLine) => <String>[
-        for (int line = startLine; line <= endLine; line++)
-          _document.getLineContent(line),
-      ];
+    for (int line = startLine; line <= endLine; line++)
+      _document.getLineContent(line),
+  ];
 
   void _deleteSelectedLines() {
     final ({int startLine, int endLine}) range = _primaryLineRange();
@@ -1781,13 +1846,16 @@ class _MonacoEditorController implements MonacoEditorController {
   void _copySelectedLines({required bool up}) {
     final ({int startLine, int endLine}) range = _primaryLineRange();
     final String eol = _document.getEOL();
-    final String selected = _lineContents(range.startLine, range.endLine).join(eol);
+    final String selected = _lineContents(
+      range.startLine,
+      range.endLine,
+    ).join(eol);
     final bool atEnd = range.endLine == _document.getLineCount();
     final int insertAt = up
         ? _document.getOffsetAt(range.startLine, 1)
         : (atEnd
-            ? _document.getValue().length
-            : _document.getOffsetAt(range.endLine + 1, 1));
+              ? _document.getValue().length
+              : _document.getOffsetAt(range.endLine + 1, 1));
     final String inserted = up
         ? '$selected$eol'
         : (atEnd ? '$eol$selected' : '$selected$eol');
@@ -1814,13 +1882,15 @@ class _MonacoEditorController implements MonacoEditorController {
       final int rangeEnd = range.endLine < lineCount
           ? _document.getOffsetAt(range.endLine + 1, 1)
           : _document.getValue().length;
-      final List<String> selected =
-          _lineContents(range.startLine, range.endLine);
+      final List<String> selected = _lineContents(
+        range.startLine,
+        range.endLine,
+      );
       final String previous = _document.getLineContent(previousLine);
       final String selectedText = selected.join(eol);
       final String replacement =
           <String>[...selected, previous].join(eol) +
-              (range.endLine < lineCount ? eol : '');
+          (range.endLine < lineCount ? eol : '');
       _applyUserEditPlans(<_EditPlan>[
         _EditPlan(
           start: rangeStart,
@@ -1837,13 +1907,15 @@ class _MonacoEditorController implements MonacoEditorController {
       final int rangeEnd = nextLine < lineCount
           ? _document.getOffsetAt(nextLine + 1, 1)
           : _document.getValue().length;
-      final List<String> selected =
-          _lineContents(range.startLine, range.endLine);
+      final List<String> selected = _lineContents(
+        range.startLine,
+        range.endLine,
+      );
       final String next = _document.getLineContent(nextLine);
       final String selectedText = selected.join(eol);
       final String replacement =
           <String>[next, ...selected].join(eol) +
-              (nextLine < lineCount ? eol : '');
+          (nextLine < lineCount ? eol : '');
       final int movedStart = rangeStart + next.length + eol.length;
       _applyUserEditPlans(<_EditPlan>[
         _EditPlan(
@@ -1858,8 +1930,10 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _blockComment() {
-    final BlockCommentConfig? block =
-        _languageConfigurations.get(_languageId)?.comments?.blockComment;
+    final BlockCommentConfig? block = _languageConfigurations
+        .get(_languageId)
+        ?.comments
+        ?.blockComment;
     if (block == null || block.start.isEmpty || block.end.isEmpty) return;
     final String value = _document.getValue();
     final List<_EditPlan> plans = <_EditPlan>[];
@@ -1868,12 +1942,14 @@ class _MonacoEditorController implements MonacoEditorController {
       final String selected = value.substring(offsets.start, offsets.end);
       if (selected.isEmpty) {
         final String inserted = block.start + block.end;
-        plans.add(_EditPlan(
-          start: offsets.start,
-          end: offsets.start,
-          text: inserted,
-          caretBase: offsets.start + block.start.length,
-        ));
+        plans.add(
+          _EditPlan(
+            start: offsets.start,
+            end: offsets.start,
+            text: inserted,
+            caretBase: offsets.start + block.start.length,
+          ),
+        );
       } else if (selected.length >= block.start.length + block.end.length &&
           selected.startsWith(block.start) &&
           selected.endsWith(block.end)) {
@@ -1881,22 +1957,27 @@ class _MonacoEditorController implements MonacoEditorController {
           block.start.length,
           selected.length - block.end.length,
         );
-        plans.add(_EditPlan(
-          start: offsets.start,
-          end: offsets.end,
-          text: inner,
-          caretBase: offsets.start,
-          caretExtentBase: offsets.start + inner.length,
-        ));
+        plans.add(
+          _EditPlan(
+            start: offsets.start,
+            end: offsets.end,
+            text: inner,
+            caretBase: offsets.start,
+            caretExtentBase: offsets.start + inner.length,
+          ),
+        );
       } else {
         final String wrapped = block.start + selected + block.end;
-        plans.add(_EditPlan(
-          start: offsets.start,
-          end: offsets.end,
-          text: wrapped,
-          caretBase: offsets.start + block.start.length,
-          caretExtentBase: offsets.start + block.start.length + selected.length,
-        ));
+        plans.add(
+          _EditPlan(
+            start: offsets.start,
+            end: offsets.end,
+            text: wrapped,
+            caretBase: offsets.start + block.start.length,
+            caretExtentBase:
+                offsets.start + block.start.length + selected.length,
+          ),
+        );
       }
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
@@ -1924,12 +2005,14 @@ class _MonacoEditorController implements MonacoEditorController {
       final String content = _document.getLineContent(line);
       final int lineStart = _document.getOffsetAt(line, 1);
       if (indent) {
-        plans.add(_EditPlan(
-          start: lineStart,
-          end: lineStart,
-          text: indentUnit,
-          caretBase: lineStart,
-        ));
+        plans.add(
+          _EditPlan(
+            start: lineStart,
+            end: lineStart,
+            text: indentUnit,
+            caretBase: lineStart,
+          ),
+        );
       } else {
         int remove = 0;
         if (content.startsWith('\t')) {
@@ -1942,12 +2025,14 @@ class _MonacoEditorController implements MonacoEditorController {
           }
         }
         if (remove == 0) continue;
-        plans.add(_EditPlan(
-          start: lineStart,
-          end: lineStart + remove,
-          text: '',
-          caretBase: lineStart,
-        ));
+        plans.add(
+          _EditPlan(
+            start: lineStart,
+            end: lineStart + remove,
+            text: '',
+            caretBase: lineStart,
+          ),
+        );
       }
     }
     if (plans.isNotEmpty) _applyUserEditPlansMappingSelections(plans);
@@ -1981,38 +2066,40 @@ class _MonacoEditorController implements MonacoEditorController {
     for (final _EditPlan plan in plans) {
       final Position start = _document.getPositionAt(plan.start);
       final Position end = _document.getPositionAt(plan.end);
-      operations.add(ValidAnnotatedEditOperation(
-        null,
-        Range(start.lineNumber, start.column, end.lineNumber, end.column),
-        plan.text.isEmpty ? null : plan.text,
-        false,
-        false,
-        false,
-      ));
+      operations.add(
+        ValidAnnotatedEditOperation(
+          null,
+          Range(start.lineNumber, start.column, end.lineNumber, end.column),
+          plan.text.isEmpty ? null : plan.text,
+          false,
+          false,
+          false,
+        ),
+      );
     }
 
     List<Selection>? after;
     _suspendModelSync = true;
     try {
-      _document.pushEditOperations(
-        before,
-        operations,
-        (List<IValidEditOperation> inverse) {
-          final List<Selection> selections = <Selection>[
-            for (final ({int anchor, int extent}) result in mapped)
-              _selectionFromOffsets(result.anchor, result.extent),
-          ];
-          _cursors.setSelections(selections);
-          after = _cursors.selections;
-          return after;
-        },
-      );
+      _document.pushEditOperations(before, operations, (
+        List<IValidEditOperation> inverse,
+      ) {
+        final List<Selection> selections = <Selection>[
+          for (final ({int anchor, int extent}) result in mapped)
+            _selectionFromOffsets(result.anchor, result.extent),
+        ];
+        _cursors.setSelections(selections);
+        after = _cursors.selections;
+        return after;
+      });
       _document.pushStackElement();
     } finally {
       _suspendModelSync = false;
     }
-    final bool selectionChanged =
-        !Selection.selectionsArrEqual(before, after ?? _cursors.selections);
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      after ?? _cursors.selections,
+    );
     _emit(content: true, selection: selectionChanged, userInitiated: true);
     return true;
   }
@@ -2039,8 +2126,10 @@ class _MonacoEditorController implements MonacoEditorController {
     bool addOnly = false,
     bool removeOnly = false,
   }) {
-    final String? token =
-        _languageConfigurations.get(_languageId)?.comments?.lineComment;
+    final String? token = _languageConfigurations
+        .get(_languageId)
+        ?.comments
+        ?.lineComment;
     if (token == null || token.isEmpty) return;
 
     // Unique lines touched by every cursor, excluding a trailing line end at
@@ -2069,7 +2158,8 @@ class _MonacoEditorController implements MonacoEditorController {
         break;
       }
     }
-    final bool removeMode = removeOnly || (toggle && allCommented && anyNonEmpty);
+    final bool removeMode =
+        removeOnly || (toggle && allCommented && anyNonEmpty);
 
     final List<_EditPlan> plans = <_EditPlan>[];
     for (final int line in sortedLines) {
@@ -2089,23 +2179,27 @@ class _MonacoEditorController implements MonacoEditorController {
         int end = indent + token.length;
         if (end < content.length && content.codeUnitAt(end) == 0x20) end++;
         final int start = lineStart + indent;
-        plans.add(_EditPlan(
-          start: start,
-          end: lineStart + end,
-          text: '',
-          caretBase: start,
-        ));
+        plans.add(
+          _EditPlan(
+            start: start,
+            end: lineStart + end,
+            text: '',
+            caretBase: start,
+          ),
+        );
       } else {
         if (addOnly && commented) continue;
         if (commented) continue;
         final int at = lineStart + indent;
         final String inserted = '$token ';
-        plans.add(_EditPlan(
-          start: at,
-          end: at,
-          text: inserted,
-          caretBase: at + inserted.length,
-        ));
+        plans.add(
+          _EditPlan(
+            start: at,
+            end: at,
+            text: inserted,
+            caretBase: at + inserted.length,
+          ),
+        );
       }
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
@@ -2117,20 +2211,23 @@ class _MonacoEditorController implements MonacoEditorController {
   /// reuse the same engine.
   bool _applyUserEditPlans(List<_EditPlan> plans) {
     if (plans.isEmpty) return false;
+    _prepareEditGroup(_activeCommandId ?? 'command');
     final List<Selection> before = _cursors.selections;
     final List<ValidAnnotatedEditOperation> operations =
         <ValidAnnotatedEditOperation>[];
     for (final _EditPlan plan in plans) {
       final Position start = _document.getPositionAt(plan.start);
       final Position end = _document.getPositionAt(plan.end);
-      operations.add(ValidAnnotatedEditOperation(
-        null,
-        Range(start.lineNumber, start.column, end.lineNumber, end.column),
-        plan.text.isEmpty ? null : plan.text,
-        false,
-        false,
-        false,
-      ));
+      operations.add(
+        ValidAnnotatedEditOperation(
+          null,
+          Range(start.lineNumber, start.column, end.lineNumber, end.column),
+          plan.text.isEmpty ? null : plan.text,
+          false,
+          false,
+          false,
+        ),
+      );
     }
     // Compute each plan's final caret offset: its own base plus the delta of
     // edits that start before it.
@@ -2142,32 +2239,33 @@ class _MonacoEditorController implements MonacoEditorController {
     for (final int index in order) {
       resultingAnchors[index] = plans[index].caretBase + earlierDelta;
       resultingExtents[index] =
-          (plans[index].caretExtentBase ?? plans[index].caretBase) + earlierDelta;
-      earlierDelta += plans[index].text.length - (plans[index].end - plans[index].start);
+          (plans[index].caretExtentBase ?? plans[index].caretBase) +
+          earlierDelta;
+      earlierDelta +=
+          plans[index].text.length - (plans[index].end - plans[index].start);
     }
 
     List<Selection>? after;
     _suspendModelSync = true;
     try {
-      _document.pushEditOperations(
-        before,
-        operations,
-        (List<IValidEditOperation> inverse) {
-          final List<Selection> selections = <Selection>[
-            for (int i = 0; i < resultingAnchors.length; i++)
-              _selectionFromOffsets(resultingAnchors[i], resultingExtents[i]),
-          ];
-          _cursors.setSelections(selections);
-          after = _cursors.selections;
-          return after;
-        },
-      );
-      _document.pushStackElement();
+      _document.pushEditOperations(before, operations, (
+        List<IValidEditOperation> inverse,
+      ) {
+        final List<Selection> selections = <Selection>[
+          for (int i = 0; i < resultingAnchors.length; i++)
+            _selectionFromOffsets(resultingAnchors[i], resultingExtents[i]),
+        ];
+        _cursors.setSelections(selections);
+        after = _cursors.selections;
+        return after;
+      });
     } finally {
       _suspendModelSync = false;
     }
-    final bool selectionChanged =
-        !Selection.selectionsArrEqual(before, after ?? _cursors.selections);
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      after ?? _cursors.selections,
+    );
     _emit(content: true, selection: selectionChanged, userInitiated: true);
     return true;
   }
@@ -2176,12 +2274,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final List<Selection> before = _cursors.selections;
     final int lastLine = _document.getLineCount();
     _cursors.setSelections(<Selection>[
-      Selection(
-        1,
-        1,
-        lastLine,
-        _document.getLineMaxColumn(lastLine),
-      ),
+      Selection(1, 1, lastLine, _document.getLineMaxColumn(lastLine)),
     ]);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
@@ -2212,12 +2305,25 @@ class _MonacoEditorController implements MonacoEditorController {
     if (entry == null) return false;
     if (readOnly && !entry.allowReadOnly) return false;
     _userCommandActive = true;
+    final String? previousCommand = _activeCommandId;
+    _activeCommandId = id;
     try {
       entry.handler(argument);
     } finally {
       _userCommandActive = false;
+      _activeCommandId = previousCommand;
     }
     return true;
+  }
+
+  /// Starts/closes undo groups by operation type, mirroring Monaco's
+  /// `shouldPushStackElementBetween`: typing and a following delete are two
+  /// undo steps, while consecutive operations of the same type merge.
+  void _prepareEditGroup(String type) {
+    if (_editGroupType != null && _editGroupType != type) {
+      _document.pushStackElement();
+    }
+    _editGroupType = type;
   }
 
   // ---------------------------------------------------------------------------
@@ -2251,8 +2357,9 @@ class _MonacoEditorController implements MonacoEditorController {
       userInitiated: userInitiated,
     );
     // Copy: a listener may add/remove listeners while handling the event.
-    for (final MonacoEditorListener listener
-        in List<MonacoEditorListener>.of(_listeners)) {
+    for (final MonacoEditorListener listener in List<MonacoEditorListener>.of(
+      _listeners,
+    )) {
       listener(change);
     }
   }

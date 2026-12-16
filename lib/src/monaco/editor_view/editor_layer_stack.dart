@@ -64,8 +64,7 @@ class EditorLayerStack {
 
   /// Replaces the layer occupying [kind], or appends when there is none.
   void replace(EditorLayerKind kind, EditorLayer layer) {
-    final int index =
-        _layers.indexWhere((EditorLayer l) => l.kind == kind);
+    final int index = _layers.indexWhere((EditorLayer l) => l.kind == kind);
     if (index < 0) {
       add(layer);
       return;
@@ -97,8 +96,10 @@ class EditorLayerStack {
   /// Useful for snapshot tests and for compositing the stack into one image
   /// before handing it to the compositor.
   void paintToRecorder(
-      PictureRecorder recorder, EditorLayerContext context,
-      {bool caretOnly = false}) {
+    PictureRecorder recorder,
+    EditorLayerContext context, {
+    bool caretOnly = false,
+  }) {
     final Canvas canvas = Canvas(recorder);
     final EditorLayerContext recorded = EditorLayerContext(
       canvas: canvas,

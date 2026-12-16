@@ -19,7 +19,7 @@
 
 | ID | 级别 | 类型 | 标题 | 里程碑 | 状态 | 关闭测试 |
 |---|---|---|---|---|---|---|
-| G-1.1 | P0 | A | token 规则直接拿 Monaco token 名当 TextMate scope，配色系统性错乱 | M1 | open | |
+| G-1.1 | P0 | A | token 规则直接拿 Monaco token 名当 TextMate scope，配色系统性错乱 | M1 | verified | monaco_builtin_themes_test |
 | G-1.2 | P0 | A | 当前行高亮画成整行实心填充，上游默认是 2px 边框 | M1 | open | |
 | G-1.3 | P1 | A | 光标颜色取 `editor.foreground`，行号颜色用前景色 55% 透明度 | M2 | open | |
 | G-1.4 | P1 | A | 诊断、查找和辅助色大量硬编码，不随主题切换 | M2 | open | |
@@ -46,11 +46,11 @@
 | G-2.14 | P1 | A | 固定行高架构：无自定义行高 / view zone / padding，窗口多 2 行 overscan | M3 | open | |
 | G-2.15 | P2 | A | mouseWheelZoom 改的是 fontSize 而不是 EditorZoom 级别 | M3 | open | |
 | G-2.16 | P2 | A | Rulers 颜色/高度/定位 | M3 | open | |
-| G-2.17 | P0 | A | 存在选区时活动端光标不绘制 | M1 | open | |
+| G-2.17 | P0 | A | 存在选区时活动端光标不绘制 | M1 | verified | caret_visible_test |
 | G-3.1 | P0 | A | 多光标键入 / IME 输入只作用于主光标，并清空其他光标 | M1 | open | |
 | G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | open | |
-| G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | open | |
-| G-3.4 | P0 | A | 代理对（emoji 等）按 UTF-16 code unit 移动/删除 | M1 | open | |
+| G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | verified | undo_grouping_test |
+| G-3.4 | P0 | A | 代理对（emoji 等）按 UTF-16 code unit 移动/删除 | M1 | verified | surrogate_pairs_test |
 | G-3.5 | P0 | A | 键盘移动/翻页/输入后不自动把光标滚动到可见区 | M1 | open | |
 | G-3.6 | P1 | A | cursorUndo 历史采集范围不对 | M4 | open | |
 | G-3.7 | P1 | A | deleteWord 缺空白启发式/自动闭合对删除，且 mac 键位冲突 | M4 | open | |

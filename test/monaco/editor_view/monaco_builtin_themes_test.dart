@@ -72,73 +72,91 @@ void main() {
     });
 
     test('vs token theme resolves defaults and token rules', () {
-      final Theme theme =
-          Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme);
+      final Theme theme = Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme);
       final List<String?> colors = theme.getColorMap();
       final ThemeStyleAttributes defaults = theme.getDefaults();
 
       expect(colors[defaults.backgroundId], '#FFFFFE');
       expect(colors[defaults.foregroundId], '#000000');
 
-      final ScopeStack keyword =
-          ScopeStack.from(<String>['source.dart', 'keyword.control.dart'])!;
+      final ScopeStack keyword = ScopeStack.from(<String>[
+        'source.dart',
+        'keyword.control.dart',
+      ])!;
       expect(colors[theme.match(keyword)!.foregroundId], '#0000FF');
 
-      final ScopeStack comment =
-          ScopeStack.from(<String>['source.dart', 'comment.line.dart'])!;
+      final ScopeStack comment = ScopeStack.from(<String>[
+        'source.dart',
+        'comment.line.dart',
+      ])!;
       expect(colors[theme.match(comment)!.foregroundId], '#008000');
 
-      final ScopeStack string =
-          ScopeStack.from(<String>['source.dart', 'string.quoted.dart'])!;
+      final ScopeStack string = ScopeStack.from(<String>[
+        'source.dart',
+        'string.quoted.dart',
+      ])!;
       expect(colors[theme.match(string)!.foregroundId], '#A31515');
 
-      final ScopeStack number =
-          ScopeStack.from(<String>['source.dart', 'constant.numeric.dart'])!;
+      final ScopeStack number = ScopeStack.from(<String>[
+        'source.dart',
+        'constant.numeric.dart',
+      ])!;
       expect(colors[theme.match(number)!.foregroundId], '#098658');
 
-      final ScopeStack tag =
-          ScopeStack.from(<String>['source.dart', 'entity.name.tag.dart'])!;
+      final ScopeStack tag = ScopeStack.from(<String>[
+        'source.dart',
+        'entity.name.tag.dart',
+      ])!;
       expect(colors[theme.match(tag)!.foregroundId], '#800000');
     });
 
     test('vs-dark token theme resolves defaults and token rules', () {
-      final Theme theme =
-          Theme.createFromRawTheme(MonacoThemes.vsDark.tokenTheme);
+      final Theme theme = Theme.createFromRawTheme(
+        MonacoThemes.vsDark.tokenTheme,
+      );
       final List<String?> colors = theme.getColorMap();
       final ThemeStyleAttributes defaults = theme.getDefaults();
 
       expect(colors[defaults.backgroundId], '#1E1E1E');
       expect(colors[defaults.foregroundId], '#D4D4D4');
 
-      final ScopeStack keyword =
-          ScopeStack.from(<String>['source.dart', 'keyword.control.dart'])!;
+      final ScopeStack keyword = ScopeStack.from(<String>[
+        'source.dart',
+        'keyword.control.dart',
+      ])!;
       expect(colors[theme.match(keyword)!.foregroundId], '#569CD6');
 
-      final ScopeStack comment =
-          ScopeStack.from(<String>['source.dart', 'comment.line.dart'])!;
+      final ScopeStack comment = ScopeStack.from(<String>[
+        'source.dart',
+        'comment.line.dart',
+      ])!;
       expect(colors[theme.match(comment)!.foregroundId], '#6A9955');
 
-      final ScopeStack string =
-          ScopeStack.from(<String>['source.dart', 'string.quoted.dart'])!;
+      final ScopeStack string = ScopeStack.from(<String>[
+        'source.dart',
+        'string.quoted.dart',
+      ])!;
       expect(colors[theme.match(string)!.foregroundId], '#CE9178');
 
-      final ScopeStack number =
-          ScopeStack.from(<String>['source.dart', 'constant.numeric.dart'])!;
+      final ScopeStack number = ScopeStack.from(<String>[
+        'source.dart',
+        'constant.numeric.dart',
+      ])!;
       expect(colors[theme.match(number)!.foregroundId], '#B5CEA8');
     });
 
     test('font style rules are ported', () {
-      final Theme theme =
-          Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme);
-      final ScopeStack strong =
-          ScopeStack.from(<String>['source.dart', 'strong'])!;
-      final ScopeStack emphasis =
-          ScopeStack.from(<String>['source.dart', 'emphasis'])!;
+      final Theme theme = Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme);
+      final ScopeStack strong = ScopeStack.from(<String>[
+        'source.dart',
+        'strong',
+      ])!;
+      final ScopeStack emphasis = ScopeStack.from(<String>[
+        'source.dart',
+        'emphasis',
+      ])!;
 
-      expect(
-        theme.match(strong)!.fontStyle & FontStyle.bold,
-        FontStyle.bold,
-      );
+      expect(theme.match(strong)!.fontStyle & FontStyle.bold, FontStyle.bold);
       expect(
         theme.match(emphasis)!.fontStyle & FontStyle.italic,
         FontStyle.italic,
