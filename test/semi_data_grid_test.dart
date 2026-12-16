@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/semi_data_grid/cells/semi_misc_cells.dart';
 import 'package:semi_design_flutter/src/semi_data_grid/common/semi_math.dart';
+import 'package:semi_design_flutter/src/semi_data_grid/internal/data_grid_overlay_editor/private/semi_markdown_view.dart';
 import 'package:semi_design_flutter/src/semi_data_grid/internal/data_grid/render/semi_data_grid_painter.dart';
 import 'package:semi_design_flutter/src/semi_data_grid/internal/data_grid/render/semi_draw_grid_arg.dart';
 
@@ -210,6 +211,22 @@ class FakeClipboard extends SemiClipboard {
     writtenPlain = textPlain;
     writtenHtml = textHtml;
   }
+}
+
+class _PasteCustomRenderer extends SemiCustomRenderer<int> {
+  const _PasteCustomRenderer();
+
+  @override
+  SemiCellKind get kind => SemiCellKind.custom;
+
+  @override
+  bool isMatch(SemiCustomCell cell) => true;
+
+  @override
+  int? onPasteData(String toPaste, int data) => int.tryParse(toPaste);
+
+  @override
+  void draw(SemiDrawCellArgs args) {}
 }
 
 void main() {
@@ -823,6 +840,59 @@ void main() {
         'a' * 5000,
       );
       expect(makeAccessibilityStringForArray(['a', 'b']), 'a, b');
+    });
+
+    test('custom renderer paste preserves the non-data cell fields', () {
+      const renderer = _PasteCustomRenderer();
+      const cell = SemiCustomCell<int>(
+        data: 1,
+        copyData: 'copy',
+        readonly: false,
+        lastUpdated: 123,
+        style: SemiCellStyle.faded,
+        cursor: SystemMouseCursors.grab,
+        activationBehaviorOverride: SemiCellActivationBehavior.singleClick,
+      );
+      final result =
+          renderer.onPaste('42', cell, const SemiPasteDetails())!
+              as SemiCustomCell<int>;
+      expect(result.data, 42);
+      expect(result.copyData, 'copy');
+      expect(result.readonly, isFalse);
+      expect(result.lastUpdated, 123);
+      expect(result.style, SemiCellStyle.faded);
+      expect(result.cursor, SystemMouseCursors.grab);
+      expect(
+        result.activationBehaviorOverride,
+        SemiCellActivationBehavior.singleClick,
+      );
+    });
+
+    testWidgets('markdown preview strips markup and keeps block structure', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SemiMarkdownView(
+              data:
+                  '# Title\n\n'
+                  'Some **bold**, *italic*, `code` and [link](https://example.com).\n\n'
+                  '- one\n- two\n\n'
+                  '```\ncode block\n```',
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Title'), findsOneWidget);
+      expect(
+        find.textContaining('Some bold, italic, code and link.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('https://'), findsNothing);
+      expect(find.textContaining('• one'), findsOneWidget);
+      expect(find.textContaining('• two'), findsOneWidget);
+      expect(find.text('code block'), findsOneWidget);
     });
   });
 
@@ -1567,6 +1637,31 @@ void main() {
                 cells[y][x],
             ],
         ];
+
+    testWidgets('the clipboard abstraction forwards the HTML payload', (
+      tester,
+    ) async {
+      final html = <String>[];
+      final plain = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          plain.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      final clipboard = SemiClipboard(
+        writeHtml: (value) async => html.add(value),
+      );
+      await clipboard.write(textPlain: 'plain', textHtml: '<b>html</b>');
+      expect(plain, ['plain']);
+      expect(html, ['<b>html</b>']);
+    });
 
     test('copy writes the current range as TSV', () async {
       final fake = FakeClipboard();
@@ -3377,6 +3472,37 @@ void main() {
         // Pixel target 1000 lies above the current view, so it aligns to the
         // header top: scrollY = 1000 - 32 = 968.
         expect(controller.getBounds(null, null)!.y, closeTo(-968, 0.6));
+      });
+
+      testWidgets('scrollTo smooth behavior animates to the target', (
+        tester,
+      ) async {
+        final controller = SemiDataEditorController();
+        await tester.pumpWidget(
+          buildEditor(
+            controller: controller,
+            rows: 100,
+            columnCount: 6,
+            smoothScrollX: true,
+            smoothScrollY: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        controller.scrollTo(
+          2,
+          50,
+          hAlign: SemiScrollAlign.center,
+          behavior: SemiScrollToBehavior.smooth,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final mid = controller.getBounds(2, 50)!;
+        await tester.pumpAndSettle();
+        final end = controller.getBounds(2, 50)!;
+
+        expect(mid.x, greaterThan(end.x + 1));
+        expect(end.x, closeTo((400 - end.width) / 2, 0.6));
       });
 
       testWidgets('remeasureColumns reports business column indices', (

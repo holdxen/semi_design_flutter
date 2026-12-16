@@ -86,6 +86,25 @@ List<KeybindingRule> defaultMonacoKeybindings({
   add(_c(EditorKey.keyA, ctrl: true), 'editor.action.selectAll');
   add(_c(EditorKey.keyA, meta: true), 'editor.action.selectAll');
 
+  // Editing keys.
+  add(_c(EditorKey.backspace), 'deleteLeft');
+  add(_c(EditorKey.delete), 'deleteRight');
+  add(_c(EditorKey.backspace, ctrl: true), 'deleteWordLeft');
+  add(_c(EditorKey.delete, ctrl: true), 'deleteWordRight');
+  if (os == MonacoOperatingSystem.mac) {
+    add(_c(EditorKey.backspace, alt: true), 'deleteWordLeft');
+    add(_c(EditorKey.delete, alt: true), 'deleteWordRight');
+  }
+  add(_c(EditorKey.tab), 'tab');
+  add(_c(EditorKey.keyC, ctrl: true), 'editor.action.clipboardCopyAction');
+  add(_c(EditorKey.keyC, meta: true), 'editor.action.clipboardCopyAction');
+  add(_c(EditorKey.keyX, ctrl: true), 'editor.action.clipboardCutAction');
+  add(_c(EditorKey.keyX, meta: true), 'editor.action.clipboardCutAction');
+  add(_c(EditorKey.keyV, ctrl: true), 'editor.action.clipboardPasteAction');
+  add(_c(EditorKey.keyV, meta: true), 'editor.action.clipboardPasteAction');
+  add(_c(EditorKey.slash, ctrl: true), 'editor.action.commentLine');
+  add(_c(EditorKey.slash, meta: true), 'editor.action.commentLine');
+
   // History.
   add(_c(EditorKey.keyZ, ctrl: true), 'undo');
   add(_c(EditorKey.keyZ, ctrl: true, shift: true), 'redo');

@@ -13,8 +13,8 @@
 | 命令、快捷键、context key | `common/commands`、`browser/coreCommands.ts` | 已支持（命令表、默认键位解析、`when` 表达式、Flutter 键映射、只读拒绝；公开 `addCommand`/`addKeybindingRule` 扩展点留待 M3） | M1 |
 | 控制器与公开 API | `browser/widget/codeEditor` | 已支持（`MonacoEditorController` / `MonacoEditorOptions` / `SemiCodeEditor` / `lib/monaco_editor.dart`；输入桥 M2） | M1 |
 | 文本输入、IME/composition、剪贴板 | `browser/controller/editContext` | 部分（`EditorInputBridge`：焦点连接、平台输入 diff、composition 临时文本与提交合并 undo、newline、preedit 高亮；剪贴板与 delete/backspace 命令未做） | M2 |
-| 剪贴板（copy/cut/paste） | `contrib/clipboard`、`browser/controller/editContext/clipboardUtils.ts` | 未开始 | M2 |
-| 语言配置与自动缩进/括号/注释/行/词操作 | `common/languages`、`contrib/comment`、`contrib/indentation`、`contrib/linesOperations`、`contrib/wordOperations` | 未开始 | M3 |
+| 剪贴板（copy/cut/paste） | `contrib/clipboard`、`browser/controller/editContext/clipboardUtils.ts` | 已支持（controller 命令 + `MonacoClipboard` seam，空选区整行复制/剪切、多光标粘贴；未做语法高亮复制） | M2 |
+| 语言配置与自动缩进/括号/注释/行/词操作 | `common/languages`、`contrib/comment`、`contrib/indentation`、`contrib/linesOperations`、`contrib/wordOperations` | 部分（`LanguageConfiguration` 注册表 + 默认 dart/json/js 配置；行注释 toggle/add/remove 已支持；缩进/自动闭合/行操作未做） | M3 |
 | 查找/替换 | `contrib/find` | 仅模型（`text_model_search.dart`） | M4 |
 | 折叠交互与 provider | `contrib/folding` | 部分（静态折叠模型 + 渲染） | M4 |
 | 多光标、smart select | `contrib/multicursor`、`common/cursor` | 未开始 | M5 |
@@ -82,7 +82,22 @@
 - [x] `MonacoEditorController.applyTextInput`：平台编辑值 → 最小模型编辑、选区、userInitiated
 - [x] `EditorInputBridge`：焦点连接/断开、编辑值镜像、IME composition 临时文本、提交合并 undo、newline
 - [x] `SemiCodeEditor` 接入输入桥与 preedit 高亮
-- [ ] 剪贴板 copy/cut/paste 命令
-- [ ] 退格/删除、Tab、overtype 等基础编辑命令
-- [ ] 真实 macOS/Web IME 手测并记录（M0 遗留）
-- [ ] 组合输入取消/回滚与平台差异矩阵
+- [x] 剪贴板 copy/cut/paste 命令（`MonacoClipboard` seam、空选区整行、多光标粘贴）
+- [x] 退格/删除（deleteLeft/deleteRight，含选区删除）
+- [x] 按词删除（deleteWordLeft/deleteWordRight）与基础 Tab（insertSpaces/tabSize，未做选区整行缩进）
+- [x] 可编辑示例页 `example/lib/pages/code_editor.dart`
+- [ ] overtype、整行删除/缩进等（归 M3）
+- [ ] 真实 macOS/Web IME 手测并记录（M0 遗留；已提供示例页）
+- [x] 组合输入取消/回滚的 Widget 测试
+- [ ] 组合输入各平台差异矩阵
+
+## M3 进行中
+
+- [x] `LanguageConfiguration` 数据结构与注册表（comments/brackets/autoClosingPairs/indentationRules 声明）
+- [x] 默认 dart / json / javascript / typescript 配置；支持 controller 注入自定义注册表
+- [x] 行注释命令 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/ 绑定）
+- [ ] 自动缩进（回车继承缩进、括号后缩进、onEnterRules）
+- [ ] 自动闭合/跳过/成对删除、选区包裹
+- [ ] 块注释
+- [ ] 行操作（移动/复制/删除/合并/排序/大小写）与缩进/反缩进整行
+- [ ] 词操作与光标操作命令补齐

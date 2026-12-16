@@ -31,9 +31,9 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 | 单格/批量编辑、删除、填充 | **已覆盖主路径**。有 `onCellEdited`/`onCellsEdited`、删除拦截、填充柄与方向配置、`onFillPattern` 可取消。 | `G:data-editor/data-editor.tsx:205–217,247–256,668–670` → `F:data_editor/semi_data_editor.dart:1590,2224,3341`、`F:data_editor/semi_key_handler.dart:832` |
 | 编辑校验、覆写浮层编辑器 | **已覆盖高层入口**。`validateCell`（拒绝/改写）与 `provideEditor`（优先于 renderer）都已接到浮层，业务坐标转换有测试。 | `G:data-editor/data-editor.tsx:277–281,478,4321–4327` → `F:data_editor/semi_data_editor.dart:415–436,4091–4112`、`F:internal/data_grid_overlay_editor/semi_data_grid_overlay_editor.dart:123–159,204–219` |
 | 编辑浮层容器与点击外部 | **部分/平台差异**。无 `isOutsideClick` 自定义判定与 portal 宿主等价物。 | `G:data-editor/data-editor.tsx:660–665,698,4325` → `F:data_editor/semi_data_editor.dart:4076–4113` |
-| 批量取数 `getCellsForSelection` | **已覆盖主路径**。同步/异步回调（`FutureOr`，异步分支被 await）与 `true` 自动逐格读取都已支持——Dart 无 union，`true` 形态是 `getCellsForSelectionFromContent` 开关，越界格给 loading cell。上游的 `AbortSignal` 在 Dart 侧没有可传对象，改为编辑器内部的代际守卫：被新请求取代的旧结果不会写进剪贴板。`resolveCellsThunk` 类型存在但无人消费。 | `G:data-editor/use-cells-for-selection.ts:7–67` → `F:data_editor/semi_data_editor.dart:1758–1800`、`F:data_editor/semi_data_editor_fns.dart:19` |
+| 批量取数 `getCellsForSelection` | **已覆盖主路径**。同步/异步回调（`FutureOr`，异步分支被 await）与 `true` 自动逐格读取都已支持——Dart 无 union，`true` 形态是 `getCellsForSelectionFromContent` 开关，越界格给 loading cell。`AbortSignal` 由 Flutter 的 `SemiCancellationSignal` 等价物承载，通过 `getCellsForSelectionWithSignal` 传入；编辑器销毁时 cancel，另有代际守卫保证旧结果不覆盖新结果。 | `G:data-editor/use-cells-for-selection.ts:7–67` → `F:data_editor/semi_data_editor.dart:1758–1800`、`F:internal/data_grid/semi_types.dart:190–222`、`F:data_editor/semi_data_editor_fns.dart:19` |
 | 搜索：内置扫描、受控值/结果、导航与预亮 | **已覆盖主路径**。`searchValue` 驱动输入框，受控结果驱动计数/导航/prelight 高亮（有像素级测试），行标记坐标已剥离。 | `G:internal/data-grid-search/data-grid-search.tsx:111–161,183–199,321–348,491` → `F:data_editor/semi_data_editor.dart:751–871,3755`、`F:internal/data_grid/render/semi_data_grid_painter.dart:359–364` |
-| 复制/粘贴格式与配置 | **部分**。有 TSV、带表头、HTML 解码与系统读取；系统写入仍只有 `text/plain`；无布尔 `onPaste` 简写（回调返回 bool 可替代）；`_paste()` 仍强制要求 `getCellsForSelection`。`keybindings.paste: false` 现在会真正拦住粘贴。 | `G:data-editor/data-editor.tsx:637,3583,3640–3705,3772–3875` → `F:data_editor/semi_clipboard.dart:19–44,123–216`、`F:data_editor/semi_data_editor.dart:3378–3384,4066–4079` |
+| 复制/粘贴格式与配置 | **部分**。有 TSV、带表头、HTML 解码与系统读取；系统写入默认仍是 `text/plain`，新增 `SemiClipboard.writeHtml` 平台钩子可转发 HTML；无布尔 `onPaste` 简写（回调返回 bool 可替代）；`_paste()` 仍强制要求 `getCellsForSelection`。`keybindings.paste: false` 现在会真正拦住粘贴。 | `G:data-editor/data-editor.tsx:637,3583,3640–3705,3772–3875` → `F:data_editor/semi_clipboard.dart:19–52,131–224`、`F:data_editor/semi_data_editor.dart:3378–3384,4066–4079` |
 | 剪切源清除 | **已覆盖**。复制成功后才清源；`onDelete` 未配置→允许、`false`→不清、返回替代选区→按替代范围清；跳过只读；写剪贴板失败时不清理。 | `G:data-editor/data-editor.tsx:3879–3905` → `F:data_editor/semi_clipboard.dart:370–412`、`F:data_editor/semi_data_editor.dart:3341–3360`、`test/semi_data_grid_test.dart:2952–3090` |
 | 行标记下的粘贴 | **已覆盖**。批量粘贴按标记偏移写入、末列不越界；单格粘贴读首数据列。 | `G:data-editor/data-editor.tsx:3695–3705,3723–3765` → `F:data_editor/semi_data_editor.dart:1727–1745,3378–3390`、`test/semi_data_grid_test.dart:3094–3146` |
 | 增加行/列和尾行固定 | **已覆盖主路径**。行/列回调均可返回 `FutureOr` 并被 await，支持 `top/bottom/left/right/index`，等待尺寸增长后选中；`sticky` 计入冻结。差异：上游按退避轮询最长 500ms，Flutter 固定 10 帧。 | `G:data-editor/data-editor.tsx:221–225,291–302,1687–1793` → `F:data_editor/semi_data_editor.dart:1444–1586,1340` |
@@ -76,7 +76,7 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 
 | 场景 | 具体差异与证据 |
 | --- | --- |
-| `AbortSignal` | 调用方拿不到可取消信号，只能自己忽略晚到结果；编辑器内部已保证旧结果不覆盖新结果（`G:data-editor/use-cells-for-selection.ts:57-61` ↔ `F:data_editor/semi_clipboard.dart:300–350`、`F:data_editor/semi_data_editor.dart:3443–3480`）。 |
+| ~~`AbortSignal`~~ | 已由 `SemiCancellationSignal` + `getCellsForSelectionWithSignal` 对齐；另有编辑器内部代际守卫处理旧结果（`F:internal/data_grid/semi_types.dart:190–222`）。 |
 | `initialSize` | 上游只是 `useResizeDetector` 在首次测量前的兜底，避免 0×0 时直接返回空（`G:internal/scrolling-data-grid/infinite-scroller.tsx:19,326-333`）；Flutter 由 `LayoutBuilder` 拿到约束，不存在这个空窗，因此不设等价入口。 |
 
 ## 3. Glide 的 9 个 DataEditorRef 方法逐一对照
@@ -91,7 +91,7 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 | `getBounds` | `(null, null)` 返回 `-scrollX/-scrollY` 起点、含表头与 `overscrollY` 的整个滚动内容；单格返回网格局部坐标。 | 已对齐上游“整个滚动区域”语义。 |
 | `focus` | `gridController.focus()` → `FocusNode.requestFocus`。 | 上游优先恢复语义树逐格焦点；Flutter 只聚焦画布。 |
 | `emit` | 5 个事件齐全；`delete`/fill 复用按键路径使 `onKeyDown` 可取消，`copy`/`paste` 直接调内部函数（与上游 `onCopy`/`onPasteInternal` 一致）；`cut` 刻意不提供（与上游 `EmitEvents` 一致）。 | 已对齐。 |
-| `scrollTo` | 支持 cell/px 目标、`paddingX/Y`、`hAlign/vAlign`、轴向；像素级对齐依赖 `smoothScrollX/Y: true`。 | `behavior: smooth` 仍按即时跳转处理，未做滚动动画。 |
+| `scrollTo` | 支持 cell/px 目标、`paddingX/Y`、`hAlign/vAlign`、轴向；像素级对齐依赖 `smoothScrollX/Y: true`；`behavior: smooth` 用 300ms easeInOut 动画。 | 已对齐；平滑曲线与浏览器原生实现不完全一致。 |
 | `remeasureColumns` | 对每列异步 `_normalSizeColumn`。 | 与上游一致。 |
 | `getMouseArgsForPosition` | 返回**原始**网格坐标（含行标记列）；剥离标记的版本另起 `getBusinessMouseArgsForPosition`。 | 已对齐上游坐标语义。 |
 
@@ -117,7 +117,7 @@ renderer 未提供测量时列宽回退 150，与上游 `defaultSize` 一致（`
 
 ### 4.1 自定义单元格契约
 
-`SemiCustomCell` / `SemiCustomRenderer` 已有 `isMatch`/`onPasteData`/绘制/测宽/`onSelect`/`onClick`/编辑/删除/粘贴，`rendererLookup` 可覆盖内置或加自定义。仍缺：`drawPrep/deprep`、每格 `drawState`、`overrideCursor`；`SemiCustomRenderer.onPaste` 重建时丢失 `lastUpdated/style/activationBehaviorOverride`（`F:cells/semi_cell_types.dart:231–258` ↔ `G:cells/cell-types.ts:16–124`）。
+`SemiCustomCell` / `SemiCustomRenderer` 已有 `isMatch`/`onPasteData`/绘制/测宽/`onSelect`/`onClick`/编辑/删除/粘贴，`rendererLookup` 可覆盖内置或加自定义；`onPaste` 重建现在保留 `lastUpdated/style/cursor/activationBehaviorOverride`。仍缺：`drawPrep/deprep`、每格 `drawState`（`F:cells/semi_cell_types.dart:231–285` ↔ `G:cells/cell-types.ts:16–124`）。
 
 ## 5. Glide `cells` 包与 `source` 包
 

@@ -36,6 +36,7 @@ enum EditorKey {
   keyH,
   keyV,
   keyX,
+  slash,
   keyY,
   keyZ,
   f3,

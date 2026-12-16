@@ -274,9 +274,13 @@ abstract class SemiCustomRenderer<T> extends SemiCellRenderer {
       copyData: cell.copyData,
       readonly: cell.readonly,
       allowOverlay: cell.allowOverlay,
+      lastUpdated: cell.lastUpdated,
+      style: cell.style,
       span: cell.span,
       contentAlign: cell.contentAlign,
+      cursor: cell.cursor,
       themeOverride: cell.themeOverride,
+      activationBehaviorOverride: cell.activationBehaviorOverride,
     );
   }
 }
@@ -394,6 +398,10 @@ typedef SemiImageEditorBuilder = Widget Function({
   VoidCallback? onEditClick,
 });
 
+/// Flutter equivalent of upstream's `markdownDivCreateNode`: builds the
+/// preview widget from raw Markdown source.
+typedef SemiMarkdownViewBuilder = Widget Function(String markdown);
+
 /// `ProvideEditorComponent` props.
 class SemiEditorProps {
   const SemiEditorProps({
@@ -408,6 +416,7 @@ class SemiEditorProps {
     this.isValid = true,
     this.activation,
     this.imageEditorOverride,
+    this.markdownViewBuilder,
   });
 
   final SemiGridCell value;
@@ -431,6 +440,9 @@ class SemiEditorProps {
   /// `imageEditorOverride` (`data-grid-overlay-editor.tsx:237`): replaces the
   /// built-in image viewer when an image cell opens its overlay.
   final SemiImageEditorBuilder? imageEditorOverride;
+
+  /// `markdownDivCreateNode`: replaces the built-in Markdown preview.
+  final SemiMarkdownViewBuilder? markdownViewBuilder;
 }
 
 /// `movement?: readonly [-1 | 0 | 1, -1 | 0 | 1]`

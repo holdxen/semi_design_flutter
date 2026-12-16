@@ -13,11 +13,15 @@
 //  * Model edits restore cursor state through the existing Document undo stack;
 //    the Document reports post-edit/undo selection in its content event.
 
+import 'dart:async';
+
+import '../language/language_configuration.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/model_types.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
+import 'clipboard.dart';
 import 'cursor_collection.dart';
 import 'cursor_movement.dart';
 import 'editor_options.dart';
@@ -59,12 +63,16 @@ abstract interface class MonacoEditorController {
     String languageId = 'plaintext',
     MonacoEditorOptions options = const MonacoEditorOptions(),
     Document? model,
+    MonacoClipboard? clipboard,
+    LanguageConfigurationRegistry? languageConfigurations,
   }) {
     return _MonacoEditorController(
       text: text,
       languageId: languageId,
       options: options,
       model: model,
+      clipboard: clipboard,
+      languageConfigurations: languageConfigurations,
     );
   }
 
@@ -136,6 +144,8 @@ class _MonacoEditorController implements MonacoEditorController {
     String languageId = 'plaintext',
     MonacoEditorOptions options = const MonacoEditorOptions(),
     Document? model,
+    MonacoClipboard? clipboard,
+    LanguageConfigurationRegistry? languageConfigurations,
   })  : assert(
           !(text != null && model != null),
           'Pass either text or model to MonacoEditorController, not both.',
@@ -143,7 +153,10 @@ class _MonacoEditorController implements MonacoEditorController {
         _document = model ?? Document.create(text ?? ''),
         _ownsDocument = model == null,
         _languageId = languageId,
-        _options = options {
+        _options = options,
+        _clipboard = clipboard,
+        _languageConfigurations =
+            languageConfigurations ?? defaultLanguageConfigurations {
     _cursors = CursorCollection(_document);
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
@@ -155,6 +168,8 @@ class _MonacoEditorController implements MonacoEditorController {
   String _languageId;
   MonacoEditorOptions _options;
   late CursorCollection _cursors;
+  final MonacoClipboard? _clipboard;
+  final LanguageConfigurationRegistry _languageConfigurations;
   late void Function(DocumentContentChangedEvent) _documentListener;
   final List<MonacoEditorListener> _listeners = <MonacoEditorListener>[];
   final Map<String, _CommandEntry> _commands = <String, _CommandEntry>{};
@@ -537,6 +552,61 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register('undo', (Object? _) => _document.undo(), allowReadOnly: false);
     _register('redo', (Object? _) => _document.redo(), allowReadOnly: false);
+
+    _register(
+      'deleteLeft',
+      (Object? _) => _deleteByCharacter(left: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteRight',
+      (Object? _) => _deleteByCharacter(left: false),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteWordLeft',
+      (Object? _) => _deleteByWord(left: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteWordRight',
+      (Object? _) => _deleteByWord(left: false),
+      allowReadOnly: false,
+    );
+    _register('tab', (Object? _) => _insertTab(), allowReadOnly: false);
+    _register(
+      'editor.action.commentLine',
+      (Object? _) => _commentSelection(toggle: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.addCommentLine',
+      (Object? _) => _commentSelection(addOnly: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.removeCommentLine',
+      (Object? _) => _commentSelection(removeOnly: true),
+      allowReadOnly: false,
+    );
+
+    if (_clipboard != null) {
+      _register(
+        'editor.action.clipboardCopyAction',
+        (Object? _) => _copy(),
+        allowReadOnly: true,
+      );
+      _register(
+        'editor.action.clipboardCutAction',
+        (Object? _) => _cut(),
+        allowReadOnly: false,
+      );
+      _register(
+        'editor.action.clipboardPasteAction',
+        (Object? _) => _paste(),
+        allowReadOnly: false,
+      );
+    }
   }
 
   void _moveCommand(String id, CursorMove move, {bool extend = false}) {
@@ -565,6 +635,338 @@ class _MonacoEditorController implements MonacoEditorController {
       if (value is int) return value;
     }
     return 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Clipboard and basic edit commands (M2)
+  // ---------------------------------------------------------------------------
+
+  ({int start, int end}) _selectionOffsets(Selection selection) {
+    final int anchor = _document.getOffsetAt(
+      selection.getStartPosition().lineNumber,
+      selection.getStartPosition().column,
+    );
+    final int extent = _document.getOffsetAt(
+      selection.getPosition().lineNumber,
+      selection.getPosition().column,
+    );
+    return anchor <= extent
+        ? (start: anchor, end: extent)
+        : (start: extent, end: anchor);
+  }
+
+  /// Ranges copied/cut for the current selection set. An empty selection
+  /// copies/cuts the current line, including its line break unless it is the
+  /// last line (Monaco's empty-selection clipboard behaviour).
+  List<({int start, int end})> _clipboardRanges() {
+    final List<({int start, int end})> ranges = <({int start, int end})>[];
+    for (final Selection selection in _cursors.selections) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      if (offsets.start != offsets.end) {
+        ranges.add(offsets);
+        continue;
+      }
+      final int lineNumber = selection.getPosition().lineNumber;
+      final int lineCount = _document.getLineCount();
+      final int lineStart =
+          _document.getOffsetAt(lineNumber, 1);
+      final int lineEnd = lineNumber < lineCount
+          ? _document.getOffsetAt(lineNumber + 1, 1)
+          : _document.getOffsetAt(
+              lineNumber,
+              _document.getLineMaxColumn(lineNumber),
+            );
+      ranges.add((start: lineStart, end: lineEnd));
+    }
+    return ranges;
+  }
+
+  String _clipboardText(List<({int start, int end})> ranges) {
+    final String value = _document.getValue();
+    final String eol = _document.getEOL();
+    return ranges
+        .map((({int start, int end}) r) =>
+            value.substring(r.start.clamp(0, value.length), r.end.clamp(0, value.length)))
+        .join(eol);
+  }
+
+  void _writeClipboard(String text) {
+    final MonacoClipboard? clipboard = _clipboard;
+    if (clipboard == null) return;
+    unawaited(clipboard.writeText(text).catchError((Object _) {}));
+  }
+
+  void _copy() {
+    _writeClipboard(_clipboardText(_clipboardRanges()));
+  }
+
+  void _cut() {
+    final List<({int start, int end})> ranges = _clipboardRanges();
+    _writeClipboard(_clipboardText(ranges));
+    _applyUserEditPlans(<_EditPlan>[
+      for (final ({int start, int end}) range in ranges)
+        _EditPlan(
+          start: range.start,
+          end: range.end,
+          text: '',
+          caretBase: range.start,
+        ),
+    ]);
+  }
+
+  void _paste() {
+    final MonacoClipboard? clipboard = _clipboard;
+    if (clipboard == null) return;
+    unawaited(clipboard.readText().then((String? text) {
+      if (_disposed || text == null) return;
+      final String eol = _document.getEOL();
+      final String normalized =
+          text.replaceAll(RegExp(r'\r\n|\r|\n'), eol);
+      final List<_EditPlan> plans = <_EditPlan>[];
+      for (final Selection selection in _cursors.selections) {
+        final ({int start, int end}) offsets = _selectionOffsets(selection);
+        plans.add(_EditPlan(
+          start: offsets.start,
+          end: offsets.end,
+          text: normalized,
+          caretBase: offsets.start + normalized.length,
+        ));
+      }
+      _applyUserEditPlans(plans);
+    }).catchError((Object _) {}));
+  }
+
+  void _deleteByCharacter({required bool left}) {
+    final String value = _document.getValue();
+    final int length = value.length;
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final Selection selection in _cursors.selections) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      if (offsets.start != offsets.end) {
+        plans.add(_EditPlan(
+          start: offsets.start,
+          end: offsets.end,
+          text: '',
+          caretBase: offsets.start,
+        ));
+      } else if (left && offsets.start > 0) {
+        plans.add(_EditPlan(
+          start: offsets.start - 1,
+          end: offsets.start,
+          text: '',
+          caretBase: offsets.start - 1,
+        ));
+      } else if (!left && offsets.end < length) {
+        plans.add(_EditPlan(
+          start: offsets.start,
+          end: offsets.start + 1,
+          text: '',
+          caretBase: offsets.start,
+        ));
+      }
+    }
+    if (plans.isEmpty) return;
+    _applyUserEditPlans(plans);
+  }
+
+  void _deleteByWord({required bool left}) {
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final Selection selection in _cursors.selections) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      if (offsets.start != offsets.end) {
+        plans.add(_EditPlan(
+          start: offsets.start,
+          end: offsets.end,
+          text: '',
+          caretBase: offsets.start,
+        ));
+        continue;
+      }
+      final Position caret = selection.getPosition();
+      final Position target = moveCursor(
+        _document,
+        caret,
+        move: left ? CursorMove.wordLeft : CursorMove.wordRight,
+      );
+      final int targetOffset = _document.getOffsetAt(
+        target.lineNumber,
+        target.column,
+      );
+      if (left) {
+        if (targetOffset < offsets.start) {
+          plans.add(_EditPlan(
+            start: targetOffset,
+            end: offsets.start,
+            text: '',
+            caretBase: targetOffset,
+          ));
+        }
+      } else if (targetOffset > offsets.end) {
+        plans.add(_EditPlan(
+          start: offsets.end,
+          end: targetOffset,
+          text: '',
+          caretBase: offsets.end,
+        ));
+      }
+    }
+    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  void _insertTab() {
+    final bool insertSpaces = _options.insertSpaces;
+    final int tabSize = _options.tabSize <= 0 ? 1 : _options.tabSize;
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final Selection selection in _cursors.selections) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      final Position startPosition = _document.getPositionAt(offsets.start);
+      final int column = startPosition.column - 1;
+      final int spacesToNextStop = tabSize - (column % tabSize);
+      final String indent =
+          insertSpaces ? ' ' * spacesToNextStop : '\t';
+      plans.add(_EditPlan(
+        start: offsets.start,
+        end: offsets.end,
+        text: indent,
+        caretBase: offsets.start + indent.length,
+      ));
+    }
+    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  void _commentSelection({
+    bool toggle = false,
+    bool addOnly = false,
+    bool removeOnly = false,
+  }) {
+    final String? token =
+        _languageConfigurations.get(_languageId)?.comments?.lineComment;
+    if (token == null || token.isEmpty) return;
+
+    // Unique lines touched by every cursor, excluding a trailing line end at
+    // column 1 (selecting a line break must not comment the next line).
+    final Set<int> lines = <int>{};
+    for (final Selection selection in _cursors.selections) {
+      int startLine = selection.startLineNumber;
+      int endLine = selection.endLineNumber;
+      if (endLine > startLine && selection.endColumn == 1) endLine--;
+      for (int line = startLine; line <= endLine; line++) {
+        lines.add(line);
+      }
+    }
+    if (lines.isEmpty) return;
+    final List<int> sortedLines = lines.toList()..sort();
+
+    bool anyNonEmpty = false;
+    bool allCommented = true;
+    for (final int line in sortedLines) {
+      final String content = _document.getLineContent(line);
+      final String trimmed = content.trimLeft();
+      if (trimmed.isEmpty) continue;
+      anyNonEmpty = true;
+      if (!trimmed.startsWith(token)) {
+        allCommented = false;
+        break;
+      }
+    }
+    final bool removeMode = removeOnly || (toggle && allCommented && anyNonEmpty);
+
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final int line in sortedLines) {
+      final String content = _document.getLineContent(line);
+      int indent = 0;
+      while (indent < content.length &&
+          (content.codeUnitAt(indent) == 0x20 ||
+              content.codeUnitAt(indent) == 0x09)) {
+        indent++;
+      }
+      final String trimmed = content.substring(indent);
+      final bool commented = trimmed.startsWith(token);
+      final int lineStart = _document.getOffsetAt(line, 1);
+
+      if (removeMode) {
+        if (!commented) continue;
+        int end = indent + token.length;
+        if (end < content.length && content.codeUnitAt(end) == 0x20) end++;
+        final int start = lineStart + indent;
+        plans.add(_EditPlan(
+          start: start,
+          end: lineStart + end,
+          text: '',
+          caretBase: start,
+        ));
+      } else {
+        if (addOnly && commented) continue;
+        if (commented) continue;
+        final int at = lineStart + indent;
+        final String inserted = '$token ';
+        plans.add(_EditPlan(
+          start: at,
+          end: at,
+          text: inserted,
+          caretBase: at + inserted.length,
+        ));
+      }
+    }
+    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  /// Applies several non-overlapping user edits as one undo element and
+  /// collapses every cursor onto [ _EditPlan.caretBase ] plus the delta of
+  /// earlier edits. Used by delete/cut/paste; multi-cursor editing (M5) will
+  /// reuse the same engine.
+  bool _applyUserEditPlans(List<_EditPlan> plans) {
+    if (plans.isEmpty) return false;
+    final List<Selection> before = _cursors.selections;
+    final List<ValidAnnotatedEditOperation> operations =
+        <ValidAnnotatedEditOperation>[];
+    for (final _EditPlan plan in plans) {
+      final Position start = _document.getPositionAt(plan.start);
+      final Position end = _document.getPositionAt(plan.end);
+      operations.add(ValidAnnotatedEditOperation(
+        null,
+        Range(start.lineNumber, start.column, end.lineNumber, end.column),
+        plan.text.isEmpty ? null : plan.text,
+        false,
+        false,
+        false,
+      ));
+    }
+    // Compute each plan's final caret offset: its own base plus the delta of
+    // edits that start before it.
+    final List<int> order = List<int>.generate(plans.length, (int i) => i)
+      ..sort((int a, int b) => plans[a].start.compareTo(plans[b].start));
+    final List<int> resultingOffsets = List<int>.filled(plans.length, 0);
+    int earlierDelta = 0;
+    for (final int index in order) {
+      resultingOffsets[index] = plans[index].caretBase + earlierDelta;
+      earlierDelta += plans[index].text.length - (plans[index].end - plans[index].start);
+    }
+
+    List<Selection>? after;
+    _suspendModelSync = true;
+    try {
+      _document.pushEditOperations(
+        before,
+        operations,
+        (List<IValidEditOperation> inverse) {
+          final List<Selection> selections = <Selection>[
+            for (final int offset in resultingOffsets)
+              _selectionFromOffsets(offset, offset),
+          ];
+          _cursors.setSelections(selections);
+          after = _cursors.selections;
+          return after;
+        },
+      );
+      _document.pushStackElement();
+    } finally {
+      _suspendModelSync = false;
+    }
+    final bool selectionChanged =
+        !Selection.selectionsArrEqual(before, after ?? _cursors.selections);
+    _emit(content: true, selection: selectionChanged, userInitiated: true);
+    return true;
   }
 
   void _selectAll() {
@@ -658,4 +1060,18 @@ class _MonacoEditorController implements MonacoEditorController {
     _document.removeContentListener(_documentListener);
     if (_ownsDocument) _document.dispose();
   }
+}
+
+class _EditPlan {
+  const _EditPlan({
+    required this.start,
+    required this.end,
+    required this.text,
+    required this.caretBase,
+  });
+
+  final int start;
+  final int end;
+  final String text;
+  final int caretBase;
 }

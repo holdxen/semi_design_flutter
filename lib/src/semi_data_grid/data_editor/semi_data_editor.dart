@@ -745,6 +745,13 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   Duration _lastInertiaTick = Duration.zero;
   Offset _inertiaVelocity = Offset.zero;
 
+  /// `scrollTo(..., { behavior: "smooth" })` animation.
+  late final Ticker _smoothScrollTicker;
+  Offset? _smoothScrollFrom;
+  Offset? _smoothScrollTo;
+  Duration? _smoothScrollStart;
+  static const Duration _smoothScrollDuration = Duration(milliseconds: 300);
+
   // Horizontal scrollbar overlay. The grid has no `Scrollable`, so its
   // scrollbar is painted on top of the canvas and driven by the same
   // `_scrollX`/`_maxScrollX` pair the rest of the editor uses.
@@ -775,6 +782,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     _searchAnimatingOut = _showSearch;
     _autoscrollTicker = createTicker(_onAutoscrollTick);
     _inertiaTicker = createTicker(_onInertiaTick);
+    _smoothScrollTicker = createTicker(_onSmoothScrollTick);
 
     // `useInitialScrollOffset` (`use-initial-scroll-offset.ts:38-71`): the
     // offsets only take effect once the viewport exists, so they are applied
@@ -803,6 +811,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     _searchFocusNode.dispose();
     _autoscrollTicker.dispose();
     _inertiaTicker.dispose();
+    _smoothScrollTicker.dispose();
     _scrollbarActivityTimer?.cancel();
     super.dispose();
   }
@@ -2619,12 +2628,20 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     }
 
     if (scrollX == 0 && scrollY == 0) return;
-    setState(() {
-      _scrollX = clampDouble(_scrollX + scrollX, 0, _maxScrollX);
-      _scrollY = clampDouble(_scrollY + scrollY, 0, _maxScrollY);
-    });
-    _applyScroll();
-    _bumpScrollbarActivity();
+    final targetX = clampDouble(_scrollX + scrollX, 0, _maxScrollX);
+    final targetY = clampDouble(_scrollY + scrollY, 0, _maxScrollY);
+    if (targetX == _scrollX && targetY == _scrollY) return;
+    if (behavior == SemiScrollToBehavior.smooth) {
+      _startSmoothScrollTo(Offset(targetX, targetY));
+    } else {
+      _stopSmoothScroll();
+      setState(() {
+        _scrollX = targetX;
+        _scrollY = targetY;
+      });
+      _applyScroll();
+      _bumpScrollbarActivity();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -4019,6 +4036,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   };
 
   void _scrollBy(Offset delta) {
+    _stopSmoothScroll();
     final nextX = clampDouble(_scrollX + delta.dx, 0, _maxScrollX);
     final nextY = clampDouble(_scrollY + delta.dy, 0, _maxScrollY);
     if (nextX == _scrollX && nextY == _scrollY) return;
@@ -4028,6 +4046,48 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     });
     _applyScroll();
     _bumpScrollbarActivity();
+  }
+
+  void _startSmoothScrollTo(Offset target) {
+    _smoothScrollFrom = Offset(_scrollX, _scrollY);
+    _smoothScrollTo = target;
+    _smoothScrollStart = null;
+    if (!_smoothScrollTicker.isActive) _smoothScrollTicker.start();
+  }
+
+  void _stopSmoothScroll() {
+    _smoothScrollFrom = null;
+    _smoothScrollTo = null;
+    _smoothScrollStart = null;
+    if (_smoothScrollTicker.isActive) _smoothScrollTicker.stop();
+  }
+
+  void _onSmoothScrollTick(Duration elapsed) {
+    if (!mounted) return;
+    final from = _smoothScrollFrom;
+    final to = _smoothScrollTo;
+    if (from == null || to == null) {
+      _stopSmoothScroll();
+      return;
+    }
+    if (_smoothScrollStart == null) {
+      _smoothScrollStart = elapsed;
+      return;
+    }
+    final progress =
+        ((elapsed - _smoothScrollStart!).inMicroseconds /
+                _smoothScrollDuration.inMicroseconds)
+            .clamp(0.0, 1.0);
+    final eased = Curves.easeInOut.transform(progress);
+    setState(() {
+      _scrollX = from.dx + (to.dx - from.dx) * eased;
+      _scrollY = from.dy + (to.dy - from.dy) * eased;
+    });
+    _applyScroll();
+    if (progress >= 1) {
+      _stopSmoothScroll();
+      _bumpScrollbarActivity();
+    }
   }
 
   void _startInertia(Offset velocity) {

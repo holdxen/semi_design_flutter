@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../../cells/semi_cell_types.dart';
 import '../../growing_entry/semi_growing_entry.dart';
+import 'semi_markdown_view.dart';
 
 /// `MarkdownOverlayEditor` (`markdown-overlay-editor.tsx:27-64`).
 ///
-/// Web previews through `MarkdownDiv`; the Flutter port shows the markdown
-/// source instead until the cell is edited, because no markdown renderer is
-/// part of this package yet.
+/// Web previews through `MarkdownDiv`; the Flutter port renders a small
+/// built-in Markdown view ([SemiMarkdownView]) until the cell is edited.
 class SemiMarkdownOverlayEditor extends StatefulWidget {
   const SemiMarkdownOverlayEditor({
     super.key,
@@ -33,8 +33,7 @@ class SemiMarkdownOverlayEditor extends StatefulWidget {
       _SemiMarkdownOverlayEditorState();
 }
 
-class _SemiMarkdownOverlayEditorState
-    extends State<SemiMarkdownOverlayEditor> {
+class _SemiMarkdownOverlayEditorState extends State<SemiMarkdownOverlayEditor> {
   late bool _editMode;
 
   @override
@@ -76,10 +75,11 @@ class _SemiMarkdownOverlayEditorState
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
-          child: Text(
-            widget.value.data,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 240),
+            child: SingleChildScrollView(
+              child: SemiMarkdownView(data: widget.value.data),
+            ),
           ),
         ),
         if (!readonly) ...[

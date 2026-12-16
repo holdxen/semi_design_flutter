@@ -111,6 +111,28 @@ void main() {
       expect(linux.resolve(chord(EditorKey.arrowLeft, meta: true)), isNull);
     });
 
+    test('editing keys map to delete and clipboard commands', () {
+      expect(mac.resolve(chord(EditorKey.backspace)), 'deleteLeft');
+      expect(mac.resolve(chord(EditorKey.delete)), 'deleteRight');
+      expect(mac.resolve(chord(EditorKey.keyC, meta: true)),
+          'editor.action.clipboardCopyAction');
+      expect(linux.resolve(chord(EditorKey.keyX, ctrl: true)),
+          'editor.action.clipboardCutAction');
+      expect(linux.resolve(chord(EditorKey.keyV, ctrl: true)),
+          'editor.action.clipboardPasteAction');
+      expect(mac.resolve(chord(EditorKey.tab)), 'tab');
+      expect(linux.resolve(chord(EditorKey.backspace, ctrl: true)),
+          'deleteWordLeft');
+      expect(mac.resolve(chord(EditorKey.backspace, alt: true)),
+          'deleteWordLeft');
+      expect(linux.resolve(chord(EditorKey.delete, ctrl: true)),
+          'deleteWordRight');
+      expect(mac.resolve(chord(EditorKey.slash, meta: true)),
+          'editor.action.commentLine');
+      expect(linux.resolve(chord(EditorKey.slash, ctrl: true)),
+          'editor.action.commentLine');
+    });
+
     test('select all and history', () {
       expect(mac.resolve(chord(EditorKey.keyA, meta: true)), 'editor.action.selectAll');
       expect(linux.resolve(chord(EditorKey.keyA, ctrl: true)), 'editor.action.selectAll');

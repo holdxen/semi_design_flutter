@@ -222,6 +222,28 @@ void inputTests() {
     expect(controller.value, 'abc');
   });
 
+  testWidgets('a cancelled composition restores the pre-composition text', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+
+    await _pumpEditor(tester, controller, focus);
+    _input(tester, 'abcni', caret: 5, composing: const TextRange(start: 3, end: 5));
+    await tester.pump();
+    expect(controller.value, 'abcni');
+
+    // The platform cancels: the original text comes back without a commit.
+    _input(tester, 'abc', caret: 3);
+    await tester.pump();
+    expect(controller.value, 'abc');
+    expect(controller.primarySelection.getPosition().lineNumber, 1);
+    expect(controller.primarySelection.getPosition().column, 4);
+  });
+
   testWidgets('consecutive typing undoes as one group and a caret move splits it', (
     WidgetTester tester,
   ) async {

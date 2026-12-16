@@ -37,6 +37,8 @@ abstract interface class MonacoEditorController {
     String languageId = 'plaintext',
     MonacoEditorOptions options = const MonacoEditorOptions(),
     Document? model,
+    MonacoClipboard? clipboard,           // M2 增量；使 copy/cut/paste 命令可用
+    LanguageConfigurationRegistry? languageConfigurations, // M3 增量；注释/缩进等规则
   });
 
   /// 当前文档。外部传入的 model 不归 controller 所有。
@@ -123,6 +125,12 @@ final class MonacoEditorChange {
   强制 readOnly，不靠 Widget 隐藏按键。编辑命令在调度层拒绝并返回 `false`。
 - **命令**：M1 先实现内置命令表与 `executeCommand`；公开的 `addCommand` /
   `addKeybindingRule` / `addEditorAction` 扩展点在 M3 随默认键位表一起冻结具体签名。
+- **剪贴板（M2 增量）**：controller 接受 `MonacoClipboard` 依赖；提供
+  `editor.action.clipboardCopyAction`（只读可用）、`...CutAction`、`...PasteAction`、
+  `deleteLeft`、`deleteRight`、`deleteWordLeft`、`deleteWordRight`、`tab`（基础版）。
+- **语言配置（M3 增量）**：`LanguageConfigurationRegistry` 描述行/块注释、括号、自动闭合对与缩进规则；
+  当前接入 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/）。`SemiCodeEditor` 为内部 controller 注入 Flutter 适配器；
+  外部 controller 由宿主注入（测试可用 `MemoryMonacoClipboard`）。
 - **事件**：M1 保证 `content` / `selection` / `options` / `language`；焦点事件由 Widget/input 层
   另行提供，不提前塞进该事件类型。`language` 标志在实现中补充（切换语言需要通知高亮器/视图，
   这是 M0 文档之外的一个增量）。

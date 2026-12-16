@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
@@ -126,6 +127,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         text: widget.text ?? '',
         languageId: widget.languageId,
         options: widget.options ?? const MonacoEditorOptions(),
+        clipboard: const FlutterMonacoClipboard(),
       );
     }
     _lastSelections = _controller.selections;
@@ -157,6 +159,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           text: widget.text ?? '',
           languageId: widget.languageId,
           options: widget.options ?? const MonacoEditorOptions(),
+          clipboard: const FlutterMonacoClipboard(),
         );
       }
       _controller.addListener(_onControllerChanged);

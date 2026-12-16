@@ -17,9 +17,12 @@
 > 折叠/折行/多 change 的增量投影与可变行高 ViewLayout 推迟到 M6（与 view parts 一起做），避免阻塞
 > M2 输入桥。公开命令/快捷键注册扩展点按 API 文档约定在 M3 冻结。
 >
-> **M2 进行中（2026-12-16）**：`applyTextInput` 与 `EditorInputBridge` 已落地，`SemiCodeEditor` 已可接受
-> 平台文本输入与 IME composition（临时 preedit 文本 + 提交合并 undo）；剪贴板/删除命令与真实平台
-> IME 手测待做。测试 **813 passed / 118 skipped**。
+> **M2 进行中 / M3 已开始（2026-12-16）**：`applyTextInput`、`EditorInputBridge`、`MonacoClipboard` seam 已落地；
+> `SemiCodeEditor` 已可接受平台文本输入与 IME composition（临时 preedit 文本 + 提交合并 undo），
+> 并支持 copy/cut/paste、deleteLeft/deleteRight、deleteWordLeft/deleteWordRight、基础 Tab；组合输入取消
+> 已测（恢复原文本）。`LanguageConfiguration` 注册表与 toggle/add/remove 行注释命令已落地（M3 起步），
+> 可编辑示例页 `example/lib/pages/code_editor.dart` 已加入。仍待做：真实平台 IME 手测、overtype、
+> 自动缩进/括号补全/整行缩进。测试 **836 passed / 118 skipped**。
 
 ---
 

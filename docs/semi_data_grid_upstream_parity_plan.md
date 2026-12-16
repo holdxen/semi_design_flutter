@@ -13,7 +13,7 @@
 - **Phase 2：大部分完成**。已对齐 Text hover 指示、URI 链接态、Protected、RowID、Number 分隔符、Loading 随机序列与颜色、Bubble 无障碍截断、Drilldown 缩略图/测量/阴影、Image 的 `imageEditorOverride`；并补对应像素/行为测试。
 - **Phase 2 待定**：Markdown 浮层仍显示原文（需要先定渲染依赖）；Text 编辑/删除同步 `displayData` 是否保留（计划中的“待确认”项）。
 - **Phase 3：完成**。焦点环改为上游 `highlightRegions` 的 1px 混合色 `solid-outline`，补齐 `splitRectIntoRegions` / `hugRectToTarget` 与 5/3 虚线；冻结阴影改固定黑色并加入 200ms 透明度过渡（`smoothScrollX/Y` 时即时切换）；编辑浮层改 2px 圆角、上游三层阴影和 60ms 淡入。
-- **Phase 4：大部分完成**。`trapFocus` 已从编辑器透传；`drawFocusRingMode: SemiDrawFocusRingMode.noEditor` 已实现并有测试；`getBounds(null, null)` 含表头与滚动偏移；`getMouseArgsForPosition` 改回原始坐标并另留 business 版本；追加行列改为一帧检查 + 50/150/350ms 退避（500ms 截止）；`emit` 的 copy/paste 经核对与上游一致；`scrollTo` 支持 cell/px 目标、padding、`hAlign/vAlign` 与轴向（像素级对齐需 `smoothScrollX/Y: true`）。待继续：`scrollTo` 的 `behavior: smooth` 动画、`onCellFocused` 语义、剪贴板 HTML、局部刷新、取消信号。
+- **Phase 4：大部分完成**。`trapFocus` 已从编辑器透传；`drawFocusRingMode: SemiDrawFocusRingMode.noEditor` 已实现并有测试；`getBounds(null, null)` 含表头与滚动偏移；`getMouseArgsForPosition` 改回原始坐标并另留 business 版本；追加行列改为一帧检查 + 50/150/350ms 退避（500ms 截止）；`emit` 的 copy/paste 经核对与上游一致；`scrollTo` 支持 cell/px 目标、padding、`hAlign/vAlign`、轴向与 `behavior: smooth` 动画（像素级对齐需 `smoothScrollX/Y: true`）；剪贴板新增可注入 `writeHtml` 平台钩子；异步取数的 `SemiCancellationSignal` 已核对存在。待继续：`onCellFocused` 语义、`damage/updateCells` 局部刷新。
 - **Phase 5–6**：未开始。
 
 ---

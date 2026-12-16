@@ -20,12 +20,16 @@ import 'semi_key_handler.dart';
 /// `onPaste` prop (`data-editor.tsx`): return `true` to let the default
 /// multi-cell paste run, `false` to abort. Returning null/omitting uses the
 /// single-cell renderer path.
-typedef SemiPasteCallback =
-    bool? Function(SemiItem location, List<List<String>> data);
+typedef SemiPasteCallback = bool? Function(
+  SemiItem location,
+  List<List<String>> data,
+);
 
 /// `coercePasteValue` (`data-editor.tsx`).
-typedef SemiCoercePasteValue =
-    SemiGridCell? Function(String value, SemiGridCell cell);
+typedef SemiCoercePasteValue = SemiGridCell? Function(
+  String value,
+  SemiGridCell cell,
+);
 
 /// System clipboard access, injectable for tests.
 class SemiClipboard {
@@ -119,10 +123,7 @@ Future<void> semiPaste({
   SemiItem? target;
   final current = selection.current;
   if (current != null) {
-    target = SemiItem(
-      current.range.x.toInt(),
-      current.range.y.toInt(),
-    );
+    target = SemiItem(current.range.x.toInt(), current.range.y.toInt());
   } else if (selectedColumns.length == 1) {
     target = SemiItem(selectedColumns.firstIndex ?? 0, 0);
   } else if (selectedRows.length == 1) {
@@ -150,15 +151,18 @@ Future<void> semiPaste({
 
   if (onPaste == null) {
     final cellData = getCellContent(target);
-    final rawValue = text ??
+    final rawValue =
+        text ??
         data
             ?.map(
               (r) => r
-                  .map((cb) => switch (cb) {
-                    SemiBasicCellBuffer b => b.rawValue?.toString() ?? '',
-                    SemiStringArrayCellBuffer b => b.rawValue.join('\n'),
-                    _ => '',
-                  })
+                  .map(
+                    (cb) => switch (cb) {
+                      SemiBasicCellBuffer b => b.rawValue?.toString() ?? '',
+                      SemiStringArrayCellBuffer b => b.rawValue.join('\n'),
+                      _ => '',
+                    },
+                  )
                   .join('\t'),
             )
             .join('\t') ??
@@ -177,20 +181,17 @@ Future<void> semiPaste({
       data = semiUnquote(text);
     }
 
-    final pass = onPaste(
-      SemiItem(targetCol - rowMarkerOffset, targetRow),
-      [
-        for (final row in data)
-          [
-            for (final cb in row)
-              switch (cb) {
-                SemiBasicCellBuffer b => b.rawValue?.toString() ?? '',
-                SemiStringArrayCellBuffer b => b.rawValue.join('\n'),
-                _ => '',
-              },
-          ],
-      ],
-    );
+    final pass = onPaste(SemiItem(targetCol - rowMarkerOffset, targetRow), [
+      for (final row in data)
+        [
+          for (final cb in row)
+            switch (cb) {
+              SemiBasicCellBuffer b => b.rawValue?.toString() ?? '',
+              SemiStringArrayCellBuffer b => b.rawValue.join('\n'),
+              _ => '',
+            },
+        ],
+    ]);
     if (pass != true) return;
 
     for (var row = 0; row < data.length; row++) {
@@ -320,9 +321,11 @@ Future<bool> _copyToClipboard({
       return false;
     }
     return copyWithHeaders(cells, [
-      for (var i = range.x.toInt() - rowMarkerOffset;
-          i < range.x + range.width - rowMarkerOffset;
-          i++)
+      for (
+        var i = range.x.toInt() - rowMarkerOffset;
+        i < range.x + range.width - rowMarkerOffset;
+        i++
+      )
         i,
     ]);
   } else if (selectedRows.length > 0) {
@@ -341,9 +344,7 @@ Future<bool> _copyToClipboard({
       if (isCancelled?.call() ?? false) return false;
     }
     if (cells.isEmpty) return false;
-    return copyWithHeaders(cells, [
-      for (var i = 0; i < columns.length; i++) i,
-    ]);
+    return copyWithHeaders(cells, [for (var i = 0; i < columns.length; i++) i]);
   } else if (selectedColumns.length > 0) {
     final results = <List<List<SemiGridCell>>>[];
     final cols = <int>[];
