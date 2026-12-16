@@ -66,6 +66,8 @@ class EditorLineMetrics {
     required this.lineHeight,
     required this.charWidth,
     required this.letterSpacing,
+    this.paddingTop = 0,
+    this.paddingBottom = 0,
   });
 
   /// The effective font size, after zoom.
@@ -80,6 +82,12 @@ class EditorLineMetrics {
 
   final double letterSpacing;
 
+  /// `editor.padding.top` in logical pixels.
+  final double paddingTop;
+
+  /// `editor.padding.bottom` in logical pixels.
+  final double paddingBottom;
+
   /// Builds metrics from the raw options.
   ///
   /// [measuredCharWidth] is supplied by the host (Flutter measures it with a
@@ -90,6 +98,8 @@ class EditorLineMetrics {
     required double measuredCharWidth,
     double letterSpacing = 0,
     double zoomLevelMultiplier = 1,
+    double paddingTop = 0,
+    double paddingBottom = 0,
   }) {
     final double resolved = resolveLineHeight(
       fontSize: fontSize,
@@ -102,6 +112,8 @@ class EditorLineMetrics {
       lineHeight: resolved.floorToDouble(),
       charWidth: measuredCharWidth,
       letterSpacing: letterSpacing,
+      paddingTop: paddingTop,
+      paddingBottom: paddingBottom,
     );
   }
 
@@ -119,8 +131,9 @@ class EditorLineMetrics {
     if (totalLines <= 0) {
       return (startLineNumber: 1, endLineNumber: 1);
     }
-    int first = (scrollTop / lineHeight).floor() + 1;
-    int last = ((scrollTop + viewportHeight) / lineHeight).ceil();
+    final double contentTop = scrollTop - paddingTop;
+    int first = (contentTop / lineHeight).floor() + 1;
+    int last = ((contentTop + viewportHeight) / lineHeight).ceil();
 
     if (first < 1) first = 1;
     if (last < first) last = first;
@@ -131,14 +144,15 @@ class EditorLineMetrics {
   }
 
   /// Total content height for [totalLines] rows.
-  double contentHeight(int totalLines) => totalLines * lineHeight;
+  double contentHeight(int totalLines) =>
+      paddingTop + totalLines * lineHeight + paddingBottom;
 
   /// The vertical offset of a row's top edge, in content coordinates.
-  double rowTop(int lineNumber) => (lineNumber - 1) * lineHeight;
+  double rowTop(int lineNumber) => paddingTop + (lineNumber - 1) * lineHeight;
 
   /// The row index containing a content-space vertical offset (1-based).
   int rowAtContentY(double y) {
-    final int row = (y / lineHeight).floor() + 1;
+    final int row = ((y - paddingTop) / lineHeight).floor() + 1;
     return row < 1 ? 1 : row;
   }
 
@@ -151,7 +165,9 @@ class EditorLineMetrics {
   bool sameGeometry(EditorLineMetrics? other) =>
       other != null &&
       other.lineHeight == lineHeight &&
-      other.charWidth == charWidth;
+      other.charWidth == charWidth &&
+      other.paddingTop == paddingTop &&
+      other.paddingBottom == paddingBottom;
 
   @override
   bool operator ==(Object other) =>
@@ -159,11 +175,19 @@ class EditorLineMetrics {
       other.fontSize == fontSize &&
       other.lineHeight == lineHeight &&
       other.charWidth == charWidth &&
-      other.letterSpacing == letterSpacing;
+      other.letterSpacing == letterSpacing &&
+      other.paddingTop == paddingTop &&
+      other.paddingBottom == paddingBottom;
 
   @override
-  int get hashCode =>
-      Object.hash(fontSize, lineHeight, charWidth, letterSpacing);
+  int get hashCode => Object.hash(
+    fontSize,
+    lineHeight,
+    charWidth,
+    letterSpacing,
+    paddingTop,
+    paddingBottom,
+  );
 
   @override
   String toString() =>

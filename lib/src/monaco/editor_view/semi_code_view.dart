@@ -54,6 +54,8 @@ class SemiCodeView extends StatefulWidget {
     this.languageId = 'plaintext',
     this.fontSize,
     this.lineHeight,
+    this.paddingTop = 0,
+    this.paddingBottom = 0,
     this.fontFamily,
     this.showLineNumbers = true,
     this.showIndentGuides = true,
@@ -89,6 +91,12 @@ class SemiCodeView extends StatefulWidget {
 
   /// `editor.lineHeight`: `0`/null selects the platform golden ratio.
   final double? lineHeight;
+
+  /// `editor.padding.top` in logical pixels.
+  final double paddingTop;
+
+  /// `editor.padding.bottom` in logical pixels.
+  final double paddingBottom;
 
   /// `editor.fontFamily`; defaults to the platform monospace family.
   final String? fontFamily;
@@ -482,6 +490,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       fontSize: fontSize,
       lineHeight: widget.lineHeight,
       measuredCharWidth: charWidth,
+      paddingTop: widget.paddingTop,
+      paddingBottom: widget.paddingBottom,
     );
 
     _textStyle = TextStyle(

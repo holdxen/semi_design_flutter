@@ -37,7 +37,7 @@ abstract final class LayerGeometryFromScroll {
 
     return EditorLayerGeometry(
       viewport: viewport,
-      scrollTop: scrollTop - paddingTop,
+      scrollTop: scrollTop,
       scrollLeft: scrollLeft,
       lineHeight: metrics.lineHeight,
       charWidth: metrics.charWidth,

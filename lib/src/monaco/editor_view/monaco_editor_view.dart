@@ -35,6 +35,7 @@ import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../controller/editor_options.dart' show MonacoRenderWhitespace;
 import '../commands/context_key_service.dart';
 import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
@@ -52,6 +53,7 @@ import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
+import 'display_text.dart';
 import 'syntax_highlighter.dart';
 import 'view_model.dart';
 import 'editor_viewport.dart';
@@ -97,7 +99,7 @@ class MonacoEditorView extends StatefulWidget {
     this.bracketColorPalette = const <int>[],
     this.decorations = const <EditorDecoration>[],
     this.scrollBy = const Offset(0, 60),
-    this.overscanRows = 2,
+    this.overscanRows = 1,
     this.focusable = true,
     this.keyboardEnabled = true,
     this.focusNode,
@@ -111,7 +113,7 @@ class MonacoEditorView extends StatefulWidget {
     this.onContentWidthChanged,
     this.onContextMenu,
     this.rulerMarkers = const <EditorRulerMarker>[],
-    this.showWhitespace = false,
+    this.renderWhitespace = MonacoRenderWhitespace.none,
     this.onZoomChange,
     this.onHoverPosition,
     this.onPreviewKeyEvent,
@@ -266,8 +268,8 @@ class MonacoEditorView extends StatefulWidget {
   /// Lightweight overview-ruler markers drawn on the vertical scrollbar.
   final List<EditorRulerMarker> rulerMarkers;
 
-  /// Whether spaces and tabs render as visible glyphs (M6).
-  final bool showWhitespace;
+  /// `editor.renderWhitespace` mode.
+  final MonacoRenderWhitespace renderWhitespace;
 
   /// Called with a signed zoom step when Ctrl/Cmd + wheel is used.
   final ValueChanged<double>? onZoomChange;
@@ -336,8 +338,28 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// best available answer and is exact whenever the font really is monospaced.
   double _columnOffsetFor(int lineNumber, int column) {
     final RenderEditorLine? row = _rowRenderObjects[lineNumber];
-    if (row == null) return (column - 1) * widget.metrics.charWidth;
-    return row.localOffsetOfColumn(column);
+    final ViewModel? viewModel = widget.viewModel;
+    String raw;
+    int indent = 0;
+    if (viewModel != null) {
+      final int line = lineNumber.clamp(1, viewModel.viewLineCount);
+      final ViewLine viewLine = viewModel.getLine(line);
+      raw = viewLine.content;
+      indent = viewLine.indent;
+    } else {
+      raw = widget.document.getLineContent(
+        lineNumber.clamp(1, widget.document.getLineCount()),
+      );
+    }
+    final int visual =
+        visualColumnForRawIndex(
+          raw,
+          (column - 1).clamp(0, raw.length),
+          widget.tabSize,
+        ) +
+        indent;
+    if (row == null) return visual * widget.metrics.charWidth;
+    return row.localOffsetOfColumn(visual + 1);
   }
 
   /// Layers painted below the glyphs this frame.
@@ -1035,8 +1057,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     // caret one column to the right, which is also why a drag looked like it selected the
     // wrong text.
     final double contentX = localPosition.dx + _scroll.scrollLeft;
-    final int column =
-        (contentX / metrics.charWidth).floor().clamp(0, rowText.length) + 1;
+    final int indent =
+        viewModel != null && row >= 1 && row <= viewModel.viewLineCount
+        ? viewModel.getLine(row).indent
+        : 0;
+    final int displayColumn = (contentX / metrics.charWidth).floor().clamp(
+      0,
+      indent + rowText.length,
+    );
+    final int column = (displayColumn - indent).clamp(0, rowText.length) + 1;
 
     final Position modelPosition = viewModel == null
         ? Position(row, column)
@@ -1178,6 +1207,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           if ((shaped - length * widget.metrics.charWidth).abs() > 0.5) {
             _needsExactColumns = true;
           }
+          final ViewModel? viewModel = widget.viewModel;
+          if (viewModel != null &&
+              entry.key >= 1 &&
+              entry.key <= viewModel.viewLineCount &&
+              viewModel.getLine(entry.key).indent > 0) {
+            _needsExactColumns = true;
+          }
         }
         // 1:1: ViewLayout's content width: widest row + the columns allowed past
         // the last character + the vertical scrollbar width.
@@ -1204,6 +1240,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           contentLeft: 0,
           document: widget.document,
           viewLineCount: widget.viewModel?.viewLineCount,
+          paddingTop: widget.metrics.paddingTop,
         );
 
         final EditorLayerGeometry geometry = EditorLayerGeometry(
@@ -1419,7 +1456,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       onRowRenderObject: _onRowRenderObject,
                       bracketColorizer: widget.bracketColorizer,
                       bracketColorPalette: widget.bracketColorPalette,
-                      showWhitespace: widget.showWhitespace,
+                      renderWhitespace: widget.renderWhitespace,
+                      tabSize: widget.tabSize,
+                      selections: _selections,
                       transformSpans: widget.transformSpans,
                     ),
                   ),

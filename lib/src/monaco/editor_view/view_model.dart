@@ -19,6 +19,9 @@
 //   modelToView  → needed to scroll the caret into view after an edit
 //   viewToModel  → needed to hit-test a click and to paint a row
 
+import 'dart:math' as math;
+
+import '../controller/editor_options.dart' show MonacoWrappingIndent;
 import '../textbuffer/folding_model.dart' show FoldingRegion;
 import '../textbuffer/document.dart' show DocumentContentChange;
 import '../textbuffer/position.dart';
@@ -41,6 +44,7 @@ class ViewLine {
     required this.endColumn,
     this.continuesWrappedLine = false,
     this.isCollapsedFoldStart = false,
+    this.indent = 0,
   });
 
   /// 1-based index in view space. Mutable so an incremental identity update can
@@ -69,8 +73,12 @@ class ViewLine {
   /// Whether this row is the visible head of a collapsed fold.
   final bool isCollapsedFoldStart;
 
+  /// Visual indentation (in columns) prepended to a wrapped continuation row.
+  final int indent;
+
   @override
-  String toString() => 'ViewLine(v$viewLineNumber <- m$modelLineNumber, '
+  String toString() =>
+      'ViewLine(v$viewLineNumber <- m$modelLineNumber, '
       '"${content.length > 12 ? '${content.substring(0, 12)}…' : content}")';
 }
 
@@ -96,6 +104,24 @@ class ViewModel {
   /// character width.
   int get wrapColumn => _wrapColumn;
   int _wrapColumn = 0;
+
+  MonacoWrappingIndent _wrappingIndent = MonacoWrappingIndent.none;
+  int _tabSize = 4;
+
+  void setWrappingIndent(MonacoWrappingIndent indent) {
+    if (indent == _wrappingIndent) return;
+    _wrappingIndent = indent;
+    _dirty = true;
+    _rebuild();
+  }
+
+  void setTabSize(int tabSize) {
+    final int value = tabSize <= 0 ? 4 : tabSize;
+    if (value == _tabSize) return;
+    _tabSize = value;
+    _dirty = true;
+    _rebuild();
+  }
 
   /// Sets the wrap column and rebuilds when it changed.
   ///
@@ -137,7 +163,9 @@ class ViewModel {
       List<FoldingRegion>.unmodifiable(_collapsed.values);
 
   static bool _sameRegions(
-      Map<int, FoldingRegion> a, Map<int, FoldingRegion> b) {
+    Map<int, FoldingRegion> a,
+    Map<int, FoldingRegion> b,
+  ) {
     if (a.length != b.length) return false;
     for (final int key in a.keys) {
       if (!b.containsKey(key) || b[key] != a[key]) return false;
@@ -200,17 +228,18 @@ class ViewModel {
     final List<ViewLine> replacement = <ViewLine>[];
     for (int line = startLine; line <= newEndLine; line++) {
       final String content = model.getLineContent(line);
-      replacement.add(ViewLine(
-        viewLineNumber: line,
-        modelLineNumber: line,
-        content: content,
-        startColumn: 1,
-        endColumn: content.length,
-      ));
+      replacement.add(
+        ViewLine(
+          viewLineNumber: line,
+          modelLineNumber: line,
+          content: content,
+          startColumn: 1,
+          endColumn: content.length,
+        ),
+      );
     }
 
-    if (delta == 0 &&
-        replacement.length == endLine - startLine + 1) {
+    if (delta == 0 && replacement.length == endLine - startLine + 1) {
       for (int i = 0; i < replacement.length; i++) {
         _lines[startLine - 1 + i] = replacement[i];
       }
@@ -246,28 +275,33 @@ class ViewModel {
       firstViewOfModel[modelLine] = viewLineNumber + 1;
 
       final String content = model.getLineContent(modelLine);
-      final List<({int start, int end, String text})> segments =
+      final List<({int start, int end, String text, int indent})> segments =
           _segment(content);
 
       for (int i = 0; i < segments.length; i++) {
         viewLineNumber++;
-        lines.add(ViewLine(
-          viewLineNumber: viewLineNumber,
-          modelLineNumber: modelLine,
-          content: segments[i].text,
-          startColumn: segments[i].start,
-          endColumn: segments[i].end,
-          continuesWrappedLine: i < segments.length - 1,
-          isCollapsedFoldStart: isFoldHead && i == 0,
-        ));
+        lines.add(
+          ViewLine(
+            viewLineNumber: viewLineNumber,
+            modelLineNumber: modelLine,
+            content: segments[i].text,
+            startColumn: segments[i].start,
+            endColumn: segments[i].end,
+            continuesWrappedLine: i < segments.length - 1,
+            isCollapsedFoldStart: isFoldHead && i == 0,
+            indent: segments[i].indent,
+          ),
+        );
       }
 
       if (isFoldHead) {
         // The fold's body lines have no view lines at all, so mark them as
         // mapping to the head (a click on the head region clamps there).
-        for (int hidden = modelLine + 1;
-            hidden <= fold.endLine && hidden <= modelLineCount;
-            hidden++) {
+        for (
+          int hidden = modelLine + 1;
+          hidden <= fold.endLine && hidden <= modelLineCount;
+          hidden++
+        ) {
           firstViewOfModel[hidden] = -1;
         }
         modelLine = fold.endLine + 1;
@@ -286,25 +320,31 @@ class ViewModel {
   /// 1:1: the monospace line-breaks computer's behaviour at its simplest — break
   /// at the column, preferring the last space before it. Empty content still yields
   /// one segment so an empty line occupies a row.
-  List<({int start, int end, String text})> _segment(String content) {
+  List<({int start, int end, String text, int indent})> _segment(
+    String content,
+  ) {
     if (_wrapColumn <= 0 || content.length <= _wrapColumn) {
-      return <({int start, int end, String text})>[
-        (start: 1, end: content.length, text: content),
+      return <({int start, int end, String text, int indent})>[
+        (start: 1, end: content.length, text: content, indent: 0),
       ];
     }
 
-    final List<({int start, int end, String text})> out =
-        <({int start, int end, String text})>[];
+    final int continuationIndent = _continuationIndent(content);
+    final List<({int start, int end, String text, int indent})> out =
+        <({int start, int end, String text, int indent})>[];
     int offset = 0;
     while (offset < content.length) {
       final int remaining = content.length - offset;
-      final int take = remaining <= _wrapColumn ? remaining : _wrapColumn;
+      final int indent = offset == 0 ? 0 : continuationIndent;
+      final int available = math.max(1, _wrapColumn - indent);
+      final int take = remaining <= available ? remaining : available;
 
       if (take == remaining) {
         out.add((
           start: offset + 1,
           end: content.length,
           text: content.substring(offset),
+          indent: indent,
         ));
         break;
       }
@@ -324,12 +364,49 @@ class ViewModel {
         start: offset + 1,
         end: breakAt,
         text: content.substring(offset, breakAt),
+        indent: indent,
       ));
       offset = breakAt;
     }
 
     return out;
   }
+
+  /// 1:1: `computeWrappedTextIndentLength`.
+  int _continuationIndent(String content) {
+    if (_wrappingIndent == MonacoWrappingIndent.none || _wrapColumn <= 0) {
+      return 0;
+    }
+    int firstNonWhitespace = 0;
+    while (firstNonWhitespace < content.length) {
+      final int c = content.codeUnitAt(firstNonWhitespace);
+      if (c == 0x20 || c == 0x09) {
+        firstNonWhitespace++;
+      } else {
+        break;
+      }
+    }
+    if (firstNonWhitespace == content.length) return 0;
+
+    int width = 0;
+    for (int i = 0; i < firstNonWhitespace; i++) {
+      final int c = content.codeUnitAt(i);
+      width += c == 0x09 ? _tabWidth(width) : 1;
+    }
+    final int additionalTabs = switch (_wrappingIndent) {
+      MonacoWrappingIndent.deepIndent => 2,
+      MonacoWrappingIndent.indent => 1,
+      _ => 0,
+    };
+    for (int i = 0; i < additionalTabs; i++) {
+      width += _tabWidth(width);
+    }
+    // Force sticking to the beginning when only the indentation would fit.
+    if (width + 1 > _wrapColumn) return 0;
+    return width;
+  }
+
+  int _tabWidth(int column) => _tabSize - (column % _tabSize);
 
   // ---------------------------------------------------------------------------
   // Queries
@@ -339,8 +416,7 @@ class ViewModel {
   int getLineCount() => _lines.length;
 
   /// 1:1: `getLineContent(viewLineNumber)`.
-  String getLineContent(int viewLineNumber) =>
-      _lineAt(viewLineNumber).content;
+  String getLineContent(int viewLineNumber) => _lineAt(viewLineNumber).content;
 
   /// The full projection of one view line.
   ViewLine getLine(int viewLineNumber) => _lineAt(viewLineNumber);
@@ -398,27 +474,35 @@ class ViewModel {
   /// consistent with [modelToViewLine] putting that column on the *next* row.
   Position viewToModelPosition(Position viewPosition) {
     final ViewLine line = _lineAt(viewPosition.lineNumber);
-    final int columnOffset =
-        (viewPosition.column - 1).clamp(0, line.content.length);
+    final int columnOffset = (viewPosition.column - 1).clamp(
+      0,
+      line.content.length,
+    );
     return Position(line.modelLineNumber, line.startColumn + columnOffset);
   }
 
   /// 1:1: `convertViewRangeToModelRange(range)`.
   Range viewToModelRange(Range viewRange) {
     final Position start = viewToModelPosition(
-        Position(viewRange.startLineNumber, viewRange.startColumn));
+      Position(viewRange.startLineNumber, viewRange.startColumn),
+    );
     final Position end = viewToModelPosition(
-        Position(viewRange.endLineNumber, viewRange.endColumn));
+      Position(viewRange.endLineNumber, viewRange.endColumn),
+    );
     return Range(start.lineNumber, start.column, end.lineNumber, end.column);
   }
 
   /// 1:1: `convertModelPositionToViewPosition(position)`.
   Position modelToViewPosition(Position modelPosition) {
     final int viewLine = modelToViewLine(
-        modelPosition.lineNumber, modelPosition.column);
+      modelPosition.lineNumber,
+      modelPosition.column,
+    );
     final ViewLine line = _lineAt(viewLine);
     final int columnOffset = (modelPosition.column - line.startColumn).clamp(
-        0, line.content.length);
+      0,
+      line.content.length,
+    );
     return Position(viewLine, columnOffset + 1);
   }
 

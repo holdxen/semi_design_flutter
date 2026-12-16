@@ -63,7 +63,8 @@ class EditorRowWindow {
   double get builtBottom => lastBuilt * lineHeight;
 
   @override
-  String toString() => 'EditorRowWindow(visible: $firstVisible..$lastVisible, '
+  String toString() =>
+      'EditorRowWindow(visible: $firstVisible..$lastVisible, '
       'built: $firstBuilt..$lastBuilt, total: $totalLines)';
 }
 
@@ -77,14 +78,14 @@ EditorRowWindow computeRowWindow({
   required double scrollTop,
   required double viewportHeight,
   required int totalLines,
-  int overscanRows = 2,
+  int overscanRows = 1,
 }) {
-  final ({int startLineNumber, int endLineNumber}) visible =
-      metrics.visibleRowRange(
-    scrollTop: scrollTop,
-    viewportHeight: viewportHeight,
-    totalLines: totalLines,
-  );
+  final ({int startLineNumber, int endLineNumber}) visible = metrics
+      .visibleRowRange(
+        scrollTop: scrollTop,
+        viewportHeight: viewportHeight,
+        totalLines: totalLines,
+      );
 
   final int firstBuilt = visible.startLineNumber - overscanRows < 1
       ? 1

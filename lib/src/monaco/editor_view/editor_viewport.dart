@@ -16,8 +16,11 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../controller/editor_options.dart' show MonacoRenderWhitespace;
 import '../textbuffer/document.dart';
+import '../textbuffer/range.dart';
 import 'bracket_pair_colorizer.dart';
+import 'display_text.dart';
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_lines_viewport.dart';
@@ -34,7 +37,7 @@ class EditorViewport extends StatefulWidget {
     required this.metrics,
     required this.textStyle,
     this.scrollOffset = Offset.zero,
-    this.overscanRows = 2,
+    this.overscanRows = 1,
     this.highlighter,
     this.horizontalScrollOffset = 0,
     this.onContentWidthMeasured,
@@ -42,7 +45,9 @@ class EditorViewport extends StatefulWidget {
     this.onRowRenderObject,
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
-    this.showWhitespace = false,
+    this.renderWhitespace = MonacoRenderWhitespace.none,
+    this.tabSize = 4,
+    this.selections = const <Range>[],
     this.transformSpans,
   });
 
@@ -81,7 +86,7 @@ class EditorViewport extends StatefulWidget {
   /// when the font is not strictly monospaced. This is how they find it: a render object is
   /// the only thing that knows where a glyph actually landed.
   final void Function(int rowNumber, RenderEditorLine? renderObject)?
-      onRowRenderObject;
+  onRowRenderObject;
 
   /// Optional projection into view lines.
   ///
@@ -97,12 +102,22 @@ class EditorViewport extends StatefulWidget {
   /// 括号着色使用的 ARGB 调色板（按主题切换时只需换它，不必清缓存）。
   final List<int> bracketColorPalette;
 
-  /// Whether spaces and tabs render as visible glyphs (`·` / `→`).
-  final bool showWhitespace;
+  /// `editor.renderWhitespace` mode.
+  final MonacoRenderWhitespace renderWhitespace;
+
+  /// Tab stop size used for visual expansion.
+  final int tabSize;
+
+  /// Model selections, used by `renderWhitespace: selection`.
+  final List<Range> selections;
 
   /// Optional last-step span transform (e.g. semantic token colours).
-  final List<SyntaxSpan> Function(int modelLine, String text, List<SyntaxSpan> spans)?
-      transformSpans;
+  final List<SyntaxSpan> Function(
+    int modelLine,
+    String text,
+    List<SyntaxSpan> spans,
+  )?
+  transformSpans;
 
   /// Current scroll position; only `dy` affects which rows exist.
   final Offset scrollOffset;
@@ -221,71 +236,110 @@ class _EditorViewportState extends State<EditorViewport> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (BuildContext context, BoxConstraints c) {
-      final double viewportHeight = c.maxHeight.isFinite ? c.maxHeight : 0;
-      final EditorRowWindow window = computeRowWindow(
-        metrics: widget.metrics,
-        scrollTop: widget.scrollOffset.dy,
-        viewportHeight: viewportHeight,
-        // `rowCount`, not `document.getLineCount()`: in view space a folded document
-        // has fewer rows than lines, and sizing the scroll extent from the model line
-        // count would leave dead space below the last row.
-        totalLines: _rows.rowCount,
-        overscanRows: widget.overscanRows,
-      );
-      _window = window;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints c) {
+        final double viewportHeight = c.maxHeight.isFinite ? c.maxHeight : 0;
+        final EditorRowWindow window = computeRowWindow(
+          metrics: widget.metrics,
+          scrollTop: widget.scrollOffset.dy,
+          viewportHeight: viewportHeight,
+          // `rowCount`, not `document.getLineCount()`: in view space a folded document
+          // has fewer rows than lines, and sizing the scroll extent from the model line
+          // count would leave dead space below the last row.
+          totalLines: _rows.rowCount,
+          overscanRows: widget.overscanRows,
+        );
+        _window = window;
 
-      // Content width for horizontal scrolling. A monospace row's width is its column
-      // count times the character width, so this does not need to shape the text a
-      // second time — the rows will shape themselves during layout.
-      int widestColumns = 0;
-      for (int row = window.firstBuilt; row <= window.lastBuilt; row++) {
-        final int columns = _rows.textOf(row).length;
-        if (columns > widestColumns) widestColumns = columns;
-      }
-      _reportContentWidth(widestColumns * widget.metrics.charWidth);
+        // Content width for horizontal scrolling. A monospace row's width is its column
+        // count times the character width, so this does not need to shape the text a
+        // second time — the rows will shape themselves during layout.
+        int widestColumns = 0;
+        for (int row = window.firstBuilt; row <= window.lastBuilt; row++) {
+          final String raw = _rows.textOf(row);
+          final int columns =
+              visualColumnForRawIndex(raw, raw.length, widget.tabSize) +
+              _rows.indentOf(row);
+          if (columns > widestColumns) widestColumns = columns;
+        }
+        _reportContentWidth(widestColumns * widget.metrics.charWidth);
 
-      // The row container positions rows itself from `offsetY`, so scrollOffset
-      // goes to *it* rather than to a scroll view — one owner of the vertical
-      // translation.
-      return ClipRect(
-        child: SizedBox(
-          width: c.maxWidth.isFinite ? c.maxWidth : 0,
-          height: viewportHeight,
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: EditorLinesViewport(
-                  lineHeight: widget.metrics.lineHeight,
-                  scrollOffset: widget.scrollOffset.dy,
-                  horizontalScrollOffset: widget.horizontalScrollOffset,
-                  reversed: false,
-                  children: <Widget>[
-                    for (int row = window.firstBuilt;
+        // The row container positions rows itself from `offsetY`, so scrollOffset
+        // goes to *it* rather than to a scroll view — one owner of the vertical
+        // translation.
+        return ClipRect(
+          child: SizedBox(
+            width: c.maxWidth.isFinite ? c.maxWidth : 0,
+            height: viewportHeight,
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: EditorLinesViewport(
+                    lineHeight: widget.metrics.lineHeight,
+                    scrollOffset: widget.scrollOffset.dy,
+                    horizontalScrollOffset: widget.horizontalScrollOffset,
+                    reversed: false,
+                    children: <Widget>[
+                      for (
+                        int row = window.firstBuilt;
                         row <= window.lastBuilt;
-                        row++)
-                      _buildEditorLineSlot(row),
-                  ],
+                        row++
+                      )
+                        _buildEditorLineSlot(row),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   /// Builds one row slot, applying bracket colors on top of the syntax spans when enabled.
   Widget _buildEditorLineSlot(int row) {
+    final int indent = _rows.indentOf(row);
     final String rawText = _rows.textOf(row);
-    final String text = widget.showWhitespace
-        ? rawText.replaceAll(' ', '·').replaceAll('\t', '→')
-        : rawText;
-    List<SyntaxSpan> spans = _rows.spansOf(row);
-    final Map<int, int> brackets = _rows.bracketColorsOf(row);
+    final int modelLine = _rows.modelLineOf(row);
+    final int startColumn = _rows.startColumnOf(row);
+    final String display = buildDisplayText(
+      rawText,
+      widget.tabSize,
+      mode: widget.renderWhitespace,
+      modelStartColumn: startColumn,
+      selections: _rowSelectionsFor(modelLine),
+    );
+    final String text = indent > 0 ? '${' ' * indent}$display' : display;
+    List<SyntaxSpan> spans = shiftSpansForTabs(
+      _rows.spansOf(row),
+      rawText,
+      widget.tabSize,
+    );
+    Map<int, int> brackets = <int, int>{
+      for (final MapEntry<int, int> entry in _rows.bracketColorsOf(row).entries)
+        visualColumnForRawIndex(rawText, entry.key, widget.tabSize):
+            entry.value,
+    };
+    if (indent > 0) {
+      spans = <SyntaxSpan>[
+        for (final SyntaxSpan span in spans)
+          SyntaxSpan(
+            start: span.start + indent,
+            end: span.end + indent,
+            foreground: span.foreground,
+            background: span.background,
+            fontStyle: span.fontStyle,
+          ),
+      ];
+      brackets = <int, int>{
+        for (final MapEntry<int, int> entry in brackets.entries)
+          entry.key + indent: entry.value,
+      };
+    }
     if (brackets.isNotEmpty && widget.bracketColorPalette.isNotEmpty) {
-      final int baseColor =
-          (widget.textStyle.color ?? const Color(0xFF000000)).toARGB32();
+      final int baseColor = (widget.textStyle.color ?? const Color(0xFF000000))
+          .toARGB32();
       spans = applyBracketColors(
         spans,
         text.length,
@@ -319,6 +373,28 @@ class _EditorViewportState extends State<EditorViewport> {
         ),
       ),
     );
+  }
+
+  List<({int startColumn, int endColumn})> _rowSelectionsFor(int modelLine) {
+    if (widget.renderWhitespace != MonacoRenderWhitespace.selection) {
+      return const <({int startColumn, int endColumn})>[];
+    }
+    final List<({int startColumn, int endColumn})> out =
+        <({int startColumn, int endColumn})>[];
+    for (final Range range in widget.selections) {
+      if (modelLine < range.startLineNumber ||
+          modelLine > range.endLineNumber) {
+        continue;
+      }
+      final int start = modelLine == range.startLineNumber
+          ? range.startColumn
+          : 1;
+      final int end = modelLine == range.endLineNumber
+          ? range.endColumn
+          : 1 << 30;
+      if (end > start) out.add((startColumn: start, endColumn: end));
+    }
+    return out;
   }
 
   /// Width of the widest visible row, reported once per build when it changed.
@@ -357,7 +433,6 @@ class _EditorViewportState extends State<EditorViewport> {
   bool get debugWindowChanged => _window != null;
 }
 
-
 /// Reports its child's `RenderEditorLine` to a callback as it mounts and unmounts.
 ///
 /// A widget-layer shim rather than a render-object hook because the row's render object is
@@ -372,7 +447,7 @@ class _RowBinding extends StatefulWidget {
 
   final int rowNumber;
   final void Function(int rowNumber, RenderEditorLine? renderObject)?
-      onRenderObject;
+  onRenderObject;
   final Widget child;
 
   @override

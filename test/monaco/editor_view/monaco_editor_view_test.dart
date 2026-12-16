@@ -42,11 +42,13 @@ Widget _host(Widget child, {double width = 400, double height = 200}) {
   );
 }
 
-Widget _view(Document doc,
-    {EditorScrollState? scroll,
-    double height = 200,
-    bool showGuides = false,
-    bool scrollBeyondLastLine = true}) {
+Widget _view(
+  Document doc, {
+  EditorScrollState? scroll,
+  double height = 200,
+  bool showGuides = false,
+  bool scrollBeyondLastLine = true,
+}) {
   return _host(
     MonacoEditorView(
       document: doc,
@@ -67,31 +69,40 @@ int _rowCount(WidgetTester tester) =>
 
 void main() {
   group('composition', () {
-    testWidgets('renders the rows and the overlay painter',
-        (WidgetTester tester) async {
+    testWidgets('renders the rows and the overlay painter', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(100);
       addTearDown(doc.dispose);
 
       await tester.pumpWidget(_view(doc));
 
       expect(find.byType(EditorViewport), findsOneWidget);
-      expect(find.byKey(const ValueKey<String>('editor-underlays')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('editor-underlays')),
+        findsOneWidget,
+      );
       expect(_rowCount(tester), greaterThan(0));
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('stays virtualised inside the composed view',
-        (WidgetTester tester) async {
+    testWidgets('stays virtualised inside the composed view', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(100000);
       addTearDown(doc.dispose);
 
       await tester.pumpWidget(_view(doc));
-      expect(_rowCount(tester), lessThanOrEqualTo(14),
-          reason: 'the overlay must not force every row to build');
+      expect(
+        _rowCount(tester),
+        lessThanOrEqualTo(14),
+        reason: 'the overlay must not force every row to build',
+      );
     });
 
-    testWidgets('the rows sit between the underlays and the overlays',
-        (WidgetTester tester) async {
+    testWidgets('the rows sit between the underlays and the overlays', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(10);
       addTearDown(doc.dispose);
 
@@ -106,9 +117,14 @@ void main() {
       // with exactly one surface at the bottom.
       // The scrollbar overlay adds an outer Stack; this test is about the *content* Stack,
       // which is the nearest Stack ancestor of the rows.
-      final Stack stack = tester.widget<Stack>(find
-          .ancestor(of: find.byType(EditorViewport), matching: find.byType(Stack))
-          .first);
+      final Stack stack = tester.widget<Stack>(
+        find
+            .ancestor(
+              of: find.byType(EditorViewport),
+              matching: find.byType(Stack),
+            )
+            .first,
+      );
       expect(stack.children, hasLength(4));
       expect(
         find.descendant(
@@ -139,23 +155,31 @@ void main() {
   });
 
   group('scrolling', () {
-    testWidgets('the scroll offset moves the rows', (WidgetTester tester) async {
+    testWidgets('the scroll offset moves the rows', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(1000);
       addTearDown(doc.dispose);
       final EditorScrollState scroll = EditorScrollState();
       addTearDown(scroll.dispose);
 
       await tester.pumpWidget(_view(doc, scroll: scroll));
-      final EditorLineWidget before =
-          tester.widgetList<EditorLineWidget>(find.byType(EditorLineWidget)).first;
+      final EditorLineWidget before = tester
+          .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+          .first;
       expect(before.line.lineNumber, 1);
 
       scroll.setScrollPosition(top: 1000); // row 51
       await tester.pump();
 
-      final EditorLineWidget after =
-          tester.widgetList<EditorLineWidget>(find.byType(EditorLineWidget)).first;
-      expect(after.line.lineNumber, 49, reason: 'row 51 minus overscan');
+      final EditorLineWidget after = tester
+          .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+          .first;
+      expect(
+        after.line.lineNumber,
+        50,
+        reason: 'row 51 minus one overscan row',
+      );
     });
 
     testWidgets('the wheel scrolls the view', (WidgetTester tester) async {
@@ -169,30 +193,36 @@ void main() {
 
       final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
       pointer.hover(tester.getCenter(find.byType(MonacoEditorView)));
-      await tester.sendEventToBinding(
-          pointer.scroll(const Offset(0, 120)));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
       await tester.pump();
 
       expect(scroll.scrollTop, greaterThan(0));
     });
 
-    testWidgets('scrolling clamps at the content end',
-        (WidgetTester tester) async {
+    testWidgets('scrolling clamps at the content end', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(10); // 200px of content in a 200px viewport
       addTearDown(doc.dispose);
       final EditorScrollState scroll = EditorScrollState();
       addTearDown(scroll.dispose);
 
       await tester.pumpWidget(
-          _view(doc, scroll: scroll, scrollBeyondLastLine: false));
+        _view(doc, scroll: scroll, scrollBeyondLastLine: false),
+      );
       scroll.setScrollPosition(top: 9999);
       await tester.pump();
 
-      expect(scroll.scrollTop, 0, reason: 'content fits, so there is no scroll');
+      expect(
+        scroll.scrollTop,
+        0,
+        reason: 'content fits, so there is no scroll',
+      );
     });
 
-    testWidgets('the scroll listener does not leak across widget swaps',
-        (WidgetTester tester) async {
+    testWidgets('the scroll listener does not leak across widget swaps', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(100);
       addTearDown(doc.dispose);
       final EditorScrollState a = EditorScrollState();
@@ -250,34 +280,42 @@ void main() {
 
   group('palettes', () {
     test('light and dark differ', () {
-      expect(EditorLayerPalettes.light.background,
-          isNot(EditorLayerPalettes.dark.background));
+      expect(
+        EditorLayerPalettes.light.background,
+        isNot(EditorLayerPalettes.dark.background),
+      );
       expect(EditorLayerPalettes.dark.foreground, const Color(0xFFD4D4D4));
     });
   });
 
   group('cursor options', () {
-    testWidgets('the cursor style reaches the layer stack',
-        (WidgetTester tester) async {
+    testWidgets('the cursor style reaches the layer stack', (
+      WidgetTester tester,
+    ) async {
       final Document doc = _doc(10);
       addTearDown(doc.dispose);
 
-      await tester.pumpWidget(_host(
-        MonacoEditorView(
-          document: doc,
-          metrics: _metrics,
-          textStyle: const TextStyle(fontSize: 14),
-          colors: EditorLayerPalettes.dark,
-          selection: Range(1, 1, 1, 1),
-          cursorStyle: EditorCursorStyle.block,
-          cursorBlinking: EditorCursorBlinking.solid,
+      await tester.pumpWidget(
+        _host(
+          MonacoEditorView(
+            document: doc,
+            metrics: _metrics,
+            textStyle: const TextStyle(fontSize: 14),
+            colors: EditorLayerPalettes.dark,
+            selection: Range(1, 1, 1, 1),
+            cursorStyle: EditorCursorStyle.block,
+            cursorBlinking: EditorCursorBlinking.solid,
+          ),
         ),
-      ));
+      );
 
       expect(tester.takeException(), isNull);
       // The layer is rebuilt from the options on every build; a type check is
       // enough to prove the value reached it.
-      expect(find.byKey(const ValueKey<String>('editor-underlays')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('editor-underlays')),
+        findsOneWidget,
+      );
     });
   });
 }

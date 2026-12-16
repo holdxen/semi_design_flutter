@@ -27,7 +27,9 @@
 - **M3 进展（2026-12-16，round 2）**：G-2.15：新增 `zoomLevel`（-5..20）并按 `fontSize * (1 + zoomLevel/10)` 计算有效字号，`_zoomBy` 改为调 zoomLevel；G-2.9：`TextStyle.height` 改为 `lineHeight / fontSize`，按 CSS line-height half-leading 排布；G-2.16：rulers 高度按 `scrollHeight` 裁剪、位置随滚动，颜色/高度/定位完成（verified）。`gaps.md` 现为 **26 verified / 6 in_progress / 46 open，M3 剩余 10**。
 - **M3 进展（2026-12-16，round 3）**：G-2.5：内容宽度改用已构建行的实际 shaped 宽度（并保留未构建行的估算），verified；G-2.11：minimap 改为 2px 行高、按滚动比例映射滑块、不再拉伸满高（动态宽度/字形待办）；G-2.13：`wordWrap: on` 按视口宽度折行、`bounded` 取视口与 `wordWrapColumn` 较小值（`wrappingIndent` 待办）。`gaps.md` 现为 **27 verified / 7 in_progress / 44 open，M3 剩余 9**。
 - **M3 进展（2026-12-16，round 4）**：G-2.7：`SemiCodeView` gutter 也改为 `max(digits,5)×maxDigitWidth + 26`，verified；G-2.15：行高在 zoom 后按 `FontInfo` 规则取整（`lineHeight | 0`），加入单测，verified；G-2.10：滚动条 14/12 + 最小滑块 20，overview ruler 保持轻量轨道，verified。`gaps.md` 现为 **30 verified / 4 in_progress / 44 open，M3 剩余 6**。
-- **M3 下一步**：G-2.6 tab 展开/whitespace 五模式、G-2.9 精确基线、G-2.11 minimap 动态宽度/字形、G-2.12 sticky 完整行为、G-2.13 wrappingIndent、G-2.14 view zone/可变行高/padding。
+- **M3 进展（2026-12-16，round 5）**：G-2.9：行文本 `TextStyle.height` 验证为 `lineHeight / fontSize`，CSS half-leading 基线 verified；G-2.11：minimap 宽度改为上游公式（minimapMaxColumn=120、minimapGutter=8、按编辑器宽度/字体度量计算，40..120 clamp），并修正 2px 行高与滑块映射，verified；G-2.12：sticky scroll 增加语法着色（复用 highlighter spans），行号/outline 仍待办。`gaps.md` 现为 **32 verified / 2 in_progress / 44 open，M3 剩余 4**。
+- **M3 进展（2026-12-16，round 6）**：G-2.14：`MonacoEditorOptions` / `SemiCodeView` 新增 `paddingTop` / `paddingBottom`，`EditorLineMetrics` 纳入 padding 到 `rowTop` / `contentHeight` / `rowAtContentY` / `visibleRowRange`，几何层与行窗口跟随；overscan 默认从 2 行降至 1 行（单测同步更新）。可变行高/view zone 仍为 C 类待办。`gaps.md` 现为 **32 verified / 3 in_progress / 43 open，M3 剩余 4**。
+- **M3 下一步**：G-2.6 tab 展开/whitespace 五模式、G-2.12 sticky outline/行号、G-2.13 wrappingIndent、G-2.14 可变行高/view zone。
 
 ## 已确认的决策（2026-12-16）
 

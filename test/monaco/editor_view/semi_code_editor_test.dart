@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_glyph_margin.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_minimap.dart';
@@ -956,6 +957,13 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('class A {'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
     final Container sticky = tester.widget<Container>(
       find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
     );
@@ -2412,6 +2420,30 @@ void inputTests() {
     );
   });
 
+  testWidgets('editor padding offsets rows and grows the scroll extent', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nb',
+      options: MonacoEditorOptions(paddingTop: 10, paddingBottom: 20),
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+    );
+    await tester.pump();
+    final EditorLineSlot firstSlot = tester
+        .widgetList<EditorLineSlot>(find.byType(EditorLineSlot))
+        .first;
+    expect(firstSlot.offsetY, 10);
+    final EditorLineWidget firstRow = tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .first;
+    expect(scroll.contentHeight, greaterThan(firstRow.lineHeight * 2 + 20));
+  });
+
   testWidgets('global setTheme updates chrome and token colors together', (
     WidgetTester tester,
   ) async {
@@ -2458,5 +2490,28 @@ void inputTests() {
     view = tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
     expect(view.colors.background, const Color(0xFF1E1E1E));
     expect(hasKeywordColor(0xFF569CD6), isTrue);
+  });
+
+  testWidgets('wrappingIndent indents wrapped continuation rows', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '    alpha beta gamma delta',
+      options: MonacoEditorOptions(
+        wordWrap: MonacoWordWrap.wordWrapColumn,
+        wordWrapColumn: 12,
+        wrappingIndent: MonacoWrappingIndent.same,
+      ),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
+    await tester.pump();
+    final List<EditorLineWidget> rows = tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .toList();
+    expect(rows.length, greaterThan(1));
+    expect(rows.first.line.text, '    alpha ');
+    expect(rows[1].line.text.startsWith('    '), isTrue);
+    expect(rows[1].line.lineNumber, 1);
   });
 }

@@ -40,6 +40,12 @@ abstract class EditorRowSource {
   /// The model line this row came from, for a line-number gutter and for hit-testing.
   int modelLineOf(int rowNumber);
 
+  /// Visual indentation columns prepended to this row (`wrappingIndent`).
+  int indentOf(int rowNumber);
+
+  /// 1-based model column where this row's text starts.
+  int startColumnOf(int rowNumber);
+
   /// Whether the row begins a wrapped continuation of the previous row.
   bool isContinuation(int rowNumber);
 
@@ -103,6 +109,12 @@ class ModelLineRowSource implements EditorRowSource {
   int modelLineOf(int rowNumber) => rowNumber;
 
   @override
+  int indentOf(int rowNumber) => 0;
+
+  @override
+  int startColumnOf(int rowNumber) => 1;
+
+  @override
   bool isContinuation(int rowNumber) => false;
 
   @override
@@ -138,7 +150,14 @@ class ViewModelRowSource implements EditorRowSource {
   String textOf(int rowNumber) => viewModel.getLine(rowNumber).content;
 
   @override
-  int modelLineOf(int rowNumber) => viewModel.getLine(rowNumber).modelLineNumber;
+  int modelLineOf(int rowNumber) =>
+      viewModel.getLine(rowNumber).modelLineNumber;
+
+  @override
+  int indentOf(int rowNumber) => viewModel.getLine(rowNumber).indent;
+
+  @override
+  int startColumnOf(int rowNumber) => viewModel.getLine(rowNumber).startColumn;
 
   @override
   bool isContinuation(int rowNumber) =>
@@ -183,7 +202,8 @@ class ViewModelRowSource implements EditorRowSource {
 
     // A full model line: no clipping needed, and returning the cached list avoids
     // re-allocating it on every frame for the overwhelmingly common unwrapped case.
-    if (windowStart == 0 && windowEnd >= _modelLineLength(viewLine.modelLineNumber)) {
+    if (windowStart == 0 &&
+        windowEnd >= _modelLineLength(viewLine.modelLineNumber)) {
       return h.spansFor(
         viewLine.modelLineNumber,
         _modelLineText,
@@ -206,13 +226,15 @@ class ViewModelRowSource implements EditorRowSource {
       final int end = span.end > windowEnd ? windowEnd : span.end;
       if (end <= start) continue;
 
-      clipped.add(SyntaxSpan(
-        start: start - windowStart,
-        end: end - windowStart,
-        foreground: span.foreground,
-        background: span.background,
-        fontStyle: span.fontStyle,
-      ));
+      clipped.add(
+        SyntaxSpan(
+          start: start - windowStart,
+          end: end - windowStart,
+          foreground: span.foreground,
+          background: span.background,
+          fontStyle: span.fontStyle,
+        ),
+      );
     }
     return clipped;
   }

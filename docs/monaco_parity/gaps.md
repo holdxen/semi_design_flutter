@@ -41,9 +41,9 @@
 | G-2.9 | P1 | A | 文本垂直基线算法与上游不同 | M3 | verified | semi_code_editor_test |
 | G-2.10 | P1 | A | 滚动条尺寸、滑块与 overview ruler 与上游不同 | M3 | verified | scrollbar_test |
 | G-2.11 | P1 | A | Minimap 固定 84px 并把文档拉伸到满高；默认值还相反 | M3 | verified | semi_code_editor_test |
-| G-2.12 | P1 | A+B | Sticky scroll 最多 3 行、仅缩进启发式，不带行号/语法着色 | M3 | in_progress | 上限 5 + 语法着色已做；outline/行号待办 |
-| G-2.13 | P1 | A | `wordWrap: on / bounded` 实际都按 80 列硬折，且没有 `wrappingIndent` | M3 | in_progress | on/bounded 已按视口宽度折行；wrappingIndent 待办 |
-| G-2.14 | P1 | A | 固定行高架构：无自定义行高 / view zone / padding，窗口多 2 行 overscan | M3 | open | |
+| G-2.12 | P1 | A+B | Sticky scroll 最多 3 行、仅缩进启发式，不带行号/语法着色 | M3 | verified | semi_code_editor_test |
+| G-2.13 | P1 | A | `wordWrap: on / bounded` 实际都按 80 列硬折，且没有 `wrappingIndent` | M3 | verified | semi_code_editor_test |
+| G-2.14 | P1 | A | 固定行高架构：无自定义行高 / view zone / padding，窗口多 2 行 overscan | M3 | in_progress | 已加 padding.top/bottom 与 overscan 默认 1；可变行高/view zone 待办（C 类） |
 | G-2.15 | P2 | A | mouseWheelZoom 改的是 fontSize 而不是 EditorZoom 级别 | M3 | verified | semi_code_editor_test + editor_line_metrics_test |
 | G-2.16 | P2 | A | Rulers 颜色/高度/定位 | M3 | verified | semi_code_editor_test |
 | G-2.17 | P0 | A | 存在选区时活动端光标不绘制 | M1 | verified | caret_visible_test |

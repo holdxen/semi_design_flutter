@@ -32,6 +32,9 @@ String _defaultFontFamily() {
 /// How long lines are wrapped. Mirrors `editor.wordWrap`.
 enum MonacoWordWrap { off, on, wordWrapColumn, bounded }
 
+/// Mirrors `editor.wrappingIndent`.
+enum MonacoWrappingIndent { none, same, indent, deepIndent }
+
 /// Mirrors `editor.renderWhitespace`.
 enum MonacoRenderWhitespace { none, boundary, selection, trailing, all }
 
@@ -46,12 +49,15 @@ class MonacoEditorOptions {
     double? fontSize,
     this.zoomLevel = 0,
     this.lineHeight = 0,
+    this.paddingTop = 0,
+    this.paddingBottom = 0,
     Object? fontFamily = _unset,
     this.letterSpacing = 0,
     this.tabSize = 4,
     this.insertSpaces = true,
     this.wordWrap = MonacoWordWrap.off,
     this.wordWrapColumn = 80,
+    this.wrappingIndent = MonacoWrappingIndent.none,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
     this.lineNumbers = true,
@@ -91,6 +97,12 @@ class MonacoEditorOptions {
   /// `editor.lineHeight`; `0` means the platform's golden ratio.
   final double lineHeight;
 
+  /// `editor.padding.top` in logical pixels.
+  final double paddingTop;
+
+  /// `editor.padding.bottom` in logical pixels.
+  final double paddingBottom;
+
   /// `editor.fontFamily`; null uses the editor's default monospace stack.
   final String? fontFamily;
 
@@ -109,6 +121,9 @@ class MonacoEditorOptions {
   /// `editor.wordWrapColumn`; used when [wordWrap] is
   /// [MonacoWordWrap.wordWrapColumn].
   final int wordWrapColumn;
+
+  /// `editor.wrappingIndent`.
+  final MonacoWrappingIndent wrappingIndent;
 
   /// `editor.scrollBeyondLastLine`.
   final bool scrollBeyondLastLine;
@@ -167,12 +182,15 @@ class MonacoEditorOptions {
     double? fontSize,
     int? zoomLevel,
     double? lineHeight,
+    double? paddingTop,
+    double? paddingBottom,
     Object? fontFamily = _unset,
     double? letterSpacing,
     int? tabSize,
     bool? insertSpaces,
     MonacoWordWrap? wordWrap,
     int? wordWrapColumn,
+    MonacoWrappingIndent? wrappingIndent,
     bool? scrollBeyondLastLine,
     int? scrollBeyondLastColumn,
     bool? lineNumbers,
@@ -196,6 +214,8 @@ class MonacoEditorOptions {
       fontSize: fontSize ?? this.fontSize,
       zoomLevel: zoomLevel ?? this.zoomLevel,
       lineHeight: lineHeight ?? this.lineHeight,
+      paddingTop: paddingTop ?? this.paddingTop,
+      paddingBottom: paddingBottom ?? this.paddingBottom,
       fontFamily: identical(fontFamily, _unset)
           ? this.fontFamily
           : fontFamily as String?,
@@ -204,6 +224,7 @@ class MonacoEditorOptions {
       insertSpaces: insertSpaces ?? this.insertSpaces,
       wordWrap: wordWrap ?? this.wordWrap,
       wordWrapColumn: wordWrapColumn ?? this.wordWrapColumn,
+      wrappingIndent: wrappingIndent ?? this.wrappingIndent,
       scrollBeyondLastLine: scrollBeyondLastLine ?? this.scrollBeyondLastLine,
       scrollBeyondLastColumn:
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
@@ -235,12 +256,15 @@ class MonacoEditorOptions {
         other.fontSize == fontSize &&
         other.zoomLevel == zoomLevel &&
         other.lineHeight == lineHeight &&
+        other.paddingTop == paddingTop &&
+        other.paddingBottom == paddingBottom &&
         other.fontFamily == fontFamily &&
         other.letterSpacing == letterSpacing &&
         other.tabSize == tabSize &&
         other.insertSpaces == insertSpaces &&
         other.wordWrap == wordWrap &&
         other.wordWrapColumn == wordWrapColumn &&
+        other.wrappingIndent == wrappingIndent &&
         other.scrollBeyondLastLine == scrollBeyondLastLine &&
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&
@@ -295,6 +319,7 @@ class MonacoEditorOptions {
       'MonacoEditorOptions('
       'readOnly: $readOnly, fontSize: $fontSize, lineHeight: $lineHeight, '
       'zoomLevel: $zoomLevel, '
+      'paddingTop: $paddingTop, paddingBottom: $paddingBottom, '
       'fontFamily: $fontFamily, letterSpacing: $letterSpacing, '
       'tabSize: $tabSize, insertSpaces: $insertSpaces, wordWrap: $wordWrap, '
       'wordWrapColumn: $wordWrapColumn, '
