@@ -36,11 +36,11 @@
 > hover 浮层已落地；CompletionService、SignatureHelpService、suggest 列表（含选中项文档详情）、signature help
 > 浮层、snippet parser 与 snippet 插入会话（tracked range 保持占位符、Tab/Shift+Tab 跳转、suggest 中 snippet
 > **M9 进行中**：formatDocument/formatSelection、Definition/Reference/Rename/CodeAction/DocumentSymbol 服务基础、
-> **M10 进行中**：各语言 feature 服务基础已加入；inline completion ghost text、document link 下划线/点击回调、
-> inlay hints 行内文本、document color 下划线、code lens 文本/点击回调与 semantic tokens 彩色下划线渲染已接入。
-> 仍待做：view zone/block decoration、真实平台 IME 手测、扩展词/光标命令、suggest 触发字符/完整图标、
-> semantic tokens 文本着色/增量、inlay hint 布局占位、inline completion 部分接受/过滤、占位符镜像/transform。
-> 测试 **979 passed / 118 skipped**。
+> **M10 进行中 / M11 已开始**：M10 基础渲染与 inline 交互已接入；M11 落地 controller 公共 `registerCommand`、
+> `extraKeybindings`、`Monaco` standalone facade 与 commands/keybinding 导出；示例新增 `codeEditorLanguage`
+> 页面（completion/hover/signature/marker demo）。仍待做：view zone/block decoration、真实平台 IME 手测、
+> 扩展词/光标命令、semantic tokens 增量、inlay hint 布局占位、inline completion 回退、可编辑 diff、
+> 完整公开 API 文档与发布检查。测试 **984 passed / 118 skipped**。
 
 ---
 

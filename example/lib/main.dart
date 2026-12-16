@@ -2,6 +2,7 @@ import 'package:example/pages/anchor.dart';
 import 'package:example/pages/backtop.dart';
 import 'package:example/pages/autocomplete.dart';
 import 'package:example/pages/code_editor.dart';
+import 'package:example/pages/code_editor_language.dart';
 import 'package:example/pages/code_view.dart';
 import 'package:example/pages/diff_editor.dart';
 import 'package:example/pages/syntax_highlighting.dart';
@@ -153,6 +154,8 @@ const List<DemoGroup> demoGroups = [
   DemoGroup('编辑器', [
     DemoSpec('codeView', 'CodeView 只读代码查看器', 'doc-input.svg', CodeViewPage()),
     DemoSpec('codeEditor', 'CodeEditor 可编辑代码编辑器', 'doc-input.svg', CodeEditorPage()),
+    DemoSpec('codeEditorLanguage', 'CodeEditor 语言服务 demo', 'doc-input.svg',
+        CodeEditorLanguagePage()),
     DemoSpec(
       'syntaxHighlight',
       'SyntaxHighlight 语法高亮',

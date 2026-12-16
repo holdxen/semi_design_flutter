@@ -4,6 +4,8 @@
 // it exposes the controller, options and the high-level widgets, not the
 // renderer internals. Existing deep imports keep working; new host code should
 // import this library instead.
+export 'src/monaco/commands/keybinding.dart';
+export 'src/monaco/commands/default_keybindings.dart';
 export 'src/monaco/controller/clipboard.dart';
 export 'src/monaco/controller/editor_options.dart';
 export 'src/monaco/controller/monaco_editor_controller.dart';
@@ -34,6 +36,8 @@ export 'src/monaco/editor_view/editor_glyph_margin.dart';
 export 'src/monaco/editor_view/monaco_content_widget.dart';
 export 'src/monaco/editor_view/monaco_overlay_widget.dart';
 export 'src/monaco/diff/editor/semi_diff_editor.dart';
+export 'src/monaco/diff/editor/editable_diff_editor.dart';
+export 'src/monaco/standalone/monaco.dart';
 export 'src/monaco/textbuffer/document.dart';
 export 'src/monaco/textbuffer/position.dart';
 export 'src/monaco/textbuffer/range.dart';

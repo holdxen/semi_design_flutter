@@ -15,9 +15,11 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dar
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_glyph_margin.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scrollbar.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/syntax_highlighter.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_content_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
+import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
 import 'package:semi_design_flutter/src/monaco/language/code_action.dart';
 import 'package:semi_design_flutter/src/monaco/language/code_lens.dart';
 import 'package:semi_design_flutter/src/monaco/language/color.dart';
@@ -1632,6 +1634,11 @@ void main() {
           d.color.toARGB32() == 0xFF569CD6),
       isTrue,
     );
+    final bool hasSemanticForeground = tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .any((EditorLineWidget row) => row.line.spans
+            .any((SyntaxSpan span) => span.foreground == 0xFF569CD6));
+    expect(hasSemanticForeground, isTrue);
   });
 
   testWidgets('Ctrl+Right partially accepts inline completion by word', (
@@ -1665,6 +1672,73 @@ void main() {
     await tester.pump();
     expect(controller.value, 'hello foo');
     expect(find.text(' bar'), findsOneWidget);
+  });
+
+  testWidgets('typing a matching character consumes inline completion text', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'hell');
+    final InlineCompletionService service = InlineCompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestInlineCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      inlineCompletionService: service,
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'hello', caret: 5);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text(' world'), findsOneWidget);
+
+    _input(tester, 'hello ', caret: 6);
+    await tester.pump();
+    expect(controller.value, 'hello ');
+    expect(find.text('world'), findsOneWidget);
+    expect(find.text(' world'), findsNothing);
+  });
+
+  testWidgets('extra keybinding rules are resolved before defaults', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    int calls = 0;
+    controller.registerCommand('custom.command', (Object? argument) {
+      calls++;
+    });
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      extraKeybindings: const <KeybindingRule>[
+        KeybindingRule(
+          EditorKeyChord(EditorKey.keyK, ctrl: true),
+          'custom.command',
+          weight: 100,
+        ),
+      ],
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(calls, 1);
   });
 
   testWidgets('hover service shows an overlay after a mouse hover', (

@@ -202,5 +202,15 @@
 - [x] `DocumentLinkService` / `DocumentLinkProvider` 基础
 - [x] `DocumentColorService` / `DocumentColorProvider` 基础
 - [x] `InlineCompletionService` / `InlineCompletionProvider` 基础
-- [x] inline completion ghost text（Tab 接受/Esc 拒绝）
+- [x] inline completion ghost text（Tab 接受/Esc 拒绝/Ctrl/Cmd+Right 部分接受/输入消费前缀）
 - [ ] links/color 渲染与 inline completion 高级交互
+
+## M11 进行中
+
+- [x] controller 公共 `registerCommand`
+- [x] `SemiCodeEditor.extraKeybindings` / `MonacoEditorView.extraKeybindings`
+- [x] `Monaco` standalone facade：`models`、`createModel`、`createEditor`、`registerCommand`、`addEditorAction`、`addKeybindingRules`
+- [x] barrel 导出 commands/keybinding/standalone
+- [ ] 可编辑 diff（双 controller、块接受/拒绝、滚动同步）
+- [x] 语言服务示例页（example codeEditorLanguage）
+- [ ] 完整公开 API 文档与发布检查

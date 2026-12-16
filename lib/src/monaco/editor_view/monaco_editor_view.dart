@@ -110,6 +110,8 @@ class MonacoEditorView extends StatefulWidget {
     this.onHoverPosition,
     this.onPreviewKeyEvent,
     this.onLinkActivated,
+    this.transformSpans,
+    this.extraKeybindings = const <KeybindingRule>[],
   });
 
   final Document document;
@@ -266,6 +268,13 @@ class MonacoEditorView extends StatefulWidget {
   /// Called on Ctrl/Cmd+click; return true when a link handled the click.
   final bool Function(Position position)? onLinkActivated;
 
+  /// Optional last-step span transform (e.g. semantic token colours).
+  final List<SyntaxSpan> Function(int modelLine, String text, List<SyntaxSpan> spans)?
+      transformSpans;
+
+  /// Host keybinding rules; merged with platform defaults (higher weight wins).
+  final List<KeybindingRule> extraKeybindings;
+
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
 }
@@ -328,7 +337,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   /// Built-in keymap for the current platform; only the controller path uses it.
   late final KeybindingResolver _keybindingResolver = KeybindingResolver(
-    defaultMonacoKeybindings(os: currentMonacoOperatingSystem()),
+    <KeybindingRule>[
+      ...defaultMonacoKeybindings(os: currentMonacoOperatingSystem()),
+      ...widget.extraKeybindings,
+    ],
   );
 
   /// Viewport height from the last layout, for page moves.
@@ -1310,6 +1322,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       bracketColorizer: widget.bracketColorizer,
                       bracketColorPalette: widget.bracketColorPalette,
                       showWhitespace: widget.showWhitespace,
+                      transformSpans: widget.transformSpans,
                     ),
                   ),
                   // Overlays that belong above the glyphs — the caret.

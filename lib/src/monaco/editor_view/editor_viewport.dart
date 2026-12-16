@@ -43,6 +43,7 @@ class EditorViewport extends StatefulWidget {
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
     this.showWhitespace = false,
+    this.transformSpans,
   });
 
   final Document document;
@@ -98,6 +99,10 @@ class EditorViewport extends StatefulWidget {
 
   /// Whether spaces and tabs render as visible glyphs (`·` / `→`).
   final bool showWhitespace;
+
+  /// Optional last-step span transform (e.g. semantic token colours).
+  final List<SyntaxSpan> Function(int modelLine, String text, List<SyntaxSpan> spans)?
+      transformSpans;
 
   /// Current scroll position; only `dy` affects which rows exist.
   final Offset scrollOffset;
@@ -288,6 +293,9 @@ class _EditorViewportState extends State<EditorViewport> {
         widget.bracketColorPalette,
         baseColor,
       );
+    }
+    if (widget.transformSpans != null) {
+      spans = widget.transformSpans!(_rows.modelLineOf(row), text, spans);
     }
     return EditorLineSlot(
       // Keyed by row, not by model line: a wrapped model line occupies several rows and

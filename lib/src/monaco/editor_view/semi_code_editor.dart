@@ -14,6 +14,7 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
+import '../commands/keybinding.dart';
 import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
@@ -98,6 +99,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.codeLensService,
     this.onCodeLensCommand,
     this.semanticTokensService,
+    this.extraKeybindings = const <KeybindingRule>[],
+    this.decorations = const <EditorDecoration>[],
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -206,6 +209,12 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional semantic-token service; tokens are drawn as coloured underlines (M10).
   final SemanticTokensService? semanticTokensService;
 
+  /// Extra keybinding rules merged with the platform defaults.
+  final List<KeybindingRule> extraKeybindings;
+
+  /// Optional host decorations merged with built-in markers/find/links.
+  final List<EditorDecoration> decorations;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -281,6 +290,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   MonacoInlineCompletion? _inlineCompletion;
   int _inlineRequest = 0;
   bool _suppressInline = false;
+  String _inlineBaseValue = '';
   Timer? _linkTimer;
   List<MonacoDocumentLink> _documentLinks = const <MonacoDocumentLink>[];
   int _linkRequest = 0;
@@ -579,8 +589,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _hideSignatureHelp();
     }
     if (change.content && !_suppressInline) {
-      _hideInlineCompletion();
-      _scheduleInlineCompletion();
+      if (!_consumeInlineGhostOnTyping()) {
+        _hideInlineCompletion();
+        _scheduleInlineCompletion();
+      }
     } else if (change.selection && !change.content) {
       _hideInlineCompletion();
     }
@@ -600,7 +612,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   List<EditorDecoration> _decorations() {
-    final List<EditorDecoration> decorations = <EditorDecoration>[];
+    final List<EditorDecoration> decorations =
+        <EditorDecoration>[...widget.decorations];
     final TextRange? composing = _inputBridge?.composingRange;
     if (composing != null && composing.isValid && !composing.isCollapsed) {
       final String text = _controller.value;
@@ -2147,6 +2160,73 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     });
   }
 
+  List<SyntaxSpan> _transformSpans(
+    int modelLine,
+    String text,
+    List<SyntaxSpan> baseSpans,
+  ) {
+    if (_semanticTokens.isEmpty) return baseSpans;
+    final int line = modelLine - 1;
+    final List<SemanticToken> lineTokens = <SemanticToken>[
+      for (final SemanticToken token in _semanticTokens)
+        if (token.line == line && token.length > 0) token,
+    ];
+    if (lineTokens.isEmpty) return baseSpans;
+    final int length = text.length;
+    final List<SyntaxSpan?> cells = List<SyntaxSpan?>.filled(length, null);
+    for (final SyntaxSpan span in baseSpans) {
+      final int start = span.start.clamp(0, length);
+      final int end = span.end.clamp(0, length);
+      for (int i = start; i < end; i++) {
+        cells[i] = span;
+      }
+    }
+    for (final SemanticToken token in lineTokens) {
+      final int start = token.character.clamp(0, length);
+      final int end = (token.character + token.length).clamp(0, length);
+      final Color color = _semanticTokenColor(token.tokenType);
+      for (int i = start; i < end; i++) {
+        final SyntaxSpan? base = cells[i];
+        cells[i] = SyntaxSpan(
+          start: i,
+          end: i + 1,
+          foreground: color.toARGB32(),
+          background: base?.background,
+          fontStyle: base?.fontStyle ?? 0,
+        );
+      }
+    }
+    final List<SyntaxSpan> result = <SyntaxSpan>[];
+    int i = 0;
+    while (i < length) {
+      final SyntaxSpan? cell = cells[i];
+      if (cell == null) {
+        i++;
+        continue;
+      }
+      int j = i + 1;
+      while (j < length) {
+        final SyntaxSpan? next = cells[j];
+        if (next == null ||
+            next.foreground != cell.foreground ||
+            next.background != cell.background ||
+            next.fontStyle != cell.fontStyle) {
+          break;
+        }
+        j++;
+      }
+      result.add(SyntaxSpan(
+        start: i,
+        end: j,
+        foreground: cell.foreground,
+        background: cell.background,
+        fontStyle: cell.fontStyle,
+      ));
+      i = j;
+    }
+    return result;
+  }
+
   Color _semanticTokenColor(String tokenType) {
     switch (tokenType) {
       case 'keyword':
@@ -2372,7 +2452,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _symbolPickerVisible) {
       return;
     }
-    setState(() => _inlineCompletion = items.first);
+    setState(() {
+      _inlineCompletion = items.first;
+      _inlineBaseValue = _controller.value;
+    });
   }
 
   void _hideInlineCompletion() {
@@ -2385,6 +2468,43 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (_inlineCompletion == null) return;
     if (!mounted) return;
     setState(() => _inlineCompletion = null);
+  }
+
+  bool _consumeInlineGhostOnTyping() {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null) return false;
+    final String oldValue = _inlineBaseValue;
+    final String current = _controller.value;
+    if (oldValue == current) return false;
+    int prefix = 0;
+    while (prefix < oldValue.length &&
+        prefix < current.length &&
+        oldValue.codeUnitAt(prefix) == current.codeUnitAt(prefix)) {
+      prefix++;
+    }
+    int suffix = 0;
+    while (suffix < oldValue.length - prefix &&
+        suffix < current.length - prefix &&
+        oldValue.codeUnitAt(oldValue.length - 1 - suffix) ==
+            current.codeUnitAt(current.length - 1 - suffix)) {
+      suffix++;
+    }
+    final String inserted =
+        current.substring(prefix, current.length - suffix);
+    final String removed =
+        oldValue.substring(prefix, oldValue.length - suffix);
+    if (inserted.isEmpty || removed.isNotEmpty) return false;
+    if (!item.insertText.startsWith(inserted)) return false;
+    final String remaining = item.insertText.substring(inserted.length);
+    _inlineBaseValue = current;
+    _inlineCompletion = remaining.isEmpty
+        ? null
+        : MonacoInlineCompletion(
+            insertText: remaining,
+            range: item.range,
+            filterText: item.filterText,
+          );
+    return true;
   }
 
   void _acceptInlineCompletion() {
@@ -2447,6 +2567,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _inlineCompletion = MonacoInlineCompletion(
         insertText: text.substring(chunk.length),
       );
+      _inlineBaseValue = _controller.value;
     });
   }
 
@@ -3102,6 +3223,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                             onLinkActivated: widget.documentLinkService == null
                                 ? null
                                 : _handleLinkActivated,
+                            transformSpans: widget.semanticTokensService == null
+                                ? null
+                                : _transformSpans,
+                            extraKeybindings: widget.extraKeybindings,
                             onPreviewKeyEvent:
                                 widget.completionService == null &&
                                         widget.signatureHelpService == null &&

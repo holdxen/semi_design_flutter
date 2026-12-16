@@ -133,6 +133,14 @@ abstract interface class MonacoEditorController {
   /// return true.
   bool executeCommand(String id, [Object? argument]);
 
+  /// Registers (or replaces) a host command. Commands run through
+  /// [executeCommand] and can be bound by extra keybinding rules.
+  void registerCommand(
+    String id,
+    MonacoEditorCommandHandler handler, {
+    bool allowReadOnly = false,
+  });
+
   void addListener(MonacoEditorListener listener);
   void removeListener(MonacoEditorListener listener);
 
@@ -2178,6 +2186,15 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
+  }
+
+  @override
+  void registerCommand(
+    String id,
+    MonacoEditorCommandHandler handler, {
+    bool allowReadOnly = false,
+  }) {
+    _register(id, handler, allowReadOnly: allowReadOnly);
   }
 
   void _register(
