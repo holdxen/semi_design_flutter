@@ -110,6 +110,22 @@ class SemiDataGridHighlight {
 /// `Highlight.style` (`"solid-outline" | "dashed-outline" | "no-outline"`).
 enum SemiDataGridHighlightStyle { solidOutline, dashedOutline, noOutline }
 
+/// `RenderStateProvider` (`use-render-state-provider.ts`): per-cell state
+/// persisted across frames for custom renderers.
+class SemiRenderStateProvider {
+  SemiRenderStateProvider({this.onChanged});
+
+  final void Function()? onChanged;
+  final Map<SemiItem, Object?> _state = {};
+
+  Object? getValue(SemiItem item) => _state[item];
+
+  void setValue(SemiItem item, Object? value) {
+    _state[item] = value;
+    onChanged?.call();
+  }
+}
+
 /// `DrawGridArg` (`draw-grid-arg.ts:30-83`).
 class SemiDrawGridArg {
   const SemiDrawGridArg({
@@ -162,6 +178,7 @@ class SemiDrawGridArg {
     this.resizeIndicator = SemiResizeIndicator.full,
     this.imageLoader,
     this.spriteManager,
+    this.renderStateProvider,
     this.onCursorOverride,
   });
 
@@ -223,6 +240,9 @@ class SemiDrawGridArg {
   final int? resizeColumn;
   final SemiResizeIndicator resizeIndicator;
   final SemiImageWindowLoader? imageLoader;
+
+  /// `renderStateProvider` (`draw-grid-arg.ts:80`): owns per-cell draw state.
+  final SemiRenderStateProvider? renderStateProvider;
 
   /// `spriteManager` (`draw-grid-arg.ts:74`). Null makes every sprite draw a
   /// no-op, which is what upstream gets from `headerIcons: undefined` merged

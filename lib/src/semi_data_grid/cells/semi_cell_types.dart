@@ -37,6 +37,8 @@ class SemiDrawCellArgs {
     this.frameTime = 0,
     this.metrics,
     this.requestAnimationFrame,
+    this.drawState,
+    this.setDrawState,
     this.imageLoader,
     this.spriteManager,
     this.overrideCursor,
@@ -65,6 +67,14 @@ class SemiDrawCellArgs {
   /// `requestAnimationFrame(state?)` (`cell-types.ts:39`). Returning a value
   /// stores it as the renderer's per-cell draw state for the next frame.
   final void Function([Object? state])? requestAnimationFrame;
+
+  /// `drawState[0]` (`cell-types.ts:41`): the value persisted for this cell
+  /// by the render state provider.
+  final Object? drawState;
+
+  /// `drawState[1]` (`cell-types.ts:41`): writes the next value for this
+  /// cell's persistent draw state.
+  final void Function(Object? state)? setDrawState;
 
   /// `imageLoader` (`cell-types.ts:27`): resolved images for image cells.
   final SemiImageWindowLoader? imageLoader;
@@ -102,6 +112,8 @@ class SemiDrawCellArgs {
     frameTime: frameTime,
     metrics: metrics,
     requestAnimationFrame: requestAnimationFrame,
+    drawState: drawState,
+    setDrawState: setDrawState,
     imageLoader: imageLoader,
     spriteManager: spriteManager,
     overrideCursor: overrideCursor,
