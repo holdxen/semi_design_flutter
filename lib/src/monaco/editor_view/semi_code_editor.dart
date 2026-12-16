@@ -109,6 +109,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.extraKeybindings = const <KeybindingRule>[],
     this.decorations = const <EditorDecoration>[],
     this.collapsedRegions = const <FoldingRegion>[],
+    this.revealLine,
   }) : assert(
          controller == null || (text == null && options == null),
          'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -225,6 +226,12 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Host-provided collapsed fold regions (e.g. editable diff hiding unchanged lines).
   final List<FoldingRegion> collapsedRegions;
+
+  /// Model line the editor should scroll minimally into view when it changes.
+  ///
+  /// Used by the editable diff's hunk navigation; hosts normally drive scrolling
+  /// through the controller selection instead.
+  final int? revealLine;
 
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
@@ -488,6 +495,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     )) {
       _viewModel.setCollapsedRegions(widget.collapsedRegions);
       setState(() {});
+    }
+    if (widget.revealLine != null &&
+        widget.revealLine != oldWidget.revealLine) {
+      final int viewLine = _viewModel
+          .modelToViewLine(widget.revealLine!, 1)
+          .clamp(1, math.max(1, _viewModel.viewLineCount));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scroll.revealLineMinimal(viewLine, _metrics);
+      });
     }
   }
 
@@ -3758,8 +3774,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final double left =
         (widget.position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     return Positioned(
-      left: left < 0 ? 0 : left,
-      top: top,
+      left: (left < 0 ? 0 : left) + widget.offset.dx,
+      top: top + widget.offset.dy,
       child: KeyedSubtree(
         key: ValueKey<String>(widget.id),
         child: Builder(builder: widget.builder),

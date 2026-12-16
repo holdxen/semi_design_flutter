@@ -5,6 +5,8 @@
 // yet implement spacer rows, accept/reject hunks or hide-unchanged regions — the
 // read-only SemiDiffEditor remains the full-featured comparison view.
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyEvent, KeyEventResult, LogicalKeyboardKey;
 
 import '../line_range.dart';
 import '../range_mapping.dart' show DetailedLineRangeMapping;
@@ -17,6 +19,7 @@ import '../../editor_view/semi_code_editor.dart';
 import '../../editor_view/monaco_content_widget.dart';
 import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
 import '../../textbuffer/folding_model.dart';
+import '../../textbuffer/document.dart';
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'diff_theme.dart';
@@ -119,8 +122,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     _recompute();
   }
 
-  List<String> _lines(String value) =>
-      value.split(RegExp(r'\r\n|\r|\n'));
+  List<String> _lines(String value) => value.split(RegExp(r'\r\n|\r|\n'));
 
   void _recompute() {
     final String original = widget.originalController.value;
@@ -137,25 +139,30 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       maxComputationTimeMs: widget.maxComputationTimeMs,
     );
     _changes = diff.changes;
-    if (_hunkIndex >= _changes.length) _hunkIndex = _changes.isEmpty ? 0 : _changes.length - 1;
+    if (_hunkIndex >= _changes.length)
+      _hunkIndex = _changes.isEmpty ? 0 : _changes.length - 1;
     final List<EditorDecoration> originalDecorations = <EditorDecoration>[];
     final List<EditorDecoration> modifiedDecorations = <EditorDecoration>[];
     for (final DiffRow row in diff.rows) {
       if (row.originalLine != null &&
           (row.kind == DiffRowKind.deleted ||
               row.kind == DiffRowKind.modified)) {
-        originalDecorations.add(EditorDecoration.line(
-          range: Range(row.originalLine!, 1, row.originalLine!, 1),
-          color: diffTheme.removedLine,
-        ));
+        originalDecorations.add(
+          EditorDecoration.line(
+            range: Range(row.originalLine!, 1, row.originalLine!, 1),
+            color: diffTheme.removedLine,
+          ),
+        );
       }
       if (row.modifiedLine != null &&
           (row.kind == DiffRowKind.inserted ||
               row.kind == DiffRowKind.modified)) {
-        modifiedDecorations.add(EditorDecoration.line(
-          range: Range(row.modifiedLine!, 1, row.modifiedLine!, 1),
-          color: diffTheme.insertedLine,
-        ));
+        modifiedDecorations.add(
+          EditorDecoration.line(
+            range: Range(row.modifiedLine!, 1, row.modifiedLine!, 1),
+            color: diffTheme.insertedLine,
+          ),
+        );
       }
     }
     if (!mounted) return;
@@ -165,8 +172,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     });
   }
 
-  List<String> _splitText(String value) =>
-      value.split(RegExp(r'\r\n|\r|\n'));
+  List<String> _splitText(String value) => value.split(RegExp(r'\r\n|\r|\n'));
 
   String _joinText(String originalValue, List<String> lines) {
     final String eol = originalValue.contains('\r\n') ? '\r\n' : '\n';
@@ -180,23 +186,32 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   void _applyChangeAt(int index, {required bool fromOriginal}) {
     if (index < 0 || index >= _changes.length) return;
     final DetailedLineRangeMapping change = _changes[index];
-    final MonacoEditorController source =
-        fromOriginal ? widget.originalController : widget.modifiedController;
-    final MonacoEditorController destination =
-        fromOriginal ? widget.modifiedController : widget.originalController;
-    final LineRange sourceRange = fromOriginal ? change.original : change.modified;
-    final LineRange destinationRange =
-        fromOriginal ? change.modified : change.original;
+    final MonacoEditorController source = fromOriginal
+        ? widget.originalController
+        : widget.modifiedController;
+    final MonacoEditorController destination = fromOriginal
+        ? widget.modifiedController
+        : widget.originalController;
+    final LineRange sourceRange = fromOriginal
+        ? change.original
+        : change.modified;
+    final LineRange destinationRange = fromOriginal
+        ? change.modified
+        : change.original;
     final List<String> sourceLines = _splitText(source.value);
     final List<String> destinationLines = _splitText(destination.value);
     final List<String> replacement = sourceLines.sublist(
       (sourceRange.startLineNumber - 1).clamp(0, sourceLines.length),
       (sourceRange.endLineNumberExclusive - 1).clamp(0, sourceLines.length),
     );
-    final int start = (destinationRange.startLineNumber - 1)
-        .clamp(0, destinationLines.length);
-    final int end = (destinationRange.endLineNumberExclusive - 1)
-        .clamp(0, destinationLines.length);
+    final int start = (destinationRange.startLineNumber - 1).clamp(
+      0,
+      destinationLines.length,
+    );
+    final int end = (destinationRange.endLineNumberExclusive - 1).clamp(
+      0,
+      destinationLines.length,
+    );
     final List<String> next = <String>[
       ...destinationLines.take(start),
       ...replacement,
@@ -216,15 +231,16 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     );
     final Set<int> changed = <int>{};
     for (final DetailedLineRangeMapping change in _changes) {
-      final LineRange range =
-          originalSide ? change.original : change.modified;
+      final LineRange range = originalSide ? change.original : change.modified;
       if (range.startLineNumber == range.endLineNumberExclusive) {
         changed.add(range.startLineNumber.clamp(1, lines.length));
         continue;
       }
-      for (int line = range.startLineNumber;
-          line < range.endLineNumberExclusive;
-          line++) {
+      for (
+        int line = range.startLineNumber;
+        line < range.endLineNumberExclusive;
+        line++
+      ) {
         changed.add(line);
       }
     }
@@ -240,11 +256,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         end++;
       }
       if (end > line) {
-        regions.add(FoldingRegion(
-          startLine: line,
-          endLine: end,
-          isCollapsed: true,
-        ));
+        regions.add(
+          FoldingRegion(startLine: line, endLine: end, isCollapsed: true),
+        );
       }
       line = end + 1;
     }
@@ -261,31 +275,37 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       final int line = originalSide
           ? change.original.startLineNumber
           : change.modified.startLineNumber;
-      result.add(MonacoContentWidget(
-        id: 'editable-diff-inline-$i-${originalSide ? 'original' : 'modified'}',
-        position: Position(line, 1),
-        builder: (BuildContext context) => GestureDetector(
-          key: ValueKey<String>(
-            'editable-diff-inline-${originalSide ? 'original' : 'modified'}-$i',
-          ),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _applyChangeAt(i, fromOriginal: originalSide),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            color: widget.theme.colors.background.withValues(alpha: 0.9),
-            child: Text(
-              originalSide ? '→' : '←',
-              style: TextStyle(
-                color: originalSide
-                    ? diffTheme.removedText.withValues(alpha: 1)
-                    : diffTheme.insertedText.withValues(alpha: 1),
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
+      final Document document = originalSide
+          ? widget.originalController.model
+          : widget.modifiedController.model;
+      final int column = document.getLineMaxColumn(line);
+      result.add(
+        MonacoContentWidget(
+          id: 'editable-diff-inline-$i-${originalSide ? 'original' : 'modified'}',
+          position: Position(line, column),
+          builder: (BuildContext context) => GestureDetector(
+            key: ValueKey<String>(
+              'editable-diff-inline-${originalSide ? 'original' : 'modified'}-$i',
+            ),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _applyChangeAt(i, fromOriginal: originalSide),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              color: widget.theme.colors.background.withValues(alpha: 0.9),
+              child: Text(
+                originalSide ? '→' : '←',
+                style: TextStyle(
+                  color: originalSide
+                      ? diffTheme.removedText.withValues(alpha: 1)
+                      : diffTheme.insertedText.withValues(alpha: 1),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
     }
     return result;
   }
@@ -305,9 +325,21 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     });
   }
 
+  KeyEventResult _handleHunkKey(FocusNode node, KeyEvent event) {
+    final bool shift = HardwareKeyboard.instance.isShiftPressed;
+    if (event.logicalKey == LogicalKeyboardKey.f7) {
+      _stepHunk(shift ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   Widget _buildHunkBar(SemiDiffTheme diffTheme) {
     final Color fg = widget.theme.colors.foreground;
-    final TextStyle style = TextStyle(color: fg.withValues(alpha: 0.8), fontSize: 12);
+    final TextStyle style = TextStyle(
+      color: fg.withValues(alpha: 0.8),
+      fontSize: 12,
+    );
     Widget action(String key, String label, VoidCallback onTap) {
       return GestureDetector(
         key: ValueKey<String>(key),
@@ -340,19 +372,32 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           if (_changes.isNotEmpty) ...<Widget>[
             action('editable-diff-prev', '上一个', () => _stepHunk(-1)),
             action('editable-diff-next', '下一个', () => _stepHunk(1)),
-            action('editable-diff-accept-left', '采用左侧',
-                () => _applyHunk(fromOriginal: true)),
-            action('editable-diff-accept-right', '采用右侧',
-                () => _applyHunk(fromOriginal: false)),
-            action('editable-diff-all-left', '全部左侧',
-                () => _acceptAll(fromOriginal: true)),
-            action('editable-diff-all-right', '全部右侧',
-                () => _acceptAll(fromOriginal: false)),
+            action(
+              'editable-diff-accept-left',
+              '采用左侧',
+              () => _applyHunk(fromOriginal: true),
+            ),
+            action(
+              'editable-diff-accept-right',
+              '采用右侧',
+              () => _applyHunk(fromOriginal: false),
+            ),
+            action(
+              'editable-diff-all-left',
+              '全部左侧',
+              () => _acceptAll(fromOriginal: true),
+            ),
+            action(
+              'editable-diff-all-right',
+              '全部右侧',
+              () => _acceptAll(fromOriginal: false),
+            ),
           ],
           action(
             'editable-diff-toggle-unchanged',
             _hideUnchangedRegions ? '显示未变更' : '隐藏未变更',
-            () => setState(() => _hideUnchangedRegions = !_hideUnchangedRegions),
+            () =>
+                setState(() => _hideUnchangedRegions = !_hideUnchangedRegions),
           ),
           action(
             'editable-diff-toggle-aligned',
@@ -368,57 +413,69 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   Widget build(BuildContext context) {
     final SemiDiffTheme diffTheme =
         widget.diffTheme ?? SemiDiffTheme.of(widget.theme);
-    return Column(
-      children: <Widget>[
-        _buildHunkBar(diffTheme),
-        Expanded(
-          child: _alignedPreview
-              ? SemiDiffEditor(
-                  originalText: widget.originalController.value,
-                  modifiedText: widget.modifiedController.value,
-                  theme: widget.theme,
-                  diffTheme: widget.diffTheme,
-                  hideUnchangedRegions: _hideUnchangedRegions,
-                  ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
-                  maxComputationTimeMs: widget.maxComputationTimeMs,
-                  scrollState: _scroll,
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      child: SemiCodeEditor(
-                        controller: widget.originalController,
-                        theme: widget.theme,
-                        options: widget.options,
-                        scrollState: _scroll,
-                        decorations: _originalDecorations,
-                        collapsedRegions: _collapsedRegions(originalSide: true),
-                        contentWidgets: _buildInlineHunkWidgets(
-                          originalSide: true,
-                          diffTheme: diffTheme,
+    final DetailedLineRangeMapping? currentHunk = _changes.isEmpty
+        ? null
+        : _changes[_hunkIndex.clamp(0, _changes.length - 1)];
+    return Focus(
+      onKeyEvent: _handleHunkKey,
+      child: Column(
+        children: <Widget>[
+          _buildHunkBar(diffTheme),
+          Expanded(
+            child: _alignedPreview
+                ? SemiDiffEditor(
+                    originalText: widget.originalController.value,
+                    modifiedText: widget.modifiedController.value,
+                    theme: widget.theme,
+                    diffTheme: widget.diffTheme,
+                    hideUnchangedRegions: _hideUnchangedRegions,
+                    ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
+                    maxComputationTimeMs: widget.maxComputationTimeMs,
+                    scrollState: _scroll,
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(
+                        child: SemiCodeEditor(
+                          controller: widget.originalController,
+                          theme: widget.theme,
+                          options: widget.options,
+                          scrollState: _scroll,
+                          revealLine: currentHunk?.original.startLineNumber,
+                          decorations: _originalDecorations,
+                          collapsedRegions: _collapsedRegions(
+                            originalSide: true,
+                          ),
+                          contentWidgets: _buildInlineHunkWidgets(
+                            originalSide: true,
+                            diffTheme: diffTheme,
+                          ),
                         ),
                       ),
-                    ),
-                    Container(width: 1, color: diffTheme.border),
-                    Expanded(
-                      child: SemiCodeEditor(
-                        controller: widget.modifiedController,
-                        theme: widget.theme,
-                        options: widget.options,
-                        scrollState: _scroll,
-                        decorations: _modifiedDecorations,
-                        collapsedRegions: _collapsedRegions(originalSide: false),
-                        contentWidgets: _buildInlineHunkWidgets(
-                          originalSide: false,
-                          diffTheme: diffTheme,
+                      Container(width: 1, color: diffTheme.border),
+                      Expanded(
+                        child: SemiCodeEditor(
+                          controller: widget.modifiedController,
+                          theme: widget.theme,
+                          options: widget.options,
+                          scrollState: _scroll,
+                          revealLine: currentHunk?.modified.startLineNumber,
+                          decorations: _modifiedDecorations,
+                          collapsedRegions: _collapsedRegions(
+                            originalSide: false,
+                          ),
+                          contentWidgets: _buildInlineHunkWidgets(
+                            originalSide: false,
+                            diffTheme: diffTheme,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-        ),
-      ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

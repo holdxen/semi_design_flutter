@@ -14,6 +14,7 @@ class MonacoContentWidget {
     required this.position,
     required this.builder,
     this.allowAbove = true,
+    this.offset = Offset.zero,
   });
 
   /// Stable identity; used as the widget key so state survives scrolling.
@@ -26,4 +27,8 @@ class MonacoContentWidget {
 
   /// Reserved for hosts that want to choose the side of the anchor.
   final bool allowAbove;
+
+  /// Pixel offset from the anchored cell, e.g. a negative dx to place a control
+  /// in the gutter rather than over the first character of the line.
+  final Offset offset;
 }

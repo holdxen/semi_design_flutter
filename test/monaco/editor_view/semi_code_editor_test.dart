@@ -916,6 +916,7 @@ void main() {
       find.byType(MonacoEditorView),
     );
     final Offset topLeft = tester.getTopLeft(find.byType(MonacoEditorView));
+    final Rect editorRect = tester.getRect(find.byType(MonacoEditorView));
     await tester.tapAt(
       topLeft + Offset(editorRect.width - 30, editorRect.height - 10),
       buttons: kSecondaryButton,

@@ -39,6 +39,8 @@
 - **M6 下一步**：进入 M7（浮层与语言 UI）。
 - **M7 进展（2026-12-16，round 1）**：G-6.13 Hover：多 provider 合并、上下空间翻转、水平/垂直 clamp、hover 可悬停交互（150ms 延迟关闭）、点击/滚动关闭；G-6.14 SignatureHelp：`Ctrl+Shift+Space` 手动触发不再被补全吞掉、Up/Down 切换重载并显示 `1/2` 计数、显示当前参数文档。`gaps.md` 现为 **61 verified / 0 in_progress / 17 open，M7 剩余 13**。
 - **M7 下一步**：G-6.3/6.4 Find 布局与键盘状态、G-6.5/6.6 Suggest、G-6.7 Picker 过滤/空态、G-6.8 Code Action/Rename、G-6.9 右键菜单、G-6.10 可访问性、G-6.11 InlineCompletion、G-6.12 Diff hunk 导航、G-6.15 折叠控件/颜色装饰器/链接状态、G-6.1/6.2 Inlay/CodeLens 占位。
+- **M7 进展（2026-12-16，round 1 续）**：G-6.11 InlineCompletion：接受/部分接受按 `range` 替换并移动 caret，ghost text 覆盖 range 后缀、多行文本渲染，`filterText` 参与输入消费校验；G-6.9 右键菜单：右键不在选区时先移动光标，动态项（F12 转到定义 / F2 重命名）、快捷键标签、视口边缘 clamp、Shift+F10/菜单键打开、方向键/Enter/Esc 键盘操作。`gaps.md` 现为 **63 verified / 0 in_progress / 15 open，M7 剩余 11**。
+- **M7 下一步**：G-6.3/6.4 Find、G-6.5/6.6 Suggest、G-6.7 Picker、G-6.8 Code Action/Rename、G-6.10 可访问性、G-6.12 Diff hunk 导航、G-6.15 折叠/颜色/链接、G-6.1/6.2 Inlay/CodeLens。
 
 ## 已确认的决策（2026-12-16）
 
