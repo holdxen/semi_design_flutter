@@ -47,6 +47,11 @@ import 'semi_rem_adjuster.dart';
 import 'semi_row_grouping.dart';
 import '../internal/data_grid_search/semi_data_grid_search.dart';
 
+/// Flutter equivalent of upstream's `drawFocusRing?: boolean | "no-editor"`
+/// (`data-editor.tsx:693`). [noEditor] hides the focus ring while an overlay
+/// editor is open.
+enum SemiDrawFocusRingMode { enabled, disabled, noEditor }
+
 /// `DataGridProps` subset the editor owns (`data-editor.tsx`).
 @immutable
 class SemiDataEditorProps {
@@ -59,14 +64,16 @@ class SemiDataEditorProps {
     this.onKeyUp,
     this.onCellsEdited,
     this.onCellEdited,
-    this.rowHeight = const SemiRowHeight.fixed(32),
+    this.rowHeight = const SemiRowHeight.fixed(34),
     this.headerHeight = 36,
     this.groupHeaderHeight = 36,
-    this.enableGroups = false,
+    this.enableGroups,
     this.freezeColumns = 0,
     this.freezeTrailingRows = 0,
     this.verticalBorder = _alwaysTrue,
     this.drawFocusRing = true,
+    this.drawFocusRingMode,
+    this.trapFocus = false,
     this.rangeSelect = SemiRangeSelect.rect,
     this.columnSelect = SemiSelectMode.multi,
     this.rowSelect = SemiSelectMode.multi,
@@ -151,6 +158,7 @@ class SemiDataEditorProps {
     this.validateCell,
     this.provideEditor,
     this.imageWindowLoader,
+    this.imageEditorOverride,
     this.fixedShadowX = true,
     this.fixedShadowY = true,
     this.preventDiagonalScrolling = false,
@@ -185,11 +193,23 @@ class SemiDataEditorProps {
   final SemiRowHeight rowHeight;
   final double headerHeight;
   final double groupHeaderHeight;
-  final bool enableGroups;
+
+  /// `enableGroups` (`data-editor.tsx:1131`): upstream derives it from
+  /// whether any column declares a `group`. Null keeps that automatic
+  /// behaviour; an explicit value still wins.
+  final bool? enableGroups;
   final int freezeColumns;
   final int freezeTrailingRows;
   final bool Function(int col) verticalBorder;
   final bool drawFocusRing;
+
+  /// Optional richer form of [drawFocusRing], mirroring upstream's
+  /// `"no-editor"` value. When non-null it wins over [drawFocusRing].
+  final SemiDrawFocusRingMode? drawFocusRingMode;
+
+  /// `trapFocus` (`data-editor.tsx:681`): keep Tab/caret navigation inside
+  /// the grid.
+  final bool trapFocus;
 
   final SemiRangeSelect rangeSelect;
   final SemiSelectMode columnSelect;
@@ -307,10 +327,7 @@ class SemiDataEditorProps {
   onFinishedEditing;
 
   /// `onVisibleRegionChanged` (`data-editor.ts:521`, `:2645`).
-  final void Function(
-    SemiVisibleRegion region,
-    SemiVisibleRegionExtras extras,
-  )?
+  final void Function(SemiVisibleRegion region, SemiVisibleRegionExtras extras)?
   onVisibleRegionChanged;
 
   /// `onCellFocused` (`data-grid.tsx:171`): upstream fires it from the
@@ -434,8 +451,7 @@ class SemiDataEditorProps {
   /// button was clicked. The column arrives in *user* space; the editor strips
   /// the row-marker offset on the way out, exactly as upstream's
   /// `onHeaderMenuClickInner` does.
-  final void Function(int col, SemiRectangle screenPosition)?
-  onHeaderMenuClick;
+  final void Function(int col, SemiRectangle screenPosition)? onHeaderMenuClick;
 
   /// `onHeaderIndicatorClick` (`data-editor.tsx:2576-2581`): the header's
   /// indicator icon was clicked. Same offset handling as
@@ -471,6 +487,10 @@ class SemiDataEditorProps {
   /// share or override the loader the image cells draw with. Null keeps a
   /// private one inside the grid.
   final SemiImageWindowLoader? imageWindowLoader;
+
+  /// `imageEditorOverride` (`data-editor.tsx:457`): lets the caller replace
+  /// the built-in image overlay viewer.
+  final SemiImageEditorBuilder? imageEditorOverride;
 
   /// `fixedShadowX` / `fixedShadowY` (`data-grid.tsx:84,89`): the soft inset
   /// shadow at the frozen-column and frozen-row seams.
@@ -559,14 +579,9 @@ class SemiDataEditorController {
   /// `scrollTo` (`data-editor.tsx:741`): scrolls the cell into view. Only the
   /// cell-addressed form of the upstream signature is ported; pixel amounts,
   /// alignment and `padding` have no equivalent here.
-  void scrollTo(int col, int row, {SemiScrollAxis? axis}) => _state
-      ?._scrollTo(
-        SemiScrollTarget(
-          col,
-          row,
-          axis: axis ?? SemiScrollAxis.both,
-        ),
-      );
+  void scrollTo(int col, int row, {SemiScrollAxis? axis}) => _state?._scrollTo(
+    SemiScrollTarget(col, row, axis: axis ?? SemiScrollAxis.both),
+  );
 
   /// `remeasureColumns` (`data-editor.tsx:746`): re-measures each column in
   /// [cols] and re-emits `onColumnResize`.
@@ -575,9 +590,15 @@ class SemiDataEditorController {
 
   /// `getMouseArgsForPosition` (`data-editor.tsx:751`): hit-tests a pointer
   /// position with hover-style button state and the current keyboard
-  /// modifiers. The returned event's location is marker-free.
+  /// modifiers. Coordinates are raw grid coordinates, row-marker column
+  /// included, matching upstream.
   SemiGridMouseArgs? getMouseArgsForPosition(double x, double y) =>
       _state?._mouseArgsForPosition(x, y);
+
+  /// Flutter extension: the same hit-test with the row-marker column stripped
+  /// from the reported location.
+  SemiGridMouseArgs? getBusinessMouseArgsForPosition(double x, double y) =>
+      _state?._mouseArgsForPosition(x, y, stripRowMarker: true);
 }
 
 class SemiDataEditor extends StatefulWidget {
@@ -608,7 +629,9 @@ class _SemiDataEditorState extends State<SemiDataEditor>
 
   /// Resolved from the surrounding SemiTheme in [build]; before the first
   /// build (initState/didUpdateWidget) the default light Semi theme is used.
-  SemiDataGridTheme _semiTheme = SemiDataGridTheme.fromSemiTheme(const SemiThemeData.light());
+  SemiDataGridTheme _semiTheme = SemiDataGridTheme.fromSemiTheme(
+    const SemiThemeData.light(),
+  );
 
   _OverlayState? _overlay;
 
@@ -746,7 +769,8 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _applyScroll();
     });
-    if (controlled != null) _scheduleControlledSelectionChange(_selection.current?.cell);
+    if (controlled != null)
+      _scheduleControlledSelectionChange(_selection.current?.cell);
     _refreshSearch();
   }
 
@@ -995,7 +1019,8 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     if (searchVisibilityChanged) _syncSearchFade();
     final oldMarkerOffset = _mangledColumns.length - old.columns.length;
     final previousSelection = _selection;
-    final geometryChanged = old.columns != props.columns ||
+    final geometryChanged =
+        old.columns != props.columns ||
         old.rows != props.rows ||
         old.rowMarkers != props.rowMarkers ||
         old.rowGrouping != props.rowGrouping ||
@@ -1016,12 +1041,15 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         allowTrailingRow: true,
       );
     }
-    if (geometryChanged || old.rangeSelect != props.rangeSelect ||
-        old.columnSelect != props.columnSelect || old.rowSelect != props.rowSelect ||
+    if (geometryChanged ||
+        old.rangeSelect != props.rangeSelect ||
+        old.columnSelect != props.columnSelect ||
+        old.rowSelect != props.rowSelect ||
         old.rangeSelectionBlending != props.rangeSelectionBlending ||
         old.columnSelectionBlending != props.columnSelectionBlending ||
         old.rowSelectionBlending != props.rowSelectionBlending ||
-        old.rangeSelectionColumnSpanning != props.rangeSelectionColumnSpanning ||
+        old.rangeSelectionColumnSpanning !=
+            props.rangeSelectionColumnSpanning ||
         old.columnSelectionModeMulti != props.columnSelectionModeMulti ||
         old.rowSelectionMode != props.rowSelectionMode ||
         old.onRowMoved != props.onRowMoved) {
@@ -1047,10 +1075,12 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         old.rows != props.rows ||
         old.rowMarkers != props.rowMarkers ||
         old.rowGrouping != props.rowGrouping;
-    final oldHadCellsSource = old.getCellsForSelection != null ||
+    final oldHadCellsSource =
+        old.getCellsForSelection != null ||
         old.getCellsForSelectionWithSignal != null ||
         old.getCellsForSelectionFromContent;
-    final newHasCellsSource = props.getCellsForSelection != null ||
+    final newHasCellsSource =
+        props.getCellsForSelection != null ||
         props.getCellsForSelectionWithSignal != null ||
         props.getCellsForSelectionFromContent;
     if (resultSourceChanged ||
@@ -1269,9 +1299,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   SemiCellArray? _sizerFetchSample(SemiRectangle region) {
     final cached = _sizerResolved[region];
     if (cached != null) return cached;
-    final result = _hasCellsSource
-        ? _directCellsForSelection(region)
-        : null;
+    final result = _hasCellsSource ? _directCellsForSelection(region) : null;
     if (result is! Future<SemiCellArray?>) return result;
     _pendingSizerSample = result.then((cells) {
       final value = cells ?? const <List<SemiGridCell>>[];
@@ -1549,29 +1577,25 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     int rowsBefore,
     int targetRow,
     bool openOverlay,
-    int attempt,
-  ) {
+    int backoff,
+  ) async {
     if (!mounted) return Future<void>.value();
     if (_groupedRows > rowsBefore) {
       _selectAppendedRow(col, targetRow, openOverlay);
       return Future<void>.value();
     }
-    if (attempt >= 10) return Future<void>.value();
-    final completer = Completer<void>();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        completer.complete();
-        return;
-      }
-      _focusAfterAppend(
-        col,
-        rowsBefore,
-        targetRow,
-        openOverlay,
-        attempt + 1,
-      ).whenComplete(completer.complete);
-    });
-    return completer.future;
+    if (backoff >= 500) return Future<void>.value();
+    if (backoff > 0) {
+      await Future<void>.delayed(Duration(milliseconds: backoff));
+      if (!mounted) return Future<void>.value();
+    }
+    await _focusAfterAppend(
+      col,
+      rowsBefore,
+      targetRow,
+      openOverlay,
+      50 + backoff * 2,
+    );
   }
 
   /// `doFocus`'s `setCurrent` + `scrollTo` (`data-editor.tsx:1716-1740`).
@@ -1638,29 +1662,25 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     int row,
     Object? result,
     bool openOverlay,
-    int attempt,
-  ) {
+    int backoff,
+  ) async {
     if (!mounted) return Future<void>.value();
     if (_mangledColumns.length > colsBefore) {
       _selectAppendedColumn(colsBefore, row, result, openOverlay);
       return Future<void>.value();
     }
-    if (attempt >= 10) return Future<void>.value();
-    final completer = Completer<void>();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        completer.complete();
-        return;
-      }
-      _focusAfterColumnAppend(
-        colsBefore,
-        row,
-        result,
-        openOverlay,
-        attempt + 1,
-      ).whenComplete(completer.complete);
-    });
-    return completer.future;
+    if (backoff >= 500) return Future<void>.value();
+    if (backoff > 0) {
+      await Future<void>.delayed(Duration(milliseconds: backoff));
+      if (!mounted) return Future<void>.value();
+    }
+    await _focusAfterColumnAppend(
+      colsBefore,
+      row,
+      result,
+      openOverlay,
+      50 + backoff * 2,
+    );
   }
 
   /// `doFocus` of `appendColumn` (`data-editor.tsx:1763-1786`).
@@ -1843,7 +1863,9 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       );
       SemiCellArray? prefix(SemiCellArray? cells) => cells == null
           ? null
-          : [for (final row in cells) [const SemiLoadingCell(), ...row]];
+          : [
+              for (final row in cells) [const SemiLoadingCell(), ...row],
+            ];
       return r is Future<SemiCellArray?> ? r.then(prefix) : prefix(r);
     }
     return _directCellsForSelection(region.copyWith(x: newX));
@@ -1991,8 +2013,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     final endRow = allowTrailingRow ? _mangledRows : _groupedRows;
 
     SemiRectangle? clipRange(SemiRectangle range) {
-      if (!range.x.isFinite || !range.y.isFinite ||
-          !range.right.isFinite || !range.bottom.isFinite) {
+      if (!range.x.isFinite ||
+          !range.y.isFinite ||
+          !range.right.isFinite ||
+          !range.bottom.isFinite) {
         return null;
       }
       final left = math.max(firstCol.toDouble(), range.x);
@@ -2001,11 +2025,18 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       final bottom = math.min(endRow.toDouble(), range.bottom);
       if (right <= left || bottom <= top) return null;
       return SemiRectangle(
-        x: left, y: top, width: right - left, height: bottom - top,
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
       );
     }
 
-    SemiCompactSelection clipItems(SemiCompactSelection items, int start, int end) {
+    SemiCompactSelection clipItems(
+      SemiCompactSelection items,
+      int start,
+      int end,
+    ) {
       return SemiCompactSelection.create([
         for (final slice in items.items)
           if (math.max(slice.start, start) < math.min(slice.end, end))
@@ -2017,14 +2048,23 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     SemiGridSelectionCurrent? clippedCurrent;
     if (current != null) {
       final cell = current.cell;
-      if (cell.col >= firstCol && cell.col < endCol &&
-          cell.row >= 0 && cell.row < endRow) {
+      if (cell.col >= firstCol &&
+          cell.col < endCol &&
+          cell.row >= 0 &&
+          cell.row < endRow) {
         final range = clipRange(current.range);
         clippedCurrent = current.copyWith(
           range: range != null && range.containsItem(cell)
               ? range
-              : SemiRectangle(x: cell.col.toDouble(), y: cell.row.toDouble(), width: 1, height: 1),
-          rangeStack: List.unmodifiable(current.rangeStack.map(clipRange).nonNulls),
+              : SemiRectangle(
+                  x: cell.col.toDouble(),
+                  y: cell.row.toDouble(),
+                  width: 1,
+                  height: 1,
+                ),
+          rangeStack: List.unmodifiable(
+            current.rangeStack.map(clipRange).nonNulls,
+          ),
         );
       }
     }
@@ -2048,7 +2088,8 @@ class _SemiDataEditorState extends State<SemiDataEditor>
 
   void _scheduleControlledSelectionChange(SemiItem? cell) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.props.gridSelection == null ||
+      if (!mounted ||
+          widget.props.gridSelection == null ||
           _selection.current?.cell != cell) {
         return;
       }
@@ -2109,6 +2150,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   SemiKeyHandler _makeKeyHandler() =>
       SemiKeyHandler(
           keys: semiKeysWithDefaults(widget.props.keybindings),
+          trapFocus: widget.props.trapFocus,
           selection: _selection,
           setGridSelection: _setGridSelection,
           columnCount: _mangledColumns.length,
@@ -2144,7 +2186,8 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           rowBehavior: widget.props.rowSelectionBlending,
           rangeSelectionColumnSpanning:
               widget.props.rangeSelectionColumnSpanning,
-          scrollToActiveCell: widget.props.gridSelection == null &&
+          scrollToActiveCell:
+              widget.props.gridSelection == null &&
               widget.props.scrollToActiveCell,
           getCellsForSelection: _getCellsForSelection,
           onSelectionCleared: widget.props.onSelectionCleared,
@@ -2257,10 +2300,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   /// [location] is in business coordinates (that is what `onCellActivated`
   /// reports), while the grid reports mangled bounds, so the marker column is
   /// added back — the same offset the pointer path gets from `a.bounds`.
-  void _reselectForKeyboard(
-    SemiItem location,
-    SemiCellActivation activation,
-  ) {
+  void _reselectForKeyboard(SemiItem location, SemiCellActivation activation) {
     final bounds = _gridController.getBounds(
       location.col + _markerOffset,
       location.row,
@@ -2278,9 +2318,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     widget.props.onFinishedEditing?.call(newCell, movement);
     final overlay = _overlay;
     setState(() => _overlay = null);
-    if (overlay != null &&
-        newCell != null &&
-        semiIsEditableGridCell(newCell)) {
+    if (overlay != null && newCell != null && semiIsEditableGridCell(newCell)) {
       _onCellsEdited([
         SemiEditListItem(location: overlay.cell, value: newCell),
       ]);
@@ -2700,10 +2738,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   SemiRectangle? _controllerGetBounds(int? col, int? row) {
     if (col == null && row == null) {
       return SemiRectangle(
-        x: 0,
-        y: 0,
+        x: -_scrollX,
+        y: -_scrollY,
         width: _columnsWidth,
-        height: _rowsHeight,
+        height: _headerHeight + _rowsHeight + _remAdjustment.overscrollY,
       );
     }
     return _gridController.getBounds((col ?? 0) + _markerOffset, row);
@@ -2753,15 +2791,16 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     }
   }
 
-  SemiGridMouseArgs? _mouseArgsForPosition(double x, double y) {
+  SemiGridMouseArgs? _mouseArgsForPosition(
+    double x,
+    double y, {
+    bool stripRowMarker = false,
+  }) {
     final args = _gridController.mouseArgsForPosition(x, y);
     if (args == null) return null;
+    if (!stripRowMarker) return args;
     final location = _locationOf(args);
-    return _withLocation(
-      args,
-      location.col - _markerOffset,
-      location.row,
-    );
+    return _withLocation(args, location.col - _markerOffset, location.row);
   }
 
   // -------------------------------------------------------------------------
@@ -2807,9 +2846,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     final dragging =
         _previousSelection != null && args.button == 0 && args.buttons != 0;
 
-    if (dragging &&
-        _fillHandlePressed &&
-        _previousSelection?.current != null) {
+    if (dragging && _fillHandlePressed && _previousSelection?.current != null) {
       // `mouseState.fillHandle === true` (`data-editor.tsx:2765-2769`).
       final prevRange = _previousSelection!.current!.range;
       final hovered = _locationOf(args);
@@ -3171,9 +3208,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       if (newVal != null &&
           !semiIsInnerOnlyCell(newVal) &&
           semiIsEditableGridCell(newVal)) {
-        _onCellsEdited([
-          SemiEditListItem(location: a.location, value: newVal),
-        ]);
+        _onCellsEdited([SemiEditListItem(location: a.location, value: newVal)]);
       }
       if (prevented) return false;
     }
@@ -3400,7 +3435,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         current != null && current.range.width * current.range.height > 1
         ? current.range
         : null;
-    final highlightFocus = p.drawFocusRing ? current?.cell : null;
+    final highlightFocus = _effectiveDrawFocusRing ? current?.cell : null;
 
     if ((p.highlightRegions == null || p.highlightRegions!.isEmpty) &&
         highlightRange == null &&
@@ -3574,9 +3609,24 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     return (bodyHeight / _effectiveRowHeight(0)).ceil() + 1;
   }
 
-  double get _headerHeight => widget.props.enableGroups
+  /// Upstream `enableGroups` is `columns.some(c => c.group !== undefined)`;
+  /// an explicit override is accepted here to keep the Flutter API usable.
+  bool get _enableGroups =>
+      widget.props.enableGroups ??
+      widget.props.columns.any((c) => c.group != null);
+
+  double get _headerHeight => _enableGroups
       ? widget.props.headerHeight + widget.props.groupHeaderHeight
       : widget.props.headerHeight;
+
+  /// `drawFocusRing === "no-editor" ? overlay === undefined : drawFocusRing`
+  /// (`data-editor.tsx:909`).
+  bool get _effectiveDrawFocusRing => switch (widget.props.drawFocusRingMode) {
+    SemiDrawFocusRingMode.enabled => true,
+    SemiDrawFocusRingMode.disabled => false,
+    SemiDrawFocusRingMode.noEditor => _overlay == null,
+    null => widget.props.drawFocusRing,
+  };
 
   double _viewportHeight = 400;
 
@@ -3953,10 +4003,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           // `data-editor.tsx:4276` forwards 0 when groups are off, which is
           // what keeps `computeBounds`' `totalHeaderHeight - groupHeaderHeight`
           // consistent for header rows.
-          groupHeaderHeight: p.enableGroups
+          groupHeaderHeight: _enableGroups
               ? _remAdjustment.groupHeaderHeight
               : 0,
-          enableGroups: p.enableGroups,
+          enableGroups: _enableGroups,
           freezeColumns: _mangledFreezeColumns,
           freezeTrailingRows: _effectiveFreezeTrailingRows,
           cellXOffset: _cellXOffset,
@@ -3985,7 +4035,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
           onKeyUp: p.onKeyUp,
           selection: _selection,
           isFocused: _focused,
-          drawFocusRing: p.drawFocusRing,
+          drawFocusRing: _effectiveDrawFocusRing,
           fillHandle: p.fillHandle,
           prelightCells: _searchResults.isEmpty ? null : _searchResults,
           disabledRows: _disabledRows,
@@ -4045,23 +4095,19 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         // fade out again afterwards. Each thumb length mirrors the fraction of
         // the content currently in that axis' viewport.
         final scrollbarTheme = SemiScrollBarTheme.resolve(context);
-        final showHorizontalScrollbar =
-            _maxScrollX > 0 && _viewportWidth > 0;
+        final showHorizontalScrollbar = _maxScrollX > 0 && _viewportWidth > 0;
         final horizontalVisibleExtent = _columnsWidth - _maxScrollX;
         final horizontalThumbFraction = _columnsWidth <= 0
             ? 1.0
             : (horizontalVisibleExtent / _columnsWidth).clamp(0.0, 1.0);
-        final verticalContentExtent =
-            _rowsHeight + _remAdjustment.overscrollY;
+        final verticalContentExtent = _rowsHeight + _remAdjustment.overscrollY;
         final showVerticalScrollbar = _maxScrollY > 0 && _viewportHeight > 0;
         final verticalVisibleExtent = verticalContentExtent - _maxScrollY;
         final verticalThumbFraction = verticalContentExtent <= 0
             ? 1.0
             : (verticalVisibleExtent / verticalContentExtent).clamp(0.0, 1.0);
         final scrollbarVisible =
-            _pointerOverGrid ||
-            _scrollbarActivity ||
-            _scrollbarInteracting;
+            _pointerOverGrid || _scrollbarActivity || _scrollbarInteracting;
 
         return Shortcuts(
           shortcuts: _clipboardShortcuts,
@@ -4149,32 +4195,32 @@ class _SemiDataEditorState extends State<SemiDataEditor>
                     // pins it to the viewport edge instead of scrolling away,
                     // and `fill` lets it consume the leftover width.
                     if (p.rightElement != null) _buildRightElement(p),
-                  if (_overlay != null) _buildOverlay(),
-                  if (_renameGroup != null)
-                    SemiGroupRename(
-                      bounds: _renameGroup!.bounds,
-                      group: _renameGroup!.group,
-                      theme: _theme,
-                      onClose: () => setState(() => _renameGroup = null),
-                      onFinish: _finishGroupRename,
-                    ),
-                  if (_showSearch || _searchAnimatingOut)
-                    SemiSearchBar(
-                      show: _showSearch,
-                      value: _searchValue,
-                      onChanged: _onSearchChanged,
-                      status: _searchStatus,
-                      rows: _mangledRows,
-                      theme: _theme,
-                      focusNode: _searchFocusNode,
-                      textController: _searchTextController,
-                      onKeyDown: _handleSearchKey,
-                      onPrev: () => _searchStep(-1),
-                      onNext: () => _searchStep(1),
-                      showClose: widget.props.onSearchClose != null,
-                      onClose: _closeSearch,
-                      onCancelPointer: () {},
-                    ),
+                    if (_overlay != null) _buildOverlay(),
+                    if (_renameGroup != null)
+                      SemiGroupRename(
+                        bounds: _renameGroup!.bounds,
+                        group: _renameGroup!.group,
+                        theme: _theme,
+                        onClose: () => setState(() => _renameGroup = null),
+                        onFinish: _finishGroupRename,
+                      ),
+                    if (_showSearch || _searchAnimatingOut)
+                      SemiSearchBar(
+                        show: _showSearch,
+                        value: _searchValue,
+                        onChanged: _onSearchChanged,
+                        status: _searchStatus,
+                        rows: _mangledRows,
+                        theme: _theme,
+                        focusNode: _searchFocusNode,
+                        textController: _searchTextController,
+                        onKeyDown: _handleSearchKey,
+                        onPrev: () => _searchStep(-1),
+                        onNext: () => _searchStep(1),
+                        showClose: widget.props.onSearchClose != null,
+                        onClose: _closeSearch,
+                        onCancelPointer: () {},
+                      ),
                   ],
                 ),
               ),
@@ -4356,18 +4402,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         bottom: 0,
         // The wrapper eats the leftover width, and the element itself is
         // given that as a tight constraint.
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: element,
-        ),
+        child: Align(alignment: Alignment.centerLeft, child: element),
       );
     }
-    return Positioned(
-      left: left,
-      top: 0,
-      bottom: 0,
-      child: element,
-    );
+    return Positioned(left: left, top: 0, bottom: 0, child: element);
   }
 
   Widget _buildOverlay() {
@@ -4399,6 +4437,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
               SemiItem(location.col - _markerOffset, location.row),
             ),
       activation: overlay.activation,
+      imageEditorOverride: widget.props.imageEditorOverride,
     );
   }
 }

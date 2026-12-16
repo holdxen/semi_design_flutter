@@ -55,11 +55,7 @@ class SemiRectangle {
     required this.height,
   });
 
-  const SemiRectangle.empty()
-    : x = 0,
-      y = 0,
-      width = 0,
-      height = 0;
+  const SemiRectangle.empty() : x = 0, y = 0, width = 0, height = 0;
 
   final double x;
   final double y;
@@ -113,8 +109,7 @@ class SemiRectangle {
   int get hashCode => Object.hash(x, y, width, height);
 
   @override
-  String toString() =>
-      'SemiRectangle(x: $x, y: $y, w: $width, h: $height)';
+  String toString() => 'SemiRectangle(x: $x, y: $y, w: $width, h: $height)';
 }
 
 bool isRectangleEqual(SemiRectangle? a, SemiRectangle? b) {
@@ -167,7 +162,11 @@ typedef SemiColumnIcon = String;
 /// `rightElementProps` (`scrolling-data-grid.tsx:44-67`).
 @immutable
 class SemiRightElementProps {
-  const SemiRightElementProps({this.sticky = false, this.fill = false, this.width});
+  const SemiRightElementProps({
+    this.sticky = false,
+    this.fill = false,
+    this.width,
+  });
 
   /// Keeps the element visible at the viewport edge instead of letting it
   /// scroll away with the last column.
@@ -216,11 +215,10 @@ class SemiCancellationSignal {
 }
 
 /// `getCellsForSelection(region, signal)` — the signal-aware form.
-typedef SemiGetCellsForSelectionWithSignal =
-    FutureOr<SemiCellArray?> Function(
-      SemiRectangle region,
-      SemiCancellationSignal signal,
-    );
+typedef SemiGetCellsForSelectionWithSignal = FutureOr<SemiCellArray?> Function(
+  SemiRectangle region,
+  SemiCancellationSignal signal,
+);
 
 /// `"triangle" | "dots"` (`data-grid-types.ts:127-130`).
 enum SemiColumnMenuIcon { triangle, dots }
@@ -571,8 +569,9 @@ class SemiNumberCell extends SemiGridCell {
   final bool allowNegative;
 
   /// `thousandSeparator?: boolean | string` (`data-grid-types.ts`): null keeps
-  /// the locale default (grouping on), `false` turns grouping off.
-  final bool? thousandSeparator;
+  /// the locale default (grouping on), `false` turns grouping off, and a
+  /// string uses that separator.
+  final Object? thousandSeparator;
   final String decimalSeparator;
   final bool hoverEffect;
   final SemiHoverEffectTheme? hoverEffectTheme;
@@ -662,22 +661,21 @@ class SemiImageCell extends SemiGridCell {
     activationBehaviorOverride: activationBehaviorOverride,
   );
 
-  SemiImageCell copyWith({List<String>? data, bool? readonly}) =>
-      SemiImageCell(
-        data: data ?? this.data,
-        rounding: rounding,
-        displayData: displayData,
-        readonly: readonly ?? this.readonly,
-        allowOverlay: allowOverlay,
-        lastUpdated: lastUpdated,
-        style: style,
-        themeOverride: themeOverride,
-        span: span,
-        contentAlign: contentAlign,
-        cursor: cursor,
-        copyData: copyData,
-        activationBehaviorOverride: activationBehaviorOverride,
-      );
+  SemiImageCell copyWith({List<String>? data, bool? readonly}) => SemiImageCell(
+    data: data ?? this.data,
+    rounding: rounding,
+    displayData: displayData,
+    readonly: readonly ?? this.readonly,
+    allowOverlay: allowOverlay,
+    lastUpdated: lastUpdated,
+    style: style,
+    themeOverride: themeOverride,
+    span: span,
+    contentAlign: contentAlign,
+    cursor: cursor,
+    copyData: copyData,
+    activationBehaviorOverride: activationBehaviorOverride,
+  );
 }
 
 /// `BubbleCell` (`data-grid-types.ts:376-379`).

@@ -8,6 +8,9 @@
 //   `middle` baseline + `getMiddleCenterBias` combination achieved).
 // - `canvas-hypertxt`'s `split` is replaced by `TextPainter` greedy wrapping
 //   with an explicit `maxLines`, derived from the available height.
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../cells/semi_cell_types.dart';
@@ -40,6 +43,7 @@ void drawTextCell(
   SemiContentAlign? contentAlign,
   bool allowWrapping = false,
   bool hyperWrapping = false,
+  Color? color,
 }) {
   final rect = args.rect;
   final theme = args.theme;
@@ -47,7 +51,9 @@ void drawTextCell(
   if (!allowWrapping) text = truncateString(text, rect.width);
   if (text.isEmpty) return;
 
-  final style = theme.baseTextStyle;
+  final style = color == null
+      ? theme.baseTextStyle
+      : theme.baseTextStyle.copyWith(color: color);
   final metrics = args.metrics ?? SemiTextMetrics();
   final rtl = isRtlText(text);
   final align = contentAlign ?? (rtl ? SemiContentAlign.right : null);
@@ -60,10 +66,9 @@ void drawTextCell(
     );
     final lineHeight = theme.baseFontSize * theme.lineHeight;
     final maxLines =
-        ((rect.height - theme.cellVerticalPadding * 2) / lineHeight).floor().clamp(
-          1,
-          10000,
-        );
+        ((rect.height - theme.cellVerticalPadding * 2) / lineHeight)
+            .floor()
+            .clamp(1, 10000);
     final painter = metrics.painter(
       text,
       style,
@@ -130,12 +135,17 @@ void drawTextCellExternal(
 }
 
 /// `getMeasuredTextCache` / `measure` helpers used by column auto-sizing.
-double measureTextWidth(String text, SemiDataGridTheme theme, SemiTextMetrics metrics) =>
-    metrics.width(text, theme.baseTextStyle);
+double measureTextWidth(
+  String text,
+  SemiDataGridTheme theme,
+  SemiTextMetrics metrics,
+) => metrics.width(text, theme.baseTextStyle);
 
-/// `drawEditHoverIndicator` (`render/draw-edit-hover-indicator.ts`): the pencil
-/// badge drawn over a hovered editable text cell. Kept as a small separate
-/// helper because the icon sprite system is not ported yet.
+/// `drawEditHoverIndicator` (`render/draw-edit-hover-indicator.ts`).
+///
+/// The pill is sized from the measured text, not the cell: unless
+/// `fullSize` is set it only covers the text plus padding, and it defaults to
+/// the theme's `textDark` at 10% rather than a solid cell fill.
 void drawEditHoverIndicator(
   SemiDrawCellArgs args,
   String data,
@@ -147,23 +157,45 @@ void drawEditHoverIndicator(
   if (amount <= 0) return;
 
   final canvas = args.canvas;
-  final bg = hoverEffectTheme?.bgColor ?? theme.bgCellMedium;
+  final bg = hoverEffectTheme?.bgColor ?? theme.textDark.withValues(alpha: 0.1);
   final full = hoverEffectTheme?.fullSize ?? false;
-  final r = full
-      ? rect
-      : SemiRectangle(
-          x: rect.x,
-          y: rect.y,
-          width: rect.width,
-          height: rect.height,
-        );
+  final padX = theme.cellHorizontalPadding;
+  final padY = theme.cellVerticalPadding;
 
-  canvas.save();
-  canvas.clipRect(Rect.fromLTWH(rect.x, rect.y, rect.width, rect.height));
-  canvas.drawRect(
-    Rect.fromLTWH(r.x, r.y, r.width, r.height),
-    Paint()..color = bg.withValues(alpha: amount),
+  final SemiRectangle r;
+  if (full) {
+    r = SemiRectangle(
+      x: rect.x + padX / 2,
+      y: rect.y + padY / 2 + 1,
+      width: rect.width - padX,
+      height: rect.height - padY - 1,
+    );
+  } else {
+    final painter = (args.metrics ?? SemiTextMetrics()).painter(
+      data,
+      theme.baseTextStyle,
+    );
+    // Canvas exposes `actualBoundingBoxAscent`; Flutter's text metrics expose
+    // the font ascent instead. Using the line ascent keeps the same
+    // `ascent * 2.5` pill height and stays within the cell.
+    final lineMetrics = painter.computeLineMetrics();
+    final ascent = lineMetrics.isEmpty
+        ? painter.height
+        : lineMetrics.first.ascent;
+    final maxHeight = rect.height - padY;
+    final h = math.min(maxHeight, ascent * 2.5);
+    r = SemiRectangle(
+      x: rect.x + padX / 2,
+      y: rect.y + (rect.height - h) / 2 + 1,
+      width: painter.width + padX * 3,
+      height: h - 1,
+    );
+  }
+
+  if (r.width <= 0 || r.height <= 0) return;
+  canvas.drawPath(
+    roundedRectPath(r, theme.roundingRadius ?? 4),
+    Paint()..color = bg.withValues(alpha: bg.a * amount),
   );
-  drawTextCell(args, data);
-  canvas.restore();
+  args.overrideCursor?.call(SystemMouseCursors.text);
 }

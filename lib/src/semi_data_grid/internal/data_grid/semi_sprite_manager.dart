@@ -36,9 +36,8 @@ enum SemiSpriteVariant { normal, selected, special }
         fg: _cssColor(theme.fgIconHeader),
       );
     case SemiSpriteVariant.selected:
-      // Upstream hardcodes `"white"`; Semi needs the cell background so the
-      // selected icon keeps contrast in dark mode too.
-      return (bg: _cssColor(theme.bgCell), fg: _cssColor(theme.accentColor));
+      // Upstream hardcodes `"white"` (`data-grid-sprites.ts:36`).
+      return (bg: 'white', fg: _cssColor(theme.accentColor));
     case SemiSpriteVariant.special:
       return (bg: _cssColor(theme.accentColor), fg: _cssColor(theme.bgHeader));
   }

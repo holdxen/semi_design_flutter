@@ -110,12 +110,16 @@ class SemiDrawCellArgs {
 
 /// `DrawHeaderCallback` (`data-grid-types.ts:41-60`): replaces the default
 /// header paint. Call [drawContent] to run it, or do not and take over.
-typedef SemiDrawHeaderCallback =
-    void Function(SemiDrawHeaderArgs args, VoidCallback drawContent);
+typedef SemiDrawHeaderCallback = void Function(
+  SemiDrawHeaderArgs args,
+  VoidCallback drawContent,
+);
 
 /// `DrawCellCallback` (`data-grid-types.ts:61-76`): same contract for cells.
-typedef SemiDrawCellCallback =
-    void Function(SemiDrawCellArgs args, VoidCallback drawContent);
+typedef SemiDrawCellCallback = void Function(
+  SemiDrawCellArgs args,
+  VoidCallback drawContent,
+);
 
 /// The `args` half of [SemiDrawHeaderCallback]
 /// (`data-grid-types.ts:42-59`).
@@ -182,11 +186,7 @@ class SemiDrawHeaderArgs {
 /// `details` passed to `onPaste` (`cell-types.ts:102-108`).
 @immutable
 class SemiPasteDetails {
-  const SemiPasteDetails({
-    this.rawValue,
-    this.formatted,
-    this.formattedString,
-  });
+  const SemiPasteDetails({this.rawValue, this.formatted, this.formattedString});
 
   final Object? rawValue;
   final Object? formatted;
@@ -218,14 +218,15 @@ abstract class SemiCellRenderer {
   bool get needsHoverPosition => false;
 
   /// `measure` (`:65`).
-  double? measure(SemiGridCell cell, SemiDataGridTheme theme, SemiTextMetrics metrics) =>
-      null;
+  double? measure(
+    SemiGridCell cell,
+    SemiDataGridTheme theme,
+    SemiTextMetrics metrics,
+  ) => null;
 
   /// `provideEditor` (`:68`).
-  SemiEditorProvider? provideEditor(
-    SemiGridCell cell,
-    SemiItem location,
-  ) => null;
+  SemiEditorProvider? provideEditor(SemiGridCell cell, SemiItem location) =>
+      null;
 
   /// `onClick` (`:71-81`). Returning a cell commits an edit without opening an
   /// overlay (used by booleans).
@@ -325,8 +326,7 @@ class SemiCellEventArgs {
 ///
 /// A widget builder is enough here: React's controlled `onChange`/`onFinish`
 /// pair maps to [SemiEditorController] callbacks.
-typedef SemiEditorBuilder =
-    Widget Function(SemiEditorProps props);
+typedef SemiEditorBuilder = Widget Function(SemiEditorProps props);
 
 /// `ProvideEditorCallbackResult` (`data-grid-types.ts:401-410`): either the
 /// plain component (with the `disablePadding`/`disableStyling` flags React
@@ -384,6 +384,16 @@ class SemiObjectEditor extends SemiEditorProvider {
 bool semiIsObjectEditor(SemiEditorProvider provider) =>
     provider is SemiObjectEditor;
 
+/// `OverlayImageEditorProps` (`image-overlay-editor.tsx:8-16`): what a custom
+/// image editor receives in place of the built-in viewer.
+typedef SemiImageEditorBuilder = Widget Function({
+  required List<String> urls,
+  required bool canWrite,
+  required VoidCallback onCancel,
+  required ValueChanged<String> onChange,
+  VoidCallback? onEditClick,
+});
+
 /// `ProvideEditorComponent` props.
 class SemiEditorProps {
   const SemiEditorProps({
@@ -397,6 +407,7 @@ class SemiEditorProps {
     required this.onFinishedEditing,
     this.isValid = true,
     this.activation,
+    this.imageEditorOverride,
   });
 
   final SemiGridCell value;
@@ -416,6 +427,10 @@ class SemiEditorProps {
   /// activated, so a custom editor can react differently to keyboard and
   /// pointer entry.
   final SemiCellActivation? activation;
+
+  /// `imageEditorOverride` (`data-grid-overlay-editor.tsx:237`): replaces the
+  /// built-in image viewer when an image cell opens its overlay.
+  final SemiImageEditorBuilder? imageEditorOverride;
 }
 
 /// `movement?: readonly [-1 | 0 | 1, -1 | 0 | 1]`

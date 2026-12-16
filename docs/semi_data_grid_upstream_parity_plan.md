@@ -7,6 +7,15 @@
 
 > 本文中的 `F:` 相对 `lib/src/semi_data_grid/`，`G:` 相对上游仓库的 `packages/core/src/`。
 
+## 当前进度（2026-12-16）
+
+- **Phase 1：完成**。默认行高 34、`enableGroups` 自动推导、selected sprite 用上游 `white`；已补 3 个回归用例。
+- **Phase 2：大部分完成**。已对齐 Text hover 指示、URI 链接态、Protected、RowID、Number 分隔符、Loading 随机序列与颜色、Bubble 无障碍截断、Drilldown 缩略图/测量/阴影、Image 的 `imageEditorOverride`；并补对应像素/行为测试。
+- **Phase 2 待定**：Markdown 浮层仍显示原文（需要先定渲染依赖）；Text 编辑/删除同步 `displayData` 是否保留（计划中的“待确认”项）。
+- **Phase 3：基本完成**。焦点环改为上游 `highlightRegions` 的 1px 混合色 `solid-outline`，补齐 `splitRectIntoRegions` / `hugRectToTarget` 与 5/3 虚线；冻结阴影改固定黑色；编辑浮层改 2px 圆角、上游三层阴影和 60ms 淡入。待补：冻结阴影 200ms 透明度过渡（当前仍即时切换）。
+- **Phase 4：部分完成**。`trapFocus` 已从编辑器透传；`drawFocusRingMode: SemiDrawFocusRingMode.noEditor` 已实现并有测试。控制器、剪贴板、局部刷新等待继续。
+- **Phase 5–6**：未开始。
+
 ---
 
 ## Phase 0：锁定基线与回归网

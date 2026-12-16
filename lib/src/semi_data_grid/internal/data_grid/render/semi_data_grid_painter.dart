@@ -72,7 +72,12 @@ class SemiDataGridPainter extends CustomPainter {
     // a fresh clock per paint, so a `lastUpdated` flash actually advances.
     // It used to arrive as a prop that nobody ever set, i.e. always 0.
     final frameTime = DateTime.now().millisecondsSinceEpoch;
-    final spans = _drawCells(canvas, effectiveCols, totalHeaderHeight, frameTime);
+    final spans = _drawCells(
+      canvas,
+      effectiveCols,
+      totalHeaderHeight,
+      frameTime,
+    );
     _drawGridLines(canvas, effectiveCols, spans, totalHeaderHeight);
 
     // Stage 9: header (drawn after the body so the sticky header always wins).
@@ -80,7 +85,6 @@ class SemiDataGridPainter extends CustomPainter {
 
     // Stage 12/16: rings and fill handle are painted last so blitting (here:
     // clipping) cannot eat their right/bottom edge.
-    _drawFocusRing(canvas);
     _drawHighlightRings(canvas);
     _drawFillHandle(canvas);
 
@@ -131,7 +135,7 @@ class SemiDataGridPainter extends CustomPainter {
         dx: 13,
         dy: 0,
         opacity: opacityX,
-        color: a.theme.textDark,
+        color: const Color(0xFF000000),
       );
     }
 
@@ -150,7 +154,7 @@ class SemiDataGridPainter extends CustomPainter {
         dx: 0,
         dy: 13,
         opacity: opacityY,
-        color: a.theme.textDark,
+        color: const Color(0xFF000000),
       );
     }
   }
@@ -751,7 +755,8 @@ class SemiDataGridPainter extends CustomPainter {
               );
               canvas.saveLayer(
                 markerRect,
-                Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: alpha),
+                Paint()
+                  ..color = const Color(0xFFFFFFFF).withValues(alpha: alpha),
               );
               drawCheckbox(
                 canvas,
@@ -788,10 +793,9 @@ class SemiDataGridPainter extends CustomPainter {
           final sprite = a.spriteManager;
           // `variant` (`data-grid-render.header.ts:466-469`): a `highlight`
           // column draws the unselected icon in the `special` colors.
-          final unselectedVariant =
-              c.style == SemiColumnStyle.highlight
-                  ? SemiSpriteVariant.special
-                  : SemiSpriteVariant.normal;
+          final unselectedVariant = c.style == SemiColumnStyle.highlight
+              ? SemiSpriteVariant.special
+              : SemiSpriteVariant.normal;
           final iconVariant = selected
               ? SemiSpriteVariant.selected
               : unselectedVariant;
@@ -811,7 +815,9 @@ class SemiDataGridPainter extends CustomPainter {
             if (c.overlayIcon != null && overlayBounds != null) {
               sprite.drawSprite(
                 c.overlayIcon!,
-                selected ? SemiSpriteVariant.selected : SemiSpriteVariant.special,
+                selected
+                    ? SemiSpriteVariant.selected
+                    : SemiSpriteVariant.special,
                 canvas,
                 overlayBounds.x,
                 overlayBounds.y,
@@ -842,29 +848,30 @@ class SemiDataGridPainter extends CustomPainter {
           final style = shouldDrawMenu
               ? theme.headerTextStyle.copyWith(
                   foreground: Paint()
-                    ..shader = LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [
-                        fill,
-                        fill,
-                        fill.withValues(alpha: 0),
-                        fill.withValues(alpha: 0),
-                      ],
-                      stops: [
-                        0,
-                        (c.width - 35) / c.width,
-                        (c.width - 24.5) / c.width,
-                        1,
-                      ],
-                    ).createShader(
-                      Rect.fromLTWH(
-                        drawX,
-                        headerTop,
-                        c.width,
-                        totalHeaderHeight - headerTop,
-                      ),
-                    ),
+                    ..shader =
+                        LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            fill,
+                            fill,
+                            fill.withValues(alpha: 0),
+                            fill.withValues(alpha: 0),
+                          ],
+                          stops: [
+                            0,
+                            (c.width - 35) / c.width,
+                            (c.width - 24.5) / c.width,
+                            1,
+                          ],
+                        ).createShader(
+                          Rect.fromLTWH(
+                            drawX,
+                            headerTop,
+                            c.width,
+                            totalHeaderHeight - headerTop,
+                          ),
+                        ),
                 )
               : theme.headerTextStyle.copyWith(color: fill);
 
@@ -1267,73 +1274,148 @@ class SemiDataGridPainter extends CustomPainter {
     );
   }
 
-  /// `drawFocusRing` (`data-grid-render.rings.ts`).
-  void _drawFocusRing(Canvas canvas) {
-    final a = arg;
-    final current = a.selection.current;
-    if (current == null || !a.drawFocus || !a.isFocused) return;
-
-    for (final range in current.rangeStack) {
-      final bounds = _boundsForRange(range);
-      if (bounds.width == 0) continue;
-      _strokeRing(canvas, bounds, a.theme.accentLight, 1);
-    }
-
-    final bounds = _boundsForRange(current.range);
-    if (bounds.width == 0) return;
-    _strokeRing(canvas, bounds, a.theme.accentColor, 2);
-
-    // Inner hairline keeps the ring readable over the accent fill.
-    _strokeRing(canvas, bounds.inflate(-1, -1), a.theme.bgCell, 1);
-  }
-
-  void _strokeRing(
-    Canvas canvas,
-    SemiRectangle bounds,
-    Color color,
-    double width,
-  ) {
-    canvas.drawRect(
-      Rect.fromLTWH(
-        bounds.x + 1,
-        bounds.y + 1,
-        math.max(0, bounds.width - 2),
-        math.max(0, bounds.height - 2),
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width
-        ..color = color,
-    );
-  }
-
   /// `drawHighlightRings` (`data-grid-render.rings.ts`).
   void _drawHighlightRings(Canvas canvas) {
-    final regions = arg.highlightRegions;
-    if (regions == null) return;
+    final a = arg;
+    final all = a.highlightRegions;
+    if (all == null) return;
+    final regions = [
+      for (final region in all)
+        if (region.style != SemiDataGridHighlightStyle.noOutline) region,
+    ];
+    if (regions.isEmpty) return;
+
+    final freezeLeft = getStickyWidth(a.mappedColumns);
+    final freezeBottom = a.rowHeight.trailingHeight(
+      a.rows,
+      a.freezeTrailingRows,
+    );
+    final splitIndices = (
+      a.freezeColumns,
+      0,
+      a.mappedColumns.length,
+      a.rows - a.freezeTrailingRows,
+    );
+    final splitLocations = (freezeLeft, 0.0, a.width, a.height - freezeBottom);
+
     for (final region in regions) {
-      if (region.style == SemiDataGridHighlightStyle.noOutline) continue;
-      final bounds = _boundsForRange(region.range);
-      if (bounds.width == 0) continue;
-      final rect = Rect.fromLTWH(
-        bounds.x + 1,
-        bounds.y + 1,
-        bounds.width - 2,
-        bounds.height - 2,
+      final splits = splitRectIntoRegions(
+        region.range,
+        splitIndices,
+        a.width,
+        a.height,
+        splitLocations,
       );
-      if (region.style == SemiDataGridHighlightStyle.dashedOutline) {
-        _strokeDashedRect(canvas, rect, region.color, 2);
-      } else {
-        canvas.drawRect(
-          rect,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = region.color,
+      for (final split in splits) {
+        final rect = split.rect;
+        final topLeft = _computeBoundsForItem(rect.x.toInt(), rect.y.toInt());
+        var bottomRight = rect.width == 1 && rect.height == 1
+            ? topLeft
+            : _computeBoundsForItem(
+                (rect.x + rect.width - 1).toInt(),
+                (rect.y + rect.height - 1).toInt(),
+              );
+        if (rect.x + rect.width >= a.mappedColumns.length) {
+          bottomRight = SemiRectangle(
+            x: bottomRight.x,
+            y: bottomRight.y,
+            width: bottomRight.width - 1,
+            height: bottomRight.height,
+          );
+        }
+        if (rect.y + rect.height >= a.rows) {
+          bottomRight = SemiRectangle(
+            x: bottomRight.x,
+            y: bottomRight.y,
+            width: bottomRight.width,
+            height: bottomRight.height - 1,
+          );
+        }
+        final bounds = hugRectToTarget(
+          SemiRectangle(
+            x: topLeft.x,
+            y: topLeft.y,
+            width: bottomRight.x + bottomRight.width - topLeft.x,
+            height: bottomRight.y + bottomRight.height - topLeft.y,
+          ),
+          a.width,
+          a.height,
+          8,
         );
+        if (bounds == null) continue;
+        if (!intersectRect(
+          0,
+          0,
+          a.width,
+          a.height,
+          bounds.x,
+          bounds.y,
+          bounds.width,
+          bounds.height,
+        )) {
+          continue;
+        }
+
+        final needsClip = !rectContains(split.clip, bounds);
+        if (needsClip) {
+          canvas.save();
+          canvas.clipRect(
+            Rect.fromLTWH(
+              split.clip.x,
+              split.clip.y,
+              split.clip.width,
+              split.clip.height,
+            ),
+          );
+        }
+        final color = region.style == SemiDataGridHighlightStyle.solidOutline
+            ? Color.alphaBlend(
+                Color.alphaBlend(region.color, a.theme.borderColor),
+                a.theme.bgCell,
+              )
+            : region.color;
+        final drawRect = Rect.fromLTWH(
+          bounds.x + 0.5,
+          bounds.y + 0.5,
+          bounds.width - 1,
+          bounds.height - 1,
+        );
+        if (region.style == SemiDataGridHighlightStyle.dashedOutline) {
+          _strokeDashedRect(canvas, drawRect, color, 1);
+        } else {
+          canvas.drawRect(
+            drawRect,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1
+              ..color = color,
+          );
+        }
+        if (needsClip) canvas.restore();
       }
     }
   }
+
+  /// `computeBounds` with the current grid's viewport/scroll arguments.
+  SemiRectangle _computeBoundsForItem(int col, int row) => computeBounds(
+    col: col,
+    row: row,
+    width: arg.width,
+    height: arg.height,
+    groupHeaderHeight: arg.enableGroups ? arg.groupHeaderHeight : 0,
+    totalHeaderHeight: arg.enableGroups
+        ? arg.headerHeight + arg.groupHeaderHeight
+        : arg.headerHeight,
+    cellXOffset: arg.cellXOffset,
+    cellYOffset: arg.cellYOffset,
+    translateX: arg.translateX,
+    translateY: arg.translateY,
+    rows: arg.rows,
+    freezeColumns: arg.freezeColumns,
+    freezeTrailingRows: arg.freezeTrailingRows,
+    mappedColumns: arg.mappedColumns,
+    rowHeight: arg.rowHeight,
+  );
 
   /// Upstream draws group icons through the sprite manager, which this port
   /// does not have; [SemiGroupAction.icon] is a Flutter [IconData] instead.
@@ -1362,8 +1444,8 @@ class SemiDataGridPainter extends CustomPainter {
     Rect rect,
     Color color,
     double width, {
-    double dash = 6,
-    double gap = 4,
+    double dash = 5,
+    double gap = 3,
   }) {
     final path = Path()..addRect(rect);
     final paint = Paint()

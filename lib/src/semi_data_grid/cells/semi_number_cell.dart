@@ -49,9 +49,14 @@ class SemiNumberCellRenderer extends SemiCellRenderer {
         highlight: props.isHighlighted,
         fixedDecimals: value.fixedDecimals,
         allowNegative: value.allowNegative,
-        // `thousandSeparator ?? getThousandSeprator()`; only an explicit
-        // `false` disables the grouping, which we pass as an empty string.
-        thousandSeparator: value.thousandSeparator == false ? '' : null,
+        // `thousandSeparator ?? getThousandSeprator()`; an explicit `false`
+        // disables the grouping (an empty separator here), a string uses that
+        // separator, and null leaves the editor's locale default.
+        thousandSeparator: switch (value.thousandSeparator) {
+          false => '',
+          final String separator => separator,
+          _ => null,
+        },
         decimalSeparator: value.decimalSeparator,
         // Upstream only writes `data` (`number-cell.tsx:45`); `displayData`
         // has to follow here or the cell keeps showing the old number, which

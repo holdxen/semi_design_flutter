@@ -56,7 +56,9 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
     this.bloom,
     this.validateCell,
     this.activation,
+    this.imageEditorOverride,
   });
+
   /// Bounds of the cell being edited, in grid coordinates.
   final SemiRectangle target;
   final SemiItem cell;
@@ -89,13 +91,15 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
 
   final SemiCellActivation? activation;
 
+  /// `imageEditorOverride` (`data-grid-overlay-editor.tsx:237`).
+  final SemiImageEditorBuilder? imageEditorOverride;
+
   @override
   State<SemiDataGridOverlayEditor> createState() =>
       _SemiDataGridOverlayEditorState();
 }
 
-class _SemiDataGridOverlayEditorState
-    extends State<SemiDataGridOverlayEditor> {
+class _SemiDataGridOverlayEditorState extends State<SemiDataGridOverlayEditor> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'SemiOverlayEditor');
 
   late SemiGridCell? _tempValue;
@@ -120,8 +124,7 @@ class _SemiDataGridOverlayEditorState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
-    if (widget.validateCell != null &&
-        semiIsEditableGridCell(widget.content)) {
+    if (widget.validateCell != null && semiIsEditableGridCell(widget.content)) {
       final result = widget.validateCell!(
         widget.cell,
         widget.content,
@@ -163,10 +166,7 @@ class _SemiDataGridOverlayEditorState
   }
 
   /// `onEditorFinished` (`:120-126`) as used by the editor components.
-  void _onEditorFinished(
-    SemiGridCell? newValue,
-    SemiEditorMovement? movement,
-  ) {
+  void _onEditorFinished(SemiGridCell? newValue, SemiEditorMovement? movement) {
     _finish(newValue, movement ?? SemiEditorMovement.none);
   }
 
@@ -206,11 +206,11 @@ class _SemiDataGridOverlayEditorState
     // `provideEditor?.(cellWithLocation)` takes precedence over the renderer
     // (`data-grid-overlay-editor.tsx:170-172`).
     final external = widget.provideEditor?.call(widget.content, widget.cell);
-    final provider = external ??
-        widget.getCellRenderer(widget.content)?.provideEditor(
-          widget.content,
-          widget.cell,
-        );
+    final provider =
+        external ??
+        widget
+            .getCellRenderer(widget.content)
+            ?.provideEditor(widget.content, widget.cell);
     if (provider == null) return null;
 
     final builder = provider is SemiObjectEditor
@@ -253,6 +253,7 @@ class _SemiDataGridOverlayEditorState
         onFinishedEditing: _onEditorFinished,
         isValid: _isValid,
         activation: widget.activation,
+        imageEditorOverride: widget.imageEditorOverride,
       ),
     );
 
@@ -302,8 +303,9 @@ class _SemiDataGridOverlayEditorState
             : EdgeInsets.zero;
 
         final semi = SemiTheme.of(context);
-        final editorRadius =
-            theme.roundingRadius ?? semi.radius.borderRadiusSmall.resolve(0);
+        // `DataGridOverlayEditorStyle` hardcodes a 2px radius and this exact
+        // three-layer shadow (`data-grid-overlay-editor-style.tsx:41-51`).
+        const editorRadius = 2.0;
         Widget box = ConstrainedBox(
           constraints: BoxConstraints(
             minWidth: minWidth,
@@ -322,11 +324,16 @@ class _SemiDataGridOverlayEditorState
                     borderRadius: BorderRadius.circular(editorRadius),
                     boxShadow: [
                       BoxShadow(
-                        color: semi.colors.colorFocusBorder,
+                        color: theme.accentColor,
                         blurRadius: 0,
                         spreadRadius: 1,
                       ),
-                      ...semi.shadows.shadowElevated.toDropBoxShadows(),
+                      const BoxShadow(color: Color(0x663E4156), blurRadius: 1),
+                      const BoxShadow(
+                        color: Color(0x263E4156),
+                        offset: Offset(0, 6),
+                        blurRadius: 12,
+                      ),
                     ],
                   )
                 : null,
@@ -359,11 +366,18 @@ class _SemiDataGridOverlayEditorState
             Positioned(
               left: effectiveLeft,
               top: top.clamp(0.0, maxTop),
-              child: Focus(
-                focusNode: _focusNode,
-                onKeyEvent: _handleKeyEvent,
-                autofocus: true,
-                child: box,
+              child: TweenAnimationBuilder<double>(
+                // `animation: glide_fade_in 60ms 1` (`:47-50`).
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 60),
+                builder: (context, opacity, child) =>
+                    Opacity(opacity: opacity, child: child),
+                child: Focus(
+                  focusNode: _focusNode,
+                  onKeyEvent: _handleKeyEvent,
+                  autofocus: true,
+                  child: box,
+                ),
               ),
             ),
           ],

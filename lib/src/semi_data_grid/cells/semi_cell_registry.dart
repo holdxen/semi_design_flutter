@@ -119,20 +119,29 @@ class SemiImageCellRenderer extends SemiCellRenderer {
   SemiGridCell? onDelete(SemiGridCell cell) =>
       (cell as SemiImageCell).copyWith(data: const []);
 
-  /// `provideEditor` (`image-cell.tsx:41-59`): `imageEditorOverride` has no
-  /// counterpart, so the built-in viewer is always used.
+  /// `provideEditor` (`image-cell.tsx:41-59`): `imageEditorOverride` replaces
+  /// the built-in viewer, mirroring upstream's `imageEditorOverride`.
   @override
   SemiEditorProvider? provideEditor(SemiGridCell cell, SemiItem location) {
     return SemiComponentEditor((props) {
       final value = props.value as SemiImageCell;
+      void onCancel() => props.onFinishedEditing(null, null);
+      void onChange(String image) =>
+          props.onFinishedEditing(value.copyWith(data: [image]), null);
+      final override = props.imageEditorOverride;
+      if (override != null) {
+        return override(
+          urls: value.data,
+          canWrite: !value.readonly,
+          onCancel: onCancel,
+          onChange: onChange,
+        );
+      }
       return SemiImageOverlayEditor(
         urls: value.data,
         canWrite: !value.readonly,
-        onCancel: () => props.onFinishedEditing(null, null),
-        onChange: (image) => props.onFinishedEditing(
-          value.copyWith(data: [image]),
-          null,
-        ),
+        onCancel: onCancel,
+        onChange: onChange,
       );
     });
   }
@@ -191,10 +200,8 @@ const Map<SemiCellKind, SemiCellRenderer> semiAllCellRenderers = {
 /// `getCellRenderer` callback (`data-grid.tsx:299`) over the built-in
 /// renderers plus any `customRenderers`.
 class SemiDefaultRendererLookup extends SemiRendererLookup {
-  SemiDefaultRendererLookup({
-    super.customRenderers,
-    this.extra = const {},
-  }) : super(renderers: const {});
+  SemiDefaultRendererLookup({super.customRenderers, this.extra = const {}})
+    : super(renderers: const {});
 
   /// Renderers that take precedence over the built-ins, keyed by kind.
   final Map<SemiCellKind, SemiCellRenderer> extra;

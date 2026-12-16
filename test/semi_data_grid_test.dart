@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 
@@ -12,6 +13,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/semi_data_grid/cells/semi_misc_cells.dart';
+import 'package:semi_design_flutter/src/semi_data_grid/common/semi_math.dart';
 import 'package:semi_design_flutter/src/semi_data_grid/internal/data_grid/render/semi_data_grid_painter.dart';
 import 'package:semi_design_flutter/src/semi_data_grid/internal/data_grid/render/semi_draw_grid_arg.dart';
 
@@ -26,6 +29,47 @@ Future<ui.Image> _fakeImage() async {
   );
   return recorder.endRecording().toImage(10, 10);
 }
+
+Future<ByteData> _rasterizeCell(
+  WidgetTester tester,
+  SemiCellRenderer renderer,
+  SemiGridCell cell, {
+  double width = 200,
+  double height = 34,
+  double hoverAmount = 0,
+  double? hoverX,
+  double? hoverY,
+  void Function(MouseCursor cursor)? overrideCursor,
+}) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawColor(const Color(0x00000000), BlendMode.srcOver);
+  renderer.draw(
+    SemiDrawCellArgs(
+      canvas: canvas,
+      theme: SemiDataGridTheme.light(),
+      col: 0,
+      row: 0,
+      rect: SemiRectangle(x: 0, y: 0, width: width, height: height),
+      cell: cell,
+      highlighted: false,
+      hoverAmount: hoverAmount,
+      hoverX: hoverX,
+      hoverY: hoverY,
+      metrics: SemiTextMetrics(),
+      overrideCursor: overrideCursor,
+    ),
+  );
+  final image = await tester.runAsync(
+    () => recorder.endRecording().toImage(width.round(), height.round()),
+  );
+  return (await tester.runAsync(
+    () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+  ))!;
+}
+
+int _alphaAt(ByteData data, int width, int x, int y) =>
+    data.getUint8((y * width + x) * 4 + 3);
 
 // ---------------------------------------------------------------------------
 // Selection (`internal/data-grid/semi_selection.dart`)
@@ -654,10 +698,7 @@ void main() {
       final wrappedWidth = renderer.measure(wrapped, theme, metrics)!;
       expect(wrappedWidth, singleWidth);
 
-      const clipped = SemiTextCell(
-        data: 'hi\nhello',
-        displayData: 'hi\nhello',
-      );
+      const clipped = SemiTextCell(data: 'hi\nhello', displayData: 'hi\nhello');
       expect(renderer.measure(clipped, theme, metrics)!, lessThan(singleWidth));
       expect(singleWidth, greaterThan(theme.cellHorizontalPadding * 2));
     });
@@ -670,6 +711,118 @@ void main() {
         SemiTextMetrics(),
       );
       expect(width, 50);
+    });
+
+    testWidgets(
+      'text hover paints a text-sized pill and claims the text cursor',
+      (tester) async {
+        MouseCursor? cursor;
+        final data = await _rasterizeCell(
+          tester,
+          const SemiTextCellRenderer(),
+          const SemiTextCell(data: 'A', displayData: 'A', hoverEffect: true),
+          hoverAmount: 1,
+          overrideCursor: (c) => cursor = c,
+        );
+        // `overrideCursor?.("text")` (`draw-edit-hover-indicator.ts:31`).
+        expect(cursor, SystemMouseCursors.text);
+        // The pill hugs the measured text instead of filling the cell.
+        expect(_alphaAt(data, 200, 199, 17), 0);
+        expect(_alphaAt(data, 200, 5, 17), greaterThan(0));
+      },
+    );
+
+    testWidgets('URI hover only claims the pointer when hoverEffect is on', (
+      tester,
+    ) async {
+      MouseCursor? plainCursor;
+      await _rasterizeCell(
+        tester,
+        const SemiUriCellRenderer(),
+        const SemiUriCell(data: 'https://example.com/a', displayData: 'X'),
+        hoverX: 12,
+        hoverY: 17,
+        overrideCursor: (c) => plainCursor = c,
+      );
+      expect(plainCursor, isNull);
+
+      MouseCursor? linkCursor;
+      await _rasterizeCell(
+        tester,
+        const SemiUriCellRenderer(),
+        const SemiUriCell(
+          data: 'https://example.com/a',
+          displayData: 'X',
+          hoverEffect: true,
+        ),
+        hoverX: 12,
+        hoverY: 17,
+        overrideCursor: (c) => linkCursor = c,
+      );
+      // The hover underline/pointer does not require an onClickUri callback;
+      // only clicks do (`uri-cell.tsx:71-77` vs `:36-59`).
+      expect(linkCursor, SystemMouseCursors.click);
+    });
+
+    test('protected renderer measures the upstream fixed 108', () {
+      const renderer = SemiProtectedCellRenderer();
+      expect(
+        renderer.measure(
+          const SemiProtectedCell(),
+          SemiDataGridTheme.light(),
+          SemiTextMetrics(),
+        ),
+        108,
+      );
+    });
+
+    test('drilldown measure counts the 18px thumbnail and subtracts 4', () {
+      const renderer = SemiDrilldownCellRenderer();
+      final theme = SemiDataGridTheme.light();
+      final metrics = SemiTextMetrics();
+      const cell = SemiDrilldownCell(
+        data: [
+          SemiDrilldownCellData(text: 'one'),
+          SemiDrilldownCellData(text: 'two', img: 'thumb.png'),
+        ],
+      );
+      final textWidth =
+          metrics.width('one', theme.baseTextStyle) +
+          metrics.width('two', theme.baseTextStyle);
+      final expected =
+          textWidth +
+          2 * (theme.bubblePadding * 2 + theme.bubbleMargin) +
+          18 +
+          2 * theme.cellHorizontalPadding -
+          4;
+      expect(renderer.measure(cell, theme, metrics), expected);
+    });
+
+    testWidgets('RowID text follows contentAlign', (tester) async {
+      final data = await _rasterizeCell(
+        tester,
+        const SemiRowIdCellRenderer(),
+        const SemiRowIdCell(data: 'X', contentAlign: SemiContentAlign.right),
+      );
+      expect(_alphaAt(data, 200, 5, 17), 0);
+      expect(_alphaAt(data, 200, 190, 17), greaterThan(0));
+    });
+
+    test('loading random sequence mirrors JavaScript 32-bit xorshift', () {
+      expect(getLoadingRandomNumber(0, 0), 0);
+      expect(getLoadingRandomNumber(1, 0), closeTo(0.24723651917819783, 1e-12));
+      expect(getLoadingRandomNumber(0, 1), closeTo(0.5525839893502612, 1e-12));
+      expect(getLoadingRandomNumber(2, 3), closeTo(-0.8168524775693315, 1e-12));
+    });
+
+    test('bubble accessibility strings are capped at 10,000 characters', () {
+      final long = List.filled(10001, 'a').join();
+      expect(makeAccessibilityStringForArray([long]), '');
+      expect(
+        makeAccessibilityStringForArray(['a' * 5000, 'b' * 5001, 'c']),
+        'a' * 5000,
+      );
+      expect(makeAccessibilityStringForArray(['a', 'b']), 'a, b');
     });
   });
 
@@ -1565,8 +1718,7 @@ void main() {
         rows: 5,
         columnCount: 4,
         rowMarkerOffset: 0,
-        getCellContent: (item) =>
-            SemiTextCell(data: 'old', displayData: 'old'),
+        getCellContent: (item) => SemiTextCell(data: 'old', displayData: 'old'),
         getCellRenderer: SemiDefaultRendererLookup().forCell,
         onCellsEdited: edits.addAll,
         onPaste: (location, data) {
@@ -1718,13 +1870,13 @@ void main() {
       tester,
     ) async {
       Rect boxRect() => tester.getRect(
-            find
-                .descendant(
-                  of: find.byType(SemiDataGridOverlayEditor),
-                  matching: find.byType(ConstrainedBox),
-                )
-                .first,
-          );
+        find
+            .descendant(
+              of: find.byType(SemiDataGridOverlayEditor),
+              matching: find.byType(ConstrainedBox),
+            )
+            .first,
+      );
 
       // `width: max-content` clamps a short value up to the cell width
       // (120px + 1px bloom on each side), not to the 400px cap.
@@ -1928,8 +2080,7 @@ void main() {
       SemiGetCellsForSelection? cellsForSelection,
       SemiDeleteCallback? onDelete,
       SemiPasteCallback? onPaste,
-      SemiSpanRangeBehavior spanRangeBehavior =
-          SemiSpanRangeBehavior.standard,
+      SemiSpanRangeBehavior spanRangeBehavior = SemiSpanRangeBehavior.standard,
       SemiDataGridTheme? theme,
       bool? showSearch,
       String? searchValue,
@@ -1940,7 +2091,11 @@ void main() {
       SemiDrawCellCallback? drawCell,
       SemiDrawHeaderCallback? drawHeader,
       SemiRendererLookup? rendererLookup,
-      Object? Function(SemiItem cell, SemiGridCell newValue, SemiGridCell prevValue)?
+      Object? Function(
+        SemiItem cell,
+        SemiGridCell newValue,
+        SemiGridCell prevValue,
+      )?
       validateCell,
       SemiEditorProvider? Function(SemiGridCell cell, SemiItem location)?
       provideEditor,
@@ -1955,8 +2110,12 @@ void main() {
       void Function()? onDragLeave,
       void Function(SemiItem cell, Object? data)? onDrop,
       SemiImageWindowLoader? imageWindowLoader,
+      SemiImageEditorBuilder? imageEditorOverride,
       bool fixedShadowX = true,
       bool fixedShadowY = true,
+      bool drawFocusRing = true,
+      SemiDrawFocusRingMode? drawFocusRingMode,
+      bool trapFocus = false,
       Map<String, SemiSpriteFn>? headerIcons,
     }) {
       edits = [];
@@ -2042,8 +2201,12 @@ void main() {
             headerHeight: 32,
             onKeyDown: onKeyDown ?? (_) {},
             imageWindowLoader: imageWindowLoader,
+            imageEditorOverride: imageEditorOverride,
             fixedShadowX: fixedShadowX,
             fixedShadowY: fixedShadowY,
+            drawFocusRing: drawFocusRing,
+            drawFocusRingMode: drawFocusRingMode,
+            trapFocus: trapFocus,
             headerIcons: headerIcons,
             getCellsForSelectionFromContent: getCellsForSelectionFromContent,
             getCellsForSelectionWithSignal: cellsForSelectionWithSignal,
@@ -2300,35 +2463,48 @@ void main() {
 
       final current = selectionLog.last.current!;
       expect(current.cell, const SemiItem(0, 0));
-      expect(current.range, const SemiRectangle(x: 0, y: 0, width: 3, height: 3));
+      expect(
+        current.range,
+        const SemiRectangle(x: 0, y: 0, width: 3, height: 3),
+      );
       expect(current.rangeStack, isEmpty);
     });
 
-    testWidgets('Ctrl/Meta-click appends a multiRect range', (tester) async {
-      await tester.pumpWidget(
-        buildEditor(rangeSelect: SemiRangeSelect.multiRect),
-      );
-      await tester.tapAt(const Offset(50, 45), kind: PointerDeviceKind.mouse);
-      await tester.pumpAndSettle();
+    testWidgets(
+      'Ctrl/Meta-click appends a multiRect range',
+      (tester) async {
+        await tester.pumpWidget(
+          buildEditor(rangeSelect: SemiRangeSelect.multiRect),
+        );
+        await tester.tapAt(const Offset(50, 45), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
 
-      final modifier = defaultTargetPlatform == TargetPlatform.macOS
-          ? LogicalKeyboardKey.metaLeft
-          : LogicalKeyboardKey.controlLeft;
-      await tester.sendKeyDownEvent(modifier);
-      await tester.tapAt(const Offset(250, 109), kind: PointerDeviceKind.mouse);
-      await tester.sendKeyUpEvent(modifier);
-      await tester.pumpAndSettle();
+        final modifier = defaultTargetPlatform == TargetPlatform.macOS
+            ? LogicalKeyboardKey.metaLeft
+            : LogicalKeyboardKey.controlLeft;
+        await tester.sendKeyDownEvent(modifier);
+        await tester.tapAt(
+          const Offset(250, 109),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.sendKeyUpEvent(modifier);
+        await tester.pumpAndSettle();
 
-      final current = selectionLog.last.current!;
-      expect(current.cell, const SemiItem(2, 2));
-      expect(current.range, const SemiRectangle(x: 2, y: 2, width: 1, height: 1));
-      expect(current.rangeStack, [
-        const SemiRectangle(x: 0, y: 0, width: 1, height: 1),
-      ]);
-    }, variant: const TargetPlatformVariant({
-      TargetPlatform.windows,
-      TargetPlatform.macOS,
-    }));
+        final current = selectionLog.last.current!;
+        expect(current.cell, const SemiItem(2, 2));
+        expect(
+          current.range,
+          const SemiRectangle(x: 2, y: 2, width: 1, height: 1),
+        );
+        expect(current.rangeStack, [
+          const SemiRectangle(x: 0, y: 0, width: 1, height: 1),
+        ]);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
+    );
 
     // Row markers shift every column one to the right in grid space. The
     // callbacks the owner receives must still report business columns
@@ -2349,7 +2525,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.tapAt(
+          const Offset(160, 45),
+          kind: PointerDeviceKind.mouse,
+        );
         await tester.pumpAndSettle();
 
         expect(clicks, [const SemiItem(1, 0)]);
@@ -2372,7 +2551,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.tapAt(
+          const Offset(160, 45),
+          kind: PointerDeviceKind.mouse,
+        );
         await tester.pumpAndSettle();
 
         expect(activationLog, ['[1, 0]:pointer']);
@@ -2416,7 +2598,10 @@ void main() {
         await tester.pumpWidget(buildEditor(rowMarkers: markers));
         await tester.pumpAndSettle();
 
-        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.tapAt(
+          const Offset(160, 45),
+          kind: PointerDeviceKind.mouse,
+        );
         await tester.pumpAndSettle();
         expect(selectionLog.last.current!.cell, const SemiItem(1, 0));
 
@@ -2446,7 +2631,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tapAt(const Offset(160, 45), kind: PointerDeviceKind.mouse);
+        await tester.tapAt(
+          const Offset(160, 45),
+          kind: PointerDeviceKind.mouse,
+        );
         await tester.pumpAndSettle();
 
         // Renderers and their edit submissions live in grid space
@@ -2462,12 +2650,16 @@ void main() {
     group('header hover', () {
       Color? fillBehind(WidgetTester tester) {
         final painter =
-            (tester.widget<CustomPaint>(
-              find.byWidgetPredicate(
-                (w) =>
-                    w is CustomPaint && w.painter is SemiDataGridPainter,
-              ),
-            ).painter! as SemiDataGridPainter);
+            (tester
+                    .widget<CustomPaint>(
+                      find.byWidgetPredicate(
+                        (w) =>
+                            w is CustomPaint &&
+                            w.painter is SemiDataGridPainter,
+                      ),
+                    )
+                    .painter!
+                as SemiDataGridPainter);
         return painter.arg.theme.bgHeader;
       }
 
@@ -2509,24 +2701,22 @@ void main() {
 
       testWidgets('group header hover reaches the painter', (tester) async {
         const groupHover = Color(0xFF00FF88);
-        final theme = const SemiThemeOverride(
-          bgGroupHeaderHovered: groupHover,
-        ).applyTo(SemiDataGridTheme.light());
-        await tester.pumpWidget(
-          buildEditor(group: 'Team', theme: theme),
-        );
+        final theme = const SemiThemeOverride(bgGroupHeaderHovered: groupHover)
+            .applyTo(SemiDataGridTheme.light());
+        await tester.pumpWidget(buildEditor(group: 'Team', theme: theme));
         await tester.pumpAndSettle();
 
         SemiDrawGridArg argOf(WidgetTester tester) =>
             (tester
-                    .widget<CustomPaint>(
-                      find.byWidgetPredicate(
-                        (w) =>
-                            w is CustomPaint &&
-                            w.painter is SemiDataGridPainter,
-                      ),
-                    )
-                    .painter! as SemiDataGridPainter)
+                        .widget<CustomPaint>(
+                          find.byWidgetPredicate(
+                            (w) =>
+                                w is CustomPaint &&
+                                w.painter is SemiDataGridPainter,
+                          ),
+                        )
+                        .painter!
+                    as SemiDataGridPainter)
                 .arg;
 
         expect(argOf(tester).hoverInfo, isNull);
@@ -2542,7 +2732,10 @@ void main() {
 
         // `hRow === -2` (`data-grid-render.header.ts:186`) is what makes
         // `drawGroups` pick `bgGroupHeaderHovered` and show the actions.
-        expect(argOf(tester).hoverInfo, const SemiItem(0, SemiItem.groupHeaderRow));
+        expect(
+          argOf(tester).hoverInfo,
+          const SemiItem(0, SemiItem.groupHeaderRow),
+        );
         expect(argOf(tester).theme.bgGroupHeaderHovered, groupHover);
       });
     });
@@ -2614,6 +2807,41 @@ void main() {
 
       expect(find.byType(EditableText), findsOneWidget);
     });
+
+    testWidgets(
+      'drawFocusRingMode.noEditor hides the focus highlight while editing',
+      (tester) async {
+        await tester.pumpWidget(
+          buildEditor(drawFocusRingMode: SemiDrawFocusRingMode.noEditor),
+        );
+        await tester.pumpAndSettle();
+
+        List<SemiDataGridHighlight>? highlights() => tester
+            .widget<SemiDataGrid>(find.byType(SemiDataGrid))
+            .props
+            .highlightRegions;
+
+        // Select first, then focus is highlighted before the overlay opens.
+        final select = await tester.startGesture(
+          const Offset(150, 45),
+          kind: PointerDeviceKind.mouse,
+        );
+        await select.up();
+        await tester.pumpAndSettle();
+        expect(highlights(), isNotNull);
+
+        final activate = await tester.startGesture(
+          const Offset(150, 45),
+          kind: PointerDeviceKind.mouse,
+        );
+        await activate.up();
+        await tester.pumpAndSettle();
+        expect(find.byType(EditableText), findsOneWidget);
+        // `drawFocusRing === "no-editor" ? overlay === undefined : ...`
+        // (`data-editor.tsx:909`).
+        expect(highlights(), isNull);
+      },
+    );
 
     testWidgets('arrow keys move the selection', (tester) async {
       await tester.pumpWidget(buildEditor());
@@ -3045,7 +3273,7 @@ void main() {
         expect(edits, isEmpty);
       });
 
-      testWidgets('getBounds, scrollTo and mouse args use business coords', (
+      testWidgets('getBounds, scrollTo and mouse args follow upstream coords', (
         tester,
       ) async {
         final controller = SemiDataEditorController();
@@ -3061,10 +3289,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Marker (40) + 3 x 100 wide, 80 x 32 tall.
+        // Marker (40) + 3 x 100 wide; scroll area includes the 32px header.
         expect(
           controller.getBounds(null, null),
-          const SemiRectangle(x: 0, y: 0, width: 340, height: 2560),
+          const SemiRectangle(x: 0, y: 0, width: 340, height: 2592),
         );
         // Business col 1 is grid col 2: marker 40 + first data column 100.
         final cell = controller.getBounds(1, 0)!;
@@ -3073,11 +3301,14 @@ void main() {
         // line, matching the painter's own cell rects.
         expect(cell.width, 101);
 
-        // Grid column 1 (the marker owns 0..40) is business column 0.
+        // Upstream reports raw grid coordinates: the marker owns 0..40, so
+        // x=90 is grid column 1.
         final args = controller.getMouseArgsForPosition(90, 45);
         expect(args, isA<SemiGridCellMouseArgs>());
+        expect((args! as SemiGridCellMouseArgs).location, const SemiItem(1, 0));
+        final business = controller.getBusinessMouseArgsForPosition(90, 45);
         expect(
-          (args! as SemiGridCellMouseArgs).location,
+          (business! as SemiGridCellMouseArgs).location,
           const SemiItem(0, 0),
         );
 
@@ -3086,6 +3317,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(regions.last, isNot(initial));
         expect(regions.last.rect.containsItem(const SemiItem(2, 60)), isTrue);
+        // The whole-scroll-area rect follows the current scroll offset.
+        final scrolled = controller.getBounds(null, null)!;
+        expect(scrolled.y, lessThan(0));
+        expect(scrolled.height, 2592);
       });
 
       testWidgets('remeasureColumns reports business column indices', (
@@ -3208,7 +3443,9 @@ void main() {
         await tester.pumpWidget(grid(1, sticky: false));
         await tester.pumpAndSettle();
         expect(
-          tester.widget<SemiDataGrid>(find.byType(SemiDataGrid)).props
+          tester
+              .widget<SemiDataGrid>(find.byType(SemiDataGrid))
+              .props
               .freezeTrailingRows,
           1,
         );
@@ -3218,7 +3455,9 @@ void main() {
         // The sticky "new row" row joins the frozen trailing rows
         // (`data-editor.tsx:4278`).
         expect(
-          tester.widget<SemiDataGrid>(find.byType(SemiDataGrid)).props
+          tester
+              .widget<SemiDataGrid>(find.byType(SemiDataGrid))
+              .props
               .freezeTrailingRows,
           2,
         );
@@ -3579,7 +3818,10 @@ void main() {
     testWidgets('validateCell can rewrite the value before it commits', (
       tester,
     ) async {
-      final rewritten = const SemiTextCell(data: 'rewritten', displayData: 'rewritten');
+      final rewritten = const SemiTextCell(
+        data: 'rewritten',
+        displayData: 'rewritten',
+      );
       await tester.pumpWidget(
         buildEditor(
           rowMarkers: const SemiRowMarkerOptions(width: 40),
@@ -3891,8 +4133,9 @@ void main() {
       expect(selectionLog.last.current!.range.height, 6);
     });
 
-    testWidgets('a fillHandle outline is stroked outside the filled square',
-        (tester) async {
+    testWidgets('a fillHandle outline is stroked outside the filled square', (
+      tester,
+    ) async {
       // `drawFillHandle` (`data-grid-render.rings.ts:285-320`) fills with the
       // accent color and only adds a `bgCell` stroke when `outline > 0`; the
       // stroke widens the drawn box by `outline` on each side.
@@ -3914,8 +4157,9 @@ void main() {
         (widget) =>
             widget is CustomPaint && widget.painter is SemiDataGridPainter,
       );
-      final painter = (tester.widget<CustomPaint>(gridPaint).painter!
-          as SemiDataGridPainter);
+      final painter =
+          (tester.widget<CustomPaint>(gridPaint).painter!
+              as SemiDataGridPainter);
       final theme = painter.arg.theme;
 
       // Handle center: x = 101 - 2, y = 65 - 2; the filled square is 4×4 and
@@ -3950,13 +4194,15 @@ void main() {
       );
       bool paintedTouchMode() =>
           (tester
-                  .widget<CustomPaint>(
-                    find.byWidgetPredicate(
-                      (w) =>
-                          w is CustomPaint && w.painter is SemiDataGridPainter,
-                    ),
-                  )
-                  .painter! as SemiDataGridPainter)
+                      .widget<CustomPaint>(
+                        find.byWidgetPredicate(
+                          (w) =>
+                              w is CustomPaint &&
+                              w.painter is SemiDataGridPainter,
+                        ),
+                      )
+                      .painter!
+                  as SemiDataGridPainter)
               .arg
               .touchMode;
 
@@ -3975,8 +4221,9 @@ void main() {
       expect(paintedTouchMode(), isFalse);
     });
 
-    testWidgets('the editor forwards imageWindowLoader and shadow flags',
-        (tester) async {
+    testWidgets('the editor forwards imageWindowLoader and shadow flags', (
+      tester,
+    ) async {
       final loader = SemiImageWindowLoader();
       addTearDown(loader.dispose);
       await tester.pumpWidget(
@@ -3998,13 +4245,15 @@ void main() {
 
       final painter =
           (tester
-                  .widget<CustomPaint>(
-                    find.byWidgetPredicate(
-                      (w) =>
-                          w is CustomPaint && w.painter is SemiDataGridPainter,
-                    ),
-                  )
-                  .painter! as SemiDataGridPainter)
+                      .widget<CustomPaint>(
+                        find.byWidgetPredicate(
+                          (w) =>
+                              w is CustomPaint &&
+                              w.painter is SemiDataGridPainter,
+                        ),
+                      )
+                      .painter!
+                  as SemiDataGridPainter)
               .arg;
       expect(painter.imageLoader, same(loader));
       expect(painter.fixedShadowX, isFalse);
@@ -4022,9 +4271,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final gesture = await tester.createGesture(
-        kind: PointerDeviceKind.mouse,
-      );
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: Offset.zero);
       addTearDown(gesture.removePointer);
       await gesture.moveTo(const Offset(18, 45));
@@ -4050,39 +4297,42 @@ void main() {
       );
     });
 
-    testWidgets('the new-row cell resolves addIcon through the sprite manager',
-        (tester) async {
-      // `new-row-cell.tsx:31-41`: an `icon` asks the sprite manager for the
-      // named sprite in a `height - 8` box. The plus-glyph fallback must not
-      // run when the sprite is available.
-      final requested = <String>[];
-      await tester.pumpWidget(
-        buildEditor(
-          rows: 3,
-          trailingRowOptions: const SemiTrailingRowOptions(
-            hint: 'New row',
-            addIcon: 'add',
-          ),
-          headerIcons: {
-            'add': (p) {
-              requested.add('add');
-              return headerRowID(p);
+    testWidgets(
+      'the new-row cell resolves addIcon through the sprite manager',
+      (tester) async {
+        // `new-row-cell.tsx:31-41`: an `icon` asks the sprite manager for the
+        // named sprite in a `height - 8` box. The plus-glyph fallback must not
+        // run when the sprite is available.
+        final requested = <String>[];
+        await tester.pumpWidget(
+          buildEditor(
+            rows: 3,
+            trailingRowOptions: const SemiTrailingRowOptions(
+              hint: 'New row',
+              addIcon: 'add',
+            ),
+            headerIcons: {
+              'add': (p) {
+                requested.add('add');
+                return headerRowID(p);
+              },
             },
-          },
-        ),
-      );
-      await tester.pumpAndSettle();
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(requested, isNotEmpty, reason: 'the cell asks for its icon');
+        expect(requested, isNotEmpty, reason: 'the cell asks for its icon');
 
-      final gridPaint = find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint && widget.painter is SemiDataGridPainter,
-      );
-      final painter = (tester.widget<CustomPaint>(gridPaint).painter!
-          as SemiDataGridPainter);
-      expect(painter.arg.spriteManager, isNotNull);
-    });
+        final gridPaint = find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is SemiDataGridPainter,
+        );
+        final painter =
+            (tester.widget<CustomPaint>(gridPaint).painter!
+                as SemiDataGridPainter);
+        expect(painter.arg.spriteManager, isNotNull);
+      },
+    );
 
     testWidgets('holding the fill handle shows the crosshair cursor', (
       tester,
@@ -4295,8 +4545,9 @@ void main() {
       expect(moved, [(1, 0)]);
     });
 
-    testWidgets('column moves report business columns and select the target',
-        (tester) async {
+    testWidgets('column moves report business columns and select the target', (
+      tester,
+    ) async {
       final moved = <(int, int)>[];
       await tester.pumpWidget(
         buildEditor(
@@ -4586,6 +4837,34 @@ void main() {
       expect(value.displayData, '42');
     });
 
+    testWidgets('number editor honors a custom thousand separator', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildEditor(
+          content: (item) => item == const SemiItem(1, 0)
+              ? const SemiNumberCell(
+                  data: 1234.5,
+                  displayData: '1234.5',
+                  thousandSeparator: ' ',
+                )
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 2; i++) {
+        final gesture = await tester.startGesture(
+          const Offset(150, 45),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(EditableText), findsOneWidget);
+      expect(find.text('1 234.5'), findsOneWidget);
+    });
+
     testWidgets('uri cells show the preview until the pencil is tapped', (
       tester,
     ) async {
@@ -4650,7 +4929,11 @@ void main() {
 
       await tester.tapAt(const Offset(90, 45), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
-      expect(clicked, hasLength(1), reason: 'a click off the text is not a link hit');
+      expect(
+        clicked,
+        hasLength(1),
+        reason: 'a click off the text is not a link hit',
+      );
     });
 
     testWidgets('a plain uri cell never fires onClickUri', (tester) async {
@@ -4788,9 +5071,9 @@ void main() {
           rows: 3,
           trailingRowOptions: const SemiTrailingRowOptions(hint: 'New row'),
           onRowAppended: () {
-              appended++;
-              return null;
-            },
+            appended++;
+            return null;
+          },
         ),
       );
       await tester.pumpAndSettle();
@@ -4820,9 +5103,9 @@ void main() {
           rows: 3,
           trailingRowOptions: const SemiTrailingRowOptions(),
           onRowAppended: () {
-              appended++;
-              return null;
-            },
+            appended++;
+            return null;
+          },
         ),
       );
       await tester.pumpAndSettle();
@@ -4856,9 +5139,9 @@ void main() {
           rows: 3,
           trailingRowOptions: const SemiTrailingRowOptions(),
           onRowAppended: () {
-              appended++;
-              return null;
-            },
+            appended++;
+            return null;
+          },
         ),
       );
       await tester.pumpAndSettle();
@@ -4983,6 +5266,41 @@ void main() {
       expect(find.text('image failed'), findsOneWidget);
     });
 
+    testWidgets('imageEditorOverride replaces the built-in viewer', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildEditor(
+          content: (item) => item == const SemiItem(1, 0)
+              ? const SemiImageCell(data: ['https://example.com/a.png'])
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+          imageEditorOverride: ({
+            required urls,
+            required canWrite,
+            required onCancel,
+            required onChange,
+            onEditClick,
+          }) => Text('custom image editor: ${urls.join(',')}'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 2; i++) {
+        final gesture = await tester.startGesture(
+          const Offset(150, 45),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        find.text('custom image editor: https://example.com/a.png'),
+        findsOneWidget,
+      );
+      expect(find.text('image failed'), findsNothing);
+    });
+
     testWidgets('drilldown cells open a read-only chip editor', (tester) async {
       await tester.pumpWidget(
         buildEditor(
@@ -5085,11 +5403,7 @@ void main() {
           cellsForSelection: (region) {
             requested.add(region);
             return [
-              for (
-                var y = region.y.toInt();
-                y < region.y + region.height;
-                y++
-              )
+              for (var y = region.y.toInt(); y < region.y + region.height; y++)
                 [
                   for (
                     var x = region.x.toInt();
@@ -5116,8 +5430,10 @@ void main() {
       await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
       await tester.pumpAndSettle();
 
-      final displayRows =
-          tester.widget<SemiDataGrid>(find.byType(SemiDataGrid)).props.rows;
+      final displayRows = tester
+          .widget<SemiDataGrid>(find.byType(SemiDataGrid))
+          .props
+          .rows;
       // The collapsed group hides its content rows, so the grid has fewer
       // display rows than the 200 data rows the caller declared.
       expect(displayRows, lessThan(200));
@@ -5187,7 +5503,11 @@ void main() {
 
       final afterDrag = regions.last;
       expect(afterDrag.y, greaterThan(initial.y));
-      expect(afterDrag.x, initial.x, reason: 'the horizontal arm is locked out');
+      expect(
+        afterDrag.x,
+        initial.x,
+        reason: 'the horizontal arm is locked out',
+      );
 
       await gesture.up();
       await tester.pumpAndSettle();
@@ -5279,26 +5599,28 @@ void main() {
       expect(selectionLog, isEmpty);
     });
 
-    testWidgets('getCellsForSelectionFromContent drives copy without a callback',
-        (tester) async {
-      // `getCellsForSelection: true` (`use-cells-for-selection.ts:20-37`):
-      // the block is built from `getCellContent`, so copy works with no
-      // caller-supplied callback.
-      final writes = <String>[];
-      mockGridClipboard(write: (text) async => writes.add(text));
-      await tester.pumpWidget(
-        buildEditor(
-          rows: 2,
-          columnCount: 2,
-          getCellsForSelectionFromContent: true,
-        ),
-      );
-      await tester.pumpAndSettle();
-      await focusClipboardCell(tester, 50);
-      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
+    testWidgets(
+      'getCellsForSelectionFromContent drives copy without a callback',
+      (tester) async {
+        // `getCellsForSelection: true` (`use-cells-for-selection.ts:20-37`):
+        // the block is built from `getCellContent`, so copy works with no
+        // caller-supplied callback.
+        final writes = <String>[];
+        mockGridClipboard(write: (text) async => writes.add(text));
+        await tester.pumpWidget(
+          buildEditor(
+            rows: 2,
+            columnCount: 2,
+            getCellsForSelectionFromContent: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await focusClipboardCell(tester, 50);
+        await sendClipboardShortcut(tester, LogicalKeyboardKey.keyC);
 
-      expect(writes, ['r0 c0']);
-    });
+        expect(writes, ['r0 c0']);
+      },
+    );
 
     testWidgets('an async getCellsForSelection still drives copy', (
       tester,
@@ -5310,17 +5632,9 @@ void main() {
           rows: 2,
           columnCount: 2,
           cellsForSelection: (region) async => [
-            for (
-              var y = region.y.toInt();
-              y < region.y + region.height;
-              y++
-            )
+            for (var y = region.y.toInt(); y < region.y + region.height; y++)
               [
-                for (
-                  var x = region.x.toInt();
-                  x < region.x + region.width;
-                  x++
-                )
+                for (var x = region.x.toInt(); x < region.x + region.width; x++)
                   SemiTextCell(data: 'async $x/$y', displayData: 'async $x/$y'),
               ],
           ],
@@ -5350,8 +5664,7 @@ void main() {
       // overwrite a newer one.
       final writes = <String>[];
       mockGridClipboard(write: (text) async => writes.add(text));
-      final pending =
-          <Completer<List<List<SemiGridCell>>>>[];
+      final pending = <Completer<List<List<SemiGridCell>>>>[];
       await tester.pumpWidget(
         buildEditor(
           rows: 2,
@@ -5466,17 +5779,9 @@ void main() {
           columnCount: 2,
           unsizedColumns: true,
           cellsForSelection: (region) async => [
-            for (
-              var y = region.y.toInt();
-              y < region.y + region.height;
-              y++
-            )
+            for (var y = region.y.toInt(); y < region.y + region.height; y++)
               [
-                for (
-                  var x = region.x.toInt();
-                  x < region.x + region.width;
-                  x++
-                )
+                for (var x = region.x.toInt(); x < region.x + region.width; x++)
                   SemiTextCell(data: wide, displayData: wide),
               ],
           ],
@@ -5553,8 +5858,7 @@ void main() {
                         headerHeight: 32,
                         onKeyDown: (_) {},
                         onDragOverCell: (cell, data) => hovered.add(cell),
-                        onDrop: (cell, data) =>
-                            dropped.add((cell, data)),
+                        onDrop: (cell, data) => dropped.add((cell, data)),
                       ),
                     ),
                   ),
@@ -5631,10 +5935,8 @@ void main() {
                           SemiGridColumn(title: 'C0', width: 100),
                         ],
                         rows: 3,
-                        getCellContent: (item, [_]) => const SemiTextCell(
-                          data: 'x',
-                          displayData: 'x',
-                        ),
+                        getCellContent: (item, [_]) =>
+                            const SemiTextCell(data: 'x', displayData: 'x'),
                         theme: SemiDataGridTheme.light(),
                         rowHeight: const SemiRowHeight.fixed(32),
                         headerHeight: 32,
@@ -5891,9 +6193,9 @@ void main() {
             tint: true,
           ),
           onRowAppended: () {
-              appended++;
-              return null;
-            },
+            appended++;
+            return null;
+          },
         ),
       );
       await tester.pumpAndSettle();
@@ -6522,11 +6824,7 @@ void main() {
             maxColumnAutoWidth: autoCap,
             cellsForSelection: (region) => [
               [
-                for (
-                  var x = region.x.toInt();
-                  x < region.x + region.width;
-                  x++
-                )
+                for (var x = region.x.toInt(); x < region.x + region.width; x++)
                   const SemiTextCell(
                     data: 'a very long piece of text that will not fit at all',
                     displayData:
@@ -6617,11 +6915,7 @@ void main() {
             calls++;
             return [
               [
-                for (
-                  var x = region.x.toInt();
-                  x < region.x + region.width;
-                  x++
-                )
+                for (var x = region.x.toInt(); x < region.x + region.width; x++)
                   const SemiTextCell(data: 'x', displayData: 'x'),
               ],
             ];
@@ -6909,9 +7203,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('frozen trailing rows stay exposed to readers', (
-      tester,
-    ) async {
+    testWidgets('frozen trailing rows stay exposed to readers', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         buildEditor(rows: 30, columnCount: 2, freezeTrailingRows: 1),
@@ -6940,7 +7232,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        tester.widget<SemiDataGrid>(find.byType(SemiDataGrid)).props
+        tester
+            .widget<SemiDataGrid>(find.byType(SemiDataGrid))
+            .props
             .firstColAccessible,
         isFalse,
       );
@@ -6950,10 +7244,9 @@ void main() {
         find.bySemanticsLabel('Column headers'),
       );
       final titles = [
-        for (final child
-            in headers.debugListChildrenInOrder(
-              DebugSemanticsDumpOrder.traversalOrder,
-            ))
+        for (final child in headers.debugListChildrenInOrder(
+          DebugSemanticsDumpOrder.traversalOrder,
+        ))
           child.label,
       ];
       expect(titles, ['C0', 'C1']);
@@ -6999,11 +7292,7 @@ void main() {
       final handle = tester.ensureSemantics();
       final focused = <SemiItem>[];
       await tester.pumpWidget(
-        buildEditor(
-          rows: 3,
-          columnCount: 2,
-          onCellFocused: focused.add,
-        ),
+        buildEditor(rows: 3, columnCount: 2, onCellFocused: focused.add),
       );
       await tester.pumpAndSettle();
 
@@ -7592,8 +7881,9 @@ void main() {
       SemiGridCell content(SemiItem item, [bool? forceStrict]) =>
           switch (item) {
             SemiItem(col: 0, row: 29) => thumbnail,
-            SemiItem(col: 0, row: 24) =>
-              const SemiImageCell(data: ['scroll.png']),
+            SemiItem(col: 0, row: 24) => const SemiImageCell(
+              data: ['scroll.png'],
+            ),
             _ => _stableContent(item),
           };
 
@@ -8036,9 +8326,7 @@ void main() {
 
     test('semiSearchTestString mirrors the upstream switch', () {
       expect(
-        semiSearchTestString(
-          const SemiTextCell(data: 'x', displayData: 'hi'),
-        ),
+        semiSearchTestString(const SemiTextCell(data: 'x', displayData: 'hi')),
         'hi',
       );
       expect(
@@ -8192,9 +8480,7 @@ void main() {
       var emitted = <SemiHoverValue>[];
       manager.step(40, (values) => emitted = values);
       expect(emitted, hasLength(2));
-      final leaving = emitted.firstWhere(
-        (v) => v.item == const SemiItem(1, 1),
-      );
+      final leaving = emitted.firstWhere((v) => v.item == const SemiItem(1, 1));
       final entering = emitted.firstWhere(
         (v) => v.item == const SemiItem(2, 1),
       );
@@ -8220,9 +8506,7 @@ void main() {
       manager.setHovered(const SemiItem(1, 1));
       var emitted = <SemiHoverValue>[];
       manager.step(1, (values) => emitted = values);
-      final resumed = emitted.firstWhere(
-        (v) => v.item == const SemiItem(1, 1),
-      );
+      final resumed = emitted.firstWhere((v) => v.item == const SemiItem(1, 1));
       expect(resumed.amount, greaterThan(0.5));
     });
 
@@ -8264,57 +8548,60 @@ void main() {
   // -------------------------------------------------------------------------
 
   group('sticky shadows', () {
-    test('opacityX ramps only while the scroll is inside the frozen region', () {
-      // No frozen columns: nothing to cast a shadow from.
-      expect(
-        semiStickyShadowOpacityX(
-          freezeColumns: 0,
-          cellXOffset: 0,
-          translateX: -50,
-          fixedShadowX: true,
-        ),
-        0,
-      );
-      // `fixedShadowX: false` turns it off outright.
-      expect(
-        semiStickyShadowOpacityX(
-          freezeColumns: 2,
-          cellXOffset: 5,
-          translateX: -50,
-          fixedShadowX: false,
-        ),
-        0,
-      );
-      // Once past the frozen region it snaps to full.
-      expect(
-        semiStickyShadowOpacityX(
-          freezeColumns: 2,
-          cellXOffset: 3,
-          translateX: 0,
-          fixedShadowX: true,
-        ),
-        1,
-      );
-      // Otherwise it ramps over the first 100px of horizontal scroll.
-      expect(
-        semiStickyShadowOpacityX(
-          freezeColumns: 2,
-          cellXOffset: 2,
-          translateX: -50,
-          fixedShadowX: true,
-        ),
-        closeTo(0.5, 0.001),
-      );
-      expect(
-        semiStickyShadowOpacityX(
-          freezeColumns: 2,
-          cellXOffset: 2,
-          translateX: -400,
-          fixedShadowX: true,
-        ),
-        1,
-      );
-    });
+    test(
+      'opacityX ramps only while the scroll is inside the frozen region',
+      () {
+        // No frozen columns: nothing to cast a shadow from.
+        expect(
+          semiStickyShadowOpacityX(
+            freezeColumns: 0,
+            cellXOffset: 0,
+            translateX: -50,
+            fixedShadowX: true,
+          ),
+          0,
+        );
+        // `fixedShadowX: false` turns it off outright.
+        expect(
+          semiStickyShadowOpacityX(
+            freezeColumns: 2,
+            cellXOffset: 5,
+            translateX: -50,
+            fixedShadowX: false,
+          ),
+          0,
+        );
+        // Once past the frozen region it snaps to full.
+        expect(
+          semiStickyShadowOpacityX(
+            freezeColumns: 2,
+            cellXOffset: 3,
+            translateX: 0,
+            fixedShadowX: true,
+          ),
+          1,
+        );
+        // Otherwise it ramps over the first 100px of horizontal scroll.
+        expect(
+          semiStickyShadowOpacityX(
+            freezeColumns: 2,
+            cellXOffset: 2,
+            translateX: -50,
+            fixedShadowX: true,
+          ),
+          closeTo(0.5, 0.001),
+        );
+        expect(
+          semiStickyShadowOpacityX(
+            freezeColumns: 2,
+            cellXOffset: 2,
+            translateX: -400,
+            fixedShadowX: true,
+          ),
+          1,
+        );
+      },
+    );
 
     test('opacityY ramps over the first 100px of vertical scroll', () {
       expect(
@@ -8411,8 +8698,8 @@ void main() {
         // `toImage` awaits a real engine frame, which never resolves inside
         // the fake-async zone a `testWidgets` body runs in.
         return await tester.runAsync(() async {
-          final boundary = key.currentContext!.findRenderObject()!
-              as RenderRepaintBoundary;
+          final boundary =
+              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final image = await boundary.toImage(pixelRatio: 1);
           final data = await image.toByteData(
             format: ui.ImageByteFormat.rawRgba,
@@ -8451,6 +8738,74 @@ void main() {
         reason: 'deep inside the shadow the grid must be untouched',
       );
     });
+  });
+
+  // -------------------------------------------------------------------------
+  // Highlight rings (`render/data-grid-render.rings.ts`, `common/math.ts`)
+  // -------------------------------------------------------------------------
+
+  group('highlight rings', () {
+    test('splitRectIntoRegions cuts a range at the sticky pane boundary', () {
+      final splits = splitRectIntoRegions(
+        const SemiRectangle(x: 0, y: 0, width: 4, height: 2),
+        (1, 0, 4, 2),
+        400,
+        300,
+        (100, 0, 400, 300),
+      );
+      expect(splits, hasLength(2));
+      expect(
+        splits[0].rect,
+        const SemiRectangle(x: 1, y: 0, width: 3, height: 2),
+      );
+      expect(
+        splits[0].clip,
+        const SemiRectangle(x: 100, y: 0, width: 301, height: 301),
+      );
+      expect(
+        splits[1].rect,
+        const SemiRectangle(x: 0, y: 0, width: 1, height: 2),
+      );
+      expect(
+        splits[1].clip,
+        const SemiRectangle(x: 0, y: 0, width: 101, height: 301),
+      );
+    });
+
+    test(
+      'hugRectToTarget quantizes an off-screen rect and drops invisible ones',
+      () {
+        expect(
+          hugRectToTarget(
+            const SemiRectangle(x: 10, y: 20, width: 100, height: 50),
+            400,
+            300,
+            8,
+          ),
+          const SemiRectangle(x: 10, y: 20, width: 100, height: 50),
+        );
+        // Completely off-screen to the right.
+        expect(
+          hugRectToTarget(
+            const SemiRectangle(x: 401, y: 0, width: 10, height: 10),
+            400,
+            300,
+            8,
+          ),
+          isNull,
+        );
+        final hugged = hugRectToTarget(
+          const SemiRectangle(x: -100, y: -50, width: 200, height: 100),
+          400,
+          300,
+          8,
+        )!;
+        expect(hugged.x, -4);
+        expect(hugged.y, -10);
+        expect(hugged.width, 104);
+        expect(hugged.height, 60);
+      },
+    );
   });
 
   // -------------------------------------------------------------------------
@@ -8500,7 +8855,7 @@ void main() {
       expect(normal.fg, '#ffffff'); // theme.fgIconHeader
 
       final selected = semiSpriteColors(SemiSpriteVariant.selected, theme);
-      expect(selected.bg, '#ffffff'); // upstream's literal "white"
+      expect(selected.bg, 'white'); // upstream's literal "white"
       expect(selected.fg, '#4f5dff'); // theme.accentColor
 
       final special = semiSpriteColors(SemiSpriteVariant.special, theme);
@@ -8582,41 +8937,41 @@ void main() {
       expect(at(1, 1), 0xFFFFFF, reason: 'outside the plate');
     });
 
-    test('a second draw before the load lands does not start a second load', () {
-      // The reservation (`_cache[key] = null` before awaiting) is what stops
-      // two draws in the same frame from decoding the same sprite twice.
-      var calls = 0;
-      final manager = SemiSpriteManager(
-        icons: {
-          'counted': (props) {
-            calls++;
-            return semiSprites['headerString']!(props);
+    test(
+      'a second draw before the load lands does not start a second load',
+      () {
+        // The reservation (`_cache[key] = null` before awaiting) is what stops
+        // two draws in the same frame from decoding the same sprite twice.
+        var calls = 0;
+        final manager = SemiSpriteManager(
+          icons: {
+            'counted': (props) {
+              calls++;
+              return semiSprites['headerString']!(props);
+            },
           },
-        },
-        settled: () {},
-      );
-      addTearDown(manager.dispose);
-
-      for (var i = 0; i < 3; i++) {
-        manager.drawSprite(
-          'counted',
-          SemiSpriteVariant.normal,
-          Canvas(ui.PictureRecorder()),
-          0,
-          0,
-          20,
-          SemiDataGridTheme.light(),
+          settled: () {},
         );
-      }
-      expect(calls, 1, reason: 'one key, one load');
-    });
+        addTearDown(manager.dispose);
+
+        for (var i = 0; i < 3; i++) {
+          manager.drawSprite(
+            'counted',
+            SemiSpriteVariant.normal,
+            Canvas(ui.PictureRecorder()),
+            0,
+            0,
+            20,
+            SemiDataGridTheme.light(),
+          );
+        }
+        expect(calls, 1, reason: 'one key, one load');
+      },
+    );
 
     testWidgets('an unknown sprite name draws nothing', (tester) async {
       final theme = SemiDataGridTheme.light();
-      final manager = SemiSpriteManager(
-        icons: semiSprites,
-        settled: () {},
-      );
+      final manager = SemiSpriteManager(icons: semiSprites, settled: () {});
       addTearDown(manager.dispose);
 
       final rec = ui.PictureRecorder();
@@ -8659,10 +9014,9 @@ void main() {
       expect(plain.textBounds.x, theme.cellHorizontalPadding);
 
       final withIcon = computeHeaderLayout(
-        c: mapColumns(
-          const [SemiGridColumn(title: 'A', width: 100, icon: 'headerString')],
-          0,
-        )[0],
+        c: mapColumns(const [
+          SemiGridColumn(title: 'A', width: 100, icon: 'headerString'),
+        ], 0)[0],
         x: 0,
         y: 0,
         width: 100,
@@ -8684,17 +9038,14 @@ void main() {
     test('the overlay icon hangs off the icon by 9,6 at 18x18', () {
       final theme = SemiDataGridTheme.light();
       final layout = computeHeaderLayout(
-        c: mapColumns(
-          const [
-            SemiGridColumn(
-              title: 'A',
-              width: 100,
-              icon: 'headerArray',
-              overlayIcon: 'rowOwnerOverlay',
-            ),
-          ],
-          0,
-        )[0],
+        c: mapColumns(const [
+          SemiGridColumn(
+            title: 'A',
+            width: 100,
+            icon: 'headerArray',
+            overlayIcon: 'rowOwnerOverlay',
+          ),
+        ], 0)[0],
         x: 0,
         y: 0,
         width: 100,
@@ -8716,16 +9067,13 @@ void main() {
       final theme = SemiDataGridTheme.light();
       final metrics = SemiTextMetrics();
       final layout = computeHeaderLayout(
-        c: mapColumns(
-          const [
-            SemiGridColumn(
-              title: 'Title',
-              width: 200,
-              indicatorIcon: 'headerString',
-            ),
-          ],
-          0,
-        )[0],
+        c: mapColumns(const [
+          SemiGridColumn(
+            title: 'Title',
+            width: 200,
+            indicatorIcon: 'headerString',
+          ),
+        ], 0)[0],
         x: 0,
         y: 0,
         width: 200,
@@ -8738,9 +9086,7 @@ void main() {
       final indicator = layout.indicatorIconBounds!;
       expect(
         indicator.x,
-        theme.cellHorizontalPadding +
-            textWidth +
-            theme.cellHorizontalPadding,
+        theme.cellHorizontalPadding + textWidth + theme.cellHorizontalPadding,
       );
       expect(indicator.width, theme.headerIconSize);
       // The menu box is always produced, icon or not.
@@ -8781,10 +9127,8 @@ void main() {
                   // raw grid needs them handed over explicitly.
                   headerIcons: semiSprites,
                   getCellRenderer: SemiDefaultRendererLookup().forCell,
-                  getCellContent: (item, [_]) => const SemiTextCell(
-                    data: '',
-                    displayData: '',
-                  ),
+                  getCellContent: (item, [_]) =>
+                      const SemiTextCell(data: '', displayData: ''),
                   onItemHovered: (_) {},
                   onMouseMove: (_) {},
                   onMouseDown: (_) {},
@@ -8806,18 +9150,23 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump();
-      return await tester.runAsync(() async {
-        final boundary = key.currentContext!.findRenderObject()!
-            as RenderRepaintBoundary;
-        final img = await boundary.toImage(pixelRatio: 1);
-        final data = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-        // The boundary is the 800x600 test surface, not the 400x300 grid, so
-        // the stride has to come from the captured image.
-        final o = (y * img.width + x) * 4;
-        return data.getUint8(o) << 16 |
-            data.getUint8(o + 1) << 8 |
-            data.getUint8(o + 2);
-      }).then((v) => v ?? -1);
+      return await tester
+          .runAsync(() async {
+            final boundary =
+                key.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final img = await boundary.toImage(pixelRatio: 1);
+            final data = (await img.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            // The boundary is the 800x600 test surface, not the 400x300 grid, so
+            // the stride has to come from the captured image.
+            final o = (y * img.width + x) * 4;
+            return data.getUint8(o) << 16 |
+                data.getUint8(o + 1) << 8 |
+                data.getUint8(o + 2);
+          })
+          .then((v) => v ?? -1);
     }
 
     testWidgets('a column icon is painted in the header', (tester) async {
@@ -8872,11 +9221,7 @@ void main() {
                 width: 400,
                 height: 300,
                 columns: const [
-                  SemiGridColumn(
-                    title: 'A',
-                    width: 100,
-                    icon: 'headerString',
-                  ),
+                  SemiGridColumn(title: 'A', width: 100, icon: 'headerString'),
                 ],
                 rows: 3,
                 rowHeight: const SemiRowHeight.fixed(30),
@@ -8885,10 +9230,8 @@ void main() {
                 verticalBorder: (_) => true,
                 headerIcons: icons,
                 getCellRenderer: SemiDefaultRendererLookup().forCell,
-                getCellContent: (item, [_]) => const SemiTextCell(
-                  data: '',
-                  displayData: '',
-                ),
+                getCellContent: (item, [_]) =>
+                    const SemiTextCell(data: '', displayData: ''),
                 onItemHovered: (_) {},
                 onMouseMove: (_) {},
                 onMouseDown: (_) {},
@@ -8905,16 +9248,21 @@ void main() {
         ),
       );
 
-      Future<int> shoot() => tester.runAsync(() async {
-        final boundary = key.currentContext!.findRenderObject()!
-            as RenderRepaintBoundary;
-        final img = await boundary.toImage(pixelRatio: 1);
-        final data = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-        final o = (9 * img.width + 22) * 4;
-        return data.getUint8(o) << 16 |
-            data.getUint8(o + 1) << 8 |
-            data.getUint8(o + 2);
-      }).then((v) => v ?? -1);
+      Future<int> shoot() => tester
+          .runAsync(() async {
+            final boundary =
+                key.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final img = await boundary.toImage(pixelRatio: 1);
+            final data = (await img.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            final o = (9 * img.width + 22) * 4;
+            return data.getUint8(o) << 16 |
+                data.getUint8(o + 1) << 8 |
+                data.getUint8(o + 2);
+          })
+          .then((v) => v ?? -1);
 
       Future<void> settle({bool expectDirty = false}) async {
         await tester.runAsync(
@@ -8991,10 +9339,8 @@ void main() {
                 isResizing: isResizing,
                 allowResize: allowResize,
                 getCellRenderer: SemiDefaultRendererLookup().forCell,
-                getCellContent: (item, [_]) => const SemiTextCell(
-                  data: '',
-                  displayData: '',
-                ),
+                getCellContent: (item, [_]) =>
+                    const SemiTextCell(data: '', displayData: ''),
                 onHeaderMenuClick: (col, bounds) => fired.add((col, bounds)),
                 onHeaderIndicatorClick: (col, bounds) =>
                     fired.add((col, bounds)),
@@ -9051,9 +9397,7 @@ void main() {
     ) async {
       final fired = await press(
         tester,
-        columns: [
-          const SemiGridColumn(title: 'C0', width: 100, hasMenu: true),
-        ],
+        columns: [const SemiGridColumn(title: 'C0', width: 100, hasMenu: true)],
         down: const Offset(85, 45), // row 0
         up: menuCenter,
       );
@@ -9078,9 +9422,7 @@ void main() {
     testWidgets('a non-left-button release does not fire it', (tester) async {
       final fired = await press(
         tester,
-        columns: [
-          const SemiGridColumn(title: 'C0', width: 100, hasMenu: true),
-        ],
+        columns: [const SemiGridColumn(title: 'C0', width: 100, hasMenu: true)],
         down: menuCenter,
         buttons: kSecondaryButton,
       );
@@ -9120,11 +9462,7 @@ void main() {
         (30 - theme.headerIconSize) / 2 + theme.headerIconSize / 2,
       );
 
-      final fired = await press(
-        tester,
-        columns: [column],
-        down: center,
-      );
+      final fired = await press(tester, columns: [column], down: center);
 
       expect(fired, hasLength(1));
       expect(fired.single.$1, 0);
@@ -9141,9 +9479,7 @@ void main() {
       // (`data-grid.tsx:1044`); the editor wires this from `dragColActive`.
       final fired = await press(
         tester,
-        columns: [
-          const SemiGridColumn(title: 'C0', width: 100, hasMenu: true),
-        ],
+        columns: [const SemiGridColumn(title: 'C0', width: 100, hasMenu: true)],
         down: menuCenter,
         isDragging: true,
       );
@@ -9158,9 +9494,7 @@ void main() {
       // at 98 is inside the 5px buffer — and inside the menu button too.
       final fired = await press(
         tester,
-        columns: [
-          const SemiGridColumn(title: 'C0', width: 100, hasMenu: true),
-        ],
+        columns: [const SemiGridColumn(title: 'C0', width: 100, hasMenu: true)],
         down: menuCenter,
         up: const Offset(98, 16),
         allowResize: true,
@@ -9176,9 +9510,7 @@ void main() {
       // you cannot resize through is just part of the button.
       final fired = await press(
         tester,
-        columns: [
-          const SemiGridColumn(title: 'C0', width: 100, hasMenu: true),
-        ],
+        columns: [const SemiGridColumn(title: 'C0', width: 100, hasMenu: true)],
         down: menuCenter,
         up: const Offset(98, 16),
         allowResize: false,
@@ -9193,9 +9525,7 @@ void main() {
       // identical gesture reports the menu.
       final fired = await press(
         tester,
-        columns: [
-          const SemiGridColumn(title: 'C0', width: 100, hasMenu: true),
-        ],
+        columns: [const SemiGridColumn(title: 'C0', width: 100, hasMenu: true)],
         down: menuCenter,
         up: const Offset(85, 16),
         allowResize: true,
@@ -9206,9 +9536,7 @@ void main() {
     testWidgets('an active resize suppresses the menu click', (tester) async {
       final fired = await press(
         tester,
-        columns: [
-          const SemiGridColumn(title: 'C0', width: 100, hasMenu: true),
-        ],
+        columns: [const SemiGridColumn(title: 'C0', width: 100, hasMenu: true)],
         down: menuCenter,
         isResizing: true,
       );
@@ -9234,6 +9562,82 @@ void main() {
       );
       expect(fired, hasLength(1));
       expect(fired.single.$1, 0);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Defaults (`data-editor.tsx`, `data-grid.tsx`)
+  // -------------------------------------------------------------------------
+
+  group('upstream defaults', () {
+    SemiGridCell content(SemiItem item, [bool? getSticky]) =>
+        const SemiTextCell(data: 'x', displayData: 'x');
+
+    test('rowHeight defaults to 34 and enableGroups stays automatic', () {
+      final props = SemiDataEditorProps(
+        columns: const [SemiGridColumn(title: 'C0', width: 100)],
+        rows: 1,
+        getCellContent: content,
+      );
+      // `rowHeight: rowHeightIn = 34` (`data-editor.tsx:897`).
+      expect(props.rowHeight(0), 34);
+      // Null means "derive from columns", matching upstream `enableGroups`.
+      expect(props.enableGroups, isNull);
+    });
+
+    testWidgets('columns with a group enable the group header automatically', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              height: 300,
+              child: SemiDataEditor(
+                props: SemiDataEditorProps(
+                  columns: const [
+                    SemiGridColumn(title: 'A', width: 100, group: 'G'),
+                    SemiGridColumn(title: 'B', width: 100, group: 'G'),
+                  ],
+                  rows: 1,
+                  getCellContent: content,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final grid = tester.widget<SemiDataGrid>(find.byType(SemiDataGrid));
+      expect(grid.props.enableGroups, isTrue);
+      expect(grid.props.groupHeaderHeight, 36);
+    });
+
+    testWidgets('an ungrouped column list keeps groups off', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              height: 300,
+              child: SemiDataEditor(
+                props: SemiDataEditorProps(
+                  columns: const [SemiGridColumn(title: 'A', width: 100)],
+                  rows: 1,
+                  getCellContent: content,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final grid = tester.widget<SemiDataGrid>(find.byType(SemiDataGrid));
+      expect(grid.props.enableGroups, isFalse);
+      expect(grid.props.groupHeaderHeight, 0);
     });
   });
 
@@ -9330,17 +9734,19 @@ void main() {
       // y = 30 (group header) + 10, painted `bgIconHeader`. Scanning the
       // whole header band keeps the assertion independent of that arithmetic.
       final plate = await tester.runAsync(() async {
-        final boundary = tester
-            .renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary)
-                .first);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byType(RepaintBoundary).first,
+        );
         final img = await boundary.toImage(pixelRatio: 1);
-        final data =
-            (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        final data = (await img.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
         var found = 0;
         for (var y = 30; y < 68 && found == 0; y++) {
           for (var x = 40; x < 160; x++) {
             final o = (y * img.width + x) * 4;
-            final rgb = data.getUint8(o) << 16 |
+            final rgb =
+                data.getUint8(o) << 16 |
                 data.getUint8(o + 1) << 8 |
                 data.getUint8(o + 2);
             if (rgb == 0x737383) {
@@ -9359,11 +9765,9 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(
-        menuHits,
-        [0],
-        reason: 'the frozen, grouped, marked column must report user col 0',
-      );
+      expect(menuHits, [
+        0,
+      ], reason: 'the frozen, grouped, marked column must report user col 0');
       expect(tester.takeException(), isNull);
     });
   });
@@ -9432,119 +9836,140 @@ void main() {
       spriteManager: null,
     );
 
-  SemiDrawGridArg copyArg(
-    SemiDrawGridArg base,
-    {
-    Object? width,
-    Object? height,
-    Object? headerHeight,
-    Object? groupHeaderHeight,
-    Object? enableGroups,
-    Object? cellXOffset,
-    Object? cellYOffset,
-    Object? translateX,
-    Object? translateY,
-    Object? mappedColumns,
-    Object? freezeColumns,
-    Object? freezeTrailingRows,
-    Object? rows,
-    Object? rowHeight,
-    Object? theme,
-    Object? selection,
-    Object? isFocused,
-    Object? drawFocus,
-    Object? verticalBorder,
-    Object? getCellContent,
-    Object? getCellRenderer,
-    Object? metrics,
-    Object? getRowThemeOverride,
-    Object? getGroupDetails,
-    Object? hoverValues,
-    Object? hoverInfo,
-    Object? hoverPosition,
-    Object? damage,
-    Object? hasAppendRow,
-    Object? touchMode,
-    Object? fillHandle,
-    Object? disabledRows,
-    Object? prelightCells,
-    Object? highlightRegions,
-    Object? drawHeaderCallback,
-    Object? drawCellCallback,
-    Object? fixedShadowX,
-    Object? fixedShadowY,
-    Object? hyperWrapping,
-    Object? enqueue,
-    Object? minimumCellWidth,
-    Object? dragAndDropState,
-    Object? isResizing,
-    Object? resizeColumn,
-    Object? resizeIndicator,
-    Object? imageLoader,
-    Object? spriteManager,
-    Object? onCursorOverride,
-  }
-  ) {
-    return SemiDrawGridArg(
-    width: width as double? ?? base.width,
-    height: height as double? ?? base.height,
-    headerHeight: headerHeight as double? ?? base.headerHeight,
-    groupHeaderHeight: groupHeaderHeight as double? ?? base.groupHeaderHeight,
-    enableGroups: enableGroups as bool? ?? base.enableGroups,
-    cellXOffset: cellXOffset as int? ?? base.cellXOffset,
-    cellYOffset: cellYOffset as int? ?? base.cellYOffset,
-    translateX: translateX as double? ?? base.translateX,
-    translateY: translateY as double? ?? base.translateY,
-    mappedColumns: mappedColumns as List<SemiMappedColumn>? ?? base.mappedColumns,
-    freezeColumns: freezeColumns as int? ?? base.freezeColumns,
-    freezeTrailingRows: freezeTrailingRows as int? ?? base.freezeTrailingRows,
-    rows: rows as int? ?? base.rows,
-    rowHeight: rowHeight as SemiRowHeight? ?? base.rowHeight,
-    theme: theme as SemiDataGridTheme? ?? base.theme,
-    selection: selection as SemiGridSelection? ?? base.selection,
-    isFocused: isFocused as bool? ?? base.isFocused,
-    drawFocus: drawFocus as bool? ?? base.drawFocus,
-    verticalBorder: verticalBorder as bool Function(int col)? ?? base.verticalBorder,
-    getCellContent: getCellContent as SemiGridCell Function(SemiItem item)? ?? base.getCellContent,
-    getCellRenderer: getCellRenderer as SemiGetCellRenderer? ?? base.getCellRenderer,
-    metrics: metrics as SemiTextMetrics? ?? base.metrics,
-    getRowThemeOverride: getRowThemeOverride as SemiGetRowThemeOverride? ?? base.getRowThemeOverride,
-    getGroupDetails: getGroupDetails as SemiGroupDetails Function(String group)? ?? base.getGroupDetails,
-    hoverValues: hoverValues as SemiHoverValues? ?? base.hoverValues,
-    hoverInfo: hoverInfo as SemiItem? ?? base.hoverInfo,
-    hoverPosition: hoverPosition as Offset? ?? base.hoverPosition,
-    damage: damage as SemiCellSet? ?? base.damage,
-    hasAppendRow: hasAppendRow as bool? ?? base.hasAppendRow,
-    touchMode: touchMode as bool? ?? base.touchMode,
-    fillHandle: fillHandle as SemiFillHandleConfig? ?? base.fillHandle,
-    disabledRows: disabledRows as SemiCompactSelection? ?? base.disabledRows,
-    prelightCells: prelightCells as List<SemiItem>? ?? base.prelightCells,
-    highlightRegions: highlightRegions as List<SemiDataGridHighlight>? ?? base.highlightRegions,
-    drawHeaderCallback: drawHeaderCallback as SemiDrawHeaderCallback? ?? base.drawHeaderCallback,
-    drawCellCallback: drawCellCallback as SemiDrawCellCallback? ?? base.drawCellCallback,
-    fixedShadowX: fixedShadowX as bool? ?? base.fixedShadowX,
-    fixedShadowY: fixedShadowY as bool? ?? base.fixedShadowY,
-    hyperWrapping: hyperWrapping as bool? ?? base.hyperWrapping,
-    enqueue: enqueue as void Function(SemiItem item)? ?? base.enqueue,
-    minimumCellWidth: minimumCellWidth as double? ?? base.minimumCellWidth,
-    dragAndDropState: dragAndDropState as SemiColumnDndState? ?? base.dragAndDropState,
-    isResizing: isResizing as bool? ?? base.isResizing,
-    resizeColumn: resizeColumn as int? ?? base.resizeColumn,
-    resizeIndicator: resizeIndicator as SemiResizeIndicator? ?? base.resizeIndicator,
-    imageLoader: imageLoader as SemiImageWindowLoader? ?? base.imageLoader,
-    spriteManager: spriteManager as SemiSpriteManager? ?? base.spriteManager,
-    onCursorOverride:
-        onCursorOverride as void Function(MouseCursor)? ?? base.onCursorOverride,
-    );
-  }
+    SemiDrawGridArg copyArg(
+      SemiDrawGridArg base, {
+      Object? width,
+      Object? height,
+      Object? headerHeight,
+      Object? groupHeaderHeight,
+      Object? enableGroups,
+      Object? cellXOffset,
+      Object? cellYOffset,
+      Object? translateX,
+      Object? translateY,
+      Object? mappedColumns,
+      Object? freezeColumns,
+      Object? freezeTrailingRows,
+      Object? rows,
+      Object? rowHeight,
+      Object? theme,
+      Object? selection,
+      Object? isFocused,
+      Object? drawFocus,
+      Object? verticalBorder,
+      Object? getCellContent,
+      Object? getCellRenderer,
+      Object? metrics,
+      Object? getRowThemeOverride,
+      Object? getGroupDetails,
+      Object? hoverValues,
+      Object? hoverInfo,
+      Object? hoverPosition,
+      Object? damage,
+      Object? hasAppendRow,
+      Object? touchMode,
+      Object? fillHandle,
+      Object? disabledRows,
+      Object? prelightCells,
+      Object? highlightRegions,
+      Object? drawHeaderCallback,
+      Object? drawCellCallback,
+      Object? fixedShadowX,
+      Object? fixedShadowY,
+      Object? hyperWrapping,
+      Object? enqueue,
+      Object? minimumCellWidth,
+      Object? dragAndDropState,
+      Object? isResizing,
+      Object? resizeColumn,
+      Object? resizeIndicator,
+      Object? imageLoader,
+      Object? spriteManager,
+      Object? onCursorOverride,
+    }) {
+      return SemiDrawGridArg(
+        width: width as double? ?? base.width,
+        height: height as double? ?? base.height,
+        headerHeight: headerHeight as double? ?? base.headerHeight,
+        groupHeaderHeight:
+            groupHeaderHeight as double? ?? base.groupHeaderHeight,
+        enableGroups: enableGroups as bool? ?? base.enableGroups,
+        cellXOffset: cellXOffset as int? ?? base.cellXOffset,
+        cellYOffset: cellYOffset as int? ?? base.cellYOffset,
+        translateX: translateX as double? ?? base.translateX,
+        translateY: translateY as double? ?? base.translateY,
+        mappedColumns:
+            mappedColumns as List<SemiMappedColumn>? ?? base.mappedColumns,
+        freezeColumns: freezeColumns as int? ?? base.freezeColumns,
+        freezeTrailingRows:
+            freezeTrailingRows as int? ?? base.freezeTrailingRows,
+        rows: rows as int? ?? base.rows,
+        rowHeight: rowHeight as SemiRowHeight? ?? base.rowHeight,
+        theme: theme as SemiDataGridTheme? ?? base.theme,
+        selection: selection as SemiGridSelection? ?? base.selection,
+        isFocused: isFocused as bool? ?? base.isFocused,
+        drawFocus: drawFocus as bool? ?? base.drawFocus,
+        verticalBorder:
+            verticalBorder as bool Function(int col)? ?? base.verticalBorder,
+        getCellContent:
+            getCellContent as SemiGridCell Function(SemiItem item)? ??
+            base.getCellContent,
+        getCellRenderer:
+            getCellRenderer as SemiGetCellRenderer? ?? base.getCellRenderer,
+        metrics: metrics as SemiTextMetrics? ?? base.metrics,
+        getRowThemeOverride:
+            getRowThemeOverride as SemiGetRowThemeOverride? ??
+            base.getRowThemeOverride,
+        getGroupDetails:
+            getGroupDetails as SemiGroupDetails Function(String group)? ??
+            base.getGroupDetails,
+        hoverValues: hoverValues as SemiHoverValues? ?? base.hoverValues,
+        hoverInfo: hoverInfo as SemiItem? ?? base.hoverInfo,
+        hoverPosition: hoverPosition as Offset? ?? base.hoverPosition,
+        damage: damage as SemiCellSet? ?? base.damage,
+        hasAppendRow: hasAppendRow as bool? ?? base.hasAppendRow,
+        touchMode: touchMode as bool? ?? base.touchMode,
+        fillHandle: fillHandle as SemiFillHandleConfig? ?? base.fillHandle,
+        disabledRows:
+            disabledRows as SemiCompactSelection? ?? base.disabledRows,
+        prelightCells: prelightCells as List<SemiItem>? ?? base.prelightCells,
+        highlightRegions:
+            highlightRegions as List<SemiDataGridHighlight>? ??
+            base.highlightRegions,
+        drawHeaderCallback:
+            drawHeaderCallback as SemiDrawHeaderCallback? ??
+            base.drawHeaderCallback,
+        drawCellCallback:
+            drawCellCallback as SemiDrawCellCallback? ?? base.drawCellCallback,
+        fixedShadowX: fixedShadowX as bool? ?? base.fixedShadowX,
+        fixedShadowY: fixedShadowY as bool? ?? base.fixedShadowY,
+        hyperWrapping: hyperWrapping as bool? ?? base.hyperWrapping,
+        enqueue: enqueue as void Function(SemiItem item)? ?? base.enqueue,
+        minimumCellWidth: minimumCellWidth as double? ?? base.minimumCellWidth,
+        dragAndDropState:
+            dragAndDropState as SemiColumnDndState? ?? base.dragAndDropState,
+        isResizing: isResizing as bool? ?? base.isResizing,
+        resizeColumn: resizeColumn as int? ?? base.resizeColumn,
+        resizeIndicator:
+            resizeIndicator as SemiResizeIndicator? ?? base.resizeIndicator,
+        imageLoader: imageLoader as SemiImageWindowLoader? ?? base.imageLoader,
+        spriteManager:
+            spriteManager as SemiSpriteManager? ?? base.spriteManager,
+        onCursorOverride:
+            onCursorOverride as void Function(MouseCursor)? ??
+            base.onCursorOverride,
+      );
+    }
 
     /// One entry per field of [SemiDrawGridArg]: each rebuilds the arg with
     /// exactly that field changed, which must flip `shouldRepaint`.
     final changes = <String, SemiDrawGridArg Function(SemiDrawGridArg)>{
       'width': (base) => copyArg(base, width: base.width + 1),
       'height': (base) => copyArg(base, height: base.height + 1),
-      'headerHeight': (base) => copyArg(base, headerHeight: base.headerHeight + 1),
-      'groupHeaderHeight': (base) => copyArg(base, groupHeaderHeight: base.groupHeaderHeight + 1),
+      'headerHeight': (base) =>
+          copyArg(base, headerHeight: base.headerHeight + 1),
+      'groupHeaderHeight': (base) =>
+          copyArg(base, groupHeaderHeight: base.groupHeaderHeight + 1),
       'enableGroups': (base) => copyArg(base, enableGroups: !base.enableGroups),
       'cellXOffset': (base) => copyArg(base, cellXOffset: base.cellXOffset + 1),
       'cellYOffset': (base) => copyArg(base, cellYOffset: base.cellYOffset + 1),
@@ -9555,68 +9980,108 @@ void main() {
       // instance has to repaint even though every column matches. A `const`
       // literal would be canonicalized onto the same instance and prove
       // nothing.
-      'mappedColumns': (base) => copyArg(base, mappedColumns: [
-        base.mappedColumns.first,
-      ]),
-      'freezeColumns': (base) => copyArg(base, freezeColumns: base.freezeColumns + 1),
-      'freezeTrailingRows': (base) => copyArg(base, freezeTrailingRows: base.freezeTrailingRows + 1),
+      'mappedColumns': (base) =>
+          copyArg(base, mappedColumns: [base.mappedColumns.first]),
+      'freezeColumns': (base) =>
+          copyArg(base, freezeColumns: base.freezeColumns + 1),
+      'freezeTrailingRows': (base) =>
+          copyArg(base, freezeTrailingRows: base.freezeTrailingRows + 1),
       'rows': (base) => copyArg(base, rows: base.rows + 1),
-      'rowHeight': (base) => copyArg(base, rowHeight: const SemiRowHeight.fixed(31)),
-      'theme': (base) => copyArg(base, theme: const SemiThemeOverride(bgCell: Color(0xFF000000)).applyTo(SemiDataGridTheme.light())),
-      'selection': (base) => copyArg(base, selection: const SemiGridSelection(
-            current: SemiGridSelectionCurrent(
-              cell: SemiItem(1, 1),
-              range: SemiRectangle(x: 1, y: 1, width: 1, height: 1),
-            ),
-          )),
+      'rowHeight': (base) =>
+          copyArg(base, rowHeight: const SemiRowHeight.fixed(31)),
+      'theme': (base) => copyArg(
+        base,
+        theme: const SemiThemeOverride(bgCell: Color(0xFF000000))
+            .applyTo(SemiDataGridTheme.light()),
+      ),
+      'selection': (base) => copyArg(
+        base,
+        selection: const SemiGridSelection(
+          current: SemiGridSelectionCurrent(
+            cell: SemiItem(1, 1),
+            range: SemiRectangle(x: 1, y: 1, width: 1, height: 1),
+          ),
+        ),
+      ),
       'isFocused': (base) => copyArg(base, isFocused: !base.isFocused),
       'drawFocus': (base) => copyArg(base, drawFocus: !base.drawFocus),
       'verticalBorder': (base) => copyArg(base, verticalBorder: (_) => false),
-      'getCellContent': (base) => copyArg(base, getCellContent: (item) => const SemiTextCell(data: 'x', displayData: 'x')),
+      'getCellContent': (base) => copyArg(
+        base,
+        getCellContent: (item) =>
+            const SemiTextCell(data: 'x', displayData: 'x'),
+      ),
       'getCellRenderer': (base) => copyArg(base, getCellRenderer: (_) => null),
       'metrics': (base) => copyArg(base, metrics: SemiTextMetrics()),
-      'getRowThemeOverride': (base) => copyArg(base, getRowThemeOverride: (_) => null),
-      'getGroupDetails': (base) => copyArg(base, getGroupDetails: (_) => const SemiGroupDetails(name: 'g')),
-      'hoverValues': (base) => copyArg(base, hoverValues: {const SemiItem(0, 0): 1.0}),
+      'getRowThemeOverride': (base) =>
+          copyArg(base, getRowThemeOverride: (_) => null),
+      'getGroupDetails': (base) => copyArg(
+        base,
+        getGroupDetails: (_) => const SemiGroupDetails(name: 'g'),
+      ),
+      'hoverValues': (base) =>
+          copyArg(base, hoverValues: {const SemiItem(0, 0): 1.0}),
       'hoverInfo': (base) => copyArg(base, hoverInfo: const SemiItem(0, 0)),
-      'hoverPosition': (base) => copyArg(base, hoverPosition: const Offset(1, 1)),
-      'damage': (base) => copyArg(base, damage: SemiCellSet(const [SemiItem(0, 0)])),
+      'hoverPosition': (base) =>
+          copyArg(base, hoverPosition: const Offset(1, 1)),
+      'damage': (base) =>
+          copyArg(base, damage: SemiCellSet(const [SemiItem(0, 0)])),
       'hasAppendRow': (base) => copyArg(base, hasAppendRow: !base.hasAppendRow),
       'touchMode': (base) => copyArg(base, touchMode: !base.touchMode),
-      'fillHandle': (base) => copyArg(base, fillHandle: const SemiFillHandleConfig(shape: SemiFillHandleShape.circle)),
-      'disabledRows': (base) => copyArg(base, disabledRows: const SemiCompactSelection.empty().add(0)),
-      'prelightCells': (base) => copyArg(base, prelightCells: const [SemiItem(0, 0)]),
-      'highlightRegions': (base) => copyArg(base, highlightRegions: const [
-            SemiDataGridHighlight(
-              range: SemiRectangle(x: 0, y: 0, width: 1, height: 1),
-              color: Color(0xFFFF0000),
-            ),
-          ]),
-      'drawHeaderCallback': (base) => copyArg(base, drawHeaderCallback: (_, _) {}),
+      'fillHandle': (base) => copyArg(
+        base,
+        fillHandle: const SemiFillHandleConfig(
+          shape: SemiFillHandleShape.circle,
+        ),
+      ),
+      'disabledRows': (base) => copyArg(
+        base,
+        disabledRows: const SemiCompactSelection.empty().add(0),
+      ),
+      'prelightCells': (base) =>
+          copyArg(base, prelightCells: const [SemiItem(0, 0)]),
+      'highlightRegions': (base) => copyArg(
+        base,
+        highlightRegions: const [
+          SemiDataGridHighlight(
+            range: SemiRectangle(x: 0, y: 0, width: 1, height: 1),
+            color: Color(0xFFFF0000),
+          ),
+        ],
+      ),
+      'drawHeaderCallback': (base) =>
+          copyArg(base, drawHeaderCallback: (_, _) {}),
       'drawCellCallback': (base) => copyArg(base, drawCellCallback: (_, _) {}),
       'fixedShadowX': (base) => copyArg(base, fixedShadowX: !base.fixedShadowX),
       'fixedShadowY': (base) => copyArg(base, fixedShadowY: !base.fixedShadowY),
-      'hyperWrapping': (base) => copyArg(base, hyperWrapping: !base.hyperWrapping),
+      'hyperWrapping': (base) =>
+          copyArg(base, hyperWrapping: !base.hyperWrapping),
       'enqueue': (base) => copyArg(base, enqueue: (_) {}),
-      'minimumCellWidth': (base) => copyArg(base, minimumCellWidth: base.minimumCellWidth + 1),
-      'dragAndDropState': (base) => copyArg(base, dragAndDropState: const SemiColumnDndState(src: 0, dest: 1)),
+      'minimumCellWidth': (base) =>
+          copyArg(base, minimumCellWidth: base.minimumCellWidth + 1),
+      'dragAndDropState': (base) => copyArg(
+        base,
+        dragAndDropState: const SemiColumnDndState(src: 0, dest: 1),
+      ),
       'isResizing': (base) => copyArg(base, isResizing: !base.isResizing),
       'resizeColumn': (base) => copyArg(base, resizeColumn: 0),
-      'resizeIndicator': (base) => copyArg(base, resizeIndicator: SemiResizeIndicator.none),
-      'imageLoader': (base) => copyArg(base, imageLoader: SemiImageWindowLoader()),
-      'spriteManager': (base) => copyArg(base, spriteManager: SemiSpriteManager(icons: const {}, settled: () {})),
-      'onCursorOverride': (base) => copyArg(
+      'resizeIndicator': (base) =>
+          copyArg(base, resizeIndicator: SemiResizeIndicator.none),
+      'imageLoader': (base) =>
+          copyArg(base, imageLoader: SemiImageWindowLoader()),
+      'spriteManager': (base) => copyArg(
         base,
-        onCursorOverride: (MouseCursor cursor) {},
+        spriteManager: SemiSpriteManager(icons: const {}, settled: () {}),
       ),
+      'onCursorOverride': (base) =>
+          copyArg(base, onCursorOverride: (MouseCursor cursor) {}),
     };
 
     test('an arg rebuilt from equal values does not repaint', () {
       final base = baseArg();
       expect(
-        SemiDataGridPainter(copyArg(base)).shouldRepaint(
-          SemiDataGridPainter(base),
-        ),
+        SemiDataGridPainter(copyArg(base))
+            .shouldRepaint(SemiDataGridPainter(base)),
         isFalse,
         reason: 'value-equal args must reuse the previous frame',
       );
@@ -9658,9 +10123,8 @@ void main() {
         fillHandle: SemiFillHandleConfig(shape: SemiFillHandleShape.circle),
       );
       expect(
-        SemiDataGridPainter(withValues).shouldRepaint(
-          SemiDataGridPainter(equalAgain),
-        ),
+        SemiDataGridPainter(withValues)
+            .shouldRepaint(SemiDataGridPainter(equalAgain)),
         isFalse,
       );
 
@@ -9669,9 +10133,8 @@ void main() {
         dragAndDropState: SemiColumnDndState(src: 0, dest: 2),
       );
       expect(
-        SemiDataGridPainter(moved).shouldRepaint(
-          SemiDataGridPainter(withValues),
-        ),
+        SemiDataGridPainter(moved)
+            .shouldRepaint(SemiDataGridPainter(withValues)),
         isTrue,
       );
     });
@@ -9703,10 +10166,7 @@ void main() {
 
       final classStart = argSource.indexOf('class SemiDrawGridArg');
       expect(classStart, greaterThan(0));
-      final declared = RegExp(
-        r'^\s+final\s+(.*?)\s+(\w+);',
-        multiLine: true,
-      )
+      final declared = RegExp(r'^\s+final\s+(.*?)\s+(\w+);', multiLine: true)
           .allMatches(argSource.substring(classStart))
           .map((m) => m.group(2)!)
           .toSet();
@@ -9754,38 +10214,41 @@ void main() {
       SemiCellRenderer renderer(SemiGridCell cell) =>
           FrameCountingRenderer(draws);
 
-      Widget build(List<SemiGridColumn> columns, int offset, SemiDataGridTheme theme) =>
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: SizedBox(
+      Widget build(
+        List<SemiGridColumn> columns,
+        int offset,
+        SemiDataGridTheme theme,
+      ) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(
+          width: 400,
+          height: 300,
+          child: SemiDataGrid(
+            props: SemiDataGridProps(
               width: 400,
               height: 300,
-              child: SemiDataGrid(
-                props: SemiDataGridProps(
-                  width: 400,
-                  height: 300,
-                  columns: columns,
-                  rows: 10,
-                  rowHeight: const SemiRowHeight.fixed(30),
-                  headerHeight: 30,
-                  theme: theme,
-                  verticalBorder: _stableBorder,
-                  cellXOffset: offset,
-                  getCellRenderer: renderer,
-                  getCellContent: _stableContent,
-                  onItemHovered: (_) {},
-                  onMouseMove: (_) {},
-                  onMouseDown: (_) {},
-                  onMouseUp: (_, _) {},
-                  onContextMenu: (_, _) {},
-                  onCanvasFocused: () {},
-                  onCanvasBlur: () {},
-                  onCellFocused: (_) {},
-                  onKeyDown: (_) {},
-                ),
-              ),
+              columns: columns,
+              rows: 10,
+              rowHeight: const SemiRowHeight.fixed(30),
+              headerHeight: 30,
+              theme: theme,
+              verticalBorder: _stableBorder,
+              cellXOffset: offset,
+              getCellRenderer: renderer,
+              getCellContent: _stableContent,
+              onItemHovered: (_) {},
+              onMouseMove: (_) {},
+              onMouseDown: (_) {},
+              onMouseUp: (_, _) {},
+              onContextMenu: (_, _) {},
+              onCanvasFocused: () {},
+              onCanvasBlur: () {},
+              onCellFocused: (_) {},
+              onKeyDown: (_) {},
             ),
-          );
+          ),
+        ),
+      );
 
       await tester.pumpWidget(
         build(from, fromOffset, fromTheme ?? SemiDataGridTheme.light()),
@@ -9816,11 +10279,7 @@ void main() {
 
     testWidgets('a resized column does repaint', (tester) async {
       expect(
-        await rebuildCost(
-          tester,
-          from: columnsOf(100),
-          to: columnsOf(150),
-        ),
+        await rebuildCost(tester, from: columnsOf(100), to: columnsOf(150)),
         greaterThan(0),
       );
     });
@@ -9856,9 +10315,8 @@ void main() {
           from: columnsOf(100),
           to: columnsOf(100),
           fromTheme: SemiDataGridTheme.light(),
-          toTheme: const SemiThemeOverride(
-            bgCell: Color(0xFF000000),
-          ).applyTo(SemiDataGridTheme.light()),
+          toTheme: const SemiThemeOverride(bgCell: Color(0xFF000000))
+              .applyTo(SemiDataGridTheme.light()),
         ),
         greaterThan(0),
       );
@@ -9996,11 +10454,7 @@ void main() {
     testWidgets('the resize edge of a resizable header shows the resize '
         'cursor', (tester) async {
       expect(
-        await cursorAt(
-          tester,
-          at: const Offset(99, 15),
-          allowResize: true,
-        ),
+        await cursorAt(tester, at: const Offset(99, 15), allowResize: true),
         SystemMouseCursors.resizeColumn,
       );
     });
@@ -10073,28 +10527,25 @@ void main() {
     testWidgets('the editor follows SemiTheme unless a theme is supplied', (
       tester,
     ) async {
-      Widget build(SemiThemeData semi, {SemiDataGridTheme? theme}) => MaterialApp(
-        home: SemiTheme(
-          data: semi,
-          child: SizedBox(
-            width: 400,
-            height: 300,
-            child: SemiDataEditor(
-              props: SemiDataEditorProps(
-                columns: const [
-                  SemiGridColumn(title: 'A', width: 100),
-                ],
-                rows: 2,
-                getCellContent: (item, [_]) => const SemiTextCell(
-                  data: 'x',
-                  displayData: 'x',
+      Widget build(SemiThemeData semi, {SemiDataGridTheme? theme}) =>
+          MaterialApp(
+            home: SemiTheme(
+              data: semi,
+              child: SizedBox(
+                width: 400,
+                height: 300,
+                child: SemiDataEditor(
+                  props: SemiDataEditorProps(
+                    columns: const [SemiGridColumn(title: 'A', width: 100)],
+                    rows: 2,
+                    getCellContent: (item, [_]) =>
+                        const SemiTextCell(data: 'x', displayData: 'x'),
+                    theme: theme,
+                  ),
                 ),
-                theme: theme,
               ),
             ),
-          ),
-        ),
-      );
+          );
 
       const light = SemiThemeData.light();
       await tester.pumpWidget(build(light));

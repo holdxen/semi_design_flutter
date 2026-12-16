@@ -24,8 +24,22 @@ import '../internal/data_grid_overlay_editor/private/semi_uri_overlay_editor.dar
 import '../internal/growing_entry/semi_growing_entry.dart';
 import 'semi_cell_types.dart';
 
-/// `makeAccessibilityStringForArray` (`common/utils.tsx`).
-String makeAccessibilityStringForArray(List<String> data) => data.join(', ');
+/// `makeAccessibilityStringForArray` (`common/utils.tsx:259-274`).
+///
+/// Caps the joined string at roughly 10,000 characters before joining so a
+/// huge cell does not allocate an accessibility label that can crash the
+/// platform.
+String makeAccessibilityStringForArray(List<String> data) {
+  if (data.isEmpty) return '';
+  var index = 0;
+  var count = 0;
+  for (final value in data) {
+    count += value.length;
+    if (count > 10000) break;
+    index++;
+  }
+  return data.sublist(0, index).join(', ');
+}
 
 // ---------------------------------------------------------------------------
 // BubbleCell (`bubble-cell.tsx`)
@@ -96,9 +110,7 @@ class SemiBubbleCellRenderer extends SemiCellRenderer {
     canvas.drawPath(
       bubbles,
       Paint()
-        ..color = args.highlighted
-            ? theme.bgBubbleSelected
-            : theme.bgBubble,
+        ..color = args.highlighted ? theme.bgBubbleSelected : theme.bgBubble,
     );
 
     for (var i = 0; i < renderBoxes.length; i++) {
@@ -107,7 +119,10 @@ class SemiBubbleCellRenderer extends SemiCellRenderer {
       final painter = metrics.painter(data[i], style);
       painter.paint(
         canvas,
-        Offset(box.x + theme.bubblePadding, rect.y + h / 2 - painter.height / 2),
+        Offset(
+          box.x + theme.bubblePadding,
+          rect.y + h / 2 - painter.height / 2,
+        ),
       );
     }
   }
@@ -135,10 +150,15 @@ class SemiBubbleCellRenderer extends SemiCellRenderer {
 /// `getRandomNumber` (`loading-cell.tsx:7-16`): xorshift seeded by position so
 /// skeletons stay stable across frames.
 double getLoadingRandomNumber(int x, int y) {
-  var seed = x * 49632 + y * 325176;
-  seed ^= seed << 13;
-  seed ^= seed >> 17;
-  seed ^= seed << 5;
+  int toInt32(int value) => value.toSigned(32);
+  int shl(int value, int shift) => toInt32(value << shift);
+
+  var seed = toInt32(x * 49632 + y * 325176);
+  // JavaScript's bitwise operators coerce to signed 32-bit integers. Mirror
+  // those semantics so the skeleton width matches upstream cell by cell.
+  seed = toInt32(seed ^ shl(seed, 13));
+  seed = toInt32(seed ^ (seed >> 17));
+  seed = toInt32(seed ^ shl(seed, 5));
   return (seed / 0xFFFFFFFF) * 2;
 }
 
@@ -188,7 +208,7 @@ class SemiLoadingCellRenderer extends SemiCellRenderer {
         ),
         theme.roundingRadius ?? 3,
       ),
-      Paint()..color = theme.bgCellMedium,
+      Paint()..color = theme.textDark.withValues(alpha: 0.1),
     );
   }
 }
@@ -208,37 +228,41 @@ class SemiProtectedCellRenderer extends SemiCellRenderer {
     final rect = args.rect;
     final theme = args.theme;
     final canvas = args.canvas;
-    final paint = Paint()
-      ..color = theme.borderColor
-      ..strokeWidth = 1;
-
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(rect.x, rect.y, rect.width, rect.height));
-    // Upstream draws 45° hatching every 6px; the star overlay is drawn on top
-    // by the same renderer.
-    for (var x = rect.x - rect.height; x < rect.x + rect.width; x += 6) {
-      canvas.drawLine(
-        Offset(x, rect.y),
-        Offset(x + rect.height, rect.y + rect.height),
-        paint,
-      );
+    // `drawProtectedCell` (`protected-cell.tsx:17-41`): a row of 12 asterisk
+    // glyphs, each built from three 2.5px lines, spaced 8px apart.
+    const radius = 2.5;
+    final centerY = rect.y + rect.height / 2;
+    var xStart = rect.x + theme.cellHorizontalPadding + radius;
+    final p = math.cos(30 * math.pi / 180) * radius;
+    final q = math.sin(30 * math.pi / 180) * radius;
+    final path = Path();
+    for (var i = 0; i < 12; i++) {
+      path
+        ..moveTo(xStart, centerY - radius)
+        ..lineTo(xStart, centerY + radius)
+        ..moveTo(xStart + p, centerY - q)
+        ..lineTo(xStart - p, centerY + q)
+        ..moveTo(xStart - p, centerY - q)
+        ..lineTo(xStart + p, centerY + q);
+      xStart += 8;
     }
-    canvas.restore();
-
-    final star = Path()
-      ..moveTo(rect.x + rect.width / 2, rect.y + rect.height / 2 - 5)
-      ..lineTo(rect.x + rect.width / 2 + 1.4, rect.y + rect.height / 2 - 1.4)
-      ..lineTo(rect.x + rect.width / 2 + 5, rect.y + rect.height / 2 - 1.4)
-      ..lineTo(rect.x + rect.width / 2 + 2.2, rect.y + rect.height / 2 + 0.8)
-      ..lineTo(rect.x + rect.width / 2 + 3.2, rect.y + rect.height / 2 + 5)
-      ..lineTo(rect.x + rect.width / 2, rect.y + rect.height / 2 + 2.4)
-      ..lineTo(rect.x + rect.width / 2 - 3.2, rect.y + rect.height / 2 + 5)
-      ..lineTo(rect.x + rect.width / 2 - 2.2, rect.y + rect.height / 2 + 0.8)
-      ..lineTo(rect.x + rect.width / 2 - 5, rect.y + rect.height / 2 - 1.4)
-      ..lineTo(rect.x + rect.width / 2 - 1.4, rect.y + rect.height / 2 - 1.4)
-      ..close();
-    canvas.drawPath(star, Paint()..color = theme.textLight);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = theme.textLight
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..strokeCap = StrokeCap.square,
+    );
   }
+
+  /// `measure: () => 108` (`protected-cell.tsx:10`).
+  @override
+  double? measure(
+    SemiGridCell cell,
+    SemiDataGridTheme theme,
+    SemiTextMetrics metrics,
+  ) => 108;
 }
 
 // ---------------------------------------------------------------------------
@@ -255,19 +279,11 @@ class SemiRowIdCellRenderer extends SemiCellRenderer {
   void draw(SemiDrawCellArgs args) {
     final cell = args.cell as SemiRowIdCell;
     final theme = args.theme;
-    final metrics = args.metrics ?? SemiTextMetrics();
-    final painter = metrics.painter(
+    drawTextCell(
+      args,
       cell.data,
-      theme.baseTextStyle.copyWith(color: theme.textMedium),
-      maxWidth: math.max(1, args.rect.width - theme.cellHorizontalPadding * 2),
-      ellipsis: true,
-    );
-    painter.paint(
-      args.canvas,
-      Offset(
-        args.rect.x + theme.cellHorizontalPadding,
-        args.rect.y + args.rect.height / 2 - painter.height / 2,
-      ),
+      contentAlign: cell.contentAlign,
+      color: theme.textLight,
     );
   }
 
@@ -374,16 +390,26 @@ class SemiUriCellRenderer extends SemiCellRenderer {
     final theme = args.theme;
     final metrics = args.metrics ?? SemiTextMetrics();
     final display = cell.displayData ?? cell.data;
-    final style = theme.baseTextStyle.copyWith(color: theme.linkColor);
+    final isLinky = cell.hoverEffect == true;
+    final style = theme.baseTextStyle.copyWith(
+      color: isLinky ? theme.linkColor : theme.textDark,
+    );
+    final maxWidth = math.max(
+      1.0,
+      args.rect.width - theme.cellHorizontalPadding * 2,
+    );
     final painter = metrics.painter(
       display,
       style,
-      maxWidth: math.max(1, args.rect.width - theme.cellHorizontalPadding * 2),
+      maxWidth: maxWidth,
       ellipsis: true,
     );
     final dx = switch (cell.contentAlign) {
       SemiContentAlign.right =>
-        args.rect.x + args.rect.width - theme.cellHorizontalPadding - painter.width,
+        args.rect.x +
+            args.rect.width -
+            theme.cellHorizontalPadding -
+            painter.width,
       SemiContentAlign.center =>
         args.rect.x + args.rect.width / 2 - painter.width / 2,
       _ => args.rect.x + theme.cellHorizontalPadding,
@@ -391,15 +417,13 @@ class SemiUriCellRenderer extends SemiCellRenderer {
     final dy = args.rect.y + args.rect.height / 2 - painter.height / 2;
 
     // `if (overrideCursor !== undefined && isLinky && hoverX !== undefined)`
-    // (`uri-cell.tsx:71-77`): hovering the link text switches to a pointer.
+    // (`uri-cell.tsx:71-77`): hovering the link text switches to a pointer
+    // and draws the underline; the callback is only required for clicks.
     final hoverX = args.hoverX;
     final hoverY = args.hoverY;
     final override = args.overrideCursor;
-    if (override != null &&
-        cell.hoverEffect &&
-        cell.onClickUri != null &&
-        hoverX != null &&
-        hoverY != null) {
+    var hoveredLink = false;
+    if (override != null && isLinky && hoverX != null && hoverY != null) {
       final cellX = dx - args.rect.x;
       final cellY = dy - args.rect.y;
       if (hoverX >= cellX - 4 &&
@@ -407,17 +431,42 @@ class SemiUriCellRenderer extends SemiCellRenderer {
           hoverY >= cellY - 4 &&
           hoverY <= cellY - 4 + painter.height + 8) {
         override(SystemMouseCursors.click);
+        hoveredLink = true;
+      }
+    }
+
+    if (hoveredLink) {
+      final lineMetrics = painter.computeLineMetrics();
+      final ascent = lineMetrics.isEmpty
+          ? painter.height
+          : lineMetrics.first.ascent;
+      final underlineY = dy + ascent + 5;
+      args.canvas.drawLine(
+        Offset(dx, underlineY),
+        Offset(dx + painter.width, underlineY),
+        Paint()
+          ..color = theme.linkColor
+          ..strokeWidth = 1,
+      );
+
+      // `ctx.fillStyle = a.cellFillColor` followed by the four shifted text
+      // draws (`uri-cell.tsx:100-104`): a knock-out halo so the underline
+      // does not run through the glyphs.
+      final fill = args.cellFillColor;
+      if (fill != null) {
+        final halo = metrics.painter(
+          display,
+          style.copyWith(color: fill),
+          maxWidth: maxWidth,
+          ellipsis: true,
+        );
+        for (final dxOff in const [-2.0, -1.0, 1.0, 2.0]) {
+          halo.paint(args.canvas, Offset(dx + dxOff, dy));
+        }
       }
     }
 
     painter.paint(args.canvas, Offset(dx, dy));
-    args.canvas.drawLine(
-      Offset(dx, dy + painter.height - 1),
-      Offset(dx + painter.width, dy + painter.height - 1),
-      Paint()
-        ..color = theme.linkColor
-        ..strokeWidth = 1,
-    );
   }
 
   @override
@@ -441,7 +490,8 @@ class SemiUriCellRenderer extends SemiCellRenderer {
         uri: value.data,
         preview: value.displayData ?? value.data,
         readonly: value.readonly,
-        forceEditMode: props.forceEditMode ||
+        forceEditMode:
+            props.forceEditMode ||
             (uriCell.hoverEffect && uriCell.onClickUri != null),
         validatedSelection: null,
         // Upstream writes only `data` (`uri-cell.tsx:146-148`); the preview
@@ -556,52 +606,118 @@ class SemiDrilldownCellRenderer extends SemiCellRenderer {
     final theme = args.theme;
     final metrics = args.metrics ?? SemiTextMetrics();
     final canvas = args.canvas;
-    var renderX = rect.x + theme.cellHorizontalPadding;
+    final emHeight = getEmHeight(theme.baseTextStyle);
+    final tileHeight = math.min(
+      rect.height,
+      math.max(16.0, (emHeight * theme.lineHeight).ceilToDouble() * 2),
+    );
+    final y = (rect.y + (rect.height - tileHeight) / 2).floorToDouble();
+    final bubbleHeight = tileHeight - 10;
+    final bubblePad = theme.bubblePadding;
+    final bubbleMargin = theme.bubbleMargin;
+    final rounding = theme.roundingRadius ?? 6;
 
+    final boxes = <({double x, double width})>[];
+    var renderX = rect.x + theme.cellHorizontalPadding;
     for (final item in cell.data) {
       if (renderX > rect.x + rect.width) break;
       final textWidth = metrics.width(item.text, theme.baseTextStyle);
-      final pillWidth = textWidth + theme.bubblePadding * 2;
+      var imageWidth = 0.0;
+      if (item.img != null) {
+        final image = args.imageLoader?.loadOrGetImage(
+          item.img!,
+          args.col,
+          args.row,
+        );
+        if (image != null) imageWidth = bubbleHeight - 8 + 4;
+      }
+      final width = textWidth + imageWidth + bubblePad * 2;
+      boxes.add((x: renderX, width: width));
+      renderX += width + bubbleMargin;
+    }
 
-      canvas.drawPath(
-        roundedRectPath(
-          SemiRectangle(
-            x: renderX,
-            y: rect.y + (rect.height - theme.bubbleHeight) / 2,
-            width: pillWidth,
-            height: theme.bubbleHeight,
-          ),
-          theme.roundingRadius ?? theme.bubbleHeight / 2,
+    final fill = Paint()..color = theme.bgCell;
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = theme.drilldownBorder;
+    for (final box in boxes) {
+      final path = roundedRectPath(
+        SemiRectangle(
+          x: box.x.floorToDouble(),
+          y: y,
+          width: box.width.floorToDouble(),
+          height: tileHeight,
         ),
-        Paint()..color = theme.bgBubble,
+        rounding,
       );
-      canvas.drawPath(
-        roundedRectPath(
-          SemiRectangle(
-            x: renderX,
-            y: rect.y + (rect.height - theme.bubbleHeight) / 2,
-            width: pillWidth,
-            height: theme.bubbleHeight,
-          ),
-          theme.roundingRadius ?? theme.bubbleHeight / 2,
-        ),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = theme.drilldownBorder,
-      );
+      // The 9-slice `getAndCacheDrilldownBorder` upstream draws a two-layer
+      // shadow (blur 1/5) under the tile; Flutter's canvas shadow keeps the
+      // same silhouette without a per-theme bitmap cache.
+      canvas.drawShadow(path, const Color(0x66181922), 2, false);
+      canvas.drawPath(path, fill);
+      canvas.drawPath(path, border);
+    }
+
+    for (var i = 0; i < boxes.length; i++) {
+      final item = cell.data[i];
+      var drawX = boxes[i].x + bubblePad;
+      if (item.img != null) {
+        final image = args.imageLoader?.loadOrGetImage(
+          item.img!,
+          args.col,
+          args.row,
+        );
+        if (image != null) {
+          final imgSize = bubbleHeight - 8;
+          var srcX = 0.0;
+          var srcY = 0.0;
+          var srcWidth = image.width.toDouble();
+          var srcHeight = image.height.toDouble();
+          if (srcWidth > srcHeight) {
+            srcX += (srcWidth - srcHeight) / 2;
+            srcWidth = srcHeight;
+          } else if (srcHeight > srcWidth) {
+            srcY += (srcHeight - srcWidth) / 2;
+            srcHeight = srcWidth;
+          }
+          final dst = Rect.fromLTWH(
+            drawX,
+            y + tileHeight / 2 - imgSize / 2,
+            imgSize,
+            imgSize,
+          );
+          canvas.save();
+          canvas.clipPath(
+            roundedRectPath(
+              SemiRectangle(
+                x: dst.left,
+                y: dst.top,
+                width: dst.width,
+                height: dst.height,
+              ),
+              theme.roundingRadius ?? 3,
+            ),
+          );
+          canvas.drawImageRect(
+            image,
+            Rect.fromLTWH(srcX, srcY, srcWidth, srcHeight),
+            dst,
+            Paint(),
+          );
+          canvas.restore();
+          drawX += imgSize + 4;
+        }
+      }
+
       final painter = metrics.painter(
         item.text,
         theme.baseTextStyle.copyWith(color: theme.textBubble),
       );
       painter.paint(
         canvas,
-        Offset(
-          renderX + theme.bubblePadding,
-          rect.y + rect.height / 2 - painter.height / 2,
-        ),
+        Offset(drawX, y + tileHeight / 2 - painter.height / 2),
       );
-      renderX += pillWidth + theme.bubbleMargin;
     }
   }
 
@@ -629,16 +745,22 @@ class SemiDrilldownCellRenderer extends SemiCellRenderer {
       width +=
           metrics.width(item.text, theme.baseTextStyle) +
           theme.bubblePadding * 2 +
-          theme.bubbleMargin;
+          theme.bubbleMargin +
+          (item.img != null ? 18 : 0);
     }
-    return width + 2 * theme.cellHorizontalPadding - theme.bubbleMargin;
+    return width + 2 * theme.cellHorizontalPadding - 4;
   }
 
   @override
-  String getAccessibilityString(SemiGridCell cell) => (cell as SemiDrilldownCell)
-      .data
-      .map((d) => d.text)
-      .join(', ');
+  SemiGridCell? onPaste(
+    String toPaste,
+    SemiGridCell cell,
+    SemiPasteDetails details,
+  ) => null;
+
+  @override
+  String getAccessibilityString(SemiGridCell cell) =>
+      (cell as SemiDrilldownCell).data.map((d) => d.text).join(', ');
 }
 
 // ---------------------------------------------------------------------------
@@ -700,8 +822,7 @@ class SemiMarkerCellRenderer extends SemiCellRenderer {
             : 0.0;
         canvas.saveLayer(
           Rect.fromLTWH(rect.x, rect.y, rect.width, rect.height),
-          Paint()
-            ..color = const Color(0xFFFFFFFF).withValues(alpha: alpha),
+          Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: alpha),
         );
         drawCheckboxShape(
           canvas,
@@ -819,7 +940,11 @@ bool isOverMarkerCheckbox({
     theme.cellHorizontalPadding,
     checkBoxWidth,
   );
-  final bb = getSquareBb(x, (bounds.y + height / 2).floorToDouble(), checkBoxWidth);
+  final bb = getSquareBb(
+    x,
+    (bounds.y + height / 2).floorToDouble(),
+    checkBoxWidth,
+  );
   return pointIsWithinBb(bounds.x + posX, bounds.y + posY, bb);
 }
 
@@ -850,8 +975,7 @@ class SemiNewRowCellRenderer extends SemiCellRenderer {
     if (hover > 0) {
       canvas.drawRect(
         Rect.fromLTWH(rect.x + 1, rect.y + 1, rect.width, rect.height - 2),
-        Paint()
-          ..color = theme.bgHeaderHovered.withValues(alpha: hover),
+        Paint()..color = theme.bgHeaderHovered.withValues(alpha: hover),
       );
     }
 
@@ -881,7 +1005,9 @@ class SemiNewRowCellRenderer extends SemiCellRenderer {
       textX = 24;
       final finalLineSize = 12.0;
       final lineSize = alwaysShowIcon ? finalLineSize : hover * finalLineSize;
-      final xTranslate = alwaysShowIcon ? 0.0 : (1 - hover) * finalLineSize * 0.5;
+      final xTranslate = alwaysShowIcon
+          ? 0.0
+          : (1 - hover) * finalLineSize * 0.5;
       final padPlus = theme.cellHorizontalPadding + 4;
       if (lineSize > 0) {
         final cx = rect.x + padPlus + xTranslate + lineSize * 0.5;
@@ -891,16 +1017,8 @@ class SemiNewRowCellRenderer extends SemiCellRenderer {
           ..color = theme.bgIconHeader
           ..strokeWidth = 2
           ..strokeCap = StrokeCap.round;
-        canvas.drawLine(
-          Offset(cx - half, cy),
-          Offset(cx + half, cy),
-          paint,
-        );
-        canvas.drawLine(
-          Offset(cx, cy - half),
-          Offset(cx, cy + half),
-          paint,
-        );
+        canvas.drawLine(Offset(cx - half, cy), Offset(cx + half, cy), paint);
+        canvas.drawLine(Offset(cx, cy - half), Offset(cx, cy + half), paint);
       }
     }
 
