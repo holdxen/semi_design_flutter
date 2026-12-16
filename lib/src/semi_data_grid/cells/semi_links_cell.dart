@@ -4,7 +4,6 @@ import '../../components/icon/semi_icon.dart';
 import '../../components/icon/semi_icons.dart';
 import '../../components/semi_button.dart';
 import '../../components/semi_input.dart';
-import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
 
 enum SemiLinksNavigateOn { click, controlClick }

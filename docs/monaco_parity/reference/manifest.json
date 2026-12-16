@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-12-16T06:51:25.599Z",
+  "platform": "mac",
+  "monacoHome": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor",
+  "monacoVersion": "0.57.0",
+  "monacoCommit": "85549d055d7",
+  "vscodeHome": "/Users/zhouguiqing/Documents/Code/Html/vscode",
+  "vscodeCommit": "bfbf12b35b9",
+  "node": "v26.11.1",
+  "playwright": "1.56.1",
+  "scenarios": [
+    "default-vs",
+    "default-vs-dark",
+    "default-hc-black",
+    "font14-wrap",
+    "dark-font14-selection"
+  ],
+  "optionsCount": 174
+}

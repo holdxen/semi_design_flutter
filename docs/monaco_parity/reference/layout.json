@@ -1,0 +1,849 @@
+{
+  "sample": "import 'package:flutter/material.dart';\n\n// 中文注释：验证 tab、emoji 🚀 与长行。\nvoid main() {\n\tfinal value = 42; // 你好\n  print('value = $value — ${value * 2}');\n  final longLine = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz';\n}\n",
+  "scenarios": {
+    "default-vs": {
+      "layoutInfo": {
+        "width": 800,
+        "height": 400,
+        "glyphMarginLeft": 0,
+        "glyphMarginWidth": 0,
+        "glyphMarginDecorationLaneCount": 1,
+        "lineNumbersLeft": 0,
+        "lineNumbersWidth": 36,
+        "decorationsLeft": 36,
+        "decorationsWidth": 26,
+        "contentLeft": 62,
+        "contentWidth": 643,
+        "minimap": {
+          "renderMinimap": 1,
+          "minimapLeft": 691,
+          "minimapWidth": 95,
+          "minimapHeightIsEditorHeight": false,
+          "minimapIsSampling": false,
+          "minimapScale": 1,
+          "minimapLineHeight": 2,
+          "minimapCanvasInnerWidth": 95,
+          "minimapCanvasInnerHeight": 400,
+          "minimapCanvasOuterWidth": 95,
+          "minimapCanvasOuterHeight": 400
+        },
+        "viewportColumn": 86,
+        "isWordWrapMinified": false,
+        "isViewportWrapping": false,
+        "wrappingColumn": -1,
+        "verticalScrollbarWidth": 14,
+        "horizontalScrollbarHeight": 12,
+        "overviewRuler": {
+          "top": 0,
+          "width": 14,
+          "height": 400,
+          "right": 0
+        }
+      },
+      "contentHeight": 544,
+      "contentWidth": 837,
+      "scrollTop": 0,
+      "scrollLeft": 0,
+      "lineCount": 9,
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 1,
+        "selectionStartLineNumber": 1,
+        "selectionStartColumn": 1,
+        "positionLineNumber": 1,
+        "positionColumn": 1
+      },
+      "selections": [
+        {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1,
+          "selectionStartLineNumber": 1,
+          "selectionStartColumn": 1,
+          "positionLineNumber": 1,
+          "positionColumn": 1
+        }
+      ],
+      "dom": {
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "width": 800,
+          "height": 400
+        },
+        "margin": {
+          "x": 0,
+          "y": 0,
+          "width": 62,
+          "height": 544
+        },
+        "lineNumbers": {
+          "x": 0,
+          "y": 0,
+          "width": 36,
+          "height": 18
+        },
+        "viewLines": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 544
+        },
+        "viewLine1": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 18
+        },
+        "cursor": {
+          "x": 62,
+          "y": 0,
+          "width": 2,
+          "height": 18
+        },
+        "currentLineContent": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 18
+        },
+        "currentLineMargin": {
+          "x": 0,
+          "y": 0,
+          "width": 62,
+          "height": 18
+        },
+        "scrollbarVertical": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        },
+        "minimap": {
+          "x": 691,
+          "y": 0,
+          "width": 95,
+          "height": 400
+        },
+        "overviewRuler": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        }
+      },
+      "computed": {
+        "editor": {
+          "background-color": "rgb(255, 255, 254)",
+          "color": "rgb(0, 0, 0)"
+        },
+        "margin": {
+          "background-color": "rgb(255, 255, 254)"
+        },
+        "lineNumbers": {
+          "color": "rgb(11, 33, 111)",
+          "font-size": "12px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace"
+        },
+        "lineNumbersActive": null,
+        "viewLines": {
+          "font-size": "12px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace",
+          "line-height": "18px",
+          "letter-spacing": "normal"
+        },
+        "cursor": {
+          "background-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "width": "2px"
+        },
+        "currentLineContent": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "2px solid rgb(238, 238, 238)"
+        },
+        "currentLineMargin": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(0, 0, 0)"
+        },
+        "selection": null
+      }
+    },
+    "default-vs-dark": {
+      "layoutInfo": {
+        "width": 800,
+        "height": 400,
+        "glyphMarginLeft": 0,
+        "glyphMarginWidth": 0,
+        "glyphMarginDecorationLaneCount": 1,
+        "lineNumbersLeft": 0,
+        "lineNumbersWidth": 36,
+        "decorationsLeft": 36,
+        "decorationsWidth": 26,
+        "contentLeft": 62,
+        "contentWidth": 643,
+        "minimap": {
+          "renderMinimap": 1,
+          "minimapLeft": 691,
+          "minimapWidth": 95,
+          "minimapHeightIsEditorHeight": false,
+          "minimapIsSampling": false,
+          "minimapScale": 1,
+          "minimapLineHeight": 2,
+          "minimapCanvasInnerWidth": 95,
+          "minimapCanvasInnerHeight": 400,
+          "minimapCanvasOuterWidth": 95,
+          "minimapCanvasOuterHeight": 400
+        },
+        "viewportColumn": 86,
+        "isWordWrapMinified": false,
+        "isViewportWrapping": false,
+        "wrappingColumn": -1,
+        "verticalScrollbarWidth": 14,
+        "horizontalScrollbarHeight": 12,
+        "overviewRuler": {
+          "top": 0,
+          "width": 14,
+          "height": 400,
+          "right": 0
+        }
+      },
+      "contentHeight": 544,
+      "contentWidth": 837,
+      "scrollTop": 0,
+      "scrollLeft": 0,
+      "lineCount": 9,
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 1,
+        "selectionStartLineNumber": 1,
+        "selectionStartColumn": 1,
+        "positionLineNumber": 1,
+        "positionColumn": 1
+      },
+      "selections": [
+        {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1,
+          "selectionStartLineNumber": 1,
+          "selectionStartColumn": 1,
+          "positionLineNumber": 1,
+          "positionColumn": 1
+        }
+      ],
+      "dom": {
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "width": 800,
+          "height": 400
+        },
+        "margin": {
+          "x": 0,
+          "y": 0,
+          "width": 62,
+          "height": 544
+        },
+        "lineNumbers": {
+          "x": 0,
+          "y": 0,
+          "width": 36,
+          "height": 18
+        },
+        "viewLines": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 544
+        },
+        "viewLine1": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 18
+        },
+        "cursor": {
+          "x": 62,
+          "y": 0,
+          "width": 2,
+          "height": 18
+        },
+        "currentLineContent": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 18
+        },
+        "currentLineMargin": {
+          "x": 0,
+          "y": 0,
+          "width": 62,
+          "height": 18
+        },
+        "scrollbarVertical": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        },
+        "minimap": {
+          "x": 691,
+          "y": 0,
+          "width": 95,
+          "height": 400
+        },
+        "overviewRuler": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        }
+      },
+      "computed": {
+        "editor": {
+          "background-color": "rgb(30, 30, 30)",
+          "color": "rgb(212, 212, 212)"
+        },
+        "margin": {
+          "background-color": "rgb(30, 30, 30)"
+        },
+        "lineNumbers": {
+          "color": "rgb(198, 198, 198)",
+          "font-size": "12px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace"
+        },
+        "lineNumbersActive": null,
+        "viewLines": {
+          "font-size": "12px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace",
+          "line-height": "18px",
+          "letter-spacing": "normal"
+        },
+        "cursor": {
+          "background-color": "rgb(174, 175, 173)",
+          "border-left-color": "rgb(174, 175, 173)",
+          "width": "2px"
+        },
+        "currentLineContent": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "2px solid rgb(40, 40, 40)"
+        },
+        "currentLineMargin": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(212, 212, 212)"
+        },
+        "selection": null
+      }
+    },
+    "default-hc-black": {
+      "layoutInfo": {
+        "width": 800,
+        "height": 400,
+        "glyphMarginLeft": 0,
+        "glyphMarginWidth": 0,
+        "glyphMarginDecorationLaneCount": 1,
+        "lineNumbersLeft": 0,
+        "lineNumbersWidth": 36,
+        "decorationsLeft": 36,
+        "decorationsWidth": 26,
+        "contentLeft": 62,
+        "contentWidth": 643,
+        "minimap": {
+          "renderMinimap": 1,
+          "minimapLeft": 691,
+          "minimapWidth": 95,
+          "minimapHeightIsEditorHeight": false,
+          "minimapIsSampling": false,
+          "minimapScale": 1,
+          "minimapLineHeight": 2,
+          "minimapCanvasInnerWidth": 95,
+          "minimapCanvasInnerHeight": 400,
+          "minimapCanvasOuterWidth": 95,
+          "minimapCanvasOuterHeight": 400
+        },
+        "viewportColumn": 86,
+        "isWordWrapMinified": false,
+        "isViewportWrapping": false,
+        "wrappingColumn": -1,
+        "verticalScrollbarWidth": 14,
+        "horizontalScrollbarHeight": 12,
+        "overviewRuler": {
+          "top": 0,
+          "width": 14,
+          "height": 400,
+          "right": 0
+        }
+      },
+      "contentHeight": 544,
+      "contentWidth": 837,
+      "scrollTop": 0,
+      "scrollLeft": 0,
+      "lineCount": 9,
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 1,
+        "selectionStartLineNumber": 1,
+        "selectionStartColumn": 1,
+        "positionLineNumber": 1,
+        "positionColumn": 1
+      },
+      "selections": [
+        {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1,
+          "selectionStartLineNumber": 1,
+          "selectionStartColumn": 1,
+          "positionLineNumber": 1,
+          "positionColumn": 1
+        }
+      ],
+      "dom": {
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "width": 800,
+          "height": 400
+        },
+        "margin": {
+          "x": 0,
+          "y": 0,
+          "width": 62,
+          "height": 544
+        },
+        "lineNumbers": {
+          "x": 0,
+          "y": 0,
+          "width": 36,
+          "height": 18
+        },
+        "viewLines": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 544
+        },
+        "viewLine1": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 18
+        },
+        "cursor": {
+          "x": 62,
+          "y": 0,
+          "width": 2,
+          "height": 18
+        },
+        "currentLineContent": {
+          "x": 62,
+          "y": 0,
+          "width": 837,
+          "height": 18
+        },
+        "currentLineMargin": {
+          "x": 0,
+          "y": 0,
+          "width": 62,
+          "height": 18
+        },
+        "scrollbarVertical": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        },
+        "minimap": {
+          "x": 691,
+          "y": 0,
+          "width": 95,
+          "height": 400
+        },
+        "overviewRuler": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        }
+      },
+      "computed": {
+        "editor": {
+          "background-color": "rgb(0, 0, 0)",
+          "color": "rgb(255, 255, 255)"
+        },
+        "margin": {
+          "background-color": "rgb(0, 0, 0)"
+        },
+        "lineNumbers": {
+          "color": "rgb(243, 133, 24)",
+          "font-size": "12px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace"
+        },
+        "lineNumbersActive": null,
+        "viewLines": {
+          "font-size": "12px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace",
+          "line-height": "18px",
+          "letter-spacing": "normal"
+        },
+        "cursor": {
+          "background-color": "rgb(255, 255, 255)",
+          "border-left-color": "rgb(255, 255, 255)",
+          "width": "2px"
+        },
+        "currentLineContent": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "1px solid rgb(243, 133, 24)"
+        },
+        "currentLineMargin": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(255, 255, 255)"
+        },
+        "selection": null
+      }
+    },
+    "font14-wrap": {
+      "layoutInfo": {
+        "width": 800,
+        "height": 400,
+        "glyphMarginLeft": 0,
+        "glyphMarginWidth": 21,
+        "glyphMarginDecorationLaneCount": 1,
+        "lineNumbersLeft": 21,
+        "lineNumbersWidth": 42,
+        "decorationsLeft": 63,
+        "decorationsWidth": 26,
+        "contentLeft": 89,
+        "contentWidth": 711,
+        "minimap": {
+          "renderMinimap": 0,
+          "minimapLeft": 0,
+          "minimapWidth": 0,
+          "minimapHeightIsEditorHeight": false,
+          "minimapIsSampling": false,
+          "minimapScale": 1,
+          "minimapLineHeight": 1,
+          "minimapCanvasInnerWidth": 0,
+          "minimapCanvasInnerHeight": 400,
+          "minimapCanvasOuterWidth": 0,
+          "minimapCanvasOuterHeight": 400
+        },
+        "viewportColumn": 82,
+        "isWordWrapMinified": false,
+        "isViewportWrapping": true,
+        "wrappingColumn": 82,
+        "verticalScrollbarWidth": 14,
+        "horizontalScrollbarHeight": 12,
+        "overviewRuler": {
+          "top": 0,
+          "width": 14,
+          "height": 400,
+          "right": 0
+        }
+      },
+      "contentHeight": 610,
+      "contentWidth": 691,
+      "scrollTop": 0,
+      "scrollLeft": 0,
+      "lineCount": 9,
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 1,
+        "selectionStartLineNumber": 1,
+        "selectionStartColumn": 1,
+        "positionLineNumber": 1,
+        "positionColumn": 1
+      },
+      "selections": [
+        {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1,
+          "selectionStartLineNumber": 1,
+          "selectionStartColumn": 1,
+          "positionLineNumber": 1,
+          "positionColumn": 1
+        }
+      ],
+      "dom": {
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "width": 800,
+          "height": 400
+        },
+        "margin": {
+          "x": 0,
+          "y": 0,
+          "width": 89,
+          "height": 610
+        },
+        "lineNumbers": {
+          "x": 21,
+          "y": 0,
+          "width": 42,
+          "height": 21
+        },
+        "viewLines": {
+          "x": 89,
+          "y": 0,
+          "width": 711,
+          "height": 610
+        },
+        "viewLine1": {
+          "x": 89,
+          "y": 0,
+          "width": 711,
+          "height": 21
+        },
+        "cursor": {
+          "x": 89,
+          "y": 0,
+          "width": 2,
+          "height": 21
+        },
+        "currentLineContent": {
+          "x": 89,
+          "y": 0,
+          "width": 711,
+          "height": 21
+        },
+        "currentLineMargin": {
+          "x": 0,
+          "y": 0,
+          "width": 89,
+          "height": 21
+        },
+        "scrollbarVertical": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        },
+        "minimap": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 400
+        },
+        "overviewRuler": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        }
+      },
+      "computed": {
+        "editor": {
+          "background-color": "rgb(255, 255, 254)",
+          "color": "rgb(0, 0, 0)"
+        },
+        "margin": {
+          "background-color": "rgb(255, 255, 254)"
+        },
+        "lineNumbers": {
+          "color": "rgb(11, 33, 111)",
+          "font-size": "14px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace"
+        },
+        "lineNumbersActive": null,
+        "viewLines": {
+          "font-size": "14px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace",
+          "line-height": "21px",
+          "letter-spacing": "normal"
+        },
+        "cursor": {
+          "background-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "width": "2px"
+        },
+        "currentLineContent": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "2px solid rgb(238, 238, 238)"
+        },
+        "currentLineMargin": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(0, 0, 0)"
+        },
+        "selection": null
+      }
+    },
+    "dark-font14-selection": {
+      "layoutInfo": {
+        "width": 800,
+        "height": 400,
+        "glyphMarginLeft": 0,
+        "glyphMarginWidth": 0,
+        "glyphMarginDecorationLaneCount": 1,
+        "lineNumbersLeft": 0,
+        "lineNumbersWidth": 42,
+        "decorationsLeft": 42,
+        "decorationsWidth": 26,
+        "contentLeft": 68,
+        "contentWidth": 649,
+        "minimap": {
+          "renderMinimap": 1,
+          "minimapLeft": 703,
+          "minimapWidth": 83,
+          "minimapHeightIsEditorHeight": false,
+          "minimapIsSampling": false,
+          "minimapScale": 1,
+          "minimapLineHeight": 2,
+          "minimapCanvasInnerWidth": 83,
+          "minimapCanvasInnerHeight": 400,
+          "minimapCanvasOuterWidth": 83,
+          "minimapCanvasOuterHeight": 400
+        },
+        "viewportColumn": 75,
+        "isWordWrapMinified": false,
+        "isViewportWrapping": false,
+        "wrappingColumn": -1,
+        "verticalScrollbarWidth": 14,
+        "horizontalScrollbarHeight": 12,
+        "overviewRuler": {
+          "top": 0,
+          "width": 14,
+          "height": 400,
+          "right": 0
+        }
+      },
+      "contentHeight": 568,
+      "contentWidth": 974,
+      "scrollTop": 0,
+      "scrollLeft": 0,
+      "lineCount": 9,
+      "selection": {
+        "startLineNumber": 2,
+        "startColumn": 1,
+        "endLineNumber": 3,
+        "endColumn": 5,
+        "selectionStartLineNumber": 2,
+        "selectionStartColumn": 1,
+        "positionLineNumber": 3,
+        "positionColumn": 5
+      },
+      "selections": [
+        {
+          "startLineNumber": 2,
+          "startColumn": 1,
+          "endLineNumber": 3,
+          "endColumn": 5,
+          "selectionStartLineNumber": 2,
+          "selectionStartColumn": 1,
+          "positionLineNumber": 3,
+          "positionColumn": 5
+        }
+      ],
+      "dom": {
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "width": 800,
+          "height": 400
+        },
+        "margin": {
+          "x": 0,
+          "y": 0,
+          "width": 68,
+          "height": 568
+        },
+        "lineNumbers": {
+          "x": 0,
+          "y": 0,
+          "width": 42,
+          "height": 21
+        },
+        "viewLines": {
+          "x": 68,
+          "y": 0,
+          "width": 974,
+          "height": 568
+        },
+        "viewLine1": {
+          "x": 68,
+          "y": 0,
+          "width": 974,
+          "height": 21
+        },
+        "cursor": {
+          "x": 106,
+          "y": 42,
+          "width": 2,
+          "height": 21
+        },
+        "currentLineContent": null,
+        "currentLineMargin": {
+          "x": 0,
+          "y": 42,
+          "width": 68,
+          "height": 21
+        },
+        "scrollbarVertical": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        },
+        "minimap": {
+          "x": 703,
+          "y": 0,
+          "width": 83,
+          "height": 400
+        },
+        "overviewRuler": {
+          "x": 786,
+          "y": 0,
+          "width": 14,
+          "height": 400
+        }
+      },
+      "computed": {
+        "editor": {
+          "background-color": "rgb(30, 30, 30)",
+          "color": "rgb(212, 212, 212)"
+        },
+        "margin": {
+          "background-color": "rgb(30, 30, 30)"
+        },
+        "lineNumbers": {
+          "color": "rgb(133, 133, 133)",
+          "font-size": "14px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace"
+        },
+        "lineNumbersActive": null,
+        "viewLines": {
+          "font-size": "14px",
+          "font-family": "Menlo, Monaco, \"Courier New\", monospace",
+          "line-height": "21px",
+          "letter-spacing": "normal"
+        },
+        "cursor": {
+          "background-color": "rgb(174, 175, 173)",
+          "border-left-color": "rgb(174, 175, 173)",
+          "width": "2px"
+        },
+        "currentLineContent": null,
+        "currentLineMargin": {
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(212, 212, 212)"
+        },
+        "selection": {
+          "background-color": "rgb(38, 79, 120)"
+        }
+      }
+    }
+  }
+}

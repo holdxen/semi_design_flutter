@@ -23,3 +23,10 @@ Regenerate with:
 ```sh
 python3 tool/monaco_parity/extract.py
 ```
+
+## Runtime reference snapshots
+
+`reference/` is generated separately by `tool/monaco_reference/capture.mjs`,
+which runs the local upstream Monaco in headless Chromium and records option
+defaults, built-in themes, TextMate theme JSON, layout metrics and screenshots.
+See `tool/monaco_reference/README.md`.

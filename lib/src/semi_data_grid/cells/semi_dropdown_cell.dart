@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../../components/semi_select.dart';
-import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
 
 /// `{value, label}` option of `DropdownCellProps` (`dropdown-cell.tsx:21-23`).
