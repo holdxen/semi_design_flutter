@@ -128,9 +128,13 @@ final class MonacoEditorChange {
 - **剪贴板（M2 增量）**：controller 接受 `MonacoClipboard` 依赖；提供
   `editor.action.clipboardCopyAction`（只读可用）、`...CutAction`、`...PasteAction`、
   `deleteLeft`、`deleteRight`、`deleteWordLeft`、`deleteWordRight`、`tab`（基础版）、
-  `editor.action.insertNewline`（按语言配置自动缩进）。
+  `editor.action.insertNewline`（按语言配置自动缩进）、`editor.action.blockComment`、
+  `editor.action.indentLines`、`editor.action.outdentLines`、`outdent`、
+  `editor.action.deleteLines`、`editor.action.moveLinesUpAction`、`editor.action.moveLinesDownAction`、
+  `editor.action.copyLinesUpAction`、`editor.action.copyLinesDownAction`。
 - **语言配置（M3 增量）**：`LanguageConfigurationRegistry` 描述行/块注释、括号、自动闭合对与缩进规则；
-  当前接入 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/）。`SemiCodeEditor` 为内部 controller 注入 Flutter 适配器；
+  当前接入 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/）与
+  输入桥的自动闭合对（打开符自动补全、闭合符跳过、成对删除、选区包裹）。`SemiCodeEditor` 为内部 controller 注入 Flutter 适配器；
   外部 controller 由宿主注入（测试可用 `MemoryMonacoClipboard`）。
 - **事件**：M1 保证 `content` / `selection` / `options` / `language`；焦点事件由 Widget/input 层
   另行提供，不提前塞进该事件类型。`language` 标志在实现中补充（切换语言需要通知高亮器/视图，

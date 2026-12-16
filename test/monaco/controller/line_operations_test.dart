@@ -1,0 +1,196 @@
+// Whole-line move/copy/delete commands (M3 linesOperations subset).
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
+import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
+
+Selection caret(int line, int column) =>
+    Selection.collapsed(Position(line, column));
+Selection sel(int sl, int sc, int pl, int pc) => Selection(sl, sc, pl, pc);
+
+void main() {
+  test('moveLinesUpAction swaps the current line with the previous one', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\nc');
+    controller.setSelections(<Selection>[caret(3, 1)]);
+    controller.executeCommand('editor.action.moveLinesUpAction');
+    expect(controller.value, 'a\nc\nb');
+    expect(controller.primarySelection.startLineNumber, 2);
+    controller.dispose();
+  });
+
+  test('moveLinesDownAction swaps the current line with the next one', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\nc');
+    controller.setSelections(<Selection>[caret(1, 1)]);
+    controller.executeCommand('editor.action.moveLinesDownAction');
+    expect(controller.value, 'b\na\nc');
+    expect(controller.primarySelection.startLineNumber, 2);
+    controller.dispose();
+  });
+
+  test('moving past either edge is a no-op', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb');
+    controller.setSelections(<Selection>[caret(1, 1)]);
+    controller.executeCommand('editor.action.moveLinesUpAction');
+    expect(controller.value, 'a\nb');
+    controller.setSelections(<Selection>[caret(2, 1)]);
+    controller.executeCommand('editor.action.moveLinesDownAction');
+    expect(controller.value, 'a\nb');
+    controller.dispose();
+  });
+
+  test('moveLinesDownAction moves a multi-line selection', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\nc\nd');
+    controller.setSelections(<Selection>[sel(2, 1, 3, 2)]);
+    controller.executeCommand('editor.action.moveLinesDownAction');
+    expect(controller.value, 'a\nd\nb\nc');
+    expect(controller.primarySelection.startLineNumber, 3);
+    controller.dispose();
+  });
+
+  test('copyLinesDownAction duplicates the line below', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb');
+    controller.setSelections(<Selection>[caret(1, 1)]);
+    controller.executeCommand('editor.action.copyLinesDownAction');
+    expect(controller.value, 'a\na\nb');
+    expect(controller.primarySelection.startLineNumber, 2);
+    controller.dispose();
+  });
+
+  test('copyLinesDownAction handles the last line at EOF', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb');
+    controller.setSelections(<Selection>[caret(2, 1)]);
+    controller.executeCommand('editor.action.copyLinesDownAction');
+    expect(controller.value, 'a\nb\nb');
+    expect(controller.primarySelection.startLineNumber, 3);
+    controller.dispose();
+  });
+
+  test('copyLinesUpAction duplicates the line above', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb');
+    controller.setSelections(<Selection>[caret(2, 1)]);
+    controller.executeCommand('editor.action.copyLinesUpAction');
+    expect(controller.value, 'a\nb\nb');
+    expect(controller.primarySelection.startLineNumber, 2);
+    controller.dispose();
+  });
+
+  test('deleteLines removes the current line', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\nc');
+    controller.setSelections(<Selection>[caret(2, 1)]);
+    controller.executeCommand('editor.action.deleteLines');
+    expect(controller.value, 'a\nc');
+    expect(controller.primarySelection, caret(2, 1));
+    controller.dispose();
+  });
+
+  test('deleteLines removes the last line without leaving a trailing break', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb');
+    controller.setSelections(<Selection>[caret(2, 1)]);
+    controller.executeCommand('editor.action.deleteLines');
+    expect(controller.value, 'a');
+    expect(controller.primarySelection, caret(1, 2));
+    controller.dispose();
+  });
+
+  test('deleteLines removes every line in a multi-line selection', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\nc\nd');
+    controller.setSelections(<Selection>[sel(2, 1, 3, 2)]);
+    controller.executeCommand('editor.action.deleteLines');
+    expect(controller.value, 'a\nd');
+    expect(controller.primarySelection, caret(2, 1));
+    controller.dispose();
+  });
+
+  test('joinLines joins the current line with the next and trims indentation', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\n  b\nc');
+    controller.setSelections(<Selection>[caret(1, 1)]);
+    controller.executeCommand('editor.action.joinLines');
+    expect(controller.value, 'a b\nc');
+    expect(controller.primarySelection, caret(1, 4));
+    controller.dispose();
+  });
+
+  test('joinLines joins a selected line range', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\nc\nd');
+    controller.setSelections(<Selection>[sel(2, 1, 3, 2)]);
+    controller.executeCommand('editor.action.joinLines');
+    expect(controller.value, 'a\nb c\nd');
+    controller.dispose();
+  });
+
+  test('sortLinesAscending and Descending sort the selected lines', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'c\na\nb');
+    controller.setSelections(<Selection>[sel(1, 1, 3, 2)]);
+    controller.executeCommand('editor.action.sortLinesAscending');
+    expect(controller.value, 'a\nb\nc');
+    controller.executeCommand('editor.action.sortLinesDescending');
+    expect(controller.value, 'c\nb\na');
+    controller.dispose();
+  });
+
+  test('removeDuplicateLines keeps the first occurrence', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\na\nc');
+    controller.setSelections(<Selection>[sel(1, 1, 4, 2)]);
+    controller.executeCommand('editor.action.removeDuplicateLines');
+    expect(controller.value, 'a\nb\nc');
+    controller.dispose();
+  });
+
+  test('reverseLines reverses the selected lines', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb\nc');
+    controller.setSelections(<Selection>[sel(1, 1, 3, 2)]);
+    controller.executeCommand('editor.action.reverseLines');
+    expect(controller.value, 'c\nb\na');
+    controller.dispose();
+  });
+
+  test('case transforms operate on the selected text', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'helloWorld foo_bar');
+    controller.setSelections(<Selection>[sel(1, 1, 1, 18)]);
+
+    controller.executeCommand('editor.action.transformToUppercase');
+    expect(controller.value, 'HELLOWORLD FOO_BAR');
+    controller.executeCommand('editor.action.transformToLowercase');
+    expect(controller.value, 'helloworld foo_bar');
+
+    controller.setSelections(<Selection>[sel(1, 1, 1, 18)]);
+    controller.executeCommand('editor.action.transformToSnakecase');
+    expect(controller.value, 'hello_world_foo_bar');
+    controller.executeCommand('editor.action.transformToKebabcase');
+    expect(controller.value, 'hello-world-foo-bar');
+    controller.executeCommand('editor.action.transformToCamelcase');
+    expect(controller.value, 'helloWorldFooBar');
+    controller.executeCommand('editor.action.transformToPascalcase');
+    expect(controller.value, 'HelloWorldFooBar');
+    controller.dispose();
+  });
+
+  test('read-only blocks line operations', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nb',
+      options: const MonacoEditorOptions(readOnly: true),
+    );
+    expect(controller.executeCommand('editor.action.deleteLines'), isFalse);
+    expect(controller.executeCommand('editor.action.moveLinesUpAction'), isFalse);
+    expect(controller.executeCommand('editor.action.copyLinesDownAction'), isFalse);
+    expect(controller.value, 'a\nb');
+    controller.dispose();
+  });
+}

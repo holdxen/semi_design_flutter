@@ -156,6 +156,7 @@ class SemiDataEditorProps {
     this.onHeaderMenuClick,
     this.onHeaderIndicatorClick,
     this.validateCell,
+    this.isOutsideClick,
     this.provideEditor,
     this.imageWindowLoader,
     this.imageEditorOverride,
@@ -478,6 +479,10 @@ class SemiDataEditorProps {
     SemiGridCell prevValue,
   )?
   validateCell;
+
+  /// `isOutsideClick` (`data-editor.tsx:660-665`): return false to keep the
+  /// overlay open when a click lands outside it.
+  final SemiIsOutsideClick? isOutsideClick;
 
   /// `provideEditor` (`data-editor.tsx:478`): overrides the renderer's editor
   /// for every cell. Return null to fall back to the renderer. [location] is
@@ -3728,7 +3733,6 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     // `Actions` call `_paste` directly, so the gate cannot live in the key
     // handler alone.
     if (!semiKeysWithDefaults(widget.props.keybindings).paste) return;
-    if (!_hasCellsSource) return;
     await semiPaste(
       focused: _focused,
       selection: _selection,
@@ -4617,6 +4621,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
               newValue,
               prevValue,
             ),
+      isOutsideClick: widget.props.isOutsideClick,
       provideEditor: widget.props.provideEditor == null
           ? null
           : (cell, location) => widget.props.provideEditor!(

@@ -21,8 +21,9 @@
 > `SemiCodeEditor` 已可接受平台文本输入与 IME composition（临时 preedit 文本 + 提交合并 undo），
 > 并支持 copy/cut/paste、deleteLeft/deleteRight、deleteWordLeft/deleteWordRight、基础 Tab；组合输入取消
 > 已测。`LanguageConfiguration` 注册表、行注释 toggle/add/remove、回车自动缩进（`indentationRules`
-> 与 `onEnterRules` 基础版）已落地；可编辑示例页已加入。仍待做：真实平台 IME 手测、overtype、
-> 括号自动闭合、整行缩进/行操作。测试 **844 passed / 118 skipped**。
+> 与 `onEnterRules` 基础版）、自动闭合/跳过闭合符/成对删除/选区包裹、块注释、整行缩进/反缩进、
+> 行移动/复制/删除已落地；可编辑示例页已加入。仍待做：真实平台 IME 手测、overtype、排序/大小写/
+> 合并行等行操作、词/光标命令补齐。测试 **867 passed / 118 skipped**。
 
 ---
 

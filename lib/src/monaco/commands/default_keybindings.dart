@@ -96,6 +96,21 @@ List<KeybindingRule> defaultMonacoKeybindings({
     add(_c(EditorKey.delete, alt: true), 'deleteWordRight');
   }
   add(_c(EditorKey.tab), 'tab');
+  add(_c(EditorKey.tab, shift: true), 'outdent');
+  add(_c(EditorKey.keyA, alt: true, shift: true),
+      'editor.action.blockComment');
+  add(_c(EditorKey.keyK, ctrl: true, shift: true),
+      'editor.action.deleteLines');
+  add(_c(EditorKey.keyK, meta: true, shift: true),
+      'editor.action.deleteLines');
+  add(_c(EditorKey.keyJ, ctrl: true), 'editor.action.joinLines');
+  add(_c(EditorKey.keyJ, meta: true), 'editor.action.joinLines');
+  add(_c(EditorKey.arrowUp, alt: true), 'editor.action.moveLinesUpAction');
+  add(_c(EditorKey.arrowDown, alt: true), 'editor.action.moveLinesDownAction');
+  add(_c(EditorKey.arrowUp, alt: true, shift: true),
+      'editor.action.copyLinesUpAction');
+  add(_c(EditorKey.arrowDown, alt: true, shift: true),
+      'editor.action.copyLinesDownAction');
   add(_c(EditorKey.keyC, ctrl: true), 'editor.action.clipboardCopyAction');
   add(_c(EditorKey.keyC, meta: true), 'editor.action.clipboardCopyAction');
   add(_c(EditorKey.keyX, ctrl: true), 'editor.action.clipboardCutAction');

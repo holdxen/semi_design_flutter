@@ -7,12 +7,16 @@
 // editor box is positioned over the target cell.
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../cells/semi_cell_types.dart';
 import '../../common/semi_utils.dart';
 import '../../../theme/semi_theme.dart';
+
+/// `isOutsideClick` (`data-grid-overlay-editor.tsx:50`).
+typedef SemiIsOutsideClick = bool Function(TapUpDetails details);
 
 /// Text rendered by the built-in text-like editors. Other cell kinds (image,
 /// bubble, drilldown, custom renderers) have no measurable text and keep the
@@ -58,6 +62,7 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
     this.activation,
     this.imageEditorOverride,
     this.markdownViewBuilder,
+    this.isOutsideClick,
   });
 
   /// Bounds of the cell being edited, in grid coordinates.
@@ -97,6 +102,10 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
 
   /// `markdownDivCreateNode`.
   final SemiMarkdownViewBuilder? markdownViewBuilder;
+
+  /// `isOutsideClick` (`data-grid-overlay-editor.tsx:50`): return false to
+  /// ignore a click outside the editor instead of committing it.
+  final SemiIsOutsideClick? isOutsideClick;
 
   @override
   State<SemiDataGridOverlayEditor> createState() =>
@@ -146,7 +155,14 @@ class _SemiDataGridOverlayEditorState extends State<SemiDataGridOverlayEditor> {
     widget.onFinishEditing(_isValid ? value : null, movement);
   }
 
-  void _onClickOutside() => _finish(_tempValue, SemiEditorMovement.none);
+  void _onClickOutside([TapUpDetails? details]) {
+    if (details != null &&
+        widget.isOutsideClick != null &&
+        !widget.isOutsideClick!(details)) {
+      return;
+    }
+    _finish(_tempValue, SemiEditorMovement.none);
+  }
 
   /// `setTempValue` (`:94-110`).
   void _setTempValue(SemiGridCell newVal) {
@@ -364,8 +380,8 @@ class _SemiDataGridOverlayEditorState extends State<SemiDataGridOverlayEditor> {
             // `ClickOutsideContainer` (`click-outside-container.tsx`).
             GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onTap: _onClickOutside,
-              onSecondaryTapDown: (_) => _onClickOutside(),
+              onTapUp: (details) => _onClickOutside(details),
+              onSecondaryTapUp: (details) => _onClickOutside(details),
               child: const ColoredBox(color: Color(0x00FFFFFF)),
             ),
             Positioned(

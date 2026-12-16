@@ -2198,6 +2198,7 @@ void main() {
       void Function(SemiGridKeyArgs event)? onKeyDown,
       SemiGetCellsForSelectionWithSignal? cellsForSelectionWithSignal,
       bool getCellsForSelectionFromContent = false,
+      bool omitCellsForSelection = false,
       bool preventDiagonalScrolling = false,
       Widget? rightElement,
       SemiRightElementProps? rightElementProps,
@@ -2207,6 +2208,7 @@ void main() {
       SemiImageWindowLoader? imageWindowLoader,
       SemiImageEditorBuilder? imageEditorOverride,
       SemiMarkdownViewBuilder? markdownViewBuilder,
+      SemiIsOutsideClick? isOutsideClick,
       bool fixedShadowX = true,
       bool fixedShadowY = true,
       bool drawFocusRing = true,
@@ -2301,6 +2303,7 @@ void main() {
             imageWindowLoader: imageWindowLoader,
             imageEditorOverride: imageEditorOverride,
             markdownViewBuilder: markdownViewBuilder,
+            isOutsideClick: isOutsideClick,
             fixedShadowX: fixedShadowX,
             fixedShadowY: fixedShadowY,
             drawFocusRing: drawFocusRing,
@@ -2348,23 +2351,25 @@ void main() {
             searchResults: searchResults,
             onSearchValueChange: onSearchValueChange,
             onSearchResultsChanged: onSearchResultsChanged,
-            getCellsForSelection:
-                cellsForSelection ??
-                (region) => [
-                  for (
-                    var y = region.y.toInt();
-                    y < region.y + region.height && y < cells.length;
-                    y++
-                  )
-                    [
-                      for (
-                        var x = region.x.toInt();
-                        x < region.x + region.width && x < cells[y].length;
-                        x++
-                      )
-                        cells[y][x],
-                    ],
-                ],
+            getCellsForSelection: omitCellsForSelection
+                ? null
+                : cellsForSelection ??
+                      (region) => [
+                        for (
+                          var y = region.y.toInt();
+                          y < region.y + region.height && y < cells.length;
+                          y++
+                        )
+                          [
+                            for (
+                              var x = region.x.toInt();
+                              x < region.x + region.width &&
+                                  x < cells[y].length;
+                              x++
+                            )
+                              cells[y][x],
+                          ],
+                      ],
           );
           return MaterialApp(
             home: Scaffold(
@@ -2906,6 +2911,25 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      expect(find.byType(EditableText), findsOneWidget);
+    });
+
+    testWidgets('isOutsideClick can keep the overlay open', (tester) async {
+      await tester.pumpWidget(buildEditor(isOutsideClick: (_) => false));
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 2; i++) {
+        final gesture = await tester.startGesture(
+          const Offset(150, 45),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(EditableText), findsOneWidget);
+
+      await tester.tapAt(const Offset(350, 250));
+      await tester.pumpAndSettle();
       expect(find.byType(EditableText), findsOneWidget);
     });
 
@@ -3809,6 +3833,19 @@ void main() {
       await sendClipboardShortcut(tester, LogicalKeyboardKey.keyV);
 
       expect(edits, isEmpty);
+    });
+
+    testWidgets('paste works without getCellsForSelection', (tester) async {
+      mockGridClipboard(text: 'pasted');
+      await tester.pumpWidget(
+        buildEditor(rows: 2, columnCount: 2, omitCellsForSelection: true),
+      );
+      await tester.pumpAndSettle();
+      await focusClipboardCell(tester, 50);
+      await sendClipboardShortcut(tester, LogicalKeyboardKey.keyV);
+
+      expect(edits, hasLength(1));
+      expect((edits.single.value as SemiTextCell).data, 'pasted');
     });
 
     testWidgets(
@@ -7529,7 +7566,7 @@ void main() {
       );
       tester.binding.pipelineOwner.semanticsOwner!.performAction(
         cell.id,
-        SemanticsAction.focus,
+        SemanticsAction.didGainAccessibilityFocus,
       );
       await tester.pumpAndSettle();
       expect(focused, [const SemiItem(0, 1)]);

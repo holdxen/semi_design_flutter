@@ -131,6 +131,15 @@ void main() {
           'editor.action.commentLine');
       expect(linux.resolve(chord(EditorKey.slash, ctrl: true)),
           'editor.action.commentLine');
+      expect(mac.resolve(chord(EditorKey.tab, shift: true)), 'outdent');
+      expect(mac.resolve(chord(EditorKey.keyA, alt: true, shift: true)),
+          'editor.action.blockComment');
+      expect(linux.resolve(chord(EditorKey.keyK, ctrl: true, shift: true)),
+          'editor.action.deleteLines');
+      expect(mac.resolve(chord(EditorKey.arrowUp, alt: true)),
+          'editor.action.moveLinesUpAction');
+      expect(linux.resolve(chord(EditorKey.arrowDown, alt: true, shift: true)),
+          'editor.action.copyLinesDownAction');
     });
 
     test('select all and history', () {
