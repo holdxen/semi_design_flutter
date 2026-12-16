@@ -25,14 +25,15 @@ abstract final class LayerGeometryFromScroll {
     required Size viewport,
     required double contentLeft,
     required Document document,
+    int? viewLineCount,
     double paddingTop = 0,
   }) {
-    final ({int startLineNumber, int endLineNumber}) range =
-        metrics.visibleRowRange(
-      scrollTop: scrollTop,
-      viewportHeight: viewport.height,
-      totalLines: document.getLineCount(),
-    );
+    final ({int startLineNumber, int endLineNumber}) range = metrics
+        .visibleRowRange(
+          scrollTop: scrollTop,
+          viewportHeight: viewport.height,
+          totalLines: viewLineCount ?? document.getLineCount(),
+        );
 
     return EditorLayerGeometry(
       viewport: viewport,

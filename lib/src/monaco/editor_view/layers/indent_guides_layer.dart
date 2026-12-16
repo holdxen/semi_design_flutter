@@ -15,6 +15,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/painting.dart' show Offset, Paint, PaintingStyle;
 
 import '../editor_layer.dart';
+import '../view_model.dart';
 
 /// The indent guides for one painted row.
 ///
@@ -133,7 +134,20 @@ List<IndentGuideRow> computeSimpleIndentGuides(
   final int caretLine = context.selection.startLineNumber;
   final int caretColumn = context.selection.startColumn;
 
-  for (int line = g.firstVisibleLine; line <= g.lastVisibleLine; line++) {
+  final ViewModel? viewModel = context.viewModel;
+  for (int row = g.firstVisibleLine; row <= g.lastVisibleLine; row++) {
+    final int line;
+    if (viewModel != null) {
+      if (row > viewModel.viewLineCount) break;
+      final int modelLine = viewModel.getLine(row).modelLineNumber;
+      // Wrapped continuation rows do not repeat the indent guides.
+      if (row > 1 && viewModel.getLine(row - 1).modelLineNumber == modelLine) {
+        continue;
+      }
+      line = modelLine;
+    } else {
+      line = row;
+    }
     if (line > context.document.getLineCount()) break;
     final String content = context.document.getLineContent(line);
     final int indent = _leadingWhitespaceLength(content);
@@ -158,11 +172,7 @@ List<IndentGuideRow> computeSimpleIndentGuides(
     }
 
     rows.add(
-      IndentGuideRow(
-        lineNumber: line,
-        levels: levels,
-        activeLevel: activeLevel,
-      ),
+      IndentGuideRow(lineNumber: row, levels: levels, activeLevel: activeLevel),
     );
   }
 

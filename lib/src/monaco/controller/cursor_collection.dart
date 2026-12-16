@@ -115,6 +115,8 @@ class CursorCollection {
     bool extend = false,
     int viewportLines = 0,
     String wordSeparators = usualWordSeparators,
+    Position Function(Position position, CursorColumnMemory memory)?
+    positionMover,
   }) {
     bool changed = false;
     for (final CursorState cursor in _states) {
@@ -132,14 +134,15 @@ class CursorCollection {
           ? (move == CursorMove.left
                 ? Position(old.startLineNumber, old.startColumn)
                 : Position(old.endLineNumber, old.endColumn))
-          : moveCursor(
-              document,
-              before,
-              move: move,
-              memory: cursor.columnMemory,
-              viewportLines: viewportLines,
-              wordSeparators: wordSeparators,
-            );
+          : (positionMover?.call(before, cursor.columnMemory) ??
+                moveCursor(
+                  document,
+                  before,
+                  move: move,
+                  memory: cursor.columnMemory,
+                  viewportLines: viewportLines,
+                  wordSeparators: wordSeparators,
+                ));
       if (collapseToEdge) cursor.columnMemory.clear();
       if (!collapseToEdge && next == before) continue;
       final Selection updated = extend

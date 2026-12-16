@@ -1351,6 +1351,60 @@ void main() {
         expect(rowBg(tester, 'B'), isNotNull);
       });
 
+      testWidgets('selectedKeys 受控（单选）：点击只回调，不改内部高亮', (tester) async {
+        final changes = <Set<String>>[];
+        final resolved = const SemiTreeThemeData().resolve(
+          const SemiThemeData.light(),
+        );
+        await pumpTree(
+          tester,
+          SemiTree(
+            treeData: data,
+            defaultExpandAll: true,
+            selectedKeys: const <String>['b'],
+            onSelectionChange: changes.add,
+          ),
+        );
+
+        await tapRow(tester, 'D');
+        expect(changes, [<String>{'d'}]);
+        // 受控：B 保持选中底色，D 不被内部改成选中。
+        expect(rowBg(tester, 'B'), resolved.colorTreeOptionBgActive);
+        expect(rowBg(tester, 'D'), isNot(resolved.colorTreeOptionBgActive));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('selectedKeys 受控（checkbox）：点击只回调，不改内部勾选', (tester) async {
+        final changes = <Set<String>>[];
+        await pumpTree(
+          tester,
+          SemiTree(
+            treeData: data,
+            defaultExpandAll: true,
+            multiple: true,
+            selectedKeys: const <String>['b'],
+            onSelectionChange: changes.add,
+          ),
+        );
+
+        await tapRow(tester, 'D');
+        expect(changes, [<String>{'d'}]);
+        var boxes = tester
+            .widgetList<SemiCheckbox>(find.byType(SemiCheckbox))
+            .toList();
+        // 行序：A B C D；受控时点击 D 不应改动内部 checked 状态。
+        expect(boxes[3].checked, isFalse);
+
+        // 第二次点击仍基于受控状态得到同样结果（若内部已翻转会变成空集）。
+        await tapRow(tester, 'D');
+        expect(changes.last, <String>{'d'});
+        boxes = tester
+            .widgetList<SemiCheckbox>(find.byType(SemiCheckbox))
+            .toList();
+        expect(boxes[3].checked, isFalse);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('renderLabelWithState 拿得到 selected / level / expanded', (
         tester,
       ) async {

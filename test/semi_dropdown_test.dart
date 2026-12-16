@@ -727,6 +727,40 @@ void main() {
       await tester.pump();
       expect(log, [true, false]);
     });
+
+    testWidgets('controlled visible syncs the expanded semantics', (
+      tester,
+    ) async {
+      final visible = ValueNotifier<bool>(false);
+      addTearDown(visible.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, value, _) => SemiDropdown(
+              trigger: SemiTooltipTrigger.click,
+              motion: false,
+              visible: value,
+              onVisibleChange: (_) {},
+              menu: const [SemiDropdownItemData(name: 'Item A')],
+              child: _trigger('open'),
+            ),
+          ),
+        ),
+      );
+      Semantics expandedSemantics() => tester.widget<Semantics>(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.expanded != null,
+        ),
+      );
+      expect(expandedSemantics().properties.expanded, isFalse);
+      visible.value = true;
+      await tester.pump();
+      expect(expandedSemantics().properties.expanded, isTrue);
+      visible.value = false;
+      await tester.pump();
+      expect(expandedSemantics().properties.expanded, isFalse);
+    });
   });
 
   group('nested dropdowns', () {
@@ -855,6 +889,36 @@ void main() {
       final triggerRect = tester.getRect(_triggerBox('child'));
       final popupRect = tester.getRect(find.byKey(_kInnerPopup));
       expect(popupRect.top - triggerRect.bottom, 2);
+    });
+
+    testWidgets('a disabled submenu row does not open on hover', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          SemiDropdown(
+            trigger: SemiTooltipTrigger.click,
+            motion: false,
+            menu: const [
+              SemiDropdownSubmenuItemData(
+                name: 'More',
+                disabled: true,
+                children: [SemiDropdownItemData(name: 'Nested')],
+              ),
+            ],
+            child: _trigger('open'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await _settle(tester);
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.text('More')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await _settle(tester);
+      expect(find.text('Nested'), findsNothing);
     });
   });
 

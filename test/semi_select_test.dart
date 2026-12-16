@@ -225,6 +225,63 @@ void main() {
       expect(triggerText('zzz'), findsNothing);
     });
 
+    testWidgets('uncontrolled selection survives an options refresh', (
+      tester,
+    ) async {
+      var options = const <SemiSelectOption>[
+        SemiSelectOption(value: 'a', label: 'A'),
+        SemiSelectOption(value: 'b', label: 'B'),
+      ];
+      late StateSetter setState;
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setS) {
+              setState = setS;
+              return SemiSelect(placeholder: 'pick', options: options);
+            },
+          ),
+        ),
+      );
+      await tester.tap(triggerText('pick'));
+      await _settle(tester);
+      await tester.tap(panelText('A'));
+      await _settle(tester);
+      expect(triggerText('A'), findsOneWidget);
+      // A remote search typically replaces options with fresh instances.
+      setState(() {
+        options = const [
+          SemiSelectOption(value: 'a', label: 'A2'),
+          SemiSelectOption(value: 'b', label: 'B2'),
+          SemiSelectOption(value: 'c', label: 'C2'),
+        ];
+      });
+      await _settle(tester);
+      expect(triggerText('A2'), findsOneWidget);
+      expect(triggerText('pick'), findsNothing);
+    });
+
+    testWidgets('deselectAll updates an uncontrolled single select', (
+      tester,
+    ) async {
+      final controller = SemiSelectController();
+      await tester.pumpWidget(
+        _app(
+          SemiSelect(
+            controller: controller,
+            defaultValue: 'a',
+            placeholder: 'pick',
+            options: _flatOptions,
+          ),
+        ),
+      );
+      expect(triggerText('A'), findsOneWidget);
+      controller.deselectAll();
+      await _settle(tester);
+      expect(triggerText('A'), findsNothing);
+      expect(triggerText('pick'), findsOneWidget);
+    });
+
     testWidgets('onChanged is diff-gated: re-selecting the same value is '
         'silent', (tester) async {
       final log = <String>[];

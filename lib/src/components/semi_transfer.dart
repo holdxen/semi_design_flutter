@@ -825,7 +825,11 @@ class _SemiTransferState extends State<SemiTransfer> {
     setState(() {
       _inputValue = input;
       _searchResult = result;
-      if (_hasPagination) _leftCurrentPage = 1;
+      // A controlled currentPage comes from the parent and must not be
+      // overridden by a local search reset.
+      if (_hasPagination && widget.pagination?.currentPage == null) {
+        _leftCurrentPage = 1;
+      }
       // 手动 search() 路径同步输入框文本；用户输入路径文本已一致。
       if (_inputController.text != input) {
         _inputController.text = input;

@@ -513,7 +513,17 @@ class _SemiSelectState extends State<SemiSelect> {
         (!listEquals(oldWidget.options, widget.options) ||
             !listEquals(oldWidget.groups, widget.groups))) {
       _collectOptions();
-      _syncSelections(previous: _selections);
+      if (_isControlled) {
+        _syncSelections(previous: _selections);
+      } else {
+        // Upstream `handleOptionListChangeHadDefaultValue`: an uncontrolled
+        // selection survives an options refresh; only its option entries are
+        // re-resolved (a removed value keeps its previous entry).
+        _selections = [
+          for (final value in _valuesOf(_selections))
+            _entryFor(value, _selections),
+        ];
+      }
       _repositionKey += 1;
       setState(_resetFocusIndex);
     }
@@ -929,7 +939,7 @@ class _SemiSelectState extends State<SemiSelect> {
       _commitMultiple(const []);
     } else {
       final changed = _diffSingle(null);
-      if (!_isControlled) _selections = [];
+      if (!_isControlled) setState(() => _selections = []);
       if (changed) widget.onChanged?.call(null);
     }
     widget.onClear?.call();
@@ -947,7 +957,7 @@ class _SemiSelectState extends State<SemiSelect> {
       _commitMultiple(const []);
     } else {
       final changed = _diffSingle(null);
-      if (!_isControlled) _selections = [];
+      if (!_isControlled) setState(() => _selections = []);
       if (changed) widget.onChanged?.call(null);
     }
     if (_open) _repositionKey += 1;

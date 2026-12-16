@@ -1405,9 +1405,10 @@ class _SemiTreeState extends State<SemiTree> {
     widget.onChange?.call(
       widget.onChangeWithObject ? entity.data : _getValueOrKey(entity.data),
     );
-    if (!_valueControlled) {
+    if (!_valueControlled && !_selectionControlled) {
       setState(() => _selectedKeys = next);
     }
+    widget.onSelectionChange?.call(<String>{key});
   }
 
   void _handleMultipleSelect(_TreeEntity entity) {
@@ -1426,9 +1427,10 @@ class _SemiTreeState extends State<SemiTree> {
       target = key;
       widget.onSelect?.call(target, targetStatus, entity.data);
       _notifyMultipleValue(next);
-      if (!_valueControlled) {
+      if (!_valueControlled && !_selectionControlled) {
         setState(() => _realChecked = next);
       }
+      widget.onSelectionChange?.call(next);
       return;
     }
     final checked = _checked.contains(key);
@@ -1438,12 +1440,13 @@ class _SemiTreeState extends State<SemiTree> {
         : _checkedForUnchecked(key);
     widget.onSelect?.call(key, targetStatus, entity.data);
     _notifyMultipleValue(result.$1);
-    if (!_valueControlled) {
+    if (!_valueControlled && !_selectionControlled) {
       setState(() {
         _checked = result.$1;
         _halfChecked = result.$2;
       });
     }
+    widget.onSelectionChange?.call(result.$1);
   }
 
   List<String> _motionKeysFor(String key, Set<String> expandedKeys) {

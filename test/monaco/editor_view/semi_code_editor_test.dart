@@ -2,6 +2,7 @@
 // programmatic text updates, callbacks, ownership and internal/external
 // controller modes. Text input/IME behavior is covered by the input-bridge tests.
 import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsHandle, SemanticsNode;
@@ -45,15 +46,15 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 Widget _host(Widget child) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: MediaQuery(
-        data: const MediaQueryData(),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(width: 500, height: 240, child: child),
-        ),
-      ),
-    );
+  textDirection: TextDirection.ltr,
+  child: MediaQuery(
+    data: const MediaQueryData(),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: 500, height: 240, child: child),
+    ),
+  ),
+);
 
 int _rowCount(WidgetTester tester) =>
     tester.widgetList(find.byType(EditorLineWidget)).length;
@@ -64,11 +65,16 @@ class _TestCompletionProvider implements CompletionProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async =>
-      const CompletionList(items: <CompletionItem>[
-        CompletionItem(label: 'alpha', detail: 'word', documentation: 'alpha doc'),
-        CompletionItem(label: 'beta'),
-      ]);
+  ) async => const CompletionList(
+    items: <CompletionItem>[
+      CompletionItem(
+        label: 'alpha',
+        detail: 'word',
+        documentation: 'alpha doc',
+      ),
+      CompletionItem(label: 'beta'),
+    ],
+  );
 }
 
 class _TestSignatureProvider implements SignatureHelpProvider {
@@ -77,16 +83,17 @@ class _TestSignatureProvider implements SignatureHelpProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async =>
-      const SignatureHelp(signatures: <SignatureInformation>[
-        SignatureInformation(
-          label: 'foo(int a, String b)',
-          parameters: <ParameterInformation>[
-            ParameterInformation(label: 'int a'),
-            ParameterInformation(label: 'String b'),
-          ],
-        ),
-      ]);
+  ) async => const SignatureHelp(
+    signatures: <SignatureInformation>[
+      SignatureInformation(
+        label: 'foo(int a, String b)',
+        parameters: <ParameterInformation>[
+          ParameterInformation(label: 'int a'),
+          ParameterInformation(label: 'String b'),
+        ],
+      ),
+    ],
+  );
 }
 
 class _TestSnippetCompletionProvider implements CompletionProvider {
@@ -95,14 +102,15 @@ class _TestSnippetCompletionProvider implements CompletionProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async =>
-      const CompletionList(items: <CompletionItem>[
-        CompletionItem(
-          label: 'snip',
-          insertText: r'${1:name} = ${2:value}$0',
-          kind: CompletionItemKind.snippet,
-        ),
-      ]);
+  ) async => const CompletionList(
+    items: <CompletionItem>[
+      CompletionItem(
+        label: 'snip',
+        insertText: r'${1:name} = ${2:value}$0',
+        kind: CompletionItemKind.snippet,
+      ),
+    ],
+  );
 }
 
 class _TestSymbolProvider implements DocumentSymbolProvider {
@@ -110,15 +118,14 @@ class _TestSymbolProvider implements DocumentSymbolProvider {
   Future<List<DocumentSymbol>?> provideDocumentSymbols(
     Document model,
     CancellationToken token,
-  ) async =>
-      <DocumentSymbol>[
-        DocumentSymbol(
-          name: 'main',
-          kind: 'function',
-          range: Range(2, 1, 2, 5),
-          selectionRange: Range(2, 1, 2, 5),
-        ),
-      ];
+  ) async => <DocumentSymbol>[
+    DocumentSymbol(
+      name: 'main',
+      kind: 'function',
+      range: Range(2, 1, 2, 5),
+      selectionRange: Range(2, 1, 2, 5),
+    ),
+  ];
 }
 
 class _TestDefinitionProvider implements DefinitionProvider {
@@ -127,10 +134,7 @@ class _TestDefinitionProvider implements DefinitionProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async =>
-      <MonacoLocation>[
-        MonacoLocation(range: Range(2, 1, 2, 4)),
-      ];
+  ) async => <MonacoLocation>[MonacoLocation(range: Range(2, 1, 2, 4))];
 }
 
 class _TestReferenceProvider implements ReferenceProvider {
@@ -140,11 +144,10 @@ class _TestReferenceProvider implements ReferenceProvider {
     Position position,
     CancellationToken token, {
     required bool includeDeclaration,
-  }) async =>
-      <MonacoLocation>[
-        MonacoLocation(range: Range(1, 1, 1, 4)),
-        MonacoLocation(range: Range(2, 1, 2, 4)),
-      ];
+  }) async => <MonacoLocation>[
+    MonacoLocation(range: Range(1, 1, 1, 4)),
+    MonacoLocation(range: Range(2, 1, 2, 4)),
+  ];
 }
 
 class _TestCodeActionProvider implements CodeActionProvider {
@@ -153,16 +156,15 @@ class _TestCodeActionProvider implements CodeActionProvider {
     Document model,
     Range range,
     CancellationToken token,
-  ) async =>
-      <CodeAction>[
-        CodeAction(
-          title: 'Fix it',
-          kind: 'quickfix',
-          edit: <MonacoTextEdit>[
-            MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'bar'),
-          ],
-        ),
-      ];
+  ) async => <CodeAction>[
+    CodeAction(
+      title: 'Fix it',
+      kind: 'quickfix',
+      edit: <MonacoTextEdit>[
+        MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'bar'),
+      ],
+    ),
+  ];
 }
 
 class _TestRenameProvider implements RenameProvider {
@@ -172,10 +174,9 @@ class _TestRenameProvider implements RenameProvider {
     Position position,
     String newName,
     CancellationToken token,
-  ) async =>
-      <MonacoTextEdit>[
-        MonacoTextEdit(range: Range(1, 1, 1, 4), newText: newName),
-      ];
+  ) async => <MonacoTextEdit>[
+    MonacoTextEdit(range: Range(1, 1, 1, 4), newText: newName),
+  ];
 }
 
 class _TestCrossModelDefinitionProvider implements DefinitionProvider {
@@ -184,13 +185,9 @@ class _TestCrossModelDefinitionProvider implements DefinitionProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async =>
-      <MonacoLocation>[
-        MonacoLocation(
-          uri: 'file:///other.dart',
-          range: Range(3, 1, 3, 4),
-        ),
-      ];
+  ) async => <MonacoLocation>[
+    MonacoLocation(uri: 'file:///other.dart', range: Range(3, 1, 3, 4)),
+  ];
 }
 
 class _TestWorkspaceSymbolProvider implements WorkspaceSymbolProvider {
@@ -198,14 +195,13 @@ class _TestWorkspaceSymbolProvider implements WorkspaceSymbolProvider {
   Future<List<WorkspaceSymbol>?> provideWorkspaceSymbols(
     String query,
     CancellationToken token,
-  ) async =>
-      <WorkspaceSymbol>[
-        WorkspaceSymbol(
-          name: 'main',
-          kind: 'function',
-          location: MonacoLocation(range: Range(1, 1, 1, 4)),
-        ),
-      ];
+  ) async => <WorkspaceSymbol>[
+    WorkspaceSymbol(
+      name: 'main',
+      kind: 'function',
+      location: MonacoLocation(range: Range(1, 1, 1, 4)),
+    ),
+  ];
 }
 
 class _TestInlineCompletionProvider implements InlineCompletionProvider {
@@ -214,10 +210,11 @@ class _TestInlineCompletionProvider implements InlineCompletionProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async =>
-      const InlineCompletionList(items: <MonacoInlineCompletion>[
-        MonacoInlineCompletion(insertText: ' world'),
-      ]);
+  ) async => const InlineCompletionList(
+    items: <MonacoInlineCompletion>[
+      MonacoInlineCompletion(insertText: ' world'),
+    ],
+  );
 }
 
 class _TestWideDocumentLinkProvider implements DocumentLinkProvider {
@@ -225,13 +222,12 @@ class _TestWideDocumentLinkProvider implements DocumentLinkProvider {
   Future<List<MonacoDocumentLink>?> provideDocumentLinks(
     Document model,
     CancellationToken token,
-  ) async =>
-      <MonacoDocumentLink>[
-        MonacoDocumentLink(
-          range: Range(1, 1, 1, 10),
-          target: 'https://example.com',
-        ),
-      ];
+  ) async => <MonacoDocumentLink>[
+    MonacoDocumentLink(
+      range: Range(1, 1, 1, 10),
+      target: 'https://example.com',
+    ),
+  ];
 }
 
 class _TestDocumentLinkProvider implements DocumentLinkProvider {
@@ -239,13 +235,9 @@ class _TestDocumentLinkProvider implements DocumentLinkProvider {
   Future<List<MonacoDocumentLink>?> provideDocumentLinks(
     Document model,
     CancellationToken token,
-  ) async =>
-      <MonacoDocumentLink>[
-        MonacoDocumentLink(
-          range: Range(1, 1, 1, 3),
-          target: 'https://example.com',
-        ),
-      ];
+  ) async => <MonacoDocumentLink>[
+    MonacoDocumentLink(range: Range(1, 1, 1, 3), target: 'https://example.com'),
+  ];
 }
 
 class _TestInlayHintProvider implements InlayHintProvider {
@@ -254,14 +246,13 @@ class _TestInlayHintProvider implements InlayHintProvider {
     Document model,
     Range range,
     CancellationToken token,
-  ) async =>
-      const <MonacoInlayHint>[
-        MonacoInlayHint(
-          position: Position(1, 4),
-          label: ': int',
-          kind: InlayHintKind.type,
-        ),
-      ];
+  ) async => const <MonacoInlayHint>[
+    MonacoInlayHint(
+      position: Position(1, 4),
+      label: ': int',
+      kind: InlayHintKind.type,
+    ),
+  ];
 }
 
 class _TestColorProvider implements DocumentColorProvider {
@@ -269,13 +260,12 @@ class _TestColorProvider implements DocumentColorProvider {
   Future<List<MonacoColorInformation>?> provideDocumentColors(
     Document model,
     CancellationToken token,
-  ) async =>
-      <MonacoColorInformation>[
-        MonacoColorInformation(
-          range: Range(1, 1, 1, 7),
-          color: const MonacoColor(0xFFFF0000),
-        ),
-      ];
+  ) async => <MonacoColorInformation>[
+    MonacoColorInformation(
+      range: Range(1, 1, 1, 7),
+      color: const MonacoColor(0xFFFF0000),
+    ),
+  ];
 }
 
 class _TestCodeLensProvider implements CodeLensProvider {
@@ -283,13 +273,12 @@ class _TestCodeLensProvider implements CodeLensProvider {
   Future<List<MonacoCodeLens>?> provideCodeLenses(
     Document model,
     CancellationToken token,
-  ) async =>
-      <MonacoCodeLens>[
-        MonacoCodeLens(
-          range: Range(1, 1, 1, 5),
-          command: const MonacoCommand(id: 'refs', title: '1 reference'),
-        ),
-      ];
+  ) async => <MonacoCodeLens>[
+    MonacoCodeLens(
+      range: Range(1, 1, 1, 5),
+      command: const MonacoCommand(id: 'refs', title: '1 reference'),
+    ),
+  ];
 }
 
 class _TestSemanticTokensProvider implements SemanticTokensProvider {
@@ -301,15 +290,11 @@ class _TestSemanticTokensProvider implements SemanticTokensProvider {
   Future<SemanticTokens?> provideDocumentSemanticTokens(
     Document model,
     CancellationToken token,
-  ) async =>
-      const SemanticTokens(data: <SemanticToken>[
-        SemanticToken(
-          line: 0,
-          character: 0,
-          length: 3,
-          tokenType: 'keyword',
-        ),
-      ]);
+  ) async => const SemanticTokens(
+    data: <SemanticToken>[
+      SemanticToken(line: 0, character: 0, length: 3, tokenType: 'keyword'),
+    ],
+  );
 }
 
 class _TestMultiWordInlineProvider implements InlineCompletionProvider {
@@ -318,15 +303,20 @@ class _TestMultiWordInlineProvider implements InlineCompletionProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async =>
-      const InlineCompletionList(items: <MonacoInlineCompletion>[
-        MonacoInlineCompletion(insertText: ' foo bar'),
-      ]);
+  ) async => const InlineCompletionList(
+    items: <MonacoInlineCompletion>[
+      MonacoInlineCompletion(insertText: ' foo bar'),
+    ],
+  );
 }
 
 class _TestHoverProvider implements HoverProvider {
   @override
-  Future<MonacoHover?> provideHover(Document model, Position position, CancellationToken token) async {
+  Future<MonacoHover?> provideHover(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
     return const MonacoHover(contents: 'Tip');
   }
 }
@@ -338,8 +328,10 @@ void main() {
     await tester.pumpWidget(_host(const SemiCodeEditor(text: 'one\ntwo')));
     await tester.pump();
     expect(_rowCount(tester), 2);
-    expect(find.byKey(const ValueKey<String>('editor-line-number-gutter')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('editor-line-number-gutter')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('internal text prop updates edit the same document', (
@@ -349,34 +341,49 @@ void main() {
     await tester.pump();
     expect(_rowCount(tester), 1);
 
-    await tester.pumpWidget(_host(const SemiCodeEditor(text: 'one\ntwo\nthree')));
+    await tester.pumpWidget(
+      _host(const SemiCodeEditor(text: 'one\ntwo\nthree')),
+    );
     await tester.pump();
     expect(_rowCount(tester), 3);
   });
 
   testWidgets('options control the gutter', (WidgetTester tester) async {
-    await tester.pumpWidget(_host(const SemiCodeEditor(
-      text: 'one',
-      options: MonacoEditorOptions(lineNumbers: false),
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          text: 'one',
+          options: MonacoEditorOptions(lineNumbers: false),
+        ),
+      ),
+    );
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('editor-line-number-gutter')),
-        findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('editor-line-number-gutter')),
+      findsNothing,
+    );
 
-    await tester.pumpWidget(_host(const SemiCodeEditor(
-      text: 'one',
-      options: MonacoEditorOptions(lineNumbers: true),
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          text: 'one',
+          options: MonacoEditorOptions(lineNumbers: true),
+        ),
+      ),
+    );
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('editor-line-number-gutter')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('editor-line-number-gutter')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('external controller drives selection callbacks and keys', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\ndef');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
@@ -384,80 +391,97 @@ void main() {
     final List<List<Selection>> allChanges = <List<Selection>>[];
     final List<bool> focusChanges = <bool>[];
 
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      onSelectionChanged: primaryChanges.add,
-      onSelectionsChanged: allChanges.add,
-      onFocusChanged: focusChanges.add,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          onSelectionChanged: primaryChanges.add,
+          onSelectionsChanged: allChanges.add,
+          onFocusChanged: focusChanges.add,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
-    expect(controller.primarySelection,
-        Selection.collapsed(const Position(1, 2)));
+    expect(
+      controller.primarySelection,
+      Selection.collapsed(const Position(1, 2)),
+    );
     expect(primaryChanges.last, Selection.collapsed(const Position(1, 2)));
-    expect(allChanges.last, <Selection>[Selection.collapsed(const Position(1, 2))]);
+    expect(allChanges.last, <Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
     expect(focusChanges, isNotEmpty);
     expect(focusChanges.last, isTrue);
   });
 
-  testWidgets('programmatic value changes do not call onChanged, user undo does', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
-    final FocusNode focus = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focus.dispose);
-    final List<String> changed = <String>[];
+  testWidgets(
+    'programmatic value changes do not call onChanged, user undo does',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      final List<String> changed = <String>[];
 
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      onChanged: changed.add,
-    )));
-    await tester.pump();
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            focusNode: focus,
+            onChanged: changed.add,
+          ),
+        ),
+      );
+      await tester.pump();
 
-    controller.value = 'abcd';
-    await tester.pump();
-    expect(changed, isEmpty);
-    expect(_rowCount(tester), 1);
+      controller.value = 'abcd';
+      await tester.pump();
+      expect(changed, isEmpty);
+      expect(_rowCount(tester), 1);
 
-    focus.requestFocus();
-    await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
-    expect(controller.value, 'abc');
-    expect(changed, <String>['abc']);
-  });
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(controller.value, 'abc');
+      expect(changed, <String>['abc']);
+    },
+  );
 
   group('input bridge', inputTests);
 
   testWidgets('Ctrl+F opens the find bar, searches and highlights', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar foo',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -466,8 +490,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    final Finder searchField =
-        find.byKey(const ValueKey<String>('monaco-find-search'));
+    final Finder searchField = find.byKey(
+      const ValueKey<String>('monaco-find-search'),
+    );
     expect(searchField, findsOneWidget);
 
     await tester.enterText(searchField, 'foo');
@@ -484,22 +509,25 @@ void main() {
   testWidgets('find replace all replaces matches and is undoable', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar foo',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -526,66 +554,73 @@ void main() {
     expect(controller.value, 'foo bar foo');
   });
 
-  testWidgets('find-in-selection toggle limits matches to the original selection', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo foo foo');
-    final FocusNode focus = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focus.dispose);
-    controller.setSelections(<Selection>[Selection(1, 1, 1, 8)]);
+  testWidgets(
+    'find-in-selection toggle limits matches to the original selection',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo foo foo',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 8)]);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 500,
+              height: 240,
+              child: SemiCodeEditor(controller: controller, focusNode: focus),
+            ),
+          ),
         ),
-      ),
-    ));
-    await tester.pump();
-    focus.requestFocus();
-    await tester.pump();
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('monaco-find-search')),
-      'foo',
-    );
-    await tester.pump();
-    expect(find.text('1/3'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-find-search')),
+        'foo',
+      );
+      await tester.pump();
+      expect(find.text('1/3'), findsOneWidget);
 
-    await tester.tap(find.text('选区'));
-    await tester.pump();
-    expect(find.text('1/2'), findsOneWidget);
-  });
+      await tester.tap(find.text('选区'));
+      await tester.pump();
+      expect(find.text('1/2'), findsOneWidget);
+    },
+  );
 
   testWidgets('Escape closes the find bar and Ctrl+F seeds from selection', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
     controller.setSelections(<Selection>[Selection(1, 5, 1, 8)]);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -601,8 +636,10 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-find-search')),
-        findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-find-search')),
+      findsNothing,
+    );
   });
 
   testWidgets('placeholder is shown only while the document is empty', (
@@ -610,7 +647,7 @@ void main() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: '',
-      options: const MonacoEditorOptions(placeholder: '开始输入'),
+      options: MonacoEditorOptions(placeholder: '开始输入'),
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
@@ -627,7 +664,7 @@ void main() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'abc',
-      options: const MonacoEditorOptions(rulers: <int>[10, 20]),
+      options: MonacoEditorOptions(rulers: <int>[10, 20]),
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
@@ -645,7 +682,7 @@ void main() {
     final MonacoEditorController controller = MonacoEditorController(
       text: '',
       languageId: 'dart',
-      options: const MonacoEditorOptions(autoClosingBrackets: false),
+      options: MonacoEditorOptions(autoClosingBrackets: false),
     );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
@@ -661,15 +698,21 @@ void main() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'a b\tc',
-      options: const MonacoEditorOptions(renderWhitespace: true),
+      options: MonacoEditorOptions(
+        renderWhitespace: MonacoRenderWhitespace.all,
+      ),
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
     await tester.pump();
 
-    final List<EditorLineWidget> rows =
-        tester.widgetList<EditorLineWidget>(find.byType(EditorLineWidget)).toList();
-    expect(rows.any((EditorLineWidget row) => row.line.text == 'a·b→c'), isTrue);
+    final List<EditorLineWidget> rows = tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .toList();
+    expect(
+      rows.any((EditorLineWidget row) => row.line.text == 'a·b→c'),
+      isTrue,
+    );
   });
 
   testWidgets('minimap is shown only when the option is enabled', (
@@ -677,12 +720,15 @@ void main() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'one\ntwo\nthree',
-      options: const MonacoEditorOptions(minimap: true),
+      options: MonacoEditorOptions(minimap: true),
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-minimap')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-minimap')),
+      findsOneWidget,
+    );
 
     controller.options = controller.options.copyWith(minimap: false);
     await tester.pump();
@@ -692,27 +738,33 @@ void main() {
   testWidgets('right click opens the context menu and runs commands', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
 
     final Offset topLeft = tester.getTopLeft(find.byType(SemiCodeEditor));
-    await tester.tapAt(topLeft + const Offset(70, 20),
-        buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+    await tester.tapAt(
+      topLeft + const Offset(70, 20),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
     await tester.pump();
     expect(find.text('全选'), findsOneWidget);
     await tester.tap(find.text('全选'));
@@ -724,22 +776,25 @@ void main() {
   testWidgets('find history cycles through previous searches', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar baz');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar baz',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -749,8 +804,9 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
 
-    final Finder searchField =
-        find.byKey(const ValueKey<String>('monaco-find-search'));
+    final Finder searchField = find.byKey(
+      const ValueKey<String>('monaco-find-search'),
+    );
     await tester.enterText(searchField, 'foo');
     await tester.pump();
     await tester.tap(find.text('↓'));
@@ -771,71 +827,82 @@ void main() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'one\ntwo',
-      options: const MonacoEditorOptions(glyphMargin: true),
+      options: MonacoEditorOptions(glyphMargin: true),
     );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      glyphMarkers: const <EditorGlyphMarker>[
-        EditorGlyphMarker(lineNumber: 2, color: Color(0xFFE53935)),
-      ],
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          glyphMarkers: const <EditorGlyphMarker>[
+            EditorGlyphMarker(lineNumber: 2, color: Color(0xFFE53935)),
+          ],
+        ),
+      ),
+    );
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-glyph-margin')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-glyph-margin')),
+      findsOneWidget,
+    );
 
     controller.options = controller.options.copyWith(glyphMargin: false);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-glyph-margin')),
-        findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-glyph-margin')),
+      findsNothing,
+    );
   });
 
-  testWidgets('find matches appear as overview ruler markers on the scrollbar', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller = MonacoEditorController(
-      text: List<String>.generate(40, (int i) => 'foo line $i').join('\n'),
-    );
-    final FocusNode focus = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focus.dispose);
+  testWidgets(
+    'find matches appear as overview ruler markers on the scrollbar',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: List<String>.generate(40, (int i) => 'foo line $i').join('\n'),
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 500,
+              height: 240,
+              child: SemiCodeEditor(controller: controller, focusNode: focus),
+            ),
+          ),
         ),
-      ),
-    ));
-    await tester.pump();
-    focus.requestFocus();
-    await tester.pump();
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('monaco-find-search')),
-      'foo',
-    );
-    await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-find-search')),
+        'foo',
+      );
+      await tester.pump();
 
-    final EditorScrollbar scrollbar = tester.widget<EditorScrollbar>(
-      find.byKey(const ValueKey<String>('editor-vertical-scrollbar')),
-    );
-    expect(scrollbar.markers, isNotEmpty);
-  });
+      final EditorScrollbar scrollbar = tester.widget<EditorScrollbar>(
+        find.byKey(const ValueKey<String>('editor-vertical-scrollbar')),
+      );
+      expect(scrollbar.markers, isNotEmpty);
+    },
+  );
 
   testWidgets('Ctrl+wheel zooms the font when mouseWheelZoom is enabled', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'abc',
-      options: const MonacoEditorOptions(mouseWheelZoom: true),
+      options: MonacoEditorOptions(mouseWheelZoom: true),
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
@@ -855,44 +922,52 @@ void main() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'class A {\n  void f() {\n    int x = 0;\n    int y = 1;\n    int z = 2;\n  }\n}',
-      options: const MonacoEditorOptions(stickyScroll: true),
+      options: MonacoEditorOptions(stickyScroll: true),
     );
     final EditorScrollState scroll = EditorScrollState();
     addTearDown(controller.dispose);
     addTearDown(scroll.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      scrollState: scroll,
-    )));
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+    );
     await tester.pump();
 
     scroll.setScrollPosition(top: 60);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
+      findsOneWidget,
+    );
     expect(find.text('class A {'), findsOneWidget);
   });
 
   testWidgets('content widgets are anchored to model positions', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'line1\nline2');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'line1\nline2',
+    );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      contentWidgets: <MonacoContentWidget>[
-        MonacoContentWidget(
-          id: 'cw',
-          position: const Position(2, 3),
-          builder: (BuildContext context) => const Text('CW'),
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          contentWidgets: <MonacoContentWidget>[
+            MonacoContentWidget(
+              id: 'cw',
+              position: const Position(2, 3),
+              builder: (BuildContext context) => const Text('CW'),
+            ),
+          ],
         ),
-      ],
-    )));
+      ),
+    );
     await tester.pump();
     expect(find.text('CW'), findsOneWidget);
     final Positioned positioned = tester.widget<Positioned>(
-      find.ancestor(of: find.text('CW'), matching: find.byType(Positioned)).first,
+      find
+          .ancestor(of: find.text('CW'), matching: find.byType(Positioned))
+          .first,
     );
     expect(positioned.top, isNotNull);
     expect(positioned.left, isNotNull);
@@ -901,20 +976,25 @@ void main() {
   testWidgets('overlay widgets stay fixed in the viewport', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      overlayWidgets: <MonacoOverlayWidget>[
-        MonacoOverlayWidget(
-          id: 'ow',
-          alignment: Alignment.topLeft,
-          offset: const Offset(6, 6),
-          builder: (BuildContext context) => const Text('OW'),
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          overlayWidgets: <MonacoOverlayWidget>[
+            MonacoOverlayWidget(
+              id: 'ow',
+              alignment: Alignment.topLeft,
+              offset: const Offset(6, 6),
+              builder: (BuildContext context) => const Text('OW'),
+            ),
+          ],
         ),
-      ],
-    )));
+      ),
+    );
     await tester.pump();
     expect(find.text('OW'), findsOneWidget);
   });
@@ -923,8 +1003,9 @@ void main() {
     WidgetTester tester,
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     addTearDown(controller.dispose);
     try {
       await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
@@ -943,22 +1024,25 @@ void main() {
   testWidgets('Ctrl+G opens goto line and jumps to the requested line', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'one\ntwo\nthree');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'one\ntwo\nthree',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -967,46 +1051,58 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    final Finder gotoField = find.byKey(const ValueKey<String>('monaco-goto-line'));
+    final Finder gotoField = find.byKey(
+      const ValueKey<String>('monaco-goto-line'),
+    );
     expect(gotoField, findsOneWidget);
 
     await tester.enterText(gotoField, '3');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(controller.primarySelection,
-        Selection.collapsed(const Position(3, 1)));
+    expect(
+      controller.primarySelection,
+      Selection.collapsed(const Position(3, 1)),
+    );
     expect(gotoField, findsNothing);
   });
 
   testWidgets('dropping text onto the editor inserts it at the caret', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'ab');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'ab',
+    );
     addTearDown(controller.dispose);
     controller.setSelections(<Selection>[
       Selection.collapsed(const Position(1, 2)),
     ]);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Row(
-          children: <Widget>[
-            Draggable<String>(
-              data: 'XY',
-              feedback: const SizedBox(width: 40, height: 20, child: Text('XY')),
-              child: const Text('drag'),
-            ),
-            Expanded(child: SemiCodeEditor(controller: controller)),
-          ],
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            children: <Widget>[
+              Draggable<String>(
+                data: 'XY',
+                feedback: const SizedBox(
+                  width: 40,
+                  height: 20,
+                  child: Text('XY'),
+                ),
+                child: const Text('drag'),
+              ),
+              Expanded(child: SemiCodeEditor(controller: controller)),
+            ],
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
 
-    final TestGesture gesture =
-        await tester.startGesture(tester.getCenter(find.text('drag')));
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(find.text('drag')),
+    );
     await tester.pump(const Duration(milliseconds: 100));
     await gesture.moveTo(tester.getCenter(find.byType(SemiCodeEditor)));
     await tester.pump(const Duration(milliseconds: 100));
@@ -1019,14 +1115,14 @@ void main() {
     WidgetTester tester,
   ) async {
     final MarkerService markers = MarkerService();
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\ndef');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
     addTearDown(markers.dispose);
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      markers: markers,
-    )));
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, markers: markers)),
+    );
     await tester.pump();
 
     markers.setMarkers(controller.model, 'lint', <MarkerData>[
@@ -1044,46 +1140,60 @@ void main() {
         .whereType<EditorContentDecorationsLayer>()
         .single;
     expect(
-      layer.decorations
-          .any((EditorDecoration d) => d.kind == EditorDecorationKind.underline),
+      layer.decorations.any(
+        (EditorDecoration d) => d.kind == EditorDecorationKind.underline,
+      ),
       isTrue,
     );
   });
 
-  testWidgets('completion suggestions appear after typing and accept with Enter', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller = MonacoEditorController(text: '');
-    final CompletionService service = CompletionService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _TestCompletionProvider(),
-    );
-    final FocusNode focus = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      completionService: service,
-    )));
-    await tester.pump();
-    focus.requestFocus();
-    await tester.pump();
-    _input(tester, 'a', caret: 1);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsOneWidget);
-    expect(find.text('alpha'), findsOneWidget);
-    expect(find.text('alpha doc'), findsOneWidget);
-    expect(find.text('beta'), findsNothing);
+  testWidgets(
+    'completion suggestions appear after typing and accept with Enter',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      final CompletionService service = CompletionService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _TestCompletionProvider(),
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            focusNode: focus,
+            completionService: service,
+          ),
+        ),
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
+      _input(tester, 'a', caret: 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-suggest')),
+        findsOneWidget,
+      );
+      expect(find.text('alpha'), findsOneWidget);
+      expect(find.text('alpha doc'), findsOneWidget);
+      expect(find.text('beta'), findsNothing);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(controller.value, 'alpha');
-    expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsNothing);
-  });
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(controller.value, 'alpha');
+      expect(
+        find.byKey(const ValueKey<String>('monaco-suggest')),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('signature help overlay appears after typing and closes on Esc', (
     WidgetTester tester,
@@ -1097,11 +1207,15 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      signatureHelpService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          signatureHelpService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1109,57 +1223,69 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-signature-help')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-signature-help')),
+      findsOneWidget,
+    );
     expect(find.text('foo(int a, String b)'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-signature-help')),
-        findsNothing);
-  });
-
-  testWidgets('accepting a snippet completion starts a navigable snippet session', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller = MonacoEditorController(text: '');
-    final CompletionService service = CompletionService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _TestSnippetCompletionProvider(),
+    expect(
+      find.byKey(const ValueKey<String>('monaco-signature-help')),
+      findsNothing,
     );
-    final FocusNode focus = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      completionService: service,
-    )));
-    await tester.pump();
-    focus.requestFocus();
-    await tester.pump();
-    _input(tester, 's', caret: 1);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump();
-    expect(find.text('snip'), findsOneWidget);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(controller.value, 'name = value');
-    expect(controller.primarySelection, Selection(1, 1, 1, 5));
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
-    expect(controller.primarySelection, Selection(1, 8, 1, 13));
   });
+
+  testWidgets(
+    'accepting a snippet completion starts a navigable snippet session',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      final CompletionService service = CompletionService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _TestSnippetCompletionProvider(),
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            focusNode: focus,
+            completionService: service,
+          ),
+        ),
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
+      _input(tester, 's', caret: 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.text('snip'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(controller.value, 'name = value');
+      expect(controller.primarySelection, Selection(1, 1, 1, 5));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(controller.primarySelection, Selection(1, 8, 1, 13));
+    },
+  );
 
   testWidgets('Ctrl+Shift+O opens the symbol picker and jumps to the symbol', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo\nmain()');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo\nmain()',
+    );
     final DocumentSymbolService service = DocumentSymbolService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1168,11 +1294,15 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      documentSymbolService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          documentSymbolService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1183,22 +1313,27 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-symbol-picker')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-symbol-picker')),
+      findsOneWidget,
+    );
     expect(find.text('main'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(controller.primarySelection, Selection(2, 1, 2, 5));
-    expect(find.byKey(const ValueKey<String>('monaco-symbol-picker')),
-        findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-symbol-picker')),
+      findsNothing,
+    );
   });
 
   testWidgets('F12 opens the definition picker and jumps to the location', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo\nbar');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo\nbar',
+    );
     final DefinitionService service = DefinitionService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1207,32 +1342,41 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      definitionService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          definitionService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.f12);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-location-picker')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      findsOneWidget,
+    );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(controller.primarySelection, Selection(2, 1, 2, 4));
-    expect(find.byKey(const ValueKey<String>('monaco-location-picker')),
-        findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      findsNothing,
+    );
   });
 
   testWidgets('Shift+F12 opens the reference picker with a title', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo\nfoo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo\nfoo',
+    );
     final ReferenceService service = ReferenceService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1241,11 +1385,15 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      referenceService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          referenceService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1254,8 +1402,10 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f12);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-location-picker')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      findsOneWidget,
+    );
     expect(find.text('引用'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -1266,8 +1416,9 @@ void main() {
   testWidgets('Ctrl+. opens the code action picker and applies its edit', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
     final CodeActionService service = CodeActionService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1276,11 +1427,15 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      codeActionService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          codeActionService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1289,22 +1444,27 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.period);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-code-action-picker')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-code-action-picker')),
+      findsOneWidget,
+    );
     expect(find.text('Fix it'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(controller.value, 'bar');
-    expect(find.byKey(const ValueKey<String>('monaco-code-action-picker')),
-        findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-code-action-picker')),
+      findsNothing,
+    );
   });
 
   testWidgets('F2 opens rename input and applies provider edits', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
     final RenameService service = RenameService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1313,27 +1473,31 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(
-            controller: controller,
-            focusNode: focus,
-            renameService: service,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(
+              controller: controller,
+              focusNode: focus,
+              renameService: service,
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.f2);
     await tester.pump();
-    final Finder renameField = find.byKey(const ValueKey<String>('monaco-rename-input'));
+    final Finder renameField = find.byKey(
+      const ValueKey<String>('monaco-rename-input'),
+    );
     expect(renameField, findsOneWidget);
     await tester.enterText(renameField, 'bar');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -1345,8 +1509,9 @@ void main() {
   testWidgets('cross-model definition locations invoke onOpenLocation', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
     final DefinitionService service = DefinitionService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1356,12 +1521,16 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      definitionService: service,
-      onOpenLocation: opened.add,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          definitionService: service,
+          onOpenLocation: opened.add,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1376,8 +1545,9 @@ void main() {
   testWidgets('Ctrl+T opens the workspace symbol picker', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
     final WorkspaceSymbolService service = WorkspaceSymbolService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1386,20 +1556,22 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(
-            controller: controller,
-            focusNode: focus,
-            workspaceSymbolService: service,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(
+              controller: controller,
+              focusNode: focus,
+              workspaceSymbolService: service,
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1408,14 +1580,17 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    final Finder queryField =
-        find.byKey(const ValueKey<String>('monaco-workspace-query'));
+    final Finder queryField = find.byKey(
+      const ValueKey<String>('monaco-workspace-query'),
+    );
     expect(queryField, findsOneWidget);
     await tester.enterText(queryField, 'main');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-location-picker')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      findsOneWidget,
+    );
     expect(find.text('工作区符号'), findsWidgets);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -1426,8 +1601,9 @@ void main() {
   testWidgets('inline completion ghost text is accepted with Tab', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'hell');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'hell',
+    );
     final InlineCompletionService service = InlineCompletionService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1436,11 +1612,15 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      inlineCompletionService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          inlineCompletionService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1448,32 +1628,38 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-inline-completion')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-inline-completion')),
+      findsOneWidget,
+    );
     expect(find.text(' world'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(controller.value, 'hello world');
-    expect(find.byKey(const ValueKey<String>('monaco-inline-completion')),
-        findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-inline-completion')),
+      findsNothing,
+    );
   });
 
   testWidgets('document links render as underline decorations', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     final DocumentLinkService service = DocumentLinkService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
       provider: _TestDocumentLinkProvider(),
     );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      documentLinkService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(controller: controller, documentLinkService: service),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump();
@@ -1484,9 +1670,11 @@ void main() {
         .whereType<EditorContentDecorationsLayer>()
         .single;
     expect(
-      layer.decorations.any((EditorDecoration d) =>
-          d.kind == EditorDecorationKind.underline &&
-          d.color.toARGB32() == 0xFF4DA3FF),
+      layer.decorations.any(
+        (EditorDecoration d) =>
+            d.kind == EditorDecorationKind.underline &&
+            d.color.toARGB32() == 0xFF4DA3FF,
+      ),
       isTrue,
     );
   });
@@ -1494,8 +1682,9 @@ void main() {
   testWidgets('Ctrl+click on a document link invokes onOpenLink', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abcdefghij');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdefghij',
+    );
     final DocumentLinkService service = DocumentLinkService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1503,11 +1692,15 @@ void main() {
     );
     final List<String> opened = <String>[];
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      documentLinkService: service,
-      onOpenLink: opened.add,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          documentLinkService: service,
+          onOpenLink: opened.add,
+        ),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump();
@@ -1520,44 +1713,47 @@ void main() {
     expect(opened, <String>['https://example.com']);
   });
 
-  testWidgets('inlay hints are drawn inline', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'var x');
+  testWidgets('inlay hints are drawn inline', (WidgetTester tester) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'var x',
+    );
     final InlayHintService service = InlayHintService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
       provider: _TestInlayHintProvider(),
     );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      inlayHintService: service,
-    )));
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, inlayHintService: service)),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-inlay-hint-0')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-inlay-hint-0')),
+      findsOneWidget,
+    );
     expect(find.text(': int '), findsOneWidget);
   });
 
   testWidgets('document colors render as colored underline decorations', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: '#ff0000', languageId: 'css');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '#ff0000',
+      languageId: 'css',
+    );
     final DocumentColorService service = DocumentColorService();
     service.registry.register(
       selector: const LanguageSelector.language('css'),
       provider: _TestColorProvider(),
     );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      documentColorService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(controller: controller, documentColorService: service),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump();
@@ -1568,9 +1764,11 @@ void main() {
         .whereType<EditorContentDecorationsLayer>()
         .single;
     expect(
-      layer.decorations.any((EditorDecoration d) =>
-          d.kind == EditorDecorationKind.underline &&
-          d.color.toARGB32() == 0xFFFF0000),
+      layer.decorations.any(
+        (EditorDecoration d) =>
+            d.kind == EditorDecorationKind.underline &&
+            d.color.toARGB32() == 0xFFFF0000,
+      ),
       isTrue,
     );
   });
@@ -1578,8 +1776,9 @@ void main() {
   testWidgets('code lenses are rendered and clickable', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'main()');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'main()',
+    );
     final CodeLensService service = CodeLensService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1587,16 +1786,22 @@ void main() {
     );
     final List<MonacoCommand> commands = <MonacoCommand>[];
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      codeLensService: service,
-      onCodeLensCommand: commands.add,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          codeLensService: service,
+          onCodeLensCommand: commands.add,
+        ),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('monaco-code-lens-0')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-code-lens-0')),
+      findsOneWidget,
+    );
     expect(find.text('1 reference'), findsOneWidget);
 
     await tester.tap(find.text('1 reference'));
@@ -1607,18 +1812,21 @@ void main() {
   testWidgets('semantic tokens render as colored underline decorations', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'var x', languageId: 'dart');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'var x',
+      languageId: 'dart',
+    );
     final SemanticTokensService service = SemanticTokensService();
     service.registry.register(
       selector: const LanguageSelector.language('dart'),
       provider: _TestSemanticTokensProvider(),
     );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      semanticTokensService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(controller: controller, semanticTokensService: service),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
@@ -1629,23 +1837,29 @@ void main() {
         .whereType<EditorContentDecorationsLayer>()
         .single;
     expect(
-      layer.decorations.any((EditorDecoration d) =>
-          d.kind == EditorDecorationKind.underline &&
-          d.color.toARGB32() == 0xFF569CD6),
+      layer.decorations.any(
+        (EditorDecoration d) =>
+            d.kind == EditorDecorationKind.underline &&
+            d.color.toARGB32() == 0xFF569CD6,
+      ),
       isTrue,
     );
     final bool hasSemanticForeground = tester
         .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
-        .any((EditorLineWidget row) => row.line.spans
-            .any((SyntaxSpan span) => span.foreground == 0xFF569CD6));
+        .any(
+          (EditorLineWidget row) => row.line.spans.any(
+            (SyntaxSpan span) => span.foreground == 0xFF569CD6,
+          ),
+        );
     expect(hasSemanticForeground, isTrue);
   });
 
   testWidgets('Ctrl+Right partially accepts inline completion by word', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'hell');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'hell',
+    );
     final InlineCompletionService service = InlineCompletionService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1654,11 +1868,15 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      inlineCompletionService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          inlineCompletionService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1677,8 +1895,9 @@ void main() {
   testWidgets('typing a matching character consumes inline completion text', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'hell');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'hell',
+    );
     final InlineCompletionService service = InlineCompletionService();
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -1687,11 +1906,15 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      inlineCompletionService: service,
-    )));
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          inlineCompletionService: service,
+        ),
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1710,8 +1933,9 @@ void main() {
   testWidgets('extra keybinding rules are resolved before defaults', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     int calls = 0;
     controller.registerCommand('custom.command', (Object? argument) {
       calls++;
@@ -1719,17 +1943,21 @@ void main() {
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-      extraKeybindings: const <KeybindingRule>[
-        KeybindingRule(
-          EditorKeyChord(EditorKey.keyK, ctrl: true),
-          'custom.command',
-          weight: 100,
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          extraKeybindings: const <KeybindingRule>[
+            KeybindingRule(
+              EditorKeyChord(EditorKey.keyK, ctrl: true),
+              'custom.command',
+              weight: 100,
+            ),
+          ],
         ),
-      ],
-    )));
+      ),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -1744,24 +1972,27 @@ void main() {
   testWidgets('hover service shows an overlay after a mouse hover', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     final HoverService hover = HoverService();
     hover.registry.register(
       selector: const LanguageSelector.language('plaintext'),
       provider: _TestHoverProvider(),
     );
     addTearDown(controller.dispose);
-    await tester.pumpWidget(MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 500,
-          height: 240,
-          child: SemiCodeEditor(controller: controller, hoverService: hover),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, hoverService: hover),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
 
     final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
@@ -1776,8 +2007,9 @@ void main() {
   testWidgets('an external controller is not disposed with the widget', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
@@ -1797,33 +2029,45 @@ Future<void> _pumpEditor(
   FocusNode focus, {
   ValueChanged<String>? onChanged,
 }) async {
-  await tester.pumpWidget(_host(SemiCodeEditor(
-    controller: controller,
-    focusNode: focus,
-    onChanged: onChanged,
-  )));
+  await tester.pumpWidget(
+    _host(
+      SemiCodeEditor(
+        controller: controller,
+        focusNode: focus,
+        onChanged: onChanged,
+      ),
+    ),
+  );
   await tester.pump();
   focus.requestFocus();
   await tester.pump();
 }
 
-void _input(WidgetTester tester, String text, {int? caret, TextRange? composing}) {
+void _input(
+  WidgetTester tester,
+  String text, {
+  int? caret,
+  TextRange? composing,
+}) {
   final TextSelection selection = TextSelection.collapsed(
     offset: caret ?? text.length,
   );
-  tester.testTextInput.updateEditingValue(TextEditingValue(
-    text: text,
-    selection: selection,
-    composing: composing ?? TextRange.empty,
-  ));
+  tester.testTextInput.updateEditingValue(
+    TextEditingValue(
+      text: text,
+      selection: selection,
+      composing: composing ?? TextRange.empty,
+    ),
+  );
 }
 
 void inputTests() {
   testWidgets('platform text input edits the controller and fires onChanged', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
@@ -1842,14 +2086,20 @@ void inputTests() {
   testWidgets('composition applies preedit text and commits as one undo step', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
     await _pumpEditor(tester, controller, focus);
-    _input(tester, 'abcni', caret: 5, composing: const TextRange(start: 3, end: 5));
+    _input(
+      tester,
+      'abcni',
+      caret: 5,
+      composing: const TextRange(start: 3, end: 5),
+    );
     await tester.pump();
     expect(controller.value, 'abcni');
 
@@ -1865,14 +2115,20 @@ void inputTests() {
   testWidgets('a cancelled composition restores the pre-composition text', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
     await _pumpEditor(tester, controller, focus);
-    _input(tester, 'abcni', caret: 5, composing: const TextRange(start: 3, end: 5));
+    _input(
+      tester,
+      'abcni',
+      caret: 5,
+      composing: const TextRange(start: 3, end: 5),
+    );
     await tester.pump();
     expect(controller.value, 'abcni');
 
@@ -1884,28 +2140,30 @@ void inputTests() {
     expect(controller.primarySelection.getPosition().column, 4);
   });
 
-  testWidgets('consecutive typing undoes as one group and a caret move splits it', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc');
-    final FocusNode focus = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focus.dispose);
+  testWidgets(
+    'consecutive typing undoes as one group and a caret move splits it',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
 
-    await _pumpEditor(tester, controller, focus);
-    _input(tester, 'abcd', caret: 4);
-    await tester.pump();
-    _input(tester, 'abcde', caret: 5);
-    await tester.pump();
-    expect(controller.value, 'abcde');
+      await _pumpEditor(tester, controller, focus);
+      _input(tester, 'abcd', caret: 4);
+      await tester.pump();
+      _input(tester, 'abcde', caret: 5);
+      await tester.pump();
+      expect(controller.value, 'abcde');
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.pump();
-    // The caret move closed the typing group; one undo removes both letters.
-    controller.undo();
-    expect(controller.value, 'abc');
-  });
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      // The caret move closed the typing group; one undo removes both letters.
+      controller.undo();
+      expect(controller.value, 'abc');
+    },
+  );
 
   testWidgets('newline action uses the language auto-indent', (
     WidgetTester tester,
@@ -1928,30 +2186,35 @@ void inputTests() {
     expect(controller.primarySelection.getPosition(), const Position(2, 5));
   });
 
-  testWidgets('auto-closing pairs insert the closing token and keep the caret inside', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'if (x) ', languageId: 'dart');
-    final FocusNode focus = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focus.dispose);
-    controller.setSelections(<Selection>[
-      Selection.collapsed(const Position(1, 8)),
-    ]);
+  testWidgets(
+    'auto-closing pairs insert the closing token and keep the caret inside',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'if (x) ',
+        languageId: 'dart',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 8)),
+      ]);
 
-    await _pumpEditor(tester, controller, focus);
-    _input(tester, 'if (x) {', caret: 8);
-    await tester.pump();
-    expect(controller.value, 'if (x) {}');
-    expect(controller.primarySelection.getPosition(), const Position(1, 9));
-  });
+      await _pumpEditor(tester, controller, focus);
+      _input(tester, 'if (x) {', caret: 8);
+      await tester.pump();
+      expect(controller.value, 'if (x) {}');
+      expect(controller.primarySelection.getPosition(), const Position(1, 9));
+    },
+  );
 
   testWidgets('typing over an existing closing token skips it', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'if (x) {}', languageId: 'dart');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'if (x) {}',
+      languageId: 'dart',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
@@ -1969,8 +2232,10 @@ void inputTests() {
   testWidgets('backspace between an auto-closed pair removes both characters', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: '()', languageId: 'dart');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '()',
+      languageId: 'dart',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
@@ -1988,18 +2253,22 @@ void inputTests() {
   testWidgets('typing an opening token over a selection wraps it', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc', languageId: 'dart');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+      languageId: 'dart',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
     controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
 
     await _pumpEditor(tester, controller, focus);
-    tester.testTextInput.updateEditingValue(const TextEditingValue(
-      text: '(',
-      selection: TextSelection.collapsed(offset: 1),
-    ));
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '(',
+        selection: TextSelection.collapsed(offset: 1),
+      ),
+    );
     await tester.pump();
     expect(controller.value, '(abc)');
     expect(controller.primarySelection.getPosition(), const Position(1, 5));
@@ -2010,7 +2279,7 @@ void inputTests() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'abc',
-      options: const MonacoEditorOptions(overtype: true),
+      options: MonacoEditorOptions(overtype: true),
     );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
@@ -2031,16 +2300,15 @@ void inputTests() {
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'abc',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
 
-    await tester.pumpWidget(_host(SemiCodeEditor(
-      controller: controller,
-      focusNode: focus,
-    )));
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, focusNode: focus)),
+    );
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
@@ -2054,8 +2322,9 @@ void inputTests() {
   testWidgets('newline TextInputAction inserts a line break', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'ab');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'ab',
+    );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);

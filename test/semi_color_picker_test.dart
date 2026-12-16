@@ -1,6 +1,7 @@
 // Behavior matrix for SemiColorPicker plus coverage for the 20 Sass
 // declarations (20 FIELDS + 0 MOTION + 0 INTERNAL) — the 12 HARDCODES
 // provenance anchors live in the widget's `_ColorPickerMetrics` / call sites.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -1087,6 +1088,29 @@ void main() {
       await tester.tap(find.byKey(SemiColorPicker.eyeDropperButtonKey));
       await tester.pump();
       expect(changes, isEmpty);
+    });
+
+    testWidgets('eyedropper result after dispose is ignored', (tester) async {
+      final gate = Completer<String>();
+      final changes = <SemiColorValue>[];
+      await tester.pumpWidget(
+        host(
+          SemiColorPicker(
+            defaultValue: const SemiColorValue(h: 0, s: 100, v: 100),
+            onChanged: changes.add,
+            onEyeDropper: () => gate.future,
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(SemiColorPicker.eyeDropperButtonKey));
+      await tester.pump();
+      await tester.pumpWidget(host(const SizedBox.shrink()));
+      await tester.pump();
+      gate.complete('#ff0000');
+      await tester.pump();
+      await tester.pump();
+      expect(changes, isEmpty);
+      expect(tester.takeException(), isNull);
     });
   });
 

@@ -96,11 +96,10 @@ typedef SemiDatePickerChanged = void Function(Object? date, String? dateStr);
 /// lists for the time columns (dateTime/dateTimeRange only). `date` is a
 /// `DateTime` (single) or `List<DateTime>` (range); `panelType` is `'left'` /
 /// `'right'`.
-typedef SemiDatePickerDisabledTime =
-    SemiDatePickerDisabledTimeResult Function(
-      Object? date,
-      String panelType,
-    );
+typedef SemiDatePickerDisabledTime = SemiDatePickerDisabledTimeResult Function(
+  Object? date,
+  String panelType,
+);
 
 /// Return value of [SemiDatePickerDisabledTime] (upstream
 /// `{ disabledHours?, disabledMinutes?, disabledSeconds? }`).
@@ -303,6 +302,23 @@ int _daysInMonth(int year, int month) {
 }
 
 DateTime _addMonths(DateTime d, int n) => DateTime(d.year, d.month + n, 1);
+
+/// date-fns `addMonths`: move [d] by [n] months keeping the day-of-month
+/// (clamped to the target month's length) and the time of day — used for the
+/// empty dateTimeRange right panel's default `nowDate` (upstream
+/// `getDefaultPickerDate` `addMonths(nowDate, 1)`).
+DateTime _addMonthsKeepDayAndTime(DateTime d, int n) {
+  final target = DateTime(d.year, d.month + n, 1);
+  final lastDay = _daysInMonth(target.year, target.month);
+  return DateTime(
+    target.year,
+    target.month,
+    d.day <= lastDay ? d.day : lastDay,
+    d.hour,
+    d.minute,
+    d.second,
+  );
+}
 
 /// `format(date, token)` for the `yyyy`/`MM`/`dd`/`HH`/`mm`/`ss` subset
 /// (date-fns `format`). `HH` is the 24-hour clock padded to 2 digits.
@@ -875,18 +891,27 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       _rangeEnd = _isRange && value.length > 1 ? value[1] : null;
       _pickerLeft = left;
       _pickerRight = right;
+      // `resetCachedSelectedValue(value)` (foundation.ts:258): the pending
+      // buffer starts from the value on mount and follows every external
+      // value change (a stale buffer would make needConfirm emit an old pick
+      // and the range footer's Confirm state wrong). An empty value keeps the
+      // buffer null so the footer's "disabled until complete" test holds.
+      _cachedSelectedValue = value.isEmpty ? null : List<DateTime?>.from(value);
       _yamLeftOpen = false;
       _yamRightOpen = false;
       _timeOpenLeft = false;
       _timeOpenRight = false;
       // `_initDateTimePickerFromValue` / `_initDateTimeRangePickerFormValue`:
-      // seed each panel's time-of-day and showDate from the value. ★Upstream
-      // `showDate` starts as the panel's own month (`monthLeft.showDate =
-      // nowDate`, monthsGrid.tsx:106) and is only overridden by a value — so
-      // an empty picker shows the current time in the switch bar, not a blank.
+      // seed each panel's time-of-day and showDate from the value. Upstream
+      // `monthLeft.showDate`/`pickerDate` start as `new Date()` and
+      // `monthRight` as `addMonths(nowDate, 1)` (monthsGrid.tsx:104-112,
+      // getDefaultPickerDate.ts) — an empty picker shows today/current time in
+      // the switch bar, not the month's first day at 00:00:00.
       if (_isTimeType) {
-        final leftDate = value.isNotEmpty ? value.first : left;
-        final rightDate = value.length > 1 ? value[1] : right;
+        final leftDate = value.isNotEmpty ? value.first : now;
+        final rightDate = value.length > 1
+            ? value[1]
+            : _addMonthsKeepDayAndTime(now, 1);
         _timeLeft = leftDate;
         _timeRight = rightDate;
         _showDateLeft = leftDate;
@@ -934,10 +959,8 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   String get _formatToken =>
       widget.format ??
       switch (widget.type) {
-        SemiDatePickerType.date ||
-        SemiDatePickerType.dateRange => 'yyyy-MM-dd',
-        SemiDatePickerType.month ||
-        SemiDatePickerType.monthRange => 'yyyy-MM',
+        SemiDatePickerType.date || SemiDatePickerType.dateRange => 'yyyy-MM-dd',
+        SemiDatePickerType.month || SemiDatePickerType.monthRange => 'yyyy-MM',
         SemiDatePickerType.year => 'yyyy',
         // `getDefaultFormatTokenByType`: dateTime/dateTimeRange →
         // `FORMAT_DATE_TIME` `'yyyy-MM-dd HH:mm:ss'` (constants.ts:51).
@@ -1060,7 +1083,9 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         }(),
     ];
     if (out.every((d) => d != null)) {
-      out.sort((a, b) => (_isTimeType ? _dpCompareDateTime : _dpCompareDays)(a!, b!));
+      out.sort(
+        (a, b) => (_isTimeType ? _dpCompareDateTime : _dpCompareDays)(a!, b!),
+      );
     }
     return out;
   }
@@ -1153,9 +1178,16 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   /// and drop the range focus (upstream `resetFocus` also notifies `onBlur`).
   void _resetInnerSelectedStates() {
     final hadFocus = _rangeInputFocus != null;
+    final current = _effectiveValue;
     setState(() {
       _inputValue = null;
       _rangeInputFocus = null;
+      // `resetInnerSelectedStates` (foundation.ts:437-451): closing drops any
+      // staged needConfirm pick — cachedSelectedValue returns to the committed
+      // value so a later Confirm cannot resurrect a cancelled selection.
+      _cachedSelectedValue = current.isEmpty
+          ? null
+          : List<DateTime?>.from(current);
     });
     if (hadFocus) widget.onBlur?.call();
   }
@@ -1444,7 +1476,9 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
         // `[start, start]`.
         final startTime = _timeFor(_PanelSide.left);
         final endTime = _timeFor(_PanelSide.right);
-        final mergedStart = start != null ? _mergeDateAndTime(start, startTime) : null;
+        final mergedStart = start != null
+            ? _mergeDateAndTime(start, startTime)
+            : null;
         final mergedEnd = end != null ? _mergeDateAndTime(end, endTime) : null;
         List<DateTime?> merged;
         if (start != null &&
@@ -1768,23 +1802,24 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
   }
 
   /// `_updateTimeInDateRange` (monthsGridFoundation.ts:889): recompute the
-  /// range's start/end with the new time, swapping when it inverts.
+  /// edited side's time, keep the other side unchanged, and swap when the
+  /// resulting range inverts. ★Only the edited side's time-of-day changes
+  /// (upstream sets just `rangeStart`/`rangeEnd` for that panel); the date
+  /// always comes from the current range endpoints, never from the time
+  /// panel's own (possibly stale) date.
   void _updateTimeInDateRange(_PanelSide side, DateTime time) {
     var start = _rangeStart;
     var end = _rangeEnd;
     if (start == null || end == null) return;
-    var startDate = _mergeDateAndTime(start, time);
-    var endDate = _mergeDateAndTime(end, time);
+    var startDate = start;
+    var endDate = end;
     if (side == _PanelSide.right) {
-      endDate = _mergeDateAndTime(time, time);
-      if (_dpCompareDateTime(endDate, startDate) < 0) {
-        (startDate, endDate) = (endDate, startDate);
-      }
+      endDate = _mergeDateAndTime(end, time);
     } else {
-      startDate = _mergeDateAndTime(time, time);
-      if (_dpCompareDateTime(endDate, startDate) < 0) {
-        (startDate, endDate) = (endDate, startDate);
-      }
+      startDate = _mergeDateAndTime(start, time);
+    }
+    if (_dpCompareDateTime(endDate, startDate) < 0) {
+      (startDate, endDate) = (endDate, startDate);
     }
     _handleSelectedChange([startDate, endDate], needCheckFocusRecord: false);
   }
@@ -1794,9 +1829,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     if (widget.disabled) return;
     final cached = _cachedSelectedValue;
     final complete = cached != null && _isRangeValueComplete(cached);
-    final newValue = complete
-        ? cached.whereType<DateTime>().toList()
-        : _value;
+    final newValue = complete ? cached.whereType<DateTime>().toList() : _value;
     if (_needConfirm && !_controlledValue) {
       setState(() {
         _value = newValue;
@@ -2486,8 +2519,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     // The wheel columns fill the area left after the panel header:
     // header = 16 top + title(min-height 24) + 16 bottom + 1px border-bottom
     // (datePicker.scss:141-160).
-    final headerHeight =
-        t.heightDatepickerTimepickerHeaderMin + 16 + 16 + 1;
+    final headerHeight = t.heightDatepickerTimepickerHeaderMin + 16 + 16 + 1;
     final bodyHeight = (availableHeight - headerHeight).clamp(
       0.0,
       double.infinity,
@@ -2519,7 +2551,6 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     );
   }
 
-
   /// `calcDisabledTime` (monthsGridFoundation.ts:210): the disabled
   /// hour/minute/second lists for a panel (dateTime/dateTimeRange only).
   SemiDatePickerDisabledTimeResult? _disabledTimeFor(_PanelSide side) {
@@ -2545,8 +2576,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     final showDate = _showDateFor(side);
     // `dateText` = the picked range side formatted with FORMAT_SWITCH_DATE
     // (`yyyy-MM-dd`); falls back to `monthText` (showDate) when empty.
-    final rangeSide =
-        side == _PanelSide.left ? _rangeStart : _rangeEnd;
+    final rangeSide = side == _PanelSide.left ? _rangeStart : _rangeEnd;
     final dateText = rangeSide != null
         ? _dpFormat(rangeSide, 'yyyy-MM-dd')
         : (showDate != null
@@ -2580,8 +2610,9 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       // the hover rule is `.switch-date:not(.switch-time-disabled):hover`
       // (0,3,0), so the hover fill wins for the ACTIVE tab too. Only the
       // disabled time tab is excluded.
-      final Color? bg =
-          hovered && !disabled ? t.colorDatepickerDateBgHover : null;
+      final Color? bg = hovered && !disabled
+          ? t.colorDatepickerDateBgHover
+          : null;
       return Expanded(
         child: Semantics(
           button: true,
@@ -2779,68 +2810,68 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
       ),
       child: Row(
         children: [
-        button(
-          SemiDatePicker.navPrevYearKey,
-          strings.previousYear,
-          _NavIcon.doubleLeft,
-          () => _handleSwitch(_YMChange.prevYear, side),
-          hidden: hideLeftButtons,
-        ),
-        button(
-          SemiDatePicker.navPrevMonthKey,
-          strings.previousMonth,
-          _NavIcon.chevronLeft,
-          () => _handleSwitch(_YMChange.prevMonth, side),
-          hidden: hideLeftButtons,
-        ),
-        Expanded(
-          child: Semantics(
-            button: true,
-            child: GestureDetector(
-              key: side == _PanelSide.left
-                  ? SemiDatePicker.monthTitleKey
-                  : SemiDatePicker.monthTitleRightKey,
-              onTap: widget.disabled
-                  ? null
-                  : () {
-                      setState(() {
-                        if (side == _PanelSide.left) {
-                          _yamLeftOpen = !_yamLeftOpen;
-                        } else {
-                          _yamRightOpen = !_yamRightOpen;
-                        }
-                        _repositionKey = Object();
-                      });
-                    },
-              child: Container(
-                height: _DatePickerMetrics.navButtonMinWidth,
-                alignment: Alignment.center,
-                child: Text(
-                  strings.monthTitle(month.year, month.month),
-                  style: TextStyle(
-                    fontSize: _DatePickerMetrics.fontSizeHeader6,
-                    fontWeight: FontWeight.w600,
-                    color: t.colorDatepickerNavMonthIconTextDefault,
+          button(
+            SemiDatePicker.navPrevYearKey,
+            strings.previousYear,
+            _NavIcon.doubleLeft,
+            () => _handleSwitch(_YMChange.prevYear, side),
+            hidden: hideLeftButtons,
+          ),
+          button(
+            SemiDatePicker.navPrevMonthKey,
+            strings.previousMonth,
+            _NavIcon.chevronLeft,
+            () => _handleSwitch(_YMChange.prevMonth, side),
+            hidden: hideLeftButtons,
+          ),
+          Expanded(
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                key: side == _PanelSide.left
+                    ? SemiDatePicker.monthTitleKey
+                    : SemiDatePicker.monthTitleRightKey,
+                onTap: widget.disabled
+                    ? null
+                    : () {
+                        setState(() {
+                          if (side == _PanelSide.left) {
+                            _yamLeftOpen = !_yamLeftOpen;
+                          } else {
+                            _yamRightOpen = !_yamRightOpen;
+                          }
+                          _repositionKey = Object();
+                        });
+                      },
+                child: Container(
+                  height: _DatePickerMetrics.navButtonMinWidth,
+                  alignment: Alignment.center,
+                  child: Text(
+                    strings.monthTitle(month.year, month.month),
+                    style: TextStyle(
+                      fontSize: _DatePickerMetrics.fontSizeHeader6,
+                      fontWeight: FontWeight.w600,
+                      color: t.colorDatepickerNavMonthIconTextDefault,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        button(
-          SemiDatePicker.navNextMonthKey,
-          strings.nextMonth,
-          _NavIcon.chevronRight,
-          () => _handleSwitch(_YMChange.nextMonth, side),
-          hidden: hideRightButtons,
-        ),
-        button(
-          SemiDatePicker.navNextYearKey,
-          strings.nextYear,
-          _NavIcon.doubleRight,
-          () => _handleSwitch(_YMChange.nextYear, side),
-          hidden: hideRightButtons,
-        ),
+          button(
+            SemiDatePicker.navNextMonthKey,
+            strings.nextMonth,
+            _NavIcon.chevronRight,
+            () => _handleSwitch(_YMChange.nextMonth, side),
+            hidden: hideRightButtons,
+          ),
+          button(
+            SemiDatePicker.navNextYearKey,
+            strings.nextYear,
+            _NavIcon.doubleRight,
+            () => _handleSwitch(_YMChange.nextYear, side),
+            hidden: hideRightButtons,
+          ),
         ],
       ),
     );

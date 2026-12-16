@@ -239,7 +239,19 @@ class _SemiSliderState extends State<SemiSlider> {
     // SemiRating.value convention (semi_rating.dart:122-129): releasing
     // control retains the last controlled value instead of resetting.
     if (oldWidget.value != null && widget.value == null) {
-      _stateValue = _normalize(oldWidget.value!);
+      // Shape the retained value for the *current* mode: `range` may have
+      // changed in the same rebuild as the controlled value disappeared.
+      final retained = _normalize(oldWidget.value!);
+      if (widget.range) {
+        if (retained is List<double>) {
+          _stateValue = retained;
+        } else {
+          final value = retained as double;
+          _stateValue = <double>[value, value];
+        }
+      } else {
+        _stateValue = retained is List<double> ? retained[0] : retained;
+      }
     }
     if (widget.value != null && !_sameValue(widget.value, oldWidget.value)) {
       _stateValue = _normalize(widget.value!);

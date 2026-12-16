@@ -1138,6 +1138,25 @@ void main() {
       expect(boxDecoration(tester).boxShadow, isNull);
     });
 
+    testWidgets('click focuses the checkbox for subsequent keyboard use', (
+      tester,
+    ) async {
+      await tester.pumpWidget(host(const SemiCheckbox(label: 'A')));
+      await tester.tap(find.text('A'));
+      await tester.pump();
+      final focus = tester.widget<Focus>(
+        find.descendant(
+          of: find.byType(SemiCheckbox),
+          matching: find.byType(Focus),
+        ),
+      );
+      expect(focus.focusNode!.hasFocus, isTrue);
+      expect(iconFinder(SemiIcons.checkboxTick), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(iconFinder(SemiIcons.checkboxTick), findsNothing);
+    });
+
     testWidgets('card focus ring paints on the outer frame', (tester) async {
       await tester.pumpWidget(
         host(

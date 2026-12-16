@@ -324,6 +324,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 
   @override
   void dispose() {
+    _controller.attachViewModel(null);
     _viewModel.dispose();
     _controller.dispose();
     _ownedScroll?.dispose();
@@ -373,6 +374,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   void _rebuildViewModel() {
     _viewModel = ViewModel(TextModel.wrap(_document));
     _applyProjectionSettings();
+    _controller.attachViewModel(_viewModel);
   }
 
   /// Pushes folding and wrapping settings into the view model.
@@ -524,6 +526,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               padding: widget.lineNumberPadding,
               colors: widget.theme.colors,
               textStyle: _textStyle,
+              viewModel: _viewModel,
             ),
           Expanded(
             child: MonacoEditorView(

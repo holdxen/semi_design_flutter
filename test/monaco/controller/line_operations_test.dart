@@ -234,7 +234,7 @@ void main() {
   test('read-only blocks line operations', () {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'a\nb',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     expect(controller.executeCommand('editor.action.deleteLines'), isFalse);
     expect(controller.executeCommand('editor.action.moveLinesUpAction'), isFalse);

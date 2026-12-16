@@ -843,6 +843,32 @@ void main() {
       expect(totalText(tester), '总个数：3');
     });
 
+    testWidgets('search does not reset a controlled currentPage', (
+      tester,
+    ) async {
+      final pages = <int>[];
+      await pumpHost(
+        tester,
+        transfer(
+          dataSource: pagedItems(),
+          pagination: SemiTransferPaginationProps(
+            pageSize: 5,
+            currentPage: 2,
+            onPageChange: pages.add,
+          ),
+        ),
+      );
+      expect(leftRow('item-6'), findsOneWidget);
+      expect(leftRow('item-1'), findsNothing);
+
+      await search(tester, 'Item');
+
+      // currentPage stays controlled at 2 and no page-change callback fires.
+      expect(leftRow('item-6'), findsOneWidget);
+      expect(leftRow('item-1'), findsNothing);
+      expect(pages, isEmpty);
+    });
+
     testWidgets('groupList paginates entries but keeps page-local headings', (
       tester,
     ) async {

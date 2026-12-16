@@ -126,7 +126,24 @@ class SemiDropdown extends StatefulWidget {
 
 class _SemiDropdownState extends State<SemiDropdown> {
   /// Mirrors upstream `popVisible` (aria-expanded state).
-  bool _popVisible = false;
+  late bool _popVisible;
+
+  @override
+  void initState() {
+    super.initState();
+    // Upstream `popVisible: Boolean(props.visible)`.
+    _popVisible = widget.visible ?? false;
+  }
+
+  @override
+  void didUpdateWidget(SemiDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Fully controlled visibility can change without an interaction callback
+    // (parent sets `visible`), so mirror the prop into the Semantics state.
+    if (widget.visible != null && widget.visible != _popVisible) {
+      _popVisible = widget.visible!;
+    }
+  }
 
   void _handleVisibleChange(bool visible) {
     if (visible != _popVisible) {
@@ -425,9 +442,7 @@ class _SemiDropdownMenuState extends State<_SemiDropdownMenu> {
             ),
           ],
           SemiDropdownDividerData() => [SemiMenuDivider(theme: theme)],
-          SemiDropdownCheckboxItemData() => [
-            _buildCheckboxItem(theme, node),
-          ],
+          SemiDropdownCheckboxItemData() => [_buildCheckboxItem(theme, node)],
           SemiDropdownRadioGroupData() => [
             for (final radio in node.children)
               _buildRadioItem(theme, node, radio),
@@ -537,21 +552,28 @@ class _SemiDropdownMenuState extends State<_SemiDropdownMenu> {
     final scope = _DropdownScope.maybeOf(context);
     final showTick = (scope?.showTick ?? item.showTick) ?? false;
     final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    final row = SemiMenuRow(
+      theme: theme,
+      name: item.name,
+      icon: item.icon,
+      showTickColumn: showTick,
+      disabled: item.disabled,
+      type: item.type,
+      role: SemanticsRole.menuItem,
+      trailingIcon: rtl ? SemiIcons.chevronLeft : SemiIcons.chevronRight,
+    );
+    // `disabled` means "No interaction": do not wrap the row in the hover
+    // trigger, otherwise hovering the disabled row still opens its children
+    // (the row's own disabled flag only removes onTap/colors).
+    if (item.disabled) return row;
     return SemiDropdown(
       trigger: SemiTooltipTrigger.hover,
-      position: rtl ? SemiTooltipPosition.leftTop : SemiTooltipPosition.rightTop,
+      position: rtl
+          ? SemiTooltipPosition.leftTop
+          : SemiTooltipPosition.rightTop,
       showTick: scope?.showTick,
       menu: item.children,
-      child: SemiMenuRow(
-        theme: theme,
-        name: item.name,
-        icon: item.icon,
-        showTickColumn: showTick,
-        disabled: item.disabled,
-        type: item.type,
-        role: SemanticsRole.menuItem,
-        trailingIcon: rtl ? SemiIcons.chevronLeft : SemiIcons.chevronRight,
-      ),
+      child: row,
     );
   }
 }
@@ -584,7 +606,8 @@ abstract final class _DropdownMetrics {
   /// token values (see docs/semi_dropdown.md). Lives in [SemiMenuSurface] as
   /// the shared menu surface constant.
   // ignore: unused_field
-  static const BoxShadow shadowElevatedBlur = SemiMenuSurface.shadowElevatedBlur;
+  static const BoxShadow shadowElevatedBlur =
+      SemiMenuSurface.shadowElevatedBlur;
 
   /// `0 4px 14px rgba(0, 0, 0, .1)` — second box-shadow layer of the same
   /// `@include shadow-elevated` mixin (see [SemiMenuSurface]).

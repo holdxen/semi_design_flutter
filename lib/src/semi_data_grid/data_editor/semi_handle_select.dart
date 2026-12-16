@@ -173,7 +173,13 @@ class SemiDataEditorSelection {
 
         // `col === 0 && hasRowMarkers` (`data-editor.tsx:1853-1911`).
         if (hasRowMarkers && col == 0) {
-          if (rowMarkersAreNumbers || !rowSelectEnabled) break;
+          // The trailing blank row's marker column is not a row to select
+          // (`data-editor.tsx:1855-1859`).
+          if (rowMarkersAreNumbers ||
+              !rowSelectEnabled ||
+              (showTrailingBlankRow && row == userRows)) {
+            break;
+          }
 
           final cellArgs = args as SemiGridCellMouseArgs;
           final markerCell = getCellContent(cellArgs.location);
@@ -189,7 +195,8 @@ class SemiDataEditorSelection {
             final centerY = bounds.height / 2;
             final localX = cellArgs.localEventX - bounds.x;
             final localY = cellArgs.localEventY - bounds.y;
-            final onCheckbox = (localX - centerX).abs() <= 10 &&
+            final onCheckbox =
+                (localX - centerX).abs() <= 10 &&
                 (localY - centerY).abs() <= 10;
             if (!onCheckbox) break;
           }
@@ -219,9 +226,7 @@ class SemiDataEditorSelection {
               );
             }
           } else if (rowSelectMulti &&
-              (isMultiKey ||
-                  cellArgs.isTouch ||
-                  rowSelectionModeMulti)) {
+              (isMultiKey || cellArgs.isTouch || rowSelectionModeMulti)) {
             if (isSelected) {
               behavior.setSelectedRows(
                 newRows: selectedRows.remove(row),
@@ -474,9 +479,7 @@ class SemiDataEditorSelection {
       end++;
     }
 
-    if (isMultiKey ||
-        args.isTouch ||
-        behaviorConfig.columnSelectionModeMulti) {
+    if (isMultiKey || args.isTouch || behaviorConfig.columnSelectionModeMulti) {
       if (selectedColumns.hasAll(SemiSlice(start, end + 1))) {
         var newVal = selectedColumns;
         for (var index = start; index <= end; index++) {

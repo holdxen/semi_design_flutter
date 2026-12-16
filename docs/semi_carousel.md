@@ -18,7 +18,7 @@ children `List<Widget>`（轮播项）。activeIndex `int?`（非 null 即受控
 
 ### 自动播放
 
-`children > 1` 且非受控且 `autoPlay` → 以 `interval + speed` 间隔自动 `next`（foundation.ts:118 getSwitchingTime）。`next/prev` 会先 `stop` 再重新排程；`goTo`/指示器不重启。hover：进入 400ms 后停止（`hoverToPause`），离开 400ms 后恢复；`play()` 强制播放、`stop()` 取消（受控下同样可强制）。
+`children > 1` 且非受控且 `autoPlay` → 以 `interval + speed` 间隔自动 `next`（foundation.ts:118 getSwitchingTime）。`next/prev` 会先 `stop` 再重新排程；`goTo`/指示器不重启计时器，也不打断当前自动播放计时（与上游 foundation.goTo/onIndicatorChange 一致）。hover：进入 400ms 后停止（`hoverToPause`），离开 400ms 后恢复；`play()` 强制播放、`stop()` 取消（受控下同样可强制）。
 
 ### 视觉
 

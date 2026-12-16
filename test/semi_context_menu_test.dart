@@ -7,7 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 
 /// Opaque box so presses always hit the trigger subtree.
-Widget _trigger() => SizedBox(key: const Key('trigger'), width: 600, height: 500);
+Widget _trigger() =>
+    SizedBox(key: const Key('trigger'), width: 600, height: 500);
 
 Widget _app(Widget body, {TextDirection textDirection = TextDirection.ltr}) =>
     SemiTheme(
@@ -81,9 +82,7 @@ void main() {
     ) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: _basicNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(150, 120));
       expect(find.byType(SemiMenuSurface), findsOneWidget);
@@ -101,9 +100,7 @@ void main() {
     ) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: _basicNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(695, 545));
       final rect = tester.getRect(find.byType(SemiMenuSurface));
@@ -116,9 +113,7 @@ void main() {
     testWidgets('right-click again re-anchors the open menu', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: _basicNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(150, 120));
       await _rightClickAt(tester, const Offset(300, 200));
@@ -171,11 +166,7 @@ void main() {
       final hits = <String>[];
       await tester.pumpWidget(
         _app(
-          _menu(
-            nodes: _basicNodes(hits),
-            closeOnEsc: false,
-            child: _trigger(),
-          ),
+          _menu(nodes: _basicNodes(hits), closeOnEsc: false, child: _trigger()),
         ),
       );
       await _rightClickAt(tester, const Offset(150, 120));
@@ -188,11 +179,7 @@ void main() {
       final hits = <String>[];
       await tester.pumpWidget(
         _app(
-          _menu(
-            nodes: _basicNodes(hits),
-            enabled: false,
-            child: _trigger(),
-          ),
+          _menu(nodes: _basicNodes(hits), enabled: false, child: _trigger()),
         ),
       );
       await _rightClickAt(tester, const Offset(150, 120));
@@ -204,9 +191,7 @@ void main() {
     ) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: _basicNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
       );
       final gesture = await tester.startGesture(
         const Offset(150, 120),
@@ -225,9 +210,7 @@ void main() {
     testWidgets('moving the finger cancels the long-press', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: _basicNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
       );
       final gesture = await tester.startGesture(
         const Offset(150, 120),
@@ -308,9 +291,7 @@ void main() {
     testWidgets('renders without any Material dependency', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: _basicNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(150, 120));
       expect(find.byType(SemiMenuSurface), findsOneWidget);
@@ -323,9 +304,7 @@ void main() {
     testWidgets('tapping an item fires onTap and closes', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: _basicNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(150, 120));
       await tester.tap(find.text('Item A'));
@@ -468,9 +447,7 @@ void main() {
     testWidgets('hovering a submenu row opens it after 100ms', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: submenuNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
       );
       await _rightClickAt(
         tester,
@@ -489,14 +466,88 @@ void main() {
       expect(find.text('Nested'), findsOneWidget);
     });
 
-    testWidgets('hovering another row closes the open submenu', (
-      tester,
-    ) async {
+    testWidgets(
+      'submenu follows its parent row while the parent menu scrolls',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(
+            _menu(
+              nodes: [
+                SemiDropdownItemData(name: 'Plain', onTap: () {}),
+                SemiDropdownSubmenuItemData(
+                  name: 'Open more',
+                  children: [
+                    SemiDropdownItemData(name: 'Nested', onTap: () {}),
+                  ],
+                ),
+                for (var i = 0; i < 50; i++)
+                  SemiDropdownItemData(name: 'Item $i', onTap: () {}),
+              ],
+              child: _trigger(),
+            ),
+          ),
+        );
+        await _rightClickAt(
+          tester,
+          const Offset(150, 120),
+          kind: PointerDeviceKind.touch,
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: const Offset(-10, -10));
+        addTearDown(mouse.removePointer);
+        await tester.pump();
+        await mouse.moveTo(tester.getCenter(find.text('Open more')));
+        await tester.pump();
+        await tester.pump(kSemiContextMenuSubmenuOpenDelay);
+        await _settle(tester);
+        expect(find.text('Nested'), findsOneWidget);
+
+        // Park the pointer outside every row so the scroll does not hover a
+        // different row and close the submenu; the 300ms grace keeps it open.
+        await mouse.moveTo(const Offset(5, 5));
+        await tester.pump();
+        final rowBefore = tester.getRect(find.text('Open more'));
+        final submenuBefore = tester.getRect(
+          find.ancestor(
+            of: find.text('Nested'),
+            matching: find.byType(SemiMenuSurface),
+          ),
+        );
+        final rootScrollable = tester.state<ScrollableState>(
+          find.descendant(
+            of: find.byType(SemiMenuSurface).first,
+            matching: find.byType(Scrollable),
+          ),
+        );
+        // Scroll only a little: the parent row must stay inside the viewport
+        // (a row scrolled above the top would clamp the submenu to the margin).
+        rootScrollable.position.jumpTo(24);
+        await tester.pump();
+        await _settle(tester);
+        final rowAfter = tester.getRect(find.text('Open more'));
+        final submenuAfter = tester.getRect(
+          find.ancestor(
+            of: find.text('Nested'),
+            matching: find.byType(SemiMenuSurface),
+          ),
+        );
+        expect(rowAfter.top, lessThan(rowBefore.top));
+        expect(
+          submenuAfter.top - rowAfter.top,
+          closeTo(submenuBefore.top - rowBefore.top, 0.5),
+        );
+        expect(submenuAfter.top, lessThan(submenuBefore.top));
+        // Drain the submenu grace timer.
+        await tester.pump(kSemiContextMenuSubmenuCloseDelay);
+        await _settle(tester);
+        expect(find.text('Nested'), findsNothing);
+      },
+    );
+
+    testWidgets('hovering another row closes the open submenu', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: submenuNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
       );
       await _rightClickAt(
         tester,
@@ -523,9 +574,7 @@ void main() {
     ) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: submenuNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
       );
       await _rightClickAt(
         tester,
@@ -543,7 +592,9 @@ void main() {
       expect(find.text('Nested'), findsOneWidget);
       await mouse.moveTo(const Offset(-10, -10));
       await tester.pump();
-      await tester.pump(kSemiContextMenuSubmenuCloseDelay - const Duration(milliseconds: 1));
+      await tester.pump(
+        kSemiContextMenuSubmenuCloseDelay - const Duration(milliseconds: 1),
+      );
       expect(find.text('Nested'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 1));
       await _settle(tester);
@@ -555,9 +606,7 @@ void main() {
     ) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: submenuNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(150, 120));
       await tester.tap(find.text('Open more'));
@@ -571,9 +620,7 @@ void main() {
     testWidgets('keyboard opens and closes the submenu', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: submenuNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(150, 120));
       // Down → Plain, Down → Open more, ArrowRight opens with focus inside.
@@ -593,9 +640,7 @@ void main() {
     ) async {
       final hits = <String>[];
       await tester.pumpWidget(
-        _app(
-          _menu(nodes: submenuNodes(hits), child: _trigger()),
-        ),
+        _app(_menu(nodes: submenuNodes(hits), child: _trigger())),
       );
       await _rightClickAt(tester, const Offset(150, 120));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);

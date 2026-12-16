@@ -902,6 +902,42 @@ void main() {
       expect(changes, [1]);
     });
 
+    testWidgets('goTo and indicator changes leave autoplay running', (
+      tester,
+    ) async {
+      final controller = SemiCarouselController();
+      final changes = <int>[];
+      await pumpHost(
+        tester,
+        SemiCarousel(
+          controller: controller,
+          autoPlayInterval: const Duration(milliseconds: 100),
+          speed: const Duration(milliseconds: 50),
+          children: slides,
+          onChange: (index, _) => changes.add(index),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(changes, [1]);
+
+      // goTo must not disarm the timer that is already pending (due at
+      // t=300ms: the automatic switch happened at t=150ms + interval).
+      controller.goTo(0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(changes, [1, 0]);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(changes, [1, 0, 1]);
+
+      // Indicator clicks go through the same goTo path and keep the timer.
+      await tester.tap(find.byKey(const ValueKey('carousel-indicator-2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(changes, [1, 0, 1, 2]);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(changes, [1, 0, 1, 2, 0]);
+    });
+
     testWidgets('hover pauses autoplay and leaving resumes it', (tester) async {
       final changes = <int>[];
       await pumpHost(

@@ -13,7 +13,9 @@
 - **M1 进展（2026-12-16，round 1）**：`vs` / `vs-dark` 的 token 主题已切换为 VS Code `light_vs` / `dark_vs` 的 TextMate 主题（`upstream_textmate_themes.dart`，G-1.1）；选区非空时活动端仍绘制光标（G-2.17）；按操作类型切分撤销组（G-3.3）；移动/删除按 code point 处理代理对（G-3.4）。`gaps.md` 中 4 条已 `verified`，M1 剩余 10 条。
 - **M1 进展（2026-12-16，round 2）**：缩进参考线接上默认数据源（G-2.2）；选区变化后在视图层自动 reveal 光标（G-3.5）；默认键位改为平台表，消除 Ctrl/Meta 双绑（G-4.1）；查找/替换/跳转快捷键按平台修正，macOS Ctrl+H 回归 deleteLeft（G-4.2）。多光标键入已作用于全部光标、左右键折叠选区已完成（G-3.1/G-3.2 标为 `in_progress`，IME 组合与折行纵向移动待办）。`gaps.md` 现为 **8 verified / 2 in_progress / 68 open**。
 - **M1 进展（2026-12-16，round 3）**：当前行高亮改为上游语义（G-1.2）：`vs` / `vs-dark` 使用 2px `editor.lineHighlightBorder`、无背景填充；有选区时隐藏内容区高亮；`renderLineHighlightOnlyWhenFocus=false`（失焦仍显示），并保留 `renderOnFocus` 供显式模式切换。`gaps.md` 现为 **9 verified / 2 in_progress / 67 open**。
-- **下一步**：M1 剩余 4 条 P0：G-2.1 view line 坐标、G-7.1 默认值、G-3.1 的 IME 部分、G-3.2 的折行纵向移动；以及 P1 的 G-2.3 默认字体。
+- **M1 进展（2026-12-16，round 4）**：默认值对齐（G-7.1）：平台字号/fontFamily、`bracketPairColorization`/`minimap`/`stickyScroll` 默认开启、`renderWhitespace` 改为五值枚举默认 `selection`；`MonacoEditorOptions` 构造器改为运行期平台默认（破坏性 API 变更，默认参数站点改为 nullable + `MonacoEditorOptions.defaults`）。`gaps.md` 现为 **10 verified / 2 in_progress / 66 open**。
+- **M1 进展（2026-12-16，round 5）**：view line 坐标系（G-2.1）：图层几何改用 `ViewModel.viewLineCount`，光标/当前行/选区/装饰/缩进参考线/行号栏/glyph margin 都通过 `modelToViewPosition/modelToViewLine` 映射；选区与装饰按折行分段、跳过折叠隐藏行，新增 `view_line_selection_test`。`gaps.md` 现为 **11 verified / 2 in_progress / 65 open**。
+- **下一步**：M1 剩余 2 条 P0：G-3.1 的 IME 多光标部分、G-3.2 的折行纵向移动/Home/Page；以及 P1 的 G-2.3 默认字体。G-3.2 现在可以复用 G-2.1 的 ViewModel 投影。
 
 ## 已确认的决策（2026-12-16）
 

@@ -632,7 +632,20 @@ class _SemiCascaderState extends State<SemiCascader> {
     if (widget.treeData != oldWidget.treeData) {
       _buildEntities();
       if (_multiple) {
-        _applyValue(widget.value ?? widget.defaultValue);
+        if (widget.value != null) {
+          _applyValue(widget.value);
+        } else if (widget.checkRelation == SemiCascaderCheckRelation.related) {
+          // Upstream getDerivedStateFromProps keeps `prevState.checkedKeys`
+          // when treeData changes without a controlled value; only the
+          // cascade is recalculated against the new entities.
+          final (checked, half) = _calcCheckedKeysFrom(_checked.toList());
+          _checked = checked;
+          _halfChecked = half;
+          _resolved = _normalizeKeyList(
+            checked.toList(),
+            leafOnly: widget.leafOnly,
+          ).toSet();
+        }
       } else {
         _applyValue(widget.value ?? _cacheValue());
       }
@@ -1409,15 +1422,18 @@ class _SemiCascaderState extends State<SemiCascader> {
       _isSearching = false;
       _inputController.clear();
       widget.onSearch?.call('');
-      if (!_isControlled) {
-        setState(() {
+      setState(() {
+        // Upstream clears selectedKeys/activeKeys unconditionally for the
+        // multiple mode; only the checked sets wait for the parent when the
+        // value is controlled.
+        _selectedKeys.clear();
+        _activeKeys = <String>{};
+        if (!_isControlled) {
           _checked = <String>{};
           _halfChecked = <String>{};
-          _selectedKeys.clear();
           _resolved = <String>{};
-          _activeKeys = <String>{};
-        });
-      }
+        }
+      });
       widget.onChange?.call(<Object?>[]);
     } else {
       if (_isFilterable && _isSearching) {

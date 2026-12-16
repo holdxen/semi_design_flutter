@@ -69,6 +69,7 @@ class EditorSelectionsLayer extends EditorLayer {
         geometry: context.geometry,
         document: context.document,
         selection: selection,
+        viewModel: context.viewModel,
       );
       for (final SelectionPiece piece in pieces) {
         context.canvas.drawPath(

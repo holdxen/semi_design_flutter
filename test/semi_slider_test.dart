@@ -1027,6 +1027,29 @@ void main() {
       // The handle snaps to the new prop value.
       expect(tester.getCenter(handle(0)).dx, valueToX(tester, 60));
     });
+
+    testWidgets('range flip and controlled release in one rebuild stay valid', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(boxed(SemiSlider(range: true, value: [10.0, 20.0]))),
+      );
+      await tester.pumpWidget(
+        host(boxed(SemiSlider(range: false, value: null))),
+      );
+      expect(tester.takeException(), isNull);
+      // The retained last controlled value is shaped for single mode.
+      expect(tester.getCenter(handle(0)).dx, valueToX(tester, 10));
+
+      await tester.pumpWidget(host(boxed(const SemiSlider(value: 30.0))));
+      await tester.pumpWidget(
+        host(boxed(SemiSlider(range: true, value: null))),
+      );
+      expect(tester.takeException(), isNull);
+      // Single mode retains [v, v] when the new mode is range.
+      expect(tester.getCenter(handle(0)).dx, valueToX(tester, 30));
+      expect(tester.getCenter(handle(1)).dx, valueToX(tester, 30));
+    });
   });
 
   group('click', () {

@@ -20,7 +20,7 @@ void main() {
   test('registerCommand respects readOnly unless allowReadOnly is set', () {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'abc',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     int calls = 0;
     controller.registerCommand('custom.blocked', (Object? argument) {

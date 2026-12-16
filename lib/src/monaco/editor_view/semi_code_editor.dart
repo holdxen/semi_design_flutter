@@ -341,7 +341,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _ownedController = MonacoEditorController(
         text: widget.text ?? '',
         languageId: widget.languageId,
-        options: widget.options ?? const MonacoEditorOptions(),
+        options: widget.options ?? MonacoEditorOptions(),
         clipboard: const FlutterMonacoClipboard(),
       );
     }
@@ -392,6 +392,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       (oldWidget.controller ?? _ownedController)?.removeListener(
         _onControllerChanged,
       );
+      (oldWidget.controller ?? _ownedController)?.attachViewModel(null);
       if (oldWidget.controller == null && widget.controller != null) {
         // Moving from an owned controller to an external one: release ours.
         _ownedController?.dispose();
@@ -401,7 +402,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _ownedController = MonacoEditorController(
           text: widget.text ?? '',
           languageId: widget.languageId,
-          options: widget.options ?? const MonacoEditorOptions(),
+          options: widget.options ?? MonacoEditorOptions(),
           clipboard: const FlutterMonacoClipboard(),
         );
       }
@@ -431,12 +432,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         owned.languageId = widget.languageId;
       }
       if (oldWidget.options != widget.options) {
-        owned.options = widget.options ?? const MonacoEditorOptions();
+        owned.options = widget.options ?? MonacoEditorOptions();
       }
     }
 
     final MonacoEditorOptions previous = oldWidget.controller == null
-        ? (oldWidget.options ?? const MonacoEditorOptions())
+        ? (oldWidget.options ?? MonacoEditorOptions())
         : oldWidget.controller!.options;
     if (previous != _options || oldWidget.theme != widget.theme) {
       _measureMetrics();
@@ -532,6 +533,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _semanticTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     _focus.removeListener(_onFocusChanged);
+    _controller.attachViewModel(null);
     _viewModel.dispose();
     _ownedController?.dispose();
     _ownedFocus?.dispose();
@@ -578,6 +580,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _viewModel = ViewModel(TextModel.wrap(_controller.model));
     _viewModel.setCollapsedRegions(widget.collapsedRegions);
     _applyWrap();
+    _controller.attachViewModel(_viewModel);
   }
 
   void _applyWrap() {
@@ -3309,6 +3312,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               scroll: _scroll,
               colors: widget.theme.colors,
               markers: widget.glyphMarkers,
+              viewModel: _viewModel,
             ),
           if (options.lineNumbers)
             EditorLineNumberGutter(
@@ -3319,6 +3323,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               padding: _lineNumberPadding,
               colors: widget.theme.colors,
               textStyle: _textStyle,
+              viewModel: _viewModel,
             ),
           Expanded(
             child: Focus(
@@ -3381,7 +3386,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                 showCaretWhenUnfocused: false,
                                 onContextMenu: _showContextMenu,
                                 rulerMarkers: _rulerMarkers(),
-                                showWhitespace: options.renderWhitespace,
+                                showWhitespace:
+                                    options.renderWhitespace ==
+                                    MonacoRenderWhitespace.all,
                                 onZoomChange: options.mouseWheelZoom
                                     ? _zoomBy
                                     : null,

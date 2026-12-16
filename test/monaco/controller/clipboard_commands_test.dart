@@ -129,7 +129,7 @@ void main() {
     controller = MonacoEditorController(
       text: 'abc',
       clipboard: clipboard,
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     controller.setSelections(<Selection>[caret(1, 2)]);
     expect(controller.executeCommand('editor.action.clipboardCopyAction'), isTrue);
@@ -156,7 +156,7 @@ void main() {
   test('read-only blocks dropping text', () {
     controller = MonacoEditorController(
       text: 'ab',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     expect(controller.executeCommand('editor.action.dropText', 'X'), isFalse);
     expect(controller.value, 'ab');
@@ -190,7 +190,7 @@ void main() {
 
     controller = MonacoEditorController(
       text: '',
-      options: const MonacoEditorOptions(insertSpaces: false),
+      options: MonacoEditorOptions(insertSpaces: false),
     );
     controller.executeCommand('tab');
     expect(controller.value, '\t');
@@ -204,7 +204,7 @@ void main() {
   test('read-only blocks word delete and tab', () {
     controller = MonacoEditorController(
       text: 'abc',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     expect(controller.executeCommand('deleteWordLeft'), isFalse);
     expect(controller.executeCommand('tab'), isFalse);

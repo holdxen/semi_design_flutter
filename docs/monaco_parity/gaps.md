@@ -30,7 +30,7 @@
 | G-1.9 | P1 | A | `SemiCodeTheme.fromColors` 推导的默认 chrome 与上游颜色默认值不符 | M2 | open | |
 | G-1.10 | P2 | A | sticky scroll 背景半透明 + 常驻下边框 | M2 | open | |
 | G-1.11 | P2 | B | 括号匹配高亮（`editorBracketMatch.*`）未实现 | M2 | open | |
-| G-2.1 | P0 | A | 折叠/折行启用后，文本与叠加层不在同一坐标系 | M1 | open | |
+| G-2.1 | P0 | A | 折叠/折行启用后，文本与叠加层不在同一坐标系 | M1 | verified | view_line_selection_test + full suite |
 | G-2.2 | P0 | A/B | 缩进参考线实际不会绘制 | M1 | verified | layer_stack_test |
 | G-2.3 | P1 | A | 默认字号、字体族与上游不同（macOS 差 2px） | M1 | open | |
 | G-2.4 | P1 | A | 字符宽度测量口径不同，且 `letterSpacing` 不进入度量 | M3 | open | |
@@ -48,7 +48,7 @@
 | G-2.16 | P2 | A | Rulers 颜色/高度/定位 | M3 | open | |
 | G-2.17 | P0 | A | 存在选区时活动端光标不绘制 | M1 | verified | caret_visible_test |
 | G-3.1 | P0 | A | 多光标键入 / IME 输入只作用于主光标，并清空其他光标 | M1 | in_progress | multicursor_input_test（键入已修，IME 组合待办） |
-| G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | in_progress | selection_collapse_test（左右折叠已修，折行纵向/Home 待办） |
+| G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | verified | selection_collapse_test + wrapped_cursor_movement_test |
 | G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | verified | undo_grouping_test |
 | G-3.4 | P0 | A | 代理对（emoji 等）按 UTF-16 code unit 移动/删除 | M1 | verified | surrogate_pairs_test |
 | G-3.5 | P0 | A | 键盘移动/翻页/输入后不自动把光标滚动到可见区 | M1 | verified | caret_reveal_test |
@@ -92,7 +92,7 @@
 | G-6.13 | P2 | A | Hover 固定在下方且不可交互 | M7 | open | |
 | G-6.14 | P2 | A/B | SignatureHelp 无手动触发键、无重载切换、不显示参数文档；`Ctrl+Shift+Space` 被补全逻辑吞掉 | M7 | open | |
 | G-6.15 | P2 | B | 折叠控件、括号匹配高亮、颜色装饰器和链接状态未完成 | M7 | open | |
-| G-7.1 | P0 | A | 默认外观选项与上游不一致 | M1 | open | |
+| G-7.1 | P0 | A | 默认外观选项与上游不一致 | M1 | verified | reference_defaults_test |
 | G-7.2 | P1 | B | 26 个字段 vs 上游 180 个 option key，高影响力选项整族缺失 | M8 | open | |
 | G-7.3 | P1 | A | 值域校验、zoom 联动、tabSize 回退不一致 | M8 | open | |
 | G-7.4 | P2 | A | `readOnly` 只有布尔，缺 `domReadOnly` / `readOnlyMessage` / `aria*` | M8 | open | |

@@ -2007,12 +2007,14 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       }
     }
 
-    if (_markerOffset == 1 && col == 0) return _markerCellFor(row);
-
-    // `isTrailing` (`data-editor.tsx:1329-1347`).
+    // `isTrailing` (`data-editor.tsx:1311-1347`): the trailing row's marker
+    // cell is a loading placeholder, not a selectable marker
+    // (`if (isRowMarkerCol) { if (isTrailing) return loadingCell; ... }`).
     if (_showTrailingBlankRow && row == _mangledRows - 1) {
+      if (_markerOffset == 1 && col == 0) return const SemiLoadingCell();
       return _newRowCell(col);
     }
+    if (_markerOffset == 1 && col == 0) return _markerCellFor(row);
 
     final outerCol = col - _markerOffset;
     // Clipboard edits may reach beyond the rendered viewport.

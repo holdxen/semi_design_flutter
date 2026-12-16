@@ -7,13 +7,33 @@
 // docs/monaco_editor_api.md §5); unsupported Monaco options are intentionally
 // absent rather than silently ignored.
 
-/// How long lines are wrapped. Mirrors `editor.wordWrap`.
-enum MonacoWordWrap {
-  off,
-  on,
-  wordWrapColumn,
-  bounded,
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
+/// Monaco's platform-dependent default font size (macOS 12, others 14).
+double _defaultFontSize() =>
+    defaultTargetPlatform == TargetPlatform.macOS ? 12 : 14;
+
+/// Monaco's default font family string for the current platform.
+String _defaultFontFamily() {
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.macOS:
+      return "Menlo, Monaco, 'Courier New', monospace";
+    case TargetPlatform.windows:
+      return "Consolas, 'Courier New', monospace";
+    case TargetPlatform.linux:
+    case TargetPlatform.android:
+    case TargetPlatform.iOS:
+    case TargetPlatform.fuchsia:
+      return "'Droid Sans Mono', monospace";
+  }
 }
+
+/// How long lines are wrapped. Mirrors `editor.wordWrap`.
+enum MonacoWordWrap { off, on, wordWrapColumn, bounded }
+
+/// Mirrors `editor.renderWhitespace`.
+enum MonacoRenderWhitespace { none, boundary, selection, trailing, all }
 
 /// Immutable editor configuration.
 ///
@@ -21,11 +41,11 @@ enum MonacoWordWrap {
 /// [SemiCodeView] widget keeps its own historical defaults by explicitly
 /// mapping them when it creates its controller.
 class MonacoEditorOptions {
-  const MonacoEditorOptions({
+  MonacoEditorOptions({
     this.readOnly = false,
-    this.fontSize = 14,
+    double? fontSize,
     this.lineHeight = 0,
-    this.fontFamily,
+    Object? fontFamily = _unset,
     this.letterSpacing = 0,
     this.tabSize = 4,
     this.insertSpaces = true,
@@ -36,21 +56,24 @@ class MonacoEditorOptions {
     this.showIndentGuides = true,
     this.showCurrentLine = true,
     this.showScrollbars = true,
-    this.bracketPairColorization = false,
+    this.bracketPairColorization = true,
     this.autoIndent = true,
     this.autoClosingBrackets = true,
     this.placeholder,
     this.rulers = const <int>[],
-    this.minimap = false,
+    this.minimap = true,
     this.glyphMargin = false,
-    this.renderWhitespace = false,
+    this.renderWhitespace = MonacoRenderWhitespace.selection,
     this.mouseWheelZoom = false,
-    this.stickyScroll = false,
+    this.stickyScroll = true,
     this.overtype = false,
-  });
+  }) : fontSize = fontSize ?? _defaultFontSize(),
+       fontFamily = identical(fontFamily, _unset)
+           ? _defaultFontFamily()
+           : fontFamily as String?;
 
   /// Default options; identical to the const constructor with no arguments.
-  static const MonacoEditorOptions defaults = MonacoEditorOptions();
+  static final MonacoEditorOptions defaults = MonacoEditorOptions();
 
   /// `editor.readOnly`. The controller refuses editing commands and the input
   /// layer stays disconnected when true.
@@ -117,8 +140,8 @@ class MonacoEditorOptions {
   /// Whether the editor shows a glyph margin left of the line numbers (M6).
   final bool glyphMargin;
 
-  /// Whether spaces/tabs are drawn with visible glyphs (M6, simplified).
-  final bool renderWhitespace;
+  /// `editor.renderWhitespace`; full five-mode rendering is M3 (G-2.6).
+  final MonacoRenderWhitespace renderWhitespace;
 
   /// Whether Ctrl/Cmd + mouse wheel changes the font size (M6).
   final bool mouseWheelZoom;
@@ -152,7 +175,7 @@ class MonacoEditorOptions {
     List<int>? rulers,
     bool? minimap,
     bool? glyphMargin,
-    bool? renderWhitespace,
+    MonacoRenderWhitespace? renderWhitespace,
     bool? mouseWheelZoom,
     bool? stickyScroll,
     bool? overtype,
@@ -161,8 +184,9 @@ class MonacoEditorOptions {
       readOnly: readOnly ?? this.readOnly,
       fontSize: fontSize ?? this.fontSize,
       lineHeight: lineHeight ?? this.lineHeight,
-      fontFamily:
-          identical(fontFamily, _unset) ? this.fontFamily : fontFamily as String?,
+      fontFamily: identical(fontFamily, _unset)
+          ? this.fontFamily
+          : fontFamily as String?,
       letterSpacing: letterSpacing ?? this.letterSpacing,
       tabSize: tabSize ?? this.tabSize,
       insertSpaces: insertSpaces ?? this.insertSpaces,
@@ -176,8 +200,7 @@ class MonacoEditorOptions {
       bracketPairColorization:
           bracketPairColorization ?? this.bracketPairColorization,
       autoIndent: autoIndent ?? this.autoIndent,
-      autoClosingBrackets:
-          autoClosingBrackets ?? this.autoClosingBrackets,
+      autoClosingBrackets: autoClosingBrackets ?? this.autoClosingBrackets,
       placeholder: identical(placeholder, _unset)
           ? this.placeholder
           : placeholder as String?,
@@ -223,35 +246,36 @@ class MonacoEditorOptions {
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        readOnly,
-        fontSize,
-        lineHeight,
-        fontFamily,
-        letterSpacing,
-        tabSize,
-        insertSpaces,
-        wordWrap,
-        wordWrapColumn,
-        scrollBeyondLastLine,
-        lineNumbers,
-        showIndentGuides,
-        showCurrentLine,
-        showScrollbars,
-        bracketPairColorization,
-        autoIndent,
-        autoClosingBrackets,
-        placeholder,
-        Object.hashAll(rulers),
-        minimap,
-        glyphMargin,
-        renderWhitespace,
-        mouseWheelZoom,
-        stickyScroll,
-        overtype,
-      ]);
+    readOnly,
+    fontSize,
+    lineHeight,
+    fontFamily,
+    letterSpacing,
+    tabSize,
+    insertSpaces,
+    wordWrap,
+    wordWrapColumn,
+    scrollBeyondLastLine,
+    lineNumbers,
+    showIndentGuides,
+    showCurrentLine,
+    showScrollbars,
+    bracketPairColorization,
+    autoIndent,
+    autoClosingBrackets,
+    placeholder,
+    Object.hashAll(rulers),
+    minimap,
+    glyphMargin,
+    renderWhitespace,
+    mouseWheelZoom,
+    stickyScroll,
+    overtype,
+  ]);
 
   @override
-  String toString() => 'MonacoEditorOptions('
+  String toString() =>
+      'MonacoEditorOptions('
       'readOnly: $readOnly, fontSize: $fontSize, lineHeight: $lineHeight, '
       'fontFamily: $fontFamily, letterSpacing: $letterSpacing, '
       'tabSize: $tabSize, insertSpaces: $insertSpaces, wordWrap: $wordWrap, '

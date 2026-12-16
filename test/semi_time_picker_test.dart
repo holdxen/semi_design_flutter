@@ -1377,6 +1377,36 @@ void main() {
         _lightDisabled,
       );
     });
+
+    testWidgets('range input validation passes the parsed candidate to '
+        'disabledTime (not the previous value)', (tester) async {
+      final changes = <(Object?, Object?)>[];
+      await pumpHost(
+        tester,
+        picker(
+          type: SemiTimePickerType.timeRange,
+          onChanged: (date, dateStr) => changes.add((date, dateStr)),
+          disabledTime: (dates, side) {
+            final start = dates.isNotEmpty ? dates[0] : null;
+            return start != null && start.hour == 9
+                ? SemiTimeDisabledSpec(disabledHours: () => [10])
+                : const SemiTimeDisabledSpec();
+          },
+        ),
+      );
+      // The new start (09) makes the new end's hour (10) disabled.
+      await tester.enterText(
+        find.byType(EditableText).first,
+        '09:00:00 ~ 10:00:00',
+      );
+      await tester.pump();
+      expect(changes, isEmpty);
+      expect(inputText(tester), '09:00:00 ~ 10:00:00');
+      expect(
+        tester.widget<SemiInput>(find.byType(SemiInput)).validateStatus,
+        SemiInputStatus.error,
+      );
+    });
   });
 
   group('controller', () {

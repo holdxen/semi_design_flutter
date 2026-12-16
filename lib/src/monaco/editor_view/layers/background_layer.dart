@@ -77,7 +77,12 @@ class EditorCurrentLineLayer extends EditorLayer {
     // still highlights the margin, which is a separate part in our view.
     if (!context.selection.isEmptyRange()) return;
 
-    final int line = context.selection.startLineNumber;
+    final int line =
+        context.viewModel?.modelToViewLine(
+          context.selection.startLineNumber,
+          context.selection.startColumn,
+        ) ??
+        context.selection.startLineNumber;
     if (!context.geometry.isLineVisible(line)) return;
 
     final EditorLayerGeometry g = context.geometry;

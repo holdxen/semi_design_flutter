@@ -271,7 +271,6 @@ class _SemiCarouselState extends State<SemiCarousel>
   }
 
   void _select(int target, {required bool reverse, bool restartAuto = false}) {
-    _stopTimer();
     final previous = _activeIndex;
     if (_controlled) {
       _pendingReverse = reverse;

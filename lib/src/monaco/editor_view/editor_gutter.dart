@@ -5,13 +5,15 @@
 // `editor-line-number-gutter` is kept for existing diagnostics and tests.
 
 import 'package:flutter/gestures.dart' show PointerSignalEvent;
-import 'package:flutter/services.dart' show HardwareKeyboard, LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../textbuffer/document.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'layers/background_layer.dart';
+import 'view_model.dart';
 
 /// The line-number gutter.
 ///
@@ -27,6 +29,7 @@ class EditorLineNumberGutter extends StatelessWidget {
     required this.padding,
     required this.colors,
     required this.textStyle,
+    this.viewModel,
   });
 
   final Document document;
@@ -36,6 +39,7 @@ class EditorLineNumberGutter extends StatelessWidget {
   final double padding;
   final EditorLayerColors colors;
   final TextStyle textStyle;
+  final ViewModel? viewModel;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +56,8 @@ class EditorLineNumberGutter extends StatelessWidget {
           onPointerSignal: (PointerSignalEvent event) {
             final Set<LogicalKeyboardKey> pressed =
                 HardwareKeyboard.instance.logicalKeysPressed;
-            final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+            final bool shift =
+                pressed.contains(LogicalKeyboardKey.shiftLeft) ||
                 pressed.contains(LogicalKeyboardKey.shiftRight);
             registerWheelScroll(event, scroll, shiftPressed: shift);
           },
@@ -71,7 +76,9 @@ class EditorLineNumberGutter extends StatelessWidget {
                   padding: padding,
                   color: colors.foreground.withValues(alpha: 0.55),
                   textStyle: textStyle.copyWith(
-                      color: colors.foreground.withValues(alpha: 0.55)),
+                    color: colors.foreground.withValues(alpha: 0.55),
+                  ),
+                  viewModel: viewModel,
                 ),
               );
             },
@@ -90,6 +97,7 @@ class EditorGutterPainter extends CustomPainter {
     required this.padding,
     required this.color,
     required this.textStyle,
+    this.viewModel,
   });
 
   final Document document;
@@ -98,17 +106,28 @@ class EditorGutterPainter extends CustomPainter {
   final double padding;
   final Color color;
   final TextStyle textStyle;
+  final ViewModel? viewModel;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ({int startLineNumber, int endLineNumber}) range =
-        metrics.visibleRowRange(
-      scrollTop: scrollTop,
-      viewportHeight: size.height,
-      totalLines: document.getLineCount(),
-    );
+    final ViewModel? vm = viewModel;
+    final ({int startLineNumber, int endLineNumber}) range = metrics
+        .visibleRowRange(
+          scrollTop: scrollTop,
+          viewportHeight: size.height,
+          totalLines: vm?.viewLineCount ?? document.getLineCount(),
+        );
 
-    for (int line = range.startLineNumber; line <= range.endLineNumber; line++) {
+    for (int row = range.startLineNumber; row <= range.endLineNumber; row++) {
+      int line = row;
+      if (vm != null) {
+        final int modelLine = vm.getLine(row).modelLineNumber;
+        // Wrapped continuation rows do not repeat the line number.
+        if (row > 1 && vm.getLine(row - 1).modelLineNumber == modelLine) {
+          continue;
+        }
+        line = modelLine;
+      }
       final String label = '$line';
       final TextPainter painter = TextPainter(
         text: TextSpan(text: label, style: textStyle),
@@ -116,7 +135,9 @@ class EditorGutterPainter extends CustomPainter {
         maxLines: 1,
       )..layout();
 
-      final double top = metrics.rowTop(line) - scrollTop +
+      final double top =
+          metrics.rowTop(row) -
+          scrollTop +
           (metrics.lineHeight - painter.height) / 2;
       // Right-align: Monaco's line numbers sit against the content edge.
       painter.paint(canvas, Offset(size.width - padding - painter.width, top));
@@ -129,6 +150,6 @@ class EditorGutterPainter extends CustomPainter {
       old.scrollTop != scrollTop ||
       old.document.getVersionId() != document.getVersionId() ||
       old.metrics.lineHeight != metrics.lineHeight ||
-      old.color != color;
+      old.color != color ||
+      !identical(old.viewModel, viewModel);
 }
-

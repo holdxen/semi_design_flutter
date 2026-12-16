@@ -1753,6 +1753,7 @@ void main() {
     SemiKeyHandler handler({
       SemiRangeSelect rangeSelect = SemiRangeSelect.multiRect,
       int columnCount = 10,
+      int rowMarkerOffset = 0,
       int rows = 50,
       SemiGridSelection? initial,
       SemiGetCellsForSelection? getCellsForSelection,
@@ -1776,7 +1777,7 @@ void main() {
         setGridSelection: (newVal, expand) {},
         columnCount: columnCount,
         rows: rows,
-        rowMarkerOffset: 0,
+        rowMarkerOffset: rowMarkerOffset,
         overlayOpen: false,
         columnSelect: SemiSelectMode.multi,
         rowSelect: SemiSelectMode.multi,
@@ -1846,6 +1847,52 @@ void main() {
       h.handleFixedKeybindings(key('Home', 36));
       expect(h.selection.current!.cell.col, 0);
     });
+
+    test('row markers: navigation clamps to the last grid column', () {
+      // `columnCount` is the mangled count (3 business columns + 1 marker).
+      final h = handler(
+        columnCount: 4,
+        rowMarkerOffset: 1,
+        rows: 2,
+        initial: const SemiGridSelection(
+          current: SemiGridSelectionCurrent(
+            cell: SemiItem(3, 0),
+            range: SemiRectangle(x: 3, y: 0, width: 1, height: 1),
+          ),
+        ),
+      );
+      expect(h.handleFixedKeybindings(key('ArrowRight', 39)), isTrue);
+      // Upstream `clamp(col, rowMarkerOffset, columns.length - 1 + rowMarkerOffset)`
+      // with raw `columns.length == 3`, i.e. mangled index 3. Before the fix
+      // the clamp max was 4 and the selection ran past the last column.
+      expect(h.selection.current!.cell, const SemiItem(3, 0));
+    });
+
+    test('row markers: select all spans only the business columns', () {
+      final h = handler(columnCount: 4, rowMarkerOffset: 1, rows: 5);
+      expect(h.handleFixedKeybindings(key('a', 65, ctrl: true)), isTrue);
+      final range = h.selection.current!.range;
+      expect(range.x, 1);
+      expect(range.width, 3);
+    });
+
+    test(
+      'row markers: deleting selected rows stays inside the data columns',
+      () {
+        final h = handler(
+          columnCount: 4,
+          rowMarkerOffset: 1,
+          rows: 5,
+          initial: SemiGridSelection(rows: SemiCompactSelection.fromArray([1])),
+        );
+        expect(h.handleFixedKeybindings(key('Delete', 46)), isTrue);
+        expect(edits.map((edit) => edit.location), const [
+          SemiItem(1, 1),
+          SemiItem(2, 1),
+          SemiItem(3, 1),
+        ]);
+      },
+    );
 
     test('shift+arrow grows the range instead of moving the cell', () {
       final h = handler();
@@ -3188,6 +3235,63 @@ void main() {
         expect(overlay.target.x, 136);
         expect(overlay.cell, const SemiItem(2, 0));
       });
+
+      testWidgets(
+        'arrow navigation clamps to the last data column with row markers',
+        (tester) async {
+          await tester.pumpWidget(
+            buildEditor(
+              rows: 2,
+              columnCount: 3,
+              rowMarkers: const SemiRowMarkerOptions(width: 40),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Marker column [0,40), data columns [40,140), [140,240), [240,340).
+          await tester.tapAt(
+            const Offset(50, 45),
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pumpAndSettle();
+          // The public callback reports business columns.
+          expect(selectionLog.last.current!.cell, const SemiItem(0, 0));
+
+          for (var i = 0; i < 3; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+            await tester.pumpAndSettle();
+          }
+          // The third ArrowRight used to clamp to mangled 4 (one past the
+          // last column) and drop the selection as out of bounds.
+          expect(selectionLog.last.current?.cell, const SemiItem(2, 0));
+        },
+      );
+
+      testWidgets(
+        'the trailing blank row marker column is not a selectable row',
+        (tester) async {
+          await tester.pumpWidget(
+            buildEditor(
+              rows: 3,
+              columnCount: 3,
+              rowMarkers: const SemiRowMarkerOptions(width: 40),
+              trailingRowOptions: const SemiTrailingRowOptions(),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Trailing row sits at y = 32 (header) + 3 * 32 = 128.
+          await tester.tapAt(
+            const Offset(20, 140),
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pumpAndSettle();
+
+          // Upstream returns from handleSelect for the trailing row before
+          // the marker branch; no row selection (or callback) may happen.
+          expect(selectionLog, isEmpty);
+        },
+      );
 
       testWidgets('a renderer click sees the mangled position', (tester) async {
         final seen = <SemiItem>[];

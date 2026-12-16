@@ -1101,11 +1101,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// selection controller both know which end is active; a normalized Range
   /// does not, so the caret layer needs these separately.
   List<Position> get _caretPositions {
+    final ViewModel? viewModel = widget.viewModel;
+    Position toView(Position position) =>
+        viewModel?.modelToViewPosition(position) ?? position;
     final MonacoEditorController? controller = widget.controller;
     if (controller != null) {
       final List<Position> fromController = <Position>[
         for (final Selection selection in controller.selections)
-          selection.getPosition(),
+          toView(selection.getPosition()),
       ];
       if (fromController.isNotEmpty) return fromController;
     }
@@ -1113,10 +1116,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (given != null && given.isNotEmpty) {
       return <Position>[
         for (final Range range in given)
-          Position(range.endLineNumber, range.endColumn),
+          toView(Position(range.endLineNumber, range.endColumn)),
       ];
     }
-    return <Position>[_selection.caret];
+    return <Position>[toView(_selection.caret)];
   }
 
   Range get _primarySelection {
@@ -1176,6 +1179,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           viewport: Size(width, height),
           contentLeft: 0,
           document: widget.document,
+          viewLineCount: widget.viewModel?.viewLineCount,
         );
 
         // Enable the exact path when a built row's shaped width disagrees with
@@ -1377,6 +1381,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                         selection: _primarySelection,
                         selections: _selections,
                         caretPositions: _caretPositions,
+                        viewModel: widget.viewModel,
                         focused: _focus.hasFocus,
                       ),
                     ),
@@ -1422,6 +1427,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                           selection: _primarySelection,
                           selections: _selections,
                           caretPositions: _caretPositions,
+                          viewModel: widget.viewModel,
                           focused: _focus.hasFocus,
                         ),
                       ),
@@ -1562,6 +1568,7 @@ class EditorLayerStackView extends StatefulWidget {
     required this.selection,
     required this.selections,
     required this.caretPositions,
+    this.viewModel,
     required this.focused,
   });
 
@@ -1571,6 +1578,7 @@ class EditorLayerStackView extends StatefulWidget {
   final Range selection;
   final List<Range> selections;
   final List<Position> caretPositions;
+  final ViewModel? viewModel;
   final bool focused;
 
   @override
@@ -1606,6 +1614,7 @@ class _EditorLayerStackViewState extends State<EditorLayerStackView> {
         selection: widget.selection,
         selections: widget.selections,
         caretPositions: widget.caretPositions,
+        viewModel: widget.viewModel,
         focused: widget.focused,
       ),
     );
@@ -1620,6 +1629,7 @@ class _LayerStackPainter extends CustomPainter {
     required this.selection,
     required this.selections,
     required this.caretPositions,
+    this.viewModel,
     required this.focused,
   });
 
@@ -1629,6 +1639,7 @@ class _LayerStackPainter extends CustomPainter {
   final Range selection;
   final List<Range> selections;
   final List<Position> caretPositions;
+  final ViewModel? viewModel;
   final bool focused;
 
   @override
@@ -1641,6 +1652,7 @@ class _LayerStackPainter extends CustomPainter {
         selection: selection,
         selections: selections,
         caretPositions: caretPositions,
+        viewModel: viewModel,
         focused: focused,
       ),
     );
@@ -1654,6 +1666,7 @@ class _LayerStackPainter extends CustomPainter {
       oldDelegate.selection != selection ||
       oldDelegate.selections != selections ||
       !_samePositions(oldDelegate.caretPositions, caretPositions) ||
+      !identical(oldDelegate.viewModel, viewModel) ||
       oldDelegate.document.getVersionId() != document.getVersionId();
 }
 

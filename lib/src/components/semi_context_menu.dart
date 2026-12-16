@@ -138,6 +138,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   bool _visible = false;
   bool _showScheduled = false;
   bool _hideScheduled = false;
+  bool _measureScheduled = false;
   OverlayEntry? _entry;
   CapturedThemes? _captured;
   final GlobalKey _stackKey = GlobalKey();
@@ -280,8 +281,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       to: Overlay.of(context).context,
     );
     if (!_anchorSet) {
-      final box =
-          _triggerKey.currentContext?.findRenderObject() as RenderBox?;
+      final box = _triggerKey.currentContext?.findRenderObject() as RenderBox?;
       if (box != null && box.hasSize) {
         _anchor = (box.localToGlobal(Offset.zero) & box.size).center;
       }
@@ -420,7 +420,8 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   bool _rowIsSubmenu(_MenuLevel level, int rowIndex) =>
-      level.nodes[level.rows[rowIndex].nodeIndex] is SemiDropdownSubmenuItemData;
+      level.nodes[level.rows[rowIndex].nodeIndex]
+          is SemiDropdownSubmenuItemData;
 
   String? _rowText(_MenuLevel level, int rowIndex) {
     final ref = level.rows[rowIndex];
@@ -428,8 +429,9 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       SemiDropdownItemData(:final name) => semiMenuRowText(name),
       SemiDropdownCheckboxItemData(:final name) => semiMenuRowText(name),
       SemiDropdownSubmenuItemData(:final name) => semiMenuRowText(name),
-      SemiDropdownRadioGroupData(:final children) =>
-        semiMenuRowText(children[ref.radioIndex!].name),
+      SemiDropdownRadioGroupData(:final children) => semiMenuRowText(
+        children[ref.radioIndex!].name,
+      ),
       _ => null,
     };
   }
@@ -502,7 +504,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     }
   }
 
-  void _openSubmenu(_MenuLevel level, int rowIndex, {required bool viaKeyboard}) {
+  void _openSubmenu(
+    _MenuLevel level,
+    int rowIndex, {
+    required bool viaKeyboard,
+  }) {
     final levelIndex = _levels.indexOf(level);
     if (levelIndex < 0) return;
     _closeLevelsFrom(levelIndex + 1);
@@ -526,7 +532,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     });
   }
 
-  void _toggleSubmenu(_MenuLevel level, int rowIndex, {required bool viaKeyboard}) {
+  void _toggleSubmenu(
+    _MenuLevel level,
+    int rowIndex, {
+    required bool viaKeyboard,
+  }) {
     final levelIndex = _levels.indexOf(level);
     if (levelIndex < 0) return;
     final openChild = levelIndex + 1 < _levels.length
@@ -670,7 +680,9 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     if (key == LogicalKeyboardKey.arrowUp) {
       _moveHighlight(
         level,
-        enabled[position == -1 ? enabled.length - 1 : (position - 1 + enabled.length) % enabled.length],
+        enabled[position == -1
+            ? enabled.length - 1
+            : (position - 1 + enabled.length) % enabled.length],
       );
       return KeyEventResult.handled;
     }
@@ -683,8 +695,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       return KeyEventResult.handled;
     }
     // Submenu keys are direction-aware (Radix SUB_OPEN_KEYS/SUB_CLOSE_KEYS).
-    final openKey = rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
-    final closeKey = rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+    final openKey = rtl
+        ? LogicalKeyboardKey.arrowLeft
+        : LogicalKeyboardKey.arrowRight;
+    final closeKey = rtl
+        ? LogicalKeyboardKey.arrowRight
+        : LogicalKeyboardKey.arrowLeft;
     if (key == openKey) {
       if (highlight != null &&
           _rowIsSubmenu(level, highlight) &&
@@ -778,8 +794,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   void _measure() {
     if (!mounted) return;
     var changed = false;
-    final stackBox =
-        _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
     if (stackBox != null && stackBox.hasSize) {
       final origin = stackBox.localToGlobal(Offset.zero);
       if (origin != _entryOrigin) {
@@ -792,6 +807,17 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       }
     }
     for (final level in _levels) {
+      // A submenu is anchored to its parent row's *current* global rect: the
+      // parent menu can scroll (wheel / keyboard ensureVisible) or relayout
+      // while the submenu stays open, so the rect captured at open time would
+      // leave the submenu floating at the row's old screen position.
+      if (level.parent != null && level.parentRow != null) {
+        final rowRect = _rowRect(level.parent!, level.parentRow!);
+        if (rowRect != null && rowRect != level.rowAnchor) {
+          level.rowAnchor = rowRect;
+          changed = true;
+        }
+      }
       final box =
           level.surfaceKey.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) continue;
@@ -807,6 +833,16 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       }
     }
     if (changed) _refresh();
+  }
+
+  /// Coalesces scroll-driven measurement to one post-frame pass per frame.
+  void _scheduleMeasure() {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      _measure();
+    });
   }
 
   Widget _buildLevel(SemiResolvedDropdownThemeData theme, _MenuLevel level) {
@@ -844,11 +880,18 @@ class _SemiContextMenuState extends State<SemiContextMenu>
         explicitChildNodes: true,
         // `role="menu"` cannot be empty (Flutter semantics validation).
         role: level.rows.isEmpty ? null : SemanticsRole.menu,
-        child: SemiMenuSurface(
-          theme: theme,
-          maxHeight: _maxMenuHeight,
-          scrollWrap: widget.scrollWrap,
-          children: children,
+        child: NotificationListener<ScrollNotification>(
+          // The submenu row anchor follows the parent row while it scrolls.
+          onNotification: (_) {
+            _scheduleMeasure();
+            return false;
+          },
+          child: SemiMenuSurface(
+            theme: theme,
+            maxHeight: _maxMenuHeight,
+            scrollWrap: widget.scrollWrap,
+            children: children,
+          ),
         ),
       ),
     );
@@ -893,7 +936,13 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     return KeyedSubtree(
       key: level.rowKeys.putIfAbsent(rowIndex, () => GlobalKey()),
       child: switch (node) {
-        SemiDropdownItemData(:final name, :final icon, :final active, :final type, :final showTick) =>
+        SemiDropdownItemData(
+          :final name,
+          :final icon,
+          :final active,
+          :final type,
+          :final showTick,
+        ) =>
           SemiMenuRow(
             theme: theme,
             name: name,
@@ -943,7 +992,9 @@ class _SemiContextMenuState extends State<SemiContextMenu>
             name: radio.name,
             icon: radio.icon,
             showTickColumn: true,
-            indicator: checked ? SemiMenuIndicator.tick : SemiMenuIndicator.none,
+            indicator: checked
+                ? SemiMenuIndicator.tick
+                : SemiMenuIndicator.none,
             disabled: disabled,
             type: radio.type,
             role: SemanticsRole.menuItemRadio,
@@ -954,7 +1005,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
             onHoverExit: onExit,
           );
         }(),
-        SemiDropdownSubmenuItemData(:final name, :final icon, :final type, :final showTick) =>
+        SemiDropdownSubmenuItemData(
+          :final name,
+          :final icon,
+          :final type,
+          :final showTick,
+        ) =>
           SemiMenuRow(
             theme: theme,
             name: name,

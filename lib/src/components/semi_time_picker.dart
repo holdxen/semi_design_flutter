@@ -512,12 +512,15 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
     List<int> Function(int hour)? minutes,
     List<int> Function(int hour, int minute)? seconds,
   })
-  _disabledFns(int index) {
+  _disabledFns(int index, {List<DateTime?>? dates}) {
     if (_isRange && widget.disabledTime != null) {
       final side = index == 1
           ? SemiTimePickerPanelSide.right
           : SemiTimePickerPanelSide.left;
-      final spec = widget.disabledTime!(_effectiveValue, side);
+      // ★`dates` is the candidate value being validated (upstream
+      // `getDisabledTimeFns(panelType, dates)` in validateDates); panel
+      // rendering passes none and gets the current value.
+      final spec = widget.disabledTime!(dates ?? _effectiveValue, side);
       return (
         hours: spec.disabledHours ?? widget.disabledHours,
         minutes: spec.disabledMinutes ?? widget.disabledMinutes,
@@ -542,8 +545,8 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
 
   /// `isDisabledHMS`（foundation.ts:97-112）+ `validateDates:380-402`：值命中
   /// 禁用 HMS（空端点合法——foundation.ts:191-193）。
-  bool _isDisabledHms(DateTime date, int index) {
-    final fns = _disabledFns(index);
+  bool _isDisabledHms(DateTime date, int index, List<DateTime?> dates) {
+    final fns = _disabledFns(index, dates: dates);
     final hours = fns.hours?.call();
     if (hours != null && hours.contains(date.hour)) return true;
     final minutes = fns.minutes?.call(date.hour);
@@ -556,7 +559,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
   bool _isDisabledAny(List<DateTime?> slots) {
     for (var i = 0; i < slots.length; i++) {
       final d = slots[i];
-      if (d != null && _isDisabledHms(d, i)) return true;
+      if (d != null && _isDisabledHms(d, i, slots)) return true;
     }
     return false;
   }
@@ -1079,10 +1082,7 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
         children: [for (final c in ordered) Expanded(child: c)],
       );
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: ordered,
-    );
+    return Row(mainAxisSize: MainAxisSize.min, children: ordered);
   }
 
   List<({int value, String label, bool selected, bool disabled})> _options(
@@ -1609,11 +1609,7 @@ class _TimePickerColumnState extends State<_TimePickerColumn> {
     final child = _cycled
         ? _buildInfinite(context, inset)
         : _buildFinite(context, inset);
-    return SizedBox(
-      width: widget.width,
-      height: widget.height,
-      child: child,
-    );
+    return SizedBox(width: widget.width, height: widget.height, child: child);
   }
 
   Color _timePickerTextColor(BuildContext context) =>

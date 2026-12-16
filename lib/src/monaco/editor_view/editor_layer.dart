@@ -24,6 +24,7 @@ import 'dart:ui' show Canvas, Rect, Size;
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'view_model.dart';
 
 /// The layers this editor paints, in ascending paint order.
 ///
@@ -146,6 +147,7 @@ class EditorLayerContext {
     required this.selections,
     required this.focused,
     this.caretPositions = const <Position>[],
+    this.viewModel,
   });
 
   final Canvas canvas;
@@ -163,6 +165,10 @@ class EditorLayerContext {
   /// end in Monaco; without these positions a normalized [Range] cannot tell
   /// which end is active.
   final List<Position> caretPositions;
+
+  /// Model↔view line projection, when the view has one. Layers use it to put
+  /// selections/cursors/decorations into the same view-line space as the rows.
+  final ViewModel? viewModel;
 
   /// Whether the editor has focus (a caret is hidden when it does not).
   final bool focused;

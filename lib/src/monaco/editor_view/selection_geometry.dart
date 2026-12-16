@@ -22,8 +22,10 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Path, PathOperation, Radius, Rect, RRect;
 
 import '../textbuffer/document.dart';
+import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'editor_layer.dart';
+import 'view_model.dart';
 
 /// 1:1: `CornerStyle` in `selections.ts`.
 enum SelectionCornerStyle {
@@ -71,44 +73,97 @@ List<SelectionPiece> selectionPieces({
   required EditorLayerGeometry geometry,
   required Document document,
   required Range selection,
+  ViewModel? viewModel,
 }) {
   if (selection.isEmptyRange()) return const <SelectionPiece>[];
-
-  final int firstVisibleLine = math.max(
-    selection.startLineNumber,
-    geometry.firstVisibleLine,
-  );
-  final int lastVisibleLine = math.min(
-    selection.endLineNumber,
-    geometry.lastVisibleLine,
-  );
-  if (firstVisibleLine > lastVisibleLine) return const <SelectionPiece>[];
 
   // 1:1: `epsilon = typicalHalfwidthCharacterWidth / 4`. It absorbs sub-pixel
   // differences so a column that "lines up" is treated as the same edge.
   final double epsilon = geometry.charWidth / 4;
 
-  _LineRange rangeFor(int lineNumber) {
-    final bool isFirst = lineNumber == selection.startLineNumber;
-    final bool continues = lineNumber < selection.endLineNumber;
-    final int startColumn = isFirst ? selection.startColumn : 1;
-    final int endColumn = continues
-        ? document.getLineMaxColumn(lineNumber)
-        : selection.endColumn;
+  final int selStartLine;
+  final int selEndLine;
+  late final _LineRange Function(int) rangeFor;
 
-    final double left = geometry.columnLeft(
-      startColumn,
-      lineNumber: lineNumber,
+  if (viewModel == null) {
+    selStartLine = selection.startLineNumber;
+    selEndLine = selection.endLineNumber;
+    rangeFor = (int lineNumber) {
+      final bool isFirst = lineNumber == selection.startLineNumber;
+      final bool continues = lineNumber < selection.endLineNumber;
+      final int startColumn = isFirst ? selection.startColumn : 1;
+      final int endColumn = continues
+          ? document.getLineMaxColumn(lineNumber)
+          : selection.endColumn;
+
+      final double left = geometry.columnLeft(
+        startColumn,
+        lineNumber: lineNumber,
+      );
+      double right = geometry.columnLeft(endColumn, lineNumber: lineNumber);
+      if (continues) {
+        // The line break belongs to the selection and is one character wide.
+        right += geometry.charWidth;
+      }
+      return _LineRange(left, right);
+    };
+  } else {
+    final Position startView = viewModel.modelToViewPosition(
+      Position(selection.startLineNumber, selection.startColumn),
     );
-    double right = geometry.columnLeft(endColumn, lineNumber: lineNumber);
-    if (continues) {
-      // 1:1: `ViewLines.getVisibleRangesForRange` adds
-      // `typicalHalfwidthCharacterWidth` when the line break belongs to the
-      // selection. The break is a whole character, not a fraction of one.
-      right += geometry.charWidth;
-    }
-    return _LineRange(left, right);
+    final Position endView = viewModel.modelToViewPosition(
+      Position(selection.endLineNumber, selection.endColumn),
+    );
+    selStartLine = startView.lineNumber;
+    selEndLine = endView.lineNumber;
+    rangeFor = (int viewLineNumber) {
+      final ViewLine line = viewModel.getLine(viewLineNumber);
+      final int modelLine = line.modelLineNumber;
+      final int segmentStart = line.startColumn;
+      final int segmentEndCursor = line.endColumn + 1;
+      int startModel;
+      int endModel;
+      if (modelLine == selection.startLineNumber &&
+          modelLine == selection.endLineNumber) {
+        startModel = math.max(selection.startColumn, segmentStart);
+        endModel = math.min(selection.endColumn, segmentEndCursor);
+      } else if (modelLine == selection.startLineNumber) {
+        startModel = math.max(selection.startColumn, segmentStart);
+        endModel = segmentEndCursor;
+      } else if (modelLine == selection.endLineNumber) {
+        startModel = segmentStart;
+        endModel = math.min(selection.endColumn, segmentEndCursor);
+      } else if (modelLine > selection.startLineNumber &&
+          modelLine < selection.endLineNumber) {
+        startModel = segmentStart;
+        endModel = segmentEndCursor;
+      } else {
+        return const _LineRange(0, 0);
+      }
+      if (endModel <= startModel) return const _LineRange(0, 0);
+      final int viewStart = startModel - segmentStart + 1;
+      final int viewEnd = endModel - segmentStart + 1;
+      final double left = geometry.columnLeft(
+        viewStart,
+        lineNumber: viewLineNumber,
+      );
+      double right = geometry.columnLeft(viewEnd, lineNumber: viewLineNumber);
+      final bool isLastSegment =
+          viewLineNumber == viewModel.viewLineCount ||
+          viewModel.getLine(viewLineNumber + 1).modelLineNumber != modelLine;
+      if (isLastSegment && modelLine < selection.endLineNumber) {
+        right += geometry.charWidth;
+      }
+      return _LineRange(left, right);
+    };
   }
+
+  final int firstVisibleLine = math.max(
+    selStartLine,
+    geometry.firstVisibleLine,
+  );
+  final int lastVisibleLine = math.min(selEndLine, geometry.lastVisibleLine);
+  if (firstVisibleLine > lastVisibleLine) return const <SelectionPiece>[];
 
   final List<SelectionPiece> pieces = <SelectionPiece>[];
 
@@ -125,7 +180,7 @@ List<SelectionPiece> selectionPieces({
     SelectionCornerStyle bottomRight = SelectionCornerStyle.extern;
 
     // 1:1: look above.
-    if (lineNumber > selection.startLineNumber) {
+    if (lineNumber > selStartLine) {
       final _LineRange prev = rangeFor(lineNumber - 1);
       if ((cur.left - prev.left).abs() < epsilon) {
         topLeft = SelectionCornerStyle.flat;
@@ -143,7 +198,7 @@ List<SelectionPiece> selectionPieces({
     // 1:1: look below. Note the asymmetry: the left check requires the corner to
     // sit inside the next line's range, the right one only needs the next line to
     // extend further right. That is upstream's condition, not a transcription bug.
-    if (lineNumber < selection.endLineNumber) {
+    if (lineNumber < selEndLine) {
       final _LineRange next = rangeFor(lineNumber + 1);
       if ((cur.left - next.left).abs() < epsilon) {
         bottomLeft = SelectionCornerStyle.flat;

@@ -125,15 +125,17 @@ class _SemiScrollAreaState extends State<SemiScrollArea> {
       return false;
     }
     final metrics = notification.metrics;
-    final vertical = metrics.axis == Axis.vertical && _overflows(metrics);
-    final horizontal = metrics.axis == Axis.horizontal && _overflows(metrics);
-
-    if (vertical == _overflowVertical && horizontal == _overflowHorizontal) {
-      return false;
+    final overflow = _overflows(metrics);
+    // A metrics notification only describes its own axis. Updating the other
+    // axis here would clear its gutter whenever this scrollable notifies.
+    switch (metrics.axis) {
+      case Axis.vertical:
+        if (overflow == _overflowVertical) return false;
+        _overflowVertical = overflow;
+      case Axis.horizontal:
+        if (overflow == _overflowHorizontal) return false;
+        _overflowHorizontal = overflow;
     }
-
-    _overflowVertical = vertical;
-    _overflowHorizontal = horizontal;
 
     // Scroll metrics are reported during layout, when the tree is locked, so
     // the rebuild has to be deferred to after the current frame.

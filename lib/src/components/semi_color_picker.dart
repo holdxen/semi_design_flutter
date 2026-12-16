@@ -1335,6 +1335,7 @@ class _DataPartState extends State<_DataPart> {
     } catch (_) {
       return;
     }
+    if (!mounted) return;
     if (result == null) return;
     if (result is SemiColorValue) {
       widget.onValueChanged(result);

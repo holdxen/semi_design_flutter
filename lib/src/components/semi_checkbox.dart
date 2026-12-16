@@ -504,10 +504,15 @@ class _SemiCheckboxState extends State<SemiCheckbox> {
             onTap: disabled ? null : _toggle,
             onTapDown: disabled
                 ? null
-                : (_) => setState(() {
-                    _pressed = true;
-                    _keyboardUsed = false;
-                  }),
+                : (_) {
+                    // Upstream click focuses the checkbox entity
+                    // (CheckboxFoundation.handleChange).
+                    _focusNode.requestFocus();
+                    setState(() {
+                      _pressed = true;
+                      _keyboardUsed = false;
+                    });
+                  },
             onTapUp: (_) => _setPressed(false),
             onTapCancel: () => _setPressed(false),
             child: body,

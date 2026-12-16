@@ -17,6 +17,7 @@ import 'dart:async';
 
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
+import '../editor_view/view_model.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/model_types.dart';
 import '../textbuffer/position.dart';
@@ -67,7 +68,7 @@ abstract interface class MonacoEditorController {
   factory MonacoEditorController({
     String? text,
     String languageId = 'plaintext',
-    MonacoEditorOptions options = const MonacoEditorOptions(),
+    MonacoEditorOptions? options,
     Document? model,
     MonacoClipboard? clipboard,
     LanguageConfigurationRegistry? languageConfigurations,
@@ -77,7 +78,7 @@ abstract interface class MonacoEditorController {
     return _MonacoEditorController(
       text: text,
       languageId: languageId,
-      options: options,
+      options: options ?? MonacoEditorOptions.defaults,
       model: model,
       clipboard: clipboard,
       languageConfigurations: languageConfigurations,
@@ -111,6 +112,10 @@ abstract interface class MonacoEditorController {
   /// All cursors, primary first.
   List<Selection> get selections;
   void setSelections(List<Selection> selections);
+
+  /// View projection used by wrapped-line movement. Supplied by the hosting
+  /// widget; pure-headless controllers leave it null.
+  void attachViewModel(ViewModel? viewModel);
 
   bool get canUndo;
   bool get canRedo;
@@ -163,7 +168,7 @@ class _MonacoEditorController implements MonacoEditorController {
   _MonacoEditorController({
     String? text,
     String languageId = 'plaintext',
-    MonacoEditorOptions options = const MonacoEditorOptions(),
+    MonacoEditorOptions? options,
     Document? model,
     MonacoClipboard? clipboard,
     LanguageConfigurationRegistry? languageConfigurations,
@@ -176,7 +181,7 @@ class _MonacoEditorController implements MonacoEditorController {
        _document = model ?? Document.create(text ?? ''),
        _ownsDocument = model == null,
        _languageId = languageId,
-       _options = options,
+       _options = options ?? MonacoEditorOptions.defaults,
        _clipboard = clipboard,
        _languageConfigurations =
            languageConfigurations ?? defaultLanguageConfigurations,
@@ -208,6 +213,7 @@ class _MonacoEditorController implements MonacoEditorController {
   bool _userCommandActive = false;
   String? _activeCommandId;
   String? _editGroupType;
+  ViewModel? _viewModel;
   final List<List<Selection>> _cursorUndoStack = <List<Selection>>[];
   final List<List<Selection>> _cursorRedoStack = <List<Selection>>[];
   final List<List<Selection>> _smartSelectStack = <List<Selection>>[];
@@ -267,6 +273,11 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true);
     }
+  }
+
+  @override
+  void attachViewModel(ViewModel? viewModel) {
+    _viewModel = viewModel;
   }
 
   @override
@@ -927,11 +938,68 @@ class _MonacoEditorController implements MonacoEditorController {
         move,
         extend: extend,
         viewportLines: viewportLines,
+        positionMover: _positionMoverFor(move, viewportLines),
       );
       if (changed) {
         _emit(selection: true, userInitiated: _userCommandActive);
       }
     }, allowReadOnly: true);
+  }
+
+  /// Wrapped/folded-aware replacement for vertical moves and smart Home.
+  ///
+  /// The controller itself is view-agnostic; the hosting widget attaches the
+  /// ViewModel so model positions can be converted to view lines first.
+  Position Function(Position position, CursorColumnMemory memory)?
+  _positionMoverFor(CursorMove move, int viewportLines) {
+    final ViewModel? viewModel = _viewModel;
+    if (viewModel == null) return null;
+    switch (move) {
+      case CursorMove.up:
+      case CursorMove.down:
+      case CursorMove.pageUp:
+      case CursorMove.pageDown:
+      case CursorMove.lineStartNonWhitespace:
+        break;
+      default:
+        return null;
+    }
+    return (Position position, CursorColumnMemory memory) {
+      final Position viewPosition = viewModel.modelToViewPosition(position);
+      if (move == CursorMove.lineStartNonWhitespace) {
+        final ViewLine line = viewModel.getLine(viewPosition.lineNumber);
+        final String content = line.content;
+        int firstNonWhitespace = 0;
+        while (firstNonWhitespace < content.length &&
+            (content.codeUnitAt(firstNonWhitespace) == 0x20 ||
+                content.codeUnitAt(firstNonWhitespace) == 0x09)) {
+          firstNonWhitespace++;
+        }
+        final int targetColumn = firstNonWhitespace == 0
+            ? 1
+            : (viewPosition.column == firstNonWhitespace + 1
+                  ? 1
+                  : firstNonWhitespace + 1);
+        memory.clear();
+        return viewModel.viewToModelPosition(
+          Position(viewPosition.lineNumber, targetColumn),
+        );
+      }
+      final bool page =
+          move == CursorMove.pageUp || move == CursorMove.pageDown;
+      final bool up = move == CursorMove.up || move == CursorMove.pageUp;
+      final int step = page ? (viewportLines < 1 ? 1 : viewportLines) : 1;
+      final int targetLine = (viewPosition.lineNumber + (up ? -step : step))
+          .clamp(1, viewModel.viewLineCount);
+      if (targetLine == viewPosition.lineNumber) return position;
+      final int goalColumn = memory.preferredColumn ?? viewPosition.column;
+      final int targetColumn = goalColumn.clamp(
+        1,
+        viewModel.getLineMaxColumn(targetLine),
+      );
+      memory.remember(goalColumn);
+      return viewModel.viewToModelPosition(Position(targetLine, targetColumn));
+    };
   }
 
   int _viewportLinesFromArgument(Object? argument) {

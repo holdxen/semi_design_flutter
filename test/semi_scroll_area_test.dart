@@ -140,6 +140,54 @@ void main() {
       expect(tester.getSize(listView).width, size.width);
     });
 
+    testWidgets('reserves gutters for both axes in one area', (tester) async {
+      const horizontalKey = ValueKey('two-axis-horizontal');
+      const verticalKey = ValueKey('two-axis-vertical');
+      await tester.pumpWidget(
+        SemiApp(
+          builder: (_, _) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: SizedBox.fromSize(
+                size: size,
+                child: SemiScrollArea(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: ListView.builder(
+                          key: horizontalKey,
+                          scrollDirection: Axis.horizontal,
+                          itemExtent: 40,
+                          itemCount: 10, // 400 > 192: horizontal gutter
+                          itemBuilder: (_, index) => Text('h$index'),
+                        ),
+                      ),
+                      Expanded(
+                        child: ListView.builder(
+                          key: verticalKey,
+                          itemExtent: 20,
+                          itemCount: 20, // 400 > 96: vertical gutter
+                          itemBuilder: (_, index) => Text('v$index'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The right gutter narrows both lists; the bottom gutter shortens the
+      // column, so each Expanded row is (200 - 8) / 2 tall.
+      final expected = Size(size.width - gutter, (size.height - gutter) / 2);
+      expect(tester.getSize(find.byKey(horizontalKey)), expected);
+      expect(tester.getSize(find.byKey(verticalKey)), expected);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('gutter follows the theme thickness', (tester) async {
       final controller = ScrollController();
       addTearDown(controller.dispose);

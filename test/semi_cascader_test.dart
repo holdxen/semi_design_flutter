@@ -1683,6 +1683,99 @@ void main() {
       expect(rowText('Jiangsu'), findsOneWidget);
     });
 
+    testWidgets('uncontrolled multiple checks survive a treeData refresh', (
+      tester,
+    ) async {
+      var treeData = data;
+      late StateSetter setState;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setS) {
+            setState = setS;
+            return SemiCascader(
+              treeData: treeData,
+              multiple: true,
+              motion: false,
+            );
+          },
+        ),
+      );
+      await tester.tap(find.byType(SemiCascader));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SemiCascader.optionKey('zhejiang')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(SemiCascader.optionCheckboxKey(k('zhejiang/hangzhou'))),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SemiCheckbox>(
+              find.byKey(
+                SemiCascader.optionCheckboxKey(k('zhejiang/hangzhou')),
+              ),
+            )
+            .checked,
+        isTrue,
+      );
+      // Async loadData/filter results replace treeData with a new reference.
+      setState(() => treeData = [...data]);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SemiCheckbox>(
+              find.byKey(
+                SemiCascader.optionCheckboxKey(k('zhejiang/hangzhou')),
+              ),
+            )
+            .checked,
+        isTrue,
+      );
+    });
+
+    testWidgets('controlled multiple clear collapses the active columns', (
+      tester,
+    ) async {
+      Object? value = const <List<String>>[
+        <String>['zhejiang', 'hangzhou'],
+      ];
+      late StateSetter setState;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setS) {
+            setState = setS;
+            return SemiCascader(
+              treeData: data,
+              multiple: true,
+              showClear: true,
+              motion: false,
+              value: value,
+              // The clear assertion only needs the parent to land the empty
+              // controlled value; `_activeKeys` is the internal state under test.
+              onChange: (_) =>
+                  setState(() => value = const <List<String>>[]),
+            );
+          },
+        ),
+      );
+      await tester.tap(find.byType(SemiCascader));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SemiCascader.optionKey('zhejiang')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(SemiCascader.optionKey(k('zhejiang/hangzhou'))),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(SemiCascader.clearButtonKey));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(SemiCascader.optionKey(k('zhejiang/hangzhou'))),
+        findsNothing,
+      );
+    });
+
     testWidgets('controlled value only notifies and keeps the display', (
       tester,
     ) async {

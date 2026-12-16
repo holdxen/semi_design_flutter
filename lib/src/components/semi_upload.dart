@@ -492,7 +492,10 @@ class _SemiUploadState extends State<SemiUpload> {
   bool get _controlled => widget.fileList != null;
 
   /// 更新单个文件（找不到则忽略——异步回调可能晚于移除）。
-  void _updateFile(
+  ///
+  /// Returns the updated item and list so async callbacks can report the new
+  /// status/percent/response instead of the pre-update snapshot.
+  ({SemiUploadFile file, List<SemiUploadFile> fileList})? _updateFile(
     SemiUploadFile file,
     SemiUploadFile Function(SemiUploadFile) update, {
     bool notifyChange = true,
@@ -500,7 +503,7 @@ class _SemiUploadState extends State<SemiUpload> {
     final list = List<SemiUploadFile>.of(_effective);
     final index = list.indexWhere((item) => item.uid == file.uid);
     if (index < 0) {
-      return;
+      return null;
     }
     final next = update(list[index]);
     list[index] = next;
@@ -512,6 +515,7 @@ class _SemiUploadState extends State<SemiUpload> {
         SemiUploadChangeInfo(fileList: list, currentFile: next),
       );
     }
+    return (file: next, fileList: list);
   }
 
   // -- selection -------------------------------------------------------------
@@ -727,10 +731,16 @@ class _SemiUploadState extends State<SemiUpload> {
     try {
       result = await before(file, List.of(_effective));
     } catch (_) {
+      if (!mounted) {
+        return;
+      }
       await _applyBeforeResult(
         file,
         const SemiUploadBeforeResult(shouldUpload: false),
       );
+      return;
+    }
+    if (!mounted) {
       return;
     }
     if (result is bool) {
@@ -754,6 +764,9 @@ class _SemiUploadState extends State<SemiUpload> {
     SemiUploadFile file,
     SemiUploadBeforeResult result,
   ) async {
+    if (!mounted) {
+      return;
+    }
     if (result.autoRemove) {
       final next = _effective.where((item) => item.uid != file.uid).toList();
       if (!_controlled) {
@@ -811,7 +824,7 @@ class _SemiUploadState extends State<SemiUpload> {
       return;
     }
     final clamped = percent.clamp(0.0, 100.0).toDouble();
-    _updateFile(
+    final updated = _updateFile(
       file,
       (current) => current.copyWith(
         status: SemiUploadFileStatus.uploading,
@@ -819,7 +832,10 @@ class _SemiUploadState extends State<SemiUpload> {
       ),
       notifyChange: false,
     );
-    widget.onProgress?.call(clamped, file, List.of(_effective));
+    if (updated == null) {
+      return;
+    }
+    widget.onProgress?.call(clamped, updated.file, updated.fileList);
   }
 
   Future<void> _handleSuccess(SemiUploadFile file, Object? response) async {
@@ -838,7 +854,7 @@ class _SemiUploadState extends State<SemiUpload> {
     if (!mounted || !apply) {
       return;
     }
-    _updateFile(
+    final updated = _updateFile(
       file,
       (current) => current.copyWith(
         status: SemiUploadFileStatus.success,
@@ -846,21 +862,27 @@ class _SemiUploadState extends State<SemiUpload> {
         response: finalResponse,
       ),
     );
-    widget.onSuccess?.call(finalResponse, file, List.of(_effective));
+    if (updated == null) {
+      return;
+    }
+    widget.onSuccess?.call(finalResponse, updated.file, updated.fileList);
   }
 
   void _handleError(SemiUploadFile file, Object? error, String? message) {
     if (!mounted) {
       return;
     }
-    _updateFile(
+    final updated = _updateFile(
       file,
       (current) => current.copyWith(
         status: SemiUploadFileStatus.uploadFail,
         validateMessage: message ?? SemiLocalizations.of(context).uploadFailure,
       ),
     );
-    widget.onError?.call(error, file, List.of(_effective));
+    if (updated == null) {
+      return;
+    }
+    widget.onError?.call(error, updated.file, updated.fileList);
   }
 
   // -- list operations -------------------------------------------------------

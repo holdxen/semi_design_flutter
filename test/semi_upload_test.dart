@@ -4,6 +4,7 @@
 // (`$color-upload_pic_remove-bg`、`$height-upload_file_card_retry-icon` 真死；
 // `$width-upload_file_card_info_name` 注释消费事实死) → word-boundary
 // assertNotIn + docs （上游未消费） marks.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -75,6 +76,8 @@ SemiUpload pickable(
   void Function(SemiUploadFile file, List<SemiUploadFile> list)? onRemove,
   void Function(List<SemiUploadFile> files)? onClear,
   ValueChanged<SemiUploadFile>? onRetry,
+  void Function(double percent, SemiUploadFile file, List<SemiUploadFile> list)?
+  onProgress,
   void Function(
     Object? response,
     SemiUploadFile file,
@@ -105,6 +108,7 @@ SemiUpload pickable(
   onRemove: onRemove,
   onClear: onClear,
   onRetry: onRetry,
+  onProgress: onProgress,
   onSuccess: onSuccess,
   onError: onError,
   onChange: onChange,
@@ -920,6 +924,80 @@ void main() {
       await settle(tester);
       expect(successResponse, isNotNull);
       expect(changes.last.currentFile!.status, SemiUploadFileStatus.success);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('progress/success callbacks receive the updated file object', (
+      tester,
+    ) async {
+      SemiUploadRequestArgs? request;
+      SemiUploadFile? progressFile;
+      SemiUploadFile? successFile;
+      await pumpHost(
+        tester,
+        pickable(
+          const [SemiUploadFile(uid: 's1', name: 'a.png', size: 1024)],
+          onRequest: (args) => request = args,
+          onProgress: (percent, file, list) => progressFile = file,
+          onSuccess: (response, file, list) => successFile = file,
+        ),
+      );
+      await tester.tap(find.text('trigger'));
+      await settle(tester);
+      request!.onProgress(40);
+      await settle(tester);
+      expect(progressFile!.status, SemiUploadFileStatus.uploading);
+      expect(progressFile!.percent, 40);
+      request!.onSuccess({'ok': 1});
+      await settle(tester);
+      expect(successFile!.status, SemiUploadFileStatus.success);
+      expect(successFile!.percent, 100);
+      expect(successFile!.response, {'ok': 1});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('error callback receives the failed file object', (
+      tester,
+    ) async {
+      SemiUploadRequestArgs? request;
+      SemiUploadFile? errorFile;
+      await pumpHost(
+        tester,
+        pickable(
+          const [SemiUploadFile(uid: 's2', name: 'b.png', size: 1024)],
+          onRequest: (args) => request = args,
+          onError: (error, file, list) => errorFile = file,
+        ),
+      );
+      await tester.tap(find.text('trigger'));
+      await settle(tester);
+      request!.onError('boom', '网络错误');
+      await settle(tester);
+      expect(errorFile!.status, SemiUploadFileStatus.uploadFail);
+      expect(errorFile!.validateMessage, '网络错误');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('beforeUpload completion after dispose is ignored', (
+      tester,
+    ) async {
+      final gate = Completer<bool>();
+      final requests = <String>[];
+      await pumpHost(
+        tester,
+        pickable(
+          const [SemiUploadFile(uid: 'late', name: 'late.png', size: 10)],
+          beforeUpload: (file, list) => gate.future,
+          onRequest: (args) => requests.add(args.file.name),
+        ),
+      );
+      await tester.tap(find.text('trigger'));
+      await settle(tester);
+      await pumpHost(tester, const SizedBox.shrink());
+      gate.complete(true);
+      await tester.pump();
+      await tester.pump();
+      expect(requests, isEmpty);
       expect(tester.takeException(), isNull);
     });
 

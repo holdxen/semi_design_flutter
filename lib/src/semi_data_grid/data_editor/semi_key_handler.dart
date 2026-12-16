@@ -108,6 +108,10 @@ class SemiKeyHandler {
   SemiGridSelection selection;
 
   final void Function(SemiGridSelection newVal, bool expand) setGridSelection;
+
+  /// Number of mangled grid columns (business columns plus row-marker
+  /// columns; upstream's `mangledCols.length`). Places that need the raw
+  /// business column count subtract [rowMarkerOffset].
   final int columnCount;
   final int rows;
   final int rowMarkerOffset;
@@ -224,7 +228,7 @@ class SemiKeyHandler {
             range: SemiRectangle(
               x: rowMarkerOffset.toDouble(),
               y: 0,
-              width: columnCount.toDouble(),
+              width: (columnCount - rowMarkerOffset).toDouble(),
               height: _userRows.toDouble(),
             ),
           ),
@@ -255,7 +259,7 @@ class SemiKeyHandler {
             SemiRectangle(
               x: rowMarkerOffset.toDouble(),
               y: r.toDouble(),
-              width: columnCount.toDouble(),
+              width: (columnCount - rowMarkerOffset).toDouble(),
               height: 1,
             ),
           );
@@ -508,7 +512,7 @@ class SemiKeyHandler {
     required SemiGridSelection base,
   }) {
     final rowMax = rows - (fromEditingTrailingRow ? 0 : 1);
-    col = clampInt(col, rowMarkerOffset, columnCount - 1 + rowMarkerOffset);
+    col = clampInt(col, rowMarkerOffset, columnCount - 1);
     row = clampInt(row, 0, rowMax);
 
     final curCol = base.current?.cell.col;

@@ -6,6 +6,7 @@ import '../textbuffer/document.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'layers/background_layer.dart' show EditorLayerColors;
+import 'view_model.dart';
 
 class EditorGlyphMarker {
   const EditorGlyphMarker({
@@ -32,6 +33,7 @@ class EditorGlyphMargin extends StatelessWidget {
     required this.colors,
     required this.markers,
     this.width = 16,
+    this.viewModel,
   });
 
   final Document document;
@@ -40,6 +42,7 @@ class EditorGlyphMargin extends StatelessWidget {
   final EditorLayerColors colors;
   final List<EditorGlyphMarker> markers;
   final double width;
+  final ViewModel? viewModel;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +62,7 @@ class EditorGlyphMargin extends StatelessWidget {
                 markers: markers,
                 color: colors.foreground,
                 width: width,
+                viewModel: viewModel,
               ),
             );
           },
@@ -76,6 +80,7 @@ class _GlyphMarginPainter extends CustomPainter {
     required this.markers,
     required this.color,
     required this.width,
+    this.viewModel,
   });
 
   final Document document;
@@ -84,14 +89,18 @@ class _GlyphMarginPainter extends CustomPainter {
   final List<EditorGlyphMarker> markers;
   final Color color;
   final double width;
+  final ViewModel? viewModel;
 
   @override
   void paint(Canvas canvas, Size size) {
     for (final EditorGlyphMarker marker in markers) {
-      if (marker.lineNumber < 1 || marker.lineNumber > document.getLineCount()) {
+      if (marker.lineNumber < 1 ||
+          marker.lineNumber > document.getLineCount()) {
         continue;
       }
-      final double top = metrics.rowTop(marker.lineNumber) - scrollTop;
+      final int viewLine =
+          viewModel?.modelToViewLine(marker.lineNumber) ?? marker.lineNumber;
+      final double top = metrics.rowTop(viewLine) - scrollTop;
       final double centerY = top + metrics.lineHeight / 2;
       if (centerY < -8 || centerY > size.height + 8) continue;
       final double radius = (metrics.lineHeight * 0.18).clamp(2.5, 5.0);
@@ -110,6 +119,7 @@ class _GlyphMarginPainter extends CustomPainter {
       oldDelegate.metrics.lineHeight != metrics.lineHeight ||
       oldDelegate.color != color ||
       oldDelegate.width != width ||
+      !identical(oldDelegate.viewModel, viewModel) ||
       !_sameMarkers(oldDelegate.markers, markers);
 }
 

@@ -432,7 +432,12 @@ class _SemiTooltipState extends State<SemiTooltip>
       if (widget.visible != true) widget.onVisibleChange?.call(true);
       return;
     }
-    if (_entry != null || _showScheduled) return;
+    // Already shown (or an insertion for this show is in flight): nothing to
+    // do. When an overlay entry exists but the tooltip is hiding (the reverse
+    // animation keeps `_entry` alive until `dismissed`), this is a re-open
+    // request: flip `_visible` back and let `_show` park it in `_pendingShow`
+    // so the popup plays in again instead of staying hidden.
+    if (_visible && (_entry != null || _showScheduled)) return;
     _visible = true;
     widget.onVisibleChange?.call(true);
     _show();

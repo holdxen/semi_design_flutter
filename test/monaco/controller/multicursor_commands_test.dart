@@ -116,7 +116,7 @@ void main() {
   test('read-only still allows adding cursors but edits apply to none', () {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'abc\ndef',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     controller.setSelections(<Selection>[caret(1, 1)]);
     expect(controller.executeCommand('editor.action.insertCursorBelow'), isTrue);

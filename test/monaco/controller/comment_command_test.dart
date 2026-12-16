@@ -84,7 +84,7 @@ void main() {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'x',
       languageId: 'dart',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     expect(controller.executeCommand('editor.action.commentLine'), isFalse);
     expect(controller.value, 'x');

@@ -109,6 +109,7 @@ class EditorLayerStack {
       selections: context.selections,
       focused: context.focused,
       caretPositions: context.caretPositions,
+      viewModel: context.viewModel,
     );
     paint(recorded, caretOnly: caretOnly);
   }

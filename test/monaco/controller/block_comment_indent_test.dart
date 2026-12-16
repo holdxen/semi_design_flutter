@@ -86,7 +86,7 @@ void main() {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'a',
       languageId: 'dart',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     expect(controller.executeCommand('editor.action.blockComment'), isFalse);
     expect(controller.executeCommand('editor.action.indentLines'), isFalse);

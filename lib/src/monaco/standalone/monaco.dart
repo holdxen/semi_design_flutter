@@ -12,7 +12,11 @@ import '../language/language_configuration.dart';
 import '../textbuffer/document.dart';
 
 class MonacoModel {
-  MonacoModel({required this.id, required this.document, required this.languageId});
+  MonacoModel({
+    required this.id,
+    required this.document,
+    required this.languageId,
+  });
 
   final String id;
   final Document document;
@@ -53,7 +57,7 @@ class Monaco {
 
   final MonacoModelService models = MonacoModelService();
   final Map<String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>
-      _commands =
+  _commands =
       <String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>{};
   final List<KeybindingRule> _keybindingRules = <KeybindingRule>[];
 
@@ -92,18 +96,17 @@ class Monaco {
     String text = '',
     String languageId = 'plaintext',
     Document? document,
-  }) =>
-      models.createModel(
-        id: id,
-        text: text,
-        languageId: languageId,
-        document: document,
-      );
+  }) => models.createModel(
+    id: id,
+    text: text,
+    languageId: languageId,
+    document: document,
+  );
 
   MonacoEditorController createEditor({
     String? text,
     String languageId = 'plaintext',
-    MonacoEditorOptions options = const MonacoEditorOptions(),
+    MonacoEditorOptions? options,
     Document? model,
     MonacoClipboard? clipboard,
     LanguageConfigurationRegistry? languageConfigurations,
@@ -113,15 +116,19 @@ class Monaco {
     final MonacoEditorController controller = MonacoEditorController(
       text: text,
       languageId: languageId,
-      options: options,
+      options: options ?? MonacoEditorOptions.defaults,
       model: model,
       clipboard: clipboard,
       languageConfigurations: languageConfigurations,
       formattingService: formattingService,
       rangeFormattingService: rangeFormattingService,
     );
-    for (final MapEntry<String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>
-        entry in _commands.entries) {
+    for (final MapEntry<
+          String,
+          ({MonacoEditorCommandHandler handler, bool allowReadOnly})
+        >
+        entry
+        in _commands.entries) {
       controller.registerCommand(
         entry.key,
         entry.value.handler,

@@ -109,7 +109,7 @@ void main() {
       text: 'foo bar',
       languageId: 'dart',
       formattingService: service,
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     expect(controller.executeCommand('editor.action.formatDocument'), isFalse);
     await Future<void>.delayed(Duration.zero);

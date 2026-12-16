@@ -439,6 +439,55 @@ void main() {
     expect(find.byType(SemiTooltipPopup), findsNothing);
   });
 
+  testWidgets('uncontrolled hover reopens during the hide animation', (
+    tester,
+  ) async {
+    final log = <bool>[];
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          trigger: SemiTooltipTrigger.hover,
+          mouseEnterDelay: Duration.zero,
+          mouseLeaveDelay: Duration.zero,
+          onVisibleChange: log.add,
+          content: const Text('Hint'),
+          child: _trigger(),
+        ),
+      ),
+    );
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    final triggerCenter = tester.getCenter(find.byKey(_kTrigger));
+    await gesture.moveTo(triggerCenter);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    // One more frame lets the ticker advance past its first tick so the show
+    // animation actually reaches its end before we leave.
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(SemiTooltipPopup), findsOneWidget);
+    expect(log, [true]);
+
+    // Leave: the 100ms hide reverse animation starts while the overlay entry
+    // is still alive.
+    await gesture.moveTo(const Offset(5, 5));
+    await tester.pump();
+    expect(find.byType(SemiTooltipPopup), findsOneWidget);
+    expect(log, [true, false]);
+
+    // Re-enter mid-hide: the show request must be parked and replayed when the
+    // reverse animation finishes, not swallowed because `_entry != null`.
+    await gesture.moveTo(triggerCenter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(SemiTooltipPopup), findsOneWidget);
+    expect(log, [true, false, true]);
+  });
+
   testWidgets('motion disabled reopens immediately', (tester) async {
     final visible = ValueNotifier<bool>(true);
     await tester.pumpWidget(

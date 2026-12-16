@@ -49,7 +49,7 @@ void main() {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'if (x) {',
       languageId: 'dart',
-      options: const MonacoEditorOptions(insertSpaces: false),
+      options: MonacoEditorOptions(insertSpaces: false),
     );
     controller.setSelections(<Selection>[caret(1, 9)]);
     controller.executeCommand('editor.action.insertNewline');
@@ -98,7 +98,7 @@ void main() {
     final MonacoEditorController controller = MonacoEditorController(
       text: '    foo',
       languageId: 'dart',
-      options: const MonacoEditorOptions(autoIndent: false),
+      options: MonacoEditorOptions(autoIndent: false),
     );
     controller.setSelections(<Selection>[caret(1, 8)]);
     controller.executeCommand('editor.action.insertNewline');
@@ -110,7 +110,7 @@ void main() {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'x',
       languageId: 'dart',
-      options: const MonacoEditorOptions(readOnly: true),
+      options: MonacoEditorOptions(readOnly: true),
     );
     expect(controller.executeCommand('editor.action.insertNewline'), isFalse);
     expect(controller.value, 'x');
