@@ -21,6 +21,7 @@ import 'editor_gutter.dart';
 import 'editor_line_metrics.dart';
 import 'editor_decoration.dart';
 import 'editor_scroll_state.dart';
+import 'font_family.dart';
 import 'bracket_pair_colorizer.dart';
 import 'layers/background_layer.dart';
 import 'monaco_editor_view.dart';
@@ -49,7 +50,7 @@ class SemiCodeView extends StatefulWidget {
     super.key,
     required this.text,
     this.languageId = 'plaintext',
-    this.fontSize = 13,
+    this.fontSize,
     this.lineHeight,
     this.fontFamily,
     this.showLineNumbers = true,
@@ -82,7 +83,7 @@ class SemiCodeView extends StatefulWidget {
   final String languageId;
 
   /// Font size in logical pixels.
-  final double fontSize;
+  final double? fontSize;
 
   /// `editor.lineHeight`: `0`/null selects the platform golden ratio.
   final double? lineHeight;
@@ -241,7 +242,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     readOnly: true,
     fontSize: widget.fontSize,
     lineHeight: widget.lineHeight ?? 0,
-    fontFamily: widget.fontFamily,
+    fontFamily: widget.fontFamily ?? MonacoEditorOptions.defaults.fontFamily,
     wordWrap: widget.wrapColumn > 0
         ? MonacoWordWrap.wordWrapColumn
         : MonacoWordWrap.off,
@@ -445,15 +446,21 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     // proportional font. `charWidth` then described a different typeface than the glyphs, and
     // every `charWidth * column` the layers computed drifted from what was drawn: selection
     // rectangles came out short on the right and shifted on some words.
-    final String family = widget.fontFamily ?? _defaultMonospaceFamily;
-    final List<String>? fallback = widget.fontFamily == null
-        ? _defaultMonospaceFallback
-        : null;
+    final ({String family, List<String> fallback}) resolved =
+        resolveMonacoFontFamily(
+          widget.fontFamily ?? MonacoEditorOptions.defaults.fontFamily,
+        );
+    final String family = resolved.family;
+    final List<String>? fallback = resolved.fallback.isEmpty
+        ? null
+        : resolved.fallback;
+    final double fontSize =
+        widget.fontSize ?? MonacoEditorOptions.defaults.fontSize;
 
     _textStyle = TextStyle(
       fontFamily: family,
       fontFamilyFallback: fallback,
-      fontSize: widget.fontSize,
+      fontSize: fontSize,
       height: 1.0,
       color: widget.theme.colors.foreground,
     );
@@ -461,42 +468,35 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     // The host must measure because only Flutter knows the font. A `TextPainter`
     // on a representative string is what Monaco's font-measurement pass does.
     final double charWidth = measureCharWidth(
-      fontSize: widget.fontSize,
+      fontSize: fontSize,
       fontFamily: family,
       fontFamilyFallback: fallback,
     );
 
     _metrics = EditorLineMetrics.resolve(
-      fontSize: widget.fontSize,
+      fontSize: fontSize,
       lineHeight: widget.lineHeight,
       measuredCharWidth: charWidth,
     );
   }
-
-  /// 1:1: `EDITOR_FONT_DEFAULTS.fontFamily` — a monospace family is the point.
-  static const String _defaultMonospaceFamily = 'monospace';
-
-  /// Fallbacks in preference order, matching Monaco's default stack.
-  static const List<String> _defaultMonospaceFallback = <String>[
-    'Menlo',
-    'Consolas',
-    'Courier New',
-    'monospace',
-  ];
 
   /// 1:1: `LineNumbersOverlay`'s digits-based width.
   ///
   /// `max(digits, lineNumbersMinChars) * maxDigitWidth + padding`.
   double _gutterWidth() {
     final int digits = _document.getLineCount().toString().length;
+    final ({String family, List<String> fallback}) resolved =
+        resolveMonacoFontFamily(
+          widget.fontFamily ?? MonacoEditorOptions.defaults.fontFamily,
+        );
+    final double fontSize =
+        widget.fontSize ?? MonacoEditorOptions.defaults.fontSize;
     // Same font description as the rows: the gutter is sized from digit advances, and a
     // mismatch would misalign the numbers against the text.
     final double perDigit = measureDigitWidth(
-      fontSize: widget.fontSize,
-      fontFamily: widget.fontFamily ?? _defaultMonospaceFamily,
-      fontFamilyFallback: widget.fontFamily == null
-          ? _defaultMonospaceFallback
-          : null,
+      fontSize: fontSize,
+      fontFamily: resolved.family,
+      fontFamilyFallback: resolved.fallback.isEmpty ? null : resolved.fallback,
     );
     final double width = digits * perDigit + widget.lineNumberPadding * 2;
     return width < widget.minGutterWidth ? widget.minGutterWidth : width;

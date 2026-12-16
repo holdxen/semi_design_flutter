@@ -55,6 +55,7 @@ import 'monaco_markdown.dart';
 import 'monaco_overlay_widget.dart';
 import 'editor_minimap.dart';
 import 'editor_scroll_state.dart';
+import 'font_family.dart';
 import 'lib_text_metrics.dart';
 import 'monaco_editor_view.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
@@ -322,13 +323,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Selection? _lastPrimary;
   bool _hadFocus = false;
 
-  static const String _defaultMonospaceFamily = 'monospace';
-  static const List<String> _defaultMonospaceFallback = <String>[
-    'Menlo',
-    'Consolas',
-    'Courier New',
-    'monospace',
-  ];
   static const double _lineNumberPadding = 12;
   static const double _minGutterWidth = 40;
 
@@ -543,10 +537,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   void _measureMetrics() {
     final MonacoEditorOptions options = _options;
-    final String family = options.fontFamily ?? _defaultMonospaceFamily;
-    final List<String>? fallback = options.fontFamily == null
-        ? _defaultMonospaceFallback
-        : null;
+    final ({String family, List<String> fallback}) resolved =
+        resolveMonacoFontFamily(options.fontFamily);
+    final String family = resolved.family;
+    final List<String>? fallback = resolved.fallback.isEmpty
+        ? null
+        : resolved.fallback;
     _textStyle = TextStyle(
       fontFamily: family,
       fontFamilyFallback: fallback,
@@ -3282,12 +3278,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   double _gutterWidth() {
     final MonacoEditorOptions options = _options;
     final int digits = _controller.model.getLineCount().toString().length;
+    final ({String family, List<String> fallback}) resolved =
+        resolveMonacoFontFamily(options.fontFamily);
     final double perDigit = measureDigitWidth(
       fontSize: options.fontSize,
-      fontFamily: options.fontFamily ?? _defaultMonospaceFamily,
-      fontFamilyFallback: options.fontFamily == null
-          ? _defaultMonospaceFallback
-          : null,
+      fontFamily: resolved.family,
+      fontFamilyFallback: resolved.fallback.isEmpty ? null : resolved.fallback,
     );
     final double width = digits * perDigit + _lineNumberPadding * 2;
     return width < _minGutterWidth ? _minGutterWidth : width;
