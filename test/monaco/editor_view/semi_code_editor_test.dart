@@ -2166,7 +2166,15 @@ void inputTests() {
       composing: const TextRange(start: 3, end: 5),
     );
     await tester.pump();
-    expect(controller.value, 'abcni');
+    // The preedit is staged in the input layer, not written into the model.
+    expect(controller.value, 'abc');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('monaco-preedit')),
+        matching: find.text('ni'),
+      ),
+      findsOneWidget,
+    );
 
     _input(tester, 'abc你', caret: 4);
     await tester.pump();
@@ -2195,7 +2203,7 @@ void inputTests() {
       composing: const TextRange(start: 3, end: 5),
     );
     await tester.pump();
-    expect(controller.value, 'abcni');
+    expect(controller.value, 'abc');
 
     // The platform cancels: the original text comes back without a commit.
     _input(tester, 'abc', caret: 3);

@@ -52,15 +52,15 @@
 | G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | verified | undo_grouping_test |
 | G-3.4 | P0 | A | 代理对（emoji 等）按 UTF-16 code unit 移动/删除 | M1 | verified | surrogate_pairs_test |
 | G-3.5 | P0 | A | 键盘移动/翻页/输入后不自动把光标滚动到可见区 | M1 | verified | caret_reveal_test |
-| G-3.6 | P1 | A | cursorUndo 历史采集范围不对 | M4 | open | |
-| G-3.7 | P1 | A | deleteWord 缺空白启发式/自动闭合对删除，且 mac 键位冲突 | M4 | open | |
-| G-3.8 | P1 | A | 粘贴：空选区整行粘贴与多光标按行分发缺失 | M4 | open | |
-| G-3.9 | P1 | A | 自动闭合 / 自动缩进简化，只作用于主光标且选项被压扁 | M4 | open | |
-| G-3.10 | P1 | A | 行操作 / 大小写 / 排序 / 去重 / 转置只处理主选区；空选区大小写不生效 | M4 | open | |
-| G-3.11 | P1 | A | Tab 语义：部分选区会整行缩进 | M4 | open | |
-| G-3.12 | P1 | A | Overtype 会覆盖换行、跨行删除 | M4 | open | |
-| G-3.13 | P1 | A | 只读保护不完整 | M4 | open | |
-| G-3.14 | P2 | C | IME preedit 直接写入文档 | M4 | open | |
+| G-3.6 | P1 | A | cursorUndo 历史采集范围不对 | M4 | verified | m4_edit_test（滚动由 caret reveal 兜底） |
+| G-3.7 | P1 | A | deleteWord 缺空白启发式/自动闭合对删除，且 mac 键位冲突 | M4 | verified | clipboard_commands_test + cursor_movement_test |
+| G-3.8 | P1 | A | 粘贴：空选区整行粘贴与多光标按行分发缺失 | M4 | verified | clipboard_commands_test |
+| G-3.9 | P1 | A | 自动闭合 / 自动缩进简化，只作用于主光标且选项被压扁 | M4 | verified | m4_edit_test + auto_indent_test |
+| G-3.10 | P1 | A | 行操作 / 大小写 / 排序 / 去重 / 转置只处理主选区；空选区大小写不生效 | M4 | verified | line_operations_test |
+| G-3.11 | P1 | A | Tab 语义：部分选区会整行缩进 | M4 | verified | m4_edit_test |
+| G-3.12 | P1 | A | Overtype 会覆盖换行、跨行删除 | M4 | verified | semi_code_editor_test |
+| G-3.13 | P1 | A | 只读保护不完整 | M4 | verified | m4_edit_test + multicursor_commands_test |
+| G-3.14 | P2 | C | IME preedit 直接写入文档 | M4 | verified | semi_code_editor_test；单光标 preedit 暂存 overlay，多光标保留即时分发，真实设备矩阵未验证 |
 | G-4.1 | P0 | A | 默认键位表不区分平台地双绑 Ctrl/Meta，劫持系统快捷键 | M1 | verified | keybinding_test |
 | G-4.2 | P0 | A | 查找/替换/跳转快捷键在 macOS/Windows 上错绑 | M1 | verified | find_shortcuts_platform_test |
 | G-4.3 | P1 | B | 大量默认键位/核心命令缺失，键位模型不支持 KeyChord | M5 | open | |

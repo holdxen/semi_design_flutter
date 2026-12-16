@@ -49,6 +49,9 @@ enum MonacoAutoClosingOvertype { auto, always, never }
 
 enum MonacoAutoSurround { languageDefined, quotes, brackets, never }
 
+/// Mirrors `editor.autoIndent`.
+enum MonacoAutoIndent { none, keep, brackets, advanced, full }
+
 /// Mirrors `editor.renderWhitespace`.
 enum MonacoRenderWhitespace { none, boundary, selection, trailing, all }
 
@@ -81,7 +84,7 @@ class MonacoEditorOptions {
     this.showCurrentLine = true,
     this.showScrollbars = true,
     this.bracketPairColorization = true,
-    this.autoIndent = true,
+    this.autoIndent = MonacoAutoIndent.advanced,
     this.autoClosingBrackets = MonacoAutoClosingBehavior.languageDefined,
     this.autoClosingQuotes = MonacoAutoClosingBehavior.languageDefined,
     this.autoClosingOvertype = MonacoAutoClosingOvertype.auto,
@@ -172,7 +175,7 @@ class MonacoEditorOptions {
   final bool bracketPairColorization;
 
   /// Whether Enter applies the language indentation rules (M3/M6).
-  final bool autoIndent;
+  final MonacoAutoIndent autoIndent;
 
   /// Whether typing an opening bracket/quote inserts its closing pair (M3/M6).
   final MonacoAutoClosingBehavior autoClosingBrackets;
@@ -234,7 +237,7 @@ class MonacoEditorOptions {
     bool? showCurrentLine,
     bool? showScrollbars,
     bool? bracketPairColorization,
-    bool? autoIndent,
+    MonacoAutoIndent? autoIndent,
     MonacoAutoClosingBehavior? autoClosingBrackets,
     MonacoAutoClosingBehavior? autoClosingQuotes,
     MonacoAutoClosingOvertype? autoClosingOvertype,
@@ -279,8 +282,7 @@ class MonacoEditorOptions {
       autoIndent: autoIndent ?? this.autoIndent,
       autoClosingBrackets: autoClosingBrackets ?? this.autoClosingBrackets,
       autoClosingQuotes: autoClosingQuotes ?? this.autoClosingQuotes,
-      autoClosingOvertype:
-          autoClosingOvertype ?? this.autoClosingOvertype,
+      autoClosingOvertype: autoClosingOvertype ?? this.autoClosingOvertype,
       autoSurround: autoSurround ?? this.autoSurround,
       placeholder: identical(placeholder, _unset)
           ? this.placeholder

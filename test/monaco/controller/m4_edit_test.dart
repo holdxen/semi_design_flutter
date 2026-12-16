@@ -94,4 +94,75 @@ void main() {
     // The edit cleared the stack, so the cursor stays where typing left it.
     expect(controller.primarySelection, caret(1, 4));
   });
+
+  test('auto-closing applies to every cursor', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nb',
+      languageId: 'dart',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[caret(1, 2), caret(2, 2)]);
+    controller.applyTextInput(
+      'a(\nb',
+      selectionAnchorOffset: 2,
+      selectionExtentOffset: 2,
+    );
+    expect(controller.value, 'a()\nb()');
+    expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
+  });
+
+  test('auto-surround applies to every selection', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'ab\ncd',
+      languageId: 'dart',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[sel(1, 1, 1, 3), sel(2, 1, 2, 3)]);
+    controller.applyTextInput(
+      '(ab\ncd',
+      selectionAnchorOffset: 1,
+      selectionExtentOffset: 1,
+    );
+    expect(controller.value, '(ab)\n(cd)');
+    expect(controller.selections, <Selection>[caret(1, 4), caret(2, 4)]);
+  });
+
+  test('auto-closing honours the never and beforeWhitespace modes', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nb',
+      languageId: 'dart',
+      options: MonacoEditorOptions(
+        autoClosingBrackets: MonacoAutoClosingBehavior.never,
+      ),
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[caret(1, 2), caret(2, 2)]);
+    controller.applyTextInput(
+      'a(\nb',
+      selectionAnchorOffset: 2,
+      selectionExtentOffset: 2,
+    );
+    expect(controller.value, 'a(\nb(');
+
+    controller.options = controller.options.copyWith(
+      autoClosingBrackets: MonacoAutoClosingBehavior.beforeWhitespace,
+    );
+    controller.value = 'a b c';
+    controller.setSelections(<Selection>[caret(1, 3), caret(1, 5)]);
+    controller.applyTextInput(
+      'a (b c',
+      selectionAnchorOffset: 3,
+      selectionExtentOffset: 3,
+    );
+    expect(controller.value, 'a (b (c');
+
+    controller.value = 'a b c';
+    controller.setSelections(<Selection>[caret(1, 2), caret(1, 4)]);
+    controller.applyTextInput(
+      'a( b c',
+      selectionAnchorOffset: 2,
+      selectionExtentOffset: 2,
+    );
+    expect(controller.value, 'a() b() c');
+  });
 }

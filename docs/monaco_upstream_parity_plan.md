@@ -31,6 +31,8 @@
 - **M3 进展（2026-12-16，round 6）**：G-2.14：`MonacoEditorOptions` / `SemiCodeView` 新增 `paddingTop` / `paddingBottom`，`EditorLineMetrics` 纳入 padding 到 `rowTop` / `contentHeight` / `rowAtContentY` / `visibleRowRange`，几何层与行窗口跟随；overscan 默认从 2 行降至 1 行（单测同步更新）。可变行高/view zone 仍为 C 类待办。`gaps.md` 现为 **32 verified / 3 in_progress / 43 open，M3 剩余 4**。
 - **M3 进展（2026-12-16，round 7）**：G-2.12：sticky scroll 移到外层 Stack 覆盖 gutter/minimap 之前的区域，补行号、语法着色、点击跳转；G-2.13：`wrappingIndent`（none/same/indent/deepIndent）接入 ViewModel 折行与视图/几何/命中映射；G-2.6：tab 按 tabStop 展开，`renderWhitespace` 五模式（none/boundary/selection/trailing/all）接入，span/括号/命中/内容宽度同步 tab 视觉列；G-2.14：padding 与 overscan（默认 1）对齐，可变行高/view zone 按 `status.md` 推迟到 M6（C 类）。`gaps.md` 现为 **36 verified / 0 in_progress / 42 open，M3 全部 gap 关闭**。
 - **M3 完成**：G-2.4–G-2.16 全部 verified；下一步进入 M4。
+- **M4 完成（2026-12-16）**：G-3.6–G-3.14 全部 verified：`cursorUndo` 改为普通选区变化自动入栈（上限 50、内容变化清空）；`deleteWord` 空白启发式/自动闭合对删除/`WordStartFast`；粘贴 metadata（空选区整行 `pasteOnNewLine`、多光标 `multicursorText`/`spread` 分发）；自动闭合与 `autoSurround`/`autoClosingOvertype` 按全部光标与四值选项；`autoIndent` 五策略；行操作/大小写/排序/去重/转置全部 selection、空选区大小写与 deleteLines 保列；Tab 三种语义与可见列；overtype 不跨行；只读保护覆盖 `applyTextInput`/加光标；单光标 IME preedit 暂存输入层并用 overlay 渲染，提交/取消单 undo。`gaps.md` 现为 **45 verified / 0 in_progress / 33 open，M4 全部 gap 关闭**。
+- **M4 下一步**：进入 M5（命令、键位、上下文）。
 
 ## 已确认的决策（2026-12-16）
 
@@ -437,6 +439,7 @@ M0 ──> M1 ──┬──> M2 ──> M3 ──> M7 ──> M9
 - 浏览器 DOM/CSS 的无障碍树与内部样式实现细节（语义角色和可操作行为要一致，DOM 结构不要求一致）。
 - VS Code workbench 专属能力（扩展宿主、workbench 设置/命令面板、任务/调试等）——不属于 Monaco 编辑器范围。
 - 操作系统原生菜单/IME 候选窗/系统触控板手势的底层 UI（只对齐编辑器侧响应）。
+- 真实 macOS/Windows/Linux/Android/iOS/Web IME 设备矩阵尚未执行；多光标 IME composition 仍采用即时分发路径（单光标已暂存 preedit），待 M6/M9 真机验收。
 - 若不选 D3，则 peek view/低频选项的阶段性缺席；R3 完成前不得称为“已抹平”。
 
 任何新差异如果决定不修，必须在这里写原因、影响范围和用户可见后果，并在 `gaps.md` 标 `wontfix`；不允许只改文档状态。

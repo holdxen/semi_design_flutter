@@ -39,9 +39,21 @@ class EditorInputBridge with TextInputClient {
   TextRange _composing = TextRange.empty;
   bool _applying = false;
   bool _disposed = false;
+  bool _deferredComposition = false;
+  String _preeditText = '';
+  int _preeditStartOffset = 0;
 
   bool get isAttached => _connection != null;
   TextRange get composingRange => _composing;
+
+  /// Whether the current composition is previewed by the view instead of being
+  /// written into the model.
+  bool get isDeferredComposition => _deferredComposition;
+
+  String get preeditText => _preeditText;
+
+  /// Offset in the **base** document where the preedit starts.
+  int get preeditStartOffset => _preeditStartOffset;
 
   void _handleFocusChange() {
     if (_disposed) return;
@@ -73,6 +85,8 @@ class EditorInputBridge with TextInputClient {
     if (_connection == null) return;
     _connection!.close();
     _connection = null;
+    _deferredComposition = false;
+    _preeditText = '';
     if (!_composing.isCollapsed) {
       _composing = TextRange.empty;
       onCompositionChanged?.call();
@@ -110,6 +124,8 @@ class EditorInputBridge with TextInputClient {
       _open();
     }
     if (change.content || change.selection) {
+      _deferredComposition = false;
+      _preeditText = '';
       if (!_composing.isCollapsed) {
         _composing = TextRange.empty;
         onCompositionChanged?.call();
@@ -142,6 +158,52 @@ class EditorInputBridge with TextInputClient {
     final bool wasComposing = _composing.isValid && !_composing.isCollapsed;
     final bool composingNow =
         value.composing.isValid && !value.composing.isCollapsed;
+
+    // Single-cursor composition is staged in the input layer and only committed
+    // to the model when the platform ends the composition. Multi-cursor
+    // composition keeps the distributed edit path below.
+    if (controller.selections.length == 1) {
+      if (composingNow && !wasComposing) {
+        _deferredComposition = true;
+        _preeditStartOffset = value.composing.start;
+        _preeditText = value.text.substring(
+          value.composing.start.clamp(0, value.text.length),
+          value.composing.end.clamp(0, value.text.length),
+        );
+        _composing = value.composing;
+        onCompositionChanged?.call();
+        return;
+      }
+      if (composingNow && wasComposing) {
+        _preeditStartOffset = value.composing.start;
+        _preeditText = value.text.substring(
+          value.composing.start.clamp(0, value.text.length),
+          value.composing.end.clamp(0, value.text.length),
+        );
+        _composing = value.composing;
+        onCompositionChanged?.call();
+        return;
+      }
+      if (wasComposing && !composingNow) {
+        final bool changedText = value.text != controller.value;
+        _applying = true;
+        try {
+          controller.applyTextInput(
+            value.text,
+            selectionAnchorOffset: anchor,
+            selectionExtentOffset: extent,
+            closeUndoGroup: changedText,
+          );
+          _composing = TextRange.empty;
+        } finally {
+          _applying = false;
+        }
+        _deferredComposition = false;
+        _preeditText = '';
+        onCompositionChanged?.call();
+        return;
+      }
+    }
 
     String adjustedText = value.text;
     int adjustedAnchor = anchor;
@@ -346,11 +408,7 @@ class EditorInputBridge with TextInputClient {
     return null;
   }
 
-  bool _allowsAutoClose(
-    CharacterPair pair,
-    String oldText,
-    int caretOffset,
-  ) {
+  bool _allowsAutoClose(CharacterPair pair, String oldText, int caretOffset) {
     final bool isQuote = pair.open == pair.close;
     final MonacoAutoClosingBehavior mode = isQuote
         ? controller.options.autoClosingQuotes
@@ -390,6 +448,8 @@ class EditorInputBridge with TextInputClient {
     try {
       controller.executeCommand('editor.action.insertNewline');
       _composing = TextRange.empty;
+      _deferredComposition = false;
+      _preeditText = '';
     } finally {
       _applying = false;
     }

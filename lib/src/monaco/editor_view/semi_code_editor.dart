@@ -711,7 +711,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       ...widget.decorations,
     ];
     final TextRange? composing = _inputBridge?.composingRange;
-    if (composing != null && composing.isValid && !composing.isCollapsed) {
+    if (composing != null &&
+        composing.isValid &&
+        !composing.isCollapsed &&
+        !(_inputBridge?.isDeferredComposition ?? false)) {
       final String text = _controller.value;
       final int length = text.length;
       final Position start = _controller.model.getPositionAt(
@@ -3458,6 +3461,44 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  /// Renders the staged IME preedit without writing it into the document.
+  Widget _buildPreeditOverlay() {
+    final EditorInputBridge? bridge = _inputBridge;
+    if (bridge == null ||
+        !bridge.isDeferredComposition ||
+        bridge.preeditText.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final int offset = bridge.preeditStartOffset.clamp(
+      0,
+      _controller.value.length,
+    );
+    final Position modelPosition = _controller.model.getPositionAt(offset);
+    final Position viewPosition = _viewModel.modelToViewPosition(modelPosition);
+    final double top =
+        _metrics.rowTop(viewPosition.lineNumber) - _scroll.scrollTop;
+    final double left =
+        (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: left,
+          top: top,
+          child: Container(
+            key: const ValueKey<String>('monaco-preedit'),
+            color: _theme.colors.background,
+            child: Text(
+              bridge.preeditText,
+              maxLines: 1,
+              softWrap: false,
+              style: _textStyle.copyWith(decoration: TextDecoration.underline),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   void _zoomBy(double steps) {
     final MonacoEditorOptions options = _controller.options;
     final int next = (options.zoomLevel + steps.round()).clamp(-5, 20);
@@ -3869,6 +3910,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                           builder: overlay.builder,
                                         ),
                                       ),
+                                    ),
+                                  ),
+                                ),
+                              if ((_inputBridge?.isDeferredComposition ??
+                                      false) &&
+                                  (_inputBridge?.preeditText.isNotEmpty ??
+                                      false))
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: ListenableBuilder(
+                                      listenable: _scroll,
+                                      builder: (
+                                        BuildContext context,
+                                        Widget? child,
+                                      ) => _buildPreeditOverlay(),
                                     ),
                                   ),
                                 ),

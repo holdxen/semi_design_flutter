@@ -58,19 +58,19 @@ void main() {
   });
 
   test('onEnterRules can override the indentation action', () {
-    final LanguageConfigurationRegistry registry = LanguageConfigurationRegistry()
-      ..register(
-        'custom',
-        const LanguageConfiguration(
-          onEnterRules: <OnEnterRule>[
-            OnEnterRule(
-              afterPattern: r'^foo$',
-              beforePattern: r'^$',
-              action: OnEnterAction.indent,
-            ),
-          ],
-        ),
-      );
+    final LanguageConfigurationRegistry registry =
+        LanguageConfigurationRegistry()..register(
+          'custom',
+          const LanguageConfiguration(
+            onEnterRules: <OnEnterRule>[
+              OnEnterRule(
+                afterPattern: r'^foo$',
+                beforePattern: r'^$',
+                action: OnEnterAction.indent,
+              ),
+            ],
+          ),
+        );
     final MonacoEditorController controller = MonacoEditorController(
       text: 'foo',
       languageId: 'custom',
@@ -94,15 +94,76 @@ void main() {
     controller.dispose();
   });
 
-  test('autoIndent: false inserts no indentation', () {
+  test('autoIndent: none inserts no indentation', () {
     final MonacoEditorController controller = MonacoEditorController(
       text: '    foo',
       languageId: 'dart',
-      options: MonacoEditorOptions(autoIndent: false),
+      options: MonacoEditorOptions(autoIndent: MonacoAutoIndent.none),
     );
     controller.setSelections(<Selection>[caret(1, 8)]);
     controller.executeCommand('editor.action.insertNewline');
     expect(controller.value, '    foo\n');
+    controller.dispose();
+  });
+
+  test('autoIndent: keep preserves current indentation only', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '    if (x) {',
+      languageId: 'dart',
+      options: MonacoEditorOptions(autoIndent: MonacoAutoIndent.keep),
+    );
+    controller.setSelections(<Selection>[caret(1, 13)]);
+    controller.executeCommand('editor.action.insertNewline');
+    expect(controller.value, '    if (x) {\n    ');
+    controller.dispose();
+  });
+
+  test('autoIndent: brackets honours brackets but not onEnterRules', () {
+    final LanguageConfigurationRegistry registry =
+        LanguageConfigurationRegistry()..register(
+          'custom',
+          const LanguageConfiguration(
+            onEnterRules: <OnEnterRule>[
+              OnEnterRule(
+                afterPattern: r'^foo$',
+                beforePattern: r'^$',
+                action: OnEnterAction.indent,
+              ),
+            ],
+          ),
+        );
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+      languageId: 'custom',
+      languageConfigurations: registry,
+      options: MonacoEditorOptions(autoIndent: MonacoAutoIndent.brackets),
+    );
+    controller.setSelections(<Selection>[caret(1, 4)]);
+    controller.executeCommand('editor.action.insertNewline');
+    expect(controller.value, 'foo\n');
+    controller.dispose();
+  });
+
+  test('autoIndent: full honours indentationRules', () {
+    final LanguageConfigurationRegistry registry =
+        LanguageConfigurationRegistry()..register(
+          'custom',
+          const LanguageConfiguration(
+            indentationRules: IndentationRules(
+              increaseIndentPattern: r'^foo$',
+              decreaseIndentPattern: r'^bar$',
+            ),
+          ),
+        );
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+      languageId: 'custom',
+      languageConfigurations: registry,
+      options: MonacoEditorOptions(autoIndent: MonacoAutoIndent.full),
+    );
+    controller.setSelections(<Selection>[caret(1, 4)]);
+    controller.executeCommand('editor.action.insertNewline');
+    expect(controller.value, 'foo\n    ');
     controller.dispose();
   });
 
