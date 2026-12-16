@@ -982,6 +982,27 @@ void main() {
       expect(log, contains('deprep:A'));
       expect(log, contains('prep:B:false'));
     });
+
+    test('spinner cell draws and requests another frame', () {
+      const renderer = SemiSpinnerCellRenderer();
+      const cell = SemiSpinnerCell();
+      expect(renderer.isMatch(cell), isTrue);
+      var requested = false;
+      final canvas = Canvas(ui.PictureRecorder());
+      renderer.draw(
+        SemiDrawCellArgs(
+          canvas: canvas,
+          theme: SemiDataGridTheme.light(),
+          col: 0,
+          row: 0,
+          rect: const SemiRectangle(x: 0, y: 0, width: 100, height: 34),
+          cell: cell,
+          highlighted: false,
+          requestAnimationFrame: ([_]) => requested = true,
+        ),
+      );
+      expect(requested, isTrue);
+    });
   });
 
   // -------------------------------------------------------------------------

@@ -236,7 +236,7 @@ class SemiCodeEditor extends StatefulWidget {
   但 `SemiCodeView` 的既有默认（如 fontSize 13）在映射时显式传入，不让旧组件默认值漂移。
 - 字段命名对齐 Monaco 的 camelCase option key；选项含义以 `docs/monaco_parity/options.md` 为准。
 - 只暴露已实现选项；不为未实现选项创建"空字段"。按里程碑分批增加：
-  - **M6 已补**：`autoIndent`、`autoClosingBrackets`、`placeholder`、`rulers`、`minimap`、`glyphMargin`、`renderWhitespace`、`mouseWheelZoom`、`stickyScroll`。
+  - **M6 已补**：`autoIndent`、`autoClosingBrackets`、`placeholder`、`rulers`、`minimap`、`glyphMargin`、`renderWhitespace`、`mouseWheelZoom`、`stickyScroll`、`overtype`。
   - **批 1（M1–M2）**：`readOnly`、`fontSize`、`lineHeight`、`fontFamily`、`letterSpacing`、
     `tabSize`、`insertSpaces`、`wordWrap`、`wordWrapColumn`、`scrollBeyondLastLine`、
     `scrollBeyondLastColumn`、`lineNumbers`、`renderLineHighlight`、`showIndentGuides`、

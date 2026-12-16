@@ -1086,14 +1086,28 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               child: Stack(
                 children: <Widget>[
                   Positioned.fill(
-                    child: Semantics(
-                      key: const ValueKey<String>('monaco-editor-semantics'),
-                      container: true,
-                      textField: true,
-                      multiline: true,
-                      readOnly: options.readOnly,
-                      value: _controller.value,
-                      child: MonacoEditorView(
+                    child: DragTarget<String>(
+                      onWillAcceptWithDetails: (DragTargetDetails<String> details) =>
+                          details.data.isNotEmpty && !options.readOnly,
+                      onAcceptWithDetails: (DragTargetDetails<String> details) {
+                        _controller.executeCommand(
+                          'editor.action.dropText',
+                          details.data,
+                        );
+                      },
+                      builder: (
+                        BuildContext context,
+                        List<String?> candidateData,
+                        List<dynamic> rejectedData,
+                      ) {
+                        return Semantics(
+                          key: const ValueKey<String>('monaco-editor-semantics'),
+                          container: true,
+                          textField: true,
+                          multiline: true,
+                          readOnly: options.readOnly,
+                          value: _controller.value,
+                          child: MonacoEditorView(
                       document: document,
                       controller: _controller,
                       metrics: _metrics,
@@ -1119,8 +1133,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       onContextMenu: _showContextMenu,
                       rulerMarkers: _rulerMarkers(),
                       showWhitespace: options.renderWhitespace,
-                        onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
-                      ),
+                            onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
+                          ),
+                        );
+                      },
                     ),
                   ),
                   if (options.stickyScroll)

@@ -139,6 +139,29 @@ void main() {
     expect(controller.value, 'abc');
   });
 
+  test('dropText inserts at the selection, normalises EOL and is undoable', () {
+    controller = MonacoEditorController(text: 'ab');
+    controller.setSelections(<Selection>[caret(1, 2)]);
+    expect(
+      controller.executeCommand('editor.action.dropText', 'X\r\nY'),
+      isTrue,
+    );
+    expect(controller.value, 'aX\nYb');
+    expect(controller.primarySelection, caret(2, 2));
+
+    controller.undo();
+    expect(controller.value, 'ab');
+  });
+
+  test('read-only blocks dropping text', () {
+    controller = MonacoEditorController(
+      text: 'ab',
+      options: const MonacoEditorOptions(readOnly: true),
+    );
+    expect(controller.executeCommand('editor.action.dropText', 'X'), isFalse);
+    expect(controller.value, 'ab');
+  });
+
   test('deleteWordLeft and deleteWordRight delete by word', () {
     controller = MonacoEditorController(text: 'hello world');
     controller.setSelections(<Selection>[caret(1, 12)]);

@@ -86,7 +86,8 @@
 - [x] 退格/删除（deleteLeft/deleteRight，含选区删除）
 - [x] 按词删除（deleteWordLeft/deleteWordRight）与基础 Tab（insertSpaces/tabSize，未做选区整行缩进）
 - [x] 可编辑示例页 `example/lib/pages/code_editor.dart`
-- [ ] overtype、整行删除/缩进等（归 M3）
+- [x] overtype（`options.overtype` / toggleOvertypeInsertMode，输入桥替换右侧字符）
+- [ ] 整行删除/缩进等（归 M3）
 - [ ] 真实 macOS/Web IME 手测并记录（M0 遗留；已提供示例页）
 - [x] 组合输入取消/回滚的 Widget 测试
 - [ ] 组合输入各平台差异矩阵
@@ -144,5 +145,6 @@
 - [ ] view zone / block decoration
 - [x] 基础右键菜单（撤销/重做/剪切/复制/粘贴/全选）
 - [x] Ctrl/Cmd+滚轮缩放（mouseWheelZoom）
-- [ ] 拖放、右键菜单完整项/自定义
+- [x] 拖放文本（DragTarget 接收 String 并插入当前选区）
+- [ ] 右键菜单完整项/自定义
 - [x] 可访问性基础（编辑区 Semantics value/textField/multiline/readOnly）

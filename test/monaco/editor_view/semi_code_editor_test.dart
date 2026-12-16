@@ -681,6 +681,43 @@ void main() {
     expect(gotoField, findsNothing);
   });
 
+  testWidgets('dropping text onto the editor inserts it at the caret', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'ab');
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: <Widget>[
+            Draggable<String>(
+              data: 'XY',
+              feedback: const SizedBox(width: 40, height: 20, child: Text('XY')),
+              child: const Text('drag'),
+            ),
+            Expanded(child: SemiCodeEditor(controller: controller)),
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    final TestGesture gesture =
+        await tester.startGesture(tester.getCenter(find.text('drag')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.moveTo(tester.getCenter(find.byType(SemiCodeEditor)));
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(controller.value, 'aXYb');
+  });
+
   testWidgets('an external controller is not disposed with the widget', (
     WidgetTester tester,
   ) async {

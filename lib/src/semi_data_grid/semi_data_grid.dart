@@ -8,6 +8,7 @@ export 'cells/semi_cell_registry.dart';
 export 'cells/semi_cell_types.dart';
 export 'cells/semi_misc_cells.dart';
 export 'cells/semi_number_cell.dart';
+export 'cells/semi_spinner_cell.dart';
 export 'cells/semi_text_cell.dart';
 export 'common/semi_image_window_loader.dart';
 export 'common/semi_is_hotkey.dart';

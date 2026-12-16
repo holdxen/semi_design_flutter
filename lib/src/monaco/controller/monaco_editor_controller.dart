@@ -789,6 +789,15 @@ class _MonacoEditorController implements MonacoEditorController {
     _register('cursorUndo', (Object? _) => _cursorUndo(), allowReadOnly: true);
     _register('cursorRedo', (Object? _) => _cursorRedo(), allowReadOnly: true);
     _register(
+      'editor.action.dropText',
+      (Object? argument) {
+        if (argument is String && argument.isNotEmpty) {
+          _insertDroppedText(argument);
+        }
+      },
+      allowReadOnly: false,
+    );
+    _register(
       'editor.action.toggleOvertypeInsertMode',
       (Object? _) {
         _options = _options.copyWith(overtype: !_options.overtype);
@@ -1028,6 +1037,25 @@ class _MonacoEditorController implements MonacoEditorController {
       }
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  void _insertDroppedText(String text) {
+    final String eol = _document.getEOL();
+    final String normalized =
+        text.replaceAll(RegExp(r'\r\n|\r|\n'), eol);
+    final String value = _document.getValue();
+    final ({int start, int end}) offsets =
+        _selectionOffsets(_cursors.primarySelection);
+    final String next = value.substring(0, offsets.start) +
+        normalized +
+        value.substring(offsets.end);
+    final int caret = offsets.start + normalized.length;
+    applyTextInput(
+      next,
+      selectionAnchorOffset: caret,
+      selectionExtentOffset: caret,
+      closeUndoGroup: true,
+    );
   }
 
   void _insertTab() {

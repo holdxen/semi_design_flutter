@@ -31,8 +31,8 @@
 > whitespace（空格 `·` / Tab `→`）、Ctrl/Cmd+滚轮缩放（`mouseWheelZoom`）、基于缩进的 sticky scroll
 > （`stickyScroll`，最多 3 层祖先行）、简化 content widget（`MonacoContentWidget`，锚定模型位置并随滚动）
 > 与 overlay widget（`MonacoOverlayWidget`，固定在视口角落）也已加入；可访问性基础（编辑区文本
-> `Semantics`）与 Ctrl/Cmd+G goto line 弹层已补。仍待做：view zone/block decoration、拖放、
-> 真实平台 IME 手测、overtype、扩展词/光标命令。测试 **921 passed / 118 skipped**。
+> `Semantics`）、Ctrl/Cmd+G goto line 弹层、overtype 模式与拖放文本（DragTarget + dropText 命令）也已补。
+> 仍待做：view zone/block decoration、真实平台 IME 手测、扩展词/光标命令。测试 **926 passed / 118 skipped**。
 
 ---
 
