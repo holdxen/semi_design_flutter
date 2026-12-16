@@ -46,6 +46,7 @@ class MonacoEditorOptions {
     this.renderWhitespace = false,
     this.mouseWheelZoom = false,
     this.stickyScroll = false,
+    this.overtype = false,
   });
 
   /// Default options; identical to the const constructor with no arguments.
@@ -125,6 +126,9 @@ class MonacoEditorOptions {
   /// Whether enclosing scopes are pinned at the top while scrolling (M6).
   final bool stickyScroll;
 
+  /// Overtype (insert vs overwrite) input mode (M6).
+  final bool overtype;
+
   /// Returns a copy with the given fields replaced.
   MonacoEditorOptions copyWith({
     bool? readOnly,
@@ -151,6 +155,7 @@ class MonacoEditorOptions {
     bool? renderWhitespace,
     bool? mouseWheelZoom,
     bool? stickyScroll,
+    bool? overtype,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -182,6 +187,7 @@ class MonacoEditorOptions {
       renderWhitespace: renderWhitespace ?? this.renderWhitespace,
       mouseWheelZoom: mouseWheelZoom ?? this.mouseWheelZoom,
       stickyScroll: stickyScroll ?? this.stickyScroll,
+      overtype: overtype ?? this.overtype,
     );
   }
 
@@ -211,7 +217,8 @@ class MonacoEditorOptions {
         other.glyphMargin == glyphMargin &&
         other.renderWhitespace == renderWhitespace &&
         other.mouseWheelZoom == mouseWheelZoom &&
-        other.stickyScroll == stickyScroll;
+        other.stickyScroll == stickyScroll &&
+        other.overtype == overtype;
   }
 
   @override
@@ -240,6 +247,7 @@ class MonacoEditorOptions {
         renderWhitespace,
         mouseWheelZoom,
         stickyScroll,
+        overtype,
       ]);
 
   @override
@@ -255,7 +263,8 @@ class MonacoEditorOptions {
       'autoIndent: $autoIndent, autoClosingBrackets: $autoClosingBrackets, '
       'placeholder: $placeholder, rulers: $rulers, minimap: $minimap, '
       'glyphMargin: $glyphMargin, renderWhitespace: $renderWhitespace, '
-      'mouseWheelZoom: $mouseWheelZoom, stickyScroll: $stickyScroll)';
+      'mouseWheelZoom: $mouseWheelZoom, stickyScroll: $stickyScroll, '
+      'overtype: $overtype)';
 }
 
 bool _sameIntList(List<int> a, List<int> b) {

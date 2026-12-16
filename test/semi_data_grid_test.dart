@@ -8485,6 +8485,16 @@ void main() {
       expect(flattened[1].rows, 2);
     });
 
+    test('bare integer groups are normalized to row groups', () {
+      const bare = SemiRowGroupingOptions(
+        groups: [0, SemiRowGroup(headerIndex: 3, isCollapsed: false)],
+        height: 60,
+      );
+      expect(bare.normalizedGroups, hasLength(2));
+      expect(bare.normalizedGroups.first.headerIndex, 0);
+      expect(flattenRowGroups(bare, 6).map((g) => g.headerIndex), [0, 3]);
+    });
+
     test('effective rows shrink when a group is collapsed', () {
       final result = useRowGroupingInner(
         options: options,
@@ -8542,7 +8552,7 @@ void main() {
       expect(item.isGroupHeader, isFalse);
       expect(item.contentIndex, 2);
 
-      final groups = options.groups;
+      final groups = options.normalizedGroups;
       final updated = api.updateByPath(groups, [
         1,
         -1,

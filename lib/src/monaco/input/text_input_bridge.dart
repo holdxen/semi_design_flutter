@@ -144,7 +144,8 @@ class EditorInputBridge with TextInputClient {
     bool autoAdjusted = false;
     if (!wasComposing && !composingNow) {
       final ({String text, TextSelection selection})? adjusted =
-          _autoClose(oldText: controller.value, value: value);
+          _adjustOvertype(oldText: controller.value, value: value) ??
+              _autoClose(oldText: controller.value, value: value);
       if (adjusted != null) {
         adjustedText = adjusted.text;
         adjustedAnchor = adjusted.selection.baseOffset;
@@ -181,6 +182,41 @@ class EditorInputBridge with TextInputClient {
   ///
   /// Returns an adjusted full text + selection, or null when the edit is left
   /// untouched. Platform selection offsets refer to [value.text].
+  ({String text, TextSelection selection})? _adjustOvertype({
+    required String oldText,
+    required TextEditingValue value,
+  }) {
+    if (!controller.options.overtype) return null;
+    final TextSelection selection = value.selection;
+    if (!selection.isValid || !selection.isCollapsed) return null;
+    final Selection oldSelection = controller.primarySelection;
+    final int oldStart = controller.model.getOffsetAt(
+      oldSelection.startLineNumber,
+      oldSelection.startColumn,
+    );
+    final int oldEnd = controller.model.getOffsetAt(
+      oldSelection.endLineNumber,
+      oldSelection.endColumn,
+    );
+    if (oldStart != oldEnd) return null;
+    final int newCaret =
+        selection.extentOffset.clamp(0, value.text.length);
+    if (newCaret <= oldStart) return null;
+    final String inserted = value.text.substring(oldStart, newCaret);
+    if (inserted.isEmpty) return null;
+    final String oldTail = oldText.substring(oldStart);
+    if (oldTail.isEmpty) return null;
+    final int removeCount =
+        inserted.length < oldTail.length ? inserted.length : oldTail.length;
+    final String adjusted = oldText.substring(0, oldStart) +
+        inserted +
+        oldTail.substring(removeCount);
+    return (
+      text: adjusted,
+      selection: TextSelection.collapsed(offset: oldStart + inserted.length),
+    );
+  }
+
   ({String text, TextSelection selection})? _autoClose({
     required String oldText,
     required TextEditingValue value,

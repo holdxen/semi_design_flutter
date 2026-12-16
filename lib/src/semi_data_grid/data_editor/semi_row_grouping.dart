@@ -56,7 +56,15 @@ class SemiRowGroupingOptions {
     this.selectionBehavior = SemiRowGroupSelectionBehavior.allowSpanning,
   });
 
-  final List<SemiRowGroup> groups;
+  /// `RowGroup` (`row-grouping.ts:11`) accepts either a full [SemiRowGroup] or
+  /// a bare integer header index.
+  final List<Object> groups;
+
+  /// [groups] with bare integer entries normalized to [SemiRowGroup].
+  List<SemiRowGroup> get normalizedGroups => [
+    for (final group in groups)
+      group is int ? SemiRowGroup(headerIndex: group) : group as SemiRowGroup,
+  ];
   final double height;
   final SemiThemeOverride? themeOverride;
   final SemiRowGroupNavigationBehavior navigationBehavior;
@@ -182,7 +190,7 @@ List<SemiFlattenedRowGroup> flattenRowGroups(
     }
   }
 
-  final expandedGroups = expandRowGroups(rowGrouping.groups);
+  final expandedGroups = expandRowGroups(rowGrouping.normalizedGroups);
   for (var i = 0; i < expandedGroups.length; i++) {
     final nextHeaderIndex = i < expandedGroups.length - 1
         ? expandedGroups[i + 1].headerIndex

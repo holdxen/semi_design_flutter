@@ -283,6 +283,22 @@ void main() {
     });
   });
 
+  group('overtype mode', () {
+    test('toggleOvertypeInsertMode flips the option', () {
+      final MonacoEditorController controller =
+          MonacoEditorController(text: 'abc');
+      expect(controller.options.overtype, isFalse);
+      expect(
+        controller.executeCommand('editor.action.toggleOvertypeInsertMode'),
+        isTrue,
+      );
+      expect(controller.options.overtype, isTrue);
+      controller.executeCommand('editor.action.toggleOvertypeInsertMode');
+      expect(controller.options.overtype, isFalse);
+      controller.dispose();
+    });
+  });
+
   group('external model edits', () {
     test('clamps cursors when the model changes behind the controller', () {
       final Document model = Document.create('abc\nabcdef');

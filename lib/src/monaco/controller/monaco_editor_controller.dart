@@ -789,6 +789,14 @@ class _MonacoEditorController implements MonacoEditorController {
     _register('cursorUndo', (Object? _) => _cursorUndo(), allowReadOnly: true);
     _register('cursorRedo', (Object? _) => _cursorRedo(), allowReadOnly: true);
     _register(
+      'editor.action.toggleOvertypeInsertMode',
+      (Object? _) {
+        _options = _options.copyWith(overtype: !_options.overtype);
+        _emit(options: true, userInitiated: true);
+      },
+      allowReadOnly: true,
+    );
+    _register(
       'editor.action.smartSelect.expand',
       (Object? _) => _smartSelect(expand: true),
       allowReadOnly: true,

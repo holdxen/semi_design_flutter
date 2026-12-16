@@ -913,6 +913,27 @@ void inputTests() {
     expect(controller.primarySelection.getPosition(), const Position(1, 5));
   });
 
+  testWidgets('overtype replaces characters to the right of the caret', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+      options: const MonacoEditorOptions(overtype: true),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+
+    await _pumpEditor(tester, controller, focus);
+    _input(tester, 'aXbc', caret: 2);
+    await tester.pump();
+    expect(controller.value, 'aXc');
+    expect(controller.primarySelection.getPosition(), const Position(1, 3));
+  });
+
   testWidgets('read-only controllers do not open a text input connection', (
     WidgetTester tester,
   ) async {
