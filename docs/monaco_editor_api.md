@@ -127,7 +127,8 @@ final class MonacoEditorChange {
   `addKeybindingRule` / `addEditorAction` 扩展点在 M3 随默认键位表一起冻结具体签名。
 - **剪贴板（M2 增量）**：controller 接受 `MonacoClipboard` 依赖；提供
   `editor.action.clipboardCopyAction`（只读可用）、`...CutAction`、`...PasteAction`、
-  `deleteLeft`、`deleteRight`、`deleteWordLeft`、`deleteWordRight`、`tab`（基础版）。
+  `deleteLeft`、`deleteRight`、`deleteWordLeft`、`deleteWordRight`、`tab`（基础版）、
+  `editor.action.insertNewline`（按语言配置自动缩进）。
 - **语言配置（M3 增量）**：`LanguageConfigurationRegistry` 描述行/块注释、括号、自动闭合对与缩进规则；
   当前接入 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/）。`SemiCodeEditor` 为内部 controller 注入 Flutter 适配器；
   外部 controller 由宿主注入（测试可用 `MemoryMonacoClipboard`）。

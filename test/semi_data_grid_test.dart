@@ -2206,6 +2206,7 @@ void main() {
       void Function(SemiItem cell, Object? data)? onDrop,
       SemiImageWindowLoader? imageWindowLoader,
       SemiImageEditorBuilder? imageEditorOverride,
+      SemiMarkdownViewBuilder? markdownViewBuilder,
       bool fixedShadowX = true,
       bool fixedShadowY = true,
       bool drawFocusRing = true,
@@ -2299,6 +2300,7 @@ void main() {
             onKeyDown: onKeyDown ?? (_) {},
             imageWindowLoader: imageWindowLoader,
             imageEditorOverride: imageEditorOverride,
+            markdownViewBuilder: markdownViewBuilder,
             fixedShadowX: fixedShadowX,
             fixedShadowY: fixedShadowY,
             drawFocusRing: drawFocusRing,
@@ -3050,7 +3052,7 @@ void main() {
         expect(renderedSelection(tester), SemiGridSelection.empty);
       });
 
-      testWidgets('reports focus after the parent accepts a proposal', (
+      testWidgets('selection proposals do not fire onCellFocused', (
         tester,
       ) async {
         final focused = <SemiItem>[];
@@ -3061,18 +3063,18 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(focused, [const SemiItem(1, 0)]);
+        expect(focused, isEmpty);
 
         await focusClipboardCell(tester, 50);
         final proposed = selectionLog.single;
-        expect(focused, [const SemiItem(1, 0)]);
+        expect(focused, isEmpty);
 
         await tester.pumpWidget(
           buildEditor(gridSelection: proposed, onCellFocused: focused.add),
         );
         await tester.pumpAndSettle();
         expect(renderedSelection(tester), proposed);
-        expect(focused, [const SemiItem(1, 0), const SemiItem(0, 0)]);
+        expect(focused, isEmpty);
         expect(selectionLog, isEmpty);
       });
 
@@ -5485,6 +5487,31 @@ void main() {
       expect(find.text('image failed'), findsNothing);
     });
 
+    testWidgets('markdownViewBuilder replaces the built-in preview', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildEditor(
+          content: (item) => item == const SemiItem(1, 0)
+              ? const SemiMarkdownCell(data: '# Title')
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+          markdownViewBuilder: (markdown) => Text('custom: $markdown'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 2; i++) {
+        final gesture = await tester.startGesture(
+          const Offset(150, 45),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('custom: # Title'), findsOneWidget);
+    });
+
     testWidgets('drilldown cells open a read-only chip editor', (tester) async {
       await tester.pumpWidget(
         buildEditor(
@@ -7261,7 +7288,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(log, contains('move'));
-      expect(log, contains('focus:[1, 0]'));
+      // Selection changes are not focus changes; onCellFocused is reserved
+      // for accessibility focus.
+      expect(log, isNot(contains('focus:[1, 0]')));
 
       // Right-clicking a header reports the header context menu.
       final header = await tester.startGesture(
@@ -7498,8 +7527,13 @@ void main() {
             .isFocused,
         isNot(ui.Tristate.none),
       );
+      tester.binding.pipelineOwner.semanticsOwner!.performAction(
+        cell.id,
+        SemanticsAction.focus,
+      );
+      await tester.pumpAndSettle();
+      expect(focused, [const SemiItem(0, 1)]);
       handle.dispose();
-      expect(focused, isEmpty, reason: 'focus only moves on a real reader');
     });
 
     testWidgets('an edit refreshes the accessibility labels', (tester) async {

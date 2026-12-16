@@ -267,6 +267,104 @@ void inputTests() {
     expect(controller.value, 'abc');
   });
 
+  testWidgets('newline action uses the language auto-indent', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'if (x) {',
+      languageId: 'dart',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 9)),
+    ]);
+
+    await _pumpEditor(tester, controller, focus);
+    await tester.testTextInput.receiveAction(TextInputAction.newline);
+    await tester.pump();
+    expect(controller.value, 'if (x) {\n    ');
+    expect(controller.primarySelection.getPosition(), const Position(2, 5));
+  });
+
+  testWidgets('auto-closing pairs insert the closing token and keep the caret inside', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'if (x) ', languageId: 'dart');
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 8)),
+    ]);
+
+    await _pumpEditor(tester, controller, focus);
+    _input(tester, 'if (x) {', caret: 8);
+    await tester.pump();
+    expect(controller.value, 'if (x) {}');
+    expect(controller.primarySelection.getPosition(), const Position(1, 9));
+  });
+
+  testWidgets('typing over an existing closing token skips it', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'if (x) {}', languageId: 'dart');
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 9)),
+    ]);
+
+    await _pumpEditor(tester, controller, focus);
+    _input(tester, 'if (x) {}}', caret: 9);
+    await tester.pump();
+    expect(controller.value, 'if (x) {}');
+    expect(controller.primarySelection.getPosition(), const Position(1, 10));
+  });
+
+  testWidgets('backspace between an auto-closed pair removes both characters', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: '()', languageId: 'dart');
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+
+    await _pumpEditor(tester, controller, focus);
+    _input(tester, ')', caret: 0);
+    await tester.pump();
+    expect(controller.value, '');
+    expect(controller.primarySelection.getPosition(), const Position(1, 1));
+  });
+
+  testWidgets('typing an opening token over a selection wraps it', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc', languageId: 'dart');
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+
+    await _pumpEditor(tester, controller, focus);
+    tester.testTextInput.updateEditingValue(const TextEditingValue(
+      text: '(',
+      selection: TextSelection.collapsed(offset: 1),
+    ));
+    await tester.pump();
+    expect(controller.value, '(abc)');
+    expect(controller.primarySelection.getPosition(), const Position(1, 5));
+  });
+
   testWidgets('read-only controllers do not open a text input connection', (
     WidgetTester tester,
   ) async {

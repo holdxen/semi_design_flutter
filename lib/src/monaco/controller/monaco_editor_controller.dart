@@ -87,6 +87,9 @@ abstract interface class MonacoEditorController {
   String get languageId;
   set languageId(String value);
 
+  /// Effective language configuration for [languageId], if any (M3).
+  LanguageConfiguration? get languageConfiguration;
+
   MonacoEditorOptions get options;
   set options(MonacoEditorOptions value);
 
@@ -193,6 +196,10 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   String get languageId => _languageId;
+
+  @override
+  LanguageConfiguration? get languageConfiguration =>
+      _languageConfigurations.get(_languageId);
 
   @override
   set languageId(String value) {
@@ -575,6 +582,11 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register('tab', (Object? _) => _insertTab(), allowReadOnly: false);
     _register(
+      'editor.action.insertNewline',
+      (Object? _) => _insertNewline(),
+      allowReadOnly: false,
+    );
+    _register(
       'editor.action.commentLine',
       (Object? _) => _commentSelection(toggle: true),
       allowReadOnly: false,
@@ -829,6 +841,90 @@ class _MonacoEditorController implements MonacoEditorController {
         end: offsets.end,
         text: indent,
         caretBase: offsets.start + indent.length,
+      ));
+    }
+    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  void _insertNewline() {
+    final LanguageConfiguration? config =
+        _languageConfigurations.get(_languageId);
+    final String eol = _document.getEOL();
+    final bool insertSpaces = _options.insertSpaces;
+    final int tabSize = _options.tabSize <= 0 ? 1 : _options.tabSize;
+    final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
+    final List<_EditPlan> plans = <_EditPlan>[];
+
+    for (final Selection selection in _cursors.selections) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      final Position startPosition = _document.getPositionAt(offsets.start);
+      final String lineContent = _document.getLineContent(startPosition.lineNumber);
+      int indentEnd = 0;
+      while (indentEnd < lineContent.length &&
+          (lineContent.codeUnitAt(indentEnd) == 0x20 ||
+              lineContent.codeUnitAt(indentEnd) == 0x09)) {
+        indentEnd++;
+      }
+      final String currentIndent = lineContent.substring(0, indentEnd);
+      final int caretIndex = (startPosition.column - 1).clamp(0, lineContent.length);
+      final String before = lineContent.substring(0, caretIndex);
+      final String after = lineContent.substring(caretIndex);
+
+      int delta = 0;
+      bool handled = false;
+      for (final OnEnterRule rule in config?.onEnterRules ?? const <OnEnterRule>[]) {
+        try {
+          if (!RegExp(rule.afterPattern).hasMatch(before)) continue;
+          if (!RegExp(rule.beforePattern).hasMatch(after)) continue;
+        } on FormatException {
+          continue;
+        }
+        switch (rule.action) {
+          case OnEnterAction.indent:
+            delta = 1;
+            break;
+          case OnEnterAction.outdent:
+            delta = -1;
+            break;
+          case OnEnterAction.indentOutdent:
+            delta = 1;
+            break;
+          case OnEnterAction.none:
+            delta = 0;
+            break;
+        }
+        handled = true;
+        break;
+      }
+      if (!handled) {
+        final String? pattern = config?.indentationRules?.increaseIndentPattern;
+        if (pattern != null) {
+          try {
+            if (RegExp(pattern).hasMatch(lineContent)) delta = 1;
+          } on FormatException {
+            // A malformed language rule must not break typing.
+          }
+        }
+      }
+
+      String nextIndent = currentIndent;
+      if (delta > 0) {
+        nextIndent = currentIndent + indentUnit * delta;
+      } else if (delta < 0) {
+        int remove = indentUnit.length;
+        int end = nextIndent.length;
+        while (remove > 0 && end > 0) {
+          end--;
+          remove--;
+        }
+        nextIndent = nextIndent.substring(0, end);
+      }
+      final String inserted = eol + nextIndent;
+      plans.add(_EditPlan(
+        start: offsets.start,
+        end: offsets.end,
+        text: inserted,
+        caretBase: offsets.start + inserted.length,
       ));
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);

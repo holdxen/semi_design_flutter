@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
 
 import '../controller/monaco_editor_controller.dart';
+import '../language/language_configuration.dart';
+import '../textbuffer/selection.dart';
 
 class EditorInputBridge with TextInputClient {
   EditorInputBridge({
@@ -136,12 +138,27 @@ class EditorInputBridge with TextInputClient {
     final bool composingNow =
         value.composing.isValid && !value.composing.isCollapsed;
 
+    String adjustedText = value.text;
+    int adjustedAnchor = anchor;
+    int adjustedExtent = extent;
+    bool autoAdjusted = false;
+    if (!wasComposing && !composingNow) {
+      final ({String text, TextSelection selection})? adjusted =
+          _autoClose(oldText: controller.value, value: value);
+      if (adjusted != null) {
+        adjustedText = adjusted.text;
+        adjustedAnchor = adjusted.selection.baseOffset;
+        adjustedExtent = adjusted.selection.extentOffset;
+        autoAdjusted = true;
+      }
+    }
+
     _applying = true;
     try {
       controller.applyTextInput(
-        text,
-        selectionAnchorOffset: anchor,
-        selectionExtentOffset: extent,
+        adjustedText,
+        selectionAnchorOffset: adjustedAnchor,
+        selectionExtentOffset: adjustedExtent,
         // A finished composition is one undo step; ordinary typing remains in
         // the open group so consecutive keys undo together.
         closeUndoGroup: wasComposing && !composingNow,
@@ -151,41 +168,137 @@ class EditorInputBridge with TextInputClient {
       _applying = false;
     }
     if (wasComposing != composingNow) onCompositionChanged?.call();
+    if (autoAdjusted) {
+      // The platform still thinks the pre-adjustment text is in the field;
+      // send back the adjusted text/selection (for example `()` with the caret
+      // between the pair).
+      _connection?.setEditingState(_valueFromController());
+    }
+  }
+
+  /// Handles auto-closing pairs, skipping over existing closing characters and
+  /// deleting a pair together. The language configuration provides the pairs.
+  ///
+  /// Returns an adjusted full text + selection, or null when the edit is left
+  /// untouched. Platform selection offsets refer to [value.text].
+  ({String text, TextSelection selection})? _autoClose({
+    required String oldText,
+    required TextEditingValue value,
+  }) {
+    final pairs = controller.languageConfiguration?.autoClosingPairs ??
+        const <CharacterPair>[];
+    if (pairs.isEmpty) return null;
+    final String newText = value.text;
+    if (newText == oldText) return null;
+    final TextSelection platformSelection = value.selection;
+    if (!platformSelection.isValid || !platformSelection.isCollapsed) {
+      return null;
+    }
+    final int newCaret =
+        platformSelection.extentOffset.clamp(0, newText.length);
+
+    final Selection oldSelection = controller.primarySelection;
+    final int oldStart = controller.model.getOffsetAt(
+      oldSelection.startLineNumber,
+      oldSelection.startColumn,
+    );
+    final int oldEnd = controller.model.getOffsetAt(
+      oldSelection.endLineNumber,
+      oldSelection.endColumn,
+    );
+
+    if (newCaret > oldStart) {
+      final String inserted = newText.substring(oldStart, newCaret);
+      final String removed = oldText.substring(oldStart, oldEnd);
+      if (inserted.isEmpty) return null;
+
+      // Typing an opening token over a selection wraps the selection.
+      if (removed.isNotEmpty) {
+        for (final CharacterPair pair in pairs) {
+          if (pair.open == inserted) {
+            final String adjusted = oldText.substring(0, oldStart) +
+                pair.open +
+                removed +
+                pair.close +
+                oldText.substring(oldEnd);
+            final int caret = oldStart + pair.open.length + removed.length;
+            return (
+              text: adjusted,
+              selection: TextSelection.collapsed(offset: caret),
+            );
+          }
+        }
+        return null;
+      }
+
+      // Skip over a matching closing token already in front of the caret.
+      for (final CharacterPair pair in pairs) {
+        if (pair.close == inserted &&
+            oldText.startsWith(pair.close, oldEnd)) {
+          final int caret = oldEnd + pair.close.length;
+          return (
+            text: oldText,
+            selection: TextSelection.collapsed(offset: caret),
+          );
+        }
+      }
+      for (final CharacterPair pair in pairs) {
+        if (pair.open != inserted) continue;
+        if (oldText.startsWith(pair.close, oldEnd)) {
+          return (
+            text: newText,
+            selection: TextSelection.collapsed(offset: newCaret),
+          );
+        }
+        final String adjusted = newText.substring(0, newCaret) +
+            pair.close +
+            newText.substring(newCaret);
+        return (
+          text: adjusted,
+          selection: TextSelection.collapsed(offset: newCaret),
+        );
+      }
+      return null;
+    }
+
+    if (newCaret < oldStart && oldStart == oldEnd) {
+      final String removed = oldText.substring(newCaret, oldStart);
+      final bool matchesBackspace = newText ==
+          oldText.substring(0, newCaret) + oldText.substring(oldStart);
+      if (matchesBackspace) {
+        for (final CharacterPair pair in pairs) {
+          if (removed == pair.open &&
+              pair.open.isNotEmpty &&
+              oldText.startsWith(pair.close, oldStart)) {
+            final String adjusted = oldText.substring(0, newCaret) +
+                oldText.substring(oldStart + pair.close.length);
+            return (
+              text: adjusted,
+              selection: TextSelection.collapsed(offset: newCaret),
+            );
+          }
+        }
+      }
+    }
+    return null;
   }
 
   @override
   void performAction(TextInputAction action) {
     if (_disposed || _connection == null) return;
     if (action == TextInputAction.newline) {
-      _insertText('\n');
+      _insertNewline();
       return;
     }
     // Any explicit platform action ends the current undo group.
     controller.model.pushStackElement();
   }
 
-  void _insertText(String text) {
-    final String value = controller.value;
-    final int length = value.length;
-    final int anchor = controller.model.getOffsetAt(
-      controller.primarySelection.getStartPosition().lineNumber,
-      controller.primarySelection.getStartPosition().column,
-    ).clamp(0, length);
-    final int extent = controller.model.getOffsetAt(
-      controller.primarySelection.getPosition().lineNumber,
-      controller.primarySelection.getPosition().column,
-    ).clamp(0, length);
-    final int start = anchor < extent ? anchor : extent;
-    final int end = anchor < extent ? extent : anchor;
-    final String next = value.substring(0, start) + text + value.substring(end);
+  void _insertNewline() {
+    if (_connection == null) return;
     _applying = true;
     try {
-      controller.applyTextInput(
-        next,
-        selectionAnchorOffset: start + text.length,
-        selectionExtentOffset: start + text.length,
-        closeUndoGroup: true,
-      );
+      controller.executeCommand('editor.action.insertNewline');
       _composing = TextRange.empty;
     } finally {
       _applying = false;

@@ -19,6 +19,7 @@ class SemiMarkdownOverlayEditor extends StatefulWidget {
     required this.forceEditMode,
     this.targetWidth,
     this.validatedSelection,
+    this.markdownViewBuilder,
   });
 
   final SemiMarkdownCell value;
@@ -27,6 +28,7 @@ class SemiMarkdownOverlayEditor extends StatefulWidget {
   final bool forceEditMode;
   final double? targetWidth;
   final SemiSelectionRange? validatedSelection;
+  final Widget Function(String markdown)? markdownViewBuilder;
 
   @override
   State<SemiMarkdownOverlayEditor> createState() =>
@@ -78,7 +80,9 @@ class _SemiMarkdownOverlayEditorState extends State<SemiMarkdownOverlayEditor> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 240),
             child: SingleChildScrollView(
-              child: SemiMarkdownView(data: widget.value.data),
+              child:
+                  widget.markdownViewBuilder?.call(widget.value.data) ??
+                  SemiMarkdownView(data: widget.value.data),
             ),
           ),
         ),

@@ -57,6 +57,7 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
     this.validateCell,
     this.activation,
     this.imageEditorOverride,
+    this.markdownViewBuilder,
   });
 
   /// Bounds of the cell being edited, in grid coordinates.
@@ -93,6 +94,9 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
 
   /// `imageEditorOverride` (`data-grid-overlay-editor.tsx:237`).
   final SemiImageEditorBuilder? imageEditorOverride;
+
+  /// `markdownDivCreateNode`.
+  final SemiMarkdownViewBuilder? markdownViewBuilder;
 
   @override
   State<SemiDataGridOverlayEditor> createState() =>
@@ -254,6 +258,7 @@ class _SemiDataGridOverlayEditorState extends State<SemiDataGridOverlayEditor> {
         isValid: _isValid,
         activation: widget.activation,
         imageEditorOverride: widget.imageEditorOverride,
+        markdownViewBuilder: widget.markdownViewBuilder,
       ),
     );
 

@@ -14,7 +14,7 @@
 | 控制器与公开 API | `browser/widget/codeEditor` | 已支持（`MonacoEditorController` / `MonacoEditorOptions` / `SemiCodeEditor` / `lib/monaco_editor.dart`；输入桥 M2） | M1 |
 | 文本输入、IME/composition、剪贴板 | `browser/controller/editContext` | 部分（`EditorInputBridge`：焦点连接、平台输入 diff、composition 临时文本与提交合并 undo、newline、preedit 高亮；剪贴板与 delete/backspace 命令未做） | M2 |
 | 剪贴板（copy/cut/paste） | `contrib/clipboard`、`browser/controller/editContext/clipboardUtils.ts` | 已支持（controller 命令 + `MonacoClipboard` seam，空选区整行复制/剪切、多光标粘贴；未做语法高亮复制） | M2 |
-| 语言配置与自动缩进/括号/注释/行/词操作 | `common/languages`、`contrib/comment`、`contrib/indentation`、`contrib/linesOperations`、`contrib/wordOperations` | 部分（`LanguageConfiguration` 注册表 + 默认 dart/json/js 配置；行注释 toggle/add/remove 已支持；缩进/自动闭合/行操作未做） | M3 |
+| 语言配置与自动缩进/括号/注释/行/词操作 | `common/languages`、`contrib/comment`、`contrib/indentation`、`contrib/linesOperations`、`contrib/wordOperations` | 部分（配置注册表；行注释；回车自动缩进 + onEnter 基础版；自动闭合/行操作未做） | M3 |
 | 查找/替换 | `contrib/find` | 仅模型（`text_model_search.dart`） | M4 |
 | 折叠交互与 provider | `contrib/folding` | 部分（静态折叠模型 + 渲染） | M4 |
 | 多光标、smart select | `contrib/multicursor`、`common/cursor` | 未开始 | M5 |
@@ -96,7 +96,7 @@
 - [x] `LanguageConfiguration` 数据结构与注册表（comments/brackets/autoClosingPairs/indentationRules 声明）
 - [x] 默认 dart / json / javascript / typescript 配置；支持 controller 注入自定义注册表
 - [x] 行注释命令 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/ 绑定）
-- [ ] 自动缩进（回车继承缩进、括号后缩进、onEnterRules）
+- [x] 自动缩进（回车继承缩进、括号后缩进、onEnterRules 基础版；`insertNewline` 命令）
 - [ ] 自动闭合/跳过/成对删除、选区包裹
 - [ ] 块注释
 - [ ] 行操作（移动/复制/删除/合并/排序/大小写）与缩进/反缩进整行

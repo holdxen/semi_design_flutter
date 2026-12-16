@@ -159,6 +159,7 @@ class SemiDataEditorProps {
     this.provideEditor,
     this.imageWindowLoader,
     this.imageEditorOverride,
+    this.markdownViewBuilder,
     this.fixedShadowX = true,
     this.fixedShadowY = true,
     this.preventDiagonalScrolling = false,
@@ -331,8 +332,9 @@ class SemiDataEditorProps {
   onVisibleRegionChanged;
 
   /// `onCellFocused` (`data-grid.tsx:171`): upstream fires it from the
-  /// accessibility tree, which is not ported; here it reports the active cell
-  /// whenever the selection moves.
+  /// accessibility tree when a cell gains reader focus. Flutter keeps the
+  /// name as an extension; selection changes are reported through
+  /// `onGridSelectionChange` instead.
   final void Function(SemiItem location)? onCellFocused;
 
   /// `onGroupHeaderRenamed` (`data-editor.tsx:241`): enabling it adds a
@@ -491,6 +493,10 @@ class SemiDataEditorProps {
   /// `imageEditorOverride` (`data-editor.tsx:457`): lets the caller replace
   /// the built-in image overlay viewer.
   final SemiImageEditorBuilder? imageEditorOverride;
+
+  /// `markdownDivCreateNode` (`data-editor.tsx:460`): replaces the built-in
+  /// Markdown preview in markdown cell overlays.
+  final SemiMarkdownViewBuilder? markdownViewBuilder;
 
   /// `fixedShadowX` / `fixedShadowY` (`data-grid.tsx:84,89`): the soft inset
   /// shadow at the frozen-column and frozen-row seams.
@@ -1414,6 +1420,10 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   /// reporting that a cell (or header) took focus — the editor turns that
   /// into a selection.
   void _onAccessibilityFocused(SemiItem cell) {
+    if (cell != _lastFocusedCell) {
+      _lastFocusedCell = cell;
+      widget.props.onCellFocused?.call(cell);
+    }
     if (cell.row == SemiItem.headerRow) {
       if (widget.props.columnSelect == SemiSelectMode.none) return;
       _selectionState.createBehavior().setSelectedColumns(
@@ -2144,7 +2154,6 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       if (cell != null && widget.props.scrollToActiveCell) {
         _scrollTo(SemiScrollTarget(cell.col - _markerOffset, cell.row));
       }
-      _notifySelectionFocus(cell);
     });
   }
 
@@ -2183,17 +2192,9 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       semiShiftSelection(v, -_markerOffset),
     );
     if (controlled) return;
-
-    _notifySelectionFocus(v.current?.cell);
   }
 
   SemiItem? _lastFocusedCell;
-
-  void _notifySelectionFocus(SemiItem? cell) {
-    if (cell == _lastFocusedCell) return;
-    _lastFocusedCell = cell;
-    if (cell != null) widget.props.onCellFocused?.call(cell);
-  }
 
   SemiKeyHandler _makeKeyHandler() =>
       SemiKeyHandler(
@@ -4624,6 +4625,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
             ),
       activation: overlay.activation,
       imageEditorOverride: widget.props.imageEditorOverride,
+      markdownViewBuilder: widget.props.markdownViewBuilder,
     );
   }
 }

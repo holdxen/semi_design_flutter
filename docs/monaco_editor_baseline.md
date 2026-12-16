@@ -92,5 +92,5 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 
 测试基线更新（加入 cursor/controller/incremental 测试后）：
 
-- `flutter test test/monaco`：**836 passed，118 skipped，0 failed**（加入语言配置/行注释与组合取消测试后）。
+- `flutter test test/monaco`：**844 passed，118 skipped，0 failed**（加入自动缩进测试后）。
 - `flutter analyze lib/src/monaco test/monaco`：**0 errors，3 warnings，78 infos**。

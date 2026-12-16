@@ -106,7 +106,7 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 | Drilldown | 格内已绘制图片缩略图、按图片宽度测宽（+18）并按上游 `-4` 收尾；阴影用 `Canvas.drawShadow` 近似上游 9-slice 双层阴影，气泡高度按 em/lineHeight 计算。`G:cells/drilldown-cell.tsx:14–37,93–116,129–158,207–242` ↔ `F:cells/semi_misc_cells.dart:596–760` |
 | Image | 格内缩略图与浮层 viewer 均已有；`imageEditorOverride` 已贯通到 `SemiEditorProps` 和 image renderer，未接的是上游 `renderImage`（DataEditor 本身也不传该 prop）。`G:cells/image-cell.tsx:8–116` ↔ `F:cells/semi_cell_registry.dart:20–110`、`F:cells/semi_cell_types.dart:383–420` |
 | Loading | 颜色与按 JS 32 位 xorshift 生成的随机序列已对齐。`G:cells/loading-cell.tsx:7–53` ↔ `F:cells/semi_misc_cells.dart:143–191` |
-| Markdown | 浮层预览仍显示原文（4 行截断），无 `markdownDivCreateNode`。`G:cells/markdown-cell.tsx:8–43` ↔ `F:cells/semi_misc_cells.dart:308–356`、`F:internal/data_grid_overlay_editor/private/semi_markdown_overlay_editor.dart:20–94` |
+| Markdown | 浮层预览已改为内置 Markdown 渲染（标题、列表、代码块、粗体/斜体/行内代码/链接样式），不再截断为 4 行；新增 `markdownViewBuilder` 等价于 `markdownDivCreateNode`。链接目前只做样式，未接外部打开。`G:cells/markdown-cell.tsx:8–43` ↔ `F:cells/semi_misc_cells.dart:308–356`、`F:internal/data_grid_overlay_editor/private/semi_markdown_overlay_editor.dart`、`F:internal/data_grid_overlay_editor/private/semi_markdown_view.dart` |
 | Protected | 12 个星号、`textLight`、固定测宽 108 已对齐。`G:cells/protected-cell.tsx:5–41` ↔ `F:cells/semi_misc_cells.dart:198–246` |
 | RowID | 使用 `textLight` 并遵守 `contentAlign`。`G:cells/row-id-cell.tsx:7–35` ↔ `F:cells/semi_misc_cells.dart:252–310` |
 | URI | **链接态已对齐**：`hoverEffect` 才用 `linkColor`；悬停到文字（外扩 4px）才画下划线并切 pointer，回调只在点击时要求 `onClickUri`；`onSelect` 阻止选格移动。`G:cells/uri-cell.tsx:41–154` ↔ `F:cells/semi_misc_cells.dart:363–490`、`F:cells/semi_cell_types.dart:74–82`、`F:internal/data_grid/semi_data_grid.dart:340–391` |
