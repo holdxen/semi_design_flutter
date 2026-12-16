@@ -27,7 +27,7 @@
 | 现有图层（行/选区/光标/装饰/缩进参考线等） | `browser/viewParts` | 部分 | 已有 / M6 扩展 |
 | 行号栏、滚动条、当前行高亮 | `browser/viewParts/lineNumbers` 等 | 已支持 | 已有 |
 | 选项体系（180 个选项） | `common/config/editorOptions.ts` | 部分（核心输入/显示/缩进/自动闭合/placeholder/rulers 已接入；其余批量迁移中） | M1 起步 / M6 批量 |
-| glyph margin、overview ruler、minimap、whitespace、rulers、sticky scroll、view zone、content/overlay widget、block decoration 等 | `browser/viewParts/*` | 部分（placeholder、rulers、轻量 minimap、overview-ruler 标记、glyph margin、whitespace 已支持；其余未做） | M6 |
+| glyph margin、overview ruler、minimap、whitespace、rulers、sticky scroll、view zone、content/overlay widget、block decoration 等 | `browser/viewParts/*` | 部分（placeholder、rulers、轻量 minimap、overview-ruler 标记、glyph margin、whitespace、sticky scroll 已支持；其余未做） | M6 |
 | 右键菜单、拖放、滚轮缩放、可访问性基础 | `browser/controller`、`contrib/contextmenu`、`contrib/dnd` | 未开始 | M6 |
 
 ## 语言平台
@@ -137,7 +137,7 @@
 - [x] overview-ruler 标记（滚动条轨道上的查找匹配标记）
 - [x] glyph margin（`EditorGlyphMargin` + `glyphMarkers`）
 - [x] whitespace（空格/Tab 可见字符）
-- [ ] sticky scroll
+- [x] sticky scroll（缩进祖先行，最多 3 行）
 - [ ] view zone / content widget / overlay widget / block decoration
 - [x] 基础右键菜单（撤销/重做/剪切/复制/粘贴/全选）
 - [x] Ctrl/Cmd+滚轮缩放（mouseWheelZoom）

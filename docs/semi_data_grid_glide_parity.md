@@ -118,7 +118,7 @@ renderer 未提供测量时列宽回退 150，与上游 `defaultSize` 一致（`
 
 ### 4.1 自定义单元格契约
 
-`SemiCustomCell` / `SemiCustomRenderer` 已有 `isMatch`/`onPasteData`/绘制/测宽/`onSelect`/`onClick`/编辑/删除/粘贴，`rendererLookup` 可覆盖内置或加自定义；`onPaste` 重建现在保留 `lastUpdated/style/cursor/activationBehaviorOverride`。仍缺：`drawPrep/deprep`、每格 `drawState`（`F:cells/semi_cell_types.dart:231–285` ↔ `G:cells/cell-types.ts:16–124`）。
+`SemiCustomCell` / `SemiCustomRenderer` 已有 `isMatch`/`onPasteData`/绘制/测宽/`onSelect`/`onClick`/编辑/删除/粘贴，`rendererLookup` 可覆盖内置或加自定义；`onPaste` 重建现在保留 `lastUpdated/style/cursor/activationBehaviorOverride`；`SemiDrawCellArgs` 新增 `drawState`/`setDrawState`，由网格级 `SemiRenderStateProvider` 按格持久化并触发重绘。仍缺：`drawPrep/deprep` 的跨格复用钩子（`F:cells/semi_cell_types.dart`、`F:internal/data_grid/render/semi_draw_grid_arg.dart` ↔ `G:cells/cell-types.ts:16–124`）。
 
 ## 5. Glide `cells` 包与 `source` 包
 

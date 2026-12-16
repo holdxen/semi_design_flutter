@@ -319,6 +319,7 @@ class _SemiDataGridState extends State<SemiDataGrid>
   /// repaints the full viewport.
   bool _enqueueScheduled = false;
   final GlobalKey _paintKey = GlobalKey(debugLabel: 'SemiDataGridPainter');
+  late final SemiRenderStateProvider _renderStateProvider;
 
   void _enqueue(SemiItem item) {
     if (_enqueueScheduled) return;
@@ -434,6 +435,9 @@ class _SemiDataGridState extends State<SemiDataGrid>
     super.initState();
     widget.controller?._state = this;
     _hoverTicker = createTicker(_onHoverTick);
+    _renderStateProvider = SemiRenderStateProvider(
+      onChanged: () => _scheduleRefresh(),
+    );
     _resolveImageLoader();
     _resolveSpriteManager();
   }
@@ -1765,6 +1769,7 @@ class _SemiDataGridState extends State<SemiDataGrid>
       minimumCellWidth: p.minimumCellWidth,
       imageLoader: _imageLoader,
       spriteManager: _spriteManager,
+      renderStateProvider: _renderStateProvider,
       onCursorOverride: _onCursorOverride,
     );
 

@@ -45,6 +45,7 @@ class MonacoEditorOptions {
     this.glyphMargin = false,
     this.renderWhitespace = false,
     this.mouseWheelZoom = false,
+    this.stickyScroll = false,
   });
 
   /// Default options; identical to the const constructor with no arguments.
@@ -121,6 +122,9 @@ class MonacoEditorOptions {
   /// Whether Ctrl/Cmd + mouse wheel changes the font size (M6).
   final bool mouseWheelZoom;
 
+  /// Whether enclosing scopes are pinned at the top while scrolling (M6).
+  final bool stickyScroll;
+
   /// Returns a copy with the given fields replaced.
   MonacoEditorOptions copyWith({
     bool? readOnly,
@@ -146,6 +150,7 @@ class MonacoEditorOptions {
     bool? glyphMargin,
     bool? renderWhitespace,
     bool? mouseWheelZoom,
+    bool? stickyScroll,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -176,6 +181,7 @@ class MonacoEditorOptions {
       glyphMargin: glyphMargin ?? this.glyphMargin,
       renderWhitespace: renderWhitespace ?? this.renderWhitespace,
       mouseWheelZoom: mouseWheelZoom ?? this.mouseWheelZoom,
+      stickyScroll: stickyScroll ?? this.stickyScroll,
     );
   }
 
@@ -204,7 +210,8 @@ class MonacoEditorOptions {
         other.minimap == minimap &&
         other.glyphMargin == glyphMargin &&
         other.renderWhitespace == renderWhitespace &&
-        other.mouseWheelZoom == mouseWheelZoom;
+        other.mouseWheelZoom == mouseWheelZoom &&
+        other.stickyScroll == stickyScroll;
   }
 
   @override
@@ -232,6 +239,7 @@ class MonacoEditorOptions {
         glyphMargin,
         renderWhitespace,
         mouseWheelZoom,
+        stickyScroll,
       ]);
 
   @override
@@ -247,7 +255,7 @@ class MonacoEditorOptions {
       'autoIndent: $autoIndent, autoClosingBrackets: $autoClosingBrackets, '
       'placeholder: $placeholder, rulers: $rulers, minimap: $minimap, '
       'glyphMargin: $glyphMargin, renderWhitespace: $renderWhitespace, '
-      'mouseWheelZoom: $mouseWheelZoom)';
+      'mouseWheelZoom: $mouseWheelZoom, stickyScroll: $stickyScroll)';
 }
 
 bool _sameIntList(List<int> a, List<int> b) {

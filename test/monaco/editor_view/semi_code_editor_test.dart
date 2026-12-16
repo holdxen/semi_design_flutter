@@ -11,6 +11,7 @@ import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_glyph_margin.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scrollbar.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
@@ -547,6 +548,29 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     expect(controller.options.fontSize, greaterThan(14));
+  });
+
+  testWidgets('sticky scroll pins enclosing lines while scrolling', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'class A {\n  void f() {\n    int x = 0;\n    int y = 1;\n    int z = 2;\n  }\n}',
+      options: const MonacoEditorOptions(stickyScroll: true),
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      scrollState: scroll,
+    )));
+    await tester.pump();
+
+    scroll.setScrollPosition(top: 60);
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
+        findsOneWidget);
+    expect(find.text('class A {'), findsOneWidget);
   });
 
   testWidgets('an external controller is not disposed with the widget', (

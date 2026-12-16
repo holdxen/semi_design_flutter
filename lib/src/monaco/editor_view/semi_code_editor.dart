@@ -830,6 +830,81 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  int _lineIndent(String content, int tabSize) {
+    int width = 0;
+    for (int i = 0; i < content.length; i++) {
+      final int c = content.codeUnitAt(i);
+      if (c == 0x20) {
+        width++;
+      } else if (c == 0x09) {
+        width += tabSize - (width % tabSize);
+      } else {
+        break;
+      }
+    }
+    return width;
+  }
+
+  List<String> _stickyLines() {
+    final Document doc = _controller.model;
+    final int lineCount = doc.getLineCount();
+    if (lineCount <= 1) return const <String>[];
+    int viewRow = _metrics.rowAtContentY(_scroll.scrollTop);
+    final int viewCount = _viewModel.viewLineCount;
+    if (viewCount <= 0) return const <String>[];
+    if (viewRow < 1) viewRow = 1;
+    if (viewRow > viewCount) viewRow = viewCount;
+    final int topLine = _viewModel.getLine(viewRow).modelLineNumber;
+    final int tabSize = _options.tabSize <= 0 ? 4 : _options.tabSize;
+    int targetIndent = _lineIndent(doc.getLineContent(topLine), tabSize);
+    final List<int> ancestors = <int>[];
+    for (int line = topLine - 1; line >= 1; line--) {
+      final String content = doc.getLineContent(line);
+      if (content.trim().isEmpty) continue;
+      final int indent = _lineIndent(content, tabSize);
+      if (indent < targetIndent) {
+        ancestors.add(line);
+        targetIndent = indent;
+        if (ancestors.length >= 3 || targetIndent == 0) break;
+      }
+    }
+    if (ancestors.isEmpty) return const <String>[];
+    ancestors.sort();
+    return <String>[for (final int line in ancestors) doc.getLineContent(line)];
+  }
+
+  Widget _buildStickyScroll() {
+    final List<String> lines = _stickyLines();
+    if (lines.isEmpty) return const SizedBox.shrink();
+    final Color fg = widget.theme.colors.foreground;
+    return Container(
+      key: const ValueKey<String>('monaco-sticky-scroll'),
+      decoration: BoxDecoration(
+        color: widget.theme.colors.background.withValues(alpha: 0.96),
+        border: Border(
+          bottom: BorderSide(color: fg.withValues(alpha: 0.12)),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final String line in lines)
+            Container(
+              height: _metrics.lineHeight,
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _textStyle.copyWith(color: fg.withValues(alpha: 0.88)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   void _zoomBy(double steps) {
     final MonacoEditorOptions options = _controller.options;
     final double next = (options.fontSize + steps).clamp(6.0, 72.0);
@@ -916,6 +991,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
                     ),
                   ),
+                  if (options.stickyScroll)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: ListenableBuilder(
+                          listenable: _scroll,
+                          builder: (BuildContext context, Widget? child) =>
+                              _buildStickyScroll(),
+                        ),
+                      ),
+                    ),
                   if (options.rulers.isNotEmpty)
                     Positioned.fill(
                       child: IgnorePointer(

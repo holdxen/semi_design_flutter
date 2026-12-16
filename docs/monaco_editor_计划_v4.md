@@ -28,8 +28,9 @@
 > M6 选项批、placeholder、rulers、基础右键菜单、轻量 minimap（采样行条 + 视口滑块，可点击跳转）与
 > 滚动条上的 overview-ruler 标记（当前由查找匹配驱动）与 glyph margin（线性标记点 + `glyphMarkers`
 > 宿主 API）已落地；查找历史补齐，**M4 完成**；M5 的 Alt/Option+拖拽列选择也已补上；M6 的
-> whitespace（空格 `·` / Tab `→`）与 Ctrl/Cmd+滚轮缩放（`mouseWheelZoom`）也已加入。仍待做：
-> sticky scroll、拖放、真实平台 IME 手测、overtype、扩展词/光标命令。测试 **916 passed / 118 skipped**。
+> whitespace（空格 `·` / Tab `→`）、Ctrl/Cmd+滚轮缩放（`mouseWheelZoom`）与基于缩进的 sticky scroll
+> （`stickyScroll`，最多 3 层祖先行）也已加入。仍待做：拖放、view zone/content widget、真实平台 IME 手测、
+> overtype、扩展词/光标命令。测试 **917 passed / 118 skipped**。
 
 ---
 

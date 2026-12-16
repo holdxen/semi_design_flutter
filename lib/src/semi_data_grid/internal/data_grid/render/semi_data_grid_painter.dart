@@ -493,6 +493,7 @@ class SemiDataGridPainter extends CustomPainter {
     }
 
     final item = SemiItem(col, row);
+    final stateProvider = arg.renderStateProvider;
     // `animationFrameRequested` (`data-grid-render.cells.ts:462-465,513`):
     // set when the renderer asks for another frame, reset per cell.
     var animationFrameRequested = false;
@@ -520,6 +521,10 @@ class SemiDataGridPainter extends CustomPainter {
           ? null
           : (cursor) => arg.onCursorOverride?.call(cursor),
       requestAnimationFrame: ([state]) => animationFrameRequested = true,
+      drawState: stateProvider?.getValue(item),
+      setDrawState: stateProvider == null
+          ? null
+          : (state) => stateProvider.setValue(item, state),
     );
 
     // `if (drawCellCallback !== undefined && !isInnerOnlyCell(...))`
@@ -1598,6 +1603,7 @@ class SemiDataGridPainter extends CustomPainter {
         a.resizeIndicator == b.resizeIndicator &&
         identical(a.imageLoader, b.imageLoader) &&
         identical(a.spriteManager, b.spriteManager) &&
+        identical(a.renderStateProvider, b.renderStateProvider) &&
         // Identity: the grid hands over one stable tear-off per build, so this
         // only differs when the pointer moved to a different cell.
         a.onCursorOverride == b.onCursorOverride;

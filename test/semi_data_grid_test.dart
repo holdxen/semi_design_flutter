@@ -229,6 +229,20 @@ class _PasteCustomRenderer extends SemiCustomRenderer<int> {
   void draw(SemiDrawCellArgs args) {}
 }
 
+class _StatefulTestRenderer extends SemiCellRenderer {
+  final List<Object?> seen = [];
+
+  @override
+  SemiCellKind get kind => SemiCellKind.text;
+
+  @override
+  void draw(SemiDrawCellArgs args) {
+    if (args.col != 0 || args.row != 0) return;
+    seen.add(args.drawState);
+    if (args.drawState == null) args.setDrawState?.call('ready');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('SemiCompactSelection', () {
@@ -893,6 +907,20 @@ void main() {
       expect(find.textContaining('• one'), findsOneWidget);
       expect(find.textContaining('• two'), findsOneWidget);
       expect(find.text('code block'), findsOneWidget);
+    });
+
+    testWidgets('render state persists per cell across frames', (tester) async {
+      final renderer = _StatefulTestRenderer();
+      await tester.pumpWidget(
+        _standaloneGrid(
+          content: (item, [_]) =>
+              const SemiTextCell(data: 'x', displayData: 'x'),
+          renderer: (_) => renderer,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(renderer.seen.first, isNull);
+      expect(renderer.seen, contains('ready'));
     });
   });
 
@@ -10164,6 +10192,7 @@ void main() {
       Object? resizeIndicator,
       Object? imageLoader,
       Object? spriteManager,
+      Object? renderStateProvider,
       Object? onCursorOverride,
     }) {
       return SemiDrawGridArg(
@@ -10236,6 +10265,9 @@ void main() {
         imageLoader: imageLoader as SemiImageWindowLoader? ?? base.imageLoader,
         spriteManager:
             spriteManager as SemiSpriteManager? ?? base.spriteManager,
+        renderStateProvider:
+            renderStateProvider as SemiRenderStateProvider? ??
+            base.renderStateProvider,
         onCursorOverride:
             onCursorOverride as void Function(MouseCursor)? ??
             base.onCursorOverride,
@@ -10358,6 +10390,8 @@ void main() {
         base,
         spriteManager: SemiSpriteManager(icons: const {}, settled: () {}),
       ),
+      'renderStateProvider': (base) =>
+          copyArg(base, renderStateProvider: SemiRenderStateProvider()),
       'onCursorOverride': (base) =>
           copyArg(base, onCursorOverride: (MouseCursor cursor) {}),
     };
@@ -10434,7 +10468,7 @@ void main() {
           reason: 'changing ${entry.key} must repaint',
         );
       }
-      expect(changes, hasLength(50));
+      expect(changes, hasLength(51));
     });
 
     test('the arg declares no field that _argEquals ignores', () {
