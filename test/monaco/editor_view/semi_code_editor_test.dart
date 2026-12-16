@@ -963,7 +963,7 @@ void main() {
     final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
     pointer.hover(tester.getCenter(find.byType(SemiCodeEditor)));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -10)));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -120)));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     expect(controller.options.zoomLevel, greaterThan(0));
@@ -2709,5 +2709,210 @@ void inputTests() {
       Selection(1, 3, 1, 3),
       Selection(2, 3, 2, 3),
     ]);
+  });
+
+  testWidgets('pointer down positions the caret immediately', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 1)),
+    ]);
+    await _pumpEditor(tester, controller, focus);
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+    final TestGesture gesture = await tester.startGesture(
+      origin + Offset(20, view.metrics.lineHeight * 1.5),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(controller.primarySelection.startLineNumber, 2);
+    await gesture.up();
+    await tester.pump();
+  });
+
+  testWidgets('touch drag scrolls instead of selecting', (
+    WidgetTester tester,
+  ) async {
+    final StringBuffer buffer = StringBuffer();
+    for (int i = 1; i <= 200; i++) {
+      buffer.writeln('line $i');
+    }
+    final MonacoEditorController controller = MonacoEditorController(
+      text: buffer.toString(),
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+    );
+    await tester.pump();
+    final Rect editor = tester.getRect(find.byType(MonacoEditorView));
+    final TestGesture gesture = await tester.startGesture(
+      editor.center,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await gesture.moveTo(editor.center - const Offset(0, 60));
+    await tester.pump();
+    await gesture.moveTo(editor.center - const Offset(0, 120));
+    await tester.pump();
+    expect(scroll.scrollTop, greaterThan(0));
+    expect(
+      controller.primarySelection,
+      Selection.collapsed(const Position(1, 1)),
+    );
+    await gesture.up();
+    await tester.pump();
+  });
+
+  testWidgets('minimap repaints after scrolling', (WidgetTester tester) async {
+    final StringBuffer buffer = StringBuffer();
+    for (int i = 1; i <= 100; i++) {
+      buffer.writeln('line $i');
+    }
+    final MonacoEditorController controller = MonacoEditorController(
+      text: buffer.toString(),
+      options: MonacoEditorOptions(minimap: true),
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+    );
+    await tester.pump();
+    CustomPainter painter() => tester
+        .widget<CustomPaint>(
+          find.byKey(const ValueKey<String>('monaco-minimap')),
+        )
+        .painter!;
+    final CustomPainter before = painter();
+    scroll.setScrollPosition(top: 120);
+    await tester.pump();
+    expect(painter().shouldRepaint(before), isTrue);
+  });
+
+  testWidgets('dragging selected text moves it', (WidgetTester tester) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar baz',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[Selection(1, 5, 1, 8)]);
+    await _pumpEditor(tester, controller, focus);
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+    final double cw = view.metrics.charWidth;
+    final double lh = view.metrics.lineHeight;
+    final TestGesture gesture = await tester.startGesture(
+      origin + Offset(cw * 4.5, lh / 2),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await gesture.moveTo(origin + Offset(cw * 8, lh / 2));
+    await tester.pump();
+    await gesture.moveTo(origin + Offset(cw * 11.5, lh / 2));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    expect(controller.value, 'foo  bazbar');
+  });
+
+  testWidgets('Ctrl+click on a word opens the definition picker', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo\nbar',
+    );
+    final DefinitionService service = DefinitionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestDefinitionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          definitionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tapAt(origin + Offset(8, view.metrics.lineHeight / 2));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(
+      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('content width shrinks when the longest line is removed', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a very long line that definitely overflows the viewport width',
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(scroll.maxScrollLeft, greaterThan(0));
+    controller.value = 'a';
+    await tester.pump();
+    await tester.pump();
+    expect(scroll.maxScrollLeft, 0);
+  });
+
+  testWidgets('trackpad zoom deltas accumulate before zooming', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+      options: MonacoEditorOptions(mouseWheelZoom: true),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
+    await tester.pump();
+    final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
+    pointer.hover(tester.getCenter(find.byType(SemiCodeEditor)));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    for (int i = 0; i < 3; i++) {
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, -10)));
+    }
+    await tester.pump();
+    expect(controller.options.zoomLevel, 0);
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -10)));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(controller.options.zoomLevel, 1);
   });
 }

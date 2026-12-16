@@ -67,16 +67,16 @@
 | G-4.4 | P1 | A | 列选择命令语义错误 | M5 | verified | keybinding_test + m4_edit_test + semi_code_editor_test |
 | G-4.5 | P1 | A | Alt+点击 / 鼠标多光标语义不完整 | M5 | verified | semi_code_editor_test；Alt toggle/双击/三击/只读与 gutter 选行 |
 | G-4.6 | P1 | A | `when` 上下文与只读保护不一致 | M5 | verified | context_key_service_test + keybinding_test + semi_code_editor_test |
-| G-5.1 | P1 | A | 触摸拖动被实现为拖选，移动端无法用手指滚动正文 | M6 | open | |
-| G-5.2 | P1 | A | Minimap 滚动/编辑后不重绘，滑块始终不动 | M6 | open | |
-| G-5.3 | P1 | A | 选区拖拽的边缘自动滚动在视口内 24px 就触发 | M6 | open | |
-| G-5.4 | P1 | A | Ctrl/Cmd+滚轮缩放：触控板不累计、逐事件 ±1、不消费滚动事件 | M6 | open | |
-| G-5.5 | P1 | A | `keyboardEnabled: false` 对键盘命令无效 | M6 | open | |
-| G-5.6 | P1 | B | 内部拖放文本、Ctrl/Cmd+点击定义、行号栏选行缺失 | M6 | open | |
-| G-5.7 | P1 | A | 鼠标按下后光标定位被推迟到 tap deadline | M6 | open | |
-| G-5.8 | P2 | A | 滚轮缺灵敏度/Alt 快滚/主方向判定；`scrollBy` 参数是空操作 | M6 | open | |
-| G-5.9 | P2 | A | Overview ruler 标记坐标基准错误 | M6 | open | |
-| G-5.10 | P2 | A | 布局约束后的滚动偏移不通知；内容宽度只增不减 | M6 | open | |
+| G-5.1 | P1 | A | 触摸拖动被实现为拖选，移动端无法用手指滚动正文 | M6 | verified | semi_code_editor_test（touch drag scroll / tap 定位） |
+| G-5.2 | P1 | A | Minimap 滚动/编辑后不重绘，滑块始终不动 | M6 | verified | semi_code_editor_test |
+| G-5.3 | P1 | A | 选区拖拽的边缘自动滚动在视口内 24px 就触发 | M6 | verified | drag_autoscroll_test |
+| G-5.4 | P1 | A | Ctrl/Cmd+滚轮缩放：触控板不累计、逐事件 ±1、不消费滚动事件 | M6 | verified | semi_code_editor_test |
+| G-5.5 | P1 | A | `keyboardEnabled: false` 对键盘命令无效 | M6 | verified | monaco_editor_view_test |
+| G-5.6 | P1 | B | 内部拖放文本、Ctrl/Cmd+点击定义、行号栏选行缺失 | M6 | verified | semi_code_editor_test（拖放移动/复制、Ctrl+点击定义、gutter 选行） |
+| G-5.7 | P1 | A | 鼠标按下后光标定位被推迟到 tap deadline | M6 | verified | semi_code_editor_test |
+| G-5.8 | P2 | A | 滚轮缺灵敏度/Alt 快滚/主方向判定；`scrollBy` 参数是空操作 | M6 | verified | wheel_scroll_test |
+| G-5.9 | P2 | A | Overview ruler 标记坐标基准错误 | M6 | verified | 按 view line 行偏移/scrollHeight 映射（semi_code_editor） |
+| G-5.10 | P2 | A | 布局约束后的滚动偏移不通知；内容宽度只增不减 | M6 | verified | semi_code_editor_test + editor_scroll_state |
 | G-6.1 | P1 | A | InlayHint 直接叠在原文上，不占字符宽度 | M7 | open | |
 | G-6.2 | P1 | A+B | CodeLens 覆盖源码行，未 resolve 的 lens 不显示 | M7 | open | |
 | G-6.3 | P1 | A | 查找栏布局与上游不同：替换区不能折叠、固定 460 宽、覆盖顶部代码 | M7 | open | |

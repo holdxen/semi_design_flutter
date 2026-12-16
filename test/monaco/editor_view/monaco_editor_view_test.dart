@@ -4,8 +4,10 @@
 // seams: scroll actually moves the rows, the overlays sit above them, the wheel
 // drives the offset, and the row count stays virtualised while that happens.
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_cursor_style.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line_metrics.dart';
@@ -15,6 +17,8 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart'
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 const EditorLineMetrics _metrics = EditorLineMetrics(
   fontSize: 14,
@@ -317,5 +321,42 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  testWidgets('keyboardEnabled false ignores keyboard commands', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 1)),
+    ]);
+    await tester.pumpWidget(
+      _host(
+        MonacoEditorView(
+          document: controller.model,
+          metrics: _metrics,
+          textStyle: const TextStyle(fontSize: 14),
+          colors: EditorLayerPalettes.light,
+          controller: controller,
+          keyboardEnabled: false,
+          focusNode: focus,
+          selection: Range(1, 1, 1, 1),
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(
+      controller.primarySelection,
+      Selection.collapsed(const Position(1, 1)),
+    );
   });
 }

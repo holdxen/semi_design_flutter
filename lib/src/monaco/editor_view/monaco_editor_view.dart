@@ -437,6 +437,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   bool _isDraggingText = false;
   Range? _textDragSource;
   Offset? _textDragPosition;
+  bool _pendingTouchTap = false;
 
   @override
   void initState() {
@@ -1597,15 +1598,19 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             }
             _activePointerKind = event.kind;
             _pressPosition = event.localPosition;
-            // Touch drags scroll the content; they never start a selection
-            // (upstream PointerEventHandler returns early for touch).
-            if (event.kind == PointerDeviceKind.touch) return;
             if (widget.focusable) _focus.requestFocus();
             if (widget.onLinkActivated != null && _ctrlOrMetaPressed()) {
               final Position? target = _modelPositionAt(event.localPosition);
               if (target != null && widget.onLinkActivated!(target)) {
+                _pendingTouchTap = false;
                 return;
               }
+            }
+            // Touch drags scroll the content; a touch tap still positions the
+            // caret, resolved on pointer-up when no pan started.
+            if (event.kind == PointerDeviceKind.touch) {
+              _pendingTouchTap = true;
+              return;
             }
             // Pressing inside an existing selection starts a text drag; a
             // click without movement is resolved on pointer-up.
@@ -1630,6 +1635,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             _handleTapDown(event.localPosition);
           },
           onPointerUp: (PointerUpEvent event) {
+            if (_pendingTouchTap && !_isTouchScrolling) {
+              _pendingTouchTap = false;
+              _handleTapDown(_pressPosition ?? event.localPosition);
+            }
             if (_pendingTextDrag && !_isDraggingText) {
               _pendingTextDrag = false;
               _handleTapDown(_pressPosition ?? event.localPosition);
@@ -1637,6 +1646,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTap: () {},
             // The pan recogniser's own press callback.
             //
             // `onTapDown` and `onPanStart` compete for the same pointer, and when the pan wins
@@ -1654,6 +1664,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             },
             onPanStart: (DragStartDetails details) {
               if (_activePointerKind == PointerDeviceKind.touch) {
+                _pendingTouchTap = false;
                 _isTouchScrolling = true;
                 _touchLastPosition = details.localPosition;
                 return;

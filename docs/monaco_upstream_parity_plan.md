@@ -35,6 +35,8 @@
 - **M4 下一步**：进入 M5（命令、键位、上下文）。
 - **M5 完成（2026-12-16）**：G-4.3–G-4.6 全部 verified：`KeybindingRule` 支持 `nextChord`，解析器支持两段 KeyChord、权重/顺序与单键优先级；view 维护 pending chord，并补齐 `]`/`[`/`\`/B/N/O/P 等键与映射；新增 `editor.action.jumpToBracket`、`insertLineBefore/After`、`scrollLineUp/Down/PageUp/Down` 与 `indentLines/outdentLines`、`Ctrl+K Ctrl+C/U` 注释键位；`ContextKeyService` 支持 `in` / `not in` / `=~`，view 注入 `editorTextFocus`/`textInputFocus`/`editorFocus`/`writable`/`editorReadOnly(r)`/`editorHasSelection`/`editorHasMultipleSelections`/`editorColumnSelection` 等键；新增 `columnSelection` 选项与 `cursorColumnSelect*` 矩形列选（左右扩展、上下/翻页、Tab 键位对齐）；Alt+点击 toggle、双击/三击更新最后光标、只读拒绝、行号栏点击/拖动选行。`gaps.md` 现为 **49 verified / 0 in_progress / 29 open，M5 全部 gap 关闭**。
 - **M5 下一步**：进入 M6（鼠标、滚动、触摸、焦点）。说明：全量 379 条默认键位快照与占位功能键（F1/F5 等）计划在 M8 选项/API 对齐时统一校准。
+- **M6 完成（2026-12-16）**：G-5.1–G-5.10 全部 verified：触摸拖动改为滚动（tap 仍定位光标）、`keyboardEnabled: false` 真正忽略键盘、pointer-down 立即定位/多击与文本拖放（Alt/Ctrl 复制）、行号栏选行、Ctrl/Cmd+点击定义、minimap 按 version/scroll 数值触发重绘、边缘自动滚动只在视口外按距离分档、滚轮灵敏度/Alt 快滚/主方向与 `scrollBy` 修复、Ctrl/Cmd+滚轮触控板累计并消费事件、overview ruler 按 view line 行偏移/scrollHeight 映射、`applyMetrics` clamp 后帧末通知与内容宽度可缩小。`gaps.md` 现为 **59 verified / 0 in_progress / 19 open，M6 全部 gap 关闭**。
+- **M6 下一步**：进入 M7（浮层与语言 UI）。
 
 ## 已确认的决策（2026-12-16）
 
