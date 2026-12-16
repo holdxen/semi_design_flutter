@@ -28,7 +28,8 @@ abstract final class CaretAnimationTiming {
 
   /// One full on/off period.
   static const Duration period = Duration(
-      milliseconds: 500 * 2); // two half-cycles per period
+    milliseconds: 500 * 2,
+  ); // two half-cycles per period
 
   /// Total run time before the animation settles (`0.5s * 20`).
   static const Duration total = Duration(milliseconds: 500 * 20);
@@ -94,9 +95,10 @@ abstract final class CaretAnimation {
       return const CaretFrame();
     }
 
-    final int halfCycleIndex = elapsed.inMicroseconds ~/
-        CaretAnimationTiming.halfCycle.inMicroseconds;
-    final double progress = (elapsed.inMicroseconds %
+    final int halfCycleIndex =
+        elapsed.inMicroseconds ~/ CaretAnimationTiming.halfCycle.inMicroseconds;
+    final double progress =
+        (elapsed.inMicroseconds %
             CaretAnimationTiming.halfCycle.inMicroseconds) /
         CaretAnimationTiming.halfCycle.inMicroseconds;
 
@@ -129,9 +131,11 @@ abstract final class CaretAnimation {
   }
 
   /// Whether the caret is visible at [elapsed] (for the legacy boolean API).
-  static bool isVisibleAt(Duration elapsed,
-          {required EditorCursorBlinking blinking, bool focused = true}) =>
-      !frameAt(elapsed, blinking: blinking, focused: focused).isInvisible;
+  static bool isVisibleAt(
+    Duration elapsed, {
+    required EditorCursorBlinking blinking,
+    bool focused = true,
+  }) => !frameAt(elapsed, blinking: blinking, focused: focused).isInvisible;
 
   /// `cubic-bezier(0.42, 0, 0.58, 1)` — CSS `ease-in-out`.
   ///
@@ -145,10 +149,12 @@ abstract final class CaretAnimation {
     double u = t;
     for (int i = 0; i < 8; i++) {
       final double oneMinusU = 1 - u;
-      final double x = 3 * oneMinusU * oneMinusU * u * 0.42 +
+      final double x =
+          3 * oneMinusU * oneMinusU * u * 0.42 +
           3 * oneMinusU * u * u * 0.58 +
           u * u * u;
-      final double dx = 3 * oneMinusU * oneMinusU * 0.42 +
+      final double dx =
+          3 * oneMinusU * oneMinusU * 0.42 +
           6 * oneMinusU * u * (0.58 - 0.42) +
           3 * u * u * (1 - 0.58);
       if (dx.abs() < 1e-6) break;

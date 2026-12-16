@@ -49,6 +49,29 @@ void main() {
     );
   });
 
+  test('model-level options are registered separately', () {
+    final List<Map<String, Object?>> modelEntries = <Map<String, Object?>>[
+      for (final Object? entry in reference['modelOptions']! as List<Object?>)
+        entry! as Map<String, Object?>,
+    ];
+    expect(monacoModelOptionSpecs, hasLength(modelEntries.length));
+    expect(
+      monacoModelOptionSpecs.map((MonacoOptionSpec spec) => spec.key).toSet(),
+      modelEntries.map((Map<String, Object?> entry) => entry['key']).toSet(),
+    );
+    for (final Map<String, Object?> entry in modelEntries) {
+      final MonacoOptionSpec spec = monacoModelOptionSpecs.firstWhere(
+        (MonacoOptionSpec candidate) => candidate.key == entry['key'],
+      );
+      expect(
+        spec.defaultValue,
+        entry['default'],
+        reason: entry['key'] as String,
+      );
+      expect(spec.note, isNotEmpty, reason: entry['key'] as String);
+    }
+  });
+
   test('every key has a status and matches the captured default', () {
     final MonacoEditorOptions local = MonacoEditorOptions.defaults;
     for (final Map<String, Object?> entry in entries) {
@@ -99,6 +122,16 @@ void main() {
     for (final MonacoOptionSpec spec in monacoOptionSpecs) {
       if (spec.status == MonacoOptionStatus.explicitException) {
         expect(spec.note, isNotEmpty, reason: spec.key);
+      }
+    }
+    // Every implemented key names a covering test in the effect matrix.
+    for (final Map<String, Object?> entry in entries) {
+      if (entry['status'] == 'implemented') {
+        expect(
+          entry['coveredBy'],
+          isNot(startsWith('—')),
+          reason: '${entry['key']} must name a covering test',
+        );
       }
     }
   });

@@ -1,8 +1,18 @@
-// Small standalone facade over the editor pieces (M11 WP11.3).
+// Standalone Monaco-style facade over the Flutter editor pieces.
 //
-// It owns global model/command/keybinding registration and creates controllers
-// that inherit the registered commands. Widgets still take an explicit
-// controller, so the facade is optional and not a singleton requirement.
+// It owns global model/command/keybinding/theme/marker registration and creates
+// controllers that inherit registered commands. Widgets still take an explicit
+// controller, so the facade is optional (the `Monaco.instance` global exists
+// for hosts that want the upstream singleton shape).
+//
+// The 38 upstream standalone exports are mapped as follows:
+//   * create/createModel/createDiffEditor/... -> methods here;
+//   * onDid* events -> `MonacoEvent` fields;
+//   * ICommandDescriptor / IKeybindingRule / ILinkOpener / ICodeEditorOpener ->
+//     Dart value types (Dart has no TypeScript interface declarations);
+//   * createWebWorker/colorizeElement (DOM-only hooks) -> explicit
+//     UnsupportedError; colorize/tokenize return Dart tokens / HTML strings.
+import 'dart:convert' show HtmlEscape;
 import 'dart:ui' show Color;
 
 import '../commands/keybinding.dart';
@@ -13,23 +23,109 @@ import '../editor_view/monaco_builtin_themes.dart'
     show MonacoTheme, MonacoThemes;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
+import '../language/marker_service.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
 import '../textmate/textmate.dart' show RawTheme;
 
+/// A disposable returned by event subscriptions and command registration.
+class MonacoSubscription {
+  MonacoSubscription(this._dispose);
+
+  final void Function() _dispose;
+  bool _disposed = false;
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _dispose();
+  }
+}
+
+/// A tiny listenable event, mirroring Monaco's `IEvent<T>`.
+class MonacoEvent<T> {
+  final List<void Function(T)> _listeners = <void Function(T)>[];
+
+  MonacoSubscription listen(void Function(T) listener) {
+    _listeners.add(listener);
+    return MonacoSubscription(() => _listeners.remove(listener));
+  }
+
+  void emit(T value) {
+    for (final void Function(T) listener in List<void Function(T)>.of(
+      _listeners,
+    )) {
+      listener(value);
+    }
+  }
+}
+
+/// Upstream `ICommandDescriptor` shape.
+class MonacoCommandDescriptor {
+  const MonacoCommandDescriptor({
+    required this.id,
+    required this.handler,
+    this.allowReadOnly = false,
+  });
+
+  final String id;
+  final MonacoEditorCommandHandler handler;
+  final bool allowReadOnly;
+}
+
+/// Upstream `ILinkOpener` (Dart callback).
+typedef MonacoLinkOpener = bool Function(String link);
+
+/// Upstream `ICodeEditorOpener` (Dart callback).
+typedef MonacoCodeEditorOpener = bool Function(
+  MonacoModel source,
+  MonacoModel target,
+  Range? selection,
+);
+
+/// One model owned by [MonacoModelService].
 class MonacoModel {
   MonacoModel({
     required this.id,
     required this.document,
     required this.languageId,
-  });
+    bool ownsDocument = false,
+  }) : _ownsDocument = ownsDocument;
 
   final String id;
   final Document document;
   String languageId;
+  final bool _ownsDocument;
+  bool _disposed = false;
+
+  bool get isDisposed => _disposed;
+
+  /// User-facing URI; Monaco uses the model URI as its identity.
+  String get uri => id;
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    if (_ownsDocument) document.dispose();
+  }
 }
 
 class MonacoModelService {
   final Map<String, MonacoModel> _models = <String, MonacoModel>{};
+  final List<void Function(MonacoModel)> _onCreate =
+      <void Function(MonacoModel)>[];
+  final List<void Function(MonacoModel)> _onWillDispose =
+      <void Function(MonacoModel)>[];
+  final List<void Function(MonacoModel, String)> _onLanguage =
+      <void Function(MonacoModel, String)>[];
+
+  void addCreateListener(void Function(MonacoModel) listener) =>
+      _onCreate.add(listener);
+  void addWillDisposeListener(void Function(MonacoModel) listener) =>
+      _onWillDispose.add(listener);
+  void addLanguageListener(void Function(MonacoModel, String) listener) =>
+      _onLanguage.add(listener);
 
   MonacoModel createModel({
     required String id,
@@ -41,32 +137,197 @@ class MonacoModelService {
       id: id,
       document: document ?? Document.create(text),
       languageId: languageId,
+      ownsDocument: document == null,
     );
     _models[id] = model;
+    for (final listener in _onCreate) {
+      listener(model);
+    }
     return model;
   }
 
   MonacoModel? getModel(String id) => _models[id];
-  void removeModel(String id) => _models.remove(id);
   Iterable<MonacoModel> get models => _models.values;
+
+  void setModelLanguage(MonacoModel model, String languageId) {
+    model.languageId = languageId;
+    for (final listener in _onLanguage) {
+      listener(model, languageId);
+    }
+  }
+
+  void removeModel(String id) {
+    final MonacoModel? model = _models.remove(id);
+    if (model == null) return;
+    for (final listener in _onWillDispose) {
+      listener(model);
+    }
+  }
+
   void dispose() {
+    for (final String id in List<String>.of(_models.keys)) {
+      removeModel(id);
+    }
     _models.clear();
   }
 }
 
-class Monaco {
-  Monaco();
+/// A created diff editor pair. In this Flutter port the widget side is
+/// `EditableDiffEditor` / `SemiDiffEditor`; the facade only owns the two
+/// controllers/models and their disposal.
+class MonacoDiffEditor {
+  MonacoDiffEditor({
+    required this.original,
+    required this.modified,
+    required this.originalController,
+    required this.modifiedController,
+  });
 
+  final MonacoModel original;
+  final MonacoModel modified;
+  final MonacoEditorController originalController;
+  final MonacoEditorController modifiedController;
+  bool _disposed = false;
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    originalController.dispose();
+    modifiedController.dispose();
+  }
+}
+
+class MonacoMultiFileDiffEditor {
+  MonacoMultiFileDiffEditor(this.editors);
+
+  final List<MonacoDiffEditor> editors;
+
+  void dispose() {
+    for (final MonacoDiffEditor editor in editors) {
+      editor.dispose();
+    }
+  }
+}
+
+/// One token from [Monaco.tokenize].
+class MonacoToken {
+  const MonacoToken({
+    required this.text,
+    required this.startIndex,
+    required this.endIndex,
+    required this.type,
+  });
+
+  final String text;
+  final int startIndex;
+  final int endIndex;
+  final String type;
+}
+
+/// Upstream `createMonacoEditorAPI()` result shape: a thin namespace over
+/// [Monaco] with the editor namespace's most used entry points.
+class MonacoEditorAPI {
+  MonacoEditorAPI(this._monaco);
+
+  final Monaco _monaco;
+
+  MonacoModel createModel({
+    required String id,
+    String text = '',
+    String languageId = 'plaintext',
+    Document? document,
+  }) => _monaco.createModel(
+    id: id,
+    text: text,
+    languageId: languageId,
+    document: document,
+  );
+
+  MonacoEditorController create({
+    String? text,
+    String languageId = 'plaintext',
+    MonacoEditorOptions? options,
+    Document? model,
+  }) => _monaco.createEditor(
+    text: text,
+    languageId: languageId,
+    options: options,
+    model: model,
+  );
+
+  MonacoDiffEditor createDiffEditor({
+    required MonacoModel original,
+    required MonacoModel modified,
+    MonacoEditorOptions? options,
+  }) => _monaco.createDiffEditor(
+    original: original,
+    modified: modified,
+    options: options,
+  );
+
+  MonacoTheme defineTheme({
+    required String id,
+    required String base,
+    Map<String, Color> colors = const <String, Color>{},
+    Map<String, Color> semanticTokenColors = const <String, Color>{},
+    RawTheme? tokenTheme,
+  }) => _monaco.defineTheme(
+    id: id,
+    base: base,
+    colors: colors,
+    semanticTokenColors: semanticTokenColors,
+    tokenTheme: tokenTheme,
+  );
+
+  void setTheme(String id) => _monaco.setTheme(id);
+
+  MonacoSubscription addCommand(MonacoCommandDescriptor descriptor) =>
+      _monaco.addCommand(descriptor);
+
+  void registerCommand(
+    String id,
+    MonacoEditorCommandHandler handler, {
+    bool allowReadOnly = false,
+  }) => _monaco.registerCommand(id, handler, allowReadOnly: allowReadOnly);
+}
+
+class Monaco {
   /// Convenience global instance; callers may also construct their own.
   static final Monaco instance = Monaco();
 
   final MonacoModelService models = MonacoModelService();
+  final MarkerService markers = MarkerService();
   final Map<String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>
   _commands =
       <String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>{};
   final List<KeybindingRule> _keybindingRules = <KeybindingRule>[];
+  final List<MonacoEditorController> _editors = <MonacoEditorController>[];
+  final List<MonacoDiffEditor> _diffEditors = <MonacoDiffEditor>[];
+  final List<MonacoLinkOpener> _linkOpeners = <MonacoLinkOpener>[];
+  final List<MonacoCodeEditorOpener> _editorOpeners =
+      <MonacoCodeEditorOpener>[];
 
-  /// Equivalent of `monaco.editor.defineTheme`.
+  final MonacoEvent<MonacoEditorController> onDidCreateEditor =
+      MonacoEvent<MonacoEditorController>();
+  final MonacoEvent<MonacoDiffEditor> onDidCreateDiffEditor =
+      MonacoEvent<MonacoDiffEditor>();
+  final MonacoEvent<MonacoModel> onDidCreateModel = MonacoEvent<MonacoModel>();
+  final MonacoEvent<MonacoModel> onWillDisposeModel =
+      MonacoEvent<MonacoModel>();
+  final MonacoEvent<(MonacoModel, String)> onDidChangeModelLanguage =
+      MonacoEvent<(MonacoModel, String)>();
+  final MonacoEvent<MonacoModel?> onDidChangeMarkers =
+      MonacoEvent<MonacoModel?>();
+
+  Monaco() {
+    models.addCreateListener(onDidCreateModel.emit);
+    models.addWillDisposeListener(onWillDisposeModel.emit);
+    models.addLanguageListener((MonacoModel model, String language) {
+      onDidChangeModelLanguage.emit((model, language));
+    });
+    markers.addListener(() => onDidChangeMarkers.emit(null));
+  }
+
   MonacoTheme defineTheme({
     required String id,
     required String base,
@@ -81,8 +342,11 @@ class Monaco {
     tokenTheme: tokenTheme,
   );
 
-  /// Equivalent of `monaco.editor.setTheme`.
   void setTheme(String id) => MonacoThemes.setTheme(id);
+
+  /// Font metrics are re-measured by the widgets on rebuild; the facade hook is
+  /// kept for API parity and does not need to invalidate a global cache.
+  void remeasureFonts() {}
 
   List<KeybindingRule> get keybindingRules =>
       List<KeybindingRule>.unmodifiable(_keybindingRules);
@@ -93,10 +357,13 @@ class Monaco {
     bool allowReadOnly = false,
   }) {
     _commands[id] = (handler: handler, allowReadOnly: allowReadOnly);
+    for (final MonacoEditorController controller in _editors) {
+      controller.registerCommand(id, handler, allowReadOnly: allowReadOnly);
+    }
   }
 
   /// Registers a command and optionally its keybindings in one call.
-  void addEditorAction({
+  MonacoSubscription addEditorAction({
     required String id,
     required MonacoEditorCommandHandler handler,
     bool allowReadOnly = false,
@@ -104,6 +371,21 @@ class Monaco {
   }) {
     registerCommand(id, handler, allowReadOnly: allowReadOnly);
     if (keybindings != null) addKeybindingRules(keybindings);
+    return MonacoSubscription(() {
+      _commands.remove(id);
+    });
+  }
+
+  /// Upstream `addCommand` shape.
+  MonacoSubscription addCommand(MonacoCommandDescriptor descriptor) {
+    registerCommand(
+      descriptor.id,
+      descriptor.handler,
+      allowReadOnly: descriptor.allowReadOnly,
+    );
+    return MonacoSubscription(() {
+      _commands.remove(descriptor.id);
+    });
   }
 
   void addKeybindingRule(KeybindingRule rule) {
@@ -125,6 +407,41 @@ class Monaco {
     languageId: languageId,
     document: document,
   );
+
+  MonacoModel? getModel(String id) => models.getModel(id);
+  Iterable<MonacoModel> getModels() => models.models;
+
+  void setModelLanguage(MonacoModel model, String languageId) =>
+      models.setModelLanguage(model, languageId);
+
+  void setModelMarkers(
+    MonacoModel model,
+    String owner,
+    List<MarkerData> markers,
+  ) {
+    this.markers.setMarkers(model.document, owner, markers);
+    onDidChangeMarkers.emit(model);
+  }
+
+  void removeAllMarkers({MonacoModel? model, String? owner}) {
+    if (model != null) {
+      markers.removeAll(model.document, owner: owner);
+    } else {
+      for (final MonacoModel entry in models.models) {
+        markers.removeAll(entry.document, owner: owner);
+      }
+    }
+    onDidChangeMarkers.emit(model);
+  }
+
+  List<MarkerData> getModelMarkers(MonacoModel model, {String? owner}) =>
+      markers.markersFor(model.document, owner: owner);
+
+  void disposeModel(MonacoModel model) {
+    models.removeModel(model.id);
+    markers.removeAll(model.document);
+    model.dispose();
+  }
 
   MonacoEditorController createEditor({
     String? text,
@@ -158,6 +475,223 @@ class Monaco {
         allowReadOnly: entry.value.allowReadOnly,
       );
     }
+    _editors.add(controller);
+    onDidCreateEditor.emit(controller);
     return controller;
+  }
+
+  List<MonacoEditorController> getEditors() =>
+      List<MonacoEditorController>.unmodifiable(_editors);
+
+  void disposeEditor(MonacoEditorController controller) {
+    _editors.remove(controller);
+    controller.dispose();
+  }
+
+  MonacoDiffEditor createDiffEditor({
+    required MonacoModel original,
+    required MonacoModel modified,
+    MonacoEditorOptions? options,
+  }) {
+    final MonacoEditorController originalController = createEditor(
+      model: original.document,
+      languageId: original.languageId,
+      options: options,
+    );
+    final MonacoEditorController modifiedController = createEditor(
+      model: modified.document,
+      languageId: modified.languageId,
+      options: options,
+    );
+    final MonacoDiffEditor editor = MonacoDiffEditor(
+      original: original,
+      modified: modified,
+      originalController: originalController,
+      modifiedController: modifiedController,
+    );
+    _diffEditors.add(editor);
+    onDidCreateDiffEditor.emit(editor);
+    return editor;
+  }
+
+  List<MonacoDiffEditor> getDiffEditors() =>
+      List<MonacoDiffEditor>.unmodifiable(_diffEditors);
+
+  MonacoMultiFileDiffEditor createMultiFileDiffEditor({
+    required List<MonacoModel> originalModels,
+    required List<MonacoModel> modifiedModels,
+    MonacoEditorOptions? options,
+  }) {
+    final int count = originalModels.length < modifiedModels.length
+        ? originalModels.length
+        : modifiedModels.length;
+    return MonacoMultiFileDiffEditor(<MonacoDiffEditor>[
+      for (int i = 0; i < count; i++)
+        createDiffEditor(
+          original: originalModels[i],
+          modified: modifiedModels[i],
+          options: options,
+        ),
+    ]);
+  }
+
+  /// DOM-specific in upstream; Flutter has no DOM worker implementation.
+  Never createWebWorker() => throw UnsupportedError(
+    'createWebWorker is not supported by the Flutter editor port; '
+    'use a Dart isolate or a custom language service.',
+  );
+
+  /// DOM-specific in upstream; unavailable without a browser DOM.
+  Never colorizeElement() => throw UnsupportedError(
+    'colorizeElement needs a browser DOM element; use tokenize/colorize '
+    'strings in Flutter.',
+  );
+
+  /// Escaped HTML view of a line/string, useful for non-widget hosts.
+  String colorize(String text, {String languageId = 'plaintext'}) {
+    final List<MonacoToken> tokens = tokenize(text, languageId: languageId);
+    final StringBuffer out = StringBuffer();
+    int cursor = 0;
+    for (final MonacoToken token in tokens) {
+      if (token.startIndex > cursor) {
+        out.write(
+          const HtmlEscape().convert(text.substring(cursor, token.startIndex)),
+        );
+      }
+      out.write('<span class="mtk-${token.type}">');
+      out.write(const HtmlEscape().convert(token.text));
+      out.write('</span>');
+      cursor = token.endIndex;
+    }
+    if (cursor < text.length) {
+      out.write(const HtmlEscape().convert(text.substring(cursor)));
+    }
+    return out.toString();
+  }
+
+  String colorizeModelLine(
+    MonacoModel model,
+    int lineNumber, {
+    int tabSize = 4,
+  }) {
+    final int line = lineNumber.clamp(1, model.document.getLineCount());
+    return colorize(
+      model.document.getLineContent(line),
+      languageId: model.languageId,
+    );
+  }
+
+  /// A small language-agnostic tokenizer (identifier / keyword / number /
+  /// string / whitespace / delimiter). Full TextMate tokenization is available
+  /// through [SyntaxHighlighter] for widget hosts.
+  List<MonacoToken> tokenize(String text, {String languageId = 'plaintext'}) {
+    const Set<String> keywords = <String>{
+      'abstract',
+      'async',
+      'await',
+      'break',
+      'case',
+      'catch',
+      'class',
+      'const',
+      'continue',
+      'default',
+      'do',
+      'else',
+      'enum',
+      'extends',
+      'false',
+      'final',
+      'finally',
+      'for',
+      'if',
+      'implements',
+      'import',
+      'in',
+      'is',
+      'new',
+      'null',
+      'return',
+      'static',
+      'super',
+      'switch',
+      'this',
+      'throw',
+      'true',
+      'try',
+      'var',
+      'void',
+      'while',
+      'with',
+    };
+    final List<MonacoToken> tokens = <MonacoToken>[];
+    final RegExp pattern = RegExp(
+      r'\s+|"(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27|\d+(?:\.\d+)?|[A-Za-z_$][\w$]*|.',
+    );
+    for (final RegExpMatch match in pattern.allMatches(text)) {
+      final String token = match.group(0)!;
+      final int start = match.start;
+      final int end = match.end;
+      String type;
+      if (token.trim().isEmpty) {
+        type = 'text';
+      } else if (token.startsWith('"') || token.startsWith("'")) {
+        type = 'string';
+      } else if (RegExp(r'^\d').hasMatch(token)) {
+        type = 'number';
+      } else if (RegExp(r'^[A-Za-z_$]').hasMatch(token)) {
+        type = keywords.contains(token) ? 'keyword' : 'identifier';
+      } else {
+        type = 'delimiter';
+      }
+      tokens.add(
+        MonacoToken(text: token, startIndex: start, endIndex: end, type: type),
+      );
+    }
+    return tokens;
+  }
+
+  void registerLinkOpener(MonacoLinkOpener opener) {
+    _linkOpeners.add(opener);
+  }
+
+  void registerEditorOpener(MonacoCodeEditorOpener opener) {
+    _editorOpeners.add(opener);
+  }
+
+  bool openLink(String link) {
+    for (final MonacoLinkOpener opener in _linkOpeners) {
+      if (opener(link)) return true;
+    }
+    return false;
+  }
+
+  bool openEditor(MonacoModel source, MonacoModel target, {Range? selection}) {
+    for (final MonacoCodeEditorOpener opener in _editorOpeners) {
+      if (opener(source, target, selection)) return true;
+    }
+    return false;
+  }
+
+  MonacoEditorAPI createMonacoEditorAPI() => MonacoEditorAPI(this);
+
+  void dispose() {
+    for (final MonacoEditorController controller
+        in List<MonacoEditorController>.of(_editors)) {
+      controller.dispose();
+    }
+    _editors.clear();
+    for (final MonacoDiffEditor editor in List<MonacoDiffEditor>.of(
+      _diffEditors,
+    )) {
+      editor.dispose();
+    }
+    _diffEditors.clear();
+    models.dispose();
+    markers.dispose();
+    _commands.clear();
+    _keybindingRules.clear();
+    _linkOpeners.clear();
+    _editorOpeners.clear();
   }
 }

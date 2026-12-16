@@ -16,14 +16,14 @@
 
 import 'dart:ui' show Color;
 
-import 'package:flutter/painting.dart'
-    show Paint, PaintingStyle, Rect;
+import 'package:flutter/painting.dart' show Paint, PaintingStyle, Rect;
 
 import '../../textbuffer/range.dart';
 import '../editor_cursor_style.dart';
 import '../editor_layer.dart';
 
-export '../editor_cursor_style.dart' show EditorCursorBlinking, EditorCursorStyle;
+export '../editor_cursor_style.dart'
+    show EditorCursorBlinking, EditorCursorStyle;
 
 /// Paints carets.
 class EditorViewCursorsLayer extends EditorLayer {
@@ -69,7 +69,8 @@ class EditorViewCursorsLayer extends EditorLayer {
     // Secondary carets first so the primary wins where they overlap.
     for (int i = selections.length - 1; i >= 0; i--) {
       final Range selection = selections[i];
-      if (!selection.isEmptyRange()) continue; // non-empty selections have no caret
+      if (!selection.isEmptyRange())
+        continue; // non-empty selections have no caret
       _paintCaret(context, selection);
     }
   }
@@ -105,30 +106,48 @@ class EditorViewCursorsLayer extends EditorLayer {
     switch (style) {
       case EditorCursorStyle.line:
         context.canvas.drawRect(
-            Rect.fromLTWH(left, top, caretWidth, g.lineHeight), paint);
+          Rect.fromLTWH(left, top, caretWidth, g.lineHeight),
+          paint,
+        );
       case EditorCursorStyle.lineThin:
         context.canvas.drawRect(
-            Rect.fromLTWH(left, top, caretWidth / 2, g.lineHeight), paint);
+          Rect.fromLTWH(left, top, caretWidth / 2, g.lineHeight),
+          paint,
+        );
       case EditorCursorStyle.underline:
         context.canvas.drawRect(
-            Rect.fromLTWH(left, top + g.lineHeight - caretWidth, g.charWidth,
-                caretWidth),
-            paint);
+          Rect.fromLTWH(
+            left,
+            top + g.lineHeight - caretWidth,
+            g.charWidth,
+            caretWidth,
+          ),
+          paint,
+        );
       case EditorCursorStyle.underlineThin:
         context.canvas.drawRect(
-            Rect.fromLTWH(left, top + g.lineHeight - caretWidth / 2, g.charWidth,
-                caretWidth / 2),
-            paint);
+          Rect.fromLTWH(
+            left,
+            top + g.lineHeight - caretWidth / 2,
+            g.charWidth,
+            caretWidth / 2,
+          ),
+          paint,
+        );
       case EditorCursorStyle.block:
         context.canvas.drawRect(
-            Rect.fromLTWH(left, top, g.charWidth, g.lineHeight), paint);
+          Rect.fromLTWH(left, top, g.charWidth, g.lineHeight),
+          paint,
+        );
       case EditorCursorStyle.blockOutline:
         final Paint stroke = Paint()
           ..color = color
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1;
         context.canvas.drawRect(
-            Rect.fromLTWH(left, top, g.charWidth, g.lineHeight), stroke);
+          Rect.fromLTWH(left, top, g.charWidth, g.lineHeight),
+          stroke,
+        );
     }
   }
 }

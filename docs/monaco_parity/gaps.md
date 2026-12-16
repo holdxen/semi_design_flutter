@@ -93,7 +93,7 @@
 | G-6.14 | P2 | A/B | SignatureHelp 无手动触发键、无重载切换、不显示参数文档；`Ctrl+Shift+Space` 被补全逻辑吞掉 | M7 | verified | semi_code_editor_test |
 | G-6.15 | P2 | B | 折叠控件、括号匹配高亮、颜色装饰器和链接状态未完成 | M7 | verified | semi_code_editor_test（gutter 折叠切换、色块、链接 tooltip/悬停高亮；括号匹配已存在；取色器为 §8 C 例外） |
 | G-7.1 | P0 | A | 默认外观选项与上游不一致 | M1 | verified | reference_defaults_test |
-| G-7.2 | P1 | B | 26 个字段 vs 上游 180 个 option key，高影响力选项整族缺失 | M8 | open | |
-| G-7.3 | P1 | A | 值域校验、zoom 联动、tabSize 回退不一致 | M8 | open | |
-| G-7.4 | P2 | A | `readOnly` 只有布尔，缺 `domReadOnly` / `readOnlyMessage` / `aria*` | M8 | open | |
-| G-7.5 | P2 | A | 文档与代码漂移 | M8 | open | |
+| G-7.2 | P1 | B | 26 个字段 vs 上游 180 个 option key，高影响力选项整族缺失 | M8 | verified | options_registry_test + options_behavior_test + options.json/options_matrix.md（180 key 全注册，58 行为接入、122 显式例外均有说明） |
+| G-7.3 | P1 | A | 值域校验、zoom 联动、tabSize 回退不一致 | M8 | verified | options_registry_test + options_behavior_test（clamp、SemiCodeView zoomLevel/Ctrl+滚轮、tabSize 探测与统一） |
+| G-7.4 | P2 | A | `readOnly` 只有布尔，缺 `domReadOnly` / `readOnlyMessage` / `aria*` | M8 | verified | options_behavior_test（domReadOnly 断开输入桥、ariaLabel/readOnlyMessage 语义、readOnly+domReadOnly 语义）；ariaRequired/accessibility* 为显式存值 |
+| G-7.5 | P2 | A | 文档与代码漂移 | M8 | verified | docs/monaco_editor_api.md 重写、status.md 重新校准、README/CHANGELOG 更新 |

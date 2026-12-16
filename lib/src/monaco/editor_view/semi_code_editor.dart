@@ -664,6 +664,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         wholeWord: _findWholeWord,
         regex: _findRegex,
       ),
+      loop: _options.find.loop,
     )..addListener(_onFindChanged);
   }
 
@@ -811,7 +812,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   void _applyWrap() {
-    _viewModel.setTabSize(_options.tabSize);
+    _viewModel.setTabSize(_controller.tabSize);
     _viewModel.setWrappingIndent(_options.wrappingIndent);
     _viewModel.setWrapColumn(
       _options.wordWrap == MonacoWordWrap.off ? 0 : _options.wordWrapColumn,
@@ -1312,9 +1313,42 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       selection.endLineNumber,
       selection.endColumn,
     );
-    if (start != end) {
+    final MonacoSeedSearchStringFromSelection seedMode =
+        _options.find.seedSearchStringFromSelection;
+    if (seedMode != MonacoSeedSearchStringFromSelection.never &&
+        start != end &&
+        (seedMode == MonacoSeedSearchStringFromSelection.always ||
+            _controller.selections.length == 1)) {
       final String selected = _controller.value.substring(start, end);
       if (!selected.contains('\n')) seed = selected;
+    }
+    if (seed.isEmpty &&
+        seedMode == MonacoSeedSearchStringFromSelection.always &&
+        start == end) {
+      final Position caret = selection.getPosition();
+      PositionRange? word = wordRangeAt(
+        _controller.model,
+        caret,
+        wordSeparators: _options.wordSeparators,
+      );
+      if (word == null && caret.column > 1) {
+        word = wordRangeAt(
+          _controller.model,
+          Position(caret.lineNumber, caret.column - 1),
+          wordSeparators: _options.wordSeparators,
+        );
+      }
+      if (word != null) {
+        final String candidate = _controller.model.getValueInRange(
+          Range(
+            word.start.lineNumber,
+            word.start.column,
+            word.end.lineNumber,
+            word.end.column,
+          ),
+        );
+        if (!candidate.contains('\n')) seed = candidate;
+      }
     }
     setState(() {
       _findVisible = true;
@@ -1378,6 +1412,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   void _applyFindOptions({required bool selectFirst}) {
     final FindController? find = _findController;
     if (find == null) return;
+    find.loop = _options.find.loop;
     find.updateOptions(
       FindOptions(
         searchString: _findSearchController.text,
@@ -1547,7 +1582,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         .rowAtContentY(_scroll.scrollTop + local.dy)
         .clamp(1, totalRows);
     final ViewLine line = _viewModel.getLine(row);
-    final int tabSize = _options.tabSize <= 0 ? 4 : _options.tabSize;
+    final int tabSize = _controller.tabSize;
     final int maxDisplay =
         line.indent +
         visualColumnForRawIndex(line.content, line.content.length, tabSize);
@@ -2337,7 +2372,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       decoration: decoration,
                       onChanged: (_) {
                         _findHistoryIndex = -1;
-                        _applyFindOptions(selectFirst: true);
+                        _applyFindOptions(
+                          selectFirst: _options.find.findOnType,
+                        );
                       },
                       onSubmitted: _onSearchSubmitted,
                     ),
@@ -4069,9 +4106,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _semanticTimer?.cancel();
     if (widget.documentColorService == null || !_options.colorDecorators) {
       if (_documentColors.isNotEmpty && mounted) {
-        setState(
-          () => _documentColors = const <MonacoColorInformation>[],
-        );
+        setState(() => _documentColors = const <MonacoColorInformation>[]);
       }
       return;
     }
@@ -4166,9 +4201,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _semanticTimer?.cancel();
     if (widget.documentLinkService == null || !_options.links) {
       if (_documentLinks.isNotEmpty && mounted) {
-        setState(
-          () => _documentLinks = const <MonacoDocumentLink>[],
-        );
+        setState(() => _documentLinks = const <MonacoDocumentLink>[]);
       }
       return;
     }
@@ -4962,17 +4995,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Row(
                             children: <Widget>[
-                              SizedBox(
-                                width: 16,
-                                child: Text(
-                                  _completionKindGlyph(items[i].kind),
-                                  style: TextStyle(
-                                    color: fg.withValues(alpha: 0.6),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
+                              if (_options.suggest.showIcons)
+                                SizedBox(
+                                  width: 16,
+                                  child: Text(
+                                    _completionKindGlyph(items[i].kind),
+                                    style: TextStyle(
+                                      color: fg.withValues(alpha: 0.6),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
-                              ),
                               Expanded(
                                 child: Text(
                                   items[i].label,
@@ -4980,7 +5014,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                   style: TextStyle(color: fg, fontSize: 12),
                                 ),
                               ),
-                              if (items[i].detail != null)
+                              if (items[i].detail != null &&
+                                  _options.suggest.showInlineDetails)
                                 Text(
                                   items[i].detail!,
                                   overflow: TextOverflow.ellipsis,
@@ -5312,7 +5347,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (viewRow < 1) viewRow = 1;
     if (viewRow > viewCount) viewRow = viewCount;
     final int topLine = _viewModel.getLine(viewRow).modelLineNumber;
-    final int tabSize = _options.tabSize <= 0 ? 4 : _options.tabSize;
+    final int tabSize = _controller.tabSize;
     int targetIndent = _lineIndent(doc.getLineContent(topLine), tabSize);
     final List<int> ancestors = <int>[];
     for (int line = topLine - 1; line >= 1; line--) {
@@ -5689,7 +5724,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                                   : options.cursorWidth,
                                               showIndentGuides:
                                                   options.showIndentGuides,
-                                              tabSize: options.tabSize,
+                                              tabSize: _controller.tabSize,
                                               showScrollbars:
                                                   options.showScrollbars,
                                               scrollBeyondLastLine:

@@ -299,6 +299,10 @@ class MonacoEditorOptions {
     this.codeLens = true,
     this.colorDecorators = true,
     this.links = true,
+    this.detectIndentation = true,
+    this.trimAutoWhitespace = true,
+    this.largeFileOptimizations = true,
+    this.independentColorPoolPerBracketType = false,
     this.extraOptions = const <String, Object?>{},
   }) : fontSize = (fontSize ?? _defaultFontSize()).clamp(6, 100).toDouble(),
        zoomLevel = zoomLevel.clamp(-5, 20),
@@ -530,6 +534,19 @@ class MonacoEditorOptions {
   /// `editor.links`.
   final bool links;
 
+  /// Model option `detectIndentation` (default true).
+  final bool detectIndentation;
+
+  /// Model option `trimAutoWhitespace` (explicit exception; not implemented).
+  final bool trimAutoWhitespace;
+
+  /// Model option `largeFileOptimizations` (explicit exception).
+  final bool largeFileOptimizations;
+
+  /// `editor.bracketPairColorization.independentColorPoolPerBracketType`
+  /// (explicit exception; stored for option parity).
+  final bool independentColorPoolPerBracketType;
+
   /// Explicit-exception option overrides for keys not yet modelled as fields.
   final Map<String, Object?> extraOptions;
 
@@ -603,6 +620,10 @@ class MonacoEditorOptions {
     bool? codeLens,
     bool? colorDecorators,
     bool? links,
+    bool? detectIndentation,
+    bool? trimAutoWhitespace,
+    bool? largeFileOptimizations,
+    bool? independentColorPoolPerBracketType,
     Map<String, Object?>? extraOptions,
   }) {
     return MonacoEditorOptions(
@@ -698,6 +719,13 @@ class MonacoEditorOptions {
       codeLens: codeLens ?? this.codeLens,
       colorDecorators: colorDecorators ?? this.colorDecorators,
       links: links ?? this.links,
+      detectIndentation: detectIndentation ?? this.detectIndentation,
+      trimAutoWhitespace: trimAutoWhitespace ?? this.trimAutoWhitespace,
+      largeFileOptimizations:
+          largeFileOptimizations ?? this.largeFileOptimizations,
+      independentColorPoolPerBracketType:
+          independentColorPoolPerBracketType ??
+          this.independentColorPoolPerBracketType,
       extraOptions: extraOptions ?? this.extraOptions,
     );
   }
@@ -802,6 +830,8 @@ class MonacoEditorOptions {
         return <String, Object?>{
           ...sub('bracketPairColorization'),
           'enabled': bracketPairColorization,
+          'independentColorPoolPerBracketType':
+              independentColorPoolPerBracketType,
         };
       case 'autoIndent':
         return autoIndent.index;
@@ -960,6 +990,11 @@ class MonacoEditorOptions {
         other.codeLens == codeLens &&
         other.colorDecorators == colorDecorators &&
         other.links == links &&
+        other.detectIndentation == detectIndentation &&
+        other.trimAutoWhitespace == trimAutoWhitespace &&
+        other.largeFileOptimizations == largeFileOptimizations &&
+        other.independentColorPoolPerBracketType ==
+            independentColorPoolPerBracketType &&
         _sameObjectMap(other.extraOptions, extraOptions);
   }
 
@@ -1017,6 +1052,10 @@ class MonacoEditorOptions {
     codeLens,
     colorDecorators,
     links,
+    detectIndentation,
+    trimAutoWhitespace,
+    largeFileOptimizations,
+    independentColorPoolPerBracketType,
     Object.hashAll(extraOptions.entries.map((e) => '${e.key}:${e.value}')),
   ]);
 

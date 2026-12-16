@@ -38,8 +38,7 @@ import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
-import '../textbuffer/word_character_classifier.dart'
-    show usualWordSeparators;
+import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
 import '../controller/monaco_editor_controller.dart';
 import '../controller/editor_options.dart'
     show MonacoMultiCursorModifier, MonacoRenderWhitespace;

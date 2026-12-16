@@ -6,7 +6,8 @@
       "key": "acceptSuggestionOnCommitCharacter",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "semi_code_editor_test.dart（typing a commit character）"
     },
     {
       "key": "acceptSuggestionOnEnter",
@@ -17,7 +18,8 @@
         "on",
         "smart",
         "off"
-      ]
+      ],
+      "coveredBy": "semi_code_editor_test.dart（trigger characters and Enter policy）"
     },
     {
       "key": "accessibilitySupport",
@@ -29,7 +31,8 @@
         1,
         2
       ],
-      "note": "屏幕阅读器优化模式未实现；仅存值。"
+      "note": "屏幕阅读器优化模式未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "accessibilityPageSize",
@@ -37,55 +40,63 @@
       "default": 500,
       "status": "explicitException",
       "min": 1,
-      "note": "读屏分页未实现；仅存值。"
+      "note": "读屏分页未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "allowOverflow",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "allowVariableLineHeights",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "allowVariableFonts",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "allowVariableFontsInAccessibilityMode",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "ariaLabel",
       "type": "string",
       "default": "Editor content",
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "options_behavior_test.dart（ariaLabel/readOnlyMessage）"
     },
     {
       "key": "ariaRequired",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "语义 required 标记尚未接入；仅存值。"
+      "note": "语义 required 标记尚未接入；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "screenReaderAnnounceInlineSuggestion",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "autoClosingBrackets",
@@ -97,7 +108,8 @@
         "always",
         "never",
         "beforeWhitespace"
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "autoClosingComments",
@@ -109,7 +121,8 @@
         "always",
         "never"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "autoClosingDelete",
@@ -121,7 +134,8 @@
         "always",
         "never"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "autoClosingOvertype",
@@ -132,7 +146,8 @@
         "auto",
         "always",
         "never"
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "autoClosingQuotes",
@@ -144,7 +159,8 @@
         "always",
         "never",
         "beforeWhitespace"
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "autoIndent",
@@ -157,28 +173,32 @@
         2,
         3,
         4
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "autoIndentOnPaste",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "autoIndentOnPasteWithinString",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "automaticLayout",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "autoSurround",
@@ -190,7 +210,8 @@
         "quotes",
         "brackets",
         "never"
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "bracketPairColorization",
@@ -199,7 +220,9 @@
         "enabled": true,
         "independentColorPoolPerBracketType": false
       },
-      "status": "implemented"
+      "status": "implemented",
+      "note": "enabled 已接入；independentColorPoolPerBracketType 仅存值。",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "bracketPairGuides",
@@ -211,40 +234,46 @@
         "indentation": true,
         "highlightActiveIndentation": true
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "stickyTabStops",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "codeLens",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "codeLensFontFamily",
       "type": "string",
       "default": "",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "codeLensFontSize",
       "type": "integer",
       "default": 0,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "colorDecorators",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "colorDecoratorActivatedOn",
@@ -256,20 +285,23 @@
         "click",
         "hover"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "colorDecoratorsLimit",
       "type": "integer",
       "default": 500,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "columnSelection",
       "type": "boolean",
       "default": false,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "m4_edit_test.dart / semi_code_editor_test.dart"
     },
     {
       "key": "comments",
@@ -279,21 +311,24 @@
         "ignoreEmptyLines": true
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "contextmenu",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "copyWithSyntaxHighlighting",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "cursorBlinking",
@@ -307,7 +342,8 @@
         3,
         4,
         5
-      ]
+      ],
+      "coveredBy": "options_behavior_test.dart（cursor options reach the view）"
     },
     {
       "key": "cursorSmoothCaretAnimation",
@@ -319,7 +355,8 @@
         "explicit",
         "on"
       ],
-      "note": "平滑光标动画未实现；仅存值。"
+      "note": "平滑光标动画未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "cursorStyle",
@@ -333,7 +370,8 @@
         4,
         5,
         6
-      ]
+      ],
+      "coveredBy": "options_behavior_test.dart（cursor options reach the view）"
     },
     {
       "key": "overtypeCursorStyle",
@@ -348,14 +386,16 @@
         5,
         6
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "cursorSurroundingLines",
       "type": "integer",
       "default": 0,
       "status": "explicitException",
-      "note": "光标周围保留行未实现；仅存值。"
+      "note": "光标周围保留行未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "cursorSurroundingLinesStyle",
@@ -366,7 +406,8 @@
         "default",
         "all"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "cursorWidth",
@@ -374,54 +415,62 @@
       "default": 0,
       "status": "implemented",
       "min": 0,
-      "max": 50
+      "max": 50,
+      "coveredBy": "options_behavior_test.dart（cursor options reach the view）"
     },
     {
       "key": "cursorHeight",
       "type": "integer",
       "default": 0,
       "status": "explicitException",
-      "note": "光标高度未接入渲染；仅存值。"
+      "note": "光标高度未接入渲染；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "disableLayerHinting",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "disableMonospaceOptimizations",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "domReadOnly",
       "type": "boolean",
       "default": false,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "options_behavior_test.dart（domReadOnly）"
     },
     {
       "key": "doubleClickSelectsBlock",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "dragAndDrop",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "emptySelectionClipboard",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "dropIntoEditor",
@@ -431,21 +480,24 @@
         "showDropSelector": "afterDrop"
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "editContext",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "renderRichScreenReaderContent",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "stickyScroll",
@@ -456,35 +508,40 @@
         "defaultModel": "outlineModel",
         "scrollWithEditor": true
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "experimentalGpuAcceleration",
       "type": "string",
       "default": "off",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "experimentalWhitespaceRendering",
       "type": "string",
       "default": "svg",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "extraEditorClassName",
       "type": "string",
       "default": "",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "fastScrollSensitivity",
       "type": "integer",
       "default": 5,
       "status": "implemented",
-      "min": 0
+      "min": 0,
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "find",
@@ -501,20 +558,23 @@
         "history": "workspace",
         "replaceHistory": "workspace"
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "options_behavior_test.dart（find seed modes and loop option）"
     },
     {
       "key": "fixedOverflowWidgets",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "folding",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "options_behavior_test.dart（folding options）"
     },
     {
       "key": "foldingStrategy",
@@ -525,41 +585,47 @@
         "auto",
         "indentation"
       ],
-      "note": "折叠区域仍由宿主提供；策略选项未生效。"
+      "note": "折叠区域仍由宿主提供；策略选项未生效。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "foldingHighlight",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "折叠高亮未实现；仅存值。"
+      "note": "折叠高亮未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "foldingImportsByDefault",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "foldingMaximumRegions",
       "type": "integer",
       "default": 5000,
       "status": "implemented",
-      "min": 0
+      "min": 0,
+      "coveredBy": "options_behavior_test.dart（folding options）"
     },
     {
       "key": "unfoldOnClickAfterEndOfLine",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "fontFamily",
       "type": "string",
       "default": "Menlo, Monaco, 'Courier New', monospace",
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "fontInfo",
@@ -587,14 +653,16 @@
         "maxDigitWidth": 0
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "fontLigatures2",
       "type": "string",
       "default": "\"liga\" off, \"calt\" off",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "fontSize",
@@ -602,48 +670,55 @@
       "default": 12,
       "status": "implemented",
       "min": 6,
-      "max": 100
+      "max": 100,
+      "coveredBy": "options_registry_test.dart（defaults/clamp）"
     },
     {
       "key": "fontWeight",
       "type": "string",
       "default": "normal",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "fontVariations",
       "type": "string",
       "default": "normal",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "formatOnPaste",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "formatOnType",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "fullwidthCharacterWidth",
       "type": "string",
       "default": "font",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "glyphMargin",
       "type": "boolean",
       "default": false,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "gotoLocation",
@@ -664,14 +739,16 @@
         "alternativeTestsCommand": ""
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "hideCursorInOverviewRuler",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "hover",
@@ -685,21 +762,24 @@
         "showLongLineWarning": true
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "inDiffEditor",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "inertialScroll",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "惯性滚动未实现；仅存值。"
+      "note": "惯性滚动未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "letterSpacing",
@@ -707,7 +787,8 @@
       "default": 0,
       "status": "implemented",
       "min": -5,
-      "max": 20
+      "max": 20,
+      "coveredBy": "options_registry_test.dart（defaults/clamp）"
     },
     {
       "key": "lightbulb",
@@ -716,7 +797,8 @@
         "enabled": "onCode"
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "lineDecorationsWidth",
@@ -724,7 +806,8 @@
       "default": 10,
       "status": "explicitException",
       "min": 0,
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "lineHeight",
@@ -732,7 +815,8 @@
       "default": 0,
       "status": "implemented",
       "min": 0,
-      "max": 150
+      "max": 150,
+      "coveredBy": "options_registry_test.dart（defaults/clamp）"
     },
     {
       "key": "lineNumbers",
@@ -741,7 +825,8 @@
         "renderType": 1,
         "renderFn": null
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "lineNumbersMinChars",
@@ -749,20 +834,23 @@
       "default": 5,
       "status": "explicitException",
       "min": 1,
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "linkedEditing",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "links",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "markdownImages",
@@ -771,7 +859,8 @@
         "allowedOrigins": true
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "matchBrackets",
@@ -782,7 +871,8 @@
         "always",
         "never",
         "near"
-      ]
+      ],
+      "coveredBy": "options_behavior_test.dart（matchBrackets: never）"
     },
     {
       "key": "minimap",
@@ -802,7 +892,8 @@
         "sectionHeaderFontSize": 9,
         "sectionHeaderLetterSpacing": 1
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "mouseStyle",
@@ -815,27 +906,31 @@
         "copy",
         "pointer"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "mouseWheelScrollSensitivity",
       "type": "integer",
       "default": 1,
       "status": "implemented",
-      "min": 0
+      "min": 0,
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "mouseWheelZoom",
       "type": "boolean",
       "default": false,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "options_behavior_test.dart（SemiCodeView Ctrl+wheel zoom）"
     },
     {
       "key": "multiCursorMergeOverlapping",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "multiCursorModifier",
@@ -846,7 +941,8 @@
         "altKey",
         "ctrlCmd"
       ],
-      "note": "已接入 Alt/Ctrl 点击多光标判断。"
+      "note": "已接入 Alt/Ctrl 点击多光标判断。",
+      "coveredBy": "options_behavior_test.dart（multiCursorModifier）"
     },
     {
       "key": "mouseMiddleClickAction",
@@ -857,7 +953,8 @@
         "default",
         "paste"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "multiCursorPaste",
@@ -867,7 +964,8 @@
       "enumValues": [
         "spread",
         "full"
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "multiCursorLimit",
@@ -875,49 +973,56 @@
       "default": 10000,
       "status": "explicitException",
       "min": 1,
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "occurrencesHighlight",
       "type": "string",
       "default": "singleFile",
       "status": "explicitException",
-      "note": "occurrences 高亮未实现；仅存值。"
+      "note": "occurrences 高亮未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "occurrencesHighlightDelay",
       "type": "integer",
       "default": 0,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "occurrencesHighlightFromAllProviders",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "overtypeOnPaste",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "overviewRulerBorder",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "overviewRulerLanes",
       "type": "integer",
       "default": 2,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "padding",
@@ -926,7 +1031,8 @@
         "top": 0,
         "bottom": 0
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "pasteAs",
@@ -936,7 +1042,8 @@
         "showPasteSelector": "afterPaste"
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "parameterHints",
@@ -945,27 +1052,31 @@
         "enabled": true,
         "cycle": true
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "semi_code_editor_test.dart（signature help）"
     },
     {
       "key": "peekWidgetDefaultFocus",
       "type": "string",
       "default": "tree",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "placeholder",
       "type": "string?",
       "default": null,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "definitionLinkOpensInPeek",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "quickSuggestions",
@@ -975,40 +1086,46 @@
         "comments": "off",
         "strings": "off"
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "semi_code_editor_test.dart（completion suggestions）"
     },
     {
       "key": "quickSuggestionsDelay",
       "type": "integer",
       "default": 10,
       "status": "implemented",
-      "min": 0
+      "min": 0,
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "readOnly",
       "type": "boolean",
       "default": false,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "semi_code_editor_test.dart / controller tests"
     },
     {
       "key": "readOnlyMessage",
       "type": "string?",
       "default": null,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "options_behavior_test.dart（ariaLabel/readOnlyMessage）"
     },
     {
       "key": "renameOnType",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "renderControlCharacters",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "renderFinalNewline",
@@ -1020,7 +1137,8 @@
         "off",
         "dimmed"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "renderLineHighlight",
@@ -1032,14 +1150,16 @@
         "gutter",
         "line",
         "all"
-      ]
+      ],
+      "coveredBy": "options_behavior_test.dart（renderLineHighlight）"
     },
     {
       "key": "renderLineHighlightOnlyWhenFocus",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "renderValidationDecorations",
@@ -1051,7 +1171,8 @@
         "on",
         "off"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "renderWhitespace",
@@ -1064,27 +1185,31 @@
         "selection",
         "trailing",
         "all"
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "revealHorizontalRightPadding",
       "type": "integer",
       "default": 15,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "roundedSelection",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "rulers",
       "type": "array",
       "default": [],
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "scrollbar",
@@ -1105,75 +1230,86 @@
         "scrollByPage": false,
         "ignoreHorizontalScrollbarInContentHeight": false
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "scrollBeyondLastColumn",
       "type": "integer",
       "default": 4,
       "status": "implemented",
-      "min": 0
+      "min": 0,
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "scrollBeyondLastLine",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "scrollOnMiddleClick",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "scrollPredominantAxis",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "selectionClipboard",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "selectionHighlight",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "选区相同文本高亮未实现；仅存值。"
+      "note": "选区相同文本高亮未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "selectionHighlightMaxLength",
       "type": "integer",
       "default": 200,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "selectionHighlightMultiline",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "selectedTextMatchMode",
       "type": "string",
       "default": "findOptions",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "selectOnLineNumbers",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "showFoldingControls",
@@ -1184,21 +1320,24 @@
         "always",
         "never",
         "mouseover"
-      ]
+      ],
+      "coveredBy": "options_behavior_test.dart（folding options）"
     },
     {
       "key": "showUnused",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "showDeprecated",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "inlayHints",
@@ -1210,7 +1349,8 @@
         "padding": false,
         "maximumLength": 43
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "options_behavior_test.dart（inlayHints.enabled=false）"
     },
     {
       "key": "snippetSuggestions",
@@ -1223,7 +1363,8 @@
         "inline",
         "none"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "smartSelect",
@@ -1233,21 +1374,24 @@
         "selectSubwords": true
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "smoothScrolling",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "平滑滚动未实现；仅存值。"
+      "note": "平滑滚动未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "stopRenderingLineAfter",
       "type": "integer",
       "default": 10000,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "suggest",
@@ -1294,7 +1438,8 @@
         "showUsers": true,
         "showIssues": true
       },
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "semi_code_editor_test.dart（completion suggestions / allow list）"
     },
     {
       "key": "inlineSuggest",
@@ -1324,34 +1469,39 @@
         }
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "inlineCompletionsAccessibilityVerbose",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "suggestFontSize",
       "type": "integer",
       "default": 0,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "suggestLineHeight",
       "type": "integer",
       "default": 0,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "suggestOnTriggerCharacters",
       "type": "boolean",
       "default": true,
-      "status": "implemented"
+      "status": "implemented",
+      "coveredBy": "semi_code_editor_test.dart（trigger characters and Enter policy）"
     },
     {
       "key": "suggestSelection",
@@ -1363,7 +1513,8 @@
         "recentlyUsed",
         "recentlyUsedByPrefix"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "tabCompletion",
@@ -1375,21 +1526,24 @@
         "on",
         "onlySnippets"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "tabIndex",
       "type": "integer",
       "default": 0,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "trimWhitespaceOnDelete",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "删除时去尾空白未实现；仅存值。"
+      "note": "删除时去尾空白未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "unicodeHighlight",
@@ -1407,28 +1561,32 @@
         }
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "unusualLineTerminators",
       "type": "string",
       "default": "prompt",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "useShadowDOM",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "useTabStops",
       "type": "boolean",
       "default": true,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wordBreak",
@@ -1439,21 +1597,24 @@
         "normal",
         "keepAll"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wordSegmenterLocales",
       "type": "array",
       "default": [],
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wordSeparators",
       "type": "string",
       "default": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?",
       "status": "implemented",
-      "note": "已接入光标词移动/词范围/deleteWordRight。"
+      "note": "已接入光标词移动/词范围/deleteWordRight。",
+      "coveredBy": "options_behavior_test.dart（wordSeparators）"
     },
     {
       "key": "wordWrap",
@@ -1465,35 +1626,40 @@
         "on",
         "wordWrapColumn",
         "bounded"
-      ]
+      ],
+      "coveredBy": "word_wrap_test.dart / options_behavior_test.dart"
     },
     {
       "key": "wordWrapIndicator",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wordWrapBreakAfterCharacters",
       "type": "string",
       "default": " \t})]?|/&.,;¢°′″‰℃、。｡､￠，．：；？！％・･ゝゞヽヾーァィゥェォッャュョヮヵヶぁぃぅぇぉっゃゅょゎゕゖㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ々〻ｧｨｩｪｫｬｭｮｯｰ”〉》」』】〕）］｝｣",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wordWrapBreakBeforeCharacters",
       "type": "string",
       "default": "([{‘“〈《「『【〔（［｛｢£¥＄￡￥+＋",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wordWrapColumn",
       "type": "integer",
       "default": 80,
       "status": "implemented",
-      "min": 1
+      "min": 1,
+      "coveredBy": "options_registry_test.dart（clamp）"
     },
     {
       "key": "wordWrapOverride1",
@@ -1507,7 +1673,8 @@
         "wordWrapColumn",
         "bounded"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wordWrapOverride2",
@@ -1521,28 +1688,32 @@
         "wordWrapColumn",
         "bounded"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wrapOnEscapedLineFeeds",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "effectiveCursorStyle",
       "type": "integer",
       "default": 1,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "editorClassName",
       "type": "string",
       "default": "",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "defaultColorDecorators",
@@ -1554,21 +1725,24 @@
         "always",
         "never"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "pixelRatio",
       "type": "integer",
       "default": 1,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "tabFocusMode",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "Tab 捕获模式未实现；仅存值。"
+      "note": "Tab 捕获模式未实现；仅存值。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "layoutInfo",
@@ -1612,7 +1786,8 @@
         }
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wrappingInfo",
@@ -1624,7 +1799,8 @@
         "wrappingColumn": -1
       },
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "wrappingIndent",
@@ -1636,7 +1812,8 @@
         1,
         2,
         3
-      ]
+      ],
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "wrappingStrategy",
@@ -1647,28 +1824,84 @@
         "simple",
         "advanced"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "effectiveEditContextEnabled",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "effectiveAllowVariableFonts",
       "type": "boolean",
       "default": false,
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
     },
     {
       "key": "effectiveFullwidthCharacterWidth",
       "type": "string",
       "default": "font",
       "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
+      "coveredBy": "—（显式例外，无需行为测试）"
+    }
+  ],
+  "modelOptions": [
+    {
+      "key": "tabSize",
+      "type": "integer",
+      "default": 4,
+      "min": 1,
+      "status": "implemented",
+      "note": "模型选项；detectIndentation 开启时会按文档探测覆盖。"
+    },
+    {
+      "key": "insertSpaces",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented",
+      "note": "模型选项；detectIndentation 开启时会按文档探测覆盖。"
+    },
+    {
+      "key": "detectIndentation",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented",
+      "note": "控制器按前导空白探测 tabSize/insertSpaces。"
+    },
+    {
+      "key": "trimAutoWhitespace",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "自动去尾空白未实现；仅存值。"
+    },
+    {
+      "key": "largeFileOptimizations",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "大文件优化未实现；仅存值。"
+    },
+    {
+      "key": "bracketPairColorization.enabled",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented",
+      "note": "映射到 MonacoEditorOptions.bracketPairColorization。"
+    },
+    {
+      "key": "bracketPairColorization.independentColorPoolPerBracketType",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "独立色池未实现；仅存值。"
     }
   ]
 }

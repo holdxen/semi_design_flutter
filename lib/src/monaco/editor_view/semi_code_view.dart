@@ -78,6 +78,8 @@ class SemiCodeView extends StatefulWidget {
     this.initialCaret,
     this.onCaretChanged,
     this.onSelectionChanged,
+    this.zoomLevel = 0,
+    this.mouseWheelZoom = false,
   });
 
   /// The document text. Rendered verbatim; no re-indentation.
@@ -193,6 +195,13 @@ class SemiCodeView extends StatefulWidget {
   /// A host implements copy by reading this and calling `document.getValueInRange`.
   final ValueChanged<Range?>? onSelectionChanged;
 
+  /// `editor.zoomLevel` for the read-only viewer (effective font size is
+  /// `fontSize * (1 + zoomLevel * 0.1)`).
+  final int zoomLevel;
+
+  /// Whether Ctrl/Cmd+wheel zooms the viewer.
+  final bool mouseWheelZoom;
+
   /// Wrap column in characters; `0` disables wrapping.
   ///
   /// Monaco derives this from the viewport width and the measured character width; a
@@ -212,6 +221,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 
   /// The caret, in model coordinates.
   late Position _caret;
+  int _zoomLevel = 0;
 
   /// The projection into view lines.
   ///
@@ -240,6 +250,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     super.initState();
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
     _caret = widget.initialCaret ?? const Position(1, 1);
+    _zoomLevel = widget.zoomLevel.clamp(-5, 20);
     _syncBracketColorizer();
     _createController();
     _measureMetrics();
@@ -264,6 +275,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     showCurrentLine: widget.showCurrentLine,
     showScrollbars: widget.showScrollbars,
     bracketPairColorization: widget.bracketPairColorization,
+    zoomLevel: _zoomLevel,
+    mouseWheelZoom: widget.mouseWheelZoom,
   );
 
   void _syncControllerSelectionCollapsed() {
@@ -273,12 +286,16 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   @override
   void didUpdateWidget(SemiCodeView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.zoomLevel != widget.zoomLevel) {
+      _zoomLevel = widget.zoomLevel.clamp(-5, 20);
+    }
 
     final bool textChanged = oldWidget.text != widget.text;
     final bool styleChanged =
         oldWidget.fontSize != widget.fontSize ||
         oldWidget.lineHeight != widget.lineHeight ||
-        oldWidget.fontFamily != widget.fontFamily;
+        oldWidget.fontFamily != widget.fontFamily ||
+        oldWidget.zoomLevel != widget.zoomLevel;
 
     if (textChanged) {
       // Edit the existing document instead of rebuilding it: decorations,
@@ -475,8 +492,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     final List<String>? fallback = resolved.fallback.isEmpty
         ? null
         : resolved.fallback;
-    final double fontSize =
+    final double baseFontSize =
         widget.fontSize ?? MonacoEditorOptions.defaults.fontSize;
+    final double zoomMultiplier = 1 + _zoomLevel * 0.1;
+    final double fontSize = baseFontSize * zoomMultiplier;
 
     // The host must measure because only Flutter knows the font. A `TextPainter`
     // on a representative string is what Monaco's font-measurement pass does.
@@ -487,9 +506,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     );
 
     _metrics = EditorLineMetrics.resolve(
-      fontSize: fontSize,
+      fontSize: baseFontSize,
       lineHeight: widget.lineHeight,
       measuredCharWidth: charWidth,
+      zoomLevelMultiplier: zoomMultiplier,
       paddingTop: widget.paddingTop,
       paddingBottom: widget.paddingBottom,
     );
@@ -497,8 +517,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     _textStyle = TextStyle(
       fontFamily: family,
       fontFamilyFallback: fallback,
-      fontSize: fontSize,
-      height: _metrics.lineHeight / fontSize,
+      fontSize: _metrics.fontSize,
+      height: _metrics.lineHeight / _metrics.fontSize,
       color: _theme.colors.foreground,
     );
   }
@@ -517,7 +537,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
           widget.fontFamily ?? MonacoEditorOptions.defaults.fontFamily,
         );
     final double fontSize =
-        widget.fontSize ?? MonacoEditorOptions.defaults.fontSize;
+        (widget.fontSize ?? MonacoEditorOptions.defaults.fontSize) *
+        (1 + _zoomLevel * 0.1);
     // Same font description as the rows: the gutter is sized from digit advances, and a
     // mismatch would misalign the numbers against the text.
     final double perDigit = measureDigitWidth(
@@ -530,6 +551,16 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   }
 
   double get _gutterTrailingWidth => widget.lineNumberPadding * 2 + 2;
+
+  void _zoomBy(double steps) {
+    final int next = (_zoomLevel + steps.round()).clamp(-5, 20);
+    if (next == _zoomLevel) return;
+    setState(() {
+      _zoomLevel = next;
+      _measureMetrics();
+      _controller.options = _editorOptions();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -595,6 +626,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               // publishes user changes back through `_controller`.
               onCaretMoved: widget.showCaret ? _onCaretMoved : null,
               onSelectionChanged: widget.onSelectionChanged,
+              onZoomChange: widget.mouseWheelZoom ? _zoomBy : null,
             ),
           ),
         ],

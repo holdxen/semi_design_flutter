@@ -53,6 +53,10 @@
 - **M7 下一步**：G-6.1 InlayHint 占位、G-6.2 CodeLens 占位/resolve。
 - **M7 完成（2026-12-16，round 7）**：G-6.1 InlayHint 改为注入真实行文本（`EditorInlayHint` → `EditorViewport` 插入 display text/span，后续文本右移、行宽计入内容宽度、光标/选区经 `columnOffset` 与指针映射补偿，支持主题色/背景与 padding）；G-6.2 CodeLens 增加 `CodeLensResolveProvider`/`resolveCodeLenses`（无 command 时 resolve，解析失败不显示），并以顶部 lens 条替代按行覆盖，避免遮挡源码。`gaps.md` 现为 **74 verified / 0 in_progress / 4 open，M7 全部 gap 关闭，剩余全部属于 M8**。
 - **M7 下一步**：进入 M8（选项与公开 API 完整度）。
+- **M8 进展（2026-12-16，round 1）**：新增 180-key 选项注册表 `options_registry.dart` 与 `docs/monaco_parity/reference/options.json`（默认值取自 Monaco 0.57 捕获 + 6 个 VS Code-only key 默认值；58 implemented / 122 explicit exceptions，均有 note），`tool/monaco_parity/options_report.dart` 与 `options_registry_test` 自动对比默认值 0 diff；`MonacoEditorOptions` 新增 `optionValue`/`extraOptions` 及高影响字段/子对象（find/suggest/inlayHints/parameterHints、cursor、folding、wordSeparators、multiCursorModifier、matchBrackets、renderLineHighlight、domReadOnly/readOnlyMessage/ariaLabel 等）；值域 clamp、SemiCodeView zoomLevel/Ctrl+滚轮、`detectIndentation` 模型选项、tabSize 统一；新增 `options_behavior_test` 覆盖关键行为。`gaps.md` 现为 **76 verified / 0 in_progress / 2 open（均 M8）**。
+- **M8 下一步**：公开 API facade 38 导出对齐与 API smoke test；G-7.2 剩余行为/矩阵核对；G-7.5 文档/状态/CHANGELOG 校准。
+- **M8 完成（2026-12-16，round 2）**：standalone `Monaco` facade 覆盖 38 导出（模型/事件/编辑器/diff/命令/键位/主题/markers/tokenize/colorize/openers/`createMonacoEditorAPI`；`createWebWorker`/`colorizeElement` 显式抛 `UnsupportedError`）；新增 `standalone_api_test`。生成 `docs/monaco_parity/options_matrix.md`（180 key 状态+覆盖测试/例外原因），`options_report.dart` 纳入 `monaco_ci.sh`。重写 `docs/monaco_editor_api.md`、校准 `docs/monaco_parity/status.md`、更新 README/CHANGELOG。`gaps.md` 现为 **78 verified / 0 in_progress / 0 open，M8 全部 gap 关闭**。
+- **M8 下一步**：进入 M9（回归、性能与发布）。
 
 ## 已确认的决策（2026-12-16）
 
@@ -462,6 +466,7 @@ M0 ──> M1 ──┬──> M2 ──> M3 ──> M7 ──> M9
 - 真实 macOS/Windows/Linux/Android/iOS/Web IME 设备矩阵尚未执行；多光标 IME composition 仍采用即时分发路径（单光标已暂存 preedit），待 M6/M9 真机验收。
 - 颜色装饰器只提供色块与自定义下划线，不提供上游取色器交互（`status.md` 已声明 C）；折叠区域由宿主通过 `foldingRegions` 提供，编辑器不内置缩进/括号折叠 provider。
 - CodeLens 以顶部可横向滚动的 lens 条展示，不实现按行 `CodeLensViewZone` 行高；InlayHint 注入只作用于模型行首段（折行续行不注入）。
+- 122 个选项 key 为显式例外（仅存值/可经 `extraOptions` 读取，原因与覆盖测试见 `options_matrix.md`）；`createWebWorker`、`colorizeElement` 为 DOM/Worker 专属，显式抛 `UnsupportedError`。
 - 若不选 D3，则 peek view/低频选项的阶段性缺席；R3 完成前不得称为“已抹平”。
 
 任何新差异如果决定不修，必须在这里写原因、影响范围和用户可见后果，并在 `gaps.md` 标 `wontfix`；不允许只改文档状态。

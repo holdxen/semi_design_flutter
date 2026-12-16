@@ -113,6 +113,13 @@ abstract interface class MonacoEditorController {
 
   bool get readOnly;
 
+  /// Effective indentation width (detected from the document when
+  /// `detectIndentation` is enabled).
+  int get tabSize;
+
+  /// Effective `insertSpaces` (detected when `detectIndentation` is enabled).
+  bool get insertSpaces;
+
   /// Primary cursor (the first selection).
   Selection get primarySelection;
 
@@ -199,6 +206,7 @@ class _MonacoEditorController implements MonacoEditorController {
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
     _registerBuiltins();
+    _detectIndentation();
   }
 
   final Document _document;
@@ -237,6 +245,8 @@ class _MonacoEditorController implements MonacoEditorController {
   final List<List<Selection>> _smartSelectStack = <List<Selection>>[];
   List<Selection>? _smartSelectCurrent;
   bool _disposed = false;
+  int? _detectedTabSize;
+  bool? _detectedInsertSpaces;
 
   // ---------------------------------------------------------------------------
   // Reads / simple state
@@ -271,11 +281,50 @@ class _MonacoEditorController implements MonacoEditorController {
     _checkNotDisposed();
     if (value == _options) return;
     _options = value;
+    _detectIndentation();
     _emit(options: true);
   }
 
   @override
   bool get readOnly => _options.readOnly;
+
+  @override
+  int get tabSize => _detectedTabSize ?? _options.tabSize;
+
+  @override
+  bool get insertSpaces => _detectedInsertSpaces ?? _options.insertSpaces;
+
+  void _detectIndentation() {
+    if (!_options.detectIndentation) {
+      _detectedTabSize = null;
+      _detectedInsertSpaces = null;
+      return;
+    }
+    final int lineCount = _document.getLineCount();
+    final int limit = lineCount < 500 ? lineCount : 500;
+    for (int line = 1; line <= limit; line++) {
+      final String text = _document.getLineContent(line);
+      if (text.trim().isEmpty) continue;
+      int i = 0;
+      while (i < text.length &&
+          (text.codeUnitAt(i) == 0x20 || text.codeUnitAt(i) == 0x09)) {
+        i++;
+      }
+      if (i == 0) continue;
+      final String indent = text.substring(0, i);
+      if (indent.contains('\t')) {
+        _detectedInsertSpaces = false;
+        _detectedTabSize = _options.tabSize;
+        return;
+      }
+      _detectedInsertSpaces = true;
+      final int width = indent.length;
+      _detectedTabSize = width >= 1 && width <= 8 ? width : _options.tabSize;
+      return;
+    }
+    _detectedTabSize = null;
+    _detectedInsertSpaces = null;
+  }
 
   @override
   Selection get primarySelection => _cursors.primarySelection;
@@ -1674,8 +1723,8 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _insertTab() {
-    final bool insertSpaces = _options.insertSpaces;
-    final int tabSize = _options.tabSize <= 0 ? 1 : _options.tabSize;
+    final bool insertSpaces = this.insertSpaces;
+    final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     final List<_EditPlan> plans = <_EditPlan>[];
     final Set<int> linesToIndent = <int>{};
@@ -1855,8 +1904,8 @@ class _MonacoEditorController implements MonacoEditorController {
   /// Approximates `getInheritIndentForLine`: the previous non-empty line's
   /// indentation, plus one indent unit after an opening bracket.
   String? _goodIndentForLine(int lineNumber) {
-    final bool insertSpaces = _options.insertSpaces;
-    final int tabSize = _options.tabSize <= 0 ? 1 : _options.tabSize;
+    final bool insertSpaces = this.insertSpaces;
+    final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     for (int line = lineNumber - 1; line >= 1; line--) {
       final String content = _document.getLineContent(line);
@@ -1878,8 +1927,8 @@ class _MonacoEditorController implements MonacoEditorController {
       _languageId,
     );
     final String eol = _document.getEOL();
-    final bool insertSpaces = _options.insertSpaces;
-    final int tabSize = _options.tabSize <= 0 ? 1 : _options.tabSize;
+    final bool insertSpaces = this.insertSpaces;
+    final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     final List<_EditPlan> plans = <_EditPlan>[];
 
@@ -2940,8 +2989,8 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _changeLineIndent({required bool indent, List<int>? lines}) {
-    final bool insertSpaces = _options.insertSpaces;
-    final int tabSize = _options.tabSize <= 0 ? 1 : _options.tabSize;
+    final bool insertSpaces = this.insertSpaces;
+    final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     final List<_EditPlan> plans = <_EditPlan>[];
     for (final int line in lines ?? _selectedLineNumbers()) {

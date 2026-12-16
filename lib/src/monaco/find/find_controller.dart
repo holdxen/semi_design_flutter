@@ -59,8 +59,11 @@ class FindOptions {
 }
 
 class FindController {
-  FindController(this.editor, {FindOptions options = const FindOptions()})
-    : _options = options {
+  FindController(
+    this.editor, {
+    FindOptions options = const FindOptions(),
+    this.loop = true,
+  }) : _options = options {
     editor.addListener(_onEditorChanged);
     _refresh();
   }
@@ -68,6 +71,7 @@ class FindController {
   final MonacoEditorController editor;
 
   FindOptions _options;
+  bool loop;
   List<Range>? _searchScopes;
   List<FindMatch> _matches = const <FindMatch>[];
   int _currentIndex = -1;
@@ -236,13 +240,14 @@ class FindController {
   bool findNext() {
     if (_disposed || _matches.isEmpty) return false;
     if (_currentIndex >= 0) {
+      if (!loop && _currentIndex == _matches.length - 1) return false;
       _selectMatch((_currentIndex + 1) % _matches.length);
       return true;
     }
     final int caret = _offsetOfPosition(
       editor.primarySelection.getStartPosition(),
     );
-    int next = 0;
+    int next = -1;
     for (int i = 0; i < _matches.length; i++) {
       final FindMatch match = _matches[i];
       final int start = _offsetOfPosition(
@@ -253,6 +258,10 @@ class FindController {
         break;
       }
     }
+    if (next < 0) {
+      if (!loop) return false;
+      next = 0;
+    }
     _selectMatch(next);
     return true;
   }
@@ -260,13 +269,14 @@ class FindController {
   bool findPrevious() {
     if (_disposed || _matches.isEmpty) return false;
     if (_currentIndex >= 0) {
+      if (!loop && _currentIndex == 0) return false;
       _selectMatch((_currentIndex - 1 + _matches.length) % _matches.length);
       return true;
     }
     final int caret = _offsetOfPosition(
       editor.primarySelection.getStartPosition(),
     );
-    int previous = _matches.length - 1;
+    int previous = -1;
     for (int i = _matches.length - 1; i >= 0; i--) {
       final FindMatch match = _matches[i];
       final int end = _offsetOfPosition(
@@ -276,6 +286,10 @@ class FindController {
         previous = i;
         break;
       }
+    }
+    if (previous < 0) {
+      if (!loop) return false;
+      previous = _matches.length - 1;
     }
     _selectMatch(previous);
     return true;
