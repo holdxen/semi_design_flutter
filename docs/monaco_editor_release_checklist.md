@@ -48,6 +48,6 @@ flutter test benchmark/monaco_benchmark_test.dart
 ## 平台构建验证
 
 - [x] `cd example && flutter build web --release --no-tree-shake-icons` 成功（约 25s，生成 build/web）。
-- [ ] 默认 `flutter build web --release` 目前因 icon tree-shaking 报 `CupertinoIcons` codepoint 10003 缺失（示例整体问题，与 Monaco 模块无直接关系；发布前需处理或统一改用 `--no-tree-shake-icons`）。
+- [ ] 默认 `flutter build web --release` 目前因 icon tree-shaking 报 `CupertinoIcons` codepoint 10003 缺失。已确认 `lib/` 与 `example/lib/` 中没有 `CupertinoIcons`/`cupertino_icons` 的直接 Dart 引用；移除 `cupertino_icons` 依赖并 rebuild 后仍复现，判断为依赖/Flutter 工具链层面的预期字体不一致（示例整体问题）。临时方案：`--no-tree-shake-icons`。
 - [x] `cd example && flutter build macos --debug` 成功（生成 `build/macos/Build/Products/Debug/example.app`）。
 - [ ] 真实 macOS/Web IME 手测仍待执行。
