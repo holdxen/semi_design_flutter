@@ -28,11 +28,7 @@ import '../textbuffer/selection.dart';
 import '../textbuffer/strings.dart' show nextCharLength, prevCharLength;
 import '../textbuffer/text_model_search.dart';
 import '../textbuffer/word_character_classifier.dart'
-    show
-        WordCharacterClass,
-        WordCharacterClassifier,
-        getMapForWordSeparators,
-        usualWordSeparators;
+    show WordCharacterClass, WordCharacterClassifier, getMapForWordSeparators;
 import 'clipboard.dart';
 import 'cursor_collection.dart';
 import 'cursor_movement.dart';
@@ -584,10 +580,6 @@ class _MonacoEditorController implements MonacoEditorController {
           String? autoText;
           int? autoCaret;
           for (final CharacterPair pair in pairs) {
-            final bool isQuote = pair.open == pair.close;
-            final MonacoAutoClosingBehavior mode = isQuote
-                ? _options.autoClosingQuotes
-                : _options.autoClosingBrackets;
             // Typing a closing token over an existing one skips it.
             if (start == end &&
                 pair.close == ch &&
@@ -1725,7 +1717,6 @@ class _MonacoEditorController implements MonacoEditorController {
   void _insertTab() {
     final bool insertSpaces = this.insertSpaces;
     final int tabSize = this.tabSize;
-    final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     final List<_EditPlan> plans = <_EditPlan>[];
     final Set<int> linesToIndent = <int>{};
     for (final Selection selection in _cursors.selections) {

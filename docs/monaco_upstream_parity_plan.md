@@ -57,6 +57,8 @@
 - **M8 下一步**：公开 API facade 38 导出对齐与 API smoke test；G-7.2 剩余行为/矩阵核对；G-7.5 文档/状态/CHANGELOG 校准。
 - **M8 完成（2026-12-16，round 2）**：standalone `Monaco` facade 覆盖 38 导出（模型/事件/编辑器/diff/命令/键位/主题/markers/tokenize/colorize/openers/`createMonacoEditorAPI`；`createWebWorker`/`colorizeElement` 显式抛 `UnsupportedError`）；新增 `standalone_api_test`。生成 `docs/monaco_parity/options_matrix.md`（180 key 状态+覆盖测试/例外原因），`options_report.dart` 纳入 `monaco_ci.sh`。重写 `docs/monaco_editor_api.md`、校准 `docs/monaco_parity/status.md`、更新 README/CHANGELOG。`gaps.md` 现为 **78 verified / 0 in_progress / 0 open，M8 全部 gap 关闭**。
 - **M8 下一步**：进入 M9（回归、性能与发布）。
+- **M9 进展（2026-12-16，round 1）**：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；analyze 0 errors/0 warnings（158 infos）；`tool/monaco_ci.sh` exit 0；新增 `benchmark/monaco_interaction_benchmark_test.dart`（find 21.0ms、suggest service 0.09ms、scroll window <0.001ms、theme switch <0.001ms、100k input apply 33.2ms debug，已如实记录未达 60fps 风险）；`check_drift.py` 确认上游 pin 一致；版本号 `pubspec.yaml` → `0.1.0`，CHANGELOG 定版；新增 `docs/monaco_editor_migration.md`、`docs/monaco_parity/drift.md`；重写发布检查清单与 baseline M9 复测。**真实设备矩阵与 IME 手测因当前无真机/人工输入条件未执行**，已在 release checklist 标记为发布前人工阻塞项。
+- **M9 完成（2026-12-16，自动化与发布材料；人工真机项阻塞）**：CI/全量测试/benchmark/漂移检查完成，发布候选 `0.1.0` 材料齐备（`docs/monaco_editor_migration.md`、`docs/monaco_parity/drift.md`、release checklist、baseline M9）。**真实 macOS/Windows/Linux/Web/Android/iOS 设备矩阵与 IME 手测未执行**（当前无真机/人工输入条件），已在 release checklist 中列为发布前必须人工签字项；100k 逐键输入 debug 33ms 超单帧预算，profile/release 未测，作为已知风险记录。
 
 ## 已确认的决策（2026-12-16）
 

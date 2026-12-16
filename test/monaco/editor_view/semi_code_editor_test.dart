@@ -274,17 +274,6 @@ class _TestEmptyReferenceProvider implements ReferenceProvider {
   }) async => const <MonacoLocation>[];
 }
 
-class _TestManyDefinitionProvider implements DefinitionProvider {
-  @override
-  Future<List<MonacoLocation>?> provideDefinition(
-    Document model,
-    Position position,
-    CancellationToken token,
-  ) async => <MonacoLocation>[
-    for (int i = 1; i <= 12; i++) MonacoLocation(range: Range(i, 1, i, 4)),
-  ];
-}
-
 class _TestDefinitionProvider implements DefinitionProvider {
   @override
   Future<List<MonacoLocation>?> provideDefinition(
@@ -377,16 +366,6 @@ class _TestRejectingRenameProvider
     Position position,
     CancellationToken token,
   ) async => const RenamePrepareResult(rejectReason: '不可重命名');
-}
-
-class _TestNoEditRenameProvider implements RenameProvider {
-  @override
-  Future<List<MonacoTextEdit>?> provideRenameEdits(
-    Document model,
-    Position position,
-    String newName,
-    CancellationToken token,
-  ) async => const <MonacoTextEdit>[];
 }
 
 class _TestRenameProvider implements RenameProvider {
@@ -1353,9 +1332,6 @@ void main() {
       ),
     );
     await tester.pump();
-    final MonacoEditorView view = tester.widget<MonacoEditorView>(
-      find.byType(MonacoEditorView),
-    );
     final Offset topLeft = tester.getTopLeft(find.byType(MonacoEditorView));
     final Rect editorRect = tester.getRect(find.byType(MonacoEditorView));
     await tester.tapAt(

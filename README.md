@@ -74,7 +74,7 @@ SemiCodeEditor(
 
 Web 示例构建可通过 `tool/build_example_web.sh` 执行（当前示例依赖存在 icon tree-shaking 兼容问题）。
 
-更多说明见 [docs/monaco_editor_api.md](docs/monaco_editor_api.md) 与 [docs/monaco_editor_ime_checklist.md](docs/monaco_editor_ime_checklist.md)。
+更多说明见 [docs/monaco_editor_api.md](docs/monaco_editor_api.md)、[docs/monaco_editor_migration.md](docs/monaco_editor_migration.md)、[docs/monaco_parity/status.md](docs/monaco_parity/status.md) 与 [docs/monaco_editor_ime_checklist.md](docs/monaco_editor_ime_checklist.md)。
 
 ## Additional information
 

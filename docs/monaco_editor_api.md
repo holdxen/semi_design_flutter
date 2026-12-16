@@ -82,11 +82,13 @@ API smoke 测试：`test/monaco/standalone_api_test.dart`、`test/monaco/public_
 flutter test test/monaco
 flutter analyze --no-fatal-warnings --no-fatal-infos lib/src/monaco test/monaco
 flutter test tool/monaco_parity/options_report.dart   # 180 key 默认值 0 diff
+flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expanded
+python3 tool/monaco_parity/check_drift.py            # 上游 pin 漂移检查
 python3 tool/monaco_parity/build_options_reference.py # 重新生成 options.json/registry/matrix
 python3 tool/monaco_parity/gaps_report.py
 ```
 
-当前基线：`flutter test test/monaco` 全量通过（~1122 passed / 118 skipped，跳过项为缺 TextMate 语料）；`flutter analyze` 0 errors/warnings；选项注册表 180/180，默认值 0 diff。
+当前基线：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped（跳过项为缺 TextMate 语料）；`flutter analyze` 0 errors/0 warnings；选项注册表 180/180，默认值 0 diff；真实设备矩阵/IME 手测未执行（见发布检查清单）。
 
 ## 9. 显式例外（摘要）
 

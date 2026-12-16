@@ -17,7 +17,7 @@
 | M6 鼠标/滚动/触摸/焦点 | 完成 | 触摸滚动、按下即定位、拖放、边缘自动滚动、滚轮、minimap、ruler、滚动通知 |
 | M7 浮层/语言 UI | 完成 | Find、Suggest、Picker、Code Action/Rename、Hover/Signature、InlineCompletion、Diff、折叠/颜色/链接、a11y、InlayHint/CodeLens（含 §8 例外） |
 | M8 选项与公开 API | 进行中 | 180-key 注册表（58 implemented / 122 explicit exceptions）、值域/zoom/tabSize、readOnly/aria、standalone facade 38 导出、options 0 diff、API smoke；待：G-7.2 收尾、G-7.5 文档/CHANGELOG |
-| M9 回归/性能/发布 | 未开始 | 真实设备矩阵、benchmark、发布检查 |
+| M9 回归/性能/发布 | 部分 | 全量测试/CI/benchmark/options 0 diff/漂移检查/发布材料已完成；真实设备矩阵与 IME 手测未执行（人工项） |
 
 ## 能力状态（按实际代码）
 

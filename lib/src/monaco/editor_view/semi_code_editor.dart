@@ -308,7 +308,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   int _signatureRequest = 0;
   SnippetSession? _snippetSession;
   bool _symbolPickerVisible = false;
-  List<DocumentSymbol> _symbols = const <DocumentSymbol>[];
   List<({DocumentSymbol symbol, String? container})> _symbolEntries =
       const <({DocumentSymbol symbol, String? container})>[];
   final TextEditingController _symbolFilterController = TextEditingController();
@@ -3121,7 +3120,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final List<({DocumentSymbol symbol, String? container})> flattened =
         _flattenSymbols(symbols);
     setState(() {
-      _symbols = symbols;
       _symbolEntries = flattened;
       _symbolFilterController.value = const TextEditingValue();
       _symbolIndex = 0;

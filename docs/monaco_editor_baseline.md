@@ -105,3 +105,45 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 - `view_model_build_100k` < 3000 ms
 
 本地近期结果：create ~10 ms、edit ~0.09 ms、identity 更新 ~0.15 ms、build ~18 ms。
+
+## M9 复测（2026-12-16，发布候选 0.1.0）
+
+环境同上（macOS arm64，Flutter stable，debug/JIT）。
+
+### 全量验证
+
+| 命令 | 结果 |
+|---|---|
+| `flutter test`（全仓） | **4484 passed / 118 skipped / 0 failed**（约 65s） |
+| `flutter test test/monaco` | **1123 passed / 118 skipped / 0 failed** |
+| `flutter analyze lib/src/monaco test/monaco` | **0 errors / 0 warnings**（158 infos，均为历史风格 info） |
+| `bash tool/monaco_ci.sh` | exit 0（test / options report / analyze / benchmark / example analyze / gaps） |
+| `flutter test tool/monaco_parity/options_report.dart` | 180/180 keys，默认值 0 diff（58 implemented / 122 explicit exceptions） |
+| `python3 tool/monaco_parity/check_drift.py` | VS Code `bfbf12b35b9` / monaco-editor `85549d055d7` 均 OK |
+| `python3 tool/monaco_parity/gaps_report.py` | 78 verified / 0 open / P0 0 |
+
+### 模型基准（`benchmark/monaco_benchmark_test.dart`，100k 行）
+
+| 指标 | M0 基线 | M9 复测 |
+|---|---:|---:|
+| `Document.create` | 10.02 ms | 10.53 ms |
+| `Document.applyEdits`（单行） | 0.07 ms | 0.07 ms |
+| 单行编辑后 ViewModel 更新（identity 增量） | 47.09 ms（全量） | 0.17 ms |
+| `ViewModel` 构造（100k 行） | 19.91 ms | 17.63 ms |
+
+### 交互基准（`benchmark/monaco_interaction_benchmark_test.dart`，100k 行/debug JIT）
+
+| 指标 | 中位数 | 阈值 |
+|---|---:|---:|
+| `find_100k_match`（首次查找 `value99997`） | 21.03 ms | < 1000 ms |
+| `suggest_service_1000_items`（服务层返回 1000 项） | 0.09 ms | < 100 ms |
+| `scroll_window_100k`（行窗口计算 40 次） | < 0.001 ms | < 5 ms |
+| `theme_switch`（内置主题切换 100 次） | < 0.001 ms | < 10 ms |
+| `input_apply_100k`（100k 文档整串输入路径） | 33.19 ms | < 500 ms |
+
+说明与门槛判读：
+
+- `input_apply_100k` 走 `TextInput` 提供的整串文本 → 最小 diff → 文档/ViewModel 更新；33ms 主要来自 100k 字符串拷贝与 diff，**超出 60fps 单帧预算**。这是 debug/JIT 结果；profile/release 下未测。若对 100k 大文件逐键延迟有硬要求，后续应改为增量输入变更或平台增量编辑，不应视作已达标。
+- `find_100k_match` 为首次全文档正则/字面搜索（约 21ms），可接受但打字触发 `findOnType` 时会产生同量级开销。
+- `suggest_service_1000_items` 只测 provider/service 调用，不包含编辑器的过滤/排序/布局；`scroll_window_100k` 为纯窗口计算，不含绘制。
+- 真实设备（macOS/Windows/Linux/Web/Android/iOS）矩阵与 IME 手测**未执行**：当前环境无可用真机/浏览器人工输入条件；相关清单见 `docs/monaco_editor_ime_checklist.md`，发布前需要人工签字，不能以 widget 测试替代。

@@ -377,7 +377,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     required int indent,
     required int displayColumn,
   }) {
-    final List<EditorInlayHint> hints = _inlayHintsForLine(modelLine);
     for (int column = 1; column <= raw.length + 1; column++) {
       final int before =
           indent +
@@ -495,7 +494,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   bool _pendingTextDrag = false;
   bool _isDraggingText = false;
   Range? _textDragSource;
-  Offset? _textDragPosition;
   bool _pendingTouchTap = false;
 
   @override
@@ -1225,7 +1223,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     _isDraggingText = false;
     _pendingTextDrag = false;
     _textDragSource = null;
-    _textDragPosition = null;
     _pressPosition = null;
     if (controller == null || source == null) return;
     final Position? target = _modelPositionAt(localPosition);
@@ -1742,7 +1739,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               if (nonEmpty && _positionInRange(source, target)) {
                 _pendingTextDrag = true;
                 _textDragSource = source;
-                _textDragPosition = event.localPosition;
                 return;
               }
             }
@@ -1786,7 +1782,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               if (_pendingTextDrag) {
                 _pendingTextDrag = false;
                 _isDraggingText = true;
-                _textDragPosition = details.localPosition;
                 return;
               }
               if (widget.focusable) _focus.requestFocus();
@@ -1843,7 +1838,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 _isDraggingText = false;
                 _pendingTextDrag = false;
                 _textDragSource = null;
-                _textDragPosition = null;
                 _pressPosition = null;
                 return;
               }
@@ -1865,7 +1859,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 return;
               }
               if (_isDraggingText) {
-                _textDragPosition = details.localPosition;
                 return;
               }
               if (_isColumnDragging) {

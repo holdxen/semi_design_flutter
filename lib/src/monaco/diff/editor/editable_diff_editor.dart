@@ -6,7 +6,7 @@
 // read-only SemiDiffEditor remains the full-featured comparison view.
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyEvent, KeyEventResult, LogicalKeyboardKey;
+    show HardwareKeyboard, KeyEvent, LogicalKeyboardKey;
 
 import '../line_range.dart';
 import '../range_mapping.dart' show DetailedLineRangeMapping;

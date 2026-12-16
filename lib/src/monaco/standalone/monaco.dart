@@ -25,7 +25,6 @@ import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../language/marker_service.dart';
 import '../textbuffer/document.dart';
-import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textmate/textmate.dart' show RawTheme;
 

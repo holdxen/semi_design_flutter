@@ -1,54 +1,51 @@
-# Monaco 编辑器发布检查清单（M11 进行中）
+# Monaco 编辑器发布检查清单（M9 / 0.1.0）
 
-> 最近一次完整验证：`./tool/monaco_ci.sh` exit 0（995 passed / 118 skipped；analyze 0 errors / 0 warnings；benchmark 通过；Monaco 示例文件 analyze 0 issues）。
+> 更新：2026-12-16
+> 测试基线：`flutter test` 全仓 **4484 passed / 118 skipped / 0 failed**；`flutter test test/monaco` **1123 passed / 118 skipped**；`flutter analyze lib/src/monaco test/monaco` **0 errors / 0 warnings**（158 infos）。
+> 选项：180/180 key 默认值 0 diff（58 implemented / 122 explicit exceptions，见 `docs/monaco_parity/options_matrix.md`）。
+> Gaps：78 verified / 0 in_progress / 0 open（`docs/monaco_parity/gaps.md`）。
+> 上游漂移：`check_drift.py` 显示 VS Code `bfbf12b35b9` / monaco `85549d055d7` 与 manifest 一致。
 
-> 更新：2026-12
-> 测试基线：`flutter test test/monaco` = 995 passed / 118 skipped / 0 failed
-> 分析：`flutter analyze lib/src/monaco test/monaco` = 0 errors / 0 warnings（82 infos 为历史）
+## 已验证
 
-## 已满足
+- [x] 全量单测/Widget 测试（Monaco 与全仓）与静态分析
+- [x] `bash tool/monaco_ci.sh`（test / options report / analyze / benchmark / example analyze / gaps）
+- [x] 基准：`benchmark/monaco_benchmark_test.dart` 与 `benchmark/monaco_interaction_benchmark_test.dart` 阈值通过，数字记录在 `docs/monaco_editor_baseline.md` M9 节
+- [x] 选项注册表/矩阵/默认值自动对比（`options_report.dart`）
+- [x] standalone facade 38 导出与 API smoke（`standalone_api_test.dart`、`public_api_test.dart`）
+- [x] 对拍文档：`docs/monaco_editor_api.md`、`docs/monaco_editor_migration.md`、`docs/monaco_parity/status.md`、`docs/monaco_parity/drift.md`
+- [x] CHANGELOG / README / 迁移指南 / 版本号（`pubspec.yaml` → `0.1.0`）
+- [x] 上游漂移机制：版本固定 + 检查脚本 + 升级流程
+- [x] 之前已完成的平台构建：example web（`--no-tree-shake-icons`）与 macOS debug 构建通过（M11 记录）
 
-- [x] 核心编辑：输入桥、IME composition、剪贴板、撤销重做、多光标、查找替换
-- [x] 视图：折叠、minimap、sticky scroll、rulers、glyph margin、placeholder、右键菜单、goto line
-- [x] 语言平台基础：provider registry、hover、completion/suggest、signature、snippet、markers、inline completion
-- [x] 导航与操作：definition/reference/symbol/workspace symbol picker、rename、formatDocument/formatSelection、code action
-- [x] M10 基础渲染：semantic tokens 文本/下划线、inlay hints、document color、code lens、document links
-- [x] M11 基础：`registerCommand`、`extraKeybindings`、`Monaco` standalone facade、语言服务示例页、基础 `EditableDiffEditor`
-- [x] barrel 导出：controller/options/widgets/language services/commands/keybindings/diff/models
-- [x] public API smoke 测试（`test/monaco/public_api_test.dart`）
-- [x] 性能基准：100k 行 identity 增量路径单次更新 47.09ms → 0.13ms
+## 发布前仍需人工/外部环境
 
-## 仍需完成 / 发布前处理
+- [ ] 真实 macOS / Windows / Linux / Web / Android / iOS 设备矩阵与 IME 手测（清单 `docs/monaco_editor_ime_checklist.md`；**当前环境无真机/人工输入条件，未执行**）——需要人工签字，不能用 widget 测试替代
+- [ ] profile/release 模式下的 100k 大文件逐键输入延迟复测（当前 debug 33ms；见 baseline M9 说明）
+- [ ] 默认 Web 构建的 icon tree-shaking 兼容（历史已知：`CupertinoIcons` codepoint 缺失，需 `--no-tree-shake-icons`）
+- [ ] 真实设备上的高对比度/字体回退/DPI 1–3/系统快捷键冲突检查
 
-- [ ] 真实 macOS/Web IME 手测与平台差异矩阵（example `codeEditor`；清单见 docs/monaco_editor_ime_checklist.md）
-- [ ] `EditableDiffEditor`：编辑模式 spacer 行（已支持 hunk 导航/采用、全部采用、行内采用按钮、hideUnchangedRegions 折叠、只读对齐预览）
-- [ ] M10 细节：view zone/block decoration、inlay hint 布局占位、inline completion 回退、semantic tokens 增量/修饰符
-- [ ] M6 细节：view zone、block decoration、完整右键菜单项
-- [ ] completion 触发字符/完整图标、snippet mirror/transform
-- [x] 公开 API 扩展导出与 API 文档公开扩展点校对
-- [ ] changelog 最终整理
-- [x] benchmark 回归阈值断言（benchmark/monaco_benchmark_test.dart）
-- [x] 本地/CI 验证脚本 `tool/monaco_ci.sh`（test/analyze/benchmark/example analyze）
-- [ ] 可选：LSP adapter、multi-diff
+## 已知例外（随发布说明保留）
 
-## 命令
+- 122 个选项为显式例外（存值/`extraOptions`，见 `options_matrix.md`）。
+- 颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、EditableDiff 编辑态 spacer、触摸长按/选区手柄、LSP adapter 未实现。
+- 默认键位仅核心子集，未与 379 条快照做全量 diff。
+- `createWebWorker` / `colorizeElement` 显式抛 `UnsupportedError`。
 
-```bash
+## 复现命令
+
+```sh
+flutter test
 flutter test test/monaco
 flutter analyze --no-fatal-warnings --no-fatal-infos lib/src/monaco test/monaco
-flutter test benchmark/monaco_benchmark_test.dart
+flutter test tool/monaco_parity/options_report.dart
+bash tool/monaco_ci.sh
+python3 tool/monaco_parity/check_drift.py
+python3 tool/monaco_parity/gaps_report.py
+flutter test benchmark/monaco_benchmark_test.dart --reporter expanded
+flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expanded
 ```
 
-## 当前结论
+## 结论
 
-- M0–M10 的基础能力与 M11 的基础交付（facade、示例、基础可编辑 diff、公开 API、CI、文档）已完成。
-- 当前自动化门槛：`./tool/monaco_ci.sh` 通过（995 passed / 118 skipped / 0 failed；analyze 0 errors / 0 warnings；benchmark 通过）。
-- 尚未完成的主要是：EditableDiffEditor spacer 行、真实 macOS/Web IME 手测、部分渲染与 LSP；这些不阻塞当前基础版本，但发布前需要明确列为已知限制。
-
-## 平台构建验证
-
-- [x] `cd example && flutter build web --release --no-tree-shake-icons` 成功（约 25s，生成 build/web）。
-- [ ] 默认 `flutter build web --release` 目前因 icon tree-shaking 报 `CupertinoIcons` codepoint 10003 缺失。已确认 `lib/` 与 `example/lib/` 中没有 `CupertinoIcons`/`cupertino_icons` 的直接 Dart 引用；移除 `cupertino_icons` 依赖并 rebuild 后仍复现，判断为依赖/Flutter 工具链层面的预期字体不一致（示例整体问题）。临时方案：`--no-tree-shake-icons`。已尝试升级到 cupertino_icons 2.0.0 并 clean rebuild，仍报同一 codepoint 缺失，已恢复 ^1.0.8。
-- [x] `cd example && flutter build macos --debug` 成功（生成 `build/macos/Build/Products/Debug/example.app`）。
-- [x] 提供 `tool/build_example_web.sh`（内部使用 `--no-tree-shake-icons`）作为默认 Web 构建的临时替代入口。
-- [ ] 真实 macOS/Web IME 手测仍待执行。
+**发布候选 0.1.0 的自动化门槛全部通过**；真实设备矩阵与 IME 人工验证尚未执行，按计划 §8 列为发布前必须人工完成的例外项。是否在未完成真机签字前对外发布由发布负责人决定。
