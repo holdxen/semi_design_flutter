@@ -41,3 +41,9 @@ tool
 .widget_preview/
 # Flutter golden test failure artifacts
 test/failures/
+
+# Porting audit artifacts (generated inventory/manifest; local audit only)
+PORTING_AUDIT.md
+PORTING_MANIFEST.json
+docs/porting_audit/
+tool/porting_audit/

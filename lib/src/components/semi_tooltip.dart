@@ -342,16 +342,26 @@ class _SemiTooltipState extends State<SemiTooltip>
     // initState. Re-register only when the host route actually changed: the
     // local-history hook fires when another page covers (or uncovers) this
     // one, which must dismiss the popup instead of leaving it floating.
+    //
+    // Adding/removing a local history entry mutates the ModalRoute (setState),
+    // which is illegal while the tree is building; didChangeDependencies runs
+    // during build on first mount, so reconcile after the frame instead.
+    if (!identical(_hostRoute, _historyRoute)) {
+      _schedulePostFrame(_syncHistoryEntry);
+    }
+  }
+
+  void _syncHistoryEntry() {
+    if (_disposed) return;
     final route = _hostRoute;
-    if (!identical(route, _historyRoute)) {
-      _routeEntry?.remove();
-      _routeEntry = null;
-      _historyRoute = route;
-      if (route != null) {
-        route.addLocalHistoryEntry(
-          _routeEntry = LocalHistoryEntry(onRemove: _handleRouteChanged),
-        );
-      }
+    if (identical(route, _historyRoute)) return;
+    _routeEntry?.remove();
+    _routeEntry = null;
+    _historyRoute = route;
+    if (route != null) {
+      route.addLocalHistoryEntry(
+        _routeEntry = LocalHistoryEntry(onRemove: _handleRouteChanged),
+      );
     }
   }
 

@@ -993,4 +993,24 @@ void main() {
       expect(painted.fontSize, 14);
     },
   );
+
+  testWidgets('mounting a tooltip inside a route defers its history entry', (
+    tester,
+  ) async {
+    // Regression: registering the local history entry in
+    // didChangeDependencies called ModalRoute.setState during build when the
+    // tooltip first mounted, crashing the whole route.
+    await tester.pumpWidget(
+      SemiApp(
+        home: SemiTooltip(
+          motion: false,
+          content: const Text('Hint'),
+          child: _trigger(),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 }
