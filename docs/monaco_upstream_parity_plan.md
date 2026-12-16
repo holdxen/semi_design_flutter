@@ -37,6 +37,8 @@
 - **M5 下一步**：进入 M6（鼠标、滚动、触摸、焦点）。说明：全量 379 条默认键位快照与占位功能键（F1/F5 等）计划在 M8 选项/API 对齐时统一校准。
 - **M6 完成（2026-12-16）**：G-5.1–G-5.10 全部 verified：触摸拖动改为滚动（tap 仍定位光标）、`keyboardEnabled: false` 真正忽略键盘、pointer-down 立即定位/多击与文本拖放（Alt/Ctrl 复制）、行号栏选行、Ctrl/Cmd+点击定义、minimap 按 version/scroll 数值触发重绘、边缘自动滚动只在视口外按距离分档、滚轮灵敏度/Alt 快滚/主方向与 `scrollBy` 修复、Ctrl/Cmd+滚轮触控板累计并消费事件、overview ruler 按 view line 行偏移/scrollHeight 映射、`applyMetrics` clamp 后帧末通知与内容宽度可缩小。`gaps.md` 现为 **59 verified / 0 in_progress / 19 open，M6 全部 gap 关闭**。
 - **M6 下一步**：进入 M7（浮层与语言 UI）。
+- **M7 进展（2026-12-16，round 1）**：G-6.13 Hover：多 provider 合并、上下空间翻转、水平/垂直 clamp、hover 可悬停交互（150ms 延迟关闭）、点击/滚动关闭；G-6.14 SignatureHelp：`Ctrl+Shift+Space` 手动触发不再被补全吞掉、Up/Down 切换重载并显示 `1/2` 计数、显示当前参数文档。`gaps.md` 现为 **61 verified / 0 in_progress / 17 open，M7 剩余 13**。
+- **M7 下一步**：G-6.3/6.4 Find 布局与键盘状态、G-6.5/6.6 Suggest、G-6.7 Picker 过滤/空态、G-6.8 Code Action/Rename、G-6.9 右键菜单、G-6.10 可访问性、G-6.11 InlineCompletion、G-6.12 Diff hunk 导航、G-6.15 折叠控件/颜色装饰器/链接状态、G-6.1/6.2 Inlay/CodeLens 占位。
 
 ## 已确认的决策（2026-12-16）
 

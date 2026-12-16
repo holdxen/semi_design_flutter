@@ -29,7 +29,7 @@ class _FailingHover implements HoverProvider {
 }
 
 void main() {
-  test('hover service returns the first provider result by priority', () async {
+  test('hover service merges provider results by priority', () async {
     final HoverService service = HoverService();
     service.registry.register(
       selector: const LanguageSelector.language('dart'),
@@ -47,7 +47,7 @@ void main() {
       controller: controller,
       position: const Position(1, 1),
     );
-    expect(hover!.contents, 'high');
+    expect(hover!.contents, 'high\n\n---\n\nlow');
     controller.dispose();
   });
 

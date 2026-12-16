@@ -100,6 +100,38 @@ class _TestSignatureProvider implements SignatureHelpProvider {
   );
 }
 
+class _TestRichSignatureProvider implements SignatureHelpProvider {
+  @override
+  Future<SignatureHelp?> provideSignatureHelp(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const SignatureHelp(
+    signatures: <SignatureInformation>[
+      SignatureInformation(
+        label: 'foo(int a)',
+        documentation: 'First overload',
+        parameters: <ParameterInformation>[
+          ParameterInformation(
+            label: 'int a',
+            documentation: 'The first argument',
+          ),
+        ],
+      ),
+      SignatureInformation(
+        label: 'foo(String b)',
+        documentation: 'Second overload',
+        parameters: <ParameterInformation>[
+          ParameterInformation(
+            label: 'String b',
+            documentation: 'The second argument',
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 class _TestSnippetCompletionProvider implements CompletionProvider {
   @override
   Future<CompletionList?> provideCompletionItems(
@@ -217,6 +249,43 @@ class _TestInlineCompletionProvider implements InlineCompletionProvider {
   ) async => const InlineCompletionList(
     items: <MonacoInlineCompletion>[
       MonacoInlineCompletion(insertText: ' world'),
+    ],
+  );
+}
+
+class _TestRangeInlineProvider implements InlineCompletionProvider {
+  @override
+  Future<InlineCompletionList?> provideInlineCompletions(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    final int maxColumn = model.getLineMaxColumn(position.lineNumber);
+    return InlineCompletionList(
+      items: <MonacoInlineCompletion>[
+        MonacoInlineCompletion(
+          insertText: 'XY',
+          range: Range(
+            position.lineNumber,
+            position.column,
+            position.lineNumber,
+            maxColumn,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TestFilterInlineProvider implements InlineCompletionProvider {
+  @override
+  Future<InlineCompletionList?> provideInlineCompletions(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const InlineCompletionList(
+    items: <MonacoInlineCompletion>[
+      MonacoInlineCompletion(insertText: 'hello', filterText: 'world'),
     ],
   );
 }
@@ -1303,6 +1372,55 @@ void main() {
   });
 
   testWidgets(
+    'Ctrl+Shift+Space triggers signature help and Up/Down switches overloads',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo(',
+      );
+      final SignatureHelpService signatureService = SignatureHelpService();
+      signatureService.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _TestRichSignatureProvider(),
+      );
+      final CompletionService completionService = CompletionService();
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            focusNode: focus,
+            signatureHelpService: signatureService,
+            completionService: completionService,
+          ),
+        ),
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(
+        find.byKey(const ValueKey<String>('monaco-signature-help')),
+        findsOneWidget,
+      );
+      expect(find.text('1/2'), findsOneWidget);
+      expect(find.textContaining('The first argument'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.textContaining('The second argument'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'accepting a snippet completion starts a navigable snippet session',
     (WidgetTester tester) async {
       final MonacoEditorController controller = MonacoEditorController(
@@ -2138,6 +2256,56 @@ void main() {
     expect(find.text('Tip'), findsOneWidget);
   });
 
+  testWidgets('hover flips above near the bottom and stays interactive', (
+    WidgetTester tester,
+  ) async {
+    final StringBuffer buffer = StringBuffer();
+    for (int i = 1; i <= 30; i++) {
+      buffer.writeln('line $i');
+    }
+    final MonacoEditorController controller = MonacoEditorController(
+      text: buffer.toString(),
+    );
+    final HoverService hover = HoverService();
+    hover.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestHoverProvider(),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, hoverService: hover)),
+    );
+    await tester.pump();
+    final Rect editor = tester.getRect(find.byType(MonacoEditorView));
+    final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
+    final Offset pointerPosition = Offset(editor.left + 30, editor.bottom - 20);
+    await tester.sendEventToBinding(pointer.hover(pointerPosition));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    final Finder hoverFinder = find.byKey(
+      const ValueKey<String>('monaco-hover'),
+    );
+    expect(hoverFinder, findsOneWidget);
+    expect(
+      tester.getTopLeft(hoverFinder).dy,
+      lessThan(pointerPosition.dy),
+      reason: 'hover should flip above when there is no room below',
+    );
+
+    await tester.sendEventToBinding(
+      pointer.hover(tester.getCenter(hoverFinder)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      hoverFinder,
+      findsOneWidget,
+      reason: 'hover must stay open while the pointer is over it',
+    );
+    await tester.sendEventToBinding(pointer.hover(const Offset(1, 1)));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(hoverFinder, findsNothing);
+  });
+
   testWidgets('an external controller is not disposed with the widget', (
     WidgetTester tester,
   ) async {
@@ -2914,5 +3082,90 @@ void inputTests() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     expect(controller.options.zoomLevel, 1);
+  });
+
+  testWidgets('inline completion replaces the provider range on accept', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'ab',
+    );
+    final InlineCompletionService service = InlineCompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestRangeInlineProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          inlineCompletionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    // Type a character at the caret; the provider's range covers the suffix.
+    _input(tester, 'aab', caret: 2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-inline-completion')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(controller.value, 'aaXY');
+    expect(
+      controller.primarySelection,
+      Selection.collapsed(const Position(1, 5)),
+    );
+  });
+
+  testWidgets('inline completion filterText rejects non-matching input', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final InlineCompletionService service = InlineCompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestFilterInlineProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          inlineCompletionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'h', caret: 1);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('hello'), findsOneWidget);
+    // Typing "e" matches insertText but not filterText ("world"): hide ghost.
+    _input(tester, 'he', caret: 2);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-inline-completion')),
+      findsNothing,
+    );
+    expect(controller.value, 'he');
   });
 }

@@ -47,6 +47,7 @@ import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import 'bracket_pair_colorizer.dart';
 import 'bracket_matcher.dart';
+import 'display_text.dart';
 import 'editor_decoration.dart';
 import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
@@ -260,9 +261,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   final List<String> _findHistory = <String>[];
   int _findHistoryIndex = -1;
   Offset? _contextMenuPosition;
+  int _contextMenuIndex = 0;
   Timer? _hoverTimer;
+  Timer? _hoverHideTimer;
   Position? _hoverPosition;
   MonacoHover? _hover;
+  bool _hoverPointerOver = false;
   int _hoverRequest = 0;
   Timer? _suggestTimer;
   CompletionList? _suggestList;
@@ -365,6 +369,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _controller.addListener(_onControllerChanged);
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
     _focus.addListener(_onFocusChanged);
+    _scroll.addListener(_onScrollForHover);
     _hadFocus = _focus.hasFocus;
     _measureMetrics();
     _syncBracketColorizer();
@@ -525,6 +530,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   @override
   void dispose() {
     _hoverTimer?.cancel();
+    _hoverHideTimer?.cancel();
+    _scroll.removeListener(_onScrollForHover);
     _suggestTimer?.cancel();
     _signatureTimer?.cancel();
     _snippetSession?.dispose();
@@ -1119,45 +1126,199 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
   }
 
+  Position? _modelPositionAtLocal(Offset local) {
+    if (_metrics.charWidth <= 0) return null;
+    final int totalRows = _viewModel.viewLineCount;
+    if (totalRows <= 0) return null;
+    final int row = _metrics
+        .rowAtContentY(_scroll.scrollTop + local.dy)
+        .clamp(1, totalRows);
+    final ViewLine line = _viewModel.getLine(row);
+    final int tabSize = _options.tabSize <= 0 ? 4 : _options.tabSize;
+    final int maxDisplay =
+        line.indent +
+        visualColumnForRawIndex(line.content, line.content.length, tabSize);
+    final int display = ((local.dx + _scroll.scrollLeft) / _metrics.charWidth)
+        .floor()
+        .clamp(0, maxDisplay);
+    final int rawIndex = rawIndexForVisualColumn(
+      line.content,
+      (display - line.indent).clamp(0, maxDisplay),
+      tabSize,
+    );
+    return _viewModel.viewToModelPosition(Position(row, rawIndex + 1));
+  }
+
+  bool _positionInSelections(Position position) {
+    final int offset = _controller.model.getOffsetAt(
+      position.lineNumber,
+      position.column,
+    );
+    for (final Selection selection in _controller.selections) {
+      final int start = _controller.model.getOffsetAt(
+        selection.startLineNumber,
+        selection.startColumn,
+      );
+      final int end = _controller.model.getOffsetAt(
+        selection.endLineNumber,
+        selection.endColumn,
+      );
+      if (offset >= start && offset <= end) return true;
+    }
+    return false;
+  }
+
   void _showContextMenu(Offset position) {
-    setState(() => _contextMenuPosition = position);
+    final Position? target = _modelPositionAtLocal(position);
+    if (target != null && !_positionInSelections(target)) {
+      _controller.setSelections(<Selection>[Selection.collapsed(target)]);
+    }
+    setState(() {
+      _contextMenuPosition = position;
+      _contextMenuIndex = 0;
+    });
+  }
+
+  void _openContextMenuAtCaret() {
+    final Position caret = _controller.primarySelection.getPosition();
+    final Position viewPosition = _viewModel.modelToViewPosition(caret);
+    final double left =
+        (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    final double top =
+        _metrics.rowTop(viewPosition.lineNumber) - _scroll.scrollTop;
+    _showContextMenu(
+      Offset(left.clamp(0, double.infinity), top.clamp(0, double.infinity)),
+    );
   }
 
   void _closeContextMenu() {
     if (_contextMenuPosition == null) return;
-    setState(() => _contextMenuPosition = null);
+    setState(() {
+      _contextMenuPosition = null;
+      _contextMenuIndex = 0;
+    });
   }
 
-  Widget _contextMenuItem(String label, String command, {bool enabled = true}) {
+  List<({String label, String? shortcut, bool enabled, VoidCallback onTap})>
+  _contextMenuItems() {
+    final bool readOnly = _controller.readOnly;
+    return <
+      ({String label, String? shortcut, bool enabled, VoidCallback onTap})
+    >[
+      (
+        label: '撤销',
+        shortcut: 'Ctrl+Z',
+        enabled: _controller.canUndo,
+        onTap: () => _controller.executeCommand('undo'),
+      ),
+      (
+        label: '重做',
+        shortcut: 'Ctrl+Shift+Z',
+        enabled: _controller.canRedo,
+        onTap: () => _controller.executeCommand('redo'),
+      ),
+      (
+        label: '剪切',
+        shortcut: 'Ctrl+X',
+        enabled: !readOnly,
+        onTap: () =>
+            _controller.executeCommand('editor.action.clipboardCutAction'),
+      ),
+      (
+        label: '复制',
+        shortcut: 'Ctrl+C',
+        enabled: true,
+        onTap: () =>
+            _controller.executeCommand('editor.action.clipboardCopyAction'),
+      ),
+      (
+        label: '粘贴',
+        shortcut: 'Ctrl+V',
+        enabled: !readOnly,
+        onTap: () =>
+            _controller.executeCommand('editor.action.clipboardPasteAction'),
+      ),
+      (
+        label: '全选',
+        shortcut: 'Ctrl+A',
+        enabled: true,
+        onTap: () => _controller.executeCommand('editor.action.selectAll'),
+      ),
+      if (widget.definitionService != null)
+        (
+          label: '转到定义',
+          shortcut: 'F12',
+          enabled: true,
+          onTap: () => unawaited(_openDefinitionPicker()),
+        ),
+      if (widget.renameService != null)
+        (
+          label: '重命名符号',
+          shortcut: 'F2',
+          enabled: !readOnly,
+          onTap: _openRename,
+        ),
+    ];
+  }
+
+  Widget _contextMenuItem(
+    ({String label, String? shortcut, bool enabled, VoidCallback onTap}) item,
+    int index,
+  ) {
     final Color fg = _theme.colors.foreground;
+    final bool active = index == _contextMenuIndex;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: enabled
+      onTap: item.enabled
           ? () {
-              _controller.executeCommand(command);
+              item.onTap();
               _closeContextMenu();
             }
           : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: fg.withValues(alpha: enabled ? 0.88 : 0.32),
-            fontSize: 12,
-          ),
+      child: Container(
+        height: 28,
+        color: active
+            ? _theme.color(
+                'list.activeSelectionBackground',
+                fallback: _theme.colors.selection,
+              )
+            : null,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                item.label,
+                style: TextStyle(
+                  color: fg.withValues(alpha: item.enabled ? 0.88 : 0.32),
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            if (item.shortcut != null)
+              Text(
+                item.shortcut!,
+                style: TextStyle(
+                  color: fg.withValues(alpha: item.enabled ? 0.45 : 0.2),
+                  fontSize: 11,
+                ),
+              ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildContextMenu() {
-    final bool readOnly = _controller.readOnly;
+    final List<
+      ({String label, String? shortcut, bool enabled, VoidCallback onTap})
+    >
+    items = _contextMenuItems();
     return Material(
       color: _menuBackground,
       elevation: 4,
       child: Container(
-        width: 150,
+        width: 196,
         decoration: BoxDecoration(
           border: Border.all(
             color: _theme.colors.foreground.withValues(alpha: 0.2),
@@ -1167,32 +1328,32 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            _contextMenuItem('撤销', 'undo', enabled: _controller.canUndo),
-            _contextMenuItem('重做', 'redo', enabled: _controller.canRedo),
-            Container(
-              height: 1,
-              color: _theme.colors.foreground.withValues(alpha: 0.12),
-            ),
-            _contextMenuItem(
-              '剪切',
-              'editor.action.clipboardCutAction',
-              enabled: !readOnly,
-            ),
-            _contextMenuItem('复制', 'editor.action.clipboardCopyAction'),
-            _contextMenuItem(
-              '粘贴',
-              'editor.action.clipboardPasteAction',
-              enabled: !readOnly,
-            ),
-            Container(
-              height: 1,
-              color: _theme.colors.foreground.withValues(alpha: 0.12),
-            ),
-            _contextMenuItem('全选', 'editor.action.selectAll'),
+            for (int i = 0; i < items.length; i++) ...<Widget>[
+              if (i == 2 || i == 5)
+                Container(
+                  height: 1,
+                  color: _theme.colors.foreground.withValues(alpha: 0.12),
+                ),
+              _contextMenuItem(items[i], i),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _positionedContextMenu() {
+    final Offset? position = _contextMenuPosition;
+    if (position == null) return const SizedBox.shrink();
+    final double menuHeight = _contextMenuItems().length * 28.0 + 10;
+    final double viewportWidth = _scroll.viewportWidth;
+    final double viewportHeight = _scroll.viewportHeight;
+    final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
+    final double top = position.dy.clamp(
+      0,
+      math.max(0, viewportHeight - menuHeight),
+    );
+    return Positioned(left: left, top: top, child: _buildContextMenu());
   }
 
   void _openRename() {
@@ -2136,6 +2297,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
     final SignatureInformation signature = help
         .signatures[help.activeSignature.clamp(0, help.signatures.length - 1)];
+    final ParameterInformation? activeParameter = signature.parameters.isEmpty
+        ? null
+        : signature.parameters[help.activeParameter.clamp(
+            0,
+            signature.parameters.length - 1,
+          )];
     final int viewLine = _viewModel.modelToViewLine(
       position.lineNumber,
       position.column,
@@ -2167,9 +2334,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text.rich(
-                  _signatureLabelSpan(signature, help.activeParameter, fg),
-                  style: TextStyle(color: fg, fontSize: 12),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Flexible(
+                      child: Text.rich(
+                        _signatureLabelSpan(
+                          signature,
+                          help.activeParameter,
+                          fg,
+                        ),
+                        style: TextStyle(color: fg, fontSize: 12),
+                      ),
+                    ),
+                    if (help.signatures.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(
+                          '${help.activeSignature + 1}/${help.signatures.length}',
+                          style: TextStyle(
+                            color: fg.withValues(alpha: 0.55),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 if (signature.documentation != null &&
                     signature.documentation!.isNotEmpty)
@@ -2185,6 +2374,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       ),
                     ),
                   ),
+                if (activeParameter?.documentation != null &&
+                    activeParameter!.documentation!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text.rich(
+                      parseMonacoMarkdown(
+                        activeParameter.documentation!,
+                        baseStyle: TextStyle(
+                          color: fg.withValues(alpha: 0.75),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -2194,6 +2397,50 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   KeyEventResult _handlePreviewKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent) {
+      if (_contextMenuPosition != null) {
+        final List<
+          ({String label, String? shortcut, bool enabled, VoidCallback onTap})
+        >
+        items = _contextMenuItems();
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _closeContextMenu();
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+            event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          final int step = event.logicalKey == LogicalKeyboardKey.arrowDown
+              ? 1
+              : -1;
+          int next = _contextMenuIndex;
+          for (int i = 0; i < items.length; i++) {
+            next = (next + step + items.length) % items.length;
+            if (items[next].enabled) break;
+          }
+          setState(() => _contextMenuIndex = next);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.enter) {
+          if (_contextMenuIndex >= 0 &&
+              _contextMenuIndex < items.length &&
+              items[_contextMenuIndex].enabled) {
+            items[_contextMenuIndex].onTap();
+          }
+          _closeContextMenu();
+          return KeyEventResult.handled;
+        }
+      }
+      final Set<LogicalKeyboardKey> menuPressed =
+          HardwareKeyboard.instance.logicalKeysPressed;
+      final bool menuShift =
+          menuPressed.contains(LogicalKeyboardKey.shiftLeft) ||
+          menuPressed.contains(LogicalKeyboardKey.shiftRight);
+      if ((event.logicalKey == LogicalKeyboardKey.f10 && menuShift) ||
+          event.logicalKey == LogicalKeyboardKey.contextMenu) {
+        _openContextMenuAtCaret();
+        return KeyEventResult.handled;
+      }
+    }
     final SnippetSession? snippet = _snippetSession;
     if (snippet != null && snippet.isActive && event is KeyDownEvent) {
       final Set<LogicalKeyboardKey> pressed =
@@ -2391,6 +2638,53 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       }
       if (event.logicalKey == LogicalKeyboardKey.escape) {
         _hideInlineCompletion();
+        return KeyEventResult.handled;
+      }
+    }
+    if (event is KeyDownEvent && widget.signatureHelpService != null) {
+      final Set<LogicalKeyboardKey> pressed =
+          HardwareKeyboard.instance.logicalKeysPressed;
+      final bool ctrl =
+          pressed.contains(LogicalKeyboardKey.controlLeft) ||
+          pressed.contains(LogicalKeyboardKey.controlRight);
+      final bool meta =
+          pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight);
+      final bool alt =
+          pressed.contains(LogicalKeyboardKey.altLeft) ||
+          pressed.contains(LogicalKeyboardKey.altRight);
+      final bool shift =
+          pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+          pressed.contains(LogicalKeyboardKey.shiftRight);
+      if ((ctrl || meta) &&
+          shift &&
+          !alt &&
+          event.logicalKey == LogicalKeyboardKey.space) {
+        _requestSignatureHelp();
+        return KeyEventResult.handled;
+      }
+      final SignatureHelp? help = _signatureHelp;
+      if (help != null &&
+          !ctrl &&
+          !meta &&
+          !alt &&
+          !shift &&
+          help.signatures.length > 1 &&
+          (event.logicalKey == LogicalKeyboardKey.arrowUp ||
+              event.logicalKey == LogicalKeyboardKey.arrowDown)) {
+        final int step = event.logicalKey == LogicalKeyboardKey.arrowDown
+            ? 1
+            : -1;
+        final int next =
+            (help.activeSignature + step + help.signatures.length) %
+            help.signatures.length;
+        setState(() {
+          _signatureHelp = SignatureHelp(
+            signatures: help.signatures,
+            activeSignature: next,
+            activeParameter: help.activeParameter,
+          );
+        });
         return KeyEventResult.handled;
       }
     }
@@ -2775,32 +3069,72 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final String inserted = current.substring(prefix, current.length - suffix);
     final String removed = oldValue.substring(prefix, oldValue.length - suffix);
     if (inserted.isEmpty || removed.isNotEmpty) return false;
-    if (!item.insertText.startsWith(inserted)) return false;
-    final String remaining = item.insertText.substring(inserted.length);
+    final String filter = item.filterText ?? item.insertText;
+    if (!filter.startsWith(inserted)) return false;
+    final String remaining = item.insertText.startsWith(inserted)
+        ? item.insertText.substring(inserted.length)
+        : item.insertText;
+    Range? shiftedRange;
+    if (item.range != null) {
+      final int start = _controller.model.getOffsetAt(
+        item.range!.startLineNumber,
+        item.range!.startColumn,
+      );
+      final int end = _controller.model.getOffsetAt(
+        item.range!.endLineNumber,
+        item.range!.endColumn,
+      );
+      final Position newStart = _controller.model.getPositionAt(
+        (start + inserted.length).clamp(0, current.length),
+      );
+      final Position newEnd = _controller.model.getPositionAt(
+        (end + inserted.length).clamp(0, current.length),
+      );
+      shiftedRange = Range(
+        newStart.lineNumber,
+        newStart.column,
+        newEnd.lineNumber,
+        newEnd.column,
+      );
+    }
     _inlineBaseValue = current;
     _inlineCompletion = remaining.isEmpty
         ? null
         : MonacoInlineCompletion(
             insertText: remaining,
-            range: item.range,
+            range: shiftedRange,
             filterText: item.filterText,
           );
     return true;
   }
 
-  void _acceptInlineCompletion() {
-    final MonacoInlineCompletion? item = _inlineCompletion;
-    if (item == null) return;
+  ({int start, int end}) _inlineRangeOffsets(MonacoInlineCompletion item) {
     final Position caret = _controller.primarySelection.getPosition();
-    final int offset = _controller.model.getOffsetAt(
+    final int caretOffset = _controller.model.getOffsetAt(
       caret.lineNumber,
       caret.column,
     );
+    final Range? range = item.range;
+    if (range == null) return (start: caretOffset, end: caretOffset);
+    final int length = _controller.value.length;
+    final int start = _controller.model
+        .getOffsetAt(range.startLineNumber, range.startColumn)
+        .clamp(0, length);
+    final int end = _controller.model
+        .getOffsetAt(range.endLineNumber, range.endColumn)
+        .clamp(start, length);
+    return (start: start, end: end);
+  }
+
+  void _acceptInlineCompletion() {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null) return;
+    final ({int start, int end}) offsets = _inlineRangeOffsets(item);
     final String next =
-        _controller.value.substring(0, offset) +
+        _controller.value.substring(0, offsets.start) +
         item.insertText +
-        _controller.value.substring(offset);
-    final int caretOffset = offset + item.insertText.length;
+        _controller.value.substring(offsets.end);
+    final int caretOffset = offsets.start + item.insertText.length;
     _suppressInline = true;
     try {
       _controller.applyTextInput(
@@ -2825,15 +3159,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _acceptInlineCompletion();
       return;
     }
-    final Position caret = _controller.primarySelection.getPosition();
-    final int offset = _controller.model.getOffsetAt(
-      caret.lineNumber,
-      caret.column,
-    );
+    final ({int start, int end}) offsets = _inlineRangeOffsets(item);
+    final int offset = offsets.start;
+    final int rangeEnd = offsets.end;
     final String next =
         _controller.value.substring(0, offset) +
         chunk +
-        _controller.value.substring(offset);
+        _controller.value.substring(rangeEnd);
     final int caretOffset = offset + chunk.length;
     _suppressInline = true;
     try {
@@ -2846,9 +3178,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     } finally {
       _suppressInline = false;
     }
+    Range? shiftedRange;
+    if (item.range != null) {
+      final Position startPos = _controller.model.getPositionAt(caretOffset);
+      final int endOffset = (rangeEnd + chunk.length).clamp(
+        0,
+        _controller.value.length,
+      );
+      final Position endPos = _controller.model.getPositionAt(endOffset);
+      shiftedRange = Range(
+        startPos.lineNumber,
+        startPos.column,
+        endPos.lineNumber,
+        endPos.column,
+      );
+    }
     setState(() {
       _inlineCompletion = MonacoInlineCompletion(
         insertText: text.substring(chunk.length),
+        range: shiftedRange,
+        filterText: item.filterText,
       );
       _inlineBaseValue = _controller.value;
     });
@@ -2860,25 +3209,54 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       return const SizedBox.shrink();
     }
     final Position caret = _controller.primarySelection.getPosition();
-    final int viewLine = _viewModel.modelToViewLine(
+    final int caretOffset = _controller.model.getOffsetAt(
       caret.lineNumber,
       caret.column,
     );
+    final ({int start, int end}) offsets = _inlineRangeOffsets(item);
+    final int displayOffset = item.range == null
+        ? caretOffset
+        : math.min(caretOffset, offsets.start);
+    final int hideEnd = item.range == null
+        ? displayOffset
+        : math.max(offsets.end, caretOffset);
+    final double hideWidth =
+        math.max(0, hideEnd - displayOffset) * _metrics.charWidth;
+    final Position displayPosition = _controller.model.getPositionAt(
+      displayOffset.clamp(0, _controller.value.length),
+    );
+    final Position viewPosition = _viewModel.modelToViewPosition(
+      displayPosition,
+    );
     final double left =
-        (caret.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
-    final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+        (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    final double top =
+        _metrics.rowTop(viewPosition.lineNumber) - _scroll.scrollTop;
     final Color fg = _theme.colors.foreground;
     return Positioned(
       left: left < 0 ? 0 : left,
       top: top < 0 ? 0 : top,
       child: IgnorePointer(
-        child: Text(
-          item.insertText,
-          key: const ValueKey<String>('monaco-inline-completion'),
-          style: _textStyle.copyWith(
-            color: fg.withValues(alpha: 0.45),
-            fontStyle: FontStyle.italic,
-          ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            if (hideWidth > 0)
+              Positioned(
+                left: 0,
+                top: 0,
+                width: hideWidth,
+                height: _metrics.lineHeight,
+                child: ColoredBox(color: _theme.colors.background),
+              ),
+            Text(
+              item.insertText,
+              key: const ValueKey<String>('monaco-inline-completion'),
+              style: _textStyle.copyWith(
+                color: fg.withValues(alpha: 0.45),
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -3041,7 +3419,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final bool meta =
         pressed.contains(LogicalKeyboardKey.metaLeft) ||
         pressed.contains(LogicalKeyboardKey.metaRight);
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
     if ((ctrl || meta) && event.logicalKey == LogicalKeyboardKey.space) {
+      if (shift) return KeyEventResult.ignored;
       _requestSuggestions();
       return KeyEventResult.handled;
     }
@@ -3247,18 +3629,41 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   void _onHoverPosition(Position? position) {
     _hoverTimer?.cancel();
+    _hoverHideTimer?.cancel();
     _suggestTimer?.cancel();
     if (position == null) {
-      if (_hover != null) {
-        setState(() => _hover = null);
-      }
       _hoverPosition = null;
+      _scheduleHoverHide();
       return;
     }
+    _hoverPointerOver = false;
     _hoverPosition = position;
     _hoverTimer = Timer(const Duration(milliseconds: 300), () {
       _requestHover(position);
     });
+  }
+
+  void _scheduleHoverHide() {
+    if (_hover == null) return;
+    _hoverHideTimer?.cancel();
+    _hoverHideTimer = Timer(const Duration(milliseconds: 150), () {
+      if (_hoverPointerOver) return;
+      _hideHover();
+    });
+  }
+
+  void _hideHover() {
+    _hoverTimer?.cancel();
+    _hoverHideTimer?.cancel();
+    _hoverPointerOver = false;
+    _hoverPosition = null;
+    if (_hover != null && mounted) {
+      setState(() => _hover = null);
+    }
+  }
+
+  void _onScrollForHover() {
+    if (_hover != null) _hideHover();
   }
 
   Future<void> _requestHover(Position position) async {
@@ -3287,27 +3692,54 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
     final double left =
         (position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
-    final double top =
-        _metrics.rowTop(viewLine) - _scroll.scrollTop + _metrics.lineHeight + 2;
+    final double rowTop = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+    final double top = rowTop + _metrics.lineHeight + 2;
+    final int lines = hover.contents.split('\n').length;
+    final double estimatedHeight = 28 + (lines * 18).clamp(0, 240).toDouble();
+    final double viewportWidth = _scroll.viewportWidth;
+    final double viewportHeight = _scroll.viewportHeight;
+    final double maxWidth = 320;
+    final bool placeAbove =
+        top + estimatedHeight > viewportHeight &&
+        rowTop - estimatedHeight - 2 >= 0;
+    final double resolvedTop = placeAbove ? rowTop - estimatedHeight - 2 : top;
+    final double maxLeft = math.max(0, viewportWidth - maxWidth - 8);
+    final double resolvedLeft = left.clamp(0, maxLeft);
+    final double clampedTop = resolvedTop.clamp(
+      0,
+      math.max(0, viewportHeight - math.min(estimatedHeight, viewportHeight)),
+    );
     final Color fg = _theme.colors.foreground;
     return Positioned(
-      left: left < 0 ? 0 : left,
-      top: top < 0 ? 0 : top,
-      child: IgnorePointer(
-        child: Material(
-          color: _widgetBackground,
-          elevation: 3,
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 320),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              border: Border.all(color: fg.withValues(alpha: 0.2)),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text.rich(
-              parseMonacoMarkdown(
-                hover.contents,
-                baseStyle: TextStyle(color: fg, fontSize: 12),
+      left: resolvedLeft,
+      top: clampedTop,
+      child: MouseRegion(
+        onEnter: (_) {
+          _hoverPointerOver = true;
+          _hoverHideTimer?.cancel();
+        },
+        onExit: (_) {
+          _hoverPointerOver = false;
+          _scheduleHoverHide();
+        },
+        child: Listener(
+          onPointerDown: (_) => _hideHover(),
+          child: Material(
+            color: _widgetBackground,
+            elevation: 3,
+            child: Container(
+              key: const ValueKey<String>('monaco-hover'),
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                border: Border.all(color: fg.withValues(alpha: 0.2)),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text.rich(
+                parseMonacoMarkdown(
+                  hover.contents,
+                  baseStyle: TextStyle(color: fg, fontSize: 12),
+                ),
               ),
             ),
           ),
@@ -3748,26 +4180,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                             extraKeybindings:
                                                 widget.extraKeybindings,
                                             onPreviewKeyEvent:
-                                                widget.completionService ==
-                                                        null &&
-                                                    widget.signatureHelpService ==
-                                                        null &&
-                                                    widget.documentSymbolService ==
-                                                        null &&
-                                                    widget.definitionService ==
-                                                        null &&
-                                                    widget.referenceService ==
-                                                        null &&
-                                                    widget.codeActionService ==
-                                                        null &&
-                                                    widget.renameService ==
-                                                        null &&
-                                                    widget.workspaceSymbolService ==
-                                                        null &&
-                                                    widget.inlineCompletionService ==
-                                                        null
-                                                ? null
-                                                : _handlePreviewKeyEvent,
+                                                _handlePreviewKeyEvent,
                                           ),
                                         );
                                       },
@@ -4024,12 +4437,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                     onSecondaryTap: _closeContextMenu,
                                   ),
                                 ),
-                              if (_contextMenuPosition != null)
-                                Positioned(
-                                  left: _contextMenuPosition!.dx,
-                                  top: _contextMenuPosition!.dy,
-                                  child: _buildContextMenu(),
-                                ),
+                              _positionedContextMenu(),
                             ],
                           ),
                         );

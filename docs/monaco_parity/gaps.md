@@ -89,8 +89,8 @@
 | G-6.10 | P1 | B | 浮层交互控件不可键盘聚焦、无读屏语义、无焦点环 | M7 | open | |
 | G-6.11 | P1 | A | Inline completion 忽略 `range/filterText`，ghost text 直接叠在后缀上 | M7 | open | |
 | G-6.12 | P1 | A | EditableDiff：hunk 导航不滚动定位，采用按钮叠在代码第 1 列 | M7 | open | |
-| G-6.13 | P2 | A | Hover 固定在下方且不可交互 | M7 | open | |
-| G-6.14 | P2 | A/B | SignatureHelp 无手动触发键、无重载切换、不显示参数文档；`Ctrl+Shift+Space` 被补全逻辑吞掉 | M7 | open | |
+| G-6.13 | P2 | A | Hover 固定在下方且不可交互 | M7 | verified | semi_code_editor_test + hover_service_test |
+| G-6.14 | P2 | A/B | SignatureHelp 无手动触发键、无重载切换、不显示参数文档；`Ctrl+Shift+Space` 被补全逻辑吞掉 | M7 | verified | semi_code_editor_test |
 | G-6.15 | P2 | B | 折叠控件、括号匹配高亮、颜色装饰器和链接状态未完成 | M7 | open | |
 | G-7.1 | P0 | A | 默认外观选项与上游不一致 | M1 | verified | reference_defaults_test |
 | G-7.2 | P1 | B | 26 个字段 vs 上游 180 个 option key，高影响力选项整族缺失 | M8 | open | |

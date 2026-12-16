@@ -1,7 +1,7 @@
 // Hover providers and one feature service that merges them.
 //
 // The provider receives the model, model position and a cancellation token;
-// providers are consulted in priority order and the first non-null result wins.
+// providers are consulted in priority order; all non-null results are merged.
 // Rendering is intentionally left to the widget layer (SemiCodeEditor).
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
@@ -29,7 +29,7 @@ abstract interface class HoverProvider {
 
 class HoverService {
   HoverService([LanguageFeatureRegistry<HoverProvider>? registry])
-      : registry = registry ?? LanguageFeatureRegistry<HoverProvider>();
+    : registry = registry ?? LanguageFeatureRegistry<HoverProvider>();
 
   final LanguageFeatureRegistry<HoverProvider> registry;
 
@@ -40,21 +40,30 @@ class HoverService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    for (final HoverProvider provider
-        in registry.providersFor(controller.languageId)) {
-      if (effectiveToken.isCancelled) return null;
+    final List<String> contents = <String>[];
+    Range? range;
+    for (final HoverProvider provider in registry.providersFor(
+      controller.languageId,
+    )) {
+      if (effectiveToken.isCancelled) break;
       try {
         final MonacoHover? result = await provider.provideHover(
           controller.model,
           position,
           effectiveToken,
         );
-        if (result != null && !effectiveToken.isCancelled) return result;
+        if (result != null &&
+            result.contents.isNotEmpty &&
+            !effectiveToken.isCancelled) {
+          contents.add(result.contents);
+          range ??= result.range;
+        }
       } catch (_) {
         // A failing provider must not take down other hover providers.
         continue;
       }
     }
-    return null;
+    if (contents.isEmpty) return null;
+    return MonacoHover(contents: contents.join('\n\n---\n\n'), range: range);
   }
 }
