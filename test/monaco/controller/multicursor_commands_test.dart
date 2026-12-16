@@ -10,25 +10,30 @@ Selection caret(int line, int column) =>
 Selection sel(int sl, int sc, int pl, int pc) => Selection(sl, sc, pl, pc);
 
 void main() {
-  test('insertCursorBelow adds a cursor on the next line and clamps its column', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\nx\nabcdef');
-    controller.setSelections(<Selection>[caret(1, 3)]);
-    controller.executeCommand('editor.action.insertCursorBelow');
-    expect(controller.selections, <Selection>[caret(1, 3), caret(2, 2)]);
+  test(
+    'insertCursorBelow adds a cursor on the next line and clamps its column',
+    () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc\nx\nabcdef',
+      );
+      controller.setSelections(<Selection>[caret(1, 3)]);
+      controller.executeCommand('editor.action.insertCursorBelow');
+      expect(controller.selections, <Selection>[caret(1, 3), caret(2, 2)]);
 
-    controller.executeCommand('editor.action.insertCursorBelow');
-    expect(controller.selections, <Selection>[
-      caret(1, 3),
-      caret(2, 2),
-      caret(3, 2),
-    ]);
-    controller.dispose();
-  });
+      controller.executeCommand('editor.action.insertCursorBelow');
+      expect(controller.selections, <Selection>[
+        caret(1, 3),
+        caret(2, 2),
+        caret(3, 2),
+      ]);
+      controller.dispose();
+    },
+  );
 
   test('insertCursorAbove adds a cursor on the previous line', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abc\ndef');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc\ndef',
+    );
     controller.setSelections(<Selection>[caret(2, 2)]);
     controller.executeCommand('editor.action.insertCursorAbove');
     expect(controller.selections, <Selection>[caret(2, 2), caret(1, 2)]);
@@ -39,8 +44,9 @@ void main() {
   });
 
   test('addSelectionToNextFindMatch adds occurrences of the selected text', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar foo foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar foo foo',
+    );
     controller.setSelections(<Selection>[sel(1, 1, 1, 4)]);
     controller.executeCommand('editor.action.addSelectionToNextFindMatch');
     expect(controller.selections, <Selection>[
@@ -52,18 +58,23 @@ void main() {
     controller.dispose();
   });
 
-  test('addSelectionToNextFindMatch selects the word first from an empty caret', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar foo');
-    controller.setSelections(<Selection>[caret(1, 2)]);
-    controller.executeCommand('editor.action.addSelectionToNextFindMatch');
-    expect(controller.selections, <Selection>[sel(1, 1, 1, 4)]);
-    controller.dispose();
-  });
+  test(
+    'addSelectionToNextFindMatch selects the word first from an empty caret',
+    () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo bar foo',
+      );
+      controller.setSelections(<Selection>[caret(1, 2)]);
+      controller.executeCommand('editor.action.addSelectionToNextFindMatch');
+      expect(controller.selections, <Selection>[sel(1, 1, 1, 4)]);
+      controller.dispose();
+    },
+  );
 
   test('selectHighlights selects all occurrences of the selection', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar foo foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar foo foo',
+    );
     controller.setSelections(<Selection>[sel(1, 1, 1, 4)]);
     controller.executeCommand('editor.action.selectHighlights');
     expect(controller.selections, <Selection>[
@@ -75,8 +86,9 @@ void main() {
   });
 
   test('cursorUndo and cursorRedo restore cursor selections', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'foo bar foo foo');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar foo foo',
+    );
     controller.setSelections(<Selection>[sel(1, 1, 1, 4)]);
     controller.executeCommand('editor.action.selectHighlights');
     expect(controller.selections, hasLength(3));
@@ -90,8 +102,9 @@ void main() {
   });
 
   test('column-select commands add cursors at the same column', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'abcde\nabcde\nabcde\nabcde');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcde\nabcde\nabcde\nabcde',
+    );
     controller.setSelections(<Selection>[caret(1, 3)]);
     controller.executeCommand('cursorColumnSelectDown');
     expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
@@ -105,22 +118,32 @@ void main() {
   });
 
   test('insertCursorAtEndOfEachLineSelected puts cursors at line ends', () {
-    final MonacoEditorController controller =
-        MonacoEditorController(text: 'a\nbb\nccc');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nbb\nccc',
+    );
     controller.setSelections(<Selection>[sel(1, 1, 2, 2)]);
-    controller.executeCommand('editor.action.insertCursorAtEndOfEachLineSelected');
+    controller.executeCommand(
+      'editor.action.insertCursorAtEndOfEachLineSelected',
+    );
     expect(controller.selections, <Selection>[caret(1, 2), caret(2, 3)]);
     controller.dispose();
   });
 
-  test('read-only still allows adding cursors but edits apply to none', () {
+  test('read-only blocks insertCursorAbove/Below', () {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'abc\ndef',
       options: MonacoEditorOptions(readOnly: true),
     );
     controller.setSelections(<Selection>[caret(1, 1)]);
-    expect(controller.executeCommand('editor.action.insertCursorBelow'), isTrue);
-    expect(controller.selections, hasLength(2));
+    expect(
+      controller.executeCommand('editor.action.insertCursorBelow'),
+      isFalse,
+    );
+    expect(
+      controller.executeCommand('editor.action.insertCursorAbove'),
+      isFalse,
+    );
+    expect(controller.selections, hasLength(1));
     controller.dispose();
   });
 }

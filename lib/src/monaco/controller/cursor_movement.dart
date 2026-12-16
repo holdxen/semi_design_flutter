@@ -76,6 +76,7 @@ Position moveCursor(
   CursorColumnMemory? memory,
   int viewportLines = 0,
   String wordSeparators = usualWordSeparators,
+  bool wordStartFast = true,
 }) {
   final int lineCount = document.getLineCount();
   final int line = position.lineNumber.clamp(1, lineCount);
@@ -116,6 +117,7 @@ Position moveCursor(
         Position(line, column),
         forward: false,
         wordSeparators: wordSeparators,
+        wordStartFast: wordStartFast,
       );
 
     case CursorMove.wordRight:
@@ -136,6 +138,7 @@ Position moveCursor(
         Position(line, column),
         forward: false,
         wordSeparators: wordSeparators,
+        wordStartFast: wordStartFast,
       );
 
     case CursorMove.wordRightSelect:
@@ -256,6 +259,7 @@ Position _seekWord(
   Position position, {
   required bool forward,
   required String wordSeparators,
+  bool wordStartFast = true,
 }) {
   final WordCharacterClassifier classifier = getMapForWordSeparators(
     wordSeparators,
@@ -267,7 +271,13 @@ Position _seekWord(
   if (forward) {
     return _seekWordForward(document, classifier, line, column);
   }
-  return _seekWordBackward(document, classifier, line, column);
+  return _seekWordBackward(
+    document,
+    classifier,
+    line,
+    column,
+    wordStartFast: wordStartFast,
+  );
 }
 
 Position _seekWordForward(
@@ -324,8 +334,9 @@ Position _seekWordBackward(
   Document document,
   WordCharacterClassifier classifier,
   int line,
-  int column,
-) {
+  int column, {
+  bool wordStartFast = true,
+}) {
   while (true) {
     // At the line's start the break is the boundary: land after the previous line's last
     // character. Continuing would then skip that whole word.
@@ -346,9 +357,25 @@ Position _seekWordBackward(
     // Phase 2: skip the run of one class, then stop.
     if (column - 1 > 0) {
       final int targetClass = classifier.get(text.codeUnitAt(column - 2));
+      final int runEnd = column;
       while (column - 1 > 0 &&
           classifier.get(text.codeUnitAt(column - 2)) == targetClass) {
         column--;
+      }
+      // 1:1: `WordStartFast` skips a single separator followed by a regular
+      // character (so `foo.bar` from after the `.` lands before `foo`).
+      if (wordStartFast &&
+          targetClass == WordCharacterClass.wordSeparator &&
+          runEnd - column == 1 &&
+          column > 1 &&
+          classifier.get(text.codeUnitAt(column - 2)) ==
+              WordCharacterClass.regular) {
+        column--;
+        while (column - 1 > 0 &&
+            classifier.get(text.codeUnitAt(column - 2)) ==
+                WordCharacterClass.regular) {
+          column--;
+        }
       }
     }
 

@@ -35,6 +35,20 @@ enum MonacoWordWrap { off, on, wordWrapColumn, bounded }
 /// Mirrors `editor.wrappingIndent`.
 enum MonacoWrappingIndent { none, same, indent, deepIndent }
 
+/// Mirrors `editor.multiCursorPaste`.
+enum MonacoMultiCursorPaste { spread, full }
+
+enum MonacoAutoClosingBehavior {
+  languageDefined,
+  always,
+  never,
+  beforeWhitespace,
+}
+
+enum MonacoAutoClosingOvertype { auto, always, never }
+
+enum MonacoAutoSurround { languageDefined, quotes, brackets, never }
+
 /// Mirrors `editor.renderWhitespace`.
 enum MonacoRenderWhitespace { none, boundary, selection, trailing, all }
 
@@ -58,6 +72,8 @@ class MonacoEditorOptions {
     this.wordWrap = MonacoWordWrap.off,
     this.wordWrapColumn = 80,
     this.wrappingIndent = MonacoWrappingIndent.none,
+    this.emptySelectionClipboard = true,
+    this.multiCursorPaste = MonacoMultiCursorPaste.spread,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
     this.lineNumbers = true,
@@ -66,7 +82,10 @@ class MonacoEditorOptions {
     this.showScrollbars = true,
     this.bracketPairColorization = true,
     this.autoIndent = true,
-    this.autoClosingBrackets = true,
+    this.autoClosingBrackets = MonacoAutoClosingBehavior.languageDefined,
+    this.autoClosingQuotes = MonacoAutoClosingBehavior.languageDefined,
+    this.autoClosingOvertype = MonacoAutoClosingOvertype.auto,
+    this.autoSurround = MonacoAutoSurround.languageDefined,
     this.placeholder,
     this.rulers = const <int>[],
     this.minimap = true,
@@ -125,6 +144,12 @@ class MonacoEditorOptions {
   /// `editor.wrappingIndent`.
   final MonacoWrappingIndent wrappingIndent;
 
+  /// `editor.emptySelectionClipboard`.
+  final bool emptySelectionClipboard;
+
+  /// `editor.multiCursorPaste`.
+  final MonacoMultiCursorPaste multiCursorPaste;
+
   /// `editor.scrollBeyondLastLine`.
   final bool scrollBeyondLastLine;
 
@@ -150,7 +175,16 @@ class MonacoEditorOptions {
   final bool autoIndent;
 
   /// Whether typing an opening bracket/quote inserts its closing pair (M3/M6).
-  final bool autoClosingBrackets;
+  final MonacoAutoClosingBehavior autoClosingBrackets;
+
+  /// `editor.autoClosingQuotes`.
+  final MonacoAutoClosingBehavior autoClosingQuotes;
+
+  /// `editor.autoClosingOvertype`.
+  final MonacoAutoClosingOvertype autoClosingOvertype;
+
+  /// `editor.autoSurround`.
+  final MonacoAutoSurround autoSurround;
 
   /// `editor.placeholder`: shown while the document is empty (M6).
   final String? placeholder;
@@ -191,6 +225,8 @@ class MonacoEditorOptions {
     MonacoWordWrap? wordWrap,
     int? wordWrapColumn,
     MonacoWrappingIndent? wrappingIndent,
+    bool? emptySelectionClipboard,
+    MonacoMultiCursorPaste? multiCursorPaste,
     bool? scrollBeyondLastLine,
     int? scrollBeyondLastColumn,
     bool? lineNumbers,
@@ -199,7 +235,10 @@ class MonacoEditorOptions {
     bool? showScrollbars,
     bool? bracketPairColorization,
     bool? autoIndent,
-    bool? autoClosingBrackets,
+    MonacoAutoClosingBehavior? autoClosingBrackets,
+    MonacoAutoClosingBehavior? autoClosingQuotes,
+    MonacoAutoClosingOvertype? autoClosingOvertype,
+    MonacoAutoSurround? autoSurround,
     Object? placeholder = _unset,
     List<int>? rulers,
     bool? minimap,
@@ -225,6 +264,9 @@ class MonacoEditorOptions {
       wordWrap: wordWrap ?? this.wordWrap,
       wordWrapColumn: wordWrapColumn ?? this.wordWrapColumn,
       wrappingIndent: wrappingIndent ?? this.wrappingIndent,
+      emptySelectionClipboard:
+          emptySelectionClipboard ?? this.emptySelectionClipboard,
+      multiCursorPaste: multiCursorPaste ?? this.multiCursorPaste,
       scrollBeyondLastLine: scrollBeyondLastLine ?? this.scrollBeyondLastLine,
       scrollBeyondLastColumn:
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
@@ -236,6 +278,10 @@ class MonacoEditorOptions {
           bracketPairColorization ?? this.bracketPairColorization,
       autoIndent: autoIndent ?? this.autoIndent,
       autoClosingBrackets: autoClosingBrackets ?? this.autoClosingBrackets,
+      autoClosingQuotes: autoClosingQuotes ?? this.autoClosingQuotes,
+      autoClosingOvertype:
+          autoClosingOvertype ?? this.autoClosingOvertype,
+      autoSurround: autoSurround ?? this.autoSurround,
       placeholder: identical(placeholder, _unset)
           ? this.placeholder
           : placeholder as String?,
@@ -265,6 +311,8 @@ class MonacoEditorOptions {
         other.wordWrap == wordWrap &&
         other.wordWrapColumn == wordWrapColumn &&
         other.wrappingIndent == wrappingIndent &&
+        other.emptySelectionClipboard == emptySelectionClipboard &&
+        other.multiCursorPaste == multiCursorPaste &&
         other.scrollBeyondLastLine == scrollBeyondLastLine &&
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&
@@ -274,6 +322,9 @@ class MonacoEditorOptions {
         other.bracketPairColorization == bracketPairColorization &&
         other.autoIndent == autoIndent &&
         other.autoClosingBrackets == autoClosingBrackets &&
+        other.autoClosingQuotes == autoClosingQuotes &&
+        other.autoClosingOvertype == autoClosingOvertype &&
+        other.autoSurround == autoSurround &&
         other.placeholder == placeholder &&
         _sameIntList(other.rulers, rulers) &&
         other.minimap == minimap &&

@@ -10,6 +10,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
 
 import '../controller/monaco_editor_controller.dart';
+import '../controller/editor_options.dart'
+    show
+        MonacoAutoClosingBehavior,
+        MonacoAutoClosingOvertype,
+        MonacoAutoSurround;
 import '../language/language_configuration.dart';
 import '../textbuffer/selection.dart';
 
@@ -77,20 +82,21 @@ class EditorInputBridge with TextInputClient {
   TextEditingValue _valueFromController() {
     final String text = controller.value;
     final int length = text.length;
-    final anchor = controller.model.getOffsetAt(
-      controller.primarySelection.getStartPosition().lineNumber,
-      controller.primarySelection.getStartPosition().column,
-    ).clamp(0, length);
-    final extent = controller.model.getOffsetAt(
-      controller.primarySelection.getPosition().lineNumber,
-      controller.primarySelection.getPosition().column,
-    ).clamp(0, length);
+    final anchor = controller.model
+        .getOffsetAt(
+          controller.primarySelection.getStartPosition().lineNumber,
+          controller.primarySelection.getStartPosition().column,
+        )
+        .clamp(0, length);
+    final extent = controller.model
+        .getOffsetAt(
+          controller.primarySelection.getPosition().lineNumber,
+          controller.primarySelection.getPosition().column,
+        )
+        .clamp(0, length);
     return TextEditingValue(
       text: text,
-      selection: TextSelection(
-        baseOffset: anchor,
-        extentOffset: extent,
-      ),
+      selection: TextSelection(baseOffset: anchor, extentOffset: extent),
     );
   }
 
@@ -133,8 +139,7 @@ class EditorInputBridge with TextInputClient {
     final int extent = selection.isValid
         ? selection.extentOffset.clamp(0, length)
         : length;
-    final bool wasComposing =
-        _composing.isValid && !_composing.isCollapsed;
+    final bool wasComposing = _composing.isValid && !_composing.isCollapsed;
     final bool composingNow =
         value.composing.isValid && !value.composing.isCollapsed;
 
@@ -145,7 +150,7 @@ class EditorInputBridge with TextInputClient {
     if (!wasComposing && !composingNow) {
       final ({String text, TextSelection selection})? adjusted =
           _adjustOvertype(oldText: controller.value, value: value) ??
-              _autoClose(oldText: controller.value, value: value);
+          _autoClose(oldText: controller.value, value: value);
       if (adjusted != null) {
         adjustedText = adjusted.text;
         adjustedAnchor = adjusted.selection.baseOffset;
@@ -199,16 +204,21 @@ class EditorInputBridge with TextInputClient {
       oldSelection.endColumn,
     );
     if (oldStart != oldEnd) return null;
-    final int newCaret =
-        selection.extentOffset.clamp(0, value.text.length);
+    final int newCaret = selection.extentOffset.clamp(0, value.text.length);
     if (newCaret <= oldStart) return null;
     final String inserted = value.text.substring(oldStart, newCaret);
     if (inserted.isEmpty) return null;
+    // Overtype replaces only within the initial line; Enter inserts a newline.
+    if (inserted.contains('\n')) return null;
     final String oldTail = oldText.substring(oldStart);
     if (oldTail.isEmpty) return null;
-    final int removeCount =
-        inserted.length < oldTail.length ? inserted.length : oldTail.length;
-    final String adjusted = oldText.substring(0, oldStart) +
+    final int lineBreak = oldTail.indexOf('\n');
+    final int onLineLength = lineBreak == -1 ? oldTail.length : lineBreak;
+    final int removeCount = inserted.length < onLineLength
+        ? inserted.length
+        : onLineLength;
+    final String adjusted =
+        oldText.substring(0, oldStart) +
         inserted +
         oldTail.substring(removeCount);
     return (
@@ -221,8 +231,11 @@ class EditorInputBridge with TextInputClient {
     required String oldText,
     required TextEditingValue value,
   }) {
-    if (!controller.options.autoClosingBrackets) return null;
-    final pairs = controller.languageConfiguration?.autoClosingPairs ??
+    // Multi-cursor auto-closing is applied per cursor by the controller, since
+    // the platform text only mirrors the primary cursor.
+    if (controller.selections.length > 1) return null;
+    final pairs =
+        controller.languageConfiguration?.autoClosingPairs ??
         const <CharacterPair>[];
     if (pairs.isEmpty) return null;
     final String newText = value.text;
@@ -231,8 +244,10 @@ class EditorInputBridge with TextInputClient {
     if (!platformSelection.isValid || !platformSelection.isCollapsed) {
       return null;
     }
-    final int newCaret =
-        platformSelection.extentOffset.clamp(0, newText.length);
+    final int newCaret = platformSelection.extentOffset.clamp(
+      0,
+      newText.length,
+    );
 
     final Selection oldSelection = controller.primarySelection;
     final int oldStart = controller.model.getOffsetAt(
@@ -252,8 +267,9 @@ class EditorInputBridge with TextInputClient {
       // Typing an opening token over a selection wraps the selection.
       if (removed.isNotEmpty) {
         for (final CharacterPair pair in pairs) {
-          if (pair.open == inserted) {
-            final String adjusted = oldText.substring(0, oldStart) +
+          if (pair.open == inserted && _allowsSurround(pair)) {
+            final String adjusted =
+                oldText.substring(0, oldStart) +
                 pair.open +
                 removed +
                 pair.close +
@@ -271,6 +287,9 @@ class EditorInputBridge with TextInputClient {
       // Skip over a matching closing token already in front of the caret.
       for (final CharacterPair pair in pairs) {
         if (pair.close == inserted &&
+            controller.options.autoClosingOvertype !=
+                MonacoAutoClosingOvertype.never &&
+            _allowsAutoClose(pair, oldText, oldEnd) &&
             oldText.startsWith(pair.close, oldEnd)) {
           final int caret = oldEnd + pair.close.length;
           return (
@@ -281,13 +300,15 @@ class EditorInputBridge with TextInputClient {
       }
       for (final CharacterPair pair in pairs) {
         if (pair.open != inserted) continue;
+        if (!_allowsAutoClose(pair, oldText, oldEnd)) continue;
         if (oldText.startsWith(pair.close, oldEnd)) {
           return (
             text: newText,
             selection: TextSelection.collapsed(offset: newCaret),
           );
         }
-        final String adjusted = newText.substring(0, newCaret) +
+        final String adjusted =
+            newText.substring(0, newCaret) +
             pair.close +
             newText.substring(newCaret);
         return (
@@ -300,14 +321,19 @@ class EditorInputBridge with TextInputClient {
 
     if (newCaret < oldStart && oldStart == oldEnd) {
       final String removed = oldText.substring(newCaret, oldStart);
-      final bool matchesBackspace = newText ==
+      final bool matchesBackspace =
+          newText ==
           oldText.substring(0, newCaret) + oldText.substring(oldStart);
       if (matchesBackspace) {
         for (final CharacterPair pair in pairs) {
           if (removed == pair.open &&
+              controller.options.autoClosingOvertype !=
+                  MonacoAutoClosingOvertype.never &&
+              _allowsAutoClose(pair, oldText, oldStart) &&
               pair.open.isNotEmpty &&
               oldText.startsWith(pair.close, oldStart)) {
-            final String adjusted = oldText.substring(0, newCaret) +
+            final String adjusted =
+                oldText.substring(0, newCaret) +
                 oldText.substring(oldStart + pair.close.length);
             return (
               text: adjusted,
@@ -318,6 +344,33 @@ class EditorInputBridge with TextInputClient {
       }
     }
     return null;
+  }
+
+  bool _allowsAutoClose(
+    CharacterPair pair,
+    String oldText,
+    int caretOffset,
+  ) {
+    final bool isQuote = pair.open == pair.close;
+    final MonacoAutoClosingBehavior mode = isQuote
+        ? controller.options.autoClosingQuotes
+        : controller.options.autoClosingBrackets;
+    if (mode == MonacoAutoClosingBehavior.never) return false;
+    if (mode == MonacoAutoClosingBehavior.beforeWhitespace &&
+        caretOffset < oldText.length) {
+      final int c = oldText.codeUnitAt(caretOffset);
+      if (c != 0x20 && c != 0x09 && c != 0x0A && c != 0x0D) return false;
+    }
+    return true;
+  }
+
+  bool _allowsSurround(CharacterPair pair) {
+    final MonacoAutoSurround surround = controller.options.autoSurround;
+    if (surround == MonacoAutoSurround.never) return false;
+    final bool isQuote = pair.open == pair.close;
+    if (surround == MonacoAutoSurround.brackets && isQuote) return false;
+    if (surround == MonacoAutoSurround.quotes && !isQuote) return false;
+    return _allowsAutoClose(pair, '', 0);
   }
 
   @override

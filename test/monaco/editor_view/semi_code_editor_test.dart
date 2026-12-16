@@ -685,13 +685,15 @@ void main() {
     expect(find.byKey(const ValueKey<String>('monaco-rulers')), findsNothing);
   });
 
-  testWidgets('autoClosingBrackets: false leaves typed brackets alone', (
+  testWidgets('autoClosingBrackets: never leaves typed brackets alone', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
       text: '',
       languageId: 'dart',
-      options: MonacoEditorOptions(autoClosingBrackets: false),
+      options: MonacoEditorOptions(
+        autoClosingBrackets: MonacoAutoClosingBehavior.never,
+      ),
     );
     final FocusNode focus = FocusNode();
     addTearDown(controller.dispose);
@@ -2355,6 +2357,27 @@ void inputTests() {
     _input(tester, 'aXbc', caret: 2);
     await tester.pump();
     expect(controller.value, 'aXc');
+    expect(controller.primarySelection.getPosition(), const Position(1, 3));
+  });
+
+  testWidgets('overtype at line end does not delete the line break', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nb',
+      options: MonacoEditorOptions(overtype: true),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+
+    await _pumpEditor(tester, controller, focus);
+    _input(tester, 'aX\nb', caret: 2);
+    await tester.pump();
+    expect(controller.value, 'aX\nb');
     expect(controller.primarySelection.getPosition(), const Position(1, 3));
   });
 

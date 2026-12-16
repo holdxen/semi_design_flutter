@@ -28,29 +28,41 @@ void main() {
   test('copy writes the selected text', () async {
     controller = MonacoEditorController(text: 'abcdef', clipboard: clipboard);
     controller.setSelections(<Selection>[sel(1, 2, 1, 5)]);
-    expect(controller.executeCommand('editor.action.clipboardCopyAction'), isTrue);
+    expect(
+      controller.executeCommand('editor.action.clipboardCopyAction'),
+      isTrue,
+    );
     await settle();
     expect(await clipboard.readText(), 'bcd');
     expect(controller.value, 'abcdef');
   });
 
-  test('copy with an empty selection copies the line including its break', () async {
-    controller = MonacoEditorController(text: 'one\ntwo', clipboard: clipboard);
-    controller.setSelections(<Selection>[caret(1, 2)]);
-    controller.executeCommand('editor.action.clipboardCopyAction');
-    await settle();
-    expect(await clipboard.readText(), 'one\n');
+  test(
+    'copy with an empty selection copies the line including its break',
+    () async {
+      controller = MonacoEditorController(
+        text: 'one\ntwo',
+        clipboard: clipboard,
+      );
+      controller.setSelections(<Selection>[caret(1, 2)]);
+      controller.executeCommand('editor.action.clipboardCopyAction');
+      await settle();
+      expect(await clipboard.readText(), 'one\n');
 
-    controller.setSelections(<Selection>[caret(2, 2)]);
-    controller.executeCommand('editor.action.clipboardCopyAction');
-    await settle();
-    expect(await clipboard.readText(), 'two');
-  });
+      controller.setSelections(<Selection>[caret(2, 2)]);
+      controller.executeCommand('editor.action.clipboardCopyAction');
+      await settle();
+      expect(await clipboard.readText(), 'two');
+    },
+  );
 
   test('cut deletes the selection, writes it, and is undoable', () async {
     controller = MonacoEditorController(text: 'abcdef', clipboard: clipboard);
     controller.setSelections(<Selection>[sel(1, 2, 1, 5)]);
-    expect(controller.executeCommand('editor.action.clipboardCutAction'), isTrue);
+    expect(
+      controller.executeCommand('editor.action.clipboardCutAction'),
+      isTrue,
+    );
     await settle();
     expect(await clipboard.readText(), 'bcd');
     expect(controller.value, 'aef');
@@ -75,7 +87,10 @@ void main() {
     await clipboard.writeText('XY');
     controller = MonacoEditorController(text: 'ab', clipboard: clipboard);
     controller.setSelections(<Selection>[caret(1, 2)]);
-    expect(controller.executeCommand('editor.action.clipboardPasteAction'), isTrue);
+    expect(
+      controller.executeCommand('editor.action.clipboardPasteAction'),
+      isTrue,
+    );
     await settle();
     expect(controller.value, 'aXYb');
     expect(controller.primarySelection, caret(1, 4));
@@ -132,9 +147,18 @@ void main() {
       options: MonacoEditorOptions(readOnly: true),
     );
     controller.setSelections(<Selection>[caret(1, 2)]);
-    expect(controller.executeCommand('editor.action.clipboardCopyAction'), isTrue);
-    expect(controller.executeCommand('editor.action.clipboardCutAction'), isFalse);
-    expect(controller.executeCommand('editor.action.clipboardPasteAction'), isFalse);
+    expect(
+      controller.executeCommand('editor.action.clipboardCopyAction'),
+      isTrue,
+    );
+    expect(
+      controller.executeCommand('editor.action.clipboardCutAction'),
+      isFalse,
+    );
+    expect(
+      controller.executeCommand('editor.action.clipboardPasteAction'),
+      isFalse,
+    );
     expect(controller.executeCommand('deleteLeft'), isFalse);
     expect(controller.value, 'abc');
   });
@@ -172,13 +196,30 @@ void main() {
     controller.value = 'hello world';
     controller.setSelections(<Selection>[caret(1, 1)]);
     controller.executeCommand('deleteWordRight');
-    expect(controller.value, 'world');
+    expect(controller.value, ' world');
 
     // A non-empty selection is deleted as a selection, not a word.
     controller.value = 'one two three';
     controller.setSelections(<Selection>[sel(1, 5, 1, 9)]);
     controller.executeCommand('deleteWordLeft');
     expect(controller.value, 'one three');
+  });
+
+  test('deleteWord uses whitespace heuristics and auto-closing pairs', () {
+    controller = MonacoEditorController(text: 'foo   bar');
+    controller.setSelections(<Selection>[caret(1, 7)]);
+    controller.executeCommand('deleteWordLeft');
+    expect(controller.value, 'foobar');
+
+    controller.value = 'foo   bar';
+    controller.setSelections(<Selection>[caret(1, 4)]);
+    controller.executeCommand('deleteWordRight');
+    expect(controller.value, 'foobar');
+
+    controller = MonacoEditorController(text: '()', languageId: 'dart');
+    controller.setSelections(<Selection>[caret(1, 2)]);
+    controller.executeCommand('deleteWordLeft');
+    expect(controller.value, '');
   });
 
   test('tab inserts spaces to the next stop or a literal tab', () {
@@ -213,9 +254,59 @@ void main() {
 
   test('clipboard commands are unavailable without a clipboard service', () {
     controller = MonacoEditorController(text: 'abc');
-    expect(controller.executeCommand('editor.action.clipboardCopyAction'), isFalse);
+    expect(
+      controller.executeCommand('editor.action.clipboardCopyAction'),
+      isFalse,
+    );
     expect(controller.executeCommand('deleteLeft'), isTrue);
   });
+
+  test(
+    'copying an empty selection pastes the whole line at line start',
+    () async {
+      controller = MonacoEditorController(
+        text: 'foo\nbar',
+        clipboard: clipboard,
+      );
+      controller.setSelections(<Selection>[caret(1, 2)]);
+      controller.executeCommand('editor.action.clipboardCopyAction');
+      await settle();
+      expect(clipboard.text, 'foo\n');
+
+      controller.setSelections(<Selection>[caret(2, 2)]);
+      controller.executeCommand('editor.action.clipboardPasteAction');
+      await settle();
+      expect(controller.value, 'foo\nfoo\nbar');
+    },
+  );
+
+  test('multi-cursor paste distributes copied lines to cursors', () async {
+    controller = MonacoEditorController(
+      text: 'X\nY\na\nb',
+      clipboard: clipboard,
+    );
+    controller.setSelections(<Selection>[sel(1, 1, 1, 2), sel(2, 1, 2, 2)]);
+    controller.executeCommand('editor.action.clipboardCopyAction');
+    await settle();
+    expect(clipboard.text, 'X\nY');
+
+    controller.setSelections(<Selection>[caret(3, 1), caret(4, 1)]);
+    controller.executeCommand('editor.action.clipboardPasteAction');
+    await settle();
+    expect(controller.value, 'X\nY\nXa\nYb');
+  });
+
+  test(
+    'spread paste distributes matching line counts without metadata',
+    () async {
+      clipboard = MemoryMonacoClipboard('X\nY');
+      controller = MonacoEditorController(text: 'a\nb', clipboard: clipboard);
+      controller.setSelections(<Selection>[caret(1, 1), caret(2, 1)]);
+      controller.executeCommand('editor.action.clipboardPasteAction');
+      await settle();
+      expect(controller.value, 'Xa\nYb');
+    },
+  );
 }
 
 bool _disposed(MonacoEditorController controller) {
