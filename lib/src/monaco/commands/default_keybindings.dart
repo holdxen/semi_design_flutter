@@ -41,6 +41,24 @@ List<KeybindingRule> defaultMonacoKeybindings({
     add(_withShift(chord), selectCommand);
   }
 
+  void addWhen(
+    EditorKeyChord chord,
+    String command,
+    String when, {
+    int weight = 0,
+  }) {
+    rules.add(KeybindingRule(chord, command, when: when, weight: weight));
+  }
+
+  void addChord(
+    EditorKeyChord first,
+    EditorKeyChord second,
+    String command,
+    String when,
+  ) {
+    rules.add(KeybindingRule(first, command, when: when, nextChord: second));
+  }
+
   EditorKeyChord ctrlCmd(
     EditorKey key, {
     bool shift = false,
@@ -143,8 +161,41 @@ List<KeybindingRule> defaultMonacoKeybindings({
     add(_c(EditorKey.backspace, ctrl: true), 'deleteWordLeft');
     add(_c(EditorKey.delete, ctrl: true), 'deleteWordRight');
   }
-  add(_c(EditorKey.tab), 'tab');
-  add(_c(EditorKey.tab, shift: true), 'outdent');
+  addWhen(
+    _c(EditorKey.tab),
+    'tab',
+    'editorTextFocus && !editorReadonly && !editorTabMovesFocus',
+  );
+  addWhen(
+    _c(EditorKey.tab, shift: true),
+    'outdent',
+    'editorTextFocus && !editorReadonly && !editorTabMovesFocus',
+  );
+  addWhen(
+    ctrlCmd(EditorKey.bracketRight),
+    'editor.action.indentLines',
+    'editorTextFocus && !editorReadonly',
+  );
+  addWhen(
+    ctrlCmd(EditorKey.bracketLeft),
+    'editor.action.outdentLines',
+    'editorTextFocus && !editorReadonly',
+  );
+  addWhen(
+    ctrlCmd(EditorKey.backslash, shift: true),
+    'editor.action.jumpToBracket',
+    'editorTextFocus',
+  );
+  addWhen(
+    ctrlCmd(EditorKey.enter),
+    'editor.action.insertLineAfter',
+    'editorTextFocus && !editorReadonly',
+  );
+  addWhen(
+    ctrlCmd(EditorKey.enter, shift: true),
+    'editor.action.insertLineBefore',
+    'editorTextFocus && !editorReadonly',
+  );
 
   // Comments.
   if (linux) {
@@ -158,7 +209,46 @@ List<KeybindingRule> defaultMonacoKeybindings({
       'editor.action.blockComment',
     );
   }
-  add(ctrlCmd(EditorKey.slash), 'editor.action.commentLine');
+  addWhen(
+    ctrlCmd(EditorKey.slash),
+    'editor.action.commentLine',
+    'editorTextFocus && !editorReadonly',
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyC),
+    'editor.action.addCommentLine',
+    'editorTextFocus && !editorReadonly',
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyU),
+    'editor.action.removeCommentLine',
+    'editorTextFocus && !editorReadonly',
+  );
+
+  // Scroll commands (executed by the view).
+  addWhen(_c(EditorKey.arrowUp, ctrl: true), 'scrollLineUp', 'textInputFocus');
+  addWhen(
+    _c(EditorKey.arrowDown, ctrl: true),
+    'scrollLineDown',
+    'textInputFocus',
+  );
+  if (mac) {
+    addWhen(_c(EditorKey.pageUp, meta: true), 'scrollPageUp', 'textInputFocus');
+    addWhen(
+      _c(EditorKey.pageDown, meta: true),
+      'scrollPageDown',
+      'textInputFocus',
+    );
+  } else {
+    addWhen(_c(EditorKey.pageUp, alt: true), 'scrollPageUp', 'textInputFocus');
+    addWhen(
+      _c(EditorKey.pageDown, alt: true),
+      'scrollPageDown',
+      'textInputFocus',
+    );
+  }
 
   // Lines.
   add(ctrlCmd(EditorKey.keyK, shift: true), 'editor.action.deleteLines');
@@ -230,25 +320,75 @@ List<KeybindingRule> defaultMonacoKeybindings({
   add(ctrlCmd(EditorKey.keyL, shift: true), 'editor.action.selectHighlights');
   add(ctrlCmd(EditorKey.keyU), 'cursorUndo');
   if (!linux) {
-    // Linux enters column selection via a mode switch (Shift+Alt+Arrow is the
-    // add-cursor chord there), so these always-on chords are mac/win only.
-    add(
+    addWhen(
       ctrlCmd(EditorKey.arrowUp, shift: true, alt: true),
       'cursorColumnSelectUp',
+      'textInputFocus',
     );
-    add(
+    addWhen(
       ctrlCmd(EditorKey.arrowDown, shift: true, alt: true),
       'cursorColumnSelectDown',
+      'textInputFocus',
     );
-    add(
+    addWhen(
+      ctrlCmd(EditorKey.arrowLeft, shift: true, alt: true),
+      'cursorColumnSelectLeft',
+      'textInputFocus',
+    );
+    addWhen(
+      ctrlCmd(EditorKey.arrowRight, shift: true, alt: true),
+      'cursorColumnSelectRight',
+      'textInputFocus',
+    );
+    addWhen(
       ctrlCmd(EditorKey.pageUp, shift: true, alt: true),
       'cursorColumnSelectPageUp',
+      'textInputFocus',
     );
-    add(
+    addWhen(
       ctrlCmd(EditorKey.pageDown, shift: true, alt: true),
       'cursorColumnSelectPageDown',
+      'textInputFocus',
     );
   }
+  // `editor.columnSelection`: Shift+arrows grow a rectangular selection.
+  const String columnModeWhen = 'editorColumnSelection && textInputFocus';
+  addWhen(
+    _c(EditorKey.arrowUp, shift: true),
+    'cursorColumnSelectUp',
+    columnModeWhen,
+    weight: 1,
+  );
+  addWhen(
+    _c(EditorKey.arrowDown, shift: true),
+    'cursorColumnSelectDown',
+    columnModeWhen,
+    weight: 1,
+  );
+  addWhen(
+    _c(EditorKey.arrowLeft, shift: true),
+    'cursorColumnSelectLeft',
+    columnModeWhen,
+    weight: 1,
+  );
+  addWhen(
+    _c(EditorKey.arrowRight, shift: true),
+    'cursorColumnSelectRight',
+    columnModeWhen,
+    weight: 1,
+  );
+  addWhen(
+    _c(EditorKey.pageUp, shift: true),
+    'cursorColumnSelectPageUp',
+    columnModeWhen,
+    weight: 1,
+  );
+  addWhen(
+    _c(EditorKey.pageDown, shift: true),
+    'cursorColumnSelectPageDown',
+    columnModeWhen,
+    weight: 1,
+  );
 
   // Smart select.
   if (mac) {

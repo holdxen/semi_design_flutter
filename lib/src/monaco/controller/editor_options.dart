@@ -77,6 +77,7 @@ class MonacoEditorOptions {
     this.wrappingIndent = MonacoWrappingIndent.none,
     this.emptySelectionClipboard = true,
     this.multiCursorPaste = MonacoMultiCursorPaste.spread,
+    this.columnSelection = false,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
     this.lineNumbers = true,
@@ -152,6 +153,9 @@ class MonacoEditorOptions {
 
   /// `editor.multiCursorPaste`.
   final MonacoMultiCursorPaste multiCursorPaste;
+
+  /// `editor.columnSelection`.
+  final bool columnSelection;
 
   /// `editor.scrollBeyondLastLine`.
   final bool scrollBeyondLastLine;
@@ -230,6 +234,7 @@ class MonacoEditorOptions {
     MonacoWrappingIndent? wrappingIndent,
     bool? emptySelectionClipboard,
     MonacoMultiCursorPaste? multiCursorPaste,
+    bool? columnSelection,
     bool? scrollBeyondLastLine,
     int? scrollBeyondLastColumn,
     bool? lineNumbers,
@@ -270,6 +275,7 @@ class MonacoEditorOptions {
       emptySelectionClipboard:
           emptySelectionClipboard ?? this.emptySelectionClipboard,
       multiCursorPaste: multiCursorPaste ?? this.multiCursorPaste,
+      columnSelection: columnSelection ?? this.columnSelection,
       scrollBeyondLastLine: scrollBeyondLastLine ?? this.scrollBeyondLastLine,
       scrollBeyondLastColumn:
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
@@ -315,6 +321,7 @@ class MonacoEditorOptions {
         other.wrappingIndent == wrappingIndent &&
         other.emptySelectionClipboard == emptySelectionClipboard &&
         other.multiCursorPaste == multiCursorPaste &&
+        other.columnSelection == columnSelection &&
         other.scrollBeyondLastLine == scrollBeyondLastLine &&
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&

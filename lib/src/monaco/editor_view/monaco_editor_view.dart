@@ -415,6 +415,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   Position? _columnDragStart;
   bool _isColumnDragging = false;
 
+  /// First chord of a pending multi-chord binding (e.g. `Ctrl+K`).
+  EditorKeyChord? _pendingChord;
+
   @override
   void initState() {
     super.initState();
@@ -719,20 +722,25 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (controller != null) {
       final EditorKeyChord? chord = chordForKeyboardEvent(event);
       if (chord != null) {
-        final ContextKeyService context = ContextKeyService(<String, Object?>{
-          'editorTextFocus': _focus.hasFocus,
-          'editorReadOnly': controller.readOnly,
-        });
-        final String? command = _keybindingResolver.resolve(chord, context);
-        if (command != null) {
-          final int viewportLines = widget.metrics.lineHeight <= 0
-              ? 0
-              : (_lastViewportHeight / widget.metrics.lineHeight).floor();
-          final bool handled = controller.executeCommand(
-            command,
-            <String, Object>{'viewportLines': viewportLines},
+        final ContextKeyService context = _keyContext(controller);
+        final EditorKeyChord? pending = _pendingChord;
+        if (pending != null) {
+          _pendingChord = null;
+          final String? chained = _keybindingResolver.resolveSequence(
+            <EditorKeyChord>[pending, chord],
+            context,
           );
-          if (handled) return KeyEventResult.handled;
+          if (chained != null && _runResolvedCommand(chained, controller)) {
+            return KeyEventResult.handled;
+          }
+        }
+        if (_keybindingResolver.startsSequence(chord, context)) {
+          _pendingChord = chord;
+          return KeyEventResult.handled;
+        }
+        final String? command = _keybindingResolver.resolve(chord, context);
+        if (command != null && _runResolvedCommand(command, controller)) {
+          return KeyEventResult.handled;
         }
       }
     }
@@ -794,6 +802,61 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     restartCaretBlink();
     _publishSelection();
     return KeyEventResult.handled;
+  }
+
+  ContextKeyService _keyContext(MonacoEditorController controller) {
+    final List<Selection> selections = controller.selections;
+    return ContextKeyService(<String, Object?>{
+      'editorTextFocus': _focus.hasFocus,
+      'textInputFocus': _focus.hasFocus,
+      'editorFocus': _focus.hasFocus,
+      'editorReadOnly': controller.readOnly,
+      'writable': !controller.readOnly,
+      'editorHasSelection': selections.any(
+        (Selection s) =>
+            s.startLineNumber != s.endLineNumber ||
+            s.startColumn != s.endColumn,
+      ),
+      'editorHasMultipleSelections': selections.length > 1,
+      'columnSelection': controller.options.columnSelection,
+      'editorColumnSelection': controller.options.columnSelection,
+      'editorTabMovesFocus': false,
+      'tabDoesNotMoveFocus': true,
+      'editorLangId': controller.languageId,
+    });
+  }
+
+  bool _runResolvedCommand(String command, MonacoEditorController controller) {
+    if (_handleScrollCommand(command)) return true;
+    final int viewportLines = widget.metrics.lineHeight <= 0
+        ? 0
+        : (_lastViewportHeight / widget.metrics.lineHeight).floor();
+    return controller.executeCommand(command, <String, Object>{
+      'viewportLines': viewportLines,
+    });
+  }
+
+  bool _handleScrollCommand(String command) {
+    final double lineHeight = widget.metrics.lineHeight;
+    final double page = (_scroll.viewportHeight - lineHeight).clamp(
+      lineHeight,
+      double.infinity,
+    );
+    switch (command) {
+      case 'scrollLineUp':
+        _scroll.scrollBy(dy: -lineHeight);
+        return true;
+      case 'scrollLineDown':
+        _scroll.scrollBy(dy: lineHeight);
+        return true;
+      case 'scrollPageUp':
+        _scroll.scrollBy(dy: -page);
+        return true;
+      case 'scrollPageDown':
+        _scroll.scrollBy(dy: page);
+        return true;
+    }
+    return false;
   }
 
   /// The move a key combination expresses, or null.
@@ -910,22 +973,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   void _handleTapDown(Offset localPosition) {
     final DateTime now = DateTime.now();
     final Position? target = _modelPositionAt(localPosition);
-    // Alt/Option+click adds a cursor at the target instead of replacing the
-    // selection (Monaco's default multiCursorModifier). The controller owns the
-    // cursor set; the view mirrors it through the controller listener.
     final Set<LogicalKeyboardKey> pressedKeys =
         HardwareKeyboard.instance.logicalKeysPressed;
     final bool altPressed =
         pressedKeys.contains(LogicalKeyboardKey.altLeft) ||
         pressedKeys.contains(LogicalKeyboardKey.altRight);
-    if (altPressed && widget.controller != null && target != null) {
-      final MonacoEditorController controller = widget.controller!;
-      controller.setSelections(<Selection>[
-        ...controller.selections,
-        Selection.collapsed(target),
-      ]);
-      return;
-    }
     final bool sameTarget = target != null && target == _lastClickTarget;
     final bool inTime = now.difference(_lastClickTime) <= _multiClickInterval;
 
@@ -936,6 +988,54 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     _clickCount = sameTarget && inTime ? _clickCount + 1 : 1;
     _lastClickTarget = target;
     _lastClickTime = now;
+
+    // Alt/Option+click is Monaco's multi-cursor modifier:
+    // single click toggles a cursor, double/triple click update the last cursor.
+    if (altPressed && widget.controller != null && target != null) {
+      final MonacoEditorController controller = widget.controller!;
+      if (controller.readOnly) return;
+      if (_clickCount >= 4) {
+        _selectAll();
+        return;
+      }
+      if (_clickCount == 3) {
+        _replaceLastCursorWithRange(
+          controller,
+          lineRangeAt(widget.document, target),
+        );
+        return;
+      }
+      if (_clickCount == 2) {
+        final PositionRange? range = wordRangeAt(widget.document, target);
+        if (range != null) {
+          _replaceLastCursorWithRange(controller, range);
+        }
+        return;
+      }
+      final List<Selection> selections = controller.selections;
+      if (selections.length > 1) {
+        final int targetOffset = widget.document.getOffsetAt(
+          target.lineNumber,
+          target.column,
+        );
+        for (final Selection selection in selections) {
+          final ({int start, int end}) offsets = _offsetsOf(selection);
+          if (targetOffset >= offsets.start && targetOffset <= offsets.end) {
+            controller.setSelections(
+              selections
+                  .where((Selection s) => !identical(s, selection))
+                  .toList(),
+            );
+            return;
+          }
+        }
+      }
+      controller.setSelections(<Selection>[
+        ...selections,
+        Selection.collapsed(target),
+      ]);
+      return;
+    }
 
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
@@ -955,6 +1055,38 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // extends to the click point, which is Monaco's `inSelectionMode`.
         _reportCaretAt(localPosition, extend: shift);
     }
+  }
+
+  ({int start, int end}) _offsetsOf(Selection selection) {
+    final int start = widget.document.getOffsetAt(
+      selection.startLineNumber,
+      selection.startColumn,
+    );
+    final int end = widget.document.getOffsetAt(
+      selection.endLineNumber,
+      selection.endColumn,
+    );
+    return (start: start, end: end);
+  }
+
+  void _replaceLastCursorWithRange(
+    MonacoEditorController controller,
+    PositionRange range,
+  ) {
+    final Selection selection = Selection(
+      range.start.lineNumber,
+      range.start.column,
+      range.end.lineNumber,
+      range.end.column,
+    );
+    final List<Selection> current = controller.selections;
+    final List<Selection> next = List<Selection>.of(current);
+    if (next.isEmpty) {
+      next.add(selection);
+    } else {
+      next[next.length - 1] = selection;
+    }
+    controller.setSelections(next);
   }
 
   /// Selects the whole document.

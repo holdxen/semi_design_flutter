@@ -165,4 +165,33 @@ void main() {
     );
     expect(controller.value, 'a() b() c');
   });
+
+  test('jumpToBracket moves between matching brackets', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo(bar)',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[caret(1, 4)]);
+    controller.executeCommand('editor.action.jumpToBracket');
+    expect(controller.primarySelection, caret(1, 8));
+    controller.executeCommand('editor.action.jumpToBracket');
+    expect(controller.primarySelection, caret(1, 4));
+  });
+
+  test('insertLineBefore and insertLineAfter keep line indentation', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '  foo',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[caret(1, 4)]);
+    controller.executeCommand('editor.action.insertLineBefore');
+    expect(controller.value, '  \n  foo');
+    expect(controller.primarySelection, caret(1, 3));
+
+    controller.value = '  foo';
+    controller.setSelections(<Selection>[caret(1, 4)]);
+    controller.executeCommand('editor.action.insertLineAfter');
+    expect(controller.value, '  foo\n  ');
+    expect(controller.primarySelection, caret(2, 3));
+  });
 }

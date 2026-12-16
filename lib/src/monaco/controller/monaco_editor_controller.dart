@@ -17,6 +17,7 @@ import 'dart:async';
 
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
+import '../editor_view/bracket_matcher.dart';
 import '../editor_view/view_model.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/model_types.dart';
@@ -225,6 +226,11 @@ class _MonacoEditorController implements MonacoEditorController {
   final List<List<Selection>> _cursorRedoStack = <List<Selection>>[];
   List<Selection> _lastCursorSelection = const <Selection>[];
   bool _replayingCursorHistory = false;
+  int _columnSelectFromLine = 1;
+  int _columnSelectToLine = 1;
+  int _columnSelectFromColumn = 1;
+  int _columnSelectToColumn = 1;
+  List<Selection>? _columnSelectLastSelections;
   String? _lastClipboardText;
   bool _lastClipboardFromEmptySelection = false;
   List<String>? _lastClipboardMulticursorText;
@@ -751,6 +757,21 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register('tab', (Object? _) => _insertTab(), allowReadOnly: false);
     _register(
+      'editor.action.insertLineBefore',
+      (Object? _) => _insertLine(before: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.insertLineAfter',
+      (Object? _) => _insertLine(before: false),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.jumpToBracket',
+      (Object? _) => _jumpToBracket(),
+      allowReadOnly: true,
+    );
+    _register(
       'editor.action.insertNewline',
       (Object? _) => _insertNewline(),
       allowReadOnly: false,
@@ -897,31 +918,39 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register(
       'cursorColumnSelectUp',
-      (Object? argument) => _addCursor(
-        up: true,
-        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
-      ),
-      allowReadOnly: true,
+      (Object? _) => _columnSelect(direction: _ColumnSelectDirection.up),
+      allowReadOnly: false,
     );
     _register(
       'cursorColumnSelectDown',
-      (Object? argument) => _addCursor(
-        up: false,
-        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
-      ),
-      allowReadOnly: true,
+      (Object? _) => _columnSelect(direction: _ColumnSelectDirection.down),
+      allowReadOnly: false,
     );
     _register(
       'cursorColumnSelectPageUp',
-      (Object? argument) =>
-          _addCursor(up: true, steps: _viewportLinesFromArgument(argument)),
-      allowReadOnly: true,
+      (Object? argument) => _columnSelect(
+        direction: _ColumnSelectDirection.up,
+        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
+      ),
+      allowReadOnly: false,
     );
     _register(
       'cursorColumnSelectPageDown',
-      (Object? argument) =>
-          _addCursor(up: false, steps: _viewportLinesFromArgument(argument)),
-      allowReadOnly: true,
+      (Object? argument) => _columnSelect(
+        direction: _ColumnSelectDirection.down,
+        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
+      ),
+      allowReadOnly: false,
+    );
+    _register(
+      'cursorColumnSelectLeft',
+      (Object? _) => _columnSelect(direction: _ColumnSelectDirection.left),
+      allowReadOnly: false,
+    );
+    _register(
+      'cursorColumnSelectRight',
+      (Object? _) => _columnSelect(direction: _ColumnSelectDirection.right),
+      allowReadOnly: false,
     );
     _register(
       'editor.action.insertCursorAtEndOfEachLineSelected',
@@ -1740,6 +1769,78 @@ class _MonacoEditorController implements MonacoEditorController {
     return column;
   }
 
+  void _insertLine({required bool before}) {
+    final String eol = _document.getEOL();
+    final Set<int> handledLines = <int>{};
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final Selection selection in _cursors.selections) {
+      final Position position = selection.getPosition();
+      if (!handledLines.add(position.lineNumber)) continue;
+      final String content = _document.getLineContent(position.lineNumber);
+      final String indent = _leadingWhitespace(content);
+      if (before) {
+        final int lineStart = _document.getOffsetAt(position.lineNumber, 1);
+        final String inserted = '$indent$eol';
+        plans.add(
+          _EditPlan(
+            start: lineStart,
+            end: lineStart,
+            text: inserted,
+            caretBase: lineStart + indent.length,
+          ),
+        );
+      } else {
+        final int lineEnd = _document.getOffsetAt(
+          position.lineNumber,
+          _document.getLineMaxColumn(position.lineNumber),
+        );
+        final String inserted = '$eol$indent';
+        plans.add(
+          _EditPlan(
+            start: lineEnd,
+            end: lineEnd,
+            text: inserted,
+            caretBase: lineEnd + eol.length + indent.length,
+          ),
+        );
+      }
+    }
+    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  void _jumpToBracket() {
+    final List<Selection> before = _cursors.selections;
+    final List<Selection> next = <Selection>[];
+    bool changed = false;
+    for (final Selection selection in before) {
+      final Position caret = selection.getPosition();
+      final ({Position open, Position close})? match = findMatchingBrackets(
+        _document,
+        caret,
+      );
+      if (match == null) {
+        next.add(selection);
+        continue;
+      }
+      final int caretOffset = _document.getOffsetAt(
+        caret.lineNumber,
+        caret.column,
+      );
+      final int openOffset = _document.getOffsetAt(
+        match.open.lineNumber,
+        match.open.column,
+      );
+      final Position target = caretOffset == openOffset
+          ? match.close
+          : match.open;
+      next.add(Selection.collapsed(target));
+      changed = true;
+    }
+    if (!changed) return;
+    _cursors.setSelections(next);
+    _emit(selection: true, userInitiated: true);
+  }
+
   String _leadingWhitespace(String content) {
     int end = 0;
     while (end < content.length &&
@@ -2025,6 +2126,65 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: true);
     }
+  }
+
+  void _columnSelect({
+    required _ColumnSelectDirection direction,
+    int steps = 1,
+  }) {
+    final List<Selection> current = _cursors.selections;
+    final List<Selection>? last = _columnSelectLastSelections;
+    if (last == null || !Selection.selectionsArrEqual(current, last)) {
+      final Position position = _cursors.primarySelection.getPosition();
+      _columnSelectFromLine = position.lineNumber;
+      _columnSelectToLine = position.lineNumber;
+      _columnSelectFromColumn = position.column;
+      _columnSelectToColumn = position.column;
+    }
+    final int lineCount = _document.getLineCount();
+    final int step = steps < 1 ? 1 : steps;
+    switch (direction) {
+      case _ColumnSelectDirection.up:
+        _columnSelectToLine = (_columnSelectToLine - step).clamp(1, lineCount);
+        break;
+      case _ColumnSelectDirection.down:
+        _columnSelectToLine = (_columnSelectToLine + step).clamp(1, lineCount);
+        break;
+      case _ColumnSelectDirection.left:
+        if (_columnSelectToColumn > 1) _columnSelectToColumn--;
+        break;
+      case _ColumnSelectDirection.right:
+        final int minLine = _columnSelectFromLine <= _columnSelectToLine
+            ? _columnSelectFromLine
+            : _columnSelectToLine;
+        final int maxLine = _columnSelectFromLine <= _columnSelectToLine
+            ? _columnSelectToLine
+            : _columnSelectFromLine;
+        int maxColumn = 1;
+        for (int line = minLine; line <= maxLine; line++) {
+          final int lineMax = _document.getLineMaxColumn(line);
+          if (lineMax > maxColumn) maxColumn = lineMax;
+        }
+        if (_columnSelectToColumn < maxColumn) _columnSelectToColumn++;
+        break;
+    }
+    final int startLine = _columnSelectFromLine <= _columnSelectToLine
+        ? _columnSelectFromLine
+        : _columnSelectToLine;
+    final int endLine = _columnSelectFromLine <= _columnSelectToLine
+        ? _columnSelectToLine
+        : _columnSelectFromLine;
+    final List<Selection> selections = <Selection>[];
+    for (int line = startLine; line <= endLine; line++) {
+      final int lineMax = _document.getLineMaxColumn(line);
+      final int startColumn = _columnSelectFromColumn.clamp(1, lineMax);
+      final int endColumn = _columnSelectToColumn.clamp(1, lineMax);
+      selections.add(Selection(line, startColumn, line, endColumn));
+    }
+    if (selections.isEmpty) return;
+    _cursors.setSelections(selections);
+    _columnSelectLastSelections = selections;
+    _emit(selection: true, userInitiated: true);
   }
 
   List<FindMatch> _findOccurrences(String text) {
@@ -3130,6 +3290,7 @@ class _MonacoEditorController implements MonacoEditorController {
       _cursorUndoStack.clear();
       _cursorRedoStack.clear();
       _lastCursorSelection = _cursors.selections;
+      _columnSelectLastSelections = null;
     } else if (selection) {
       final List<Selection> current = _cursors.selections;
       if (!_replayingCursorHistory &&
@@ -3169,6 +3330,8 @@ class _MonacoEditorController implements MonacoEditorController {
     if (_ownsDocument) _document.dispose();
   }
 }
+
+enum _ColumnSelectDirection { up, down, left, right }
 
 class _EditPlan {
   const _EditPlan({

@@ -33,6 +33,7 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.lineNumberColor,
     this.activeLineNumber,
     this.activeLineNumberColor,
+    this.onLineTap,
   });
 
   final Document document;
@@ -46,6 +47,7 @@ class EditorLineNumberGutter extends StatelessWidget {
   final Color? lineNumberColor;
   final int? activeLineNumber;
   final Color? activeLineNumberColor;
+  final void Function(int lineNumber, {bool extend})? onLineTap;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +69,15 @@ class EditorLineNumberGutter extends StatelessWidget {
                 pressed.contains(LogicalKeyboardKey.shiftRight);
             registerWheelScroll(event, scroll, shiftPressed: shift);
           },
-          child: ListenableBuilder(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (TapDownDetails details) =>
+                _reportLineTap(details.localPosition, false),
+            onPanStart: (DragStartDetails details) =>
+                _reportLineTap(details.localPosition, true),
+            onPanUpdate: (DragUpdateDetails details) =>
+                _reportLineTap(details.localPosition, true),
+            child: ListenableBuilder(
             // 行号区是 `MonacoEditorView` 的兄弟节点，滚动的 `setState` 只重建 view 自身，
             // 不会带着 gutter 一起重建 —— 所以这里必须自己监听 `scroll`，否则行号会一直
             // 停在首屏（滚动时文字走了，行号却不动）。
@@ -90,10 +100,31 @@ class EditorLineNumberGutter extends StatelessWidget {
                 ),
               );
             },
+            ),
           ),
         ),
       ),
     );
+  }
+
+  void _reportLineTap(Offset localPosition, bool extend) {
+    final void Function(int lineNumber, {bool extend})? callback = onLineTap;
+    if (callback == null) return;
+    final int totalRows =
+        viewModel?.viewLineCount ?? document.getLineCount();
+    if (totalRows <= 0) return;
+    final int row = metrics
+        .rowAtContentY(scroll.scrollTop + localPosition.dy)
+        .clamp(1, totalRows);
+    final int line = viewModel == null
+        ? row
+        : viewModel!.getLine(row).modelLineNumber;
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    callback(line, extend: extend || shift);
   }
 }
 

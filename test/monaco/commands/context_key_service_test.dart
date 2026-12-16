@@ -36,8 +36,14 @@ void main() {
   });
 
   test('parentheses override precedence', () {
-    expect(keys.evaluate('editorReadOnly || (editorTextFocus && !editorReadOnly)'), isTrue);
-    expect(keys.evaluate('(editorTextFocus || editorReadOnly) && editorReadOnly'), isFalse);
+    expect(
+      keys.evaluate('editorReadOnly || (editorTextFocus && !editorReadOnly)'),
+      isTrue,
+    );
+    expect(
+      keys.evaluate('(editorTextFocus || editorReadOnly) && editorReadOnly'),
+      isFalse,
+    );
     expect(keys.evaluate('!(editorTextFocus || editorReadOnly)'), isFalse);
   });
 
@@ -65,5 +71,22 @@ void main() {
     expect(keys.get('a'), 1);
     expect(keys.getBool('b'), isTrue);
     expect(keys.getString('editorLangId'), 'dart');
+  });
+
+  test('in / not in support context collections and literal lists', () {
+    keys.set('supportedLangs', <String>['dart', 'javascript']);
+    expect(keys.evaluate('editorLangId in supportedLangs'), isTrue);
+    expect(keys.evaluate('editorLangId not in supportedLangs'), isFalse);
+    expect(keys.evaluate("editorLangId in 'dart json'"), isTrue);
+    expect(keys.evaluate("editorLangId in 'json yaml'"), isFalse);
+    expect(keys.evaluate("editorLangId not in 'json yaml'"), isTrue);
+  });
+
+  test('=~ evaluates regex literals', () {
+    expect(keys.evaluate('editorLangId =~ /^da/'), isTrue);
+    expect(keys.evaluate('editorLangId =~ /^js/'), isFalse);
+    expect(keys.evaluate('editorLangId =~ /DART/i'), isTrue);
+    keys.set('filePath', '/tmp/Foo.dart');
+    expect(keys.evaluate(r'filePath =~ /\.dart$/'), isTrue);
   });
 }

@@ -21,7 +21,7 @@
 
 class ContextKeyService {
   ContextKeyService([Map<String, Object?>? initial])
-      : _values = <String, Object?>{...?initial};
+    : _values = <String, Object?>{...?initial};
 
   final Map<String, Object?> _values;
 
@@ -107,6 +107,24 @@ class _WhenParser {
   bool _parseComparison() {
     final String key = _readIdentifier();
     _skipWhitespace();
+    if (_consume('=~')) {
+      final RegExp? regex = _readRegex();
+      if (regex == null) return false;
+      final Object? value = context.get(key);
+      return value != null && regex.hasMatch(value.toString());
+    }
+    if (_consumeWord('not')) {
+      _skipWhitespace();
+      if (!_consumeWord('in')) {
+        throw FormatException("Expected 'in' after 'not'", input, _position);
+      }
+      final Object? source = _readMembershipSource();
+      return !_membershipContains(key, source);
+    }
+    if (_consumeWord('in')) {
+      final Object? source = _readMembershipSource();
+      return _membershipContains(key, source);
+    }
     if (_consume('==')) {
       final Object? expected = _readValue();
       return _stringify(context.get(key)) == _stringify(expected);
@@ -119,14 +137,105 @@ class _WhenParser {
     return value == true;
   }
 
+  Object? _readMembershipSource() {
+    final Object? literal = _readValue();
+    if (literal is String) {
+      final Object? fromContext = context.get(literal);
+      if (fromContext != null) return fromContext;
+    }
+    return literal;
+  }
+
+  bool _membershipContains(String key, Object? source) {
+    final Object? item = context.get(key);
+    if (source == null || item == null) return false;
+    if (source is Iterable) {
+      return source.any(
+        (Object? element) => _stringify(element) == _stringify(item),
+      );
+    }
+    if (source is Map) {
+      return source.containsKey(item);
+    }
+    if (source is String) {
+      return source
+          .split(RegExp(r'\s+'))
+          .where((String part) => part.isNotEmpty)
+          .contains(item.toString());
+    }
+    return false;
+  }
+
+  RegExp? _readRegex() {
+    _skipWhitespace();
+    if (_position >= input.length) return null;
+    if (input.codeUnitAt(_position) != 0x2F) {
+      // Treat a bare token as a pattern without flags.
+      final String token = _readToken();
+      return RegExp(token);
+    }
+    _position++;
+    final StringBuffer pattern = StringBuffer();
+    bool escaped = false;
+    while (_position < input.length) {
+      final int c = input.codeUnitAt(_position++);
+      if (escaped) {
+        pattern.writeCharCode(0x5C);
+        pattern.writeCharCode(c);
+        escaped = false;
+        continue;
+      }
+      if (c == 0x5C) {
+        escaped = true;
+        continue;
+      }
+      if (c == 0x2F) break;
+      pattern.writeCharCode(c);
+    }
+    final int flagStart = _position;
+    while (_position < input.length) {
+      final int c = input.codeUnitAt(_position);
+      if ((c >= 0x61 && c <= 0x7A) || (c >= 0x41 && c <= 0x5A)) {
+        _position++;
+      } else {
+        break;
+      }
+    }
+    final String flags = input.substring(flagStart, _position);
+    return RegExp(
+      pattern.toString(),
+      caseSensitive: !flags.contains('i'),
+      multiLine: flags.contains('m'),
+      unicode: flags.contains('u'),
+      dotAll: flags.contains('s'),
+    );
+  }
+
+  bool _consumeWord(String word) {
+    _skipWhitespace();
+    if (!input.startsWith(word, _position)) return false;
+    final int end = _position + word.length;
+    if (end < input.length) {
+      final int c = input.codeUnitAt(end);
+      final bool isIdChar =
+          (c >= 0x30 && c <= 0x39) ||
+          (c >= 0x41 && c <= 0x5A) ||
+          (c >= 0x61 && c <= 0x7A) ||
+          c == 0x5F ||
+          c == 0x2E;
+      if (isIdChar) return false;
+    }
+    _position = end;
+    return true;
+  }
+
   Object? _readValue() {
     _skipWhitespace();
     if (_position < input.length && input.codeUnitAt(_position) == 0x27) {
       // single-quoted string
       _position++;
       final int start = _position;
-      while (_position < input.length &&
-          input.codeUnitAt(_position) != 0x27) {
+      while (_position < input.length && input.codeUnitAt(_position) != 0x27) {
         _position++;
       }
       final String value = input.substring(start, _position);
@@ -137,8 +246,7 @@ class _WhenParser {
       // double-quoted string
       _position++;
       final int start = _position;
-      while (_position < input.length &&
-          input.codeUnitAt(_position) != 0x22) {
+      while (_position < input.length && input.codeUnitAt(_position) != 0x22) {
         _position++;
       }
       final String value = input.substring(start, _position);
@@ -157,7 +265,8 @@ class _WhenParser {
     final int start = _position;
     while (_position < input.length) {
       final int c = input.codeUnitAt(_position);
-      final bool isIdChar = (c >= 0x30 && c <= 0x39) ||
+      final bool isIdChar =
+          (c >= 0x30 && c <= 0x39) ||
           (c >= 0x41 && c <= 0x5A) ||
           (c >= 0x61 && c <= 0x7A) ||
           c == 0x5F ||

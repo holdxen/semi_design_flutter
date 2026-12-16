@@ -88,6 +88,35 @@ void main() {
         'good',
       );
     });
+
+    test('two-chord bindings resolve as a sequence', () {
+      final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
+        KeybindingRule(
+          chord(EditorKey.keyK, ctrl: true),
+          'comment',
+          nextChord: chord(EditorKey.keyC, ctrl: true),
+          when: 'editorTextFocus',
+        ),
+      ]);
+      final ContextKeyService context = ContextKeyService(<String, Object?>{
+        'editorTextFocus': true,
+      });
+      expect(
+        resolver.resolve(chord(EditorKey.keyK, ctrl: true), context),
+        isNull,
+      );
+      expect(
+        resolver.startsSequence(chord(EditorKey.keyK, ctrl: true), context),
+        isTrue,
+      );
+      expect(
+        resolver.resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, ctrl: true),
+          chord(EditorKey.keyC, ctrl: true),
+        ], context),
+        'comment',
+      );
+    });
   });
 
   group('default keybindings', () {
@@ -149,6 +178,70 @@ void main() {
       expect(mac.resolve(chord(EditorKey.arrowLeft, meta: true)), 'cursorHome');
       expect(mac.resolve(chord(EditorKey.arrowRight, meta: true)), 'cursorEnd');
       expect(linux.resolve(chord(EditorKey.arrowLeft, meta: true)), isNull);
+    });
+
+    test('new line, indent, bracket and scroll bindings', () {
+      expect(
+        mac.resolve(chord(EditorKey.bracketRight, meta: true)),
+        'editor.action.indentLines',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.bracketLeft, meta: true)),
+        'editor.action.outdentLines',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.backslash, meta: true, shift: true)),
+        'editor.action.jumpToBracket',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.enter, meta: true)),
+        'editor.action.insertLineAfter',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.enter, meta: true, shift: true)),
+        'editor.action.insertLineBefore',
+      );
+      expect(
+        windows.resolve(chord(EditorKey.bracketRight, ctrl: true)),
+        'editor.action.indentLines',
+      );
+      expect(
+        windows.resolve(chord(EditorKey.enter, ctrl: true)),
+        'editor.action.insertLineAfter',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.arrowDown, ctrl: true)),
+        'scrollLineDown',
+      );
+      expect(
+        windows.resolve(chord(EditorKey.arrowUp, ctrl: true)),
+        'scrollLineUp',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.pageDown, alt: true)),
+        'scrollPageDown',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.pageDown, meta: true)),
+        'scrollPageDown',
+      );
+    });
+
+    test('comment line chords are platform-aware', () {
+      expect(
+        mac.resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, meta: true),
+          chord(EditorKey.keyC, meta: true),
+        ]),
+        'editor.action.addCommentLine',
+      );
+      expect(
+        windows.resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, ctrl: true),
+          chord(EditorKey.keyU, ctrl: true),
+        ]),
+        'editor.action.removeCommentLine',
+      );
     });
 
     test('editing keys map to delete and clipboard commands', () {

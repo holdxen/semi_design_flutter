@@ -30,6 +30,7 @@ enum EditorKey {
   tab,
   escape,
   keyA,
+  keyB,
   keyC,
   keyD,
   keyE,
@@ -38,12 +39,18 @@ enum EditorKey {
   keyJ,
   keyK,
   keyL,
+  keyN,
+  keyO,
+  keyP,
   keyV,
   keyX,
   slash,
   keyU,
   keyY,
   keyZ,
+  bracketLeft,
+  bracketRight,
+  backslash,
   f3,
 }
 
@@ -99,6 +106,7 @@ class KeybindingRule {
     this.commandId, {
     this.when,
     this.weight = 0,
+    this.nextChord,
   });
 
   final EditorKeyChord chord;
@@ -109,6 +117,9 @@ class KeybindingRule {
 
   /// Higher weights win. Defaults from core commands use 0.
   final int weight;
+
+  /// Second chord of a two-step binding (e.g. `Ctrl+K Ctrl+C`).
+  final EditorKeyChord? nextChord;
 }
 
 /// Maps chords to command ids, honouring `when` expressions.
@@ -133,22 +144,83 @@ class KeybindingResolver {
 
   /// Returns the command id for [chord], or null when no enabled rule matches.
   String? resolve(EditorKeyChord chord, [ContextKeyService? context]) {
+    final ContextKeyService effective = context ?? _defaultContext();
     for (final _IndexedRule entry in _entries) {
       final KeybindingRule rule = entry.rule;
       if (rule.chord != chord) continue;
-      if (rule.when == null || rule.when!.trim().isEmpty) {
-        return rule.commandId;
-      }
-      if (context == null) continue;
-      try {
-        if (context.evaluate(rule.when)) return rule.commandId;
-      } on FormatException {
-        // A malformed user expression must not take down keyboard handling.
-        continue;
-      }
+      if (rule.nextChord != null) continue;
+      if (_matches(rule, effective)) return rule.commandId;
     }
     return null;
   }
+
+  /// Whether [chord] is the first step of a multi-chord binding.
+  bool startsSequence(EditorKeyChord chord, [ContextKeyService? context]) {
+    final ContextKeyService effective = context ?? _defaultContext();
+    int sequenceWeight = -1 << 30;
+    int sequenceOrder = 1 << 30;
+    bool hasSequence = false;
+    for (final _IndexedRule entry in _entries) {
+      final KeybindingRule rule = entry.rule;
+      if (rule.chord != chord || rule.nextChord == null) continue;
+      if (!_matches(rule, effective)) continue;
+      hasSequence = true;
+      if (rule.weight > sequenceWeight ||
+          (rule.weight == sequenceWeight && entry.order < sequenceOrder)) {
+        sequenceWeight = rule.weight;
+        sequenceOrder = entry.order;
+      }
+    }
+    if (!hasSequence) return false;
+    // A single-chord rule that outranks the sequence wins immediately.
+    for (final _IndexedRule entry in _entries) {
+      final KeybindingRule rule = entry.rule;
+      if (rule.chord != chord || rule.nextChord != null) continue;
+      if (!_matches(rule, effective)) continue;
+      if (rule.weight > sequenceWeight ||
+          (rule.weight == sequenceWeight && entry.order < sequenceOrder)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Resolves a two-chord sequence, or null when no rule matches.
+  String? resolveSequence(
+    List<EditorKeyChord> chords, [
+    ContextKeyService? context,
+  ]) {
+    if (chords.length != 2) return null;
+    final ContextKeyService effective = context ?? _defaultContext();
+    for (final _IndexedRule entry in _entries) {
+      final KeybindingRule rule = entry.rule;
+      if (rule.chord != chords[0] || rule.nextChord != chords[1]) continue;
+      if (_matches(rule, effective)) return rule.commandId;
+    }
+    return null;
+  }
+
+  bool _matches(KeybindingRule rule, ContextKeyService context) {
+    if (rule.when == null || rule.when!.trim().isEmpty) return true;
+    try {
+      return context.evaluate(rule.when);
+    } on FormatException {
+      // A malformed user expression must not take down keyboard handling.
+      return false;
+    }
+  }
+
+  static ContextKeyService _defaultContext() =>
+      ContextKeyService(<String, Object?>{
+        'editorTextFocus': true,
+        'textInputFocus': true,
+        'editorFocus': true,
+        'editorReadOnly': false,
+        'writable': true,
+      'editorTabMovesFocus': false,
+      'tabDoesNotMoveFocus': true,
+      'editorColumnSelection': false,
+      });
 
   /// All rules, for diagnostics and tests.
   List<KeybindingRule> get rules =>
