@@ -18,11 +18,20 @@ import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../find/find_controller.dart';
+import '../language/code_action.dart';
+import '../language/code_lens.dart';
+import '../language/color.dart';
 import '../language/completion.dart';
+import '../language/document_link.dart';
 import '../language/document_symbol.dart';
 import '../language/hover.dart';
+import '../language/inlay_hint.dart';
+import '../language/inline_completion.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
+import '../language/rename.dart';
+import '../language/workspace_symbol.dart';
+import '../language/semantic_tokens.dart';
 import '../language/signature_help.dart';
 import '../language/snippet.dart';
 import '../language/snippet_session.dart';
@@ -77,6 +86,18 @@ class SemiCodeEditor extends StatefulWidget {
     this.documentSymbolService,
     this.definitionService,
     this.referenceService,
+    this.codeActionService,
+    this.renameService,
+    this.onOpenLocation,
+    this.workspaceSymbolService,
+    this.inlineCompletionService,
+    this.documentLinkService,
+    this.onOpenLink,
+    this.inlayHintService,
+    this.documentColorService,
+    this.codeLensService,
+    this.onCodeLensCommand,
+    this.semanticTokensService,
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -148,6 +169,43 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional reference service; Shift+F12 opens a reference picker (M9).
   final ReferenceService? referenceService;
 
+  /// Optional code-action service; Ctrl/Cmd+. opens a code-action picker (M9).
+  final CodeActionService? codeActionService;
+
+  /// Optional rename service; F2 opens a rename input (M9).
+  final RenameService? renameService;
+
+  /// Called for a definition/reference location that carries another URI; the
+  /// host is responsible for opening it (M9).
+  final ValueChanged<MonacoLocation>? onOpenLocation;
+
+  /// Optional workspace-symbol service; Ctrl/Cmd+T opens a picker (M9).
+  final WorkspaceSymbolService? workspaceSymbolService;
+
+  /// Optional inline-completion service; ghost text is shown at the caret (M10).
+  final InlineCompletionService? inlineCompletionService;
+
+  /// Optional document-link service; links are drawn as underlines (M10).
+  final DocumentLinkService? documentLinkService;
+
+  /// Called when a link is Ctrl/Cmd+clicked (M10).
+  final ValueChanged<String>? onOpenLink;
+
+  /// Optional inlay-hint service; hints are drawn inline (M10).
+  final InlayHintService? inlayHintService;
+
+  /// Optional document-color service; colors are drawn as underlines (M10).
+  final DocumentColorService? documentColorService;
+
+  /// Optional code-lens service; lenses are drawn at line starts (M10).
+  final CodeLensService? codeLensService;
+
+  /// Called when a code lens is clicked; the host resolves the command id.
+  final ValueChanged<MonacoCommand>? onCodeLensCommand;
+
+  /// Optional semantic-token service; tokens are drawn as coloured underlines (M10).
+  final SemanticTokensService? semanticTokensService;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -206,6 +264,39 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   int _locationIndex = 0;
   int _locationRequest = 0;
   String _locationPickerTitle = '定义';
+  bool _codeActionPickerVisible = false;
+  List<CodeAction> _codeActions = const <CodeAction>[];
+  int _codeActionIndex = 0;
+  int _codeActionRequest = 0;
+  bool _renameVisible = false;
+  final TextEditingController _renameController = TextEditingController();
+  final FocusNode _renameFocus = FocusNode();
+  int _renameRequest = 0;
+  bool _workspaceQueryVisible = false;
+  final TextEditingController _workspaceQueryController =
+      TextEditingController();
+  final FocusNode _workspaceQueryFocus = FocusNode();
+  int _workspaceQueryRequest = 0;
+  Timer? _inlineTimer;
+  MonacoInlineCompletion? _inlineCompletion;
+  int _inlineRequest = 0;
+  bool _suppressInline = false;
+  Timer? _linkTimer;
+  List<MonacoDocumentLink> _documentLinks = const <MonacoDocumentLink>[];
+  int _linkRequest = 0;
+  Timer? _inlayTimer;
+  List<MonacoInlayHint> _inlayHints = const <MonacoInlayHint>[];
+  int _inlayRequest = 0;
+  Timer? _colorTimer;
+  List<MonacoColorInformation> _documentColors =
+      const <MonacoColorInformation>[];
+  int _colorRequest = 0;
+  Timer? _lensTimer;
+  List<MonacoCodeLens> _codeLenses = const <MonacoCodeLens>[];
+  int _lensRequest = 0;
+  Timer? _semanticTimer;
+  List<SemanticToken> _semanticTokens = const <SemanticToken>[];
+  int _semanticRequest = 0;
   bool _gotoLineVisible = false;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
@@ -244,6 +335,27 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _createInputBridge();
     _createFindController();
     widget.markers?.addListener(_onMarkersChanged);
+    _renameFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _closeRename();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
+    _workspaceQueryFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _closeWorkspaceQuery();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
+    _scheduleDocumentLinks();
+    _scheduleInlayHints();
+    _scheduleDocumentColors();
+    _scheduleCodeLenses();
+    _scheduleSemanticTokens();
   }
 
   @override
@@ -367,6 +479,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _findFocus.dispose();
     _gotoLineController.dispose();
     _gotoLineFocus.dispose();
+    _renameController.dispose();
+    _renameFocus.dispose();
+    _workspaceQueryController.dispose();
+    _workspaceQueryFocus.dispose();
+    _inlineTimer?.cancel();
+    _linkTimer?.cancel();
+    _inlayTimer?.cancel();
+    _colorTimer?.cancel();
+    _lensTimer?.cancel();
+    _semanticTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     _focus.removeListener(_onFocusChanged);
     _viewModel.dispose();
@@ -456,6 +578,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _hideSuggest();
       _hideSignatureHelp();
     }
+    if (change.content && !_suppressInline) {
+      _hideInlineCompletion();
+      _scheduleInlineCompletion();
+    } else if (change.selection && !change.content) {
+      _hideInlineCompletion();
+    }
+    if (change.content) {
+      _scheduleDocumentLinks();
+      _scheduleInlayHints();
+      _scheduleDocumentColors();
+      _scheduleCodeLenses();
+      _scheduleSemanticTokens();
+    }
     if (change.content ||
         change.options ||
         change.language ||
@@ -488,6 +623,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           color: _markerColor(marker.severity),
         ));
       }
+    }
+    for (final SemanticToken token in _semanticTokens) {
+      if (token.length <= 0) continue;
+      decorations.add(EditorDecoration.underline(
+        range: Range(
+          token.line + 1,
+          token.character + 1,
+          token.line + 1,
+          token.character + token.length + 1,
+        ),
+        color: _semanticTokenColor(token.tokenType),
+      ));
+    }
+    for (final MonacoColorInformation info in _documentColors) {
+      decorations.add(EditorDecoration.underline(
+        range: info.range,
+        color: Color(info.color.argb),
+      ));
+    }
+    for (final MonacoDocumentLink link in _documentLinks) {
+      decorations.add(EditorDecoration.underline(
+        range: link.range,
+        color: const Color(0xFF4DA3FF),
+      ));
     }
     final FindController? find = _findController;
     if (_findVisible && find != null && find.matches.isNotEmpty) {
@@ -799,6 +958,105 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  void _openRename() {
+    if (widget.renameService == null) return;
+    final int start = _controller.model.getOffsetAt(
+      _controller.primarySelection.startLineNumber,
+      _controller.primarySelection.startColumn,
+    );
+    final int end = _controller.model.getOffsetAt(
+      _controller.primarySelection.endLineNumber,
+      _controller.primarySelection.endColumn,
+    );
+    final String selected = start <= end
+        ? _controller.value.substring(start, end)
+        : '';
+    setState(() {
+      _renameVisible = true;
+      _renameController.value = TextEditingValue(
+        text: selected,
+        selection: TextSelection(baseOffset: 0, extentOffset: selected.length),
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _renameFocus.requestFocus();
+      _renameController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _renameController.text.length,
+      );
+    });
+  }
+
+  void _closeRename() {
+    if (!_renameVisible) return;
+    setState(() => _renameVisible = false);
+    _renameFocus.unfocus();
+    _focus.requestFocus();
+  }
+
+  Future<void> _submitRename(String newName) async {
+    final RenameService? service = widget.renameService;
+    final String name = newName.trim();
+    if (service == null || name.isEmpty) {
+      _closeRename();
+      return;
+    }
+    final int request = ++_renameRequest;
+    final Position position = _controller.primarySelection.getPosition();
+    final edits = await service.provideRename(
+      controller: _controller,
+      position: position,
+      newName: name,
+    );
+    if (!mounted || request != _renameRequest) return;
+    if (edits != null && edits.isNotEmpty) {
+      _controller.executeCommand('editor.action.applyTextEdits', edits);
+    }
+    _closeRename();
+  }
+
+  Widget _buildRenameBar() {
+    final Color fg = widget.theme.colors.foreground;
+    return Material(
+      color: widget.theme.colors.background,
+      elevation: 3,
+      child: Container(
+        width: 260,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          border: Border.all(color: fg.withValues(alpha: 0.2)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          children: <Widget>[
+            Text('重命名',
+                style: TextStyle(color: fg.withValues(alpha: 0.65), fontSize: 12)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                key: const ValueKey<String>('monaco-rename-input'),
+                controller: _renameController,
+                focusNode: _renameFocus,
+                style: TextStyle(color: fg, fontSize: 12),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: '新名称',
+                  hintStyle:
+                      TextStyle(color: fg.withValues(alpha: 0.4), fontSize: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                ),
+                onSubmitted: _submitRename,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openGotoLine() {
     setState(() {
       _gotoLineVisible = true;
@@ -1054,6 +1312,215 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  Future<void> _openCodeActionPicker() async {
+    final CodeActionService? service = widget.codeActionService;
+    if (service == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_codeActionRequest;
+    final Selection selection = _controller.primarySelection;
+    final List<CodeAction> actions = await service.provideCodeActions(
+      controller: _controller,
+      range: Range(
+        selection.startLineNumber,
+        selection.startColumn,
+        selection.endLineNumber,
+        selection.endColumn,
+      ),
+    );
+    if (!mounted || request != _codeActionRequest) return;
+    if (actions.isEmpty) return;
+    setState(() {
+      _codeActions = actions;
+      _codeActionIndex = 0;
+      _codeActionPickerVisible = true;
+    });
+  }
+
+  void _hideCodeActionPicker() {
+    if (!_codeActionPickerVisible) return;
+    _codeActionRequest++;
+    if (!mounted) return;
+    setState(() => _codeActionPickerVisible = false);
+  }
+
+  void _runCodeAction(CodeAction action) {
+    _controller.executeCommand('editor.action.applyTextEdits', action.edit);
+    _hideCodeActionPicker();
+    _focus.requestFocus();
+  }
+
+  Widget _buildCodeActionPickerOverlay() {
+    if (!_codeActionPickerVisible || _codeActions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final Color fg = widget.theme.colors.foreground;
+    final int count = _codeActions.length < 8 ? _codeActions.length : 8;
+    return Positioned(
+      top: 8,
+      left: 0,
+      right: 0,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Material(
+          color: widget.theme.colors.background,
+          elevation: 4,
+          child: Container(
+            key: const ValueKey<String>('monaco-code-action-picker'),
+            width: 340,
+            decoration: BoxDecoration(
+              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (int i = 0; i < count; i++)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _runCodeAction(_codeActions[i]),
+                    child: Container(
+                      color: i == _codeActionIndex
+                          ? widget.theme.colors.selection
+                          : null,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              _codeActions[i].title,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: fg, fontSize: 12),
+                            ),
+                          ),
+                          if (_codeActions[i].kind != null)
+                            Text(
+                              _codeActions[i].kind!,
+                              style: TextStyle(
+                                color: fg.withValues(alpha: 0.5),
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openWorkspaceQuery() {
+    if (widget.workspaceSymbolService == null) return;
+    final String selected = _selectedText();
+    setState(() {
+      _workspaceQueryVisible = true;
+      _workspaceQueryController.value = TextEditingValue(
+        text: selected,
+        selection: TextSelection(baseOffset: 0, extentOffset: selected.length),
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _workspaceQueryFocus.requestFocus();
+      _workspaceQueryController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _workspaceQueryController.text.length,
+      );
+    });
+  }
+
+  String _selectedText() {
+    final int start = _controller.model.getOffsetAt(
+      _controller.primarySelection.startLineNumber,
+      _controller.primarySelection.startColumn,
+    );
+    final int end = _controller.model.getOffsetAt(
+      _controller.primarySelection.endLineNumber,
+      _controller.primarySelection.endColumn,
+    );
+    return start <= end ? _controller.value.substring(start, end) : '';
+  }
+
+  void _closeWorkspaceQuery() {
+    if (!_workspaceQueryVisible) return;
+    setState(() => _workspaceQueryVisible = false);
+    _workspaceQueryFocus.unfocus();
+    _focus.requestFocus();
+  }
+
+  Future<void> _submitWorkspaceQuery(String query) async {
+    final WorkspaceSymbolService? service = widget.workspaceSymbolService;
+    if (service == null) {
+      _closeWorkspaceQuery();
+      return;
+    }
+    final int request = ++_workspaceQueryRequest;
+    final List<WorkspaceSymbol> symbols = await service.provideSymbols(
+      controller: _controller,
+      query: query,
+    );
+    if (!mounted || request != _workspaceQueryRequest) return;
+    _closeWorkspaceQuery();
+    if (symbols.isEmpty) return;
+    setState(() {
+      _locations = <MonacoLocation>[
+        for (final WorkspaceSymbol symbol in symbols) symbol.location,
+      ];
+      _locationIndex = 0;
+      _locationPickerTitle = '工作区符号';
+      _locationPickerVisible = true;
+    });
+  }
+
+  Widget _buildWorkspaceQueryBar() {
+    final Color fg = widget.theme.colors.foreground;
+    return Material(
+      color: widget.theme.colors.background,
+      elevation: 3,
+      child: Container(
+        width: 300,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          border: Border.all(color: fg.withValues(alpha: 0.2)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          children: <Widget>[
+            Text('工作区符号',
+                style: TextStyle(color: fg.withValues(alpha: 0.65), fontSize: 12)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                key: const ValueKey<String>('monaco-workspace-query'),
+                controller: _workspaceQueryController,
+                focusNode: _workspaceQueryFocus,
+                style: TextStyle(color: fg, fontSize: 12),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: '查询',
+                  hintStyle:
+                      TextStyle(color: fg.withValues(alpha: 0.4), fontSize: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                ),
+                onSubmitted: _submitWorkspaceQuery,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openDefinitionPicker() async {
     final DefinitionService? service = widget.definitionService;
     if (service == null) return;
@@ -1104,9 +1571,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   void _acceptLocation(MonacoLocation location) {
-    // Locations with a different URI need a host-provided opener; this basic
-    // picker only navigates within the current model.
-    if (location.uri == null) {
+    if (location.uri != null) {
+      widget.onOpenLocation?.call(location);
+    } else {
       final Range range = location.range;
       _controller.setSelections(<Selection>[
         Selection(
@@ -1525,6 +1992,52 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _openReferencePicker();
         return KeyEventResult.handled;
       }
+      if ((ctrl || meta) &&
+          !shift &&
+          event.logicalKey == LogicalKeyboardKey.period &&
+          widget.codeActionService != null) {
+        _openCodeActionPicker();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.f2 &&
+          !ctrl &&
+          !meta &&
+          !shift &&
+          widget.renameService != null) {
+        _openRename();
+        return KeyEventResult.handled;
+      }
+      if ((ctrl || meta) &&
+          !shift &&
+          event.logicalKey == LogicalKeyboardKey.keyT &&
+          widget.workspaceSymbolService != null) {
+        _openWorkspaceQuery();
+        return KeyEventResult.handled;
+      }
+      if (_codeActionPickerVisible) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
+          setState(() {
+            _codeActionIndex = (_codeActionIndex + 1) % _codeActions.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp && !shift) {
+          setState(() {
+            _codeActionIndex =
+                (_codeActionIndex - 1 + _codeActions.length) %
+                    _codeActions.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.enter && !shift) {
+          _runCodeAction(_codeActions[_codeActionIndex]);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _hideCodeActionPicker();
+          return KeyEventResult.handled;
+        }
+      }
       if (_locationPickerVisible) {
         if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
           setState(() {
@@ -1549,6 +2062,37 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         }
       }
     }
+    if (_inlineCompletion != null && event is KeyDownEvent) {
+      final Set<LogicalKeyboardKey> pressed =
+          HardwareKeyboard.instance.logicalKeysPressed;
+      final bool ctrl = pressed.contains(LogicalKeyboardKey.controlLeft) ||
+          pressed.contains(LogicalKeyboardKey.controlRight);
+      final bool meta = pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight);
+      final bool alt = pressed.contains(LogicalKeyboardKey.altLeft) ||
+          pressed.contains(LogicalKeyboardKey.altRight);
+      final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+          pressed.contains(LogicalKeyboardKey.shiftRight);
+      if (event.logicalKey == LogicalKeyboardKey.tab &&
+          !ctrl &&
+          !meta &&
+          !alt &&
+          !shift) {
+        _acceptInlineCompletion();
+        return KeyEventResult.handled;
+      }
+      if ((ctrl || meta) &&
+          !alt &&
+          !shift &&
+          event.logicalKey == LogicalKeyboardKey.arrowRight) {
+        _acceptInlineCompletionPartial();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        _hideInlineCompletion();
+        return KeyEventResult.handled;
+      }
+    }
     if (widget.completionService != null) {
       final KeyEventResult result = _handleSuggestKeyEvent(event);
       if (result != KeyEventResult.ignored) return result;
@@ -1561,6 +2105,375 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  bool _handleLinkActivated(Position position) {
+    for (final MonacoDocumentLink link in _documentLinks) {
+      final Range range = link.range;
+      final bool afterStart = position.lineNumber > range.startLineNumber ||
+          (position.lineNumber == range.startLineNumber &&
+              position.column >= range.startColumn);
+      final bool beforeEnd = position.lineNumber < range.endLineNumber ||
+          (position.lineNumber == range.endLineNumber &&
+              position.column <= range.endColumn);
+      if (afterStart && beforeEnd && link.target != null) {
+        widget.onOpenLink?.call(link.target!);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _scheduleSemanticTokens() {
+    _semanticTimer?.cancel();
+    if (widget.semanticTokensService == null) return;
+    _semanticTimer = Timer(const Duration(milliseconds: 150), () {
+      _refreshSemanticTokens();
+    });
+  }
+
+  Future<void> _refreshSemanticTokens() async {
+    final SemanticTokensService? service = widget.semanticTokensService;
+    if (service == null) return;
+    final int request = ++_semanticRequest;
+    final int version = _controller.model.getVersionId();
+    final SemanticTokens? tokens =
+        await service.provideTokens(controller: _controller);
+    if (!mounted || request != _semanticRequest) return;
+    if (_controller.model.getVersionId() != version) return;
+    if (!mounted) return;
+    setState(() {
+      _semanticTokens = tokens?.data ?? const <SemanticToken>[];
+    });
+  }
+
+  Color _semanticTokenColor(String tokenType) {
+    switch (tokenType) {
+      case 'keyword':
+        return const Color(0xFF569CD6);
+      case 'type':
+      case 'class':
+      case 'struct':
+      case 'enum':
+        return const Color(0xFF4EC9B0);
+      case 'function':
+      case 'method':
+        return const Color(0xFFDCDCAA);
+      case 'variable':
+      case 'parameter':
+      case 'property':
+      case 'field':
+        return const Color(0xFF9CDCFE);
+      case 'number':
+        return const Color(0xFFB5CEA8);
+      case 'string':
+        return const Color(0xFFCE9178);
+      case 'comment':
+        return const Color(0xFF6A9955);
+      default:
+        return const Color(0xFF9CDCFE);
+    }
+  }
+
+  void _scheduleCodeLenses() {
+    _lensTimer?.cancel();
+    _semanticTimer?.cancel();
+    if (widget.codeLensService == null) return;
+    _lensTimer = Timer(const Duration(milliseconds: 150), () {
+      _refreshCodeLenses();
+    });
+  }
+
+  Future<void> _refreshCodeLenses() async {
+    final CodeLensService? service = widget.codeLensService;
+    if (service == null) return;
+    final int request = ++_lensRequest;
+    final int version = _controller.model.getVersionId();
+    final List<MonacoCodeLens> lenses =
+        await service.provideCodeLenses(controller: _controller);
+    if (!mounted || request != _lensRequest) return;
+    if (_controller.model.getVersionId() != version) return;
+    if (!mounted) return;
+    setState(() => _codeLenses = lenses);
+  }
+
+  Widget _buildCodeLens(int index, MonacoCodeLens lens) {
+    final MonacoCommand? command = lens.command;
+    if (command == null) return const SizedBox.shrink();
+    final int viewLine = _viewModel.modelToViewLine(
+      lens.range.startLineNumber,
+      lens.range.startColumn,
+    );
+    final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+    final Color fg = widget.theme.colors.foreground;
+    return Positioned(
+      left: (lens.range.startColumn - 1) * _metrics.charWidth -
+          _scroll.scrollLeft,
+      top: top,
+      child: GestureDetector(
+        key: ValueKey<String>('monaco-code-lens-$index'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onCodeLensCommand?.call(command),
+        child: Container(
+          color: widget.theme.colors.background.withValues(alpha: 0.92),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            command.title,
+            style: TextStyle(
+              color: fg.withValues(alpha: 0.7),
+              fontSize: 11,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _scheduleDocumentColors() {
+    _colorTimer?.cancel();
+    _lensTimer?.cancel();
+    _semanticTimer?.cancel();
+    if (widget.documentColorService == null) return;
+    _colorTimer = Timer(const Duration(milliseconds: 100), () {
+      _refreshDocumentColors();
+    });
+  }
+
+  Future<void> _refreshDocumentColors() async {
+    final DocumentColorService? service = widget.documentColorService;
+    if (service == null) return;
+    final int request = ++_colorRequest;
+    final int version = _controller.model.getVersionId();
+    final List<MonacoColorInformation> colors =
+        await service.provideColors(controller: _controller);
+    if (!mounted || request != _colorRequest) return;
+    if (_controller.model.getVersionId() != version) return;
+    if (!mounted) return;
+    setState(() => _documentColors = colors);
+  }
+
+  void _scheduleInlayHints() {
+    _inlayTimer?.cancel();
+    _colorTimer?.cancel();
+    _lensTimer?.cancel();
+    _semanticTimer?.cancel();
+    if (widget.inlayHintService == null) return;
+    _inlayTimer = Timer(const Duration(milliseconds: 150), () {
+      _refreshInlayHints();
+    });
+  }
+
+  Future<void> _refreshInlayHints() async {
+    final InlayHintService? service = widget.inlayHintService;
+    if (service == null) return;
+    final int request = ++_inlayRequest;
+    final int version = _controller.model.getVersionId();
+    final int lineCount = _controller.model.getLineCount();
+    final List<MonacoInlayHint> hints = await service.provideHints(
+      controller: _controller,
+      range: Range(1, 1, lineCount, _controller.model.getLineMaxColumn(lineCount)),
+    );
+    if (!mounted || request != _inlayRequest) return;
+    if (_controller.model.getVersionId() != version) return;
+    if (!mounted) return;
+    setState(() => _inlayHints = hints);
+  }
+
+  Widget _buildInlayHint(int index, MonacoInlayHint hint) {
+    final int viewLine = _viewModel.modelToViewLine(
+      hint.position.lineNumber,
+      hint.position.column,
+    );
+    final double left = (hint.position.column - 1) * _metrics.charWidth -
+        _scroll.scrollLeft +
+        (hint.paddingLeft ? 2 : 0);
+    final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+    final Color fg = widget.theme.colors.foreground;
+    return Positioned(
+      left: left < 0 ? 0 : left,
+      top: top,
+      child: Text(
+        '${hint.label}${hint.paddingRight ? ' ' : ''}',
+        key: ValueKey<String>('monaco-inlay-hint-$index'),
+        style: _textStyle.copyWith(
+          color: fg.withValues(alpha: 0.55),
+          fontSize: (_metrics.fontSize * 0.85).clamp(8.0, 24.0),
+        ),
+      ),
+    );
+  }
+
+  void _scheduleDocumentLinks() {
+    _linkTimer?.cancel();
+    _inlayTimer?.cancel();
+    _colorTimer?.cancel();
+    _lensTimer?.cancel();
+    _semanticTimer?.cancel();
+    if (widget.documentLinkService == null) return;
+    _linkTimer = Timer(const Duration(milliseconds: 100), () {
+      _refreshDocumentLinks();
+    });
+  }
+
+  Future<void> _refreshDocumentLinks() async {
+    final DocumentLinkService? service = widget.documentLinkService;
+    if (service == null) return;
+    final int request = ++_linkRequest;
+    final int version = _controller.model.getVersionId();
+    final List<MonacoDocumentLink> links = await service.provideLinks(
+      controller: _controller,
+    );
+    if (!mounted || request != _linkRequest) return;
+    if (_controller.model.getVersionId() != version) return;
+    if (!mounted) return;
+    setState(() => _documentLinks = links);
+  }
+
+  void _scheduleInlineCompletion() {
+    _inlineTimer?.cancel();
+    _linkTimer?.cancel();
+    _inlayTimer?.cancel();
+    _colorTimer?.cancel();
+    _lensTimer?.cancel();
+    _semanticTimer?.cancel();
+    if (widget.inlineCompletionService == null || _controller.readOnly) return;
+    final Selection selection = _controller.primarySelection;
+    if (selection.startLineNumber != selection.endLineNumber ||
+        selection.startColumn != selection.endColumn) {
+      return;
+    }
+    _inlineTimer = Timer(const Duration(milliseconds: 150), () {
+      _requestInlineCompletion();
+    });
+  }
+
+  Future<void> _requestInlineCompletion() async {
+    final InlineCompletionService? service = widget.inlineCompletionService;
+    if (service == null || _controller.readOnly) return;
+    final Selection selection = _controller.primarySelection;
+    if (selection.startLineNumber != selection.endLineNumber ||
+        selection.startColumn != selection.endColumn) {
+      return;
+    }
+    final int request = ++_inlineRequest;
+    final Position position = _controller.primarySelection.getPosition();
+    final List<MonacoInlineCompletion> items =
+        await service.provideCompletions(
+      controller: _controller,
+      position: position,
+    );
+    if (!mounted || request != _inlineRequest) return;
+    if (items.isEmpty ||
+        _controller.primarySelection.getPosition() != position ||
+        _suggestVisible ||
+        _signatureHelp != null ||
+        _locationPickerVisible ||
+        _symbolPickerVisible) {
+      return;
+    }
+    setState(() => _inlineCompletion = items.first);
+  }
+
+  void _hideInlineCompletion() {
+    _inlineTimer?.cancel();
+    _linkTimer?.cancel();
+    _inlayTimer?.cancel();
+    _colorTimer?.cancel();
+    _lensTimer?.cancel();
+    _semanticTimer?.cancel();
+    if (_inlineCompletion == null) return;
+    if (!mounted) return;
+    setState(() => _inlineCompletion = null);
+  }
+
+  void _acceptInlineCompletion() {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null) return;
+    final Position caret = _controller.primarySelection.getPosition();
+    final int offset = _controller.model.getOffsetAt(
+      caret.lineNumber,
+      caret.column,
+    );
+    final String next = _controller.value.substring(0, offset) +
+        item.insertText +
+        _controller.value.substring(offset);
+    final int caretOffset = offset + item.insertText.length;
+    _suppressInline = true;
+    try {
+      _controller.applyTextInput(
+        next,
+        selectionAnchorOffset: caretOffset,
+        selectionExtentOffset: caretOffset,
+        closeUndoGroup: true,
+      );
+    } finally {
+      _suppressInline = false;
+    }
+    _hideInlineCompletion();
+  }
+
+  void _acceptInlineCompletionPartial() {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null) return;
+    final String text = item.insertText;
+    final RegExpMatch? match = RegExp(r'^\s*\w+').firstMatch(text);
+    final String chunk = match?.group(0) ?? text.substring(0, 1);
+    if (chunk.isEmpty || chunk.length >= text.length) {
+      _acceptInlineCompletion();
+      return;
+    }
+    final Position caret = _controller.primarySelection.getPosition();
+    final int offset = _controller.model.getOffsetAt(
+      caret.lineNumber,
+      caret.column,
+    );
+    final String next = _controller.value.substring(0, offset) +
+        chunk +
+        _controller.value.substring(offset);
+    final int caretOffset = offset + chunk.length;
+    _suppressInline = true;
+    try {
+      _controller.applyTextInput(
+        next,
+        selectionAnchorOffset: caretOffset,
+        selectionExtentOffset: caretOffset,
+        closeUndoGroup: true,
+      );
+    } finally {
+      _suppressInline = false;
+    }
+    setState(() {
+      _inlineCompletion = MonacoInlineCompletion(
+        insertText: text.substring(chunk.length),
+      );
+    });
+  }
+
+  Widget _buildInlineCompletionOverlay() {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null || item.insertText.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final Position caret = _controller.primarySelection.getPosition();
+    final int viewLine = _viewModel.modelToViewLine(caret.lineNumber, caret.column);
+    final double left = (caret.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+    final Color fg = widget.theme.colors.foreground;
+    return Positioned(
+      left: left < 0 ? 0 : left,
+      top: top < 0 ? 0 : top,
+      child: IgnorePointer(
+        child: Text(
+          item.insertText,
+          key: const ValueKey<String>('monaco-inline-completion'),
+          style: _textStyle.copyWith(
+            color: fg.withValues(alpha: 0.45),
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      ),
+    );
   }
 
   void _scheduleSuggest() {
@@ -2186,12 +3099,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                             onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
                             onHoverPosition:
                                 widget.hoverService == null ? null : _onHoverPosition,
+                            onLinkActivated: widget.documentLinkService == null
+                                ? null
+                                : _handleLinkActivated,
                             onPreviewKeyEvent:
                                 widget.completionService == null &&
                                         widget.signatureHelpService == null &&
                                         widget.documentSymbolService == null &&
                                         widget.definitionService == null &&
-                                        widget.referenceService == null
+                                        widget.referenceService == null &&
+                                        widget.codeActionService == null &&
+                                        widget.renameService == null &&
+                                        widget.workspaceSymbolService == null &&
+                                        widget.inlineCompletionService == null
                                     ? null
                                     : _handlePreviewKeyEvent,
                           ),
@@ -2228,9 +3148,47 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         },
                       ),
                     ),
+                  if (_inlayHints.isNotEmpty)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ListenableBuilder(
+                          listenable: _scroll,
+                          builder: (BuildContext context, Widget? child) {
+                            return Stack(
+                              clipBehavior: Clip.hardEdge,
+                              children: <Widget>[
+                                for (int i = 0; i < _inlayHints.length; i++)
+                                  _buildInlayHint(i, _inlayHints[i]),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  if (_codeLenses.isNotEmpty)
+                    Positioned.fill(
+                      child: ListenableBuilder(
+                        listenable: _scroll,
+                        builder: (BuildContext context, Widget? child) {
+                          return Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: <Widget>[
+                              for (int i = 0; i < _codeLenses.length; i++)
+                                _buildCodeLens(i, _codeLenses[i]),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   if (_hover != null)
                     Positioned.fill(
                       child: Stack(children: <Widget>[_buildHoverOverlay()]),
+                    ),
+                  if (_inlineCompletion != null)
+                    Positioned.fill(
+                      child: Stack(children: <Widget>[
+                        _buildInlineCompletionOverlay(),
+                      ]),
                     ),
                   if (_suggestVisible)
                     Positioned.fill(
@@ -2247,6 +3205,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   if (_locationPickerVisible)
                     Positioned.fill(
                       child: Stack(children: <Widget>[_buildLocationPickerOverlay()]),
+                    ),
+                  if (_codeActionPickerVisible)
+                    Positioned.fill(
+                      child: Stack(children: <Widget>[_buildCodeActionPickerOverlay()]),
                     ),
                   if (options.rulers.isNotEmpty)
                     Positioned.fill(
@@ -2311,6 +3273,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       child: Align(
                         alignment: Alignment.topCenter,
                         child: _buildGotoLineBar(),
+                      ),
+                    ),
+                  if (_renameVisible)
+                    Positioned(
+                      top: 8,
+                      left: 0,
+                      right: 0,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: _buildRenameBar(),
+                      ),
+                    ),
+                  if (_workspaceQueryVisible)
+                    Positioned(
+                      top: 8,
+                      left: 0,
+                      right: 0,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: _buildWorkspaceQueryBar(),
                       ),
                     ),
                   if (_contextMenuPosition != null)

@@ -186,6 +186,21 @@
 - [x] DocumentSymbolService / DocumentSymbol 基础
 - [x] 文档符号 picker（Ctrl/Cmd+Shift+O，上下选择、Enter 跳转）
 - [x] F12 definition picker（同模型跳转）
-- [ ] 引用/工作区符号 UI、跨模型 URI 跳转
+- [x] Shift+F12 reference picker（同模型跳转、标题）
+- [x] 跨模型 URI location 通过 `onOpenLocation` 回调交由宿主打开
+- [x] WorkspaceSymbolService + Ctrl/Cmd+T 查询输入与 picker
 - [x] RenameService / CodeActionService 基础
-- [ ] 重命名与 Code Action UI
+- [x] Ctrl/Cmd+. Code Action picker（Enter 应用 edit）
+- [x] F2 rename 输入（Enter 提交/Esc 取消/应用编辑）
+
+## M10 进行中
+
+- [x] `SemanticTokensService` / `SemanticTokensProvider` / `SemanticTokensLegend` / `SemanticToken`（decoded）
+- [ ] semantic tokens 着色/增量更新
+- [x] `InlayHintService` / `InlayHintProvider` 基础
+- [x] `CodeLensService` / `CodeLensProvider` 基础
+- [x] `DocumentLinkService` / `DocumentLinkProvider` 基础
+- [x] `DocumentColorService` / `DocumentColorProvider` 基础
+- [x] `InlineCompletionService` / `InlineCompletionProvider` 基础
+- [x] inline completion ghost text（Tab 接受/Esc 拒绝）
+- [ ] links/color 渲染与 inline completion 高级交互

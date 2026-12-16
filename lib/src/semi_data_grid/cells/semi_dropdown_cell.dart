@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../components/semi_select.dart';
 import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
 
@@ -147,23 +148,24 @@ class SemiDropdownCellRenderer
           child: Text(_optionLabel(_findOption(data)) ?? ''),
         );
       }
-      final options = <String?>[
-        for (final option in data.allowedValues) _optionValue(option),
-      ];
-      final current = options.contains(data.value) ? data.value : null;
-      return DropdownButton<String?>(
-        value: current,
-        isExpanded: true,
-        items: [
-          for (final option in data.allowedValues)
-            DropdownMenuItem<String?>(
-              value: _optionValue(option),
-              child: Text(_optionLabel(option) ?? ''),
+      final options = <SemiSelectOption>[
+        for (final option in data.allowedValues)
+          if (_optionValue(option) != null)
+            SemiSelectOption(
+              value: _optionValue(option)!,
+              label: _optionLabel(option),
             ),
-        ],
+      ];
+      return SemiSelect(
+        value: data.value,
+        options: options,
         onChanged: (next) {
+          final nextValue = next as String?;
           final newValue = value.copyWith(
-            data: data.copyWith(value: next, clearValue: next == null),
+            data: data.copyWith(
+              value: nextValue,
+              clearValue: nextValue == null,
+            ),
           );
           props.onChange(newValue);
           props.onFinishedEditing(newValue, null);

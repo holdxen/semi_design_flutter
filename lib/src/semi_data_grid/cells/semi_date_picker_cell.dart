@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../components/semi_date_picker.dart';
+import '../../components/semi_time_picker.dart';
 import '../internal/data_grid/render/semi_draw_text.dart';
 import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
@@ -70,23 +72,6 @@ class SemiDatePickerCell extends SemiCustomCell<SemiDatePickerCellData> {
   );
 }
 
-String _isoFor(
-  SemiDatePickerFormat format,
-  DateTime? date,
-  int? offsetMinutes,
-) {
-  if (date == null) return '';
-  final adjusted = offsetMinutes == null
-      ? date
-      : date.add(Duration(minutes: offsetMinutes));
-  final iso = adjusted.toIso8601String();
-  return switch (format) {
-    SemiDatePickerFormat.date => iso.split('T').first,
-    SemiDatePickerFormat.time => iso.split('T').last.replaceAll('Z', ''),
-    SemiDatePickerFormat.datetimeLocal => iso.replaceAll('Z', ''),
-  };
-}
-
 DateTime? _parseIso(SemiDatePickerFormat format, String text) {
   if (text.isEmpty) return null;
   if (format == SemiDatePickerFormat.time) {
@@ -94,12 +79,6 @@ DateTime? _parseIso(SemiDatePickerFormat format, String text) {
         DateTime.tryParse('1970-01-01T${text}Z');
   }
   return DateTime.tryParse(text);
-}
-
-DateTime? _coerceDate(Object? value) {
-  if (value is DateTime) return value;
-  if (value is String) return DateTime.tryParse(value);
-  return null;
 }
 
 /// `DatePickerCell` renderer (`date-picker-cell.tsx:145-183`).
@@ -149,117 +128,37 @@ class SemiDatePickerCellRenderer
   }
 }
 
-class _SemiDatePickerEditor extends StatefulWidget {
+class _SemiDatePickerEditor extends StatelessWidget {
   const _SemiDatePickerEditor({required this.props});
 
   final SemiEditorProps props;
 
   @override
-  State<_SemiDatePickerEditor> createState() => _SemiDatePickerEditorState();
-}
-
-class _SemiDatePickerEditorState extends State<_SemiDatePickerEditor> {
-  late final SemiCustomCell<SemiDatePickerCellData> _cell;
-  late final SemiDatePickerCellData _data;
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _cell = widget.props.value as SemiCustomCell<SemiDatePickerCellData>;
-    _data = _cell.data;
-    _controller = TextEditingController(
-      text: _isoFor(_data.format, _data.date, _data.timezoneOffset),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _commit(DateTime? date) {
-    widget.props.onChange(
-      _cell.copyWith(
-        data: _data.copyWith(date: date, clearDate: date == null),
-      ),
-    );
-  }
-
-  Future<void> _pick() async {
-    final initial = _data.date ?? DateTime.now();
-    final min = _coerceDate(_data.min);
-    final max = _coerceDate(_data.max);
-    if (_data.format == SemiDatePickerFormat.time) {
-      final picked = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay.fromDateTime(initial),
-      );
-      if (picked == null) return;
-      final date = DateTime(1970, 1, 1, picked.hour, picked.minute);
-      _controller.text = _isoFor(_data.format, date, _data.timezoneOffset);
-      _commit(date);
-      return;
-    }
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: min ?? DateTime(2000),
-      lastDate: max ?? DateTime(2100),
-    );
-    if (pickedDate == null) return;
-    if (_data.format == SemiDatePickerFormat.datetimeLocal) {
-      final pickedTime = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay.fromDateTime(initial),
-      );
-      if (pickedTime == null) return;
-      final date = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime.hour,
-        pickedTime.minute,
-      );
-      _controller.text = _isoFor(_data.format, date, _data.timezoneOffset);
-      _commit(date);
-      return;
-    }
-    _controller.text = _isoFor(_data.format, pickedDate, _data.timezoneOffset);
-    _commit(pickedDate);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (_cell.readonly) {
-      return Text(_data.displayDate);
+    final cell = props.value as SemiCustomCell<SemiDatePickerCellData>;
+    final data = cell.data;
+    if (cell.readonly) return Text(data.displayDate);
+
+    void commit(DateTime? date) {
+      props.onChange(
+        cell.copyWith(
+          data: data.copyWith(date: date, clearDate: date == null),
+        ),
+      );
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 180,
-          child: TextField(
-            controller: _controller,
-            autofocus: true,
-            decoration: const InputDecoration(isDense: true),
-            onChanged: (text) {
-              final date = _parseIso(_data.format, text);
-              _commit(date);
-            },
-          ),
-        ),
-        IconButton(
-          icon: Icon(
-            _data.format == SemiDatePickerFormat.time
-                ? Icons.access_time
-                : Icons.calendar_today,
-            size: 18,
-          ),
-          onPressed: _pick,
-        ),
-      ],
+
+    if (data.format == SemiDatePickerFormat.time) {
+      return SemiTimePicker(
+        value: data.date,
+        onChanged: (date, _) => commit(date as DateTime?),
+      );
+    }
+    return SemiDatePicker(
+      type: data.format == SemiDatePickerFormat.date
+          ? SemiDatePickerType.date
+          : SemiDatePickerType.dateTime,
+      value: data.date,
+      onChanged: (date, _) => commit(date as DateTime?),
     );
   }
 }

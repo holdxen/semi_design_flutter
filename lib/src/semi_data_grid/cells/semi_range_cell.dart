@@ -1,7 +1,8 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../components/semi_slider.dart';
 import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
 
@@ -178,24 +179,23 @@ class SemiRangeCellRenderer extends SemiCustomRenderer<SemiRangeCellData> {
     return SemiComponentEditor((props) {
       final value = props.value as SemiCustomCell<SemiRangeCellData>;
       final data = value.data;
-      final divisions = data.step > 0
-          ? ((data.max - data.min) / data.step).round()
-          : null;
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
             width: 160,
-            child: Slider(
+            child: SemiSlider(
               value: data.value.clamp(data.min, data.max).toDouble(),
               min: data.min,
               max: data.max,
-              divisions: divisions == null || divisions <= 0 ? null : divisions,
-              onChanged: value.readonly
-                  ? null
-                  : (next) => props.onChange(
-                      value.copyWith(data: data.copyWith(value: next)),
-                    ),
+              step: data.step > 0 ? data.step : 1,
+              disabled: value.readonly,
+              onChanged: (next) {
+                if (next is! num) return;
+                props.onChange(
+                  value.copyWith(data: data.copyWith(value: next.toDouble())),
+                );
+              },
             ),
           ),
           Text(data.value.toString()),

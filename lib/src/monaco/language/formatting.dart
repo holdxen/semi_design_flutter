@@ -56,3 +56,47 @@ class DocumentFormattingService {
     return null;
   }
 }
+
+abstract interface class DocumentRangeFormattingProvider {
+  Future<List<MonacoTextEdit>?> provideDocumentRangeFormattingEdits(
+    Document model,
+    Range range,
+    CancellationToken token,
+  );
+}
+
+class DocumentRangeFormattingService {
+  DocumentRangeFormattingService([
+    LanguageFeatureRegistry<DocumentRangeFormattingProvider>? registry,
+  ]) : registry = registry ??
+            LanguageFeatureRegistry<DocumentRangeFormattingProvider>();
+
+  final LanguageFeatureRegistry<DocumentRangeFormattingProvider> registry;
+
+  Future<List<MonacoTextEdit>?> provideFormatting({
+    required MonacoEditorController controller,
+    required Range range,
+    CancellationToken? token,
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    for (final DocumentRangeFormattingProvider provider
+        in registry.providersFor(controller.languageId)) {
+      if (effectiveToken.isCancelled) return null;
+      try {
+        final List<MonacoTextEdit>? edits =
+            await provider.provideDocumentRangeFormattingEdits(
+          controller.model,
+          range,
+          effectiveToken,
+        );
+        if (edits != null && edits.isNotEmpty && !effectiveToken.isCancelled) {
+          return edits;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    return null;
+  }
+}

@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../components/semi_button.dart';
+import '../../components/semi_input.dart';
 import '../internal/data_grid/render/semi_draw_text.dart';
 import '../internal/data_grid/semi_types.dart';
 import '../internal/data_grid_overlay_editor/private/semi_markdown_view.dart';
@@ -124,15 +126,10 @@ class _SemiArticleEditorState extends State<_SemiArticleEditor> {
       child: Column(
         children: [
           Expanded(
-            child: TextField(
+            child: SemiTextArea(
               controller: _controller,
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              decoration: const InputDecoration(
-                border: InputBorder.none,
-                isDense: true,
-              ),
+              autosize: true,
+              rows: 8,
               onChanged: (text) => widget.props.onChange(
                 _cell.copyWith(data: _cell.data.copyWith(markdown: text)),
               ),
@@ -141,19 +138,21 @@ class _SemiArticleEditorState extends State<_SemiArticleEditor> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              TextButton(
+              SemiButton(
+                'Close',
                 onPressed: () => widget.props.onFinishedEditing(null, null),
-                child: const Text('Close'),
+                type: SemiButtonType.tertiary,
+                variant: SemiButtonVariant.light,
               ),
               const SizedBox(width: 8),
-              FilledButton(
+              SemiButton(
+                'Save',
                 onPressed: () => widget.props.onFinishedEditing(
                   _cell.copyWith(
                     data: _cell.data.copyWith(markdown: _controller.text),
                   ),
                   null,
                 ),
-                child: const Text('Save'),
               ),
             ],
           ),

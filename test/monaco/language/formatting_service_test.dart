@@ -5,6 +5,7 @@ import 'package:semi_design_flutter/src/monaco/language/formatting.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 class _Provider implements DocumentFormattingProvider {
   @override
@@ -14,6 +15,18 @@ class _Provider implements DocumentFormattingProvider {
   ) async =>
       <MonacoTextEdit>[
         MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'FORMATTED'),
+      ];
+}
+
+class _RangeProvider implements DocumentRangeFormattingProvider {
+  @override
+  Future<List<MonacoTextEdit>?> provideDocumentRangeFormattingEdits(
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) async =>
+      <MonacoTextEdit>[
+        MonacoTextEdit(range: Range(1, 2, 1, 4), newText: 'X'),
       ];
 }
 
@@ -60,6 +73,27 @@ void main() {
     expect(controller.executeCommand('editor.action.formatDocument'), isTrue);
     await Future<void>.delayed(Duration.zero);
     expect(controller.value, 'FORMATTED bar');
+    controller.undo();
+    expect(controller.value, 'foo bar');
+    controller.dispose();
+  });
+
+  test('formatSelection command applies range provider edits', () async {
+    final DocumentRangeFormattingService service =
+        DocumentRangeFormattingService();
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _RangeProvider(),
+    );
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar',
+      languageId: 'dart',
+      rangeFormattingService: service,
+    );
+    controller.setSelections(<Selection>[Selection(1, 2, 1, 4)]);
+    expect(controller.executeCommand('editor.action.formatSelection'), isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.value, 'fX bar');
     controller.undo();
     expect(controller.value, 'foo bar');
     controller.dispose();

@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../components/semi_checkbox.dart';
+import '../../components/semi_tag.dart';
 import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
 
@@ -148,48 +150,34 @@ class SemiTagsCellRenderer extends SemiCustomRenderer<SemiTagsCellData> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final option in data.possibleTags)
-              GestureDetector(
-                onTap: readonly
-                    ? null
-                    : () {
-                        final selected = data.tags.contains(option.tag);
-                        final tags = selected
-                            ? [
-                                for (final tag in data.tags)
-                                  if (tag != option.tag) tag,
-                              ]
-                            : [...data.tags, option.tag];
-                        props.onChange(
-                          value.copyWith(data: data.copyWith(tags: tags)),
-                        );
-                      },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!readonly)
-                      Checkbox(
-                        value: data.tags.contains(option.tag),
-                        onChanged: null,
-                      ),
-                    Container(
-                      margin: const EdgeInsets.only(
-                        left: 8,
-                        right: 6,
-                        bottom: 6,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: data.tags.contains(option.tag)
-                            ? option.color
-                            : option.color.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(option.tag),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: SemiCheckbox(
+                  checked: data.tags.contains(option.tag),
+                  disabled: readonly,
+                  label: SemiTag(
+                    option.tag,
+                    size: SemiTagSize.small,
+                    backgroundColor: option.color.withValues(
+                      alpha: data.tags.contains(option.tag) ? 1 : 0.5,
                     ),
-                  ],
+                    textColor: option.color.computeLuminance() > 0.5
+                        ? const Color(0xFF000000)
+                        : const Color(0xFFFFFFFF),
+                  ),
+                  onChanged: (event) {
+                    final selected = data.tags.contains(option.tag);
+                    if (event.checked == selected) return;
+                    final tags = selected
+                        ? [
+                            for (final tag in data.tags)
+                              if (tag != option.tag) tag,
+                          ]
+                        : [...data.tags, option.tag];
+                    props.onChange(
+                      value.copyWith(data: data.copyWith(tags: tags)),
+                    );
+                  },
                 ),
               ),
           ],

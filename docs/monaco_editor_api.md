@@ -139,7 +139,7 @@ final class MonacoEditorChange {
   `editor.action.duplicateSelection`、`editor.action.transpose`、
   `editor.action.insertCursorAbove/Below`、`editor.action.addSelectionToNext/PreviousFindMatch`、
   `editor.action.selectHighlights`、`cursorUndo`、`cursorRedo`、
-  `editor.action.smartSelect.expand`、`editor.action.smartSelect.shrink`、`editor.action.formatDocument`、
+  `editor.action.smartSelect.expand`、`editor.action.smartSelect.shrink`、`editor.action.formatDocument`、`editor.action.formatSelection`、
   `cursorColumnSelectUp/Down/PageUp/PageDown`、
   `editor.action.insertCursorAtEndOfEachLineSelected`；Alt/Option+拖拽为列选择，Alt/Option+点击添加光标。
 - **语言配置（M3 增量）**：`LanguageConfigurationRegistry` 描述行/块注释、括号、自动闭合对与缩进规则；
@@ -155,7 +155,7 @@ final class MonacoEditorChange {
 
 ## 2.6 语言平台基础（M7 增量）
 
-`DocumentSymbolService` 合并 provider 返回的符号树（DocumentSymbol）；`SemiCodeEditor.documentSymbolService` 提供 Ctrl/Cmd+Shift+O symbol picker；`definitionService` 提供 F12 definition picker（仅同模型位置）。`RenameService`（返回 MonacoTextEdit）与 `CodeActionService`（返回 CodeAction）同样按语言/优先级调度。`DefinitionService` / `ReferenceService` 按语言/优先级合并 provider 结果（`MonacoLocation`，异常隔离、取消令牌）；UI 待后续。`DocumentFormattingService` 按语言/优先级获取文档格式化编辑（`MonacoTextEdit`），命令接入待后续。`SnippetParser.parse` 解析基础 snippet 语法（含变量替换）并返回文本与 tab stop 范围；`SnippetSession` 负责插入、用 tracked range 跟踪占位符并支持 next/previous 跳转。`SignatureHelpService` 提供按优先级选择 provider 的签名帮助查询（异常隔离、取消令牌），UI 待后续接入。`CompletionService` 提供 `provideCompletions(controller, position)`，合并所有匹配 provider 的结果（优先级顺序、失败 provider 跳过、`isIncomplete` 合并）。`HoverService` 提供 `provideHover(controller, position)`，provider 按优先级调用、首个非空结果返回；`SemiCodeEditor.hoverService` 在鼠标悬停 300ms 后显示浮层；`completionService` 在输入后显示基础 suggest 列表；`signatureHelpService` 在输入后显示基础签名帮助浮层。
+`InlineCompletionService` 返回首个非空 inline completion provider 的结果。`DocumentColorService` 合并 provider 的 MonacoColorInformation（range + ARGB）。`DocumentLinkService` 合并 provider 的 DocumentLink（range/target/tooltip）。`CodeLensService` 合并 provider 的 CodeLens（range + optional command）。`InlayHintService` 合并 provider 的 InlayHint（position/label/kind）。`SemanticTokensService` 获取 decoded semantic tokens（legend 由 provider 提供）。`WorkspaceSymbolService` 查询工作区符号（WorkspaceSymbol/位置）。`DocumentSymbolService` 合并 provider 返回的符号树（DocumentSymbol）；`SemiCodeEditor.documentSymbolService` 提供 Ctrl/Cmd+Shift+O symbol picker；`definitionService` 提供 F12 definition picker、`referenceService` 提供 Shift+F12 reference picker；同模型位置直接跳转，带 URI 的位置通过 `onOpenLocation` 回调交由宿主打开。`RenameService`（返回 MonacoTextEdit）与 `CodeActionService`（返回 CodeAction）同样按语言/优先级调度。`DefinitionService` / `ReferenceService` 按语言/优先级合并 provider 结果（`MonacoLocation`，异常隔离、取消令牌）；UI 待后续。`DocumentFormattingService` 按语言/优先级获取文档格式化编辑（`MonacoTextEdit`），命令接入待后续。`SnippetParser.parse` 解析基础 snippet 语法（含变量替换）并返回文本与 tab stop 范围；`SnippetSession` 负责插入、用 tracked range 跟踪占位符并支持 next/previous 跳转。`SignatureHelpService` 提供按优先级选择 provider 的签名帮助查询（异常隔离、取消令牌），UI 待后续接入。`CompletionService` 提供 `provideCompletions(controller, position)`，合并所有匹配 provider 的结果（优先级顺序、失败 provider 跳过、`isIncomplete` 合并）。`HoverService` 提供 `provideHover(controller, position)`，provider 按优先级调用、首个非空结果返回；`SemiCodeEditor.hoverService` 在鼠标悬停 300ms 后显示浮层；`completionService` 在输入后显示基础 suggest 列表；`signatureHelpService` 在输入后显示基础签名帮助浮层。
 
 `LanguageFeatureRegistry<T>` 按语言选择器注册/注销 provider，并按优先级返回；`CancellationTokenSource` 提供取消令牌。`MarkerService` 以 model 为键、owner 为分区保存诊断标记并通知监听者；传入 `SemiCodeEditor.markers` 后，标记渲染为下划线装饰与滚动条 overview 标记。后续 feature service（hover/completion 等）将在其之上调度。
 

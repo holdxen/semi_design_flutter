@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../components/icon/semi_icon.dart';
+import '../../components/icon/semi_icons.dart';
+import '../../components/semi_button.dart';
+import '../../components/semi_input.dart';
 import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
 
@@ -296,12 +300,10 @@ class _SemiLinksEditorState extends State<_SemiLinksEditor> {
               children: [
                 SizedBox(
                   width: 120,
-                  child: TextField(
+                  child: SemiInput(
                     controller: _titleControllers[i],
-                    decoration: const InputDecoration(
-                      hintText: 'Title',
-                      isDense: true,
-                    ),
+                    placeholder: 'Title',
+                    size: SemiInputSize.small,
                     onChanged: (text) {
                       _links[i] = _links[i].copyWith(title: text);
                       _emit();
@@ -311,12 +313,10 @@ class _SemiLinksEditorState extends State<_SemiLinksEditor> {
                 const SizedBox(width: 4),
                 SizedBox(
                   width: 160,
-                  child: TextField(
+                  child: SemiInput(
                     controller: _urlControllers[i],
-                    decoration: const InputDecoration(
-                      hintText: 'URL',
-                      isDense: true,
-                    ),
+                    placeholder: 'URL',
+                    size: SemiInputSize.small,
                     onChanged: (text) {
                       _links[i] = _links[i].copyWith(href: text);
                       _emit();
@@ -324,18 +324,25 @@ class _SemiLinksEditorState extends State<_SemiLinksEditor> {
                   ),
                 ),
                 if (_links.length > 1)
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18),
+                  SemiButton(
+                    null,
+                    icon: const SemiIcon(SemiIcons.delete, customSize: 16),
                     onPressed: () => _remove(i),
+                    type: SemiButtonType.tertiary,
+                    variant: SemiButtonVariant.borderless,
+                    size: SemiButtonSize.small,
                   ),
               ],
             ),
           ),
         Align(
           alignment: Alignment.centerRight,
-          child: TextButton(
+          child: SemiButton(
+            'Add link',
             onPressed: canAdd ? _add : null,
-            child: const Text('Add link'),
+            type: SemiButtonType.primary,
+            variant: SemiButtonVariant.borderless,
+            size: SemiButtonSize.small,
           ),
         ),
       ],

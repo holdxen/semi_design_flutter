@@ -109,6 +109,7 @@ class MonacoEditorView extends StatefulWidget {
     this.onZoomChange,
     this.onHoverPosition,
     this.onPreviewKeyEvent,
+    this.onLinkActivated,
   });
 
   final Document document;
@@ -261,6 +262,9 @@ class MonacoEditorView extends StatefulWidget {
   /// Optional first-chance key handler (for host widgets like the suggest
   /// popup). Returning handled prevents editor commands from running.
   final KeyEventResult Function(KeyEvent event)? onPreviewKeyEvent;
+
+  /// Called on Ctrl/Cmd+click; return true when a link handled the click.
+  final bool Function(Position position)? onLinkActivated;
 
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
@@ -781,6 +785,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         pressed.contains(LogicalKeyboardKey.altRight);
   }
 
+  bool _ctrlOrMetaPressed() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+  }
+
   void _updateColumnSelection(Position current) {
     final MonacoEditorController? controller = widget.controller;
     final Position? start = _columnDragStart;
@@ -1152,6 +1165,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             onTapDown: (TapDownDetails details) {
               if (widget.focusable) _focus.requestFocus();
               _pressPosition = details.localPosition;
+              if (widget.onLinkActivated != null && _ctrlOrMetaPressed()) {
+                final Position? target = _modelPositionAt(details.localPosition);
+                if (target != null && widget.onLinkActivated!(target)) {
+                  return;
+                }
+              }
               _handleTapDown(details.localPosition);
             },
             // The pan recogniser's own press callback.

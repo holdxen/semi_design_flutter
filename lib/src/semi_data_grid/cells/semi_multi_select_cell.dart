@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../components/semi_button.dart';
 import '../../components/semi_checkbox.dart';
 import '../../components/semi_input.dart';
+import '../../components/semi_tag.dart';
 import '../internal/data_grid/semi_types.dart';
 import 'semi_cell_types.dart';
 
@@ -318,26 +319,15 @@ class _SemiMultiSelectEditorState extends State<_SemiMultiSelectEditor> {
             for (final option in options)
               SemiCheckbox(
                 checked: _values.contains(option.value),
-                label: Container(
-                  margin: const EdgeInsets.only(left: 8, right: 6, bottom: 6),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: option.color ?? theme.bgBubble,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    option.label,
-                    style: TextStyle(
-                      color: option.color == null
-                          ? theme.textBubble
-                          : option.color!.computeLuminance() > 0.5
-                          ? const Color(0xFF000000)
-                          : const Color(0xFFFFFFFF),
-                    ),
-                  ),
+                label: SemiTag(
+                  option.label,
+                  size: SemiTagSize.small,
+                  backgroundColor: option.color ?? theme.bgBubble,
+                  textColor: option.color == null
+                      ? theme.textBubble
+                      : option.color!.computeLuminance() > 0.5
+                      ? const Color(0xFF000000)
+                      : const Color(0xFFFFFFFF),
                 ),
                 onChanged: (event) {
                   if (event.checked == _values.contains(option.value)) return;
