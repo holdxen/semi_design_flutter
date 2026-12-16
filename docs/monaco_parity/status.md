@@ -100,5 +100,5 @@
 - [x] 自动闭合/跳过闭合符/成对删除/选区包裹（仅 autoClosingPairs 默认行为，未做选项开关/前置空白策略）
 - [x] 块注释（editor.action.blockComment，选区包裹/解包、空选区插入空对）
 - [x] 整行缩进/反缩进（indentLines/outdentLines、Tab 选区缩进、Shift+Tab outdent）
-- [ ] 行操作：移动/复制/删除已支持；合并/排序/大小写/去重/反转未做
+- [x] 行操作：移动/复制/删除/合并/排序/大小写/去重/反转、duplicateSelection、transpose 已支持
 - [ ] 词操作与光标操作命令补齐

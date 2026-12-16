@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import '../common/semi_data_grid_theme.dart';
 import '../internal/data_grid/semi_geometry.dart';
+import '../internal/data_grid/semi_types.dart';
 
 /// `RowGroup` (`row-grouping.ts:11-18`).
 ///
@@ -82,11 +83,7 @@ class SemiExpandedRowGroup {
 
 /// `expandRowGroups` (`row-grouping.ts:73-104`).
 List<SemiExpandedRowGroup> expandRowGroups(List<SemiRowGroup> groups) {
-  SemiExpandedRowGroup process(
-    SemiRowGroup group,
-    int depth,
-    List<int> path,
-  ) {
+  SemiExpandedRowGroup process(SemiRowGroup group, int depth, List<int> path) {
     final expanded = SemiExpandedRowGroup(
       headerIndex: group.headerIndex,
       isCollapsed: group.isCollapsed,
@@ -344,8 +341,11 @@ class SemiRowGroupingResult {
 
 /// `getRowThemeOverrideIn` (`data-editor.tsx`): the indexed form the grid's
 /// one-argument `getRowThemeOverride` cannot express, so the editor adapts it.
-typedef SemiGetRowThemeOverrideIndexed =
-    SemiThemeOverride? Function(int row, int groupIndex, int contentIndex);
+typedef SemiGetRowThemeOverrideIndexed = SemiThemeOverride? Function(
+  int row,
+  int groupIndex,
+  int contentIndex,
+);
 
 /// `useRowGroupingInner` (`row-grouping.ts:247-326`).
 SemiRowGroupingResult useRowGroupingInner({
@@ -406,8 +406,7 @@ SemiRowGroupingResult useRowGroupingInner({
     if (getRowThemeOverrideIn != null) {
       themeOverride = (row) => getRowThemeOverrideIn(row, row, row);
     }
-  } else if (getRowThemeOverrideIn != null ||
-      options.themeOverride != null) {
+  } else if (getRowThemeOverrideIn != null || options.themeOverride != null) {
     themeOverride = (row) {
       final mapped = mapRowIndexToPath(row, flattened);
       if (mapped.isGroupHeader) return options.themeOverride;
@@ -436,7 +435,8 @@ SemiRowGroupingResult useRowGroupingInner({
   required int selectedRow,
 }) {
   if (options == null ||
-      options.selectionBehavior != SemiRowGroupSelectionBehavior.blockSpanning) {
+      options.selectionBehavior !=
+          SemiRowGroupSelectionBehavior.blockSpanning) {
     return null;
   }
 
@@ -457,10 +457,7 @@ SemiRowGroup getRowGroupingForPath(
   final index = path.first;
   final rest = path.skip(1).toList();
   if (rest.isEmpty || rest.first == -1) return rowGrouping[index];
-  return getRowGroupingForPath(
-    rowGrouping[index].subGroups ?? const [],
-    rest,
-  );
+  return getRowGroupingForPath(rowGrouping[index].subGroups ?? const [], rest);
 }
 
 /// `updateRowGroupingByPath` (`row-grouping-api.ts:52-64`).
@@ -485,4 +482,69 @@ List<SemiRowGroup> updateRowGroupingByPath(
                     ),
                   )),
   ];
+}
+
+/// `RowGroupingMapperResult` (`row-grouping-api.ts:5-11`).
+@immutable
+class SemiRowGroupingMapperResult<T> {
+  const SemiRowGroupingMapperResult({
+    required this.path,
+    required this.originalIndex,
+    required this.isGroupHeader,
+    required this.groupIndex,
+    required this.groupRows,
+    required this.contentIndex,
+  });
+
+  final List<int> path;
+  final T originalIndex;
+  final bool isGroupHeader;
+  final int groupIndex;
+  final int groupRows;
+  final int contentIndex;
+}
+
+/// Flutter adaptation of `useRowGrouping` (`row-grouping-api.ts:28-50`):
+/// wraps the flattened group map and the path-based update/get helpers in one
+/// small object.
+class SemiRowGroupingApi {
+  SemiRowGroupingApi(this.options, this.rows)
+    : flattened = options == null ? null : flattenRowGroups(options, rows);
+
+  final SemiRowGroupingOptions? options;
+  final int rows;
+  final List<SemiFlattenedRowGroup>? flattened;
+
+  SemiRowGroupingMapperResult<int> mapRow(int row) {
+    final result = mapRowIndexToPath(row, flattened);
+    return SemiRowGroupingMapperResult(
+      path: result.path,
+      originalIndex: result.originalIndex,
+      isGroupHeader: result.isGroupHeader,
+      groupIndex: result.groupIndex,
+      groupRows: result.groupRows,
+      contentIndex: result.contentIndex,
+    );
+  }
+
+  SemiRowGroupingMapperResult<SemiItem> mapItem(SemiItem item) {
+    final result = mapRowIndexToPath(item.row, flattened);
+    return SemiRowGroupingMapperResult(
+      path: result.path,
+      originalIndex: SemiItem(item.col, result.originalIndex),
+      isGroupHeader: result.isGroupHeader,
+      groupIndex: result.groupIndex,
+      groupRows: result.groupRows,
+      contentIndex: result.contentIndex,
+    );
+  }
+
+  SemiRowGroup getByPath(List<SemiRowGroup> rowGrouping, List<int> path) =>
+      getRowGroupingForPath(rowGrouping, path);
+
+  List<SemiRowGroup> updateByPath(
+    List<SemiRowGroup> rowGrouping,
+    List<int> path,
+    SemiRowGroup Function(SemiRowGroup group) update,
+  ) => updateRowGroupingByPath(rowGrouping, path, update);
 }

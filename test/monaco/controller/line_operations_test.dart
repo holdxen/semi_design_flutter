@@ -137,6 +137,7 @@ void main() {
     controller.setSelections(<Selection>[sel(1, 1, 3, 2)]);
     controller.executeCommand('editor.action.sortLinesAscending');
     expect(controller.value, 'a\nb\nc');
+    controller.setSelections(<Selection>[sel(1, 1, 3, 2)]);
     controller.executeCommand('editor.action.sortLinesDescending');
     expect(controller.value, 'c\nb\na');
     controller.dispose();
@@ -163,14 +164,15 @@ void main() {
   test('case transforms operate on the selected text', () {
     final MonacoEditorController controller =
         MonacoEditorController(text: 'helloWorld foo_bar');
-    controller.setSelections(<Selection>[sel(1, 1, 1, 18)]);
+    controller.setSelections(<Selection>[sel(1, 1, 1, 19)]);
 
     controller.executeCommand('editor.action.transformToUppercase');
     expect(controller.value, 'HELLOWORLD FOO_BAR');
     controller.executeCommand('editor.action.transformToLowercase');
     expect(controller.value, 'helloworld foo_bar');
 
-    controller.setSelections(<Selection>[sel(1, 1, 1, 18)]);
+    controller.value = 'helloWorld foo_bar';
+    controller.setSelections(<Selection>[sel(1, 1, 1, 19)]);
     controller.executeCommand('editor.action.transformToSnakecase');
     expect(controller.value, 'hello_world_foo_bar');
     controller.executeCommand('editor.action.transformToKebabcase');
@@ -179,6 +181,53 @@ void main() {
     expect(controller.value, 'helloWorldFooBar');
     controller.executeCommand('editor.action.transformToPascalcase');
     expect(controller.value, 'HelloWorldFooBar');
+    controller.dispose();
+  });
+
+  test('duplicateSelection duplicates a non-empty selection and selects the copy', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    controller.setSelections(<Selection>[sel(1, 1, 1, 3)]);
+    controller.executeCommand('editor.action.duplicateSelection');
+    expect(controller.value, 'ababc');
+    expect(controller.primarySelection, sel(1, 3, 1, 5));
+    controller.dispose();
+  });
+
+  test('duplicateSelection with an empty selection copies the line down', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    controller.setSelections(<Selection>[caret(1, 2)]);
+    controller.executeCommand('editor.action.duplicateSelection');
+    expect(controller.value, 'abc\nabc');
+    controller.dispose();
+  });
+
+  test('transpose swaps characters around the caret', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    controller.setSelections(<Selection>[caret(1, 2)]);
+    controller.executeCommand('editor.action.transpose');
+    expect(controller.value, 'bac');
+    expect(controller.primarySelection, caret(1, 3));
+    controller.dispose();
+  });
+
+  test('transpose at the end of a line swaps with the line break', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'a\nb');
+    controller.setSelections(<Selection>[caret(1, 2)]);
+    controller.executeCommand('editor.action.transpose');
+    expect(controller.value, '\nab');
+    controller.dispose();
+  });
+
+  test('transpose at the end of the last line is a no-op', () {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    controller.setSelections(<Selection>[caret(1, 4)]);
+    controller.executeCommand('editor.action.transpose');
+    expect(controller.value, 'abc');
     controller.dispose();
   });
 

@@ -131,7 +131,11 @@ final class MonacoEditorChange {
   `editor.action.insertNewline`（按语言配置自动缩进）、`editor.action.blockComment`、
   `editor.action.indentLines`、`editor.action.outdentLines`、`outdent`、
   `editor.action.deleteLines`、`editor.action.moveLinesUpAction`、`editor.action.moveLinesDownAction`、
-  `editor.action.copyLinesUpAction`、`editor.action.copyLinesDownAction`。
+  `editor.action.copyLinesUpAction`、`editor.action.copyLinesDownAction`、
+  `editor.action.joinLines`、`editor.action.sortLinesAscending/Descending`、
+  `editor.action.removeDuplicateLines`、`editor.action.reverseLines`、
+  `editor.action.transformToUppercase/Lowercase/Titlecase/Snakecase/Camelcase/Pascalcase/Kebabcase`、
+  `editor.action.duplicateSelection`、`editor.action.transpose`。
 - **语言配置（M3 增量）**：`LanguageConfigurationRegistry` 描述行/块注释、括号、自动闭合对与缩进规则；
   当前接入 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/）与
   输入桥的自动闭合对（打开符自动补全、闭合符跳过、成对删除、选区包裹）。`SemiCodeEditor` 为内部 controller 注入 Flutter 适配器；

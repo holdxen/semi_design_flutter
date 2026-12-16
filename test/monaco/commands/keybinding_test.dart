@@ -140,6 +140,8 @@ void main() {
           'editor.action.moveLinesUpAction');
       expect(linux.resolve(chord(EditorKey.arrowDown, alt: true, shift: true)),
           'editor.action.copyLinesDownAction');
+      expect(linux.resolve(chord(EditorKey.keyJ, ctrl: true)),
+          'editor.action.joinLines');
     });
 
     test('select all and history', () {

@@ -8441,6 +8441,28 @@ void main() {
       expect(content.contentIndex, 2);
     });
 
+    test('row grouping API maps items and updates by path', () {
+      final api = SemiRowGroupingApi(options, 6);
+      expect(api.flattened, hasLength(2));
+
+      final header = api.mapRow(0);
+      expect(header.isGroupHeader, isTrue);
+      expect(header.originalIndex, 0);
+
+      final item = api.mapItem(const SemiItem(2, 2));
+      expect(item.originalIndex, const SemiItem(2, 4));
+      expect(item.isGroupHeader, isFalse);
+      expect(item.contentIndex, 2);
+
+      final groups = options.groups;
+      final updated = api.updateByPath(groups, [
+        1,
+        -1,
+      ], (group) => group.copyWith(isCollapsed: true));
+      expect(updated[1].isCollapsed, isTrue);
+      expect(api.getByPath(updated, [1, -1]).isCollapsed, isTrue);
+    });
+
     test('rowNumberMapper numbers content rows and skips headers', () {
       final result = useRowGroupingInner(
         options: options,

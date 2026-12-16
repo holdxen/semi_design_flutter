@@ -706,6 +706,16 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => _transformSelection(_pascalCase),
       allowReadOnly: false,
     );
+    _register(
+      'editor.action.duplicateSelection',
+      (Object? _) => _duplicateSelection(),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.transpose',
+      (Object? _) => _transpose(),
+      allowReadOnly: false,
+    );
 
     if (_clipboard != null) {
       _register(
@@ -1043,6 +1053,82 @@ class _MonacoEditorController implements MonacoEditorController {
       ));
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  void _duplicateSelection() {
+    final List<Selection> selections = _cursors.selections;
+    if (selections.length == 1) {
+      final ({int start, int end}) offsets = _selectionOffsets(selections.first);
+      if (offsets.start == offsets.end) {
+        _copySelectedLines(up: false);
+        return;
+      }
+    }
+    final String value = _document.getValue();
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final Selection selection in selections) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      if (offsets.start == offsets.end) continue;
+      final String selected = value.substring(offsets.start, offsets.end);
+      plans.add(_EditPlan(
+        start: offsets.end,
+        end: offsets.end,
+        text: selected,
+        caretBase: offsets.end,
+        caretExtentBase: offsets.end + selected.length,
+      ));
+    }
+    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  void _transpose() {
+    final Selection selection = _cursors.primarySelection;
+    final ({int start, int end}) offsets = _selectionOffsets(selection);
+    if (offsets.start != offsets.end) return;
+    final String value = _document.getValue();
+    final Position caret = selection.getPosition();
+    final int lineCount = _document.getLineCount();
+    final int maxColumn = _document.getLineMaxColumn(caret.lineNumber);
+    if (caret.column >= maxColumn) {
+      if (caret.lineNumber >= lineCount) return;
+      final int startOffset = _document.getOffsetAt(
+        caret.lineNumber,
+        caret.column - 1 < 1 ? 1 : caret.column - 1,
+      );
+      final int endOffset = _document.getOffsetAt(caret.lineNumber + 1, 1);
+      final String swapped = value
+          .substring(startOffset, endOffset)
+          .split('')
+          .reversed
+          .join();
+      _applyUserEditPlans(<_EditPlan>[
+        _EditPlan(
+          start: startOffset,
+          end: endOffset,
+          text: swapped,
+          caretBase: startOffset + swapped.length,
+        ),
+      ]);
+    } else {
+      final int startOffset = _document.getOffsetAt(
+        caret.lineNumber,
+        caret.column - 1 < 1 ? 1 : caret.column - 1,
+      );
+      final int endOffset = _document.getOffsetAt(caret.lineNumber, caret.column + 1);
+      final String swapped = value
+          .substring(startOffset, endOffset)
+          .split('')
+          .reversed
+          .join();
+      _applyUserEditPlans(<_EditPlan>[
+        _EditPlan(
+          start: startOffset,
+          end: endOffset,
+          text: swapped,
+          caretBase: endOffset,
+        ),
+      ]);
+    }
   }
 
   void _replaceSelectedLines(List<String> newLines, {int? caretOffset}) {
