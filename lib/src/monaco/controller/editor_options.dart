@@ -37,6 +37,14 @@ class MonacoEditorOptions {
     this.showCurrentLine = true,
     this.showScrollbars = true,
     this.bracketPairColorization = false,
+    this.autoIndent = true,
+    this.autoClosingBrackets = true,
+    this.placeholder,
+    this.rulers = const <int>[],
+    this.minimap = false,
+    this.glyphMargin = false,
+    this.renderWhitespace = false,
+    this.mouseWheelZoom = false,
   });
 
   /// Default options; identical to the const constructor with no arguments.
@@ -89,6 +97,30 @@ class MonacoEditorOptions {
   /// `editor.bracketPairColorization.enabled`.
   final bool bracketPairColorization;
 
+  /// Whether Enter applies the language indentation rules (M3/M6).
+  final bool autoIndent;
+
+  /// Whether typing an opening bracket/quote inserts its closing pair (M3/M6).
+  final bool autoClosingBrackets;
+
+  /// `editor.placeholder`: shown while the document is empty (M6).
+  final String? placeholder;
+
+  /// Vertical ruler columns, 1-based character columns (M6).
+  final List<int> rulers;
+
+  /// Whether the editor shows a minimap on the right (M6).
+  final bool minimap;
+
+  /// Whether the editor shows a glyph margin left of the line numbers (M6).
+  final bool glyphMargin;
+
+  /// Whether spaces/tabs are drawn with visible glyphs (M6, simplified).
+  final bool renderWhitespace;
+
+  /// Whether Ctrl/Cmd + mouse wheel changes the font size (M6).
+  final bool mouseWheelZoom;
+
   /// Returns a copy with the given fields replaced.
   MonacoEditorOptions copyWith({
     bool? readOnly,
@@ -106,6 +138,14 @@ class MonacoEditorOptions {
     bool? showCurrentLine,
     bool? showScrollbars,
     bool? bracketPairColorization,
+    bool? autoIndent,
+    bool? autoClosingBrackets,
+    Object? placeholder = _unset,
+    List<int>? rulers,
+    bool? minimap,
+    bool? glyphMargin,
+    bool? renderWhitespace,
+    bool? mouseWheelZoom,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -125,6 +165,17 @@ class MonacoEditorOptions {
       showScrollbars: showScrollbars ?? this.showScrollbars,
       bracketPairColorization:
           bracketPairColorization ?? this.bracketPairColorization,
+      autoIndent: autoIndent ?? this.autoIndent,
+      autoClosingBrackets:
+          autoClosingBrackets ?? this.autoClosingBrackets,
+      placeholder: identical(placeholder, _unset)
+          ? this.placeholder
+          : placeholder as String?,
+      rulers: rulers ?? this.rulers,
+      minimap: minimap ?? this.minimap,
+      glyphMargin: glyphMargin ?? this.glyphMargin,
+      renderWhitespace: renderWhitespace ?? this.renderWhitespace,
+      mouseWheelZoom: mouseWheelZoom ?? this.mouseWheelZoom,
     );
   }
 
@@ -145,11 +196,19 @@ class MonacoEditorOptions {
         other.showIndentGuides == showIndentGuides &&
         other.showCurrentLine == showCurrentLine &&
         other.showScrollbars == showScrollbars &&
-        other.bracketPairColorization == bracketPairColorization;
+        other.bracketPairColorization == bracketPairColorization &&
+        other.autoIndent == autoIndent &&
+        other.autoClosingBrackets == autoClosingBrackets &&
+        other.placeholder == placeholder &&
+        _sameIntList(other.rulers, rulers) &&
+        other.minimap == minimap &&
+        other.glyphMargin == glyphMargin &&
+        other.renderWhitespace == renderWhitespace &&
+        other.mouseWheelZoom == mouseWheelZoom;
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
         readOnly,
         fontSize,
         lineHeight,
@@ -165,7 +224,15 @@ class MonacoEditorOptions {
         showCurrentLine,
         showScrollbars,
         bracketPairColorization,
-      );
+        autoIndent,
+        autoClosingBrackets,
+        placeholder,
+        Object.hashAll(rulers),
+        minimap,
+        glyphMargin,
+        renderWhitespace,
+        mouseWheelZoom,
+      ]);
 
   @override
   String toString() => 'MonacoEditorOptions('
@@ -176,7 +243,20 @@ class MonacoEditorOptions {
       'scrollBeyondLastLine: $scrollBeyondLastLine, lineNumbers: $lineNumbers, '
       'showIndentGuides: $showIndentGuides, '
       'showCurrentLine: $showCurrentLine, showScrollbars: $showScrollbars, '
-      'bracketPairColorization: $bracketPairColorization)';
+      'bracketPairColorization: $bracketPairColorization, '
+      'autoIndent: $autoIndent, autoClosingBrackets: $autoClosingBrackets, '
+      'placeholder: $placeholder, rulers: $rulers, minimap: $minimap, '
+      'glyphMargin: $glyphMargin, renderWhitespace: $renderWhitespace, '
+      'mouseWheelZoom: $mouseWheelZoom)';
+}
+
+bool _sameIntList(List<int> a, List<int> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 const Object _unset = Object();

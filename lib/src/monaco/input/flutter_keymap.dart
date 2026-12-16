@@ -44,6 +44,8 @@ EditorKey? editorKeyFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.keyH) return EditorKey.keyH;
   if (key == LogicalKeyboardKey.keyJ) return EditorKey.keyJ;
   if (key == LogicalKeyboardKey.keyK) return EditorKey.keyK;
+  if (key == LogicalKeyboardKey.keyL) return EditorKey.keyL;
+  if (key == LogicalKeyboardKey.keyU) return EditorKey.keyU;
   if (key == LogicalKeyboardKey.keyV) return EditorKey.keyV;
   if (key == LogicalKeyboardKey.keyX) return EditorKey.keyX;
   if (key == LogicalKeyboardKey.slash) return EditorKey.slash;

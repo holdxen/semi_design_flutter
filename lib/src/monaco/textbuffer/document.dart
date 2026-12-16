@@ -29,6 +29,7 @@ import 'position.dart';
 import 'range.dart';
 import 'selection.dart';
 import 'text_change.dart';
+import 'text_model_search.dart' show SearchableModel;
 import '../../logging/semi_logger.dart';
 
 /// One content change, as reported to listeners.
@@ -67,7 +68,7 @@ class DocumentContentChangedEvent {
 }
 
 /// A mutable text document with history and decorations.
-class Document implements DecorationHost, UndoRedoModelHost {
+class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   Document._(this._buffer);
 
   /// 1:1: build from a builder so the EOL/BOM flags come from the content.
@@ -114,6 +115,7 @@ class Document implements DecorationHost, UndoRedoModelHost {
   int getVersionId() => _versionId;
 
   /// The number of lines.
+  @override
   int getLineCount() => _buffer.getLineCount();
 
   /// Total length in UTF-16 code units.
@@ -124,28 +126,36 @@ class Document implements DecorationHost, UndoRedoModelHost {
       Range(1, 1, getLineCount(), getLineMaxColumn(getLineCount())));
 
   /// One line, without its terminator.
+  @override
   String getLineContent(int lineNumber) => _buffer.getLineContent(lineNumber);
 
   /// Line length without the terminator.
   int getLineLength(int lineNumber) => _buffer.getLineLength(lineNumber);
 
   /// Highest valid column on a line (`length + 1`).
+  @override
   int getLineMaxColumn(int lineNumber) =>
       _buffer.getLineMaxColumn(lineNumber);
 
   /// The document's EOL (`'\n'` or `'\r\n'`).
+  @override
   String getEOL() => _buffer.getEOL();
 
   /// 1:1: `getOffsetAt(lineNumber, column)`.
+  @override
   @override
   int getOffsetAt(int lineNumber, int column) =>
       _buffer.getOffsetAt(lineNumber, column);
 
   /// 1:1: `getPositionAt(offset)`.
+  @override
   Position getPositionAt(int offset) => _buffer.getPositionAt(offset);
 
-  /// 1:1: `getValueInRange(range)`.
-  String getValueInRange(Range range) => _buffer.getValueInRange(range);
+  /// 1:1: `getValueInRange(range, eol = TextDefined)`.
+  @override
+  String getValueInRange(Range range,
+          [int eol = EndOfLinePreference.textDefined]) =>
+      _buffer.getValueInRange(range, eol);
 
   /// 1:1: `getRangeAt(startOffset, endOffset)`.
   @override

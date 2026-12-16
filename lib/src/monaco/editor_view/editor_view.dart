@@ -33,6 +33,7 @@ export 'monaco_builtin_themes.dart';
 export 'semi_code_view.dart';
 export 'semi_code_editor.dart';
 export 'editor_gutter.dart';
+export 'editor_glyph_margin.dart';
 export 'selection_controller.dart';
 export 'cursor_movement.dart';
 export 'syntax_highlighter.dart';

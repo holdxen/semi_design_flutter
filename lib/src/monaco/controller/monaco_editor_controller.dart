@@ -20,7 +20,9 @@ import '../textbuffer/document.dart';
 import '../textbuffer/model_types.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import '../textbuffer/piece_tree_types.dart' show FindMatch;
 import '../textbuffer/selection.dart';
+import '../textbuffer/text_model_search.dart';
 import 'clipboard.dart';
 import 'cursor_collection.dart';
 import 'cursor_movement.dart';
@@ -182,6 +184,10 @@ class _MonacoEditorController implements MonacoEditorController {
   /// a half-finished state between buffer mutation and cursor restore.
   bool _suspendModelSync = false;
   bool _userCommandActive = false;
+  final List<List<Selection>> _cursorUndoStack = <List<Selection>>[];
+  final List<List<Selection>> _cursorRedoStack = <List<Selection>>[];
+  final List<List<Selection>> _smartSelectStack = <List<Selection>>[];
+  List<Selection>? _smartSelectCurrent;
   bool _disposed = false;
 
   // ---------------------------------------------------------------------------
@@ -499,6 +505,8 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _handleDocumentChanged(DocumentContentChangedEvent event) {
     if (_suspendModelSync) return;
+    _smartSelectStack.clear();
+    _smartSelectCurrent = null;
     final List<Selection> before = _cursors.selections;
     if (event.resultingSelection != null) {
       _cursors.restoreSelections(event.resultingSelection);
@@ -715,6 +723,80 @@ class _MonacoEditorController implements MonacoEditorController {
       'editor.action.transpose',
       (Object? _) => _transpose(),
       allowReadOnly: false,
+    );
+    _register(
+      'editor.action.insertCursorAbove',
+      (Object? _) => _addCursor(up: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.insertCursorBelow',
+      (Object? _) => _addCursor(up: false),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorColumnSelectUp',
+      (Object? argument) => _addCursor(
+        up: true,
+        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
+      ),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorColumnSelectDown',
+      (Object? argument) => _addCursor(
+        up: false,
+        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
+      ),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorColumnSelectPageUp',
+      (Object? argument) => _addCursor(
+        up: true,
+        steps: _viewportLinesFromArgument(argument),
+      ),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorColumnSelectPageDown',
+      (Object? argument) => _addCursor(
+        up: false,
+        steps: _viewportLinesFromArgument(argument),
+      ),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.insertCursorAtEndOfEachLineSelected',
+      (Object? _) => _insertCursorAtLineEnds(),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.addSelectionToNextFindMatch',
+      (Object? _) => _addOccurrence(forward: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.addSelectionToPreviousFindMatch',
+      (Object? _) => _addOccurrence(forward: false),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.selectHighlights',
+      (Object? _) => _selectAllOccurrences(),
+      allowReadOnly: true,
+    );
+    _register('cursorUndo', (Object? _) => _cursorUndo(), allowReadOnly: true);
+    _register('cursorRedo', (Object? _) => _cursorRedo(), allowReadOnly: true);
+    _register(
+      'editor.action.smartSelect.expand',
+      (Object? _) => _smartSelect(expand: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.smartSelect.shrink',
+      (Object? _) => _smartSelect(expand: false),
+      allowReadOnly: true,
     );
 
     if (_clipboard != null) {
@@ -1032,10 +1114,11 @@ class _MonacoEditorController implements MonacoEditorController {
         }
       }
 
-      String nextIndent = currentIndent;
-      if (delta > 0) {
+      String nextIndent =
+          _options.autoIndent ? currentIndent : '';
+      if (_options.autoIndent && delta > 0) {
         nextIndent = currentIndent + indentUnit * delta;
-      } else if (delta < 0) {
+      } else if (_options.autoIndent && delta < 0) {
         int remove = indentUnit.length;
         int end = nextIndent.length;
         while (remove > 0 && end > 0) {
@@ -1053,6 +1136,265 @@ class _MonacoEditorController implements MonacoEditorController {
       ));
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  Selection _selectionFromOffsetsForward(int start, int end) {
+    final Position a = _document.getPositionAt(start);
+    final Position b = _document.getPositionAt(end);
+    return Selection(a.lineNumber, a.column, b.lineNumber, b.column);
+  }
+
+  void _smartSelect({required bool expand}) {
+    final List<Selection> current = _cursors.selections;
+    if (_smartSelectCurrent == null ||
+        !Selection.selectionsArrEqual(current, _smartSelectCurrent)) {
+      _smartSelectStack.clear();
+    }
+
+    if (!expand) {
+      if (_smartSelectStack.isEmpty) return;
+      final List<Selection> previous = _smartSelectStack.removeLast();
+      _smartSelectCurrent = previous;
+      _cursors.setSelections(previous);
+      _emit(selection: true, userInitiated: true);
+      return;
+    }
+
+    final int lineCount = _document.getLineCount();
+    final int documentLength = _document.getValue().length;
+    final List<Selection> expanded = <Selection>[];
+    bool changed = false;
+    for (final Selection selection in current) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      Selection next = selection;
+      if (offsets.start == offsets.end) {
+        final PositionRange? word =
+            wordRangeAt(_document, selection.getPosition());
+        if (word != null) {
+          next = Selection(
+            word.start.lineNumber,
+            word.start.column,
+            word.end.lineNumber,
+            word.end.column,
+          );
+        } else {
+          final int line = selection.getPosition().lineNumber;
+          final int lineStart = _document.getOffsetAt(line, 1);
+          final int lineEnd = line < lineCount
+              ? _document.getOffsetAt(line + 1, 1)
+              : documentLength;
+          next = _selectionFromOffsetsForward(lineStart, lineEnd);
+        }
+      } else {
+        final int startLine = selection.startLineNumber;
+        final int endLine = selection.endLineNumber;
+        final int lineStart = _document.getOffsetAt(startLine, 1);
+        final int lineContentEnd = _document.getOffsetAt(
+          endLine,
+          _document.getLineMaxColumn(endLine),
+        );
+        final int lineWithEolEnd = endLine < lineCount
+            ? _document.getOffsetAt(endLine + 1, 1)
+            : lineContentEnd;
+        if (offsets.start != lineStart || offsets.end != lineContentEnd) {
+          next = _selectionFromOffsetsForward(lineStart, lineContentEnd);
+        } else if (lineWithEolEnd != lineContentEnd) {
+          next = _selectionFromOffsetsForward(lineStart, lineWithEolEnd);
+        } else if (offsets.start != 0 || offsets.end != documentLength) {
+          next = _selectionFromOffsetsForward(0, documentLength);
+        }
+      }
+      if (next != selection) changed = true;
+      expanded.add(next);
+    }
+    if (!changed) return;
+    _smartSelectStack.add(current);
+    _smartSelectCurrent = expanded;
+    _cursors.setSelections(expanded);
+    _emit(selection: true, userInitiated: true);
+  }
+
+  void _insertCursorAtLineEnds() {
+    final ({int startLine, int endLine}) range = _primaryLineRange();
+    final List<Selection> before = _cursors.selections;
+    final List<Selection> selections = <Selection>[
+      for (int line = range.startLine; line <= range.endLine; line++)
+        Selection.collapsed(
+          Position(line, _document.getLineMaxColumn(line)),
+        ),
+    ];
+    if (selections.isEmpty) return;
+    _cursors.setSelections(selections);
+    _pushCursorHistory(before);
+    _emit(selection: true, userInitiated: true);
+  }
+
+  void _pushCursorHistory(List<Selection> before) {
+    _cursorUndoStack.add(before);
+    if (_cursorUndoStack.length > 100) _cursorUndoStack.removeAt(0);
+    _cursorRedoStack.clear();
+  }
+
+  void _cursorUndo() {
+    if (_cursorUndoStack.isEmpty) return;
+    _cursorRedoStack.add(_cursors.selections);
+    _cursors.setSelections(_cursorUndoStack.removeLast());
+    _emit(selection: true, userInitiated: true);
+  }
+
+  void _cursorRedo() {
+    if (_cursorRedoStack.isEmpty) return;
+    _cursorUndoStack.add(_cursors.selections);
+    _cursors.setSelections(_cursorRedoStack.removeLast());
+    _emit(selection: true, userInitiated: true);
+  }
+
+  void _addCursor({required bool up, int steps = 1}) {
+    final List<Selection> before = _cursors.selections;
+    final List<Position> targets = <Position>[];
+    final int lineCount = _document.getLineCount();
+    for (final Selection selection in before) {
+      final Position position = selection.getPosition();
+      final int line = position.lineNumber + (up ? -steps : steps);
+      if (line < 1 || line > lineCount) continue;
+      final int column =
+          position.column.clamp(1, _document.getLineMaxColumn(line));
+      targets.add(Position(line, column));
+    }
+    if (targets.isEmpty) return;
+    for (final Position target in targets) {
+      _cursors.addCursor(target);
+    }
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _pushCursorHistory(before);
+      _emit(selection: true, userInitiated: true);
+    }
+  }
+
+  List<FindMatch> _findOccurrences(String text) {
+    if (text.isEmpty) return const <FindMatch>[];
+    final SearchParams params = SearchParams(text, false, false, null);
+    final int lastLine = _document.getLineCount();
+    return TextModelSearch.findMatches(
+      _document,
+      params,
+      Range(1, 1, lastLine, _document.getLineMaxColumn(lastLine)),
+      false,
+      10000,
+    );
+  }
+
+  /// Ensures a non-empty selection: with an empty caret selection, selects the
+  /// word under the caret and returns its text; otherwise returns the selected
+  /// text. Mutates the primary selection when it selects the word.
+  String? _selectionOrWordText({required bool selectWord}) {
+    final Selection primary = _cursors.primarySelection;
+    final ({int start, int end}) offsets = _selectionOffsets(primary);
+    if (offsets.start != offsets.end) {
+      return _document.getValue().substring(offsets.start, offsets.end);
+    }
+    final PositionRange? word = wordRangeAt(_document, primary.getPosition());
+    if (word == null) return null;
+    final Selection wordSelection = Selection(
+      word.start.lineNumber,
+      word.start.column,
+      word.end.lineNumber,
+      word.end.column,
+    );
+    if (selectWord) {
+      final List<Selection> before = _cursors.selections;
+      _cursors.setSelections(<Selection>[wordSelection]);
+      _pushCursorHistory(before);
+      _emit(selection: true, userInitiated: true);
+    }
+    return _document.getValueInRange(Range(
+      word.start.lineNumber,
+      word.start.column,
+      word.end.lineNumber,
+      word.end.column,
+    ));
+  }
+
+  void _addOccurrence({required bool forward}) {
+    final List<Selection> before = _cursors.selections;
+    final Selection primary = _cursors.primarySelection;
+    final ({int start, int end}) primaryOffsets = _selectionOffsets(primary);
+    final String? text;
+    if (primaryOffsets.start == primaryOffsets.end) {
+      // First invocation with a bare caret selects the word under it; the next
+      // invocation adds occurrences.
+      _selectionOrWordText(selectWord: true);
+      return;
+    }
+    text = _document.getValue().substring(primaryOffsets.start, primaryOffsets.end);
+    int referenceStart = primaryOffsets.start;
+    int referenceEnd = primaryOffsets.end;
+    for (final Selection selection in before) {
+      final ({int start, int end}) offsets = _selectionOffsets(selection);
+      if (offsets.start < referenceStart) referenceStart = offsets.start;
+      if (offsets.end > referenceEnd) referenceEnd = offsets.end;
+    }
+    final List<FindMatch> matches = _findOccurrences(text);
+    Selection? candidate;
+    if (forward) {
+      for (final FindMatch match in matches) {
+        final int start = _document.getOffsetAt(
+          match.range.startLineNumber,
+          match.range.startColumn,
+        );
+        if (start < referenceEnd) continue;
+        final Selection selection = Selection(
+          match.range.startLineNumber,
+          match.range.startColumn,
+          match.range.endLineNumber,
+          match.range.endColumn,
+        );
+        if (_cursors.selections.contains(selection)) continue;
+        candidate = selection;
+        break;
+      }
+    } else {
+      for (final FindMatch match in matches.reversed) {
+        final int end = _document.getOffsetAt(
+          match.range.endLineNumber,
+          match.range.endColumn,
+        );
+        if (end > referenceStart) continue;
+        final Selection selection = Selection(
+          match.range.startLineNumber,
+          match.range.startColumn,
+          match.range.endLineNumber,
+          match.range.endColumn,
+        );
+        if (_cursors.selections.contains(selection)) continue;
+        candidate = selection;
+        break;
+      }
+    }
+    if (candidate == null) return;
+    _cursors.setSelections(<Selection>[...before, candidate]);
+    _pushCursorHistory(before);
+    _emit(selection: true, userInitiated: true);
+  }
+
+  void _selectAllOccurrences() {
+    final String? text = _selectionOrWordText(selectWord: true);
+    if (text == null) return;
+    final List<Selection> before = _cursors.selections;
+    final List<FindMatch> matches = _findOccurrences(text);
+    if (matches.isEmpty) return;
+    final List<Selection> selections = <Selection>[
+      for (final FindMatch match in matches)
+        Selection(
+          match.range.startLineNumber,
+          match.range.startColumn,
+          match.range.endLineNumber,
+          match.range.endColumn,
+        ),
+    ];
+    _cursors.setSelections(selections);
+    _pushCursorHistory(before);
+    _emit(selection: true, userInitiated: true);
   }
 
   void _duplicateSelection() {

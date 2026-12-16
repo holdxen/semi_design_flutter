@@ -19,7 +19,8 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerSignalEvent;
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, PointerSignalEvent, kSecondaryButton;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -102,6 +103,10 @@ class MonacoEditorView extends StatefulWidget {
     this.onCaretMoved,
     this.onSelectionChanged,
     this.onContentWidthChanged,
+    this.onContextMenu,
+    this.rulerMarkers = const <EditorRulerMarker>[],
+    this.showWhitespace = false,
+    this.onZoomChange,
   });
 
   final Document document;
@@ -235,6 +240,19 @@ class MonacoEditorView extends StatefulWidget {
   /// as the content becomes wider than the viewport.
   final ValueChanged<double>? onContentWidthChanged;
 
+  /// Called on a secondary (right) mouse button press with the pointer position
+  /// in the view's local coordinates. The host decides what menu to show.
+  final ValueChanged<Offset>? onContextMenu;
+
+  /// Lightweight overview-ruler markers drawn on the vertical scrollbar.
+  final List<EditorRulerMarker> rulerMarkers;
+
+  /// Whether spaces and tabs render as visible glyphs (M6).
+  final bool showWhitespace;
+
+  /// Called with a signed zoom step when Ctrl/Cmd + wheel is used.
+  final ValueChanged<double>? onZoomChange;
+
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
 }
@@ -327,6 +345,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   /// Whether a selection drag (pan) is in progress.
   bool _isDragging = false;
+
+  /// Alt+drag column (box) selection anchor and state.
+  Position? _columnDragStart;
+  bool _isColumnDragging = false;
 
   @override
   void initState() {
@@ -740,10 +762,51 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// 1:1: the platform double-click interval.
   static const Duration _multiClickInterval = Duration(milliseconds: 400);
 
+  bool _altPressed() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+  }
+
+  void _updateColumnSelection(Position current) {
+    final MonacoEditorController? controller = widget.controller;
+    final Position? start = _columnDragStart;
+    if (controller == null || start == null) return;
+    final int startLine =
+        start.lineNumber <= current.lineNumber ? start.lineNumber : current.lineNumber;
+    final int endLine =
+        start.lineNumber <= current.lineNumber ? current.lineNumber : start.lineNumber;
+    final List<Selection> selections = <Selection>[];
+    for (int line = startLine; line <= endLine; line++) {
+      final int maxColumn = widget.document.getLineMaxColumn(line);
+      final int anchor = start.column.clamp(1, maxColumn);
+      final int active = current.column.clamp(1, maxColumn);
+      selections.add(Selection(line, anchor, line, active));
+    }
+    if (selections.isNotEmpty) controller.setSelections(selections);
+  }
+
   /// Handles a press, promoting it to a word or line selection on repeat clicks.
   void _handleTapDown(Offset localPosition) {
     final DateTime now = DateTime.now();
     final Position? target = _modelPositionAt(localPosition);
+    // Alt/Option+click adds a cursor at the target instead of replacing the
+    // selection (Monaco's default multiCursorModifier). The controller owns the
+    // cursor set; the view mirrors it through the controller listener.
+    final Set<LogicalKeyboardKey> pressedKeys =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool altPressed =
+        pressedKeys.contains(LogicalKeyboardKey.altLeft) ||
+            pressedKeys.contains(LogicalKeyboardKey.altRight);
+    if (altPressed && widget.controller != null && target != null) {
+      final MonacoEditorController controller = widget.controller!;
+      controller.setSelections(<Selection>[
+        ...controller.selections,
+        Selection.collapsed(target),
+      ]);
+      return;
+    }
     final bool sameTarget = target != null && target == _lastClickTarget;
     final bool inTime = now.difference(_lastClickTime) <= _multiClickInterval;
 
@@ -897,6 +960,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final bool shift =
         pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool ctrlOrMeta =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+            pressed.contains(LogicalKeyboardKey.controlRight) ||
+            pressed.contains(LogicalKeyboardKey.metaLeft) ||
+            pressed.contains(LogicalKeyboardKey.metaRight);
+    if (event is PointerScrollEvent &&
+        ctrlOrMeta &&
+        widget.onZoomChange != null) {
+      final double dy = event.scrollDelta.dy;
+      if (dy != 0) widget.onZoomChange!(dy > 0 ? -1 : 1);
+      return;
+    }
     registerWheelScroll(
       event,
       _scroll,
@@ -1055,6 +1130,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
         final Widget content = Listener(
           onPointerSignal: _handlePointerSignal,
+          onPointerDown: (PointerDownEvent event) {
+            if ((event.buttons & kSecondaryButton) != 0) {
+              widget.onContextMenu?.call(event.localPosition);
+            }
+          },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: (TapDownDetails details) {
@@ -1079,6 +1159,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             },
             onPanStart: (DragStartDetails details) {
               if (widget.focusable) _focus.requestFocus();
+              if (widget.controller != null && _altPressed()) {
+                final Position? start =
+                    _modelPositionAt(_pressPosition ?? details.localPosition);
+                if (start != null) {
+                  _isColumnDragging = true;
+                  _columnDragStart = start;
+                  _updateColumnSelection(
+                    _modelPositionAt(details.localPosition) ?? start,
+                  );
+                  return;
+                }
+              }
               // Anchor at the press point, then extend to where the pan actually began, so the
               // first swept cell is already part of the selection.
               _isDragging = true;
@@ -1091,14 +1183,31 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               _updateAutoScroll();
             },
             onPanEnd: (DragEndDetails details) {
+              if (_isColumnDragging) {
+                _isColumnDragging = false;
+                _columnDragStart = null;
+                _pressPosition = null;
+                return;
+              }
               _pressPosition = null;
               _endDrag();
             },
             onPanCancel: () {
+              if (_isColumnDragging) {
+                _isColumnDragging = false;
+                _columnDragStart = null;
+                _pressPosition = null;
+                return;
+              }
               _pressPosition = null;
               _endDrag();
             },
             onPanUpdate: (DragUpdateDetails details) {
+              if (_isColumnDragging) {
+                final Position? position = _modelPositionAt(details.localPosition);
+                if (position != null) _updateColumnSelection(position);
+                return;
+              }
               // …and every subsequent move extends it. A position past the viewport keeps
               // scrolling (see `_updateAutoScroll`), which is what makes a selection drag
               // able to reach lines that are off-screen.
@@ -1169,6 +1278,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       onRowRenderObject: _onRowRenderObject,
                       bracketColorizer: widget.bracketColorizer,
                       bracketColorPalette: widget.bracketColorPalette,
+                      showWhitespace: widget.showWhitespace,
                     ),
                   ),
                   // Overlays that belong above the glyphs — the caret.
@@ -1264,6 +1374,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 thumbHoverColor: thumbHover,
                 onScrollTo: (double target) =>
                     _scroll.setScrollPosition(top: target),
+                markers: widget.rulerMarkers,
               ),
             ),
           if (showHorizontal)

@@ -13,6 +13,15 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+/// A marker on the scrollbar track (the lightweight overview-ruler markers).
+class EditorRulerMarker {
+  const EditorRulerMarker({required this.fraction, required this.color});
+
+  /// Position along the scrollable content, `0..1`.
+  final double fraction;
+  final Color color;
+}
+
 /// A thin, draggable overlay scrollbar bound to an externally owned offset.
 ///
 /// It is a pure view of the offset: [onScrollTo] reports an absolute offset in the same
@@ -33,6 +42,7 @@ class EditorScrollbar extends StatefulWidget {
     this.minThumbLength = 24,
     this.fadeDuration = const Duration(milliseconds: 150),
     this.onInteractionChanged,
+    this.markers = const <EditorRulerMarker>[],
   }) : assert(maxScrollOffset >= 0);
 
   /// Which axis this scrollbar controls.
@@ -73,6 +83,9 @@ class EditorScrollbar extends StatefulWidget {
 
   /// Notifies when a drag starts/ends, so an owner can suppress other gestures.
   final ValueChanged<bool>? onInteractionChanged;
+
+  /// Optional markers drawn along the vertical track (overview ruler marks).
+  final List<EditorRulerMarker> markers;
 
   @override
   State<EditorScrollbar> createState() => _EditorScrollbarState();
@@ -177,6 +190,17 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
                     crossStart, start, widget.thickness, thumbLength);
 
             final bool active = _thumbHovered || _dragging;
+            final List<Rect> markerBars = _horizontal
+                ? const <Rect>[]
+                : <Rect>[
+                    for (final EditorRulerMarker marker in widget.markers)
+                      Rect.fromLTWH(
+                        crossStart,
+                        (marker.fraction.clamp(0.0, 1.0) * trackExtent) - 1,
+                        widget.thickness,
+                        2,
+                      ),
+                  ];
 
             return MouseRegion(
               cursor: _dragging
@@ -205,6 +229,11 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
                         ? widget.thumbHoverColor
                         : widget.thumbColor,
                     radius: widget.radius,
+                    markerBars: markerBars,
+                    markerColors: <Color>[
+                      for (final EditorRulerMarker marker in widget.markers)
+                        marker.color,
+                    ],
                   ),
                 ),
               ),
@@ -221,11 +250,15 @@ class _EditorScrollbarThumbPainter extends CustomPainter {
     required this.thumbRect,
     required this.color,
     required this.radius,
+    required this.markerBars,
+    required this.markerColors,
   });
 
   final Rect thumbRect;
   final Color color;
   final Radius radius;
+  final List<Rect> markerBars;
+  final List<Color> markerColors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -236,11 +269,24 @@ class _EditorScrollbarThumbPainter extends CustomPainter {
         ..color = color
         ..isAntiAlias = true,
     );
+    for (int i = 0; i < markerBars.length && i < markerColors.length; i++) {
+      canvas.drawRect(markerBars[i], Paint()..color = markerColors[i]);
+    }
   }
 
   @override
   bool shouldRepaint(_EditorScrollbarThumbPainter oldDelegate) =>
       oldDelegate.thumbRect != thumbRect ||
       oldDelegate.color != color ||
-      oldDelegate.radius != radius;
+      oldDelegate.radius != radius ||
+      oldDelegate.markerBars.length != markerBars.length ||
+      !_sameMarkers(oldDelegate.markerBars, markerBars);
+}
+
+bool _sameMarkers(List<Rect> a, List<Rect> b) {
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

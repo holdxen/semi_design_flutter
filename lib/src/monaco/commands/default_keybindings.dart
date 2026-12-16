@@ -105,6 +105,47 @@ List<KeybindingRule> defaultMonacoKeybindings({
       'editor.action.deleteLines');
   add(_c(EditorKey.keyJ, ctrl: true), 'editor.action.joinLines');
   add(_c(EditorKey.keyJ, meta: true), 'editor.action.joinLines');
+  add(_c(EditorKey.arrowUp, ctrl: true, alt: true),
+      'editor.action.insertCursorAbove');
+  add(_c(EditorKey.arrowUp, meta: true, alt: true),
+      'editor.action.insertCursorAbove');
+  add(_c(EditorKey.arrowDown, ctrl: true, alt: true),
+      'editor.action.insertCursorBelow');
+  add(_c(EditorKey.arrowDown, meta: true, alt: true),
+      'editor.action.insertCursorBelow');
+  add(_c(EditorKey.keyD, ctrl: true),
+      'editor.action.addSelectionToNextFindMatch');
+  add(_c(EditorKey.keyD, meta: true),
+      'editor.action.addSelectionToNextFindMatch');
+  add(_c(EditorKey.keyL, ctrl: true, shift: true),
+      'editor.action.selectHighlights');
+  add(_c(EditorKey.keyL, meta: true, shift: true),
+      'editor.action.selectHighlights');
+  add(_c(EditorKey.keyU, ctrl: true), 'cursorUndo');
+  add(_c(EditorKey.keyU, meta: true), 'cursorUndo');
+  add(_c(EditorKey.arrowUp, ctrl: true, alt: true, shift: true),
+      'cursorColumnSelectUp');
+  add(_c(EditorKey.arrowDown, ctrl: true, alt: true, shift: true),
+      'cursorColumnSelectDown');
+  add(_c(EditorKey.arrowUp, meta: true, alt: true, shift: true),
+      'cursorColumnSelectUp');
+  add(_c(EditorKey.arrowDown, meta: true, alt: true, shift: true),
+      'cursorColumnSelectDown');
+  add(_c(EditorKey.pageUp, ctrl: true, alt: true, shift: true),
+      'cursorColumnSelectPageUp');
+  add(_c(EditorKey.pageDown, ctrl: true, alt: true, shift: true),
+      'cursorColumnSelectPageDown');
+  if (os == MonacoOperatingSystem.mac) {
+    add(_c(EditorKey.arrowRight, meta: true, ctrl: true, shift: true),
+        'editor.action.smartSelect.expand');
+    add(_c(EditorKey.arrowLeft, meta: true, ctrl: true, shift: true),
+        'editor.action.smartSelect.shrink');
+  } else {
+    add(_c(EditorKey.arrowRight, alt: true, shift: true),
+        'editor.action.smartSelect.expand');
+    add(_c(EditorKey.arrowLeft, alt: true, shift: true),
+        'editor.action.smartSelect.shrink');
+  }
   add(_c(EditorKey.arrowUp, alt: true), 'editor.action.moveLinesUpAction');
   add(_c(EditorKey.arrowDown, alt: true), 'editor.action.moveLinesDownAction');
   add(_c(EditorKey.arrowUp, alt: true, shift: true),

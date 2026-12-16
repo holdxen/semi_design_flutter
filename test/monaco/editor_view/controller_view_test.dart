@@ -1,6 +1,8 @@
 // The controller-backed path of MonacoEditorView: keyboard commands, selection
 // publishing and controller → view synchronisation. The legacy (no controller)
 // path stays covered by the existing keyboard/selection tests.
+import 'dart:ui' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,6 +108,54 @@ void main() {
     controller.setSelections(<Selection>[Selection(2, 1, 2, 3)]);
     await tester.pump();
     expect(_paintedRange(tester), Range(2, 1, 2, 3));
+  });
+
+  testWidgets('Alt+click adds a cursor without replacing the existing one', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abcdef\nghijkl');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_view(controller));
+    await tester.pump();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pump();
+    expect(controller.selections, hasLength(1));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.tapAt(const Offset(4, 24));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(controller.selections.length, 2);
+    expect(controller.selections[1].getPosition().lineNumber, 2);
+  });
+
+  testWidgets('Alt+drag creates a column selection across lines', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc\ndef\nghi');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_view(controller));
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    final TestGesture gesture = await tester.startGesture(
+      const Offset(8, 10),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await gesture.moveTo(const Offset(16, 50));
+    await tester.pump();
+    await gesture.up();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+
+    expect(controller.selections, <Selection>[
+      Selection(1, 2, 1, 3),
+      Selection(2, 2, 2, 3),
+      Selection(3, 2, 3, 3),
+    ]);
   });
 
   testWidgets('mouse selection is published to the controller', (

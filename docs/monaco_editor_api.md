@@ -135,7 +135,12 @@ final class MonacoEditorChange {
   `editor.action.joinLines`、`editor.action.sortLinesAscending/Descending`、
   `editor.action.removeDuplicateLines`、`editor.action.reverseLines`、
   `editor.action.transformToUppercase/Lowercase/Titlecase/Snakecase/Camelcase/Pascalcase/Kebabcase`、
-  `editor.action.duplicateSelection`、`editor.action.transpose`。
+  `editor.action.duplicateSelection`、`editor.action.transpose`、
+  `editor.action.insertCursorAbove/Below`、`editor.action.addSelectionToNext/PreviousFindMatch`、
+  `editor.action.selectHighlights`、`cursorUndo`、`cursorRedo`、
+  `editor.action.smartSelect.expand`、`editor.action.smartSelect.shrink`、
+  `cursorColumnSelectUp/Down/PageUp/PageDown`、
+  `editor.action.insertCursorAtEndOfEachLineSelected`；Alt/Option+拖拽为列选择，Alt/Option+点击添加光标。
 - **语言配置（M3 增量）**：`LanguageConfigurationRegistry` 描述行/块注释、括号、自动闭合对与缩进规则；
   当前接入 `editor.action.commentLine` / `addCommentLine` / `removeCommentLine`（Ctrl/Cmd+/）与
   输入桥的自动闭合对（打开符自动补全、闭合符跳过、成对删除、选区包裹）。`SemiCodeEditor` 为内部 controller 注入 Flutter 适配器；
@@ -231,6 +236,7 @@ class SemiCodeEditor extends StatefulWidget {
   但 `SemiCodeView` 的既有默认（如 fontSize 13）在映射时显式传入，不让旧组件默认值漂移。
 - 字段命名对齐 Monaco 的 camelCase option key；选项含义以 `docs/monaco_parity/options.md` 为准。
 - 只暴露已实现选项；不为未实现选项创建"空字段"。按里程碑分批增加：
+  - **M6 已补**：`autoIndent`、`autoClosingBrackets`、`placeholder`、`rulers`、`minimap`、`glyphMargin`、`renderWhitespace`、`mouseWheelZoom`。
   - **批 1（M1–M2）**：`readOnly`、`fontSize`、`lineHeight`、`fontFamily`、`letterSpacing`、
     `tabSize`、`insertSpaces`、`wordWrap`、`wordWrapColumn`、`scrollBeyondLastLine`、
     `scrollBeyondLastColumn`、`lineNumbers`、`renderLineHighlight`、`showIndentGuides`、

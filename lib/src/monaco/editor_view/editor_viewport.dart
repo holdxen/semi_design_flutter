@@ -42,6 +42,7 @@ class EditorViewport extends StatefulWidget {
     this.onRowRenderObject,
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
+    this.showWhitespace = false,
   });
 
   final Document document;
@@ -94,6 +95,9 @@ class EditorViewport extends StatefulWidget {
 
   /// 括号着色使用的 ARGB 调色板（按主题切换时只需换它，不必清缓存）。
   final List<int> bracketColorPalette;
+
+  /// Whether spaces and tabs render as visible glyphs (`·` / `→`).
+  final bool showWhitespace;
 
   /// Current scroll position; only `dy` affects which rows exist.
   final Offset scrollOffset;
@@ -268,7 +272,10 @@ class _EditorViewportState extends State<EditorViewport> {
 
   /// Builds one row slot, applying bracket colors on top of the syntax spans when enabled.
   Widget _buildEditorLineSlot(int row) {
-    final String text = _rows.textOf(row);
+    final String rawText = _rows.textOf(row);
+    final String text = widget.showWhitespace
+        ? rawText.replaceAll(' ', '·').replaceAll('\t', '→')
+        : rawText;
     List<SyntaxSpan> spans = _rows.spansOf(row);
     final Map<int, int> brackets = _rows.bracketColorsOf(row);
     if (brackets.isNotEmpty && widget.bracketColorPalette.isNotEmpty) {

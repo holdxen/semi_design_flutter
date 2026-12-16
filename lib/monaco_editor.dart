@@ -7,9 +7,11 @@
 export 'src/monaco/controller/clipboard.dart';
 export 'src/monaco/controller/editor_options.dart';
 export 'src/monaco/controller/monaco_editor_controller.dart';
+export 'src/monaco/find/find_controller.dart';
 export 'src/monaco/language/language_configuration.dart';
 export 'src/monaco/editor_view/semi_code_view.dart';
 export 'src/monaco/editor_view/semi_code_editor.dart';
+export 'src/monaco/editor_view/editor_glyph_margin.dart';
 export 'src/monaco/diff/editor/semi_diff_editor.dart';
 export 'src/monaco/textbuffer/document.dart';
 export 'src/monaco/textbuffer/position.dart';

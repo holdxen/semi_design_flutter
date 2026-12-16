@@ -185,6 +185,7 @@ class EditorInputBridge with TextInputClient {
     required String oldText,
     required TextEditingValue value,
   }) {
+    if (!controller.options.autoClosingBrackets) return null;
     final pairs = controller.languageConfiguration?.autoClosingPairs ??
         const <CharacterPair>[];
     if (pairs.isEmpty) return null;

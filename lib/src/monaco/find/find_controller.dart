@@ -1,0 +1,351 @@
+// Find/replace state for one editor controller.
+//
+// The matching itself comes from `text_model_search.dart` (a port of Monaco's
+// TextModelSearch): regex/multiline, case sensitivity and whole-word matching
+// all reuse that code. This layer turns the match list into selection moves and
+// replacements, all routed through the controller so edits share undo and
+// user-input semantics with typing.
+import '../controller/monaco_editor_controller.dart';
+import '../textbuffer/piece_tree_types.dart' show FindMatch;
+import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
+import '../textbuffer/selection.dart';
+import '../textbuffer/text_model_search.dart';
+import '../textbuffer/word_character_classifier.dart';
+
+class FindOptions {
+  const FindOptions({
+    this.searchString = '',
+    this.replaceString = '',
+    this.matchCase = false,
+    this.wholeWord = false,
+    this.regex = false,
+  });
+
+  final String searchString;
+  final String replaceString;
+  final bool matchCase;
+  final bool wholeWord;
+  final bool regex;
+
+  FindOptions copyWith({
+    String? searchString,
+    String? replaceString,
+    bool? matchCase,
+    bool? wholeWord,
+    bool? regex,
+  }) {
+    return FindOptions(
+      searchString: searchString ?? this.searchString,
+      replaceString: replaceString ?? this.replaceString,
+      matchCase: matchCase ?? this.matchCase,
+      wholeWord: wholeWord ?? this.wholeWord,
+      regex: regex ?? this.regex,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FindOptions &&
+      other.searchString == searchString &&
+      other.replaceString == replaceString &&
+      other.matchCase == matchCase &&
+      other.wholeWord == wholeWord &&
+      other.regex == regex;
+
+  @override
+  int get hashCode => Object.hash(
+        searchString,
+        replaceString,
+        matchCase,
+        wholeWord,
+        regex,
+      );
+}
+
+class FindController {
+  FindController(this.editor, {FindOptions options = const FindOptions()})
+      : _options = options {
+    editor.addListener(_onEditorChanged);
+    _refresh();
+  }
+
+  final MonacoEditorController editor;
+
+  FindOptions _options;
+  Range? _searchScope;
+  List<FindMatch> _matches = const <FindMatch>[];
+  int _currentIndex = -1;
+  bool _selecting = false;
+  bool _disposed = false;
+  final List<void Function()> _listeners = <void Function()>[];
+
+  static const int _matchLimit = 20000;
+
+  FindOptions get options => _options;
+  Range? get searchScope => _searchScope;
+
+  /// Restricts matching to [scope] when non-null (find-in-selection).
+  void setSearchScope(Range? scope) {
+    if (_disposed || scope == _searchScope) return;
+    _searchScope = scope;
+    _refresh();
+  }
+  List<FindMatch> get matches => List<FindMatch>.unmodifiable(_matches);
+  int get matchCount => _matches.length;
+  int get currentIndex => _currentIndex;
+  FindMatch? get currentMatch =>
+      _currentIndex >= 0 && _currentIndex < _matches.length
+          ? _matches[_currentIndex]
+          : null;
+  bool get hasMatches => _matches.isNotEmpty;
+
+  void addListener(void Function() listener) => _listeners.add(listener);
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void updateOptions(FindOptions options) {
+    if (_disposed || options == _options) return;
+    _options = options;
+    _refresh();
+  }
+
+  /// Updates the replacement text without re-running the search.
+  void setReplaceString(String value) {
+    if (_disposed || value == _options.replaceString) return;
+    _options = _options.copyWith(replaceString: value);
+  }
+
+  /// Re-runs the query; call after an external document edit if desired (content
+  /// changes already do this through the editor listener).
+  void refresh() {
+    if (!_disposed) _refresh();
+  }
+
+  void _refresh() {
+    if (_options.searchString.isEmpty) {
+      _matches = const <FindMatch>[];
+      _currentIndex = -1;
+      _notify();
+      return;
+    }
+    final SearchParams params = SearchParams(
+      _options.searchString,
+      _options.regex,
+      _options.matchCase,
+      _options.wholeWord ? usualWordSeparators : null,
+    );
+    final int lastLine = editor.model.getLineCount();
+    final Range fullRange = Range(
+      1,
+      1,
+      lastLine,
+      editor.model.getLineMaxColumn(lastLine),
+    );
+    final Range range = _searchScope ?? fullRange;
+    _matches = TextModelSearch.findMatches(
+      editor.model,
+      params,
+      range,
+      true,
+      _matchLimit,
+    );
+    _currentIndex = -1;
+    _notify();
+  }
+
+  void _notify() {
+    for (final void Function() listener
+        in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  void _onEditorChanged(MonacoEditorChange change) {
+    if (_disposed) return;
+    if (change.content) {
+      _refresh();
+    } else if (change.selection && !_selecting) {
+      _syncCurrentFromSelection();
+    }
+  }
+
+  void _syncCurrentFromSelection() {
+    final Selection selection = editor.primarySelection;
+    final Range selectionRange = selection.getRange();
+    int found = -1;
+    for (int i = 0; i < _matches.length; i++) {
+      final FindMatch match = _matches[i];
+      if (match.range.startLineNumber == selectionRange.startLineNumber &&
+          match.range.startColumn == selectionRange.startColumn &&
+          match.range.endLineNumber == selectionRange.endLineNumber &&
+          match.range.endColumn == selectionRange.endColumn) {
+        found = i;
+        break;
+      }
+    }
+    if (found != _currentIndex) {
+      _currentIndex = found;
+      _notify();
+    }
+  }
+
+  int _offsetOfPosition(Position position) =>
+      editor.model.getOffsetAt(position.lineNumber, position.column);
+
+  bool findNext() {
+    if (_disposed || _matches.isEmpty) return false;
+    if (_currentIndex >= 0) {
+      _selectMatch((_currentIndex + 1) % _matches.length);
+      return true;
+    }
+    final int caret = _offsetOfPosition(editor.primarySelection.getStartPosition());
+    int next = 0;
+    for (int i = 0; i < _matches.length; i++) {
+      final FindMatch match = _matches[i];
+      final int start = _offsetOfPosition(
+        Position(match.range.startLineNumber, match.range.startColumn),
+      );
+      if (start >= caret) {
+        next = i;
+        break;
+      }
+    }
+    _selectMatch(next);
+    return true;
+  }
+
+  bool findPrevious() {
+    if (_disposed || _matches.isEmpty) return false;
+    if (_currentIndex >= 0) {
+      _selectMatch((_currentIndex - 1 + _matches.length) % _matches.length);
+      return true;
+    }
+    final int caret = _offsetOfPosition(editor.primarySelection.getStartPosition());
+    int previous = _matches.length - 1;
+    for (int i = _matches.length - 1; i >= 0; i--) {
+      final FindMatch match = _matches[i];
+      final int end = _offsetOfPosition(
+        Position(match.range.endLineNumber, match.range.endColumn),
+      );
+      if (end <= caret) {
+        previous = i;
+        break;
+      }
+    }
+    _selectMatch(previous);
+    return true;
+  }
+
+  void _selectMatch(int index) {
+    _currentIndex = index;
+    final FindMatch match = _matches[index];
+    _selecting = true;
+    try {
+      editor.setSelections(<Selection>[
+        Selection(
+          match.range.startLineNumber,
+          match.range.startColumn,
+          match.range.endLineNumber,
+          match.range.endColumn,
+        ),
+      ]);
+    } finally {
+      _selecting = false;
+    }
+    _notify();
+  }
+
+  /// Expands `$1`, `$2`, … and `$&`/`$0` capture references in a replacement.
+  String _expandReplacement(String replacement, List<String>? groups) {
+    if (groups == null || !_options.regex) return replacement;
+    return replacement.replaceAllMapped(RegExp(r'\$(\$|&|\d+)'), (Match m) {
+      final String token = m.group(1)!;
+      if (token == r'$') return r'$';
+      if (token == '&') return groups.isNotEmpty ? groups[0] : '';
+      final int index = int.parse(token);
+      return index < groups.length ? groups[index] : '';
+    });
+  }
+
+  bool replace() {
+    if (_disposed || _currentIndex < 0 || _currentIndex >= _matches.length) {
+      return false;
+    }
+    final FindMatch match = _matches[_currentIndex];
+    final String value = editor.value;
+    final int start = editor.model.getOffsetAt(
+      match.range.startLineNumber,
+      match.range.startColumn,
+    );
+    final int end = editor.model.getOffsetAt(
+      match.range.endLineNumber,
+      match.range.endColumn,
+    );
+    final String replacement =
+        _expandReplacement(_options.replaceString, match.matches);
+    final String newText =
+        value.substring(0, start) + replacement + value.substring(end);
+    final int newCaret = start + replacement.length;
+    editor.applyTextInput(
+      newText,
+      selectionAnchorOffset: newCaret,
+      selectionExtentOffset: newCaret,
+      closeUndoGroup: true,
+    );
+    // The content change refreshed and cleared the current match; select the
+    // next occurrence after the replacement.
+    findNext();
+    return true;
+  }
+
+  /// Replaces every current match in one undo step; returns the count.
+  int replaceAll() {
+    if (_disposed || _matches.isEmpty) return 0;
+    final String value = editor.value;
+    final StringBuffer out = StringBuffer();
+    int cursor = 0;
+    int firstReplacementStart = -1;
+    int firstReplacementEnd = -1;
+    int replacedCount = 0;
+    for (final FindMatch match in _matches) {
+      final int start = editor.model.getOffsetAt(
+        match.range.startLineNumber,
+        match.range.startColumn,
+      );
+      final int end = editor.model.getOffsetAt(
+        match.range.endLineNumber,
+        match.range.endColumn,
+      );
+      if (start < cursor) continue;
+      out.write(value.substring(cursor, start));
+      final String replacement =
+          _expandReplacement(_options.replaceString, match.matches);
+      if (firstReplacementStart < 0) {
+        firstReplacementStart = start;
+        firstReplacementEnd = start + replacement.length;
+      }
+      out.write(replacement);
+      replacedCount++;
+      cursor = end;
+    }
+    if (firstReplacementStart < 0) return 0;
+    out.write(value.substring(cursor));
+    final String newText = out.toString();
+    final int caret = firstReplacementEnd;
+    _currentIndex = -1;
+    editor.applyTextInput(
+      newText,
+      selectionAnchorOffset: caret,
+      selectionExtentOffset: caret,
+      closeUndoGroup: true,
+    );
+    return replacedCount;
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    editor.removeListener(_onEditorChanged);
+    _listeners.clear();
+  }
+}

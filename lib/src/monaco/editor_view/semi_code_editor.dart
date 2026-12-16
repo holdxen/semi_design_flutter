@@ -6,20 +6,29 @@
 //  * an external controller is never disposed by this widget;
 //  * focusNode / scrollState are created and disposed only when omitted;
 //  * the syntax highlighter is always owned by the caller.
+import 'package:flutter/material.dart'
+    show InputBorder, InputDecoration, Material, TextField;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../find/find_controller.dart';
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/piece_tree_types.dart' show FindMatch;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import 'bracket_pair_colorizer.dart';
 import 'editor_decoration.dart';
+import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
+import 'editor_scrollbar.dart' show EditorRulerMarker;
 import 'editor_line_metrics.dart';
+import 'editor_minimap.dart';
 import 'editor_scroll_state.dart';
 import 'lib_text_metrics.dart';
 import 'monaco_editor_view.dart';
@@ -45,6 +54,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.onSelectionChanged,
     this.onSelectionsChanged,
     this.onFocusChanged,
+    this.glyphMarkers = const <EditorGlyphMarker>[],
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -85,6 +95,9 @@ class SemiCodeEditor extends StatefulWidget {
 
   final ValueChanged<bool>? onFocusChanged;
 
+  /// Markers drawn in the glyph margin when `options.glyphMargin` is true.
+  final List<EditorGlyphMarker> glyphMarkers;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -106,6 +119,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   late ViewModel _viewModel;
   BracketColorizer? _bracketColorizer;
   EditorInputBridge? _inputBridge;
+  FindController? _findController;
+  final TextEditingController _findSearchController = TextEditingController();
+  final TextEditingController _findReplaceController = TextEditingController();
+  final FocusNode _findFocus = FocusNode();
+  bool _findVisible = false;
+  bool _findMatchCase = false;
+  bool _findWholeWord = false;
+  bool _findRegex = false;
+  bool _findInSelection = false;
+  Range? _findSelectionSeed;
+  final List<String> _findHistory = <String>[];
+  int _findHistoryIndex = -1;
+  Offset? _contextMenuPosition;
 
   List<Selection> _lastSelections = const <Selection>[];
   Selection? _lastPrimary;
@@ -139,6 +165,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _syncBracketColorizer();
     _rebuildViewModel();
     _createInputBridge();
+    _createFindController();
   }
 
   @override
@@ -147,6 +174,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final bool controllerChanged =
         !identical(oldWidget.controller, widget.controller);
     if (controllerChanged) {
+      _findController?.dispose();
+      _findController = null;
       (oldWidget.controller ?? _ownedController)
           ?.removeListener(_onControllerChanged);
       if (oldWidget.controller == null && widget.controller != null) {
@@ -208,6 +237,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (controllerChanged || !identical(oldWidget.focusNode, widget.focusNode)) {
       _createInputBridge();
     }
+    if (controllerChanged) {
+      _createFindController();
+    }
+  }
+
+  void _createFindController() {
+    _findController = FindController(
+      _controller,
+      options: FindOptions(
+        searchString: _findSearchController.text,
+        replaceString: _findReplaceController.text,
+        matchCase: _findMatchCase,
+        wholeWord: _findWholeWord,
+        regex: _findRegex,
+      ),
+    )..addListener(_onFindChanged);
   }
 
   void _createInputBridge() {
@@ -224,6 +269,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   @override
   void dispose() {
     _inputBridge?.dispose();
+    _findController?.dispose();
+    _findSearchController.dispose();
+    _findReplaceController.dispose();
+    _findFocus.dispose();
     _controller.removeListener(_onControllerChanged);
     _focus.removeListener(_onFocusChanged);
     _viewModel.dispose();
@@ -314,23 +363,478 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
   }
 
-  List<EditorDecoration> _composingDecorations() {
+  List<EditorDecoration> _decorations() {
+    final List<EditorDecoration> decorations = <EditorDecoration>[];
     final TextRange? composing = _inputBridge?.composingRange;
-    if (composing == null || !composing.isValid || composing.isCollapsed) {
-      return const <EditorDecoration>[];
-    }
-    final String text = _controller.value;
-    final int length = text.length;
-    final Position start =
-        _controller.model.getPositionAt(composing.start.clamp(0, length));
-    final Position end =
-        _controller.model.getPositionAt(composing.end.clamp(0, length));
-    return <EditorDecoration>[
-      EditorDecoration.inline(
+    if (composing != null && composing.isValid && !composing.isCollapsed) {
+      final String text = _controller.value;
+      final int length = text.length;
+      final Position start =
+          _controller.model.getPositionAt(composing.start.clamp(0, length));
+      final Position end =
+          _controller.model.getPositionAt(composing.end.clamp(0, length));
+      decorations.add(EditorDecoration.inline(
         range: Range(start.lineNumber, start.column, end.lineNumber, end.column),
         color: widget.theme.colors.selection.withValues(alpha: 0.5),
+      ));
+    }
+    final FindController? find = _findController;
+    if (_findVisible && find != null && find.matches.isNotEmpty) {
+      final int current = find.currentIndex;
+      const int limit = 1000;
+      for (int i = 0; i < find.matches.length && i < limit; i++) {
+        final FindMatch match = find.matches[i];
+        if (match.range.startLineNumber == match.range.endLineNumber &&
+            match.range.startColumn == match.range.endColumn) {
+          continue;
+        }
+        decorations.add(EditorDecoration.inline(
+          range: match.range,
+          color: i == current
+              ? const Color(0x99FFB74D)
+              : const Color(0x55FFD54F),
+        ));
+      }
+    }
+    return decorations;
+  }
+
+  List<EditorRulerMarker> _rulerMarkers() {
+    final FindController? find = _findController;
+    if (!_findVisible || find == null || find.matches.isEmpty) {
+      return const <EditorRulerMarker>[];
+    }
+    final int lineCount = _controller.model.getLineCount();
+    if (lineCount <= 0) return const <EditorRulerMarker>[];
+    final int current = find.currentIndex;
+    final List<EditorRulerMarker> markers = <EditorRulerMarker>[];
+    for (int i = 0; i < find.matches.length && i < 1000; i++) {
+      final int line = find.matches[i].range.startLineNumber;
+      markers.add(EditorRulerMarker(
+        fraction: (line - 1) / lineCount,
+        color: i == current
+            ? const Color(0xCCFFB74D)
+            : const Color(0x88FFD54F),
+      ));
+    }
+    return markers;
+  }
+
+  void _onFindChanged() {
+    if (!mounted || !_findVisible) return;
+    final FindMatch? match = _findController?.currentMatch;
+    if (match != null) _revealMatch(match);
+    setState(() {});
+  }
+
+  void _revealMatch(FindMatch match) {
+    final int viewLine = _viewModel.modelToViewLine(
+      match.range.startLineNumber,
+      match.range.startColumn,
+    );
+    _scroll.revealLineMinimal(viewLine, _metrics);
+  }
+
+  void _openFind() {
+    String seed = '';
+    final Selection selection = _controller.primarySelection;
+    final int start = _controller.model.getOffsetAt(
+      selection.startLineNumber,
+      selection.startColumn,
+    );
+    final int end = _controller.model.getOffsetAt(
+      selection.endLineNumber,
+      selection.endColumn,
+    );
+    if (start != end) {
+      final String selected = _controller.value.substring(start, end);
+      if (!selected.contains('\n')) seed = selected;
+    }
+    setState(() {
+      _findVisible = true;
+      _findSelectionSeed = start != end
+          ? Range(
+              selection.startLineNumber,
+              selection.startColumn,
+              selection.endLineNumber,
+              selection.endColumn,
+            )
+          : null;
+      if (seed.isNotEmpty) {
+        _findSearchController.value = TextEditingValue(
+          text: seed,
+          selection: TextSelection(
+            baseOffset: 0,
+            extentOffset: seed.length,
+          ),
+        );
+      }
+    });
+    _applyFindOptions(selectFirst: seed.isNotEmpty);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _findFocus.requestFocus();
+    });
+  }
+
+  void _toggleFindInSelection() {
+    if (_findInSelection) {
+      setState(() {
+        _findInSelection = false;
+      });
+      _findController?.setSearchScope(null);
+      _applyFindOptions(selectFirst: true);
+      return;
+    }
+    final Range range =
+        _findSelectionSeed ?? _controller.primarySelection.getRange();
+    if (range.isEmptyRange()) return;
+    setState(() {
+      _findInSelection = true;
+    });
+    _findController?.setSearchScope(range);
+    _applyFindOptions(selectFirst: true);
+  }
+
+  void _closeFind() {
+    if (!_findVisible) return;
+    setState(() {
+      _findVisible = false;
+      _findInSelection = false;
+      _findSelectionSeed = null;
+    });
+    _findController?.setSearchScope(null);
+    _findFocus.unfocus();
+    _focus.requestFocus();
+  }
+
+  void _applyFindOptions({required bool selectFirst}) {
+    final FindController? find = _findController;
+    if (find == null) return;
+    find.updateOptions(FindOptions(
+      searchString: _findSearchController.text,
+      replaceString: _findReplaceController.text,
+      matchCase: _findMatchCase,
+      wholeWord: _findWholeWord,
+      regex: _findRegex,
+    ));
+    if (selectFirst && _findVisible && _findSearchController.text.isNotEmpty) {
+      find.findNext();
+    }
+  }
+
+  void _findNext() {
+    _rememberFind();
+    _applyFindOptions(selectFirst: false);
+    _findController?.findNext();
+  }
+
+  void _findPrevious() {
+    _rememberFind();
+    _applyFindOptions(selectFirst: false);
+    _findController?.findPrevious();
+  }
+
+  void _replaceCurrent() {
+    _rememberFind();
+    final FindController? find = _findController;
+    if (find == null) return;
+    find.setReplaceString(_findReplaceController.text);
+    if (find.currentIndex < 0) find.findNext();
+    find.replace();
+  }
+
+  void _replaceAll() {
+    _rememberFind();
+    final FindController? find = _findController;
+    if (find == null) return;
+    find.setReplaceString(_findReplaceController.text);
+    find.replaceAll();
+  }
+
+  void _rememberFind() {
+    final String text = _findSearchController.text;
+    if (text.isEmpty) return;
+    if (_findHistory.isEmpty || _findHistory.last != text) {
+      _findHistory.add(text);
+      if (_findHistory.length > 20) _findHistory.removeAt(0);
+    }
+    _findHistoryIndex = _findHistory.length - 1;
+  }
+
+  void _cycleFindHistory() {
+    if (_findHistory.isEmpty) return;
+    int next;
+    if (_findHistoryIndex < 0) {
+      next = _findHistory.length - 1;
+      if (_findHistory[next] == _findSearchController.text &&
+          _findHistory.length > 1) {
+        next--;
+      }
+    } else {
+      next = (_findHistoryIndex - 1 + _findHistory.length) %
+          _findHistory.length;
+    }
+    _findHistoryIndex = next;
+    final String text = _findHistory[next];
+    _findSearchController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection(baseOffset: 0, extentOffset: text.length),
+    );
+    _applyFindOptions(selectFirst: true);
+  }
+
+  void _onSearchSubmitted(String _) {
+    _rememberFind();
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    if (shift) {
+      _findPrevious();
+    } else {
+      _findNext();
+    }
+  }
+
+  void _showContextMenu(Offset position) {
+    setState(() => _contextMenuPosition = position);
+  }
+
+  void _closeContextMenu() {
+    if (_contextMenuPosition == null) return;
+    setState(() => _contextMenuPosition = null);
+  }
+
+  Widget _contextMenuItem(String label, String command, {bool enabled = true}) {
+    final Color fg = widget.theme.colors.foreground;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled
+          ? () {
+              _controller.executeCommand(command);
+              _closeContextMenu();
+            }
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: fg.withValues(alpha: enabled ? 0.88 : 0.32),
+            fontSize: 12,
+          ),
+        ),
       ),
-    ];
+    );
+  }
+
+  Widget _buildContextMenu() {
+    final bool readOnly = _controller.readOnly;
+    return Material(
+      color: widget.theme.colors.background,
+      elevation: 4,
+      child: Container(
+        width: 150,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: widget.theme.colors.foreground.withValues(alpha: 0.2),
+          ),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _contextMenuItem('撤销', 'undo', enabled: _controller.canUndo),
+            _contextMenuItem('重做', 'redo', enabled: _controller.canRedo),
+            Container(
+              height: 1,
+              color: widget.theme.colors.foreground.withValues(alpha: 0.12),
+            ),
+            _contextMenuItem('剪切', 'editor.action.clipboardCutAction',
+                enabled: !readOnly),
+            _contextMenuItem('复制', 'editor.action.clipboardCopyAction'),
+            _contextMenuItem('粘贴', 'editor.action.clipboardPasteAction',
+                enabled: !readOnly),
+            Container(
+              height: 1,
+              color: widget.theme.colors.foreground.withValues(alpha: 0.12),
+            ),
+            _contextMenuItem('全选', 'editor.action.selectAll'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  KeyEventResult _handleFindKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool ctrl = pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+    final bool meta = pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+    final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    if ((ctrl || meta) &&
+        (event.logicalKey == LogicalKeyboardKey.keyF ||
+            event.logicalKey == LogicalKeyboardKey.keyH)) {
+      _openFind();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.f3) {
+      if (!_findVisible) {
+        _openFind();
+      } else if (shift) {
+        _findPrevious();
+      } else {
+        _findNext();
+      }
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_contextMenuPosition != null) {
+        _closeContextMenu();
+        return KeyEventResult.handled;
+      }
+      if (_findVisible) {
+        _closeFind();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _findButton(
+    String label,
+    VoidCallback onTap, {
+    Key? key,
+    bool active = false,
+  }) {
+    final Color fg = widget.theme.colors.foreground;
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(
+          color: active ? widget.theme.colors.selection : null,
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: fg.withValues(alpha: active ? 0.95 : 0.72),
+            fontSize: 12,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFindBar() {
+    final FindController? find = _findController;
+    final int total = find?.matchCount ?? 0;
+    final int current = find?.currentIndex ?? -1;
+    final String count = _findSearchController.text.isEmpty
+        ? ''
+        : (total == 0
+            ? '无结果'
+            : '${current < 0 ? 0 : current + 1}/$total');
+    final Color fg = widget.theme.colors.foreground;
+    final TextStyle fieldStyle = TextStyle(color: fg, fontSize: 12);
+    final InputDecoration decoration = InputDecoration(
+      isDense: true,
+      border: InputBorder.none,
+      hintText: '查找',
+      hintStyle: TextStyle(color: fg.withValues(alpha: 0.4), fontSize: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+    );
+    return Material(
+      color: widget.theme.colors.background,
+      elevation: 2,
+      child: Container(
+        width: 460,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          border: Border.all(color: fg.withValues(alpha: 0.2)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey<String>('monaco-find-search'),
+                    controller: _findSearchController,
+                    focusNode: _findFocus,
+                    style: fieldStyle,
+                    decoration: decoration,
+                    onChanged: (_) {
+                      _findHistoryIndex = -1;
+                      _applyFindOptions(selectFirst: true);
+                    },
+                    onSubmitted: _onSearchSubmitted,
+                  ),
+                ),
+                SizedBox(
+                  width: 40,
+                  child: Text(count,
+                      style: TextStyle(color: fg.withValues(alpha: 0.6), fontSize: 11)),
+                ),
+                _findButton('↑', _findPrevious),
+                _findButton('↓', _findNext),
+                _findButton('历史', _cycleFindHistory),
+                _findButton('选区', _toggleFindInSelection,
+                    active: _findInSelection),
+                _findButton('Aa', () {
+                  setState(() => _findMatchCase = !_findMatchCase);
+                  _applyFindOptions(selectFirst: true);
+                }, active: _findMatchCase),
+                _findButton('全词', () {
+                  setState(() => _findWholeWord = !_findWholeWord);
+                  _applyFindOptions(selectFirst: true);
+                }, active: _findWholeWord),
+                _findButton('.*', () {
+                  setState(() => _findRegex = !_findRegex);
+                  _applyFindOptions(selectFirst: true);
+                }, active: _findRegex),
+                _findButton('×', _closeFind),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey<String>('monaco-find-replace'),
+                    controller: _findReplaceController,
+                    style: fieldStyle,
+                    decoration: decoration.copyWith(hintText: '替换'),
+                    onChanged: (String value) =>
+                        _findController?.setReplaceString(value),
+                  ),
+                ),
+                _findButton('替换', _replaceCurrent),
+                _findButton('全部', _replaceAll),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _zoomBy(double steps) {
+    final MonacoEditorOptions options = _controller.options;
+    final double next = (options.fontSize + steps).clamp(6.0, 72.0);
+    if (next == options.fontSize) return;
+    _controller.options = options.copyWith(fontSize: next);
   }
 
   double _gutterWidth() {
@@ -357,6 +861,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (options.glyphMargin)
+            EditorGlyphMargin(
+              document: document,
+              metrics: _metrics,
+              scroll: _scroll,
+              colors: widget.theme.colors,
+              markers: widget.glyphMarkers,
+            ),
           if (options.lineNumbers)
             EditorLineNumberGutter(
               document: document,
@@ -368,33 +880,144 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               textStyle: _textStyle,
             ),
           Expanded(
-            child: MonacoEditorView(
-              document: document,
-              controller: _controller,
-              metrics: _metrics,
-              textStyle: _textStyle,
-              colors: widget.theme.colors,
-              scrollState: _scroll,
-              showCurrentLine: options.showCurrentLine,
-              showIndentGuides: options.showIndentGuides,
-              showScrollbars: options.showScrollbars,
-              scrollBeyondLastLine: options.scrollBeyondLastLine,
-              focusable: true,
-              focusNode: _focus,
-              autofocus: widget.autofocus,
-              // The editable editor subscribes to controller events itself;
-              // the view must not double-report selections to the host.
-              highlighter: widget.highlighter,
-              bracketColorizer: _bracketColorizer,
-              bracketColorPalette:
-                  bracketPaletteFor(widget.theme.colors.background),
-              viewModel: _viewModel,
-              decorations: _composingDecorations(),
-              showCaretWhenUnfocused: false,
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: _handleFindKeyEvent,
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: MonacoEditorView(
+                      document: document,
+                      controller: _controller,
+                      metrics: _metrics,
+                      textStyle: _textStyle,
+                      colors: widget.theme.colors,
+                      scrollState: _scroll,
+                      showCurrentLine: options.showCurrentLine,
+                      showIndentGuides: options.showIndentGuides,
+                      showScrollbars: options.showScrollbars,
+                      scrollBeyondLastLine: options.scrollBeyondLastLine,
+                      focusable: true,
+                      focusNode: _focus,
+                      autofocus: widget.autofocus,
+                      // The editable editor subscribes to controller events itself;
+                      // the view must not double-report selections to the host.
+                      highlighter: widget.highlighter,
+                      bracketColorizer: _bracketColorizer,
+                      bracketColorPalette:
+                          bracketPaletteFor(widget.theme.colors.background),
+                      viewModel: _viewModel,
+                      decorations: _decorations(),
+                      showCaretWhenUnfocused: false,
+                      onContextMenu: _showContextMenu,
+                      rulerMarkers: _rulerMarkers(),
+                      showWhitespace: options.renderWhitespace,
+                      onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
+                    ),
+                  ),
+                  if (options.rulers.isNotEmpty)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ListenableBuilder(
+                          listenable: _scroll,
+                          builder: (BuildContext context, Widget? child) {
+                            return CustomPaint(
+                              key: const ValueKey<String>('monaco-rulers'),
+                              painter: _RulerPainter(
+                                rulers: options.rulers,
+                                charWidth: _metrics.charWidth,
+                                scrollLeft: _scroll.scrollLeft,
+                                color: widget.theme.colors.foreground.withValues(alpha: 0.14),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  if (options.placeholder != null &&
+                      options.placeholder!.isNotEmpty &&
+                      _controller.value.isEmpty)
+                    Positioned(
+                      left: 8,
+                      top: 6,
+                      child: IgnorePointer(
+                        child: Text(
+                          options.placeholder!,
+                          style: _textStyle.copyWith(
+                            color: widget.theme.colors.foreground
+                                .withValues(alpha: 0.4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_findVisible)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: _buildFindBar(),
+                    ),
+                  if (_contextMenuPosition != null)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        key: const ValueKey<String>('monaco-context-menu-barrier'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _closeContextMenu,
+                        onSecondaryTap: _closeContextMenu,
+                      ),
+                    ),
+                  if (_contextMenuPosition != null)
+                    Positioned(
+                      left: _contextMenuPosition!.dx,
+                      top: _contextMenuPosition!.dy,
+                      child: _buildContextMenu(),
+                    ),
+                ],
+              ),
             ),
           ),
+          if (options.minimap)
+            EditorMinimap(
+              document: document,
+              scroll: _scroll,
+              colors: widget.theme.colors,
+            ),
         ],
       ),
     );
   }
+}
+
+class _RulerPainter extends CustomPainter {
+  const _RulerPainter({
+    required this.rulers,
+    required this.charWidth,
+    required this.scrollLeft,
+    required this.color,
+  });
+
+  final List<int> rulers;
+  final double charWidth;
+  final double scrollLeft;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (charWidth <= 0) return;
+    final Paint paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    for (final int column in rulers) {
+      final double x = column * charWidth - scrollLeft;
+      if (x < 0 || x > size.width) continue;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RulerPainter oldDelegate) =>
+      oldDelegate.charWidth != charWidth ||
+      oldDelegate.scrollLeft != scrollLeft ||
+      oldDelegate.color != color ||
+      oldDelegate.rulers != rulers;
 }

@@ -142,6 +142,12 @@ void main() {
           'editor.action.copyLinesDownAction');
       expect(linux.resolve(chord(EditorKey.keyJ, ctrl: true)),
           'editor.action.joinLines');
+      expect(mac.resolve(chord(EditorKey.arrowRight, meta: true, ctrl: true, shift: true)),
+          'editor.action.smartSelect.expand');
+      expect(linux.resolve(chord(EditorKey.arrowLeft, alt: true, shift: true)),
+          'editor.action.smartSelect.shrink');
+      expect(linux.resolve(chord(EditorKey.arrowDown, ctrl: true, alt: true, shift: true)),
+          'cursorColumnSelectDown');
     });
 
     test('select all and history', () {

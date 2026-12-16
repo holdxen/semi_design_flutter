@@ -23,8 +23,13 @@
 > 已测。`LanguageConfiguration` 注册表、行注释 toggle/add/remove、回车自动缩进（`indentationRules`
 > 与 `onEnterRules` 基础版）、自动闭合/跳过闭合符/成对删除/选区包裹、块注释、整行缩进/反缩进、
 > 行移动/复制/删除/合并/排序/去重/反转、大小写转换、duplicateSelection/transpose 已落地；可编辑示例页
-> 已加入。仍待做：真实平台 IME 手测、overtype、扩展词/光标命令（wordStart/End 变体）、M4 查找替换。
-> 测试 **878 passed / 118 skipped**。
+> 已加入。**M4 基本完成**：`FindController` + 查找栏 UI（匹配/替换/高亮/快捷键/查找选区范围）。
+> **M5 基本完成 / M6 已开始**：多光标命令、Alt/Option+点击、smart select、键盘列选择、行尾多光标已落地；
+> M6 选项批、placeholder、rulers、基础右键菜单、轻量 minimap（采样行条 + 视口滑块，可点击跳转）与
+> 滚动条上的 overview-ruler 标记（当前由查找匹配驱动）与 glyph margin（线性标记点 + `glyphMarkers`
+> 宿主 API）已落地；查找历史补齐，**M4 完成**；M5 的 Alt/Option+拖拽列选择也已补上；M6 的
+> whitespace（空格 `·` / Tab `→`）与 Ctrl/Cmd+滚轮缩放（`mouseWheelZoom`）也已加入。仍待做：
+> sticky scroll、拖放、真实平台 IME 手测、overtype、扩展词/光标命令。测试 **916 passed / 118 skipped**。
 
 ---
 

@@ -15,9 +15,9 @@
 | 文本输入、IME/composition、剪贴板 | `browser/controller/editContext` | 部分（`EditorInputBridge`：焦点连接、平台输入 diff、composition 临时文本与提交合并 undo、newline、preedit 高亮；剪贴板与 delete/backspace 命令未做） | M2 |
 | 剪贴板（copy/cut/paste） | `contrib/clipboard`、`browser/controller/editContext/clipboardUtils.ts` | 已支持（controller 命令 + `MonacoClipboard` seam，空选区整行复制/剪切、多光标粘贴；未做语法高亮复制） | M2 |
 | 语言配置与自动缩进/括号/注释/行/词操作 | `common/languages`、`contrib/comment`、`contrib/indentation`、`contrib/linesOperations`、`contrib/wordOperations` | 部分（配置注册表；行注释；回车自动缩进 + onEnter 基础版；自动闭合/行操作未做） | M3 |
-| 查找/替换 | `contrib/find` | 仅模型（`text_model_search.dart`） | M4 |
+| 查找/替换 | `contrib/find` | 部分（FindController + 查找栏 UI、匹配高亮、替换/undo、Ctrl+F/F3/Esc、选区预填；查找选区范围与查找历史已支持） | M4 |
 | 折叠交互与 provider | `contrib/folding` | 部分（静态折叠模型 + 渲染） | M4 |
-| 多光标、smart select | `contrib/multicursor`、`common/cursor` | 未开始 | M5 |
+| 多光标、smart select | `contrib/multicursor`、`common/cursor` | 部分（多光标添加/上下/匹配选择/全选匹配/Alt+点击/cursorUndo、键盘列选择、Alt+拖拽列选择、smart select 已支持；拖拽多光标细节未做） | M5 |
 
 ## 视图与交互
 
@@ -26,8 +26,8 @@
 | 增量 ViewModel / ViewLayout / 坐标转换 | `common/viewModel`、`common/viewLayout` | 部分（identity 无折叠/折行/单 change 增量；折叠/折行/多 change 仍全量重建，ViewLayout 内容尺寸仍直接由 ViewModel 行数导出） | M1 |
 | 现有图层（行/选区/光标/装饰/缩进参考线等） | `browser/viewParts` | 部分 | 已有 / M6 扩展 |
 | 行号栏、滚动条、当前行高亮 | `browser/viewParts/lineNumbers` 等 | 已支持 | 已有 |
-| 选项体系（180 个选项） | `common/config/editorOptions.ts` | 部分（约 20 个 Widget 字段） | M1 起步 / M6 批量 |
-| glyph margin、overview ruler、minimap、whitespace、rulers、sticky scroll、view zone、content/overlay widget、block decoration 等 | `browser/viewParts/*` | 未开始 | M6 |
+| 选项体系（180 个选项） | `common/config/editorOptions.ts` | 部分（核心输入/显示/缩进/自动闭合/placeholder/rulers 已接入；其余批量迁移中） | M1 起步 / M6 批量 |
+| glyph margin、overview ruler、minimap、whitespace、rulers、sticky scroll、view zone、content/overlay widget、block decoration 等 | `browser/viewParts/*` | 部分（placeholder、rulers、轻量 minimap、overview-ruler 标记、glyph margin、whitespace 已支持；其余未做） | M6 |
 | 右键菜单、拖放、滚轮缩放、可访问性基础 | `browser/controller`、`contrib/contextmenu`、`contrib/dnd` | 未开始 | M6 |
 
 ## 语言平台
@@ -102,3 +102,44 @@
 - [x] 整行缩进/反缩进（indentLines/outdentLines、Tab 选区缩进、Shift+Tab outdent）
 - [x] 行操作：移动/复制/删除/合并/排序/大小写/去重/反转、duplicateSelection、transpose 已支持
 - [ ] 词操作与光标操作命令补齐
+
+## M4 进行中
+
+- [x] `FindController`：复用 TextModelSearch，大小写/全词/正则、上/下一个、循环查找
+- [x] 替换当前 / 替换全部（捕获组展开，单步 undo）
+- [x] 内容变化自动重算匹配
+- [x] 查找栏 UI（输入、计数、选项、上/下、替换控件）
+- [x] 匹配高亮（全部/当前）与滚动定位
+- [x] 选区预填
+- [x] 快捷键（Ctrl/Cmd+F、H、F3、Esc）接入
+- [x] 查找选区范围（查找栏“选区”开关）
+- [x] 查找历史（最多 20 条，查找栏“历史”按钮循环）
+
+## M5 进行中
+
+- [x] `editor.action.insertCursorAbove` / `insertCursorBelow`
+- [x] `editor.action.addSelectionToNextFindMatch` / `addSelectionToPreviousFindMatch`
+- [x] `editor.action.selectHighlights`
+- [x] `cursorUndo` / `cursorRedo`（多光标选择命令历史）
+- [x] Alt/Option+点击添加光标
+- [x] 键盘列选择（cursorColumnSelectUp/Down/PageUp/PageDown）
+- [x] 行尾多光标（insertCursorAtEndOfEachLineSelected）
+- [x] Alt/Option+拖拽列选择（每行同一列范围内建立选区）
+- [x] smart select（word → 行 → 含换行行 → 文档；shrink 依据操作历史）
+- [ ] 多光标列记忆/重叠合并的边界完善
+
+## M6 进行中
+
+- [x] 选项：autoIndent / autoClosingBrackets / placeholder / rulers
+- [x] placeholder 文本（空文档时显示）
+- [x] 垂直 rulers（按列绘制，随水平滚动）
+- [x] 轻量 minimap（采样行条 + 视口滑块 + 点击跳转）
+- [x] overview-ruler 标记（滚动条轨道上的查找匹配标记）
+- [x] glyph margin（`EditorGlyphMargin` + `glyphMarkers`）
+- [x] whitespace（空格/Tab 可见字符）
+- [ ] sticky scroll
+- [ ] view zone / content widget / overlay widget / block decoration
+- [x] 基础右键菜单（撤销/重做/剪切/复制/粘贴/全选）
+- [x] Ctrl/Cmd+滚轮缩放（mouseWheelZoom）
+- [ ] 拖放、右键菜单完整项/自定义
+- [ ] 可访问性基础

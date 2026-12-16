@@ -94,6 +94,18 @@ void main() {
     controller.dispose();
   });
 
+  test('autoIndent: false inserts no indentation', () {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '    foo',
+      languageId: 'dart',
+      options: const MonacoEditorOptions(autoIndent: false),
+    );
+    controller.setSelections(<Selection>[caret(1, 8)]);
+    controller.executeCommand('editor.action.insertNewline');
+    expect(controller.value, '    foo\n');
+    controller.dispose();
+  });
+
   test('read-only blocks insertNewline', () {
     final MonacoEditorController controller = MonacoEditorController(
       text: 'x',
