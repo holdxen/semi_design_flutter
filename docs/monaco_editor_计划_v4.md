@@ -36,11 +36,14 @@
 > hover 浮层已落地；CompletionService、SignatureHelpService、suggest 列表（含选中项文档详情）、signature help
 > 浮层、snippet parser 与 snippet 插入会话（tracked range 保持占位符、Tab/Shift+Tab 跳转、suggest 中 snippet
 > **M9 进行中**：formatDocument/formatSelection、Definition/Reference/Rename/CodeAction/DocumentSymbol 服务基础、
-> **M10 进行中 / M11 已开始**：M10 基础渲染与 inline 交互已接入；M11 落地 controller 公共 `registerCommand`、
-> `extraKeybindings`、`Monaco` standalone facade 与 commands/keybinding 导出；示例新增 `codeEditorLanguage`
-> 页面（completion/hover/signature/marker demo）。仍待做：view zone/block decoration、真实平台 IME 手测、
-> 扩展词/光标命令、semantic tokens 增量、inlay hint 布局占位、inline completion 回退、可编辑 diff、
-> 完整公开 API 文档与发布检查。测试 **984 passed / 118 skipped**。
+> **M10 进行中 / M11 已开始**：M10 基础渲染与 inline 交互已接入；M11 落地 `registerCommand`、`extraKeybindings`、
+> `Monaco` standalone facade、语言服务示例页，并新增基础可编辑 diff（`EditableDiffEditor`：双 controller 实时
+> diff + 变更行着色 + hunk 导航/采用左/右侧；尚未实现 spacer/隐藏未变更区域）。仍待做：view zone/block decoration、真实平台
+> IME 手测、扩展词/光标命令、semantic tokens 增量、inlay hint 布局占位、inline completion 回退、可编辑 diff
+> 完整功能、完整公开 API 文档与发布检查。README 已增加 Monaco 模块/限制说明，新增 `monaco_editor_release_checklist.md`
+> 与 public API smoke 测试；新增 `tool/monaco_ci.sh` 串行执行 monaco 测试、analyze 与 benchmark，
+> 并为 benchmark 加入回归阈值断言；README 增加快速使用示例，新增 IME 手测清单。
+> 测试 **986 passed / 118 skipped**。
 
 ---
 

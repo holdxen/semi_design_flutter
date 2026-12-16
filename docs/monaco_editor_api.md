@@ -260,6 +260,10 @@ class SemiCodeEditor extends StatefulWidget {
 - 语言级覆盖（`Map<String, MonacoEditorOptions>` 或配置服务）在 M7 随服务层加入；M0/M1 不提前
   固定签名。
 
+## 5.5 可编辑 Diff（M11 增量）
+
+`EditableDiffEditor` 接受两个外部 controller，实时计算 diff、给变更行着色，并提供 hunk 导航与“采用左侧/采用右侧”操作；滚动状态可共享。当前未实现 spacer 行、块内联控件与隐藏未变更区域，完整对比仍由 `SemiDiffEditor` 提供。
+
 ## 6. 命令与快捷键（M1 语义）
 
 - 内置命令 ID 尽量与 Monaco 保持一致：导航类 `cursorLeft` / `cursorRight` / `cursorUp` /
@@ -272,7 +276,7 @@ class SemiCodeEditor extends StatefulWidget {
   键位表，并生成 `commandId × platform × key` 对照（Mac 的 Meta、Windows/Linux 的 Ctrl 分开）。
 - `SemiCodeEditor` 的 `executeCommand` 返回值用于宿主判断命令是否被接受；命令内部异常不吞掉，
   但只读/禁用导致的拒绝返回 `false`。
-- 快捷键注册扩展点不在 M1 公开；M3 冻结 `addKeybindingRule` 等接口。
+- 快捷键注册扩展点：M11 已提供 `MonacoEditorController.registerCommand` 与 `SemiCodeEditor.extraKeybindings`，以及 `Monaco.addKeybindingRule(s)` facade。
 
 ## 7. 后续里程碑的公开扩展点（方向，不冻结签名）
 
@@ -281,7 +285,7 @@ class SemiCodeEditor extends StatefulWidget {
 - **模型/语言服务**：`TextModelService`（URI 模型管理）、`MarkerService`、语言 provider 注册表，
   在 M7 通过新 barrel 导出；LSP 适配器单独成层，不塞进 controller。
 - **查找**：`controller.find(...)` / `FindController` 或命令 + 宿主 API；M4 定稿。
-- **Diff**：`SemiDiffEditor` 保持不变，可编辑版本在 M11 以新 controller 对的形式加入。
+- **Diff**：`SemiDiffEditor` 保持只读；M11 新增基础 `EditableDiffEditor`（双 controller、实时 diff、变更行着色），完整块接受/拒绝仍在进行。
 - **主题**：`SemiCodeTheme` 保留；M11 增加 `defineTheme`/`setTheme` 风格 API 时另起文档，不与
   现有 `SemiCodeTheme` 混用。
 

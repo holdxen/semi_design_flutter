@@ -92,5 +92,16 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 
 测试基线更新（加入 cursor/controller/incremental 测试后）：
 
-- `flutter test test/monaco`：**984 passed，118 skipped，0 failed**（加入 standalone facade/keybinding 测试后）。
+- `flutter test test/monaco`：**986 passed，118 skipped，0 failed**（加入 public API smoke 测试后）。
 - `flutter analyze lib/src/monaco test/monaco`：**0 errors，3 warnings，78 infos**。
+
+## Benchmark 阈值（M11 加入）
+
+`benchmark/monaco_benchmark_test.dart` 现在对 100k 行结果做宽松断言：
+
+- `document_create_100k` < 1000 ms
+- `document_edit_100k` < 100 ms
+- `view_model_rebuild_after_edit_100k` < 5 ms（保护 identity 增量路径；全量重建会显著超过）
+- `view_model_build_100k` < 3000 ms
+
+本地近期结果：create ~10 ms、edit ~0.09 ms、identity 更新 ~0.15 ms、build ~18 ms。

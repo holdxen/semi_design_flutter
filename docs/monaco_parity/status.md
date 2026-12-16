@@ -211,6 +211,14 @@
 - [x] `SemiCodeEditor.extraKeybindings` / `MonacoEditorView.extraKeybindings`
 - [x] `Monaco` standalone facade：`models`、`createModel`、`createEditor`、`registerCommand`、`addEditorAction`、`addKeybindingRules`
 - [x] barrel 导出 commands/keybinding/standalone
-- [ ] 可编辑 diff（双 controller、块接受/拒绝、滚动同步）
+- [x] 基础可编辑 diff（EditableDiffEditor：双 controller、实时 diff、变更行着色、hunk 导航/采用左/右侧）
+- [ ] 可编辑 diff 完整功能（spacer 行、块内联控件、隐藏未变更区域）
 - [x] 语言服务示例页（example codeEditorLanguage）
-- [ ] 完整公开 API 文档与发布检查
+- [x] README Monaco 模块说明
+- [x] 发布检查清单（docs/monaco_editor_release_checklist.md）
+- [x] public API smoke 测试
+- [x] CI 验证脚本 `tool/monaco_ci.sh`（test/analyze/benchmark）
+- [x] benchmark 回归阈值断言
+- [ ] 公开 API 文档最终校对
+
+- [ ] 真实 macOS/Web IME 手测（清单：docs/monaco_editor_ime_checklist.md；未验证）

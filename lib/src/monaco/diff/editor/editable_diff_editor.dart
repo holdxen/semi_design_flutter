@@ -6,6 +6,9 @@
 // read-only SemiDiffEditor remains the full-featured comparison view.
 import 'package:flutter/widgets.dart';
 
+import '../line_range.dart';
+import '../range_mapping.dart' show DetailedLineRangeMapping;
+
 import '../../controller/editor_options.dart';
 import '../../controller/monaco_editor_controller.dart';
 import '../../editor_view/editor_decoration.dart';
@@ -49,16 +52,16 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   String _lastModified = '';
   List<EditorDecoration> _originalDecorations = const <EditorDecoration>[];
   List<EditorDecoration> _modifiedDecorations = const <EditorDecoration>[];
-  late final void Function(MonacoEditorChange) _listener =
-      (MonacoEditorChange change) => _recompute();
+  List<DetailedLineRangeMapping> _changes = const <DetailedLineRangeMapping>[];
+  int _hunkIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _scroll = widget.scrollState ?? EditorScrollState();
     _ownsScroll = widget.scrollState == null;
-    widget.originalController.addListener(_listener);
-    widget.modifiedController.addListener(_listener);
+    widget.originalController.addListener(_onControllerChanged);
+    widget.modifiedController.addListener(_onControllerChanged);
     _recompute();
   }
 
@@ -66,13 +69,13 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   void didUpdateWidget(EditableDiffEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.originalController, widget.originalController)) {
-      oldWidget.originalController.removeListener(_listener);
-      widget.originalController.addListener(_listener);
+      oldWidget.originalController.removeListener(_onControllerChanged);
+      widget.originalController.addListener(_onControllerChanged);
       _lastOriginal = '';
     }
     if (!identical(oldWidget.modifiedController, widget.modifiedController)) {
-      oldWidget.modifiedController.removeListener(_listener);
-      widget.modifiedController.addListener(_listener);
+      oldWidget.modifiedController.removeListener(_onControllerChanged);
+      widget.modifiedController.addListener(_onControllerChanged);
       _lastModified = '';
     }
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
@@ -85,10 +88,14 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
 
   @override
   void dispose() {
-    widget.originalController.removeListener(_listener);
-    widget.modifiedController.removeListener(_listener);
+    widget.originalController.removeListener(_onControllerChanged);
+    widget.modifiedController.removeListener(_onControllerChanged);
     if (_ownsScroll) _scroll.dispose();
     super.dispose();
+  }
+
+  void _onControllerChanged(MonacoEditorChange change) {
+    _recompute();
   }
 
   List<String> _lines(String value) =>
@@ -108,6 +115,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
     );
+    _changes = diff.changes;
+    if (_hunkIndex >= _changes.length) _hunkIndex = _changes.isEmpty ? 0 : _changes.length - 1;
     final List<EditorDecoration> originalDecorations = <EditorDecoration>[];
     final List<EditorDecoration> modifiedDecorations = <EditorDecoration>[];
     for (final DiffRow row in diff.rows) {
@@ -135,30 +144,126 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     });
   }
 
+  List<String> _splitText(String value) =>
+      value.split(RegExp(r'\r\n|\r|\n'));
+
+  String _joinText(String originalValue, List<String> lines) {
+    final String eol = originalValue.contains('\r\n') ? '\r\n' : '\n';
+    return lines.join(eol);
+  }
+
+  void _applyHunk({required bool fromOriginal}) {
+    if (_changes.isEmpty) return;
+    if (_hunkIndex < 0 || _hunkIndex >= _changes.length) return;
+    final DetailedLineRangeMapping change = _changes[_hunkIndex];
+    final MonacoEditorController source =
+        fromOriginal ? widget.originalController : widget.modifiedController;
+    final MonacoEditorController destination =
+        fromOriginal ? widget.modifiedController : widget.originalController;
+    final LineRange sourceRange = fromOriginal ? change.original : change.modified;
+    final LineRange destinationRange =
+        fromOriginal ? change.modified : change.original;
+    final List<String> sourceLines = _splitText(source.value);
+    final List<String> destinationLines = _splitText(destination.value);
+    final List<String> replacement = sourceLines.sublist(
+      (sourceRange.startLineNumber - 1).clamp(0, sourceLines.length),
+      (sourceRange.endLineNumberExclusive - 1).clamp(0, sourceLines.length),
+    );
+    final int start = (destinationRange.startLineNumber - 1)
+        .clamp(0, destinationLines.length);
+    final int end = (destinationRange.endLineNumberExclusive - 1)
+        .clamp(0, destinationLines.length);
+    final List<String> next = <String>[
+      ...destinationLines.take(start),
+      ...replacement,
+      ...destinationLines.skip(end),
+    ];
+    destination.value = _joinText(destination.value, next);
+  }
+
+  void _stepHunk(int delta) {
+    if (_changes.isEmpty) return;
+    setState(() {
+      _hunkIndex = (_hunkIndex + delta + _changes.length) % _changes.length;
+    });
+  }
+
+  Widget _buildHunkBar(SemiDiffTheme diffTheme) {
+    final Color fg = widget.theme.colors.foreground;
+    final TextStyle style = TextStyle(color: fg.withValues(alpha: 0.8), fontSize: 12);
+    Widget action(String key, String label, VoidCallback onTap) {
+      return GestureDetector(
+        key: ValueKey<String>(key),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Text(label, style: style),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: widget.theme.colors.background,
+        border: Border(bottom: BorderSide(color: diffTheme.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              _changes.isEmpty
+                  ? '无差异'
+                  : '差异 ${_hunkIndex + 1}/${_changes.length}',
+              key: const ValueKey<String>('editable-diff-hunk-count'),
+              style: style,
+            ),
+          ),
+          if (_changes.isNotEmpty) ...<Widget>[
+            action('editable-diff-prev', '上一个', () => _stepHunk(-1)),
+            action('editable-diff-next', '下一个', () => _stepHunk(1)),
+            action('editable-diff-accept-left', '采用左侧',
+                () => _applyHunk(fromOriginal: true)),
+            action('editable-diff-accept-right', '采用右侧',
+                () => _applyHunk(fromOriginal: false)),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final SemiDiffTheme diffTheme =
         widget.diffTheme ?? SemiDiffTheme.of(widget.theme);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
       children: <Widget>[
+        _buildHunkBar(diffTheme),
         Expanded(
-          child: SemiCodeEditor(
-            controller: widget.originalController,
-            theme: widget.theme,
-            options: widget.options,
-            scrollState: _scroll,
-            decorations: _originalDecorations,
-          ),
-        ),
-        Container(width: 1, color: diffTheme.border),
-        Expanded(
-          child: SemiCodeEditor(
-            controller: widget.modifiedController,
-            theme: widget.theme,
-            options: widget.options,
-            scrollState: _scroll,
-            decorations: _modifiedDecorations,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: SemiCodeEditor(
+                  controller: widget.originalController,
+                  theme: widget.theme,
+                  options: widget.options,
+                  scrollState: _scroll,
+                  decorations: _originalDecorations,
+                ),
+              ),
+              Container(width: 1, color: diffTheme.border),
+              Expanded(
+                child: SemiCodeEditor(
+                  controller: widget.modifiedController,
+                  theme: widget.theme,
+                  options: widget.options,
+                  scrollState: _scroll,
+                  decorations: _modifiedDecorations,
+                ),
+              ),
+            ],
           ),
         ),
       ],

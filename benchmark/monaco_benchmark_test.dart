@@ -4,8 +4,8 @@
 //   flutter test benchmark/monaco_benchmark_test.dart --reporter expanded
 //
 // This file deliberately lives outside test/ so the normal suite stays fast.
-// Values are printed, not asserted yet; docs/monaco_editor_baseline.md records
-// the observed numbers and the thresholds are locked after M0.
+// Values are printed and asserted against generous regression thresholds; see
+// docs/monaco_editor_baseline.md for observed numbers and history.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/text_model.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/view_model.dart';
@@ -105,9 +105,17 @@ void main() {
       doc.dispose();
     }
 
-    printMetric('document_create_100k', medianMs(createSamples));
-    printMetric('document_edit_100k', medianMs(editSamples));
-    printMetric('view_model_rebuild_after_edit_100k', medianMs(rebuildSamples));
+    final double createMs = medianMs(createSamples);
+    final double editMs = medianMs(editSamples);
+    final double rebuildMs = medianMs(rebuildSamples);
+    printMetric('document_create_100k', createMs);
+    printMetric('document_edit_100k', editMs);
+    printMetric('view_model_rebuild_after_edit_100k', rebuildMs);
+    // Regression thresholds: the identity incremental path must keep the
+    // single-line edit well below the old full-rebuild cost.
+    expect(createMs, lessThan(1000));
+    expect(editMs, lessThan(100));
+    expect(rebuildMs, lessThan(5));
   });
 
   test('baseline: view model construction on $lineCount lines', () {
@@ -124,6 +132,8 @@ void main() {
       model.dispose();
       doc.dispose();
     }
-    printMetric('view_model_build_100k', medianMs(samples));
+    final double buildMs = medianMs(samples);
+    printMetric('view_model_build_100k', buildMs);
+    expect(buildMs, lessThan(3000));
   });
 }
