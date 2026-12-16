@@ -38,13 +38,13 @@
 > **M9 进行中**：formatDocument/formatSelection、Definition/Reference/Rename/CodeAction/DocumentSymbol 服务基础、
 > **M10 进行中 / M11 已开始**：M10 基础渲染与 inline 交互已接入；M11 落地 `registerCommand`、`extraKeybindings`、
 > `Monaco` standalone facade、语言服务示例页，并新增基础可编辑 diff（`EditableDiffEditor`：双 controller 实时
-> diff + 变更行着色 + hunk 导航/采用左/右侧；尚未实现 spacer/隐藏未变更区域）。仍待做：view zone/block decoration、真实平台
+> diff + 变更行着色 + hunk 导航/采用左/右侧/全部采用/行内采用按钮；尚未实现 spacer/隐藏未变更区域）。仍待做：view zone/block decoration、真实平台
 > IME 手测、扩展词/光标命令、semantic tokens 增量、inlay hint 布局占位、inline completion 回退、可编辑 diff
 > 完整功能、完整公开 API 文档与发布检查。README 已增加 Monaco 模块/限制说明，新增 `monaco_editor_release_checklist.md`
 > 与 public API smoke 测试；新增 `tool/monaco_ci.sh` 串行执行 monaco 测试、analyze 与 benchmark，
 > 并为 benchmark 加入回归阈值断言；README 增加快速使用示例，新增 IME 手测清单；barrel 最终补齐
-> `EditorDecoration`/`EditorScrollState`/`SyntaxHighlighter` 等视图扩展导出，API 文档公开扩展点已按现状校对。
-> 测试 **986 passed / 118 skipped**。
+> `EditorDecoration`/`EditorScrollState`/`SyntaxHighlighter` 等视图扩展导出，API 文档公开扩展点已按现状校对；
+> `EditableDiffEditor` 行内采用按钮、diff 选项变更刷新与插入 hunk 处理已补，CHANGELOG 已整理。测试 **989 passed / 118 skipped**。
 
 ---
 

@@ -1,6 +1,6 @@
 // M1 skeleton behaviour of SemiCodeEditor: controller-driven selection,
 // programmatic text updates, callbacks, ownership and internal/external
-// controller modes. Text input/IME is intentionally absent until M2.
+// controller modes. Text input/IME behavior is covered by the input-bridge tests.
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';

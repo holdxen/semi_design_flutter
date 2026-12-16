@@ -85,6 +85,13 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       _scroll = widget.scrollState ?? EditorScrollState();
       _ownsScroll = widget.scrollState == null;
     }
+    if (oldWidget.ignoreTrimWhitespace != widget.ignoreTrimWhitespace ||
+        oldWidget.maxComputationTimeMs != widget.maxComputationTimeMs ||
+        oldWidget.theme != widget.theme ||
+        oldWidget.diffTheme != widget.diffTheme) {
+      _lastOriginal = '';
+      _lastModified = '';
+    }
     _recompute();
   }
 

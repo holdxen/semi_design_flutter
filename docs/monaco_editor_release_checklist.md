@@ -1,7 +1,7 @@
 # Monaco 编辑器发布检查清单（M11 进行中）
 
 > 更新：2026-12
-> 测试基线：`flutter test test/monaco` = 986 passed / 118 skipped / 0 failed
+> 测试基线：`flutter test test/monaco` = 989 passed / 118 skipped / 0 failed
 > 分析：`flutter analyze lib/src/monaco test/monaco` = 0 errors（3 warnings、81 infos 为历史）
 
 ## 已满足
@@ -19,7 +19,7 @@
 ## 仍需完成 / 发布前处理
 
 - [ ] 真实 macOS/Web IME 手测与平台差异矩阵（example `codeEditor`；清单见 docs/monaco_editor_ime_checklist.md）
-- [ ] `EditableDiffEditor`：spacer 行、逐块接受/拒绝、隐藏未变更区域
+- [ ] `EditableDiffEditor`：spacer 行、隐藏未变更区域（已支持 hunk 导航/采用、全部采用、行内采用按钮）
 - [ ] M10 细节：view zone/block decoration、inlay hint 布局占位、inline completion 回退、semantic tokens 增量/修饰符
 - [ ] M6 细节：view zone、block decoration、完整右键菜单项
 - [ ] hover markdown 渲染、completion 触发字符/完整图标、snippet mirror/transform

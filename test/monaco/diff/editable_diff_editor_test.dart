@@ -25,10 +25,6 @@ void main() {
       ),
     ));
     await tester.pump();
-    expect(
-      find.byKey(const ValueKey<String>('editable-diff-inline-modified-0')),
-      findsNothing,
-    );
     final Finder modifiedButton = find.byKey(
       const ValueKey<String>('editable-diff-inline-modified-0'),
     );
@@ -36,6 +32,69 @@ void main() {
     await tester.tap(modifiedButton);
     await tester.pump();
     expect(original.value, 'a\nc');
+  });
+
+  testWidgets('accepting an inserted hunk left removes the added line', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController original =
+        MonacoEditorController(text: 'a');
+    final MonacoEditorController modified =
+        MonacoEditorController(text: 'a\nb');
+    addTearDown(original.dispose);
+    addTearDown(modified.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: SizedBox(
+        width: 700,
+        height: 300,
+        child: EditableDiffEditor(
+          originalController: original,
+          modifiedController: modified,
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('editable-diff-accept-left')),
+    );
+    await tester.pump();
+    expect(modified.value, 'a');
+  });
+
+  testWidgets('swapping controllers keeps external controllers owned by host', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController a = MonacoEditorController(text: 'a');
+    final MonacoEditorController b = MonacoEditorController(text: 'b');
+    final MonacoEditorController c = MonacoEditorController(text: 'c');
+    final MonacoEditorController d = MonacoEditorController(text: 'd');
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+    addTearDown(c.dispose);
+    addTearDown(d.dispose);
+
+    Widget host(MonacoEditorController original, MonacoEditorController modified) {
+      return MaterialApp(
+        home: SizedBox(
+          width: 700,
+          height: 300,
+          child: EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(host(a, b));
+    await tester.pump();
+    await tester.pumpWidget(host(c, d));
+    await tester.pump();
+    a.value = 'still usable';
+    b.value = 'still usable';
+    expect(a.value, 'still usable');
+    expect(b.value, 'still usable');
   });
 
   testWidgets('editable diff renders two editors and changed line tints', (

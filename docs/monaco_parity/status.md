@@ -212,7 +212,7 @@
 - [x] `Monaco` standalone facade：`models`、`createModel`、`createEditor`、`registerCommand`、`addEditorAction`、`addKeybindingRules`
 - [x] barrel 导出 commands/keybinding/standalone
 - [x] 基础可编辑 diff（EditableDiffEditor：双 controller、实时 diff、变更行着色、hunk 导航/采用左/右侧）
-- [ ] 可编辑 diff 完整功能（spacer 行、块内联控件、隐藏未变更区域）
+- [ ] 可编辑 diff 完整功能（spacer 行、隐藏未变更区域、行内布局优化）
 - [x] 语言服务示例页（example codeEditorLanguage）
 - [x] README Monaco 模块说明
 - [x] 发布检查清单（docs/monaco_editor_release_checklist.md）
