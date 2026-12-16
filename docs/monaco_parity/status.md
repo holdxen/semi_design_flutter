@@ -38,7 +38,7 @@
 | 多模型/标记/配置/存储/通知服务 | `common/services` | 部分（`MarkerService` owner-scoped 数据与通知；多模型/配置/存储/通知未做） | M7 |
 | Provider 注册与请求调度（27 类注册接口） | `common/languages.ts`、`languageFeatureRegistry.ts` | 部分（`LanguageFeatureRegistry` + 取消令牌；feature services 未接） | M7 |
 | 诊断标记渲染 | `common/services/markerDecorationsService.ts` | 部分（MarkerService 标记以 underline 装饰和滚动条 overview 标记渲染；波浪线/hover 未做） | M7 |
-| Hover | `contrib/hover` | 部分（HoverService provider 优先级/异常隔离 + mouse hover 延迟浮层，纯文本；markdown/多 provider 合并/hover 范围未做） | M7 |
+| Hover | `contrib/hover` | 部分（HoverService provider 优先级/异常隔离 + mouse hover 延迟浮层，基础 markdown 文本；多 provider 合并/hover 范围未做） | M7 |
 | Completion / Suggest | `contrib/suggest` | 部分（CompletionService/CompletionItem/CompletionList + 多 provider 合并与异常隔离；suggest 列表（150ms 延迟、前缀过滤、sortText 排序、上下选择、Enter 提交）；选中项文档详情已做；触发字符/图标未做） | M8 |
 | Snippet | `contrib/snippet` | 部分（parser + SnippetSession：tracked range、Tab/Shift+Tab 跳转、suggest 集成；变量替换已做；占位符镜像/transform 未做） | M8 |
 | Signature help | `contrib/parameterHints` | 部分（SignatureHelpService/Provider + 基础浮层，Esc 关闭；参数高亮/重载切换未做） | M8 |
@@ -213,8 +213,10 @@
 - [x] barrel 导出 commands/keybinding/standalone
 - [x] 基础可编辑 diff（EditableDiffEditor：双 controller、实时 diff、变更行着色、hunk 导航/采用左/右侧）
 - [x] 隐藏未变更区域（通过 host collapsedRegions/折叠实现，简化版；工具栏可切换）
-- [ ] 可编辑 diff spacer 行与行内布局优化
+- [x] 只读对齐预览（复用 SemiDiffEditor，含 spacer 对齐）
+- [ ] 编辑模式 spacer 行与行内布局优化
 - [x] 语言服务示例页（example codeEditorLanguage）
+- [x] 可编辑 diff 示例页（example editableDiff）
 - [x] README Monaco 模块说明
 - [x] 发布检查清单（docs/monaco_editor_release_checklist.md）
 - [x] public API smoke 测试

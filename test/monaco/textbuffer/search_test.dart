@@ -4,7 +4,6 @@
 // (case, regex, whole word), where a match lands (offsets, CRLF compensation),
 // and how the scan advances (zero-length matches must not loop).
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/src/monaco/textbuffer/model_types.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/piece_tree_text_buffer.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/piece_tree_text_buffer_builder.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/piece_tree_types.dart';

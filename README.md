@@ -40,6 +40,7 @@ const like = 'sample';
 - `SemiCodeEditor`：可编辑代码编辑器（输入桥/IME、撤销重做、多光标、查找替换、注释/缩进、自动闭合、折叠、minimap、sticky scroll、rulers、右键菜单、goto line、rename、code action、snippet 等）。
 - `SemiCodeView`：只读代码查看器，与编辑器共享模型/渲染管线。
 - `SemiDiffEditor`：只读并排/内联 diff；`EditableDiffEditor`：基础双 controller 可编辑 diff。
+- 示例页：example 的 `codeEditor`、`codeEditorLanguage`、`diffEditor`、`editableDiff`。
 - 语言平台：`LanguageFeatureRegistry`、hover、completion/suggest、signature help、snippet、definition/reference、symbol picker、rename、formatDocument/formatSelection、code action、marker、semantic tokens、inlay hints、inline completion、links、document color、code lens 等 provider/service。
 
 公开 API 从 `package:semi_design_flutter/monaco_editor.dart` 导入。详细进度、架构决策与限制见 `docs/monaco_editor_计划_v4.md`、`docs/monaco_editor_api.md`、`docs/monaco_editor_baseline.md`。

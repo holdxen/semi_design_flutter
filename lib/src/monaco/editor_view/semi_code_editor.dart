@@ -50,6 +50,7 @@ import 'editor_gutter.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
 import 'editor_line_metrics.dart';
 import 'monaco_content_widget.dart';
+import 'monaco_markdown.dart';
 import 'monaco_overlay_widget.dart';
 import 'editor_minimap.dart';
 import 'editor_scroll_state.dart';
@@ -1917,11 +1918,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                     signature.documentation!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      signature.documentation!,
-                      style: TextStyle(
-                        color: fg.withValues(alpha: 0.7),
-                        fontSize: 11,
+                    child: Text.rich(
+                      parseMonacoMarkdown(
+                        signature.documentation!,
+                        baseStyle: TextStyle(
+                          color: fg.withValues(alpha: 0.7),
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                   ),
@@ -2949,14 +2952,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       top: BorderSide(color: fg.withValues(alpha: 0.12)),
                     ),
                   ),
-                  child: Text(
-                    items[_suggestIndex].documentation!,
+                  child: Text.rich(
+                    parseMonacoMarkdown(
+                      items[_suggestIndex].documentation!,
+                      baseStyle: TextStyle(
+                        color: fg.withValues(alpha: 0.7),
+                        fontSize: 11,
+                      ),
+                    ),
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: fg.withValues(alpha: 0.7),
-                      fontSize: 11,
-                    ),
                   ),
                 ),
             ],
@@ -3027,9 +3032,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               border: Border.all(color: fg.withValues(alpha: 0.2)),
               borderRadius: BorderRadius.circular(4),
             ),
-            child: Text(
-              hover.contents,
-              style: TextStyle(color: fg, fontSize: 12),
+            child: Text.rich(
+              parseMonacoMarkdown(
+                hover.contents,
+                baseStyle: TextStyle(color: fg, fontSize: 12),
+              ),
             ),
           ),
         ),

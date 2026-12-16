@@ -5,7 +5,6 @@
 // `nodeAcceptEdit` plus the delta-normalization that keeps the tree consistent.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/interval_tree.dart';
-import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 int _nextNodeId = 0;
 

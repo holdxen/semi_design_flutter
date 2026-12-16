@@ -262,7 +262,7 @@ class SemiCodeEditor extends StatefulWidget {
 
 ## 5.5 可编辑 Diff（M11 增量）
 
-`EditableDiffEditor` 接受两个外部 controller，实时计算 diff、给变更行着色，并提供 hunk 导航、“采用左侧/采用右侧”、全部采用与 hunk 行内采用按钮；`hideUnchangedRegions` 通过折叠未变更行实现简化隐藏，工具栏可切换显示；滚动状态可共享。当前未实现 spacer 行、块内联控件与隐藏未变更区域，完整对比仍由 `SemiDiffEditor` 提供。
+`EditableDiffEditor` 接受两个外部 controller，实时计算 diff、给变更行着色，并提供 hunk 导航、“采用左侧/采用右侧”、全部采用与 hunk 行内采用按钮；`hideUnchangedRegions` 通过折叠未变更行实现简化隐藏，工具栏可切换显示；工具栏“对齐预览”切换到只读 `SemiDiffEditor`（含 spacer 对齐），可返回编辑。滚动状态可共享。当前未实现 spacer 行、块内联控件与隐藏未变更区域，完整对比仍由 `SemiDiffEditor` 提供。
 
 ## 6. 命令与快捷键（M1 语义）
 

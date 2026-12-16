@@ -6,7 +6,6 @@
 // and the read-only viewer passed `focusable: false`, so `hasFocus` was never true.
 //
 // These tests therefore assert the *painted output*, not the presence of a layer.
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';

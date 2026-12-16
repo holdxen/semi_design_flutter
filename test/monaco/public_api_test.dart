@@ -44,6 +44,10 @@ void main() {
     );
     expect(decoration.kind, EditorDecorationKind.line);
     expect(EditorScrollState(), isA<EditorScrollState>());
+    expect(
+      const FoldingRegion(startLine: 1, endLine: 2, isCollapsed: true),
+      isA<FoldingRegion>(),
+    );
     expect(SyntaxHighlighter, isNotNull);
     expect(EditableDiffEditor, isNotNull);
     expect(SemiDiffEditor, isNotNull);

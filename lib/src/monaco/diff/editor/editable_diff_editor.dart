@@ -20,6 +20,7 @@ import '../../textbuffer/folding_model.dart';
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'diff_theme.dart';
+import 'semi_diff_editor.dart';
 import 'diff_view_model.dart';
 
 class EditableDiffEditor extends StatefulWidget {
@@ -62,6 +63,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   List<DetailedLineRangeMapping> _changes = const <DetailedLineRangeMapping>[];
   int _hunkIndex = 0;
   late bool _hideUnchangedRegions;
+  bool _alignedPreview = false;
 
   @override
   void initState() {
@@ -352,6 +354,11 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
             _hideUnchangedRegions ? '显示未变更' : '隐藏未变更',
             () => setState(() => _hideUnchangedRegions = !_hideUnchangedRegions),
           ),
+          action(
+            'editable-diff-toggle-aligned',
+            _alignedPreview ? '返回编辑' : '对齐预览',
+            () => setState(() => _alignedPreview = !_alignedPreview),
+          ),
         ],
       ),
     );
@@ -365,40 +372,51 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       children: <Widget>[
         _buildHunkBar(diffTheme),
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: SemiCodeEditor(
-                  controller: widget.originalController,
+          child: _alignedPreview
+              ? SemiDiffEditor(
+                  originalText: widget.originalController.value,
+                  modifiedText: widget.modifiedController.value,
                   theme: widget.theme,
-                  options: widget.options,
+                  diffTheme: widget.diffTheme,
+                  hideUnchangedRegions: _hideUnchangedRegions,
+                  ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
+                  maxComputationTimeMs: widget.maxComputationTimeMs,
                   scrollState: _scroll,
-                  decorations: _originalDecorations,
-                  collapsedRegions: _collapsedRegions(originalSide: true),
-                  contentWidgets: _buildInlineHunkWidgets(
-                    originalSide: true,
-                    diffTheme: diffTheme,
-                  ),
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(
+                      child: SemiCodeEditor(
+                        controller: widget.originalController,
+                        theme: widget.theme,
+                        options: widget.options,
+                        scrollState: _scroll,
+                        decorations: _originalDecorations,
+                        collapsedRegions: _collapsedRegions(originalSide: true),
+                        contentWidgets: _buildInlineHunkWidgets(
+                          originalSide: true,
+                          diffTheme: diffTheme,
+                        ),
+                      ),
+                    ),
+                    Container(width: 1, color: diffTheme.border),
+                    Expanded(
+                      child: SemiCodeEditor(
+                        controller: widget.modifiedController,
+                        theme: widget.theme,
+                        options: widget.options,
+                        scrollState: _scroll,
+                        decorations: _modifiedDecorations,
+                        collapsedRegions: _collapsedRegions(originalSide: false),
+                        contentWidgets: _buildInlineHunkWidgets(
+                          originalSide: false,
+                          diffTheme: diffTheme,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Container(width: 1, color: diffTheme.border),
-              Expanded(
-                child: SemiCodeEditor(
-                  controller: widget.modifiedController,
-                  theme: widget.theme,
-                  options: widget.options,
-                  scrollState: _scroll,
-                  decorations: _modifiedDecorations,
-                  collapsedRegions: _collapsedRegions(originalSide: false),
-                  contentWidgets: _buildInlineHunkWidgets(
-                    originalSide: false,
-                    diffTheme: diffTheme,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ],
     );

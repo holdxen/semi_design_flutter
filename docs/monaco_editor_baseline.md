@@ -12,7 +12,7 @@
 | 命令 | 结果 |
 |---|---|
 | `flutter test test/monaco` | **746 passed，118 skipped，0 failed**（约 10s） |
-| `flutter analyze lib/src/monaco test/monaco` | **0 errors，3 warnings，75 infos**（均为既有问题，尚未清理） |
+| `flutter analyze lib/src/monaco test/monaco` | **0 errors，0 warnings，82 infos** |
 | `flutter test benchmark/monaco_benchmark_test.dart` | 2 个基准测试通过 |
 
 > 118 个 skipped 主要来自 `textmate/` 的 86 例回放语料：语料文件不在仓库内时按设计跳过，
@@ -92,8 +92,8 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 
 测试基线更新（加入 cursor/controller/incremental 测试后）：
 
-- `flutter test test/monaco`：**991 passed，118 skipped，0 failed**（加入 editable diff hide toggle 测试后）。
-- `flutter analyze lib/src/monaco test/monaco`：**0 errors，3 warnings，78 infos**。
+- `flutter test test/monaco`：**995 passed，118 skipped，0 failed**（加入 custom command readOnly 测试后）。
+- `flutter analyze lib/src/monaco test/monaco`：**0 errors，0 warnings，82 infos**（tests 中 3 个未使用 import 已清理）。
 
 ## Benchmark 阈值（M11 加入）
 

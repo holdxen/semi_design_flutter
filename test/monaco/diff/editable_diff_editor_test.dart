@@ -172,6 +172,42 @@ void main() {
     expect(visibleRows(), contains('b'));
   });
 
+  testWidgets('aligned preview shows SemiDiffEditor and can return to edit', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController original =
+        MonacoEditorController(text: 'a\nb');
+    final MonacoEditorController modified =
+        MonacoEditorController(text: 'a\nc');
+    addTearDown(original.dispose);
+    addTearDown(modified.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: SizedBox(
+        width: 700,
+        height: 300,
+        child: EditableDiffEditor(
+          originalController: original,
+          modifiedController: modified,
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.tap(find.byKey(
+      const ValueKey<String>('editable-diff-toggle-aligned'),
+    ));
+    await tester.pump();
+    expect(find.byType(SemiDiffEditor), findsOneWidget);
+    expect(find.byType(SemiCodeEditor), findsNothing);
+
+    await tester.tap(find.byKey(
+      const ValueKey<String>('editable-diff-toggle-aligned'),
+    ));
+    await tester.pump();
+    expect(find.byType(SemiDiffEditor), findsNothing);
+    expect(find.byType(SemiCodeEditor), findsNWidgets(2));
+  });
+
   testWidgets('editable diff renders two editors and changed line tints', (
     WidgetTester tester,
   ) async {
