@@ -1055,8 +1055,12 @@ class LcsDiff {
     if (left.isEmpty || right.isEmpty) {
       return right.isNotEmpty ? right : left;
     } else if (_changesOverlap(left.last, right.first, mergedChangeArr)) {
-      final List<DiffChange> result =
-          List<DiffChange>.filled(left.length + right.length - 1, left.first);
+      // Upstream uses `new Array<DiffChange>(...)` (growable). `_prettifyChanges`
+      // later calls `removeAt` on lists returned from here, so the Dart list
+      // must be growable as well.
+      final List<DiffChange> result = List<DiffChange>.filled(
+          left.length + right.length - 1, left.first,
+          growable: true);
       for (int i = 0; i < left.length - 1; i++) {
         result[i] = left[i];
       }
@@ -1066,8 +1070,10 @@ class LcsDiff {
       }
       return result;
     } else {
-      final List<DiffChange> result =
-          List<DiffChange>.filled(left.length + right.length, left.first);
+      // Growable for the same reason as the merged branch above.
+      final List<DiffChange> result = List<DiffChange>.filled(
+          left.length + right.length, left.first,
+          growable: true);
       for (int i = 0; i < left.length; i++) {
         result[i] = left[i];
       }

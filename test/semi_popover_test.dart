@@ -389,6 +389,54 @@ void main() {
       expect(log, [false], reason: '受控只回调请求，关闭权在使用方');
     });
 
+    testWidgets('afterClose is forwarded to the Tooltip shell', (tester) async {
+      final visible = ValueNotifier<bool>(true);
+      var closes = 0;
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, value, _) => SemiPopover(
+              content: const Text('气泡内容'),
+              visible: value,
+              motion: false,
+              afterClose: () => closes++,
+              child: _trigger(),
+            ),
+          ),
+        ),
+      );
+      await _settleOpen(tester);
+      expect(find.text('气泡内容'), findsOneWidget);
+      expect(closes, 0);
+      visible.value = false;
+      await _settleOpen(tester);
+      expect(find.text('气泡内容'), findsNothing);
+      expect(closes, 1);
+    });
+
+    testWidgets('condition false suppresses event-triggered popover', (
+      tester,
+    ) async {
+      final log = <bool>[];
+      await tester.pumpWidget(
+        _app(
+          SemiPopover(
+            content: const Text('气泡内容'),
+            trigger: SemiTooltipTrigger.click,
+            condition: false,
+            motion: false,
+            onVisibleChange: log.add,
+            child: _trigger(),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(_kTrigger), warnIfMissed: false);
+      await _settleOpen(tester);
+      expect(find.text('气泡内容'), findsNothing);
+      expect(log, isEmpty);
+    });
+
     testWidgets('Escape and outside click close; onClickOutSide reports', (
       tester,
     ) async {

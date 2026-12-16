@@ -124,7 +124,12 @@ void main() {
       selectionExtentOffset: 1,
     );
     expect(controller.value, '(ab)\n(cd)');
-    expect(controller.selections, <Selection>[caret(1, 4), caret(2, 4)]);
+    // Upstream SurroundSelectionCommand keeps the surrounded text selected for
+    // every cursor.
+    expect(controller.selections, <Selection>[
+      sel(1, 2, 1, 4),
+      sel(2, 2, 2, 4),
+    ]);
   });
 
   test('auto-closing honours the never and beforeWhitespace modes', () {

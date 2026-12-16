@@ -40,7 +40,8 @@ Widget _app(
         child: Overlay(
           initialEntries: [
             OverlayEntry(
-              builder: (context) => Align(alignment: Alignment.center, child: body),
+              builder: (context) =>
+                  Align(alignment: Alignment.center, child: body),
             ),
           ],
         ),
@@ -125,15 +126,20 @@ void main() {
       const themes = SemiComponentThemes();
       expect(themes.popconfirm, const SemiPopconfirmThemeData());
       expect(
-        themes.copyWith(popconfirm: const SemiPopconfirmThemeData(widthPopconfirmMaxWidth: 1)).popconfirm,
+        themes
+            .copyWith(
+              popconfirm: const SemiPopconfirmThemeData(
+                widthPopconfirmMaxWidth: 1,
+              ),
+            )
+            .popconfirm,
         const SemiPopconfirmThemeData(widthPopconfirmMaxWidth: 1),
       );
     });
 
     test('widget source keeps the provenance anchors', () {
-      final source = File(
-        'lib/src/components/semi_popconfirm.dart',
-      ).readAsStringSync();
+      final source = File('lib/src/components/semi_popconfirm.dart')
+          .readAsStringSync();
       const anchors = [
         // INTERNAL declarations (4).
         r'$spacing-popconfirm_popover_with_arrow_inner-padding: ($spacing-popconfirm-top - $spacing-popconfirm_with_arrow-padding) ($spacing-popconfirm-top - $spacing-popconfirm_with_arrow-padding) ($spacing-popconfirm-top - $spacing-popconfirm_with_arrow-padding) ($spacing-popconfirm-bottom - $spacing-popconfirm_with_arrow-padding)',
@@ -218,7 +224,9 @@ void main() {
       await tester.tap(find.byKey(_kTrigger), warnIfMissed: false);
       await _settleOpen(tester);
       await tester.tap(
-        find.byWidgetPredicate((w) => w is SemiIcon && w.data == SemiIcons.close),
+        find.byWidgetPredicate(
+          (w) => w is SemiIcon && w.data == SemiIcons.close,
+        ),
         warnIfMissed: false,
       );
       await _settleOpen(tester);
@@ -307,40 +315,96 @@ void main() {
       expect(find.text('标题'), findsNothing);
     });
 
-    testWidgets('controlled visible only reports requests (trigger + confirm)', (
-      tester,
-    ) async {
-      final log = <bool>[];
-      Future<void> pump({required bool visible}) async {
-        await tester.pumpWidget(
-          _app(
-            SemiPopconfirm(
+    testWidgets(
+      'controlled visible only reports requests (trigger + confirm)',
+      (tester) async {
+        final log = <bool>[];
+        Future<void> pump({required bool visible}) async {
+          await tester.pumpWidget(
+            _app(
+              SemiPopconfirm(
+                title: const Text('标题'),
+                content: const Text('正文'),
+                motion: false,
+                visible: visible,
+                onVisibleChange: log.add,
+                onConfirm: () {},
+                child: _trigger(),
+              ),
+              hostKey: UniqueKey(),
+            ),
+          );
+        }
+
+        await pump(visible: false);
+        await tester.tap(find.byKey(_kTrigger), warnIfMissed: false);
+        await _settleOpen(tester);
+        expect(find.text('标题'), findsNothing);
+        expect(log, [true], reason: 'trigger click only reports the request');
+
+        await pump(visible: true);
+        await _settleOpen(tester);
+        expect(find.text('标题'), findsOneWidget);
+        await tester.tap(find.text('确认'), warnIfMissed: false);
+        await _settleOpen(tester);
+        expect(
+          find.text('标题'),
+          findsOneWidget,
+          reason: 'controlled keeps open',
+        );
+        expect(log, [true, false]);
+      },
+    );
+
+    testWidgets('afterClose is forwarded to the Tooltip shell', (tester) async {
+      final visible = ValueNotifier<bool>(true);
+      var closes = 0;
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, value, _) => SemiPopconfirm(
               title: const Text('标题'),
               content: const Text('正文'),
+              visible: value,
               motion: false,
-              visible: visible,
-              onVisibleChange: log.add,
+              afterClose: () => closes++,
               onConfirm: () {},
               child: _trigger(),
             ),
-            hostKey: UniqueKey(),
           ),
-        );
-      }
+        ),
+      );
+      await _settleOpen(tester);
+      expect(find.text('标题'), findsOneWidget);
+      expect(closes, 0);
+      visible.value = false;
+      await _settleOpen(tester);
+      expect(find.text('标题'), findsNothing);
+      expect(closes, 1);
+    });
 
-      await pump(visible: false);
+    testWidgets('condition false suppresses event-triggered popconfirm', (
+      tester,
+    ) async {
+      final log = <bool>[];
+      await tester.pumpWidget(
+        _app(
+          SemiPopconfirm(
+            title: const Text('标题'),
+            content: const Text('正文'),
+            condition: false,
+            motion: false,
+            onVisibleChange: log.add,
+            onConfirm: () {},
+            child: _trigger(),
+          ),
+        ),
+      );
       await tester.tap(find.byKey(_kTrigger), warnIfMissed: false);
       await _settleOpen(tester);
       expect(find.text('标题'), findsNothing);
-      expect(log, [true], reason: 'trigger click only reports the request');
-
-      await pump(visible: true);
-      await _settleOpen(tester);
-      expect(find.text('标题'), findsOneWidget);
-      await tester.tap(find.text('确认'), warnIfMissed: false);
-      await _settleOpen(tester);
-      expect(find.text('标题'), findsOneWidget, reason: 'controlled keeps open');
-      expect(log, [true, false]);
+      expect(log, isEmpty);
     });
 
     testWidgets('disabled renders the child without a popup', (tester) async {
@@ -378,7 +442,9 @@ void main() {
       await _settleOpen(tester);
       expect(find.byType(SemiPopconfirmDefaultIcon), findsNothing);
       expect(
-        find.byWidgetPredicate((w) => w is SemiIcon && w.data != SemiIcons.close),
+        find.byWidgetPredicate(
+          (w) => w is SemiIcon && w.data != SemiIcons.close,
+        ),
         findsNothing,
       );
 

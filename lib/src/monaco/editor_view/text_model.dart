@@ -111,15 +111,36 @@ class TextModel {
   /// 1:1: `getValueInRange(range, eol)`.
   String getValueInRange(Range range,
           [int eol = EndOfLinePreference.textDefined]) =>
-      _document.getValueInRange(range);
+      _document.getValueInRange(range, eol);
 
   /// 1:1: `getValueLengthInRange(range, eol)`.
+  ///
+  /// Offsets use the text EOL, so a cross-line range needs compensation when
+  /// the requested EOL differs in length from the document's EOL (1:1 with
+  /// `PieceTreeTextBuffer.getValueLengthInRange`).
   int getValueLengthInRange(Range range,
-          [int eol = EndOfLinePreference.textDefined]) =>
-      range.isEmptyRange()
-          ? 0
-          : getOffsetAt(range.endLineNumber, range.endColumn) -
-              getOffsetAt(range.startLineNumber, range.startColumn);
+      [int eol = EndOfLinePreference.textDefined]) {
+    if (range.isEmptyRange()) return 0;
+
+    if (range.startLineNumber == range.endLineNumber) {
+      return range.endColumn - range.startColumn;
+    }
+
+    final int startOffset =
+        getOffsetAt(range.startLineNumber, range.startColumn);
+    final int endOffset = getOffsetAt(range.endLineNumber, range.endColumn);
+
+    int eolOffsetCompensation = 0;
+    final String desiredEOL = EndOfLinePreference.toEol(eol, getEOL());
+    final String actualEOL = getEOL();
+    if (desiredEOL.length != actualEOL.length) {
+      final int delta = desiredEOL.length - actualEOL.length;
+      final int eolCount = range.endLineNumber - range.startLineNumber;
+      eolOffsetCompensation = delta * eolCount;
+    }
+
+    return endOffset - startOffset + eolOffsetCompensation;
+  }
 
   /// 1:1: `getValue()`.
   String getValue() => _document.getValue();

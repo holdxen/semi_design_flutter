@@ -1,30 +1,70 @@
-// Basic editable side-by-side diff (M11 WP11.1 first slice).
+// Editable side-by-side diff: two external controllers, a shared diff model,
+// spacer view zones that keep both panes aligned, and hunk controls.
 //
-// Two external controllers are edited independently; a diff is recomputed on
-// value changes and changed model lines are tinted. This intentionally does not
-// yet implement spacer rows, accept/reject hunks or hide-unchanged regions — the
-// read-only SemiDiffEditor remains the full-featured comparison view.
+// Materialised rows: the two controllers are edited independently; a diff is
+// recomputed on value changes and changed model lines are tinted (whole-line
+// `removedLine` / `insertedLine` decorations from [SemiDiffTheme]). Rows where
+// one side has no line become `diffSpacer` view zones on that side.
+//
+// Hide-unchanged / breadcrumb semantics (aligned with upstream
+// `HideUnchangedRegionsFeature` + `UnchangedRegion`):
+//   * Unchanged runs keep `contextLineCount` lines next to every change (and at
+//     the document edge they touch); the middle collapses only when it holds at
+//     least `minimumLineCount` rows (`UnchangedRegion.fromDiffs`). Both panes
+//     fold the same row window, so they stay aligned.
+//   * The collapsed band is a `diffCollapsed` view zone anchored after the last
+//     visible line before the hidden window (`showInHiddenAreas: true`), and
+//     every band queries the *modified* outline with the *modified* hidden
+//     range, like upstream `CollapsedCodeOverlayWidget`.
+//   * A band's top/bottom strips reveal `revealLineCount` hidden rows
+//     (`UnchangedRegion.showMoreAbove` / `showMoreBelow`); revealing from the
+//     bottom anchors the scroll so content below stays put. Tapping the band
+//     unfolds the whole run (`showAll`). Clicking a breadcrumb reveals the
+//     hidden target line from the bottom (`showModifiedLine` with
+//     `RevealPreference.FromBottom`) and scrolls it into view.
+//   * `SemiCodeEditor` folds anchor on a visible head line, so a hidden window
+//     that would start at model line 1 keeps its first row visible. The window
+//     is trimmed by that row on both panes so the hidden counts stay equal.
+//
+// Commands (registered on the two controllers, matching upstream ids):
+//   `diffEditor.revert`, `diffEditor.toggleCollapseUnchangedRegions`,
+//   `diffEditor.collapseAllUnchangedRegions`, `diffEditor.showAllUnchangedRegions`,
+//   `editor.action.accessibleDiffViewer.next`/`prev`, and
+//   `workbench.action.compareEditor.nextChange`/`previousChange` (F7 / Shift+F7
+//   and Alt+F5 / Alt+Shift+F5).
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyEvent, LogicalKeyboardKey;
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 
-import '../line_range.dart';
 import '../range_mapping.dart' show DetailedLineRangeMapping;
 
+import '../../commands/command_catalog.dart' show MonacoCommandMetadata;
+import '../../commands/keybinding.dart' show EditorKey, EditorKeyChord, KeybindingRule;
 import '../../controller/editor_options.dart';
 import '../../controller/monaco_editor_controller.dart';
 import '../../editor_view/editor_decoration.dart';
+import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
 import '../../editor_view/semi_code_editor.dart';
 import '../../editor_view/monaco_content_widget.dart';
 import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
+import '../../editor_view/view_zones.dart';
+import '../../language/document_symbol.dart';
+import '../../language/language_features.dart';
 import '../../textbuffer/folding_model.dart';
 import '../../textbuffer/document.dart';
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
+import '../../textbuffer/selection.dart';
 import 'diff_theme.dart';
+import 'diff_unchanged_runs.dart';
 import 'semi_diff_editor.dart';
 import 'diff_view_model.dart';
+
+export 'diff_breadcrumbs.dart';
+export 'diff_breadcrumb_icons.dart';
 
 class EditableDiffEditor extends StatefulWidget {
   const EditableDiffEditor({
@@ -38,6 +78,12 @@ class EditableDiffEditor extends StatefulWidget {
     this.options,
     this.scrollState,
     this.hideUnchangedRegions = false,
+    this.contextLineCount = 3,
+    this.minimumLineCount = 3,
+    this.revealLineCount = 20,
+    this.breadcrumbsSource,
+    this.symbolProvider,
+    this.symbolService,
   });
 
   final MonacoEditorController originalController;
@@ -49,8 +95,30 @@ class EditableDiffEditor extends StatefulWidget {
   final MonacoEditorOptions? options;
   final EditorScrollState? scrollState;
 
-  /// Collapse unchanged line runs in both panes (simplified hide-unchanged).
+  /// Collapse unchanged line runs in both panes (`diffEditor.hideUnchangedRegions.enabled`).
   final bool hideUnchangedRegions;
+
+  /// Unchanged context lines kept next to each change and at touched document
+  /// edges (`diffEditor.hideUnchangedRegions.contextLineCount`, default `3`).
+  final int contextLineCount;
+
+  /// Minimum hidden middle length for a run to collapse
+  /// (`diffEditor.hideUnchangedRegions.minimumLineCount`, default `3`).
+  final int minimumLineCount;
+
+  /// Rows one top/bottom band strip reveals
+  /// (`diffEditor.hideUnchangedRegions.revealLineCount`, default `20`).
+  final int revealLineCount;
+
+  /// Optional breadcrumb source for collapsed unchanged regions.
+  final DiffEditorBreadcrumbsSource? breadcrumbsSource;
+
+  /// Optional document-symbol provider for the modified controller's model.
+  final DocumentSymbolProvider? symbolProvider;
+
+  /// Optional document-symbol service for the modified controller. Takes
+  /// precedence over [symbolProvider] when both are given.
+  final DocumentSymbolService? symbolService;
 
   @override
   State<EditableDiffEditor> createState() => _EditableDiffEditorState();
@@ -63,10 +131,71 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   String _lastModified = '';
   List<EditorDecoration> _originalDecorations = const <EditorDecoration>[];
   List<EditorDecoration> _modifiedDecorations = const <EditorDecoration>[];
+  List<DiffRow> _rows = const <DiffRow>[];
   List<DetailedLineRangeMapping> _changes = const <DetailedLineRangeMapping>[];
   int _hunkIndex = 0;
   late bool _hideUnchangedRegions;
   bool _alignedPreview = false;
+
+  /// Runs the user unfolded (whole run) or that were revealed completely.
+  /// Cleared whenever the text or hide toggle changes.
+  final Set<int> _expandedRegions = <int>{};
+
+  /// Partial reveal state per collapsed run, keyed by run id (row index of the
+  /// run's first row). A run fully revealed moves to [_expandedRegions].
+  final Map<int, DiffCollapseReveal> _revealedRegions =
+      <int, DiffCollapseReveal>{};
+
+  /// Controller that received the most recent accept/revert edit, so the
+  /// toolbar undo/redo acts on the side the user just changed.
+  MonacoEditorController? _lastAppliedController;
+
+  /// Breadcrumb source loaded from [EditableDiffEditor.symbolProvider] /
+  /// [EditableDiffEditor.symbolService]; `null` until symbols arrive or when
+  /// no provider is configured.
+  DiffEditorBreadcrumbsSource? _loadedBreadcrumbs;
+  int _breadcrumbRequest = 0;
+  CancellationTokenSource? _breadcrumbToken;
+
+  /// One-shot reveal targets set by a breadcrumb click and consumed by the
+  /// next build; cleared by hunk navigation and text changes.
+  int? _revealOriginalLine;
+  int? _revealModifiedLine;
+
+  /// Text last used to resolve breadcrumbs and reset fold/reveal state. Kept
+  /// separate from [_lastOriginal] / [_lastModified] so a theme or option
+  /// recompute (which does not change content) does not re-query the symbol
+  /// provider or re-collapse a fold the user expanded.
+  String _lastBreadcrumbOriginal = '\u0000';
+  String _lastBreadcrumbModified = '\u0000';
+
+  DiffEditorBreadcrumbsSource? get _breadcrumbs =>
+      widget.breadcrumbsSource ?? _loadedBreadcrumbs;
+
+  /// Per-pane view zones: alignment spacers plus `diffCollapsed` bands for
+  /// hidden unchanged runs. Both panes receive the same band heights, so their
+  /// rows stay aligned.
+  final ViewZoneController _originalViewZones = ViewZoneController();
+  final ViewZoneController _modifiedViewZones = ViewZoneController();
+
+  /// F7 / Shift+F7 (`editor.action.accessibleDiffViewer.next` / `prev`).
+  ///
+  /// Registered with a high weight so the diff navigation wins over the word
+  /// highlighter's F7 binding while a diff pane is focused (upstream gives the
+  /// accessible diff viewer the F7 chord inside a diff editor).
+  static const List<KeybindingRule> _diffKeybindings = <KeybindingRule>[
+    KeybindingRule(
+      EditorKeyChord(EditorKey.f7),
+      'editor.action.accessibleDiffViewer.next',
+      weight: 2000,
+    ),
+    KeybindingRule(
+      EditorKeyChord(EditorKey.f7, shift: true),
+      'editor.action.accessibleDiffViewer.prev',
+      weight: 2000,
+    ),
+  ];
+
 
   @override
   void initState() {
@@ -76,6 +205,11 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     _hideUnchangedRegions = widget.hideUnchangedRegions;
     widget.originalController.addListener(_onControllerChanged);
     widget.modifiedController.addListener(_onControllerChanged);
+    _registerCommands();
+    // Force the first recompute to run even when both documents are empty, so
+    // the symbol provider is queried.
+    _lastOriginal = '\u0000';
+    _lastModified = '\u0000';
     _recompute();
   }
 
@@ -85,12 +219,20 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     if (!identical(oldWidget.originalController, widget.originalController)) {
       oldWidget.originalController.removeListener(_onControllerChanged);
       widget.originalController.addListener(_onControllerChanged);
-      _lastOriginal = '';
+      _lastOriginal = '\u0000';
+      _lastBreadcrumbOriginal = '\u0000';
+      _lastAppliedController = null;
     }
     if (!identical(oldWidget.modifiedController, widget.modifiedController)) {
       oldWidget.modifiedController.removeListener(_onControllerChanged);
       widget.modifiedController.addListener(_onControllerChanged);
-      _lastModified = '';
+      _lastModified = '\u0000';
+      _lastBreadcrumbModified = '\u0000';
+      _lastAppliedController = null;
+    }
+    if (!identical(oldWidget.originalController, widget.originalController) ||
+        !identical(oldWidget.modifiedController, widget.modifiedController)) {
+      _registerCommands();
     }
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       if (_ownsScroll) _scroll.dispose();
@@ -99,6 +241,15 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     }
     if (oldWidget.hideUnchangedRegions != widget.hideUnchangedRegions) {
       _hideUnchangedRegions = widget.hideUnchangedRegions;
+      _resetCollapseState();
+    }
+    final bool collapseOptionsChanged =
+        oldWidget.contextLineCount != widget.contextLineCount ||
+        oldWidget.minimumLineCount != widget.minimumLineCount;
+    if (collapseOptionsChanged) {
+      _resetCollapseState();
+      _lastOriginal = '';
+      _lastModified = '';
     }
     if (oldWidget.ignoreTrimWhitespace != widget.ignoreTrimWhitespace ||
         oldWidget.maxComputationTimeMs != widget.maxComputationTimeMs ||
@@ -106,6 +257,15 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         oldWidget.diffTheme != widget.diffTheme) {
       _lastOriginal = '';
       _lastModified = '';
+    }
+    final bool breadcrumbConfigChanged =
+        oldWidget.symbolProvider != widget.symbolProvider ||
+        oldWidget.symbolService != widget.symbolService;
+    final bool willRecomputeText =
+        widget.originalController.value != _lastOriginal ||
+        widget.modifiedController.value != _lastModified;
+    if (breadcrumbConfigChanged && !willRecomputeText) {
+      _resolveBreadcrumbs();
     }
     _recompute();
   }
@@ -115,6 +275,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     widget.originalController.removeListener(_onControllerChanged);
     widget.modifiedController.removeListener(_onControllerChanged);
     if (_ownsScroll) _scroll.dispose();
+    _originalViewZones.dispose();
+    _modifiedViewZones.dispose();
+    _breadcrumbToken?.cancel();
+    _breadcrumbToken = null;
+    _loadedBreadcrumbs?.dispose();
+    _loadedBreadcrumbs = null;
     super.dispose();
   }
 
@@ -122,7 +288,119 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     _recompute();
   }
 
-  List<String> _lines(String value) => value.split(RegExp(r'\r\n|\r|\n'));
+  /// Registers the upstream diff-editor commands on both controllers.
+  ///
+  /// The handlers are no-ops once the controller is no longer owned by this
+  /// widget, so swapping controllers or disposing the widget the controller
+  /// outlives cannot drive stale state.
+  void _registerCommands() {
+    _registerCommandsOn(widget.originalController, isModified: false);
+    _registerCommandsOn(widget.modifiedController, isModified: true);
+  }
+
+  void _registerCommandsOn(
+    MonacoEditorController controller, {
+    required bool isModified,
+  }) {
+    bool alive() =>
+        identical(controller, widget.originalController) ||
+        identical(controller, widget.modifiedController);
+
+    const String category = '差异编辑器';
+    void nav(String id, String title, String alias, int delta) {
+      controller.registerCommand(
+        id,
+        (_) {
+          if (alive()) _stepHunk(delta);
+        },
+        allowReadOnly: true,
+        metadata: MonacoCommandMetadata(
+          id: id,
+          title: title,
+          category: category,
+          aliases: <String>[alias],
+        ),
+      );
+    }
+
+    nav(
+      'workbench.action.compareEditor.nextChange',
+      '转到下一个差异',
+      'Go to Next Change',
+      1,
+    );
+    nav(
+      'workbench.action.compareEditor.previousChange',
+      '转到上一个差异',
+      'Go to Previous Change',
+      -1,
+    );
+    nav(
+      'editor.action.accessibleDiffViewer.next',
+      '转到下一个差异（无障碍）',
+      'Go to Next Difference',
+      1,
+    );
+    nav(
+      'editor.action.accessibleDiffViewer.prev',
+      '转到上一个差异（无障碍）',
+      'Go to Previous Difference',
+      -1,
+    );
+    controller.registerCommand(
+      'diffEditor.toggleCollapseUnchangedRegions',
+      (_) {
+        if (alive()) _toggleHideUnchangedRegions();
+      },
+      allowReadOnly: true,
+      metadata: const MonacoCommandMetadata(
+        id: 'diffEditor.toggleCollapseUnchangedRegions',
+        title: '切换折叠未变更区域',
+        category: category,
+        aliases: <String>['Toggle Collapse Unchanged Regions'],
+      ),
+    );
+    controller.registerCommand(
+      'diffEditor.collapseAllUnchangedRegions',
+      (_) {
+        if (alive()) _collapseAll();
+      },
+      allowReadOnly: true,
+      metadata: const MonacoCommandMetadata(
+        id: 'diffEditor.collapseAllUnchangedRegions',
+        title: '折叠全部未变更区域',
+        category: category,
+        aliases: <String>['Collapse All Unchanged Regions'],
+      ),
+    );
+    controller.registerCommand(
+      'diffEditor.showAllUnchangedRegions',
+      (_) {
+        if (alive()) _expandAll();
+      },
+      allowReadOnly: true,
+      metadata: const MonacoCommandMetadata(
+        id: 'diffEditor.showAllUnchangedRegions',
+        title: '展开全部未变更区域',
+        category: category,
+        aliases: <String>['Show All Unchanged Regions'],
+      ),
+    );
+    if (isModified) {
+      controller.registerCommand(
+        'diffEditor.revert',
+        (_) {
+          if (alive()) _revertAtCursor();
+        },
+        metadata: const MonacoCommandMetadata(
+          id: 'diffEditor.revert',
+          title: '还原光标处的差异块',
+          category: category,
+          aliases: <String>['Revert', 'Revert Block'],
+        ),
+      );
+    }
+  }
 
   void _recompute() {
     final String original = widget.originalController.value;
@@ -130,6 +408,15 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     if (original == _lastOriginal && modified == _lastModified) return;
     _lastOriginal = original;
     _lastModified = modified;
+    final bool contentChanged =
+        original != _lastBreadcrumbOriginal ||
+        modified != _lastBreadcrumbModified;
+    if (contentChanged) {
+      _lastBreadcrumbOriginal = original;
+      _lastBreadcrumbModified = modified;
+      _resetCollapseState();
+      _resolveBreadcrumbs();
+    }
     final SemiDiffTheme diffTheme =
         widget.diffTheme ?? SemiDiffTheme.of(widget.theme);
     final DiffModel diff = DiffModel.compute(
@@ -138,9 +425,11 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
     );
+    _rows = diff.rows;
     _changes = diff.changes;
-    if (_hunkIndex >= _changes.length)
+    if (_hunkIndex >= _changes.length) {
       _hunkIndex = _changes.isEmpty ? 0 : _changes.length - 1;
+    }
     final List<EditorDecoration> originalDecorations = <EditorDecoration>[];
     final List<EditorDecoration> modifiedDecorations = <EditorDecoration>[];
     for (final DiffRow row in diff.rows) {
@@ -165,12 +454,566 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         );
       }
     }
+    _applyViewZones();
     if (!mounted) return;
     setState(() {
       _originalDecorations = originalDecorations;
       _modifiedDecorations = modifiedDecorations;
     });
   }
+
+  List<String> _lines(String value) => value.split(RegExp(r'\r\n|\r|\n'));
+
+  /// Resolved default line height of the panes, used for the bottom-reveal
+  /// scroll anchor (same formula as `SemiCodeEditor._measureMetrics`).
+  double _lineHeight() {
+    final MonacoEditorOptions options = widget.options ?? MonacoEditorOptions();
+    return EditorLineMetrics.resolve(
+      fontSize: options.fontSize,
+      lineHeight: options.lineHeight == 0 ? null : options.lineHeight,
+      measuredCharWidth: 1,
+      letterSpacing: options.letterSpacing,
+      zoomLevelMultiplier: 1 + options.zoomLevel * 0.1,
+      paddingTop: options.paddingTop,
+      paddingBottom: options.paddingBottom,
+    ).lineHeight;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Collapse state
+  // ---------------------------------------------------------------------------
+
+  void _resetCollapseState() {
+    _expandedRegions.clear();
+    _revealedRegions.clear();
+    _revealOriginalLine = null;
+    _revealModifiedLine = null;
+  }
+
+  /// Collapsed unchanged runs with the current reveal state applied.
+  ///
+  /// A run's hidden window is `[hiddenStartRow, hiddenEndRowExclusive)` before
+  /// reveal. Because `FoldingRegion` anchors on a visible head line, a window
+  /// starting at model line 1 keeps that first row visible; the row is trimmed
+  /// on both panes so the hidden counts (and therefore the row alignment) stay
+  /// identical.
+  List<_EditableUnchangedRegion> _regions() {
+    if (!_hideUnchangedRegions || _rows.isEmpty) {
+      return const <_EditableUnchangedRegion>[];
+    }
+    final List<DiffUnchangedRun> runs = computeDiffUnchangedRuns(
+      _rows,
+      contextLineCount: widget.contextLineCount,
+      minimumLineCount: widget.minimumLineCount,
+    );
+    final List<_EditableUnchangedRegion> result = <_EditableUnchangedRegion>[];
+    for (final DiffUnchangedRun run in runs) {
+      if (_expandedRegions.contains(run.id)) continue;
+      int hs = run.hiddenStartRow;
+      final int he = run.hiddenEndRowExclusive;
+      if (hs >= he) continue;
+      final DiffRow first = _rows[hs];
+      if (first.originalLine == 1 || first.modifiedLine == 1) hs++;
+      if (hs >= he) continue;
+      final int baseCount = he - hs;
+      final DiffCollapseReveal reveal =
+          _revealedRegions[run.id] ?? DiffCollapseReveal.none;
+      final int top = reveal.top.clamp(0, baseCount);
+      final int bottom = reveal.bottom.clamp(0, baseCount - top);
+      if (top + bottom >= baseCount) continue;
+      final int rowStart = hs + top;
+      final int rowEnd = he - bottom;
+      final DiffRow firstHidden = _rows[rowStart];
+      final DiffRow lastHidden = _rows[rowEnd - 1];
+      result.add(
+        _EditableUnchangedRegion(
+          run: run,
+          hiddenStartRow: hs,
+          hiddenEndRowExclusive: he,
+          originalHiddenRange: LineRange(
+            firstHidden.originalLine!,
+            lastHidden.originalLine! + 1,
+          ),
+          modifiedHiddenRange: LineRange(
+            firstHidden.modifiedLine!,
+            lastHidden.modifiedLine! + 1,
+          ),
+          revealedTop: top,
+          revealedBottom: bottom,
+        ),
+      );
+    }
+    return result;
+  }
+
+  _EditableUnchangedRegion? _regionById(int id) {
+    for (final _EditableUnchangedRegion region in _regions()) {
+      if (region.id == id) return region;
+    }
+    return null;
+  }
+
+  /// Toggles a whole run (`UnchangedRegion.showAll` / `collapseAll`).
+  void _expandRegion(int id) {
+    debugPrint('DIFFEXPAND $id');
+    setState(() {
+      _expandedRegions.add(id);
+      _revealedRegions.remove(id);
+      _applyViewZones();
+    });
+  }
+
+  void _collapseAll() {
+    setState(() {
+      _resetCollapseState();
+      _applyViewZones();
+    });
+  }
+
+  void _expandAll() {
+    setState(() {
+      for (final _EditableUnchangedRegion region in _regions()) {
+        _expandedRegions.add(region.id);
+      }
+      _revealedRegions.clear();
+      _applyViewZones();
+    });
+  }
+
+  void _toggleHideUnchangedRegions() {
+    setState(() {
+      _hideUnchangedRegions = !_hideUnchangedRegions;
+      _resetCollapseState();
+      _applyViewZones();
+    });
+  }
+
+  /// Reveals up to [EditableDiffEditor.revealLineCount] hidden rows above or
+  /// below the band (`UnchangedRegion.showMoreAbove` / `showMoreBelow`).
+  ///
+  /// Revealing from the bottom inserts rows below the band, so the shared
+  /// scroll offset is moved down by the inserted rows after layout, keeping the
+  /// content below the region steady.
+  void _revealMore(int id, {required bool above}) {
+    final int step = widget.revealLineCount;
+    if (step <= 0) return;
+    final _EditableUnchangedRegion? region = _regionById(id);
+    if (region == null) return;
+    final int baseCount = region.baseHiddenCount;
+    int top = region.revealedTop;
+    int bottom = region.revealedBottom;
+    int addedBottom = 0;
+    if (above) {
+      top = math.min(top + step, baseCount - bottom);
+    } else {
+      bottom = math.min(bottom + step, baseCount - top);
+      addedBottom = bottom - region.revealedBottom;
+    }
+    final bool fullyRevealed = top + bottom >= baseCount;
+    setState(() {
+      if (fullyRevealed) {
+        _expandedRegions.add(id);
+        _revealedRegions.remove(id);
+      } else {
+        _revealedRegions[id] = DiffCollapseReveal(top: top, bottom: bottom);
+      }
+      _revealOriginalLine = null;
+      _revealModifiedLine = null;
+      _applyViewZones();
+    });
+    if (addedBottom > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scroll.setScrollPosition(
+          top: _scroll.scrollTop + addedBottom * _lineHeight(),
+        );
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // View zones
+  // ---------------------------------------------------------------------------
+
+  void _applyViewZones() {
+    final List<_EditableUnchangedRegion> regions = _regions();
+    _originalViewZones.setZones(<ViewZoneSpec>[
+      ..._spacerZones(originalSide: true),
+      ..._bandZones(regions, originalSide: true),
+    ]);
+    _modifiedViewZones.setZones(<ViewZoneSpec>[
+      ..._spacerZones(originalSide: false),
+      ..._bandZones(regions, originalSide: false),
+    ]);
+  }
+
+  /// View zones for the rows where [originalSide] has no line.
+  ///
+  /// Consecutive spacer rows collapse into one zone of `heightInLines`, so a
+  /// 3-line insertion on the other side costs one zone, not three. Zones carry
+  /// no builder: they only reserve vertical space (the diagonal fill comes from
+  /// the unchanged spacer decoration path) and `capture` clicks so a click on a
+  /// spacer cannot move the caret.
+  List<ViewZoneSpec> _spacerZones({required bool originalSide}) {
+    final List<ViewZoneSpec> zones = <ViewZoneSpec>[];
+    int? anchor;
+    int runLength = 0;
+    int runStartRow = 0;
+
+    void flush() {
+      if (runLength == 0) return;
+      zones.add(
+        ViewZoneSpec(
+          id: 'diffSpacer:${originalSide ? 'original' : 'modified'}:$runStartRow',
+          afterModelLine: anchor ?? 0,
+          heightInLines: runLength,
+          showInHiddenAreas: true,
+          kind: ViewZoneKind.diffSpacer,
+          hitPolicy: ViewZoneHitPolicy.capture,
+        ),
+      );
+      runLength = 0;
+    }
+
+    for (int row = 0; row < _rows.length; row++) {
+      final DiffRow diffRow = _rows[row];
+      final int? line = originalSide
+          ? diffRow.originalLine
+          : diffRow.modifiedLine;
+      if (line == null) {
+        if (runLength == 0) runStartRow = row;
+        runLength++;
+      } else {
+        flush();
+        anchor = line;
+      }
+    }
+    flush();
+    return zones;
+  }
+
+  /// One `diffCollapsed` band per collapsed run.
+  ///
+  /// Upstream anchors the placeholder zone after the line before the hidden
+  /// range (`getHiddenOriginalRange().startLineNumber - 1` on the original
+  /// pane, `getHiddenModifiedRange().startLineNumber - 1` on the modified
+  /// pane). `showInHiddenAreas` is true like upstream `PlaceholderViewZone`,
+  /// and `capture` makes the band own its clicks instead of moving the caret
+  /// to the surrounding line.
+  List<ViewZoneSpec> _bandZones(
+    List<_EditableUnchangedRegion> regions, {
+    required bool originalSide,
+  }) {
+    final String side = originalSide ? 'original' : 'modified';
+    return <ViewZoneSpec>[
+      for (final _EditableUnchangedRegion region in regions)
+        ViewZoneSpec(
+          id: 'diffBand:$side:${region.id}',
+          afterModelLine: originalSide
+              ? region.originalHiddenRange.startLineNumber - 1
+              : region.modifiedHiddenRange.startLineNumber - 1,
+          heightInLines: 1,
+          showInHiddenAreas: true,
+          kind: ViewZoneKind.diffCollapsed,
+          hitPolicy: ViewZoneHitPolicy.capture,
+          builder: (BuildContext context) => _buildBand(
+            context,
+            region: region,
+            originalSide: originalSide,
+          ),
+        ),
+    ];
+  }
+
+  List<FoldingRegion> _collapsedRegions(
+    List<_EditableUnchangedRegion> regions, {
+    required bool originalSide,
+  }) {
+    return <FoldingRegion>[
+      for (final _EditableUnchangedRegion region in regions)
+        if (originalSide)
+          FoldingRegion(
+            startLine: region.originalHiddenRange.startLineNumber - 1,
+            endLine: region.originalHiddenRange.endLineNumberExclusive - 1,
+            isCollapsed: true,
+          )
+        else
+          FoldingRegion(
+            startLine: region.modifiedHiddenRange.startLineNumber - 1,
+            endLine: region.modifiedHiddenRange.endLineNumberExclusive - 1,
+            isCollapsed: true,
+          ),
+    ];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Collapsed band widget
+  // ---------------------------------------------------------------------------
+
+  Widget _buildBand(
+    BuildContext context, {
+    required _EditableUnchangedRegion region,
+    required bool originalSide,
+  }) {
+    final SemiDiffTheme diffTheme =
+        widget.diffTheme ?? SemiDiffTheme.of(widget.theme);
+    final String side = originalSide ? 'original' : 'modified';
+    final int id = region.id;
+    final TextStyle labelStyle = TextStyle(
+      color: diffTheme.unchangedRegionForeground,
+      fontSize: 11,
+    );
+    final DiffEditorBreadcrumbsSource? source = _breadcrumbs;
+    final List<DiffBreadcrumbItem> items = source == null
+        ? const <DiffBreadcrumbItem>[]
+        : source.getBreadcrumbItems(region.modifiedHiddenRange);
+    final double stripHeight = math.max(4, _lineHeight() / 3);
+
+    return GestureDetector(
+      key: ValueKey<String>('editable-diff-unchanged-band-$side-$id'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _expandRegion(id),
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: diffTheme.unchangedRegionBackground,
+              border: Border.symmetric(
+                horizontal: BorderSide(color: diffTheme.border),
+              ),
+            ),
+          ),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      '${region.remainingHiddenCount} unchanged lines',
+                      style: labelStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (items.isNotEmpty) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Text('|', style: labelStyle),
+                      const SizedBox(width: 8),
+                      for (int i = 0; i < items.length; i++) ...<Widget>[
+                        _buildBreadcrumbTrailItem(
+                          region: region,
+                          item: items[i],
+                          index: i,
+                          side: side,
+                          labelStyle: labelStyle,
+                          originalSide: originalSide,
+                        ),
+                        if (i != items.length - 1)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: buildDiffBreadcrumbSeparator(
+                              size: (labelStyle.fontSize ?? 11) + 1,
+                              color: labelStyle.color,
+                            ),
+                          ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Upstream's `CollapsedCodeOverlayWidget` puts clickable strips along
+          // the top and bottom of the band (`diff.hiddenLines.top` / `.bottom`):
+          // clicking them reveals only the top/bottom of the run. The centre
+          // unfolds the whole run.
+          if (widget.revealLineCount > 0)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: stripHeight,
+              child: _buildRevealStrip(
+                region: region,
+                originalSide: originalSide,
+                above: true,
+              ),
+            ),
+          if (widget.revealLineCount > 0)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: stripHeight,
+              child: _buildRevealStrip(
+                region: region,
+                originalSide: originalSide,
+                above: false,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRevealStrip({
+    required _EditableUnchangedRegion region,
+    required bool originalSide,
+    required bool above,
+  }) {
+    final String side = originalSide ? 'original' : 'modified';
+    return Semantics(
+      button: true,
+      label: above ? 'Show more lines above' : 'Show more lines below',
+      child: GestureDetector(
+        key: ValueKey<String>(
+          'editable-diff-reveal-${above ? 'above' : 'below'}-$side-${region.id}',
+        ),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _revealMore(region.id, above: above),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+
+  /// One tappable breadcrumb item: upstream renders `SymbolKinds.toIcon(kind)`
+  /// before the label; a missing/unknown kind degrades to the label alone.
+  Widget _buildBreadcrumbTrailItem({
+    required _EditableUnchangedRegion region,
+    required DiffBreadcrumbItem item,
+    required int index,
+    required String side,
+    required TextStyle labelStyle,
+    required bool originalSide,
+  }) {
+    final double iconSize = (labelStyle.fontSize ?? 11) + 2;
+    final Widget? icon = buildDiffBreadcrumbKindIcon(
+      item.kind,
+      key: ValueKey<String>(
+        'editable-diff-breadcrumb-icon-$side-${region.id}-$index',
+      ),
+      size: iconSize,
+      color: labelStyle.color,
+    );
+    return GestureDetector(
+      key: ValueKey<String>(
+        'editable-diff-breadcrumb-$side-${region.id}-$index',
+      ),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _revealBreadcrumb(region, item, originalSide: originalSide),
+      child: Semantics(
+        button: true,
+        label: 'Go to ${item.name}',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (icon != null) ...<Widget>[icon, const SizedBox(width: 3)],
+              Text(item.name, style: labelStyle),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Reveals the region up to the breadcrumb's hidden line from the bottom
+  /// (`UnchangedRegion.showModifiedLine` with `RevealPreference.FromBottom`) and
+  /// scrolls it into view.
+  ///
+  /// The breadcrumb item is in modified coordinates. Both panes share the
+  /// region, so both folds shrink; the original pane scrolls to the mapped
+  /// original line, the modified pane to the item line.
+  void _revealBreadcrumb(
+    _EditableUnchangedRegion region,
+    DiffBreadcrumbItem item, {
+    required bool originalSide,
+  }) {
+    debugPrint('DIFFBC ${item.startLineNumber} hs=${region.hiddenStartRow} he=${region.hiddenEndRowExclusive}');
+    final int hs = region.hiddenStartRow;
+    final int he = region.hiddenEndRowExclusive;
+    int targetRow = hs;
+    for (int row = hs; row < he; row++) {
+      if (_rows[row].modifiedLine == item.startLineNumber) {
+        targetRow = row;
+        break;
+      }
+    }
+    int top = region.revealedTop;
+    int bottom = region.revealedBottom;
+    final int baseCount = region.baseHiddenCount;
+    final int visibleTop = hs + top;
+    final int visibleBottom = he - bottom;
+    if (targetRow >= visibleTop && targetRow < visibleBottom) {
+      // Hidden: reveal every row from the target down to the end of the hidden
+      // window; rows already visible below stay visible.
+      bottom = he - targetRow;
+    }
+    final bool fullyRevealed = top + bottom >= baseCount;
+    final int? mappedOriginal = _originalLineForModifiedLine(
+      item.startLineNumber,
+    );
+    final int targetOriginalLine =
+        _rows[targetRow].originalLine ??
+        mappedOriginal ??
+        region.originalHiddenRange.startLineNumber;
+    setState(() {
+      if (fullyRevealed) {
+        _expandedRegions.add(region.id);
+        _revealedRegions.remove(region.id);
+      } else if (bottom != region.revealedBottom) {
+        _revealedRegions[region.id] = DiffCollapseReveal(
+          top: top,
+          bottom: bottom,
+        );
+      }
+      _revealOriginalLine = targetOriginalLine;
+      _revealModifiedLine = item.startLineNumber;
+      _applyViewZones();
+    });
+  }
+
+  /// Maps a modified-model line back to the original model through [_changes].
+  ///
+  /// Lines inside an unchanged gap shift by the accumulated
+  /// `originalLength - modifiedLength` delta of the changes before them. A line
+  /// inside a change maps positionally when the hunk has enough original lines;
+  /// a line in an inserted block has no original counterpart and returns `null`.
+  int? _originalLineForModifiedLine(int modifiedLine) {
+    final int originalLineCount = widget.originalController.model
+        .getLineCount();
+    if (originalLineCount <= 0) return null;
+    int delta = 0;
+    for (final DetailedLineRangeMapping change in _changes) {
+      final int start = change.modified.startLineNumber;
+      final int endExclusive = change.modified.endLineNumberExclusive;
+      if (modifiedLine >= endExclusive) {
+        delta += change.original.length - change.modified.length;
+        continue;
+      }
+      if (modifiedLine >= start) {
+        final int offset = modifiedLine - start;
+        if (offset < change.original.length) {
+          return (change.original.startLineNumber + offset).clamp(
+            1,
+            originalLineCount,
+          );
+        }
+        return null;
+      }
+      break;
+    }
+    return (modifiedLine + delta).clamp(1, originalLineCount);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hunk actions
+  // ---------------------------------------------------------------------------
 
   List<String> _splitText(String value) => value.split(RegExp(r'\r\n|\r|\n'));
 
@@ -185,7 +1028,17 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
 
   void _applyChangeAt(int index, {required bool fromOriginal}) {
     if (index < 0 || index >= _changes.length) return;
-    final DetailedLineRangeMapping change = _changes[index];
+    _applyMapping(_changes[index], fromOriginal: fromOriginal);
+  }
+
+  /// Copies one change's lines from the source side into the destination side.
+  ///
+  /// The write goes through `controller.value`, which applies the smallest
+  /// edit and closes an undo step, so `undo` on the destination reverts it.
+  void _applyMapping(
+    DetailedLineRangeMapping change, {
+    required bool fromOriginal,
+  }) {
     final MonacoEditorController source = fromOriginal
         ? widget.originalController
         : widget.modifiedController;
@@ -218,52 +1071,235 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       ...destinationLines.skip(end),
     ];
     destination.value = _joinText(destination.value, next);
+    _lastAppliedController = destination;
   }
 
-  List<FoldingRegion> _collapsedRegions({required bool originalSide}) {
-    if (!_hideUnchangedRegions) {
-      return const <FoldingRegion>[];
-    }
-    final List<String> lines = _splitText(
-      originalSide
-          ? widget.originalController.value
-          : widget.modifiedController.value,
+  /// 1:1-ish with `revertFocusedRangeMappings`: reverts every hunk whose
+  /// modified range intersects the modified editor's selection (or cursor line)
+  /// by copying the original text into the modified model.
+  ///
+  /// Upstream requires the modified editor to have focus; here the command only
+  /// exists on the modified controller, so `executeCommand` on the original
+  /// controller returns false. Edits are applied bottom-up so earlier line
+  /// numbers stay valid.
+  void _revertAtCursor() {
+    final MonacoEditorController modified = widget.modifiedController;
+    if (_changes.isEmpty || modified.selections.isEmpty) return;
+    final Selection primary = modified.primarySelection;
+    final int startLine = math.min(
+      primary.startLineNumber,
+      primary.endLineNumber,
     );
-    final Set<int> changed = <int>{};
-    for (final DetailedLineRangeMapping change in _changes) {
-      final LineRange range = originalSide ? change.original : change.modified;
-      if (range.startLineNumber == range.endLineNumberExclusive) {
-        changed.add(range.startLineNumber.clamp(1, lines.length));
-        continue;
-      }
-      for (
-        int line = range.startLineNumber;
-        line < range.endLineNumberExclusive;
-        line++
-      ) {
-        changed.add(line);
-      }
+    final int endLine = math.max(primary.startLineNumber, primary.endLineNumber);
+    final LineRange selected = LineRange(startLine, endLine + 1);
+    final List<DetailedLineRangeMapping> targets = <DetailedLineRangeMapping>[
+      for (final DetailedLineRangeMapping change in _changes)
+        if (change.modified.intersect(selected) != null) change,
+    ];
+    if (targets.isEmpty) return;
+    targets.sort(
+      (DetailedLineRangeMapping a, DetailedLineRangeMapping b) =>
+          b.modified.startLineNumber.compareTo(a.modified.startLineNumber),
+    );
+    for (final DetailedLineRangeMapping change in targets) {
+      _applyMapping(change, fromOriginal: true);
     }
-    final List<FoldingRegion> regions = <FoldingRegion>[];
-    int line = 1;
-    while (line <= lines.length) {
-      if (changed.contains(line)) {
-        line++;
-        continue;
-      }
-      int end = line;
-      while (end + 1 <= lines.length && !changed.contains(end + 1)) {
-        end++;
-      }
-      if (end > line) {
-        regions.add(
-          FoldingRegion(startLine: line, endLine: end, isCollapsed: true),
-        );
-      }
-      line = end + 1;
-    }
-    return regions;
   }
+
+  void _acceptAll({required bool fromOriginal}) {
+    final MonacoEditorController destination = fromOriginal
+        ? widget.modifiedController
+        : widget.originalController;
+    if (fromOriginal) {
+      destination.value = widget.originalController.value;
+    } else {
+      destination.value = widget.modifiedController.value;
+    }
+    _lastAppliedController = destination;
+  }
+
+  MonacoEditorController _lastEditedController() {
+    final MonacoEditorController? last = _lastAppliedController;
+    if (last != null &&
+        (identical(last, widget.originalController) ||
+            identical(last, widget.modifiedController))) {
+      return last;
+    }
+    return widget.modifiedController;
+  }
+
+  void _undoLastApply() {
+    final MonacoEditorController target = _lastEditedController();
+    if (target.canUndo) target.undo();
+  }
+
+  void _redoLastApply() {
+    final MonacoEditorController target = _lastEditedController();
+    if (target.canRedo) target.redo();
+  }
+
+  void _stepHunk(int delta) {
+    if (_changes.isEmpty || !mounted) return;
+    setState(() {
+      _hunkIndex = (_hunkIndex + delta + _changes.length) % _changes.length;
+      _revealOriginalLine = null;
+      _revealModifiedLine = null;
+    });
+  }
+
+  /// F7 / Shift+F7 (accessible diff viewer next/prev) and Alt+F5 /
+  /// Alt+Shift+F5 (`workbench.action.compareEditor.nextChange` / `previousChange`).
+  ///
+  /// Only the key-down event steps: Flutter delivers both down and up to
+  /// `onKeyEvent`, and acting on both would advance two hunks per press.
+  KeyEventResult _handleHunkKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    final bool shift = keyboard.isShiftPressed;
+    final bool alt = keyboard.isAltPressed;
+    if (event.logicalKey == LogicalKeyboardKey.f7) {
+      _stepHunk(shift ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.f5 && alt) {
+      _stepHunk(shift ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _buildHunkBar(SemiDiffTheme diffTheme) {
+    final Color fg = widget.theme.colors.foreground;
+    final TextStyle style = TextStyle(
+      color: fg.withValues(alpha: 0.8),
+      fontSize: 12,
+    );
+    Widget action(String key, String label, VoidCallback onTap) {
+      return GestureDetector(
+        key: ValueKey<String>(key),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Text(label, style: style),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: widget.theme.colors.background,
+        border: Border(bottom: BorderSide(color: diffTheme.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              _changes.isEmpty
+                  ? '无差异'
+                  : '差异 ${_hunkIndex + 1}/${_changes.length}',
+              key: const ValueKey<String>('editable-diff-hunk-count'),
+              style: style,
+            ),
+          ),
+          action('editable-diff-undo', '撤销', _undoLastApply),
+          action('editable-diff-redo', '重做', _redoLastApply),
+          if (_changes.isNotEmpty) ...<Widget>[
+            action('editable-diff-prev', '上一个', () => _stepHunk(-1)),
+            action('editable-diff-next', '下一个', () => _stepHunk(1)),
+            action(
+              'editable-diff-accept-left',
+              '采用左侧',
+              () => _applyHunk(fromOriginal: true),
+            ),
+            action(
+              'editable-diff-accept-right',
+              '采用右侧',
+              () => _applyHunk(fromOriginal: false),
+            ),
+            action(
+              'editable-diff-all-left',
+              '全部左侧',
+              () => _acceptAll(fromOriginal: true),
+            ),
+            action(
+              'editable-diff-all-right',
+              '全部右侧',
+              () => _acceptAll(fromOriginal: false),
+            ),
+          ],
+          action(
+            'editable-diff-toggle-unchanged',
+            _hideUnchangedRegions ? '显示未变更' : '隐藏未变更',
+            _toggleHideUnchangedRegions,
+          ),
+          action(
+            'editable-diff-toggle-aligned',
+            _alignedPreview ? '返回编辑' : '对齐预览',
+            () => setState(() => _alignedPreview = !_alignedPreview),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Breadcrumbs
+  // ---------------------------------------------------------------------------
+
+  /// Loads symbols for the modified controller from the configured provider /
+  /// service. The visible source stays `null` until symbols arrive.
+  void _resolveBreadcrumbs() {
+    final DocumentSymbolProvider? provider = widget.symbolProvider;
+    final DocumentSymbolService? service = widget.symbolService;
+    _breadcrumbToken?.cancel();
+    _breadcrumbToken = null;
+    final int request = ++_breadcrumbRequest;
+    if (provider == null && service == null) {
+      _loadedBreadcrumbs = null;
+      return;
+    }
+    _loadedBreadcrumbs = null;
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _breadcrumbToken = tokenSource;
+    final Future<DiffEditorBreadcrumbsSource?> future;
+    if (service != null) {
+      future = loadDiffBreadcrumbsFromService(
+        service: service,
+        controller: widget.modifiedController,
+        token: tokenSource.token,
+      );
+    } else {
+      future = loadDiffBreadcrumbsFromProvider(
+        provider: provider!,
+        document: widget.modifiedController.model,
+        token: tokenSource.token,
+      );
+    }
+    future
+        .then<void>((DiffEditorBreadcrumbsSource? source) {
+          if (!mounted ||
+              request != _breadcrumbRequest ||
+              tokenSource.isCancelled) {
+            source?.dispose();
+            return;
+          }
+          setState(() => _loadedBreadcrumbs = source);
+        })
+        .catchError((Object _) {
+          if (!mounted ||
+              request != _breadcrumbRequest ||
+              tokenSource.isCancelled) {
+            return;
+          }
+          setState(() => _loadedBreadcrumbs = null);
+        });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Inline hunk widgets
+  // ---------------------------------------------------------------------------
 
   List<MonacoContentWidget> _buildInlineHunkWidgets({
     required bool originalSide,
@@ -310,105 +1346,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     return result;
   }
 
-  void _acceptAll({required bool fromOriginal}) {
-    if (fromOriginal) {
-      widget.modifiedController.value = widget.originalController.value;
-    } else {
-      widget.originalController.value = widget.modifiedController.value;
-    }
-  }
-
-  void _stepHunk(int delta) {
-    if (_changes.isEmpty) return;
-    setState(() {
-      _hunkIndex = (_hunkIndex + delta + _changes.length) % _changes.length;
-    });
-  }
-
-  KeyEventResult _handleHunkKey(FocusNode node, KeyEvent event) {
-    final bool shift = HardwareKeyboard.instance.isShiftPressed;
-    if (event.logicalKey == LogicalKeyboardKey.f7) {
-      _stepHunk(shift ? -1 : 1);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  Widget _buildHunkBar(SemiDiffTheme diffTheme) {
-    final Color fg = widget.theme.colors.foreground;
-    final TextStyle style = TextStyle(
-      color: fg.withValues(alpha: 0.8),
-      fontSize: 12,
-    );
-    Widget action(String key, String label, VoidCallback onTap) {
-      return GestureDetector(
-        key: ValueKey<String>(key),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Text(label, style: style),
-        ),
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: widget.theme.colors.background,
-        border: Border(bottom: BorderSide(color: diffTheme.border)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              _changes.isEmpty
-                  ? '无差异'
-                  : '差异 ${_hunkIndex + 1}/${_changes.length}',
-              key: const ValueKey<String>('editable-diff-hunk-count'),
-              style: style,
-            ),
-          ),
-          if (_changes.isNotEmpty) ...<Widget>[
-            action('editable-diff-prev', '上一个', () => _stepHunk(-1)),
-            action('editable-diff-next', '下一个', () => _stepHunk(1)),
-            action(
-              'editable-diff-accept-left',
-              '采用左侧',
-              () => _applyHunk(fromOriginal: true),
-            ),
-            action(
-              'editable-diff-accept-right',
-              '采用右侧',
-              () => _applyHunk(fromOriginal: false),
-            ),
-            action(
-              'editable-diff-all-left',
-              '全部左侧',
-              () => _acceptAll(fromOriginal: true),
-            ),
-            action(
-              'editable-diff-all-right',
-              '全部右侧',
-              () => _acceptAll(fromOriginal: false),
-            ),
-          ],
-          action(
-            'editable-diff-toggle-unchanged',
-            _hideUnchangedRegions ? '显示未变更' : '隐藏未变更',
-            () =>
-                setState(() => _hideUnchangedRegions = !_hideUnchangedRegions),
-          ),
-          action(
-            'editable-diff-toggle-aligned',
-            _alignedPreview ? '返回编辑' : '对齐预览',
-            () => setState(() => _alignedPreview = !_alignedPreview),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final SemiDiffTheme diffTheme =
@@ -416,6 +1353,19 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     final DetailedLineRangeMapping? currentHunk = _changes.isEmpty
         ? null
         : _changes[_hunkIndex.clamp(0, _changes.length - 1)];
+    final List<_EditableUnchangedRegion> regions = _regions();
+    final List<FoldingRegion> originalCollapsed = _collapsedRegions(
+      regions,
+      originalSide: true,
+    );
+    final List<FoldingRegion> modifiedCollapsed = _collapsedRegions(
+      regions,
+      originalSide: false,
+    );
+    final int? originalRevealLine =
+        _revealOriginalLine ?? currentHunk?.original.startLineNumber;
+    final int? modifiedRevealLine =
+        _revealModifiedLine ?? currentHunk?.modified.startLineNumber;
     return Focus(
       onKeyEvent: _handleHunkKey,
       child: Column(
@@ -429,9 +1379,15 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                     theme: widget.theme,
                     diffTheme: widget.diffTheme,
                     hideUnchangedRegions: _hideUnchangedRegions,
+                    contextLineCount: widget.contextLineCount,
+                    minimumLineCount: widget.minimumLineCount,
+                    revealLineCount: widget.revealLineCount,
                     ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
                     maxComputationTimeMs: widget.maxComputationTimeMs,
                     scrollState: _scroll,
+                    breadcrumbsSource: widget.breadcrumbsSource,
+                    symbolProvider: widget.symbolProvider,
+                    symbolService: widget.symbolService,
                   )
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -442,11 +1398,11 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                           theme: widget.theme,
                           options: widget.options,
                           scrollState: _scroll,
-                          revealLine: currentHunk?.original.startLineNumber,
+                          viewZoneController: _originalViewZones,
+                          extraKeybindings: _diffKeybindings,
+                          revealLine: originalRevealLine,
                           decorations: _originalDecorations,
-                          collapsedRegions: _collapsedRegions(
-                            originalSide: true,
-                          ),
+                          collapsedRegions: originalCollapsed,
                           contentWidgets: _buildInlineHunkWidgets(
                             originalSide: true,
                             diffTheme: diffTheme,
@@ -460,11 +1416,11 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                           theme: widget.theme,
                           options: widget.options,
                           scrollState: _scroll,
-                          revealLine: currentHunk?.modified.startLineNumber,
+                          viewZoneController: _modifiedViewZones,
+                          extraKeybindings: _diffKeybindings,
+                          revealLine: modifiedRevealLine,
                           decorations: _modifiedDecorations,
-                          collapsedRegions: _collapsedRegions(
-                            originalSide: false,
-                          ),
+                          collapsedRegions: modifiedCollapsed,
                           contentWidgets: _buildInlineHunkWidgets(
                             originalSide: false,
                             diffTheme: diffTheme,
@@ -478,4 +1434,39 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       ),
     );
   }
+}
+
+/// One collapsed unchanged run with its current reveal state, in row and model
+/// coordinates.
+class _EditableUnchangedRegion {
+  const _EditableUnchangedRegion({
+    required this.run,
+    required this.hiddenStartRow,
+    required this.hiddenEndRowExclusive,
+    required this.originalHiddenRange,
+    required this.modifiedHiddenRange,
+    required this.revealedTop,
+    required this.revealedBottom,
+  });
+
+  final DiffUnchangedRun run;
+
+  /// Hidden window before reveal (after the leading-line-1 trim). Both panes
+  /// hide the rows `[hiddenStartRow, hiddenEndRowExclusive)` when collapsed.
+  final int hiddenStartRow;
+  final int hiddenEndRowExclusive;
+
+  /// Ranges currently hidden on each side (trimmed by the reveal state). Both
+  /// panes query the modified range against the modified outline, as upstream.
+  final LineRange originalHiddenRange;
+  final LineRange modifiedHiddenRange;
+
+  final int revealedTop;
+  final int revealedBottom;
+
+  int get id => run.id;
+
+  int get baseHiddenCount => hiddenEndRowExclusive - hiddenStartRow;
+
+  int get remainingHiddenCount => modifiedHiddenRange.length;
 }

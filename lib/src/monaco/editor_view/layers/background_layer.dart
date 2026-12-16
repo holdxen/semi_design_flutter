@@ -87,6 +87,7 @@ class EditorCurrentLineLayer extends EditorLayer {
 
     final EditorLayerGeometry g = context.geometry;
     final double top = g.lineTop(line);
+    final double rowHeight = g.lineHeightFor(line);
     final double width = g.viewport.width - g.contentLeft;
 
     if (color.a > 0) {
@@ -94,7 +95,7 @@ class EditorCurrentLineLayer extends EditorLayer {
         ..color = color
         ..style = PaintingStyle.fill;
       context.canvas.drawRect(
-        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight),
+        Rect.fromLTWH(g.contentLeft, top, width, rowHeight),
         paint,
       );
     }
@@ -106,7 +107,7 @@ class EditorCurrentLineLayer extends EditorLayer {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2;
       context.canvas.drawRect(
-        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight).deflate(1),
+        Rect.fromLTWH(g.contentLeft, top, width, rowHeight).deflate(1),
         borderPaint,
       );
     }

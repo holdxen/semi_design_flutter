@@ -1,0 +1,649 @@
+{
+  "schema": "monaco-behavior-scenarios/v1",
+  "family": "options",
+  "title": "Editor options behavior (tab/indent, auto-indent, auto-closing, auto-surround, word separators)",
+  "auditEntries": [
+    "MON-CORE-05"
+  ],
+  "upstreamSources": {
+    "vscode": [
+      "src/vs/editor/common/config/editorOptions.ts",
+      "src/vs/editor/common/model/textModel.ts",
+      "src/vs/editor/browser/coreCommands.ts",
+      "src/vs/editor/common/cursor/cursorTypeOperations.ts",
+      "src/vs/editor/common/cursor/cursorTypeEditOperations.ts",
+      "src/vs/editor/common/cursor/cursorMoveOperations.ts",
+      "src/vs/editor/common/languages/autoIndent.ts",
+      "extensions/dart/language-configuration.json"
+    ],
+    "monaco": [
+      "src/features/indentation/register.js",
+      "src/features/codeEditor/register.js"
+    ]
+  },
+  "notes": [
+    "Every scenario uses the plaintext or dart language id only. The dart language configuration is read from the local VS Code checkout at capture time (extensions/dart/language-configuration.json), not hand-written in this file.",
+    "Unlisted options follow upstream defaults; every scenario states the full option set that is relevant to its behavior so both capture and Flutter tests configure the editor identically.",
+    "Commands map to editor.trigger('keyboard', id, null) upstream and MonacoEditorController.executeCommand(id) in Flutter. Each 'type' step maps to upstream editor.trigger('keyboard','type',{text}) and to the Flutter platform-input path (EditorInputBridge via SemiCodeEditor), because single-cursor auto-closing/overtype/surround run in the input bridge rather than in MonacoEditorController.applyTextInput.",
+    "Each 'enter' step maps to upstream type('\\n') (EnterOperation) and to Flutter executeCommand('editor.action.insertNewline'), which is what EditorInputBridge.performAction(newline) invokes."
+  ],
+  "scenarios": [
+    {
+      "id": "tab.inserts-spaces-to-next-stop",
+      "description": "Tab at the end of a line inserts spaces up to the next tab stop when insertSpaces is true (tabSize 4; col 3 -> col 5).",
+      "text": "ab",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 3,
+        "endLineNumber": 1,
+        "endColumn": 3
+      },
+      "steps": [
+        {
+          "op": "command",
+          "id": "tab"
+        }
+      ]
+    },
+    {
+      "id": "tab.inserts-tab-when-insert-spaces-false",
+      "description": "Tab inserts a literal tab character when insertSpaces is false (tabSize 4).",
+      "text": "ab",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": false,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 3,
+        "endLineNumber": 1,
+        "endColumn": 3
+      },
+      "steps": [
+        {
+          "op": "command",
+          "id": "tab"
+        }
+      ]
+    },
+    {
+      "id": "tab.selection-indents-lines",
+      "description": "Tab with a multi-line selection indents every selected line by one tab size using spaces.",
+      "text": "ab\ncd",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 2,
+        "endColumn": 3
+      },
+      "steps": [
+        {
+          "op": "command",
+          "id": "tab"
+        }
+      ]
+    },
+    {
+      "id": "outdent.selection-removes-one-level",
+      "description": "Shift+Tab (outdent) removes one indentation level from every selected line and keeps the selection over the line contents.",
+      "text": "    ab\n    cd",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 2,
+        "endColumn": 7
+      },
+      "steps": [
+        {
+          "op": "command",
+          "id": "outdent"
+        }
+      ]
+    },
+    {
+      "id": "enter.autoindent-none-plaintext",
+      "description": "With autoIndent 'none', Enter inserts a newline and does not copy the current line's indentation.",
+      "text": "  ab",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "none",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 5,
+        "endLineNumber": 1,
+        "endColumn": 5
+      },
+      "steps": [
+        {
+          "op": "enter"
+        }
+      ]
+    },
+    {
+      "id": "enter.autoindent-keep-plaintext",
+      "description": "With autoIndent 'keep', Enter keeps the current line's leading indentation on the new line.",
+      "text": "  ab",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "keep",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 5,
+        "endLineNumber": 1,
+        "endColumn": 5
+      },
+      "steps": [
+        {
+          "op": "enter"
+        }
+      ]
+    },
+    {
+      "id": "enter.autoindent-full-after-brace",
+      "description": "With autoIndent 'full' and the upstream Dart language configuration, Enter after '{' increases indentation by one tab size.",
+      "text": "if (x) {",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "full",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 9,
+        "endLineNumber": 1,
+        "endColumn": 9
+      },
+      "steps": [
+        {
+          "op": "enter"
+        }
+      ]
+    },
+    {
+      "id": "enter.autoindent-none-after-brace",
+      "description": "With autoIndent 'none', Enter after '{' does not apply the language's indentation rules.",
+      "text": "if (x) {",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "none",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 9,
+        "endLineNumber": 1,
+        "endColumn": 9
+      },
+      "steps": [
+        {
+          "op": "enter"
+        }
+      ]
+    },
+    {
+      "id": "detect.tab-size-4-spaces",
+      "description": "detectIndentation infers tabSize 4 and insertSpaces true from four-space indentation.",
+      "text": "a\n    b",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": true,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 2,
+        "endLineNumber": 1,
+        "endColumn": 2
+      },
+      "steps": []
+    },
+    {
+      "id": "detect.tabs",
+      "description": "detectIndentation infers insertSpaces false (and default tabSize 4) from tab indentation.",
+      "text": "a\n\tb",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": true,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 2,
+        "endLineNumber": 1,
+        "endColumn": 2
+      },
+      "steps": []
+    },
+    {
+      "id": "detect.disabled-uses-explicit-options",
+      "description": "With detectIndentation false, the model keeps the explicit tabSize/insertSpaces options even when the text uses other indentation.",
+      "text": "a\n    b",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": false,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 2,
+        "endLineNumber": 1,
+        "endColumn": 2
+      },
+      "steps": []
+    },
+    {
+      "id": "autoclose.brackets-always",
+      "description": "Typing '(' in a Dart document with autoClosingBrackets 'always' inserts the closing ')' and puts the caret between the pair.",
+      "text": "a",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "always",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 2,
+        "endLineNumber": 1,
+        "endColumn": 2
+      },
+      "steps": [
+        {
+          "op": "type",
+          "text": "("
+        }
+      ]
+    },
+    {
+      "id": "autoclose.brackets-never",
+      "description": "Typing '(' with autoClosingBrackets 'never' inserts only the opening character.",
+      "text": "a",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "never",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 2,
+        "endLineNumber": 1,
+        "endColumn": 2
+      },
+      "steps": [
+        {
+          "op": "type",
+          "text": "("
+        }
+      ]
+    },
+    {
+      "id": "autoclose.overtype-auto-after-auto-closed",
+      "description": "autoClosingOvertype 'auto' skips over the closing ')' that the editor itself inserted, so typing ')' after '(' leaves one pair and moves the caret past it.",
+      "text": "a",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 2,
+        "endLineNumber": 1,
+        "endColumn": 2
+      },
+      "steps": [
+        {
+          "op": "type",
+          "text": "("
+        },
+        {
+          "op": "type",
+          "text": ")"
+        }
+      ]
+    },
+    {
+      "id": "autoclose.overtype-always-preexisting",
+      "description": "autoClosingOvertype 'always' skips over an existing ')' even when the pair was not auto-inserted by the editor.",
+      "text": "a()",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "always",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 3,
+        "endLineNumber": 1,
+        "endColumn": 3
+      },
+      "steps": [
+        {
+          "op": "type",
+          "text": ")"
+        }
+      ]
+    },
+    {
+      "id": "autoclose.delete-auto-after-auto-closed",
+      "description": "Backspace between an auto-inserted pair with autoClosingDelete 'auto' removes both the opening and closing characters.",
+      "text": "a",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 2,
+        "endLineNumber": 1,
+        "endColumn": 2
+      },
+      "steps": [
+        {
+          "op": "type",
+          "text": "("
+        },
+        {
+          "op": "command",
+          "id": "deleteLeft"
+        }
+      ]
+    },
+    {
+      "id": "autosurround.selection-language-defined",
+      "description": "Typing '(' over a non-empty selection with autoSurround 'languageDefined' surrounds the selected text with the language's surrounding pair.",
+      "text": "ab",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 3
+      },
+      "steps": [
+        {
+          "op": "type",
+          "text": "("
+        }
+      ]
+    },
+    {
+      "id": "autosurround.selection-never",
+      "description": "With autoSurround 'never', typing '(' over a selection replaces the selection with the typed character instead of surrounding it.",
+      "text": "ab",
+      "languageId": "dart",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "never",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 1,
+        "endLineNumber": 1,
+        "endColumn": 3
+      },
+      "steps": [
+        {
+          "op": "type",
+          "text": "("
+        }
+      ]
+    },
+    {
+      "id": "word.custom-separator-hyphen",
+      "description": "With wordSeparators set to a single space, '-' is not a word separator: the first cursorWordLeft stops at the start of 'baz' and the second continues to the start of 'foo-bar'.",
+      "text": "foo-bar baz",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": " "
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 12,
+        "endLineNumber": 1,
+        "endColumn": 12
+      },
+      "steps": [
+        {
+          "op": "command",
+          "id": "cursorWordLeft"
+        },
+        {
+          "op": "command",
+          "id": "cursorWordLeft"
+        }
+      ]
+    },
+    {
+      "id": "word.default-separators-hyphen",
+      "description": "With the default word separators, '-' is a word separator: the first cursorWordLeft stops at the start of 'baz' and the second stops at the start of 'bar'.",
+      "text": "foo-bar baz",
+      "languageId": "plaintext",
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "detectIndentation": false,
+        "autoIndent": "advanced",
+        "autoClosingBrackets": "languageDefined",
+        "autoClosingQuotes": "languageDefined",
+        "autoClosingOvertype": "auto",
+        "autoClosingDelete": "auto",
+        "autoSurround": "languageDefined",
+        "trimAutoWhitespace": true,
+        "wordSeparators": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?"
+      },
+      "selection": {
+        "startLineNumber": 1,
+        "startColumn": 12,
+        "endLineNumber": 1,
+        "endColumn": 12
+      },
+      "steps": [
+        {
+          "op": "command",
+          "id": "cursorWordLeft"
+        },
+        {
+          "op": "command",
+          "id": "cursorWordLeft"
+        }
+      ]
+    }
+  ]
+}

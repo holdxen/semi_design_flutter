@@ -240,52 +240,41 @@ range 统一为 `{startLineNumber, startColumn, endLineNumber, endColumn}`，行
 3. 每个 known gap 都指向真实 scenario，且 `todo`/`upstream`/`flutter`/`observed` 非空；
 4. 覆盖守卫：至少一个纯匹配场景、一个 `count` 场景、四种 step op 均被覆盖、场景数 ≥ 20。
 
-## 8. 首版覆盖：find / replace
+## 8. 覆盖家庭（2026-12-17）
 
-- 审计条目：`MON-F-18`（find）、`MON-CORE-03`（ITextModel 查找能力）
-- 上游源码依据（记录在 `scenarios/find.json` 的 `upstreamSources`）：
-  - `src/vs/editor/contrib/find/browser/findController.ts`
-  - `src/vs/editor/contrib/find/browser/findModel.ts`
-  - `src/vs/editor/contrib/find/browser/findState.ts`
-  - `src/vs/editor/contrib/find/browser/findDecorations.ts`
-  - `src/vs/editor/contrib/find/browser/replaceAllCommand.ts`
-  - `src/vs/editor/contrib/find/browser/replacePattern.ts`
-  - `src/vs/editor/common/model/textModelSearch.ts`
-  - `src/vs/editor/common/core/wordHelper.ts`
-  - Monaco：`src/features/find/register.js`
+当前已有五个真实 Monaco 0.57 行为家庭，共 108 条场景：
 
-场景分布（38 个）：
+| 家庭 | 审计条目 | 场景数 | 覆盖 |
+|---|---|---:|---|
+| find | `MON-F-18`、`MON-CORE-03` | 38 | matches/navigation/replacement（大小写、正则、多行 scope、词边界、选区、inherited limits） |
+| options | `MON-CORE-05` | 20 | tabSize/insertSpaces、detectIndentation、autoIndent、autoClosingBrackets/Overtype/Delete、autoSurround、wordSeparators、Tab 缩进选区 |
+| keybindings | `MON-CORE-07`、`MON-CORE-08` | 20 | macOS/Windows/Linux 默认键位、修饰键差异、when 上下文、单/双 chord、MoreChordsNeeded |
+| diff | `MON-CORE-10` | 15 | Default/Legacy/LCS diff、移动块、trimWhitespace、CJK/UTF-16、空白/字符变更 |
+| tokenization | `MON-CORE-09`、`MON-CORE-01` | 15 | TypeScript/JavaScript/CSS/HTML/JSON/plaintext 的真实 `Monaco.tokenize` token 结果 |
 
-| 组 | 数量 | 覆盖行为 |
-|---|---:|---|
-| matches | 19 | 大小写敏感/不敏感、无匹配、相邻匹配、默认词分隔符与连字符、正则（数字、捕获、多行、非法正则、行首 `^`、非重叠）、Unicode 代理对列偏移、CRLF 普通/多行、单行作用域、多行作用域展开（2 条差距）、匹配上限（1 条差距） |
-| navigation | 9 | 从光标/匹配中间/文档首尾的 next/prev、环绕、起始位置在匹配上、整段匹配被选中时的 next（1 条差距）与 prev、`loop=false`、无匹配时选区不变 |
-| replacement | 10 | `replaceAll` 静态/空替换/捕获组/多行/正则转义（差距）/大小写算子（差距）/选区跟踪（2 条差距）；单次 `replace` 静态与正则捕获组 |
+采集覆盖了真实 `FindController`、`EditorOptions`/编辑命令和 `KeybindingsRegistry` → `KeybindingResolver` 路径；
+参考 JSON 位于 `test/monaco/behavior/reference/{find,options,keybindings,diff,tokenization}.json`。
+当前 `flutter test test/monaco/behavior` 为 **135 passed / 0 skipped**（108 scenario tests + replace-pattern/integrity tests）。
 
-结果：30 个场景通过；8 个场景如实暴露差距并按 `known_gaps.json` skip。当 `MONACO_BEHAVIOR_RUN_GAPS=1` 时，这 8 个场景全部失败，失败信息与差距登记一致（见 §9）。
+## 9. 已知差距（当前 0 条）
 
-## 9. 已知差距（8 条，均为 `MON-F-18`）
+`test/monaco/behavior/known_gaps.json` 当前为空。原 9 条 tokenization 差距已由真实 tokenizer 层关闭（JSON/JSONC/plaintext/TS/JS/CSS/HTML）；diff 15 个场景也全部通过。
 
-机器可读版本在 `test/monaco/behavior/known_gaps.json`；本表为摘要。
+历史关闭项：
 
-| # | 场景 | Upstream 行为 / 来源 | Flutter 现状 / 位置 | 观测（期望 vs 实际） |
-|---|---|---|---|---|
-| 1 | `matches.scope.multiline-expands` | `findModel.ts` `research()`：多行 find scope 扩展为 `[startLine,1]..[endLine,getLineMaxColumn(endLine)]` | `find_controller.dart` `_refresh()` 把 `_searchScopes` 原样传给 `TextModelSearch.findMatches` | scope `1:5-2:6`：期望 3 个匹配（1:1、1:9、2:5）；实际 1 个（1:9） |
-| 2 | `matches.scope.multiline-end-column-1` | 同上，且 `endColumn===1` 时 `endLine-1` 再取行末 | 同上 | scope `1:5-2:1`：期望 2 个（1:1、1:9）；实际 1 个（1:9） |
-| 3 | `matches.limit.matches-limit` | `findModel.ts` `MATCHES_LIMIT = 19999` | `find_controller.dart` `_matchLimit = 20000` | 20001 个 `a`：期望 19999；实际 20000 |
-| 4 | `nav.selection-on-match.next` | `findModel.ts` `moveToNextMatch()` 从选区 end 开始；`research()` 从选区推导当前匹配位置 | `find_controller.dart` `findNext()` 在 `_currentIndex==-1` 时从选区 start 找第一个 `start >= caret` 的匹配 | 选区 `1:1-1:4`：期望 `1:9-1:12`；实际重新选中 `1:1-1:4` |
-| 5 | `replaceAll.regex.escapes` | `replacePattern.ts` `parseReplaceString()`：正则替换中 `\\`→`\`、`\n`→LF、`\t`→TAB | `find_controller.dart` `_expandReplacement()` 只展开 `$$/$&/$0/$n`，反斜杠转义原样保留 | 期望 `a<LF>b<TAB>\c ...`；实际 `a\nb\t\\c ...` 字面量 |
-| 6 | `replaceAll.regex.case-ops` | `replacePattern.ts`：`\u/\U/\l/\L` 作用于捕获引用 | `_expandReplacement()` 无大小写算子 | 期望 `FOO bar FOO`；实际 `\Ufoo bar \Ufoo` |
-| 7 | `replaceAll.selection-range-preserved` | `replaceAllCommand.ts`：`trackSelection` 跟踪原选区穿过全部编辑 | `find_controller.dart` `replaceAll()` 把光标固定到 `firstReplacementEnd`，折叠原选区 | 选区 `1:6-1:7` 在 `foo→longer` 后：期望 `1:9-1:10`；实际 `1:9-1:9` |
-| 8 | `replaceAll.selection-caret-tracked` | 同上：折叠光标随其前方替换位移 | 同上 | 光标 `1:5` 在 `foo→X` 后：期望 `1:3`；实际 `1:2` |
+- find：8 条（多行 scope 扩展 ×2、matches limit 19999、初始选区播种、regex 转义/大小写算子、replaceAll 选区/光标跟踪 ×2；2026-12-17 由 `find-gap-fixes` 修复）；
+- options：2 条（Tab 对选区缩进后的选区起点、autoSurround 选区保持；2026-12-17 由 `options-gap-fixes` 修复）。
+- diff：0 条（15/15 通过）。
 
-影响与处理：
+保留差异（不属于已登记 gap，需后续处理）：
 
-- 1–4 影响查找结果/导航（多行 find-in-selection 漏匹配、匹配上限差 1、已有整词选区时“下一个”原地不动）；
-- 5–6 影响正则替换的替换串语法（缺少转义与大小写算子）；
-- 7–8 影响 replace-all 后的光标/选区位置；
-- 本轮 WP0-B 不修改 `lib/`，因此未修复；断言保持原样，仅通过 `known_gaps.json` 默认 skip 并在 skip 原因中标注 TODO。**这些差距需要实现方在 `MON-F-18` 中逐条修复**（修复后删除对应 gap 条目即可自动纳入默认通过集）。
-- 不是“降低标准”：`MONACO_BEHAVIOR_RUN_GAPS=1 flutter test test/monaco/behavior` 会执行同一批断言并失败 8 条，可作为差距仍存在的证据。
+- find 在“初始选区跨多个匹配而非精确等于某匹配”时仍从选区起点开始，而上游从选区 end 开始；为保持现有 find-in-selection UI 行为保留兼容取舍。
+- options 的 `useTabStops` 等仍是显式例外，缩进数据语义与折叠光标缩进仍有简化。
+- 未注册语言仍走标记 `isFallback` 的正则回退，与上游 null tokenizer 不同；其余语言仍可新增 tokenizer。
+
+发现新差距时，必须写入 `known_gaps.json` 并以 skip + TODO 保持默认测试可运行；
+`MONACO_BEHAVIOR_RUN_GAPS=1 flutter test test/monaco/behavior` 会执行这些断言并应失败。
+不得修改 `reference/` 或 `scenarios/` 来迁就实现。
 
 ## 10. 如何新增场景
 

@@ -233,6 +233,9 @@ class PieceTreeTextBuffer implements SearchableModel {
     return result + 2;
   }
 
+  /// 1:1: `getPieceTree()` — exposes the underlying tree for tests.
+  PieceTreeBase getPieceTree() => _pieceTree;
+
   String _getEndOfLine(int eol) {
     switch (eol) {
       case EndOfLinePreference.lf:

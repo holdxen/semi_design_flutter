@@ -22,6 +22,8 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 
 import '../../textbuffer/document.dart';
+import 'diff_breadcrumbs.dart';
+import 'diff_breadcrumb_icons.dart';
 import 'diff_view_model.dart';
 import '../../editor_view/editor_decoration.dart';
 import '../../editor_view/layers/background_layer.dart' show EditorLayerColors;
@@ -50,12 +52,16 @@ class DiffPane extends StatefulWidget {
     required this.collapsedBands,
     required this.onExpand,
     required this.isOriginal,
+    this.onRevealAbove,
+    this.onRevealBelow,
     this.unified = false,
     this.sideLabel,
     required this.theme,
     required this.showLineNumbers,
     required this.showIndentGuides,
     required this.showScrollbars,
+    this.breadcrumbsSource,
+    this.onBreadcrumbTap,
     this.highlighter,
   });
 
@@ -72,6 +78,15 @@ class DiffPane extends StatefulWidget {
   final ValueChanged<int> onExpand;
   final bool isOriginal;
 
+  /// Reveals more lines at the top of a partially collapsed run while keeping
+  /// its remaining middle behind the band. Mirrors upstream
+  /// `UnchangedRegion.showMoreAbove`; `null` hides the top strip.
+  final void Function(DiffCollapsedBand band)? onRevealAbove;
+
+  /// Reveals more lines at the bottom of a partially collapsed run. Mirrors
+  /// upstream `UnchangedRegion.showMoreBelow`; `null` hides the bottom strip.
+  final void Function(DiffCollapsedBand band)? onRevealBelow;
+
   /// Inline / unified pane: markers come from the row kind (deleted/inserted)
   /// instead of which side the pane represents.
   final bool unified;
@@ -84,6 +99,17 @@ class DiffPane extends StatefulWidget {
   final bool showLineNumbers;
   final bool showIndentGuides;
   final bool showScrollbars;
+
+  /// Optional symbol breadcrumbs for collapsed unchanged regions.
+  ///
+  /// `null` (the default) or an empty result keeps the band label only.
+  final DiffEditorBreadcrumbsSource? breadcrumbsSource;
+
+  /// Called when a breadcrumb item is activated. `null` renders the items as
+  /// read-only text.
+  final void Function(DiffCollapsedBand band, DiffBreadcrumbItem item)?
+  onBreadcrumbTap;
+
   final SyntaxHighlighter? highlighter;
 
   @override
@@ -91,6 +117,10 @@ class DiffPane extends StatefulWidget {
 }
 
 class _DiffPaneState extends State<DiffPane> {
+  /// Height of the invisible top/bottom reveal strips; the centre third stays
+  /// the "unfold everything" target.
+  double get _revealStripHeight => math.max(4, widget.metrics.lineHeight / 3);
+
   void _handlePointerSignal(PointerSignalEvent event) {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
@@ -250,6 +280,18 @@ class _DiffPaneState extends State<DiffPane> {
       fontSize: labelFontSize,
     );
 
+    // Upstream's `CollapsedCodeOverlayWidget` queries the **modified** hidden
+    // range against the modified outline for every overlay, including the one
+    // on the original pane (`hideUnchangedRegionsFeature.ts`: both widgets read
+    // `_unchangedRegion.getHiddenModifiedRange(reader)`). The inline pane has
+    // no separate original overlay either, so it also uses the modified range.
+    final LineRange? hiddenRange = band.hiddenModifiedRange;
+    final DiffEditorBreadcrumbsSource? source = widget.breadcrumbsSource;
+    final List<DiffBreadcrumbItem> breadcrumbs =
+        source == null || hiddenRange == null
+        ? const <DiffBreadcrumbItem>[]
+        : source.getBreadcrumbItems(hiddenRange);
+
     return Positioned(
       left: 0,
       right: 0,
@@ -271,40 +313,190 @@ class _DiffPaneState extends State<DiffPane> {
                 horizontal: BorderSide(color: widget.theme.border),
               ),
             ),
-            alignment: Alignment.center,
-            // Monaco centres the label in the editor's *content* area: the margin
-            // column is reserved for the fold control. Without the left inset the
-            // label would drift left by half a gutter.
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: widget.showLineNumbers ? widget.gutterWidth : 0,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    '${band.hiddenLineCount} unchanged lines',
-                    style: labelStyle,
-                  ),
-                  const SizedBox(width: 6),
-                  // A painted chevron in a square the same height as the label is
-                  // geometrically centred; the text glyph "⌄" sat on a different
-                  // baseline and looked a couple of pixels high.
-                  SizedBox(
-                    width: labelFontSize,
-                    height: labelFontSize,
-                    child: CustomPaint(
-                      key: ValueKey<String>('diff-unchanged-chevron-$side'),
-                      painter: _ChevronPainter(
-                        widget.theme.unchangedRegionForeground,
-                      ),
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  // Monaco centres the label in the editor's *content* area: the
+                  // margin column is reserved for the fold control. Without the
+                  // left inset the label would drift left by half a gutter.
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: widget.showLineNumbers ? widget.gutterWidth : 0,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        // Both the label and the trail are flexible so a narrow
+                        // pane never paints outside the band: the label
+                        // ellipsizes only when a breadcrumb trail shares the
+                        // row, and the trail scrolls horizontally when it has
+                        // more items than fit.
+                        Flexible(
+                          child: Text(
+                            '${band.hiddenLineCount} unchanged lines',
+                            style: labelStyle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        // A painted chevron in a square the same height as the
+                        // label is geometrically centred; the text glyph "⌄"
+                        // sat on a different baseline and looked a couple of
+                        // pixels high.
+                        SizedBox(
+                          width: labelFontSize,
+                          height: labelFontSize,
+                          child: CustomPaint(
+                            key: ValueKey<String>(
+                              'diff-unchanged-chevron-$side',
+                            ),
+                            painter: _ChevronPainter(
+                              widget.theme.unchangedRegionForeground,
+                            ),
+                          ),
+                        ),
+                        if (breadcrumbs.isNotEmpty) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Text('|', style: labelStyle),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: <Widget>[
+                                  for (
+                                    int index = 0;
+                                    index < breadcrumbs.length;
+                                    index++
+                                  ) ...<Widget>[
+                                    _buildBreadcrumbItem(
+                                      band,
+                                      breadcrumbs[index],
+                                      index,
+                                      side,
+                                      labelStyle,
+                                    ),
+                                    if (index != breadcrumbs.length - 1)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                        ),
+                                        child: buildDiffBreadcrumbSeparator(
+                                          size: labelFontSize + 1,
+                                          color: widget
+                                              .theme
+                                              .unchangedRegionForeground,
+                                        ),
+                                      ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                // Upstream's `CollapsedCodeOverlayWidget` puts clickable strips
+                // along the top and bottom of the overlay
+                // (`diff.hiddenLines.top` / `.bottom`): clicking them reveals
+                // only the top/bottom of the run (`showMoreAbove` /
+                // `showMoreBelow`). The centre keeps this port's existing
+                // "unfold the whole run" tap target.
+                if (widget.onRevealAbove != null)
+                  _buildRevealStrip(
+                    band: band,
+                    side: side,
+                    above: true,
+                    onTap: widget.onRevealAbove!,
+                  ),
+                if (widget.onRevealBelow != null)
+                  _buildRevealStrip(
+                    band: band,
+                    side: side,
+                    above: false,
+                    onTap: widget.onRevealBelow!,
+                  ),
+              ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRevealStrip({
+    required DiffCollapsedBand band,
+    required String side,
+    required bool above,
+    required void Function(DiffCollapsedBand band) onTap,
+  }) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: above ? 0 : null,
+      bottom: above ? null : 0,
+      height: _revealStripHeight,
+      child: Semantics(
+        button: true,
+        label: above ? 'Show more lines above' : 'Show more lines below',
+        child: GestureDetector(
+          key: ValueKey<String>(
+            'diff-reveal-${above ? 'above' : 'below'}-$side-${band.expandId}',
+          ),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onTap(band),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBreadcrumbItem(
+    DiffCollapsedBand band,
+    DiffBreadcrumbItem item,
+    int index,
+    String side,
+    TextStyle style,
+  ) {
+    final double iconSize = (style.fontSize ?? 12) + 2;
+    final Widget? icon = buildDiffBreadcrumbKindIcon(
+      item.kind,
+      key: ValueKey<String>(
+        'diff-breadcrumb-icon-$side-${band.expandId}-$index',
+      ),
+      size: iconSize,
+      color: style.color,
+    );
+    final Widget label = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        if (icon != null) ...<Widget>[icon, const SizedBox(width: 3)],
+        Text(item.name, style: style),
+      ],
+    );
+    final Widget keyed = KeyedSubtree(
+      key: ValueKey<String>('diff-breadcrumb-$side-${band.expandId}-$index'),
+      child: label,
+    );
+    final void Function(DiffCollapsedBand band, DiffBreadcrumbItem item)?
+    onTap = widget.onBreadcrumbTap;
+    if (onTap == null) return keyed;
+    return Semantics(
+      button: true,
+      label: 'Go to ${item.name}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(band, item),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: keyed,
         ),
       ),
     );

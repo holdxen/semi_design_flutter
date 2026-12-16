@@ -197,6 +197,14 @@ class RenderEditorLine extends RenderBox {
 
   TextPainter? _painter;
 
+  /// The height the row was actually laid out with.
+  ///
+  /// [lineHeight] is the default row height, but a parent slot can impose a
+  /// different height from `ViewLayout.lineHeightFor` (custom line heights, and
+  /// rows shifted by view zones). Glyphs are centred in the real box, not in the
+  /// default height, so a taller row does not pin its text to the top.
+  double get _effectiveRowHeight => hasSize ? size.height : _lineHeight;
+
   /// Whether the shaped text is currently cached.
   bool get hasShapedText => _painter != null;
 
@@ -336,8 +344,9 @@ class RenderEditorLine extends RenderBox {
     final TextPainter? painter = _maybePainter;
     if (painter == null) return;
 
-    // Centre the glyphs inside the fixed row height.
-    final double dy = offset.dy + (_lineHeight - painter.height) / 2;
+    // Centre the glyphs inside the row's actual height (which may come from a
+    // custom line height / view-zone row slot rather than the default).
+    final double dy = offset.dy + (_effectiveRowHeight - painter.height) / 2;
     painter.paint(canvas, Offset(offset.dx, dy));
   }
 

@@ -13,6 +13,12 @@
 //   * character-range strips for `innerChanges` (`char-insert` / `char-delete`);
 //   * diagonal fill for alignment spacers.
 //
+// Collapsed unchanged regions (when `hideUnchangedRegions` is on) are bands
+// whose top/bottom strips reveal lines from the top/bottom of the hidden run
+// while the middle stays collapsed (`DiffCollapseReveal`, mirroring upstream
+// `UnchangedRegion.showMoreAbove` / `showMoreBelow`); tapping the band itself
+// unfolds the whole run.
+//
 // 1:1 reference: `DiffEditorWidget` + `DiffEditorViewModel` in
 // `src/vs/editor/browser/widget/diffEditor/`.
 
@@ -20,7 +26,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../controller/monaco_editor_controller.dart';
+import '../../language/document_symbol.dart';
+import '../../language/language_features.dart';
 import '../../textbuffer/document.dart';
+import 'diff_breadcrumbs.dart';
 import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
 import 'diff_theme.dart';
@@ -30,6 +40,9 @@ import '../../editor_view/editor_scroll_state.dart';
 import '../../editor_view/lib_text_metrics.dart';
 import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
 import '../../editor_view/syntax_highlighter.dart';
+
+export 'diff_breadcrumbs.dart';
+export 'diff_breadcrumb_icons.dart';
 
 /// A side-by-side diff editor.
 class SemiDiffEditor extends StatefulWidget {
@@ -48,6 +61,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.hideUnchangedRegions = false,
     this.contextLineCount = 3,
     this.minimumLineCount = 3,
+    this.revealLineCount = 20,
     this.showLineNumbers = true,
     this.showIndentGuides = true,
     this.showScrollbars = true,
@@ -57,6 +71,9 @@ class SemiDiffEditor extends StatefulWidget {
     this.originalHighlighter,
     this.modifiedHighlighter,
     this.semanticLabel,
+    this.breadcrumbsSource,
+    this.symbolProvider,
+    this.symbolService,
   });
 
   final String originalText;
@@ -78,6 +95,15 @@ class SemiDiffEditor extends StatefulWidget {
   final int contextLineCount;
   final int minimumLineCount;
 
+  /// How many lines one top/bottom band interaction reveals.
+  ///
+  /// 1:1: `diffEditor.hideUnchangedRegions.revealLineCount` (Monaco default
+  /// `20`). Clicking the top strip of a collapsed band reveals this many lines
+  /// from the top of the hidden run, the bottom strip from the bottom, while
+  /// the remaining middle stays collapsed (`UnchangedRegion.showMoreAbove` /
+  /// `showMoreBelow`). Clicking the band itself still unfolds the whole run.
+  final int revealLineCount;
+
   final bool showLineNumbers;
   final bool showIndentGuides;
   final bool showScrollbars;
@@ -92,6 +118,21 @@ class SemiDiffEditor extends StatefulWidget {
   final SyntaxHighlighter? originalHighlighter;
   final SyntaxHighlighter? modifiedHighlighter;
   final String? semanticLabel;
+
+  /// Optional breadcrumb source for collapsed unchanged regions.
+  ///
+  /// When `null`, [symbolProvider] / [symbolService] are consulted; when those
+  /// are also `null`, the bands show their "N unchanged lines" label only.
+  final DiffEditorBreadcrumbsSource? breadcrumbsSource;
+
+  /// Optional document-symbol provider for the modified document. The provider
+  /// receives a normalized copy of [modifiedText] and its symbols feed the
+  /// hidden-region breadcrumbs.
+  final DocumentSymbolProvider? symbolProvider;
+
+  /// Optional document-symbol service for the modified document. Takes
+  /// precedence over [symbolProvider] when both are given.
+  final DocumentSymbolService? symbolService;
 
   @override
   State<SemiDiffEditor> createState() => _SemiDiffEditorState();
@@ -120,6 +161,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
 
   final Set<int> _expanded = <int>{};
 
+  /// Partial reveal state (top/bottom rows shown) per collapsed run, keyed by
+  /// [DiffCollapsedBand.expandId]. A run fully revealed moves to [_expanded].
+  final Map<int, DiffCollapseReveal> _revealed = <int, DiffCollapseReveal>{};
+
+  /// Symbol-derived breadcrumbs loaded from [SemiDiffEditor.symbolProvider] /
+  /// [SemiDiffEditor.symbolService]. Replaced asynchronously; `null` until the
+  /// symbols arrive (or forever when no provider is configured).
+  DiffEditorBreadcrumbsSource? _loadedBreadcrumbs;
+  int _breadcrumbRequest = 0;
+  CancellationTokenSource? _breadcrumbToken;
+  MonacoEditorController? _symbolController;
+
+  DiffEditorBreadcrumbsSource? get _breadcrumbs =>
+      widget.breadcrumbsSource ?? _loadedBreadcrumbs;
+
   EditorScrollState? _ownedScroll;
   EditorScrollState get _scroll =>
       widget.scrollState ?? (_ownedScroll ??= EditorScrollState());
@@ -133,6 +189,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     _scroll; // create the fallback before the first build
     _measure();
     _rebuild();
+    _resolveBreadcrumbs();
   }
 
   @override
@@ -158,6 +215,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         oldWidget.diffTheme != widget.diffTheme;
     final bool modeChanged =
         oldWidget.renderSideBySide != widget.renderSideBySide;
+    final bool breadcrumbInputChanged =
+        oldWidget.symbolProvider != widget.symbolProvider ||
+        oldWidget.symbolService != widget.symbolService ||
+        oldWidget.modifiedText != widget.modifiedText ||
+        oldWidget.languageId != widget.languageId;
 
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       _ownedScroll?.dispose();
@@ -171,13 +233,15 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     } else if (styleChanged || themeChanged) {
       if (styleChanged || themeChanged) _measure();
       if (themeChanged || collapseChanged || modeChanged) {
-        if (collapseChanged || modeChanged) _expanded.clear();
+        if (collapseChanged || modeChanged) _clearCollapseState();
         _applyRender();
       }
     } else if (collapseChanged || themeChanged || modeChanged) {
-      if (collapseChanged || modeChanged) _expanded.clear();
+      if (collapseChanged || modeChanged) _clearCollapseState();
       _applyRender();
     }
+
+    if (breadcrumbInputChanged) _resolveBreadcrumbs();
   }
 
   @override
@@ -186,6 +250,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     _modifiedDocument?.dispose();
     _unifiedDocument?.dispose();
     _ownedScroll?.dispose();
+    _breadcrumbToken?.cancel();
+    _breadcrumbToken = null;
+    _symbolController?.dispose();
+    _symbolController = null;
+    _loadedBreadcrumbs?.dispose();
+    _loadedBreadcrumbs = null;
     super.dispose();
   }
 
@@ -221,8 +291,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
     );
-    _expanded.clear();
+    _clearCollapseState();
     _applyRender();
+  }
+
+  void _clearCollapseState() {
+    _expanded.clear();
+    _revealed.clear();
   }
 
   void _applyRender() {
@@ -240,6 +315,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         contextLineCount: widget.contextLineCount,
         minimumLineCount: widget.minimumLineCount,
         expanded: _expanded,
+        revealed: _revealed,
       );
       _sideRender = render;
       _unifiedRender = null;
@@ -252,6 +328,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         contextLineCount: widget.contextLineCount,
         minimumLineCount: widget.minimumLineCount,
         expanded: _expanded,
+        revealed: _revealed,
       );
       _unifiedRender = render;
       _sideRender = null;
@@ -284,7 +361,152 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   void _expand(int id) {
     setState(() {
       _expanded.add(id);
+      _revealed.remove(id);
       _applyRender();
+    });
+  }
+
+  /// 1:1-ish with `UnchangedRegion.showMoreAbove` / `showMoreBelow`: reveal up
+  /// to [SemiDiffEditor.revealLineCount] more lines at the top or bottom of the
+  /// hidden run while keeping the middle (and its band) collapsed. Once the
+  /// remaining hidden count is consumed the run is fully expanded and the band
+  /// disappears.
+  void _revealMore(DiffCollapsedBand band, {required bool above}) {
+    final int step = widget.revealLineCount;
+    if (step <= 0 || band.hiddenLineCount <= 0) return;
+    int revealed = 0;
+    setState(() {
+      final int remaining = band.hiddenLineCount;
+      final int count = math.min(step, remaining);
+      revealed = count;
+      if (count >= remaining) {
+        _expanded.add(band.expandId);
+        _revealed.remove(band.expandId);
+      } else {
+        final DiffCollapseReveal current =
+            _revealed[band.expandId] ?? DiffCollapseReveal.none;
+        _revealed[band.expandId] = above
+            ? current.copyWith(top: current.top + count)
+            : current.copyWith(bottom: current.bottom + count);
+      }
+      _applyRender();
+    });
+    if (!above && revealed > 0) {
+      // 1:1-ish with `_runWithLowerScrollAnchor`: rows inserted below the band
+      // shift the rest of the document down, so move the shared scroll offset
+      // down by the same amount to keep the content below the region steady.
+      // Both panes share the offset, so their alignment is unaffected. Run
+      // after layout so the new content height is already reflected.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scroll.setScrollPosition(
+          top: _scroll.scrollTop + revealed * _metrics.lineHeight,
+        );
+      });
+    }
+  }
+
+  String _normalizedModifiedText() => _toLines(widget.modifiedText).join('\n');
+
+  /// Loads breadcrumbs for the modified document from the configured symbol
+  /// provider/service. The visible source stays `null` until symbols arrive,
+  /// matching upstream's `_currentModel` being `undefined` before the outline
+  /// resolves.
+  void _resolveBreadcrumbs() {
+    final DocumentSymbolProvider? provider = widget.symbolProvider;
+    final DocumentSymbolService? service = widget.symbolService;
+    _breadcrumbToken?.cancel();
+    _breadcrumbToken = null;
+    final int request = ++_breadcrumbRequest;
+    if (provider == null && service == null) {
+      _loadedBreadcrumbs = null;
+      _symbolController?.dispose();
+      _symbolController = null;
+      return;
+    }
+    _loadedBreadcrumbs = null;
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _breadcrumbToken = tokenSource;
+    final Future<DiffEditorBreadcrumbsSource?> future;
+    if (service != null) {
+      final MonacoEditorController controller = _symbolController ??=
+          MonacoEditorController(languageId: widget.languageId);
+      controller
+        ..languageId = widget.languageId
+        ..value = _normalizedModifiedText();
+      future = loadDiffBreadcrumbsFromService(
+        service: service,
+        controller: controller,
+        token: tokenSource.token,
+      );
+    } else {
+      final Document symbolsDocument = Document.create(
+        _normalizedModifiedText(),
+      );
+      future = loadDiffBreadcrumbsFromProvider(
+        provider: provider!,
+        document: symbolsDocument,
+        token: tokenSource.token,
+      ).whenComplete(symbolsDocument.dispose);
+    }
+    future
+        .then<void>((DiffEditorBreadcrumbsSource? source) {
+          if (!mounted ||
+              request != _breadcrumbRequest ||
+              tokenSource.isCancelled) {
+            source?.dispose();
+            return;
+          }
+          setState(() => _loadedBreadcrumbs = source);
+        })
+        .catchError((Object _) {
+          if (!mounted ||
+              request != _breadcrumbRequest ||
+              tokenSource.isCancelled) {
+            return;
+          }
+          setState(() => _loadedBreadcrumbs = null);
+        });
+  }
+
+  /// 1:1-ish with `_revealModifiedHiddenLine`: expand the region that hides the
+  /// symbol and scroll its start line into view.
+  ///
+  /// The simplified collapse model only supports "expand the whole run" (no
+  /// partial reveal of the top or bottom of a hidden region), so clicking a
+  /// breadcrumb unfolds the run. The modified line is used for row lookup on
+  /// both panes because the breadcrumbs always come from the modified outline.
+  void _revealBreadcrumb(DiffCollapsedBand band, DiffBreadcrumbItem item) {
+    setState(() {
+      _expanded.add(band.expandId);
+      _revealed.remove(band.expandId);
+      _applyRender();
+    });
+    final List<DiffRow> rows = widget.renderSideBySide
+        ? (_sideRender?.rows ?? const <DiffRow>[])
+        : (_unifiedRender?.rows ?? const <DiffRow>[]);
+    int targetRow = -1;
+    for (int i = 0; i < rows.length; i++) {
+      if (rows[i].modifiedLine == item.startLineNumber) {
+        targetRow = i;
+        break;
+      }
+    }
+    if (targetRow < 0) {
+      for (int i = 0; i < rows.length; i++) {
+        if (rows[i].originalLine == item.startLineNumber) {
+          targetRow = i;
+          break;
+        }
+      }
+    }
+    if (targetRow < 0) return;
+    final int displayLine = targetRow + 1;
+    // Reveal after layout so scroll metrics reflect the expanded content
+    // height; otherwise the clamp uses the pre-expansion maximum.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scroll.revealLineMinimal(displayLine, _metrics);
     });
   }
 
@@ -318,6 +540,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               rows: render.rows,
               collapsedBands: render.collapsedBands,
               onExpand: _expand,
+              onRevealAbove: (DiffCollapsedBand band) =>
+                  _revealMore(band, above: true),
+              onRevealBelow: (DiffCollapsedBand band) =>
+                  _revealMore(band, above: false),
+              breadcrumbsSource: _breadcrumbs,
+              onBreadcrumbTap: _revealBreadcrumb,
               isOriginal: true,
               theme: diffTheme,
               showLineNumbers: widget.showLineNumbers,
@@ -340,6 +568,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               rows: render.rows,
               collapsedBands: render.collapsedBands,
               onExpand: _expand,
+              onRevealAbove: (DiffCollapsedBand band) =>
+                  _revealMore(band, above: true),
+              onRevealBelow: (DiffCollapsedBand band) =>
+                  _revealMore(band, above: false),
+              breadcrumbsSource: _breadcrumbs,
+              onBreadcrumbTap: _revealBreadcrumb,
               isOriginal: false,
               theme: diffTheme,
               showLineNumbers: widget.showLineNumbers,
@@ -384,6 +618,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               rows: render.rows,
               collapsedBands: render.collapsedBands,
               onExpand: _expand,
+              onRevealAbove: (DiffCollapsedBand band) =>
+                  _revealMore(band, above: true),
+              onRevealBelow: (DiffCollapsedBand band) =>
+                  _revealMore(band, above: false),
+              breadcrumbsSource: _breadcrumbs,
+              onBreadcrumbTap: _revealBreadcrumb,
               isOriginal: true,
               unified: true,
               sideLabel: 'unified',

@@ -1,0 +1,123 @@
+{
+  "schema": "monaco-behavior-scenarios/v1",
+  "family": "tokenization",
+  "title": "Syntax tokenization behavior (monaco.editor.tokenize with Monaco 0.57 language definitions)",
+  "auditEntries": [
+    "MON-CORE-09"
+  ],
+  "upstreamSources": {
+    "vscode": [
+      "src/vs/editor/standalone/browser/standaloneEditor.ts",
+      "src/vs/editor/contrib/tokenization/browser/tokenization.ts",
+      "src/vs/editor/common/tokenizationRegistry.ts",
+      "src/vs/editor/common/languages/nullTokenize.ts",
+      "src/vs/editor/common/languages/language.ts"
+    ],
+    "monaco": [
+      "src/features/tokenization/register.js",
+      "src/languages/definitions/typescript/typescript.ts",
+      "src/languages/definitions/javascript/javascript.ts",
+      "src/languages/definitions/css/css.ts",
+      "src/languages/definitions/html/html.ts",
+      "src/languages/features/json/tokenization.ts"
+    ]
+  },
+  "notes": [
+    "Scenarios drive the real upstream tokenizer: monaco.editor.tokenize(text, languageId) in the pinned Monaco 0.57 page, with the checkout's own Monarch definitions for typescript/javascript/css/html, the JSON/JSONC tokenizer (createTokenizationSupport(true)) for json, and plaintext. No language definition or expectation is written by hand in this file.",
+    "Canonical token type: upstream tokens carry a language token postfix (keyword.ts, delimiter.parenthesis.ts, string.key.json, ...). For tokens whose `language` is the scenario language, only that postfix is stripped (keyword.ts -> keyword); subcategories such as delimiter.parenthesis, string.key or number.float are preserved and asserted. Tokens from an embedded language (for example CSS inside HTML <style>) keep their own postfix (tag.css). Upstream's unscoped token type '' (whitespace / plain text) is recorded as `text`, matching the class name Monaco.tokenize uses for the same tokens.",
+    "Upstream `Token.offset` is converted to [startIndex, endIndex) using the next token's offset or the line length. Both sides split the document on '\\n' and scenarios use LF only; line numbers are 1-based and offsets are UTF-16 code units.",
+    "The scenarios intentionally cover both simple single-line tokens (identifier/keyword/number/string/delimiter) and constructs that require real language tokenizers: comments, multi-line comment state, delimiter subcategories, language-specific keyword sets (let/number/function), CSS/HTML/JSON token vocabularies, and plaintext having no tokenizer at all."
+  ],
+  "scenarios": [
+    {
+      "id": "typescript.const-assignment",
+      "description": "TypeScript: `const` is a keyword, `x` an identifier, `42` a number, `=` and `;` plain delimiters, and whitespace is text.",
+      "languageId": "typescript",
+      "text": "const x = 42;"
+    },
+    {
+      "id": "typescript.var-string-assignment",
+      "description": "TypeScript: `var` is a keyword and the double-quoted string literal (including quotes) is one string token.",
+      "languageId": "typescript",
+      "text": "var s = \"hi\";"
+    },
+    {
+      "id": "typescript.binary-expression",
+      "description": "TypeScript: identifiers around `+` are identifier tokens and `+` is a plain delimiter token.",
+      "languageId": "typescript",
+      "text": "a + b"
+    },
+    {
+      "id": "typescript.string-concatenation",
+      "description": "TypeScript: single- and double-quoted string literals are string tokens and `+` is a plain delimiter.",
+      "languageId": "typescript",
+      "text": "'hello' + \"world\""
+    },
+    {
+      "id": "javascript.var-assignment",
+      "description": "JavaScript: `var` is a keyword, `x` an identifier and `1` a number (JavaScript postfix stripped from keyword.js/identifier.js/number.js).",
+      "languageId": "javascript",
+      "text": "var x = 1;"
+    },
+    {
+      "id": "json.scalar-number",
+      "description": "JSON: a numeric scalar is tokenized as a number (number.json with the json postfix stripped).",
+      "languageId": "json",
+      "text": "42"
+    },
+    {
+      "id": "typescript.line-comment",
+      "description": "TypeScript: everything after `//` on the line is one comment token, not delimiter/identifier tokens.",
+      "languageId": "typescript",
+      "text": "const x = 1; // note"
+    },
+    {
+      "id": "typescript.block-comment-multiline",
+      "description": "TypeScript: a block comment keeps comment state across lines, so line 1 and line 2 are each one comment token and line 3 tokenizes normally.",
+      "languageId": "typescript",
+      "text": "/* block\ncomment */\nconst x = 1;"
+    },
+    {
+      "id": "typescript.control-flow",
+      "description": "TypeScript: parentheses use delimiter.parenthesis and braces use delimiter.bracket token types (not the generic delimiter class).",
+      "languageId": "typescript",
+      "text": "if (x) { return 1; }"
+    },
+    {
+      "id": "typescript.type-annotation",
+      "description": "TypeScript: the built-in type `number` in a type annotation is tokenized as keyword, while `:` and `=` are plain delimiters.",
+      "languageId": "typescript",
+      "text": "const x: number = 42;"
+    },
+    {
+      "id": "javascript.function-declaration",
+      "description": "JavaScript: `function` is a keyword, `return` a keyword, parentheses use delimiter.parenthesis and braces use delimiter.bracket.",
+      "languageId": "javascript",
+      "text": "function f(a) { return a + 1; }"
+    },
+    {
+      "id": "css.rule",
+      "description": "CSS: the selector is a tag token, the property an attribute.name token, `#fff` an attribute.value.hex token and braces delimiter.bracket tokens.",
+      "languageId": "css",
+      "text": ".a { color: #fff; }"
+    },
+    {
+      "id": "html.element",
+      "description": "HTML: tag names are tag tokens, the attribute name is attribute.name, the quoted value is attribute.value and angle brackets are delimiters.",
+      "languageId": "html",
+      "text": "<div class=\"x\">hi</div>"
+    },
+    {
+      "id": "json.object",
+      "description": "JSON: object keys are string.key, colons/commas are delimiter.colon/delimiter.comma and braces are delimiter.bracket tokens.",
+      "languageId": "json",
+      "text": "{\"a\": 1, \"b\": true}"
+    },
+    {
+      "id": "plaintext.unscoped",
+      "description": "Plaintext has no tokenizer upstream: the whole line is one unscoped token (recorded as text), so code-like words are not split into keyword/identifier/number tokens.",
+      "languageId": "plaintext",
+      "text": "const x = 1;"
+    }
+  ]
+}

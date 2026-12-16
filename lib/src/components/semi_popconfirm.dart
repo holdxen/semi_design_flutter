@@ -88,9 +88,11 @@ class SemiPopconfirm extends StatefulWidget {
     this.spacing,
     this.autoAdjustOverflow = true,
     this.clickToHide = false,
+    this.condition = true,
     this.closeOnEsc = true,
     this.onEscKeyDown,
     this.onClickOutSide,
+    this.afterClose,
     this.motion = true,
     this.zIndex = 1030,
   });
@@ -171,6 +173,9 @@ class SemiPopconfirm extends StatefulWidget {
   /// 点气泡自身是否关闭（上游 `clickToHide`）。
   final bool clickToHide;
 
+  /// Whether trigger events may show the popup (upstream Tooltip `condition`).
+  final bool condition;
+
   /// Esc 关闭（上游 `closeOnEsc`，默认 true）。
   final bool closeOnEsc;
 
@@ -179,6 +184,10 @@ class SemiPopconfirm extends StatefulWidget {
 
   /// 点击气泡与触发物之外时回调（上游 `onClickOutSide`，随后关闭）。
   final VoidCallback? onClickOutSide;
+
+  /// Upstream PopconfirmProps extends PopoverProps/TooltipProps; `afterClose`
+  /// fires after the leave animation and overlay removal.
+  final VoidCallback? afterClose;
 
   /// 显隐动画（上游 `motion`）。
   final bool motion;
@@ -313,11 +322,13 @@ class _SemiPopconfirmState extends State<SemiPopconfirm> {
         // (popover/index.tsx — 10 : 4).
         spacing: widget.spacing ?? (widget.showArrow ? 10 : 4),
         clickToHide: widget.clickToHide,
+        condition: widget.condition,
         closeOnEsc: widget.closeOnEsc,
         visible: _visible,
         onVisibleChange: _handleVisibleChange,
         onEscKeyDown: widget.onEscKeyDown,
         onClickOutSide: widget.onClickOutSide,
+        afterClose: widget.afterClose,
         motion: widget.motion,
         // `z-index: $z-popover` (popover.scss wrapper = 1030).
         zIndex: widget.zIndex,

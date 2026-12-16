@@ -3,13 +3,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 
-Widget _host(Widget child) => Directionality(
+Widget _host(Widget child, {double height = 400}) => Directionality(
   textDirection: TextDirection.ltr,
   child: MediaQuery(
     data: const MediaQueryData(),
     child: Align(
       alignment: Alignment.topLeft,
-      child: SizedBox(width: 800, height: 400, child: child),
+      child: SizedBox(width: 800, height: height, child: child),
     ),
   ),
 );
@@ -384,6 +384,175 @@ void main() {
     // vertical begins, so the bottom-right corner belongs to the vertical bar.
     expect(v.bottom, closeTo(h.bottom, 0.5));
     expect(h.right, closeTo(v.left, 0.5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'band top/bottom strips partially reveal context while staying aligned',
+    (WidgetTester tester) async {
+      final List<String> unchanged = <String>[
+        for (int i = 1; i <= 40; i++) 'u$i',
+      ];
+      final EditorScrollState scroll = EditorScrollState();
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _text(<String>['A', ...unchanged, 'Z']),
+            modifiedText: _text(<String>['A2', ...unchanged, 'Z2']),
+            hideUnchangedRegions: true,
+            scrollState: scroll,
+          ),
+          height: 900,
+        ),
+      );
+      await tester.pump();
+
+      List<MonacoEditorView> views() => tester
+          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+          .toList();
+      // 1 change + 3 context + band + 3 context + 1 change.
+      expect(find.text('34 unchanged lines'), findsNWidgets(2));
+      expect(views()[0].document.getLineCount(), 9);
+      expect(views()[1].document.getLineCount(), 9);
+
+      // Clicking the top strip reveals 20 lines (default revealLineCount) above
+      // the band; the remaining 14 stay hidden and the context below is intact.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
+      );
+      await tester.pump();
+      expect(find.text('34 unchanged lines'), findsNothing);
+      expect(find.text('14 unchanged lines'), findsNWidgets(2));
+      expect(views()[0].document.getLineCount(), 29);
+      expect(views()[1].document.getLineCount(), 29);
+      expect(
+        views()[0].document.getLineContent(2),
+        'u1',
+        reason: 'top context before the hidden run is kept',
+      );
+      expect(views()[0].document.getLineContent(8), 'u7');
+      expect(
+        views()[0].document.getLineContent(26),
+        'u38',
+        reason: 'bottom context after the band is kept',
+      );
+      expect(views()[1].document.getLineContent(8), 'u7');
+      final Rect originalBand = tester.getRect(
+        find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
+      );
+      final Rect modifiedBand = tester.getRect(
+        find.byKey(const ValueKey<String>('diff-unchanged-band-modified')),
+      );
+      expect(originalBand.top, modifiedBand.top);
+      expect(scroll.scrollTop, 0);
+
+      // The bottom strip consumes the remaining 14 lines and unfolds fully.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-reveal-below-original-1')),
+      );
+      await tester.pump();
+      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(views()[0].document.getLineCount(), 42);
+      expect(views()[1].document.getLineCount(), 42);
+      // `_runWithLowerScrollAnchor`: revealing below keeps content below the
+      // region steady by scrolling down by the number of inserted rows.
+      expect(scroll.scrollTop, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'revealLineCount controls each partial step and the band still unfolds all',
+    (WidgetTester tester) async {
+      final List<String> unchanged = <String>[
+        for (int i = 1; i <= 40; i++) 'u$i',
+      ];
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _text(<String>['A', ...unchanged, 'Z']),
+            modifiedText: _text(<String>['A2', ...unchanged, 'Z2']),
+            hideUnchangedRegions: true,
+            revealLineCount: 5,
+          ),
+          height: 900,
+        ),
+      );
+      await tester.pump();
+
+      List<MonacoEditorView> views() => tester
+          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+          .toList();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
+      );
+      await tester.pump();
+      expect(find.text('29 unchanged lines'), findsNWidgets(2));
+      expect(views()[0].document.getLineCount(), 14);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
+      );
+      await tester.pump();
+      expect(find.text('24 unchanged lines'), findsNWidgets(2));
+      expect(views()[0].document.getLineCount(), 19);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-reveal-below-original-1')),
+      );
+      await tester.pump();
+      expect(find.text('19 unchanged lines'), findsNWidgets(2));
+      expect(views()[0].document.getLineCount(), 24);
+
+      // The centre of the band keeps the existing unfold-everything behavior.
+      await tester.tap(find.text('19 unchanged lines').first);
+      await tester.pump();
+      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(views()[0].document.getLineCount(), 42);
+      expect(views()[1].document.getLineCount(), 42);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('unified rendering supports partial top/bottom reveal', (
+    WidgetTester tester,
+  ) async {
+    final List<String> unchanged = <String>[
+      for (int i = 1; i <= 40; i++) 'u$i',
+    ];
+    await tester.pumpWidget(
+      _host(
+        SemiDiffEditor(
+          originalText: _text(<String>['A', ...unchanged, 'Z']),
+          modifiedText: _text(<String>['A2', ...unchanged, 'Z2']),
+          hideUnchangedRegions: true,
+          renderSideBySide: false,
+        ),
+        height: 900,
+      ),
+    );
+    await tester.pump();
+
+    MonacoEditorView view() =>
+        tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
+    // 2 change rows + 3 context + band + 3 context + 2 change rows.
+    expect(find.text('34 unchanged lines'), findsOneWidget);
+    expect(view().document.getLineCount(), 11);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('diff-reveal-above-unified-2')),
+    );
+    await tester.pump();
+    expect(find.text('14 unchanged lines'), findsOneWidget);
+    expect(view().document.getLineCount(), 31);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('diff-reveal-below-unified-2')),
+    );
+    await tester.pump();
+    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(view().document.getLineCount(), 44);
     expect(tester.takeException(), isNull);
   });
 }

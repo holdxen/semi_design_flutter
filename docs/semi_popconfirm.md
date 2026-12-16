@@ -34,6 +34,8 @@ SemiPopconfirm(
 | `arrowPointAtCenter` | 箭头指向触发物中心 | false |
 | `spacing` | 触发物与气泡间距（缺省 `showArrow ? 10 : 4`，Popover `numbers.SPACING_WITH_ARROW/SPACING`） | null |
 | `autoAdjustOverflow` / `clickToHide` / `closeOnEsc` / `onEscKeyDown` / `onClickOutSide` / `motion` / `zIndex` | 同 SemiTooltip 对应参数（`closeOnEsc` 默认 true、`zIndex` 1030 仅 API 兼容） | — |
+| `condition` | 同 SemiTooltip：为 false 时触发事件不显示；受控 `visible` 仍按 prop 显示 | `true` |
+| `afterClose` | 同 SemiTooltip：离场动画结束/Overlay 条目移除后回调一次；dispose 不回调 | null |
 
 ## 行为
 

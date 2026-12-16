@@ -1,0 +1,222 @@
+{
+  "schema": "monaco-behavior-scenarios/v1",
+  "family": "diff",
+  "title": "Diff algorithms behavior (DefaultLinesDiffComputer / LegacyLinesDiffComputer / LCS)",
+  "auditEntries": [
+    "MON-CORE-10"
+  ],
+  "upstreamSources": {
+    "vscode": [
+      "src/vs/base/common/diff/diff.ts",
+      "src/vs/base/common/diff/diffChange.ts",
+      "src/vs/editor/common/diff/defaultLinesDiffComputer/defaultLinesDiffComputer.ts",
+      "src/vs/editor/common/diff/defaultLinesDiffComputer/computeMovedLines.ts",
+      "src/vs/editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.ts",
+      "src/vs/editor/common/diff/legacyLinesDiffComputer.ts",
+      "src/vs/editor/common/diff/linesDiffComputer.ts",
+      "src/vs/editor/common/diff/rangeMapping.ts"
+    ],
+    "monaco": [
+      "src/features/diffEditor/register.js"
+    ]
+  },
+  "notes": [
+    "Scenarios drive the upstream classes exported by the pinned Monaco checkout's monaco-editor-core ESM build: DefaultLinesDiffComputer, LegacyLinesDiffComputer and stringDiff (base Myers LCS). No expectation is derived from the Dart implementation.",
+    "Documents are split on '\\n' on both sides (original.split('\\n') / modified.split('\\n')); an empty document is therefore one empty line, exactly as the upstream computers receive it.",
+    "All algorithm options are stated explicitly in every scenario: default/legacy use {ignoreTrimWhitespace, maxComputationTimeMs, computeMoves, extendToSubwords}; lcs uses {pretty} (the third argument of upstream stringDiff).",
+    "Ranges use 1-based line numbers (LineRange is [startLineNumber, endLineNumberExclusive)) and 1-based UTF-16 columns (Monaco Range), matching Dart Range/LineRange directly.",
+    "Timeout scenarios (maxComputationTimeMs > 0) are intentionally absent because hitTimeout depends on wall-clock scheduling; all scenarios use maxComputationTimeMs=0 (infinite timeout).",
+    "The move-detection scenarios use a long two-block swap so upstream's computeMovedLines similarity/length thresholds are actually crossed; short moves are filtered out upstream."
+  ],
+  "scenarios": [
+    {
+      "id": "default.identical",
+      "description": "Identical documents produce no changes, no moves and no timeout.",
+      "algorithm": "default",
+      "original": "alpha\nbeta\ngamma",
+      "modified": "alpha\nbeta\ngamma",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.replace-one-line",
+      "description": "Replacing one line reports the line change plus an inner character range for the changed word.",
+      "algorithm": "default",
+      "original": "alpha\nbeta\ngamma",
+      "modified": "alpha\nBETA\ngamma",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.insert-at-start",
+      "description": "Inserting a line at the top reports an empty original line range at line 1 and a modified range of 1:3.",
+      "algorithm": "default",
+      "original": "alpha\nbeta",
+      "modified": "zero\nalpha\nbeta",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.delete-at-end",
+      "description": "Deleting trailing lines reports an empty modified line range at the end of the shorter document.",
+      "algorithm": "default",
+      "original": "alpha\nbeta\ngamma",
+      "modified": "alpha",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.change-block",
+      "description": "An import insertion plus two changed print lines produces multiple line changes with inner character changes.",
+      "algorithm": "default",
+      "original": "import a;\n\nvoid main() {\n  print(1);\n  print(2);\n}",
+      "modified": "import a;\nimport b;\n\nvoid main() {\n  print(2);\n  print(3);\n}",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.whitespace-ignored",
+      "description": "With ignoreTrimWhitespace=true, a change consisting only of leading indentation is not reported.",
+      "algorithm": "default",
+      "original": "alpha\n  beta\ngamma",
+      "modified": "alpha\nbeta\ngamma",
+      "options": {
+        "ignoreTrimWhitespace": true,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.whitespace-considered",
+      "description": "With ignoreTrimWhitespace=false, the same indentation change is reported as a line change with a column-level inner change.",
+      "algorithm": "default",
+      "original": "alpha\n  beta\ngamma",
+      "modified": "alpha\nbeta\ngamma",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.move-block",
+      "description": "Swapping two long line blocks makes computeMoves report a moved-text mapping from the original first block to the modified second block.",
+      "algorithm": "default",
+      "original": "first line one\nfirst line two\nfirst line three\nfirst line four\nsecond line one\nsecond line two\nsecond line three\nsecond line four",
+      "modified": "second line one\nsecond line two\nsecond line three\nsecond line four\nfirst line one\nfirst line two\nfirst line three\nfirst line four",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": true,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.empty-original",
+      "description": "Diffing an empty original document against a non-empty modified document reports one change covering the whole modified document.",
+      "algorithm": "default",
+      "original": "",
+      "modified": "a\nb\nc",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "default.unicode-change",
+      "description": "Changing a string literal from ASCII to CJK text reports UTF-16 column ranges (two code units per CJK character).",
+      "algorithm": "default",
+      "original": "const s = \"hi\";\nx",
+      "modified": "const s = \"你好\";\nx",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "legacy.replace-one-line",
+      "description": "The legacy diff computer reports the same single-line replacement and inner character change.",
+      "algorithm": "legacy",
+      "original": "alpha\nbeta\ngamma",
+      "modified": "alpha\nBETA\ngamma",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "legacy.char-change",
+      "description": "The legacy diff computer reports a word insertion inside a single line as an inner character change.",
+      "algorithm": "legacy",
+      "original": "hello world",
+      "modified": "hello brave world",
+      "options": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "legacy.whitespace-ignored",
+      "description": "With ignoreTrimWhitespace=true, the legacy computer also ignores indentation-only changes.",
+      "algorithm": "legacy",
+      "original": "alpha\n  beta\ngamma",
+      "modified": "alpha\nbeta\ngamma",
+      "options": {
+        "ignoreTrimWhitespace": true,
+        "maxComputationTimeMs": 0,
+        "computeMoves": false,
+        "extendToSubwords": false
+      }
+    },
+    {
+      "id": "lcs.pretty",
+      "description": "Base Myers LCS with pretty=true reports character changes for a word substitution in a single line.",
+      "algorithm": "lcs",
+      "original": "the quick brown fox",
+      "modified": "the slow red fox",
+      "options": {
+        "pretty": true
+      }
+    },
+    {
+      "id": "lcs.surrogate",
+      "description": "Base Myers LCS works on UTF-16 code units: replacing one emoji reports the differing low surrogate at index 2 (length 1).",
+      "algorithm": "lcs",
+      "original": "a😀b",
+      "modified": "a😁b",
+      "options": {
+        "pretty": true
+      }
+    }
+  ]
+}

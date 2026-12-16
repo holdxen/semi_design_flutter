@@ -24,6 +24,7 @@ import 'dart:ui' show Canvas, Rect, Size;
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'view_layout.dart';
 import 'view_model.dart';
 
 /// The layers this editor paints, in ascending paint order.
@@ -71,6 +72,7 @@ class EditorLayerGeometry {
     required this.firstVisibleLine,
     required this.lastVisibleLine,
     this.columnOffset,
+    this.layout,
   });
 
   /// The editor's box.
@@ -82,6 +84,11 @@ class EditorLayerGeometry {
   /// Horizontal scroll position in pixels.
   final double scrollLeft;
 
+  /// Default row height.
+  ///
+  /// With a per-frame [layout] the height of a specific row is
+  /// [lineHeightFor]; this field remains the default (and the only height on
+  /// the fixed-height fast path).
   final double lineHeight;
   final double charWidth;
 
@@ -105,9 +112,30 @@ class EditorLayerGeometry {
   /// Null means "monospace is exact", which is the common case and costs nothing.
   final double Function(int lineNumber, int column)? columnOffset;
 
+  /// The vertical layout this geometry was derived from (WP3).
+  ///
+  /// When supplied, vertical queries delegate to it, so layers that ask
+  /// [lineTop] / [lineHeightFor] see the same custom row heights and view zone
+  /// offsets as the rows. Null keeps the legacy fixed-height arithmetic, which
+  /// is what standalone `EditorLayerGeometry` constructions (tests, previews)
+  /// rely on.
+  final ViewLayout? layout;
+
   /// Vertical offset of a model line's top edge, in canvas coordinates.
-  double lineTop(int lineNumber) =>
-      paddingTop + (lineNumber - 1) * lineHeight - scrollTop;
+  ///
+  /// With a [layout] this is `ViewLayout.lineTop` (which includes padding,
+  /// custom heights and any view zones above the line) minus the scroll offset.
+  double lineTop(int lineNumber) {
+    final ViewLayout? resolved = layout;
+    if (resolved != null) return resolved.lineTop(lineNumber) - scrollTop;
+    return paddingTop + (lineNumber - 1) * lineHeight - scrollTop;
+  }
+
+  /// 1:1: `getLineHeightForLineNumber` — the resolved height of [lineNumber].
+  ///
+  /// Delegates to [layout] when present; otherwise every row has [lineHeight].
+  double lineHeightFor(int lineNumber) =>
+      layout?.lineHeightFor(lineNumber) ?? lineHeight;
 
   /// Horizontal offset of a column's left edge, in canvas coordinates.
   ///

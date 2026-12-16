@@ -1,0 +1,933 @@
+{
+  "schema": "monaco-behavior-reference/v1",
+  "family": "tokenization",
+  "generatedAt": "2026-12-16T18:24:08.996Z",
+  "generator": "tool/monaco_behavior/capture_behavior.mjs",
+  "upstream": {
+    "monacoVersion": "0.57.0",
+    "monacoCoreVersion": "0.56.0-dev-20260625",
+    "monacoCommit": "85549d055d7",
+    "vscodeCommit": "bfbf12b35b9",
+    "platform": "mac",
+    "browser": "158.0.8127.37",
+    "node": "v26.11.1",
+    "playwright": "1.56.1"
+  },
+  "scenarios": {
+    "typescript.const-assignment": {
+      "description": "TypeScript: `const` is a keyword, `x` an identifier, `42` a number, `=` and `;` plain delimiters, and whitespace is text.",
+      "input": {
+        "languageId": "typescript",
+        "text": "const x = 42;"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 5,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "text"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "text"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 10,
+                "type": "text"
+              },
+              {
+                "startIndex": 10,
+                "endIndex": 12,
+                "type": "number"
+              },
+              {
+                "startIndex": 12,
+                "endIndex": 13,
+                "type": "delimiter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "typescript.var-string-assignment": {
+      "description": "TypeScript: `var` is a keyword and the double-quoted string literal (including quotes) is one string token.",
+      "input": {
+        "languageId": "typescript",
+        "text": "var s = \"hi\";"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 3,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 3,
+                "endIndex": 4,
+                "type": "text"
+              },
+              {
+                "startIndex": 4,
+                "endIndex": 5,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "text"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "text"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 12,
+                "type": "string"
+              },
+              {
+                "startIndex": 12,
+                "endIndex": 13,
+                "type": "delimiter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "typescript.binary-expression": {
+      "description": "TypeScript: identifiers around `+` are identifier tokens and `+` is a plain delimiter token.",
+      "input": {
+        "languageId": "typescript",
+        "text": "a + b"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 1,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 2,
+                "type": "text"
+              },
+              {
+                "startIndex": 2,
+                "endIndex": 3,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 3,
+                "endIndex": 4,
+                "type": "text"
+              },
+              {
+                "startIndex": 4,
+                "endIndex": 5,
+                "type": "identifier"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "typescript.string-concatenation": {
+      "description": "TypeScript: single- and double-quoted string literals are string tokens and `+` is a plain delimiter.",
+      "input": {
+        "languageId": "typescript",
+        "text": "'hello' + \"world\""
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 7,
+                "type": "string"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "text"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 10,
+                "type": "text"
+              },
+              {
+                "startIndex": 10,
+                "endIndex": 17,
+                "type": "string"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "javascript.var-assignment": {
+      "description": "JavaScript: `var` is a keyword, `x` an identifier and `1` a number (JavaScript postfix stripped from keyword.js/identifier.js/number.js).",
+      "input": {
+        "languageId": "javascript",
+        "text": "var x = 1;"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 3,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 3,
+                "endIndex": 4,
+                "type": "text"
+              },
+              {
+                "startIndex": 4,
+                "endIndex": 5,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "text"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "text"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "number"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 10,
+                "type": "delimiter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "json.scalar-number": {
+      "description": "JSON: a numeric scalar is tokenized as a number (number.json with the json postfix stripped).",
+      "input": {
+        "languageId": "json",
+        "text": "42"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 2,
+                "type": "number"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "typescript.line-comment": {
+      "description": "TypeScript: everything after `//` on the line is one comment token, not delimiter/identifier tokens.",
+      "input": {
+        "languageId": "typescript",
+        "text": "const x = 1; // note"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 5,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "text"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "text"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 10,
+                "type": "text"
+              },
+              {
+                "startIndex": 10,
+                "endIndex": 11,
+                "type": "number"
+              },
+              {
+                "startIndex": 11,
+                "endIndex": 12,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 12,
+                "endIndex": 13,
+                "type": "text"
+              },
+              {
+                "startIndex": 13,
+                "endIndex": 20,
+                "type": "comment"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "typescript.block-comment-multiline": {
+      "description": "TypeScript: a block comment keeps comment state across lines, so line 1 and line 2 are each one comment token and line 3 tokenizes normally.",
+      "input": {
+        "languageId": "typescript",
+        "text": "/* block\ncomment */\nconst x = 1;"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 8,
+                "type": "comment"
+              }
+            ]
+          },
+          {
+            "lineNumber": 2,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 10,
+                "type": "comment"
+              }
+            ]
+          },
+          {
+            "lineNumber": 3,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 5,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "text"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "text"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 10,
+                "type": "text"
+              },
+              {
+                "startIndex": 10,
+                "endIndex": 11,
+                "type": "number"
+              },
+              {
+                "startIndex": 11,
+                "endIndex": 12,
+                "type": "delimiter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "typescript.control-flow": {
+      "description": "TypeScript: parentheses use delimiter.parenthesis and braces use delimiter.bracket token types (not the generic delimiter class).",
+      "input": {
+        "languageId": "typescript",
+        "text": "if (x) { return 1; }"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 2,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 2,
+                "endIndex": 3,
+                "type": "text"
+              },
+              {
+                "startIndex": 3,
+                "endIndex": 4,
+                "type": "delimiter.parenthesis"
+              },
+              {
+                "startIndex": 4,
+                "endIndex": 5,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "delimiter.parenthesis"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "text"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "delimiter.bracket"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "text"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 15,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 15,
+                "endIndex": 16,
+                "type": "text"
+              },
+              {
+                "startIndex": 16,
+                "endIndex": 17,
+                "type": "number"
+              },
+              {
+                "startIndex": 17,
+                "endIndex": 18,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 18,
+                "endIndex": 19,
+                "type": "text"
+              },
+              {
+                "startIndex": 19,
+                "endIndex": 20,
+                "type": "delimiter.bracket"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "typescript.type-annotation": {
+      "description": "TypeScript: the built-in type `number` in a type annotation is tokenized as keyword, while `:` and `=` are plain delimiters.",
+      "input": {
+        "languageId": "typescript",
+        "text": "const x: number = 42;"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 5,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "text"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "text"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 15,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 15,
+                "endIndex": 16,
+                "type": "text"
+              },
+              {
+                "startIndex": 16,
+                "endIndex": 17,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 17,
+                "endIndex": 18,
+                "type": "text"
+              },
+              {
+                "startIndex": 18,
+                "endIndex": 20,
+                "type": "number"
+              },
+              {
+                "startIndex": 20,
+                "endIndex": 21,
+                "type": "delimiter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "javascript.function-declaration": {
+      "description": "JavaScript: `function` is a keyword, `return` a keyword, parentheses use delimiter.parenthesis and braces use delimiter.bracket.",
+      "input": {
+        "languageId": "javascript",
+        "text": "function f(a) { return a + 1; }"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 8,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "text"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 10,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 10,
+                "endIndex": 11,
+                "type": "delimiter.parenthesis"
+              },
+              {
+                "startIndex": 11,
+                "endIndex": 12,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 12,
+                "endIndex": 13,
+                "type": "delimiter.parenthesis"
+              },
+              {
+                "startIndex": 13,
+                "endIndex": 14,
+                "type": "text"
+              },
+              {
+                "startIndex": 14,
+                "endIndex": 15,
+                "type": "delimiter.bracket"
+              },
+              {
+                "startIndex": 15,
+                "endIndex": 16,
+                "type": "text"
+              },
+              {
+                "startIndex": 16,
+                "endIndex": 22,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 22,
+                "endIndex": 23,
+                "type": "text"
+              },
+              {
+                "startIndex": 23,
+                "endIndex": 24,
+                "type": "identifier"
+              },
+              {
+                "startIndex": 24,
+                "endIndex": 25,
+                "type": "text"
+              },
+              {
+                "startIndex": 25,
+                "endIndex": 26,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 26,
+                "endIndex": 27,
+                "type": "text"
+              },
+              {
+                "startIndex": 27,
+                "endIndex": 28,
+                "type": "number"
+              },
+              {
+                "startIndex": 28,
+                "endIndex": 29,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 29,
+                "endIndex": 30,
+                "type": "text"
+              },
+              {
+                "startIndex": 30,
+                "endIndex": 31,
+                "type": "delimiter.bracket"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "css.rule": {
+      "description": "CSS: the selector is a tag token, the property an attribute.name token, `#fff` an attribute.value.hex token and braces delimiter.bracket tokens.",
+      "input": {
+        "languageId": "css",
+        "text": ".a { color: #fff; }"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 2,
+                "type": "tag"
+              },
+              {
+                "startIndex": 2,
+                "endIndex": 3,
+                "type": "text"
+              },
+              {
+                "startIndex": 3,
+                "endIndex": 4,
+                "type": "delimiter.bracket"
+              },
+              {
+                "startIndex": 4,
+                "endIndex": 5,
+                "type": "text"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 11,
+                "type": "attribute.name"
+              },
+              {
+                "startIndex": 11,
+                "endIndex": 12,
+                "type": "text"
+              },
+              {
+                "startIndex": 12,
+                "endIndex": 16,
+                "type": "attribute.value.hex"
+              },
+              {
+                "startIndex": 16,
+                "endIndex": 17,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 17,
+                "endIndex": 18,
+                "type": "text"
+              },
+              {
+                "startIndex": 18,
+                "endIndex": 19,
+                "type": "delimiter.bracket"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "html.element": {
+      "description": "HTML: tag names are tag tokens, the attribute name is attribute.name, the quoted value is attribute.value and angle brackets are delimiters.",
+      "input": {
+        "languageId": "html",
+        "text": "<div class=\"x\">hi</div>"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 1,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 4,
+                "type": "tag"
+              },
+              {
+                "startIndex": 4,
+                "endIndex": 5,
+                "type": "text"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 10,
+                "type": "attribute.name"
+              },
+              {
+                "startIndex": 10,
+                "endIndex": 11,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 11,
+                "endIndex": 14,
+                "type": "attribute.value"
+              },
+              {
+                "startIndex": 14,
+                "endIndex": 15,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 15,
+                "endIndex": 17,
+                "type": "text"
+              },
+              {
+                "startIndex": 17,
+                "endIndex": 19,
+                "type": "delimiter"
+              },
+              {
+                "startIndex": 19,
+                "endIndex": 22,
+                "type": "tag"
+              },
+              {
+                "startIndex": 22,
+                "endIndex": 23,
+                "type": "delimiter"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "json.object": {
+      "description": "JSON: object keys are string.key, colons/commas are delimiter.colon/delimiter.comma and braces are delimiter.bracket tokens.",
+      "input": {
+        "languageId": "json",
+        "text": "{\"a\": 1, \"b\": true}"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 1,
+                "type": "delimiter.bracket"
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 4,
+                "type": "string.key"
+              },
+              {
+                "startIndex": 4,
+                "endIndex": 5,
+                "type": "delimiter.colon"
+              },
+              {
+                "startIndex": 5,
+                "endIndex": 6,
+                "type": "text"
+              },
+              {
+                "startIndex": 6,
+                "endIndex": 7,
+                "type": "number"
+              },
+              {
+                "startIndex": 7,
+                "endIndex": 8,
+                "type": "delimiter.comma"
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 9,
+                "type": "text"
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 12,
+                "type": "string.key"
+              },
+              {
+                "startIndex": 12,
+                "endIndex": 13,
+                "type": "delimiter.colon"
+              },
+              {
+                "startIndex": 13,
+                "endIndex": 14,
+                "type": "text"
+              },
+              {
+                "startIndex": 14,
+                "endIndex": 18,
+                "type": "keyword"
+              },
+              {
+                "startIndex": 18,
+                "endIndex": 19,
+                "type": "delimiter.bracket"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "plaintext.unscoped": {
+      "description": "Plaintext has no tokenizer upstream: the whole line is one unscoped token (recorded as text), so code-like words are not split into keyword/identifier/number tokens.",
+      "input": {
+        "languageId": "plaintext",
+        "text": "const x = 1;"
+      },
+      "expected": {
+        "lines": [
+          {
+            "lineNumber": 1,
+            "tokens": [
+              {
+                "startIndex": 0,
+                "endIndex": 12,
+                "type": "text"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

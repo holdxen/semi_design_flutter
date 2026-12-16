@@ -1107,6 +1107,35 @@ void main() {
       await pumpHost(tester, transfer(dataSource: items()));
       expect(find.byKey(SemiTransfer.clearKey), findsNothing);
     });
+
+    testWidgets('清空按当前 data 迭代，data 中已不存在的 stale 选中项保留', (tester) async {
+      final data = ValueNotifier<List<Object>>([
+        const SemiTransferItem(key: 'a', value: 'A', label: 'Alpha'),
+        const SemiTransferItem(key: 'b', value: 'B', label: 'Beta'),
+      ]);
+      addTearDown(data.dispose);
+      final changes = <List<Object?>>[];
+      await pumpHost(
+        tester,
+        ValueListenableBuilder<List<Object>>(
+          valueListenable: data,
+          builder: (context, source, child) => transfer(
+            dataSource: source,
+            defaultValue: const ['A', 'B'],
+            onChanged: (values, _) => changes.add(values),
+          ),
+        ),
+      );
+      expect(rightLabels(tester), ['Alpha', 'Beta']);
+      // Beta no longer exists in current data; non-controlled selected state
+      // keeps it as a stale entry (upstream does not rederive on data change).
+      data.value = const [
+        SemiTransferItem(key: 'a', value: 'A', label: 'Alpha'),
+      ];
+      await tester.pumpAndSettle();
+      await tapButton(tester, SemiTransfer.clearKey);
+      expect(changes.last, ['B']);
+    });
   });
 
   group('搜索', () {

@@ -1,0 +1,5664 @@
+{
+  "meta": {
+    "schema": "monaco-json-language-reference/v1",
+    "capturedWith": "vscode-json-languageservice@5.3.11 + jsonc-parser (from monaco-editor node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "jsoncParserVersion": "3.2.1",
+    "jsonLanguageServiceVersion": "5.3.11",
+    "coordinates": "1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]",
+    "captureScript": "test/monaco/languages/json/tools/capture_upstream.mjs",
+    "notes": [
+      "Diagnostics keep upstream numeric code, message, source (null when upstream omitted it) and severity (error/warning).",
+      "JSON options are Monaco jsonDefaults: comments=error, trailingCommas=error. JSONC options are VS Code jsonc server defaults: comments=ignore, trailingCommas=warning.",
+      "Folding ranges keep upstream raw kinds: object, array, comment, region; lines are 1-based inclusive.",
+      "Symbol kinds are the upstream LSP SymbolKind names lowercased (module/string/number/array/boolean/variable).",
+      "Color schema support is upstream vscode-json-languageservice schema matching with format=color/color-hex."
+    ]
+  },
+  "validation": [
+    {
+      "name": "valid_object@json",
+      "text": "{\"name\": \"demo\", \"version\": 1, \"ok\": true, \"nil\": null}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_object@jsonc",
+      "text": "{\"name\": \"demo\", \"version\": 1, \"ok\": true, \"nil\": null}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_nested@json",
+      "text": "{\n  \"a\": {\n    \"b\": [\n      1,\n      {\n        \"c\": 2\n      }\n    ]\n  }\n}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_nested@jsonc",
+      "text": "{\n  \"a\": {\n    \"b\": [\n      1,\n      {\n        \"c\": 2\n      }\n    ]\n  }\n}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_scalar_number@json",
+      "text": "42",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_scalar_number@jsonc",
+      "text": "42",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_scalar_string@json",
+      "text": "\"hello\"",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_scalar_string@jsonc",
+      "text": "\"hello\"",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_top_array@json",
+      "text": "[1, \"two\", true, null, [], {}]",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_top_array@jsonc",
+      "text": "[1, \"two\", true, null, [], {}]",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_empty_object@json",
+      "text": "{}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_empty_object@jsonc",
+      "text": "{}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_empty_array@json",
+      "text": "[]",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "valid_empty_array@jsonc",
+      "text": "[]",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "empty@json",
+      "text": "",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "empty@jsonc",
+      "text": "",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "whitespace_only@json",
+      "text": "  \n\t\n",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "whitespace_only@jsonc",
+      "text": "  \n\t\n",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "value_expected@json",
+      "text": "{\"a\": }",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "Value expected",
+          "code": 516,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "value_expected@jsonc",
+      "text": "{\"a\": }",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "Value expected",
+          "code": 516,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "missing_comma_object@json",
+      "text": "{\"a\": 1 \"b\": 2}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "missing_comma_object@jsonc",
+      "text": "{\"a\": 1 \"b\": 2}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "missing_comma_array@json",
+      "text": "[1 2]",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            4,
+            1,
+            5
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "missing_comma_array@jsonc",
+      "text": "[1 2]",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            4,
+            1,
+            5
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "missing_colon@json",
+      "text": "{\"a\" 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "severity": "error",
+          "message": "Colon expected",
+          "code": 515,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "missing_colon@jsonc",
+      "text": "{\"a\" 1}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "severity": "error",
+          "message": "Colon expected",
+          "code": 515,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_object@json",
+      "text": "{\"a\": 1",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "Expected comma or closing brace",
+          "code": 518,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_object@jsonc",
+      "text": "{\"a\": 1",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "Expected comma or closing brace",
+          "code": 518,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_array@json",
+      "text": "[1, 2",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            6
+          ],
+          "severity": "error",
+          "message": "Expected comma or closing bracket",
+          "code": 517,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_array@jsonc",
+      "text": "[1, 2",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            6
+          ],
+          "severity": "error",
+          "message": "Expected comma or closing bracket",
+          "code": 517,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_string@json",
+      "text": "{\"a\": \"x}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "Unexpected end of string.",
+          "code": 258,
+          "source": "json"
+        },
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "Expected comma or closing brace",
+          "code": 518,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_string@jsonc",
+      "text": "{\"a\": \"x}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "Unexpected end of string.",
+          "code": 258,
+          "source": "jsonc"
+        },
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "Expected comma or closing brace",
+          "code": 518,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "trailing_comma_object@json",
+      "text": "{\"a\": 1,}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "trailing_comma_object@jsonc",
+      "text": "{\"a\": 1,}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "trailing_comma_array@json",
+      "text": "[1, 2, ]",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "severity": "error",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "trailing_comma_array@jsonc",
+      "text": "[1, 2, ]",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "comment_line@json",
+      "text": "// hi\n{\"a\": 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "error",
+          "message": "Comments are not permitted in JSON.",
+          "code": 521,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "comment_line@jsonc",
+      "text": "// hi\n{\"a\": 1}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "comment_block@json",
+      "text": "/* c */ {\"a\": 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "Comments are not permitted in JSON.",
+          "code": 521,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "comment_block@jsonc",
+      "text": "/* c */ {\"a\": 1}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "comment_trailing@json",
+      "text": "{\"a\": 1} // tail",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            17
+          ],
+          "severity": "error",
+          "message": "Comments are not permitted in JSON.",
+          "code": 521,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "comment_trailing@jsonc",
+      "text": "{\"a\": 1} // tail",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "comment_in_array@json",
+      "text": "[1, /* c */ 2]",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "Comments are not permitted in JSON.",
+          "code": 521,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "comment_in_array@jsonc",
+      "text": "[1, /* c */ 2]",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "duplicate_keys@json",
+      "text": "{\"a\": 1, \"a\": 2}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            13
+          ],
+          "severity": "warning",
+          "message": "Duplicate object key",
+          "code": 520,
+          "source": "json"
+        },
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Duplicate object key",
+          "code": 520,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "duplicate_keys@jsonc",
+      "text": "{\"a\": 1, \"a\": 2}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            13
+          ],
+          "severity": "warning",
+          "message": "Duplicate object key",
+          "code": 520,
+          "source": "jsonc"
+        },
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Duplicate object key",
+          "code": 520,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "duplicate_key_comment@json",
+      "text": "{\"//\": 1, \"//\": 2}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "duplicate_key_comment@jsonc",
+      "text": "{\"//\": 1, \"//\": 2}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "invalid_escape@json",
+      "text": "{\"a\": \"x\\q\"}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "Invalid escape character in string.",
+          "code": 261,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "invalid_escape@jsonc",
+      "text": "{\"a\": \"x\\q\"}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "Invalid escape character in string.",
+          "code": 261,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "invalid_unicode@json",
+      "text": "{\"a\": \"x\\u12\"}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            14
+          ],
+          "severity": "error",
+          "message": "Invalid unicode sequence in string.",
+          "code": 260,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "invalid_unicode@jsonc",
+      "text": "{\"a\": \"x\\u12\"}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            14
+          ],
+          "severity": "error",
+          "message": "Invalid unicode sequence in string.",
+          "code": 260,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "control_char@json",
+      "text": "{\"a\": \"x\u0001y\"}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "Invalid characters in string. Control characters must be escaped.",
+          "code": 262,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "control_char@jsonc",
+      "text": "{\"a\": \"x\u0001y\"}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "Invalid characters in string. Control characters must be escaped.",
+          "code": 262,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "trailing_garbage@json",
+      "text": "{\"a\":1} x",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "End of file expected.",
+          "code": 0,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "trailing_garbage@jsonc",
+      "text": "{\"a\":1} x",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "End of file expected.",
+          "code": 0,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "empty_key@json",
+      "text": "{\"\": 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "empty_key@jsonc",
+      "text": "{\"\": 1}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "double_comma_array@json",
+      "text": "[1,,2]",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            4,
+            1,
+            5
+          ],
+          "severity": "error",
+          "message": "Value expected",
+          "code": 516,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "double_comma_array@jsonc",
+      "text": "[1,,2]",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            4,
+            1,
+            5
+          ],
+          "severity": "error",
+          "message": "Value expected",
+          "code": 516,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "double_comma_object@json",
+      "text": "{\"a\":1,,\"b\":2}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "Property expected",
+          "code": 513,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "double_comma_object@jsonc",
+      "text": "{\"a\":1,,\"b\":2}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "Property expected",
+          "code": 513,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "single_quoted_key@json",
+      "text": "{'a': 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "error",
+          "message": "Property keys must be doublequoted",
+          "code": 528,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "single_quoted_key@jsonc",
+      "text": "{'a': 1}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "error",
+          "message": "Property keys must be doublequoted",
+          "code": 528,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "unquoted_key@json",
+      "text": "{a: 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            3
+          ],
+          "severity": "error",
+          "message": "Property keys must be doublequoted",
+          "code": 528,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "unquoted_key@jsonc",
+      "text": "{a: 1}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            3
+          ],
+          "severity": "error",
+          "message": "Property keys must be doublequoted",
+          "code": 528,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_block_comment@json",
+      "text": "{\"a\":1} /* x",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "Unexpected end of comment.",
+          "code": 257,
+          "source": "json"
+        },
+        {
+          "range": [
+            1,
+            9,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "Comments are not permitted in JSON.",
+          "code": 521,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unclosed_block_comment@jsonc",
+      "text": "{\"a\":1} /* x",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "Unexpected end of comment.",
+          "code": 257,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "bad_number_dot@json",
+      "text": "{\"a\": 1.}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "Unexpected end of number.",
+          "code": 259,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "bad_number_dot@jsonc",
+      "text": "{\"a\": 1.}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "Unexpected end of number.",
+          "code": 259,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "minus_only@json",
+      "text": "{\"a\": -}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "Value expected",
+          "code": 516,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "minus_only@jsonc",
+      "text": "{\"a\": -}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "Value expected",
+          "code": 516,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "leading_zero@json",
+      "text": "{\"a\": 01}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "leading_zero@jsonc",
+      "text": "{\"a\": 01}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "root_comma@json",
+      "text": "{\"a\":1},",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "End of file expected.",
+          "code": 0,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "root_comma@jsonc",
+      "text": "{\"a\":1},",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "End of file expected.",
+          "code": 0,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "crlf_trailing_comma@json",
+      "text": "{\r\n  \"a\": 1,\r\n  \"b\": [2, 3,]\r\n}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            13,
+            3,
+            14
+          ],
+          "severity": "error",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "crlf_trailing_comma@jsonc",
+      "text": "{\r\n  \"a\": 1,\r\n  \"b\": [2, 3,]\r\n}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            13,
+            3,
+            14
+          ],
+          "severity": "warning",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "emoji_before_error@json",
+      "text": "{\"😀\": 1 \"b\": 2}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "emoji_before_error@jsonc",
+      "text": "{\"😀\": 1 \"b\": 2}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "Expected comma",
+          "code": 514,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "multiline_error_positions@json",
+      "text": "{\n  \"a\": 1,\n  \"b\": [2, 3,]\n}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            13,
+            3,
+            14
+          ],
+          "severity": "error",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "multiline_error_positions@jsonc",
+      "text": "{\n  \"a\": 1,\n  \"b\": [2, 3,]\n}",
+      "languageId": "jsonc",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            13,
+            3,
+            14
+          ],
+          "severity": "warning",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "jsonc"
+        }
+      ]
+    },
+    {
+      "name": "allow_comments_false",
+      "text": "// hi\n{\"a\": 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": false,
+        "comments": null,
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "error",
+          "message": "Comments are not permitted in JSON.",
+          "code": 521,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "comments_warning",
+      "text": "// hi\n{\"a\": 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "warning",
+        "trailingCommas": "error"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "Comments are not permitted in JSON.",
+          "code": 521,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "comments_ignore",
+      "text": "// hi\n{\"a\": 1}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "ignore",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "trailing_commas_ignore",
+      "text": "{\"a\": 1,}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "ignore"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "trailing_commas_warning",
+      "text": "{\"a\": 1,}",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "warning"
+      },
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "validate_false",
+      "text": "{\"a\": }",
+      "languageId": "json",
+      "options": {
+        "validate": false,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error"
+      },
+      "diagnostics": []
+    }
+  ],
+  "formatting": [
+    {
+      "name": "compact_default",
+      "text": "{\"a\":1,\"b\":[2,3],\"c\":{\"d\":\"x\"}}",
+      "range": null,
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            13,
+            1,
+            13
+          ],
+          "newText": "\n        "
+        },
+        {
+          "range": [
+            1,
+            15,
+            1,
+            15
+          ],
+          "newText": "\n        "
+        },
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            18,
+            1,
+            18
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            22,
+            1,
+            22
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            23,
+            1,
+            23
+          ],
+          "newText": "\n        "
+        },
+        {
+          "range": [
+            1,
+            27,
+            1,
+            27
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            30,
+            1,
+            30
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            31,
+            1,
+            31
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n    \"a\": 1,\n    \"b\": [\n        2,\n        3\n    ],\n    \"c\": {\n        \"d\": \"x\"\n    }\n}"
+    },
+    {
+      "name": "compact_two_spaces",
+      "text": "{\"a\":1,\"b\":[2,3],\"c\":{\"d\":\"x\"}}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            13,
+            1,
+            13
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            15,
+            1,
+            15
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            18,
+            1,
+            18
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            22,
+            1,
+            22
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            23,
+            1,
+            23
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            27,
+            1,
+            27
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            30,
+            1,
+            30
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            31,
+            1,
+            31
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n  \"a\": 1,\n  \"b\": [\n    2,\n    3\n  ],\n  \"c\": {\n    \"d\": \"x\"\n  }\n}"
+    },
+    {
+      "name": "messy_two_spaces",
+      "text": "{\n \"a\" : 1,\n    \"b\": [ 1,2, 3 ],\n \"empty\": {},\n \"arr\": []\n}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            2,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            2,
+            5,
+            2,
+            6
+          ],
+          "newText": ""
+        },
+        {
+          "range": [
+            2,
+            10,
+            3,
+            5
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            3,
+            11,
+            3,
+            12
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            3,
+            14,
+            3,
+            14
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            3,
+            16,
+            3,
+            17
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            3,
+            18,
+            3,
+            19
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            3,
+            21,
+            4,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            4,
+            14,
+            5,
+            2
+          ],
+          "newText": "\n  "
+        }
+      ],
+      "result": "{\n  \"a\": 1,\n  \"b\": [\n    1,\n    2,\n    3\n  ],\n  \"empty\": {},\n  \"arr\": []\n}"
+    },
+    {
+      "name": "comments_two_spaces",
+      "text": "{\n// lead\n\"a\": 1, /* inline */\n\"b\": [1, 2] // tail\n}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            2,
+            1
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            2,
+            8,
+            3,
+            1
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            3,
+            21,
+            4,
+            1
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            4,
+            7,
+            4,
+            7
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            10
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            4,
+            11,
+            4,
+            11
+          ],
+          "newText": "\n  "
+        }
+      ],
+      "result": "{\n  // lead\n  \"a\": 1, /* inline */\n  \"b\": [\n    1,\n    2\n  ] // tail\n}"
+    },
+    {
+      "name": "strings_preserved",
+      "text": "{\"quote\": \"a,b:c { [ ] }\", \"escaped\": \"x\\\"y\", \"unicode\": \"\\u00e9\", \"url\": \"http://x/y\"}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            27,
+            1,
+            28
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            46,
+            1,
+            47
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            67,
+            1,
+            68
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            87,
+            1,
+            87
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n  \"quote\": \"a,b:c { [ ] }\",\n  \"escaped\": \"x\\\"y\",\n  \"unicode\": \"\\u00e9\",\n  \"url\": \"http://x/y\"\n}"
+    },
+    {
+      "name": "key_order_preserved",
+      "text": "{\"z\":1,\"a\":2,\"m\":3}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            14,
+            1,
+            14
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            18,
+            1,
+            18
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            19,
+            1,
+            19
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n  \"z\": 1,\n  \"a\": 2,\n  \"m\": 3\n}"
+    },
+    {
+      "name": "crlf_preserved",
+      "text": "{\r\n\"a\":1,\r\n\"b\":[1,2]\r\n}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            2,
+            1
+          ],
+          "newText": "\r\n  "
+        },
+        {
+          "range": [
+            2,
+            5,
+            2,
+            5
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            2,
+            7,
+            3,
+            1
+          ],
+          "newText": "\r\n  "
+        },
+        {
+          "range": [
+            3,
+            5,
+            3,
+            5
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            3,
+            6,
+            3,
+            6
+          ],
+          "newText": "\r\n    "
+        },
+        {
+          "range": [
+            3,
+            8,
+            3,
+            8
+          ],
+          "newText": "\r\n    "
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            9
+          ],
+          "newText": "\r\n  "
+        }
+      ],
+      "result": "{\r\n  \"a\": 1,\r\n  \"b\": [\r\n    1,\r\n    2\r\n  ]\r\n}"
+    },
+    {
+      "name": "tabs_when_insert_spaces_false",
+      "text": "{\"a\":1,\"b\":[2,3]}",
+      "range": null,
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": false,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n\t"
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "newText": "\n\t"
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            13,
+            1,
+            13
+          ],
+          "newText": "\n\t\t"
+        },
+        {
+          "range": [
+            1,
+            15,
+            1,
+            15
+          ],
+          "newText": "\n\t\t"
+        },
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "newText": "\n\t"
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            17
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n\t\"a\": 1,\n\t\"b\": [\n\t\t2,\n\t\t3\n\t]\n}"
+    },
+    {
+      "name": "tab4",
+      "text": "{\"a\":1,\"b\":[2,3]}",
+      "range": null,
+      "options": {
+        "tabSize": 4,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            13,
+            1,
+            13
+          ],
+          "newText": "\n        "
+        },
+        {
+          "range": [
+            1,
+            15,
+            1,
+            15
+          ],
+          "newText": "\n        "
+        },
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            17
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n    \"a\": 1,\n    \"b\": [\n        2,\n        3\n    ]\n}"
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [],
+      "result": ""
+    },
+    {
+      "name": "whitespace_only",
+      "text": "   ",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [],
+      "result": "   "
+    },
+    {
+      "name": "empty_object",
+      "text": "{}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [],
+      "result": "{}"
+    },
+    {
+      "name": "empty_array",
+      "text": "[]",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [],
+      "result": "[]"
+    },
+    {
+      "name": "unclosed_container",
+      "text": "{\"a\": [1, 2",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "newText": "\n    "
+        }
+      ],
+      "result": "{\n  \"a\": [\n    1,\n    2"
+    },
+    {
+      "name": "invalid_token_partial",
+      "text": "{\"a\": }",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n  \"a\":\n}"
+    },
+    {
+      "name": "insert_final_newline",
+      "text": "{\"a\":1}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": true,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            7,
+            1,
+            7
+          ],
+          "newText": "\n"
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n  \"a\": 1\n}\n"
+    },
+    {
+      "name": "insert_final_newline_already",
+      "text": "{\"a\":1}\n",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": true,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            7,
+            1,
+            7
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n  \"a\": 1\n}\n"
+    },
+    {
+      "name": "keep_lines",
+      "text": "{\"a\":1,\n\"b\":[2,3]}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            6,
+            1,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            1,
+            8,
+            2,
+            1
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            2,
+            5,
+            2,
+            5
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            2,
+            6,
+            2,
+            6
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            2,
+            8,
+            2,
+            8
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            9
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            2,
+            10,
+            2,
+            10
+          ],
+          "newText": " "
+        }
+      ],
+      "result": "{ \"a\": 1,\n  \"b\": [ 2, 3 ] }"
+    },
+    {
+      "name": "trailing_comma_kept",
+      "text": "{\"a\": 1, \"b\": [2, 3,]}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            18,
+            1,
+            19
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            1,
+            21,
+            1,
+            21
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            1,
+            22,
+            1,
+            22
+          ],
+          "newText": "\n"
+        }
+      ],
+      "result": "{\n  \"a\": 1,\n  \"b\": [\n    2,\n    3,\n  ]\n}"
+    },
+    {
+      "name": "allman_braces",
+      "text": "{\n\"a\":\n{\n\"b\":\n[\n1\n]\n}\n}",
+      "range": null,
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            2,
+            2,
+            1
+          ],
+          "newText": "\n  "
+        },
+        {
+          "range": [
+            2,
+            5,
+            3,
+            1
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            3,
+            2,
+            4,
+            1
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            4,
+            5,
+            5,
+            1
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            5,
+            2,
+            6,
+            1
+          ],
+          "newText": "\n      "
+        },
+        {
+          "range": [
+            6,
+            2,
+            7,
+            1
+          ],
+          "newText": "\n    "
+        },
+        {
+          "range": [
+            7,
+            2,
+            8,
+            1
+          ],
+          "newText": "\n  "
+        }
+      ],
+      "result": "{\n  \"a\": {\n    \"b\": [\n      1\n    ]\n  }\n}"
+    },
+    {
+      "name": "range_basic",
+      "text": "{\n\"a\":1,\n\"b\":{\"c\":2}\n}",
+      "range": [
+        2,
+        1,
+        3,
+        10
+      ],
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            2,
+            5,
+            2,
+            5
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            3,
+            5,
+            3,
+            5
+          ],
+          "newText": " "
+        },
+        {
+          "range": [
+            3,
+            6,
+            3,
+            6
+          ],
+          "newText": "\n  "
+        }
+      ],
+      "result": "{\n\"a\": 1,\n\"b\": {\n  \"c\":2}\n}"
+    },
+    {
+      "name": "range_indented",
+      "text": "{\n  \"a\": {\n    \"b\": 1,\n    \"c\": [1, 2]\n  }\n}",
+      "range": [
+        3,
+        1,
+        4,
+        16
+      ],
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            4,
+            11,
+            4,
+            11
+          ],
+          "newText": "\n      "
+        },
+        {
+          "range": [
+            4,
+            13,
+            4,
+            14
+          ],
+          "newText": "\n      "
+        },
+        {
+          "range": [
+            4,
+            15,
+            4,
+            15
+          ],
+          "newText": "\n    "
+        }
+      ],
+      "result": "{\n  \"a\": {\n    \"b\": 1,\n    \"c\": [\n      1,\n      2\n    ]\n  }\n}"
+    },
+    {
+      "name": "range_single_line",
+      "text": "{\n\"a\":1,\n\"b\":2\n}",
+      "range": [
+        2,
+        1,
+        2,
+        5
+      ],
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [],
+      "result": "{\n\"a\":1,\n\"b\":2\n}"
+    },
+    {
+      "name": "range_partial_invalid",
+      "text": "{\n  \"a\": {\n    \"b\": \n  }\n}",
+      "range": [
+        2,
+        1,
+        4,
+        4
+      ],
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "insertFinalNewline": false,
+        "keepLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            3,
+            9,
+            4,
+            3
+          ],
+          "newText": "\n  "
+        }
+      ],
+      "result": "{\n  \"a\": {\n    \"b\":\n  }\n}"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "nested",
+      "text": "{\n  \"name\": \"demo\",\n  \"version\": 1,\n  \"ok\": true,\n  \"nil\": null,\n  \"emptyObj\": {},\n  \"emptyArr\": [],\n  \"nested\": {\n    \"child\": \"v\",\n    \"list\": [\n      {\"id\": 1},\n      2,\n      [3, 4]\n    ]\n  },\n  \"arr\": [\"a\", \"b\"],\n  \"\": \"empty key\",\n  \"space key\": 1,\n  \"multi\\nline\": 2\n}",
+      "symbols": [
+        {
+          "name": "name",
+          "detail": "demo",
+          "kind": "string",
+          "range": [
+            2,
+            3,
+            2,
+            17
+          ],
+          "selectionRange": [
+            2,
+            3,
+            2,
+            9
+          ],
+          "children": []
+        },
+        {
+          "name": "version",
+          "detail": "1",
+          "kind": "number",
+          "range": [
+            3,
+            3,
+            3,
+            15
+          ],
+          "selectionRange": [
+            3,
+            3,
+            3,
+            12
+          ],
+          "children": []
+        },
+        {
+          "name": "ok",
+          "detail": "true",
+          "kind": "boolean",
+          "range": [
+            4,
+            3,
+            4,
+            13
+          ],
+          "selectionRange": [
+            4,
+            3,
+            4,
+            7
+          ],
+          "children": []
+        },
+        {
+          "name": "nil",
+          "detail": "null",
+          "kind": "variable",
+          "range": [
+            5,
+            3,
+            5,
+            14
+          ],
+          "selectionRange": [
+            5,
+            3,
+            5,
+            8
+          ],
+          "children": []
+        },
+        {
+          "name": "emptyObj",
+          "detail": "{}",
+          "kind": "module",
+          "range": [
+            6,
+            3,
+            6,
+            17
+          ],
+          "selectionRange": [
+            6,
+            3,
+            6,
+            13
+          ],
+          "children": []
+        },
+        {
+          "name": "emptyArr",
+          "detail": "[]",
+          "kind": "array",
+          "range": [
+            7,
+            3,
+            7,
+            17
+          ],
+          "selectionRange": [
+            7,
+            3,
+            7,
+            13
+          ],
+          "children": []
+        },
+        {
+          "name": "nested",
+          "detail": null,
+          "kind": "module",
+          "range": [
+            8,
+            3,
+            15,
+            4
+          ],
+          "selectionRange": [
+            8,
+            3,
+            8,
+            11
+          ],
+          "children": [
+            {
+              "name": "child",
+              "detail": "v",
+              "kind": "string",
+              "range": [
+                9,
+                5,
+                9,
+                17
+              ],
+              "selectionRange": [
+                9,
+                5,
+                9,
+                12
+              ],
+              "children": []
+            },
+            {
+              "name": "list",
+              "detail": null,
+              "kind": "array",
+              "range": [
+                10,
+                5,
+                14,
+                6
+              ],
+              "selectionRange": [
+                10,
+                5,
+                10,
+                11
+              ],
+              "children": [
+                {
+                  "name": "0",
+                  "detail": null,
+                  "kind": "module",
+                  "range": [
+                    11,
+                    7,
+                    11,
+                    16
+                  ],
+                  "selectionRange": [
+                    11,
+                    7,
+                    11,
+                    16
+                  ],
+                  "children": [
+                    {
+                      "name": "id",
+                      "detail": "1",
+                      "kind": "number",
+                      "range": [
+                        11,
+                        8,
+                        11,
+                        15
+                      ],
+                      "selectionRange": [
+                        11,
+                        8,
+                        11,
+                        12
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "name": "1",
+                  "detail": null,
+                  "kind": "number",
+                  "range": [
+                    12,
+                    7,
+                    12,
+                    8
+                  ],
+                  "selectionRange": [
+                    12,
+                    7,
+                    12,
+                    8
+                  ],
+                  "children": []
+                },
+                {
+                  "name": "2",
+                  "detail": null,
+                  "kind": "array",
+                  "range": [
+                    13,
+                    7,
+                    13,
+                    13
+                  ],
+                  "selectionRange": [
+                    13,
+                    7,
+                    13,
+                    13
+                  ],
+                  "children": [
+                    {
+                      "name": "0",
+                      "detail": null,
+                      "kind": "number",
+                      "range": [
+                        13,
+                        8,
+                        13,
+                        9
+                      ],
+                      "selectionRange": [
+                        13,
+                        8,
+                        13,
+                        9
+                      ],
+                      "children": []
+                    },
+                    {
+                      "name": "1",
+                      "detail": null,
+                      "kind": "number",
+                      "range": [
+                        13,
+                        11,
+                        13,
+                        12
+                      ],
+                      "selectionRange": [
+                        13,
+                        11,
+                        13,
+                        12
+                      ],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "arr",
+          "detail": null,
+          "kind": "array",
+          "range": [
+            16,
+            3,
+            16,
+            20
+          ],
+          "selectionRange": [
+            16,
+            3,
+            16,
+            8
+          ],
+          "children": [
+            {
+              "name": "0",
+              "detail": null,
+              "kind": "string",
+              "range": [
+                16,
+                11,
+                16,
+                14
+              ],
+              "selectionRange": [
+                16,
+                11,
+                16,
+                14
+              ],
+              "children": []
+            },
+            {
+              "name": "1",
+              "detail": null,
+              "kind": "string",
+              "range": [
+                16,
+                16,
+                16,
+                19
+              ],
+              "selectionRange": [
+                16,
+                16,
+                16,
+                19
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "\"\"",
+          "detail": "empty key",
+          "kind": "string",
+          "range": [
+            17,
+            3,
+            17,
+            18
+          ],
+          "selectionRange": [
+            17,
+            3,
+            17,
+            5
+          ],
+          "children": []
+        },
+        {
+          "name": "space key",
+          "detail": "1",
+          "kind": "number",
+          "range": [
+            18,
+            3,
+            18,
+            17
+          ],
+          "selectionRange": [
+            18,
+            3,
+            18,
+            14
+          ],
+          "children": []
+        },
+        {
+          "name": "multi↵line",
+          "detail": "2",
+          "kind": "number",
+          "range": [
+            19,
+            3,
+            19,
+            19
+          ],
+          "selectionRange": [
+            19,
+            3,
+            19,
+            16
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "root_array",
+      "text": "[{\"a\": 1}, 2, \"x\", null, [1], {}]",
+      "symbols": [
+        {
+          "name": "0",
+          "detail": null,
+          "kind": "module",
+          "range": [
+            1,
+            2,
+            1,
+            10
+          ],
+          "selectionRange": [
+            1,
+            2,
+            1,
+            10
+          ],
+          "children": [
+            {
+              "name": "a",
+              "detail": "1",
+              "kind": "number",
+              "range": [
+                1,
+                3,
+                1,
+                9
+              ],
+              "selectionRange": [
+                1,
+                3,
+                1,
+                6
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "1",
+          "detail": null,
+          "kind": "number",
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "children": []
+        },
+        {
+          "name": "2",
+          "detail": null,
+          "kind": "string",
+          "range": [
+            1,
+            15,
+            1,
+            18
+          ],
+          "selectionRange": [
+            1,
+            15,
+            1,
+            18
+          ],
+          "children": []
+        },
+        {
+          "name": "3",
+          "detail": null,
+          "kind": "variable",
+          "range": [
+            1,
+            20,
+            1,
+            24
+          ],
+          "selectionRange": [
+            1,
+            20,
+            1,
+            24
+          ],
+          "children": []
+        },
+        {
+          "name": "4",
+          "detail": null,
+          "kind": "array",
+          "range": [
+            1,
+            26,
+            1,
+            29
+          ],
+          "selectionRange": [
+            1,
+            26,
+            1,
+            29
+          ],
+          "children": [
+            {
+              "name": "0",
+              "detail": null,
+              "kind": "number",
+              "range": [
+                1,
+                27,
+                1,
+                28
+              ],
+              "selectionRange": [
+                1,
+                27,
+                1,
+                28
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "5",
+          "detail": null,
+          "kind": "module",
+          "range": [
+            1,
+            31,
+            1,
+            33
+          ],
+          "selectionRange": [
+            1,
+            31,
+            1,
+            33
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "scalar_number",
+      "text": "42",
+      "symbols": []
+    },
+    {
+      "name": "scalar_string",
+      "text": "\"hello\"",
+      "symbols": []
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "symbols": []
+    },
+    {
+      "name": "empty_object",
+      "text": "{}",
+      "symbols": []
+    },
+    {
+      "name": "empty_array",
+      "text": "[]",
+      "symbols": []
+    },
+    {
+      "name": "invalid_value",
+      "text": "{\"a\": 1, \"b\": }",
+      "symbols": [
+        {
+          "name": "a",
+          "detail": "1",
+          "kind": "number",
+          "range": [
+            1,
+            2,
+            1,
+            8
+          ],
+          "selectionRange": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "comments",
+      "text": "// c\n{\n  /*\n   * block\n   */\n  \"a\": 1\n}",
+      "symbols": [
+        {
+          "name": "a",
+          "detail": "1",
+          "kind": "number",
+          "range": [
+            6,
+            3,
+            6,
+            9
+          ],
+          "selectionRange": [
+            6,
+            3,
+            6,
+            6
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "unicode_key",
+      "text": "{\"😀\": 1, \"café\": 2}",
+      "symbols": [
+        {
+          "name": "😀",
+          "detail": "1",
+          "kind": "number",
+          "range": [
+            1,
+            2,
+            1,
+            9
+          ],
+          "selectionRange": [
+            1,
+            2,
+            1,
+            6
+          ],
+          "children": []
+        },
+        {
+          "name": "café",
+          "detail": "2",
+          "kind": "number",
+          "range": [
+            1,
+            11,
+            1,
+            20
+          ],
+          "selectionRange": [
+            1,
+            11,
+            1,
+            17
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "decimal_values",
+      "text": "{\"int\": 1, \"oneDotZero\": 1.0, \"exp\": 1e2, \"neg\": -2.5}",
+      "symbols": [
+        {
+          "name": "int",
+          "detail": "1",
+          "kind": "number",
+          "range": [
+            1,
+            2,
+            1,
+            10
+          ],
+          "selectionRange": [
+            1,
+            2,
+            1,
+            7
+          ],
+          "children": []
+        },
+        {
+          "name": "oneDotZero",
+          "detail": "1",
+          "kind": "number",
+          "range": [
+            1,
+            12,
+            1,
+            29
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            24
+          ],
+          "children": []
+        },
+        {
+          "name": "exp",
+          "detail": "100",
+          "kind": "number",
+          "range": [
+            1,
+            31,
+            1,
+            41
+          ],
+          "selectionRange": [
+            1,
+            31,
+            1,
+            36
+          ],
+          "children": []
+        },
+        {
+          "name": "neg",
+          "detail": "-2.5",
+          "kind": "number",
+          "range": [
+            1,
+            43,
+            1,
+            54
+          ],
+          "selectionRange": [
+            1,
+            43,
+            1,
+            48
+          ],
+          "children": []
+        }
+      ]
+    }
+  ],
+  "folding": [
+    {
+      "name": "multiline_object",
+      "text": "{\n  \"a\": 1\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "one_line",
+      "text": "{\"a\":1}",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "two_line",
+      "text": "{\n\"a\":1}",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "nested",
+      "text": "{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": {\n    \"c\": 1\n  }\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "array"
+        },
+        {
+          "startLine": 6,
+          "endLine": 7,
+          "kind": "object"
+        },
+        {
+          "startLine": 1,
+          "endLine": 8,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "block_comment",
+      "text": "{\n  /*\n   * c\n   */\n  \"a\": 1\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "comment"
+        },
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "block_comment_one_line",
+      "text": "{\n  /* c */\n  \"a\": 1\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_block_comment",
+      "text": "{\n  /* c\n  \"a\": 1\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_block_comment_continues",
+      "text": "/* start\n * line\n * end */\n{\"a\": 1}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": "comment"
+        }
+      ]
+    },
+    {
+      "name": "line_comments_do_not_fold",
+      "text": "{\n  // one\n  // two\n  \"a\": 1\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "regions",
+      "text": "// #region A\n{\n  \"a\": 1\n}\n// #endregion A",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": "object"
+        },
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "regions_without_hash",
+      "text": "// region B\n{\n  \"a\": 1\n}\n// endregion B",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "region_nested_in_object",
+      "text": "{\n  // #region inner\n  \"a\": 1,\n  // #endregion inner\n  \"b\": 2\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "region"
+        },
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "inner_two_line",
+      "text": "{\n  \"a\": [\n    1\n  ]\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": "array"
+        },
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "empty_object_multiline",
+      "text": "{\n}",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "crlf",
+      "text": "{\r\n  \"a\": [\r\n    1\r\n  ]\r\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": "array"
+        },
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "deep_nesting",
+      "text": "{\n  \"a\": {\n    \"b\": {\n      \"c\": [\n        1\n      ]\n    }\n  }\n}",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 4,
+          "endLine": 5,
+          "kind": "array"
+        },
+        {
+          "startLine": 3,
+          "endLine": 6,
+          "kind": "object"
+        },
+        {
+          "startLine": 2,
+          "endLine": 7,
+          "kind": "object"
+        },
+        {
+          "startLine": 1,
+          "endLine": 8,
+          "kind": "object"
+        }
+      ]
+    },
+    {
+      "name": "range_limit_2",
+      "text": "{\n  \"a\": {\n    \"b\": {\n      \"c\": [\n        1\n      ]\n    }\n  }\n}",
+      "rangeLimit": 2,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 7,
+          "kind": "object"
+        },
+        {
+          "startLine": 1,
+          "endLine": 8,
+          "kind": "object"
+        }
+      ]
+    }
+  ],
+  "selection": [
+    {
+      "name": "nested",
+      "text": "{\n  \"a\": {\n    \"b\": [1, 2, 3],\n    \"c\": \"hello\"\n  }\n}",
+      "positions": [
+        [
+          3,
+          13
+        ],
+        [
+          3,
+          11
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "chains": [
+        [
+          [
+            3,
+            11,
+            3,
+            18
+          ],
+          [
+            3,
+            10,
+            3,
+            19
+          ],
+          [
+            3,
+            5,
+            3,
+            19
+          ],
+          [
+            3,
+            5,
+            3,
+            20
+          ],
+          [
+            2,
+            9,
+            5,
+            3
+          ],
+          [
+            2,
+            8,
+            5,
+            4
+          ],
+          [
+            2,
+            3,
+            5,
+            4
+          ],
+          [
+            1,
+            2,
+            6,
+            1
+          ],
+          [
+            1,
+            1,
+            6,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            11,
+            3,
+            12
+          ],
+          [
+            3,
+            11,
+            3,
+            13
+          ],
+          [
+            3,
+            11,
+            3,
+            18
+          ],
+          [
+            3,
+            10,
+            3,
+            19
+          ],
+          [
+            3,
+            5,
+            3,
+            19
+          ],
+          [
+            3,
+            5,
+            3,
+            20
+          ],
+          [
+            2,
+            9,
+            5,
+            3
+          ],
+          [
+            2,
+            8,
+            5,
+            4
+          ],
+          [
+            2,
+            3,
+            5,
+            4
+          ],
+          [
+            1,
+            2,
+            6,
+            1
+          ],
+          [
+            1,
+            1,
+            6,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            2,
+            6,
+            1
+          ],
+          [
+            1,
+            1,
+            6,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            5,
+            4,
+            8
+          ],
+          [
+            4,
+            5,
+            4,
+            17
+          ],
+          [
+            2,
+            9,
+            5,
+            3
+          ],
+          [
+            2,
+            8,
+            5,
+            4
+          ],
+          [
+            2,
+            3,
+            5,
+            4
+          ],
+          [
+            1,
+            2,
+            6,
+            1
+          ],
+          [
+            1,
+            1,
+            6,
+            2
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "array",
+      "text": "[1, 2, {\"x\": true}]",
+      "positions": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          10
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          20
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            2,
+            1,
+            3
+          ],
+          [
+            1,
+            2,
+            1,
+            4
+          ],
+          [
+            1,
+            2,
+            1,
+            19
+          ],
+          [
+            1,
+            1,
+            1,
+            20
+          ]
+        ],
+        [
+          [
+            1,
+            10,
+            1,
+            11
+          ],
+          [
+            1,
+            9,
+            1,
+            12
+          ],
+          [
+            1,
+            9,
+            1,
+            18
+          ],
+          [
+            1,
+            9,
+            1,
+            18
+          ],
+          [
+            1,
+            8,
+            1,
+            19
+          ],
+          [
+            1,
+            2,
+            1,
+            19
+          ],
+          [
+            1,
+            1,
+            1,
+            20
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            1,
+            20
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            1,
+            20
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "scalar_string",
+      "text": "\"hello\"",
+      "positions": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          7
+        ],
+        [
+          1,
+          8
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            1,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            2,
+            1,
+            7
+          ],
+          [
+            1,
+            1,
+            1,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            2,
+            1,
+            7
+          ],
+          [
+            1,
+            1,
+            1,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            1,
+            8
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "scalar_number",
+      "text": "42",
+      "positions": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            1,
+            3
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "positions": [
+        [
+          1,
+          1
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            1,
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "comments",
+      "text": "{\n  \"a\": 1 // c\n}",
+      "positions": [
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "chains": [
+        [
+          [
+            2,
+            3,
+            2,
+            6
+          ],
+          [
+            2,
+            3,
+            2,
+            9
+          ],
+          [
+            1,
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            1,
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            1,
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            3,
+            2
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "root_object_boundaries",
+      "text": "{\"a\": 1}",
+      "positions": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          8
+        ],
+        [
+          1,
+          9
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            1,
+            9
+          ]
+        ],
+        [
+          [
+            1,
+            2,
+            1,
+            5
+          ],
+          [
+            1,
+            2,
+            1,
+            8
+          ],
+          [
+            1,
+            2,
+            1,
+            8
+          ],
+          [
+            1,
+            1,
+            1,
+            9
+          ]
+        ],
+        [
+          [
+            1,
+            7,
+            1,
+            8
+          ],
+          [
+            1,
+            2,
+            1,
+            8
+          ],
+          [
+            1,
+            2,
+            1,
+            8
+          ],
+          [
+            1,
+            1,
+            1,
+            9
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            1,
+            9
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "whitespace_only",
+      "text": "   ",
+      "positions": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            3,
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            4,
+            1,
+            4
+          ]
+        ]
+      ]
+    }
+  ],
+  "colors": [
+    {
+      "name": "no_schema",
+      "text": "{\n  \"color\": \"#fff\",\n  \"bg\": \"#11223344\",\n  \"name\": \"#ff0000\",\n  \"nested\": { \"c\": \"#ABCDEF\" },\n  \"list\": [ { \"tint\": \"#abc\" }, { \"tint\": \"red\" }, { \"tint\": \"#12\" } ],\n  \"anyColor\": \"#GGGGGG\",\n  \"extra\": \"#abcd\",\n  \"fromAllOf\": \"#12345678\",\n  \"colPattern\": \"#1234\",\n  \"colOther\": \"rgb(1, 2, 3)\",\n  \"short\": \"#12\",\n  \"notString\": 123\n}",
+      "uri": "file:///test.json",
+      "schemas": [],
+      "colors": [],
+      "presentations": []
+    },
+    {
+      "name": "file_match",
+      "text": "{\n  \"color\": \"#fff\",\n  \"bg\": \"#11223344\",\n  \"name\": \"#ff0000\",\n  \"nested\": { \"c\": \"#ABCDEF\" },\n  \"list\": [ { \"tint\": \"#abc\" }, { \"tint\": \"red\" }, { \"tint\": \"#12\" } ],\n  \"anyColor\": \"#GGGGGG\",\n  \"extra\": \"#abcd\",\n  \"fromAllOf\": \"#12345678\",\n  \"colPattern\": \"#1234\",\n  \"colOther\": \"rgb(1, 2, 3)\",\n  \"short\": \"#12\",\n  \"notString\": 123\n}",
+      "uri": "file:///test.json",
+      "schemas": [
+        {
+          "uri": "http://example.com/color-schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "format": "color"
+              },
+              "bg": {
+                "type": "string",
+                "format": "color-hex"
+              },
+              "name": {
+                "type": "string"
+              },
+              "nested": {
+                "type": "object",
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              },
+              "list": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tint": {
+                      "type": "string",
+                      "format": "color"
+                    }
+                  }
+                }
+              },
+              "anyColor": {
+                "type": "string",
+                "format": "color"
+              },
+              "extra": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "patternProperties": {
+              "^col": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            9,
+            16,
+            9,
+            27
+          ],
+          "red": 0.07058823529411765,
+          "green": 0.20392156862745098,
+          "blue": 0.33725490196078434,
+          "alpha": 0.47058823529411764
+        },
+        {
+          "range": [
+            2,
+            12,
+            2,
+            18
+          ],
+          "red": 1,
+          "green": 1,
+          "blue": 1,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            20
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.13333333333333333,
+          "blue": 0.2,
+          "alpha": 0.26666666666666666
+        },
+        {
+          "range": [
+            5,
+            20,
+            5,
+            29
+          ],
+          "red": 0.6705882352941176,
+          "green": 0.803921568627451,
+          "blue": 0.9372549019607843,
+          "alpha": 1
+        },
+        {
+          "range": [
+            6,
+            23,
+            6,
+            29
+          ],
+          "red": 0.6666666666666666,
+          "green": 0.7333333333333333,
+          "blue": 0.8,
+          "alpha": 1
+        },
+        {
+          "range": [
+            7,
+            15,
+            7,
+            24
+          ],
+          "red": 0,
+          "green": 0,
+          "blue": 0,
+          "alpha": 1
+        },
+        {
+          "range": [
+            8,
+            12,
+            8,
+            19
+          ],
+          "red": 0.6666666666666666,
+          "green": 0.7333333333333333,
+          "blue": 0.8,
+          "alpha": 0.8666666666666667
+        },
+        {
+          "range": [
+            10,
+            17,
+            10,
+            24
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.13333333333333333,
+          "blue": 0.2,
+          "alpha": 0.26666666666666666
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#12345678",
+          "newText": "\"#12345678\"",
+          "range": [
+            9,
+            16,
+            9,
+            27
+          ]
+        },
+        {
+          "label": "#ffffff",
+          "newText": "\"#ffffff\"",
+          "range": [
+            2,
+            12,
+            2,
+            18
+          ]
+        },
+        {
+          "label": "#11223344",
+          "newText": "\"#11223344\"",
+          "range": [
+            3,
+            9,
+            3,
+            20
+          ]
+        },
+        {
+          "label": "#abcdef",
+          "newText": "\"#abcdef\"",
+          "range": [
+            5,
+            20,
+            5,
+            29
+          ]
+        },
+        {
+          "label": "#aabbcc",
+          "newText": "\"#aabbcc\"",
+          "range": [
+            6,
+            23,
+            6,
+            29
+          ]
+        },
+        {
+          "label": "#000000",
+          "newText": "\"#000000\"",
+          "range": [
+            7,
+            15,
+            7,
+            24
+          ]
+        },
+        {
+          "label": "#aabbccdd",
+          "newText": "\"#aabbccdd\"",
+          "range": [
+            8,
+            12,
+            8,
+            19
+          ]
+        },
+        {
+          "label": "#11223344",
+          "newText": "\"#11223344\"",
+          "range": [
+            10,
+            17,
+            10,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "name": "file_match_excluded",
+      "text": "{\n  \"color\": \"#fff\",\n  \"bg\": \"#11223344\",\n  \"name\": \"#ff0000\",\n  \"nested\": { \"c\": \"#ABCDEF\" },\n  \"list\": [ { \"tint\": \"#abc\" }, { \"tint\": \"red\" }, { \"tint\": \"#12\" } ],\n  \"anyColor\": \"#GGGGGG\",\n  \"extra\": \"#abcd\",\n  \"fromAllOf\": \"#12345678\",\n  \"colPattern\": \"#1234\",\n  \"colOther\": \"rgb(1, 2, 3)\",\n  \"short\": \"#12\",\n  \"notString\": 123\n}",
+      "uri": "file:///test.json",
+      "schemas": [
+        {
+          "uri": "http://example.com/color-schema.json",
+          "fileMatch": [
+            "*.json",
+            "!test.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "format": "color"
+              },
+              "bg": {
+                "type": "string",
+                "format": "color-hex"
+              },
+              "name": {
+                "type": "string"
+              },
+              "nested": {
+                "type": "object",
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              },
+              "list": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tint": {
+                      "type": "string",
+                      "format": "color"
+                    }
+                  }
+                }
+              },
+              "anyColor": {
+                "type": "string",
+                "format": "color"
+              },
+              "extra": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "patternProperties": {
+              "^col": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [],
+      "presentations": []
+    },
+    {
+      "name": "file_match_other_file",
+      "text": "{\n  \"color\": \"#fff\",\n  \"bg\": \"#11223344\",\n  \"name\": \"#ff0000\",\n  \"nested\": { \"c\": \"#ABCDEF\" },\n  \"list\": [ { \"tint\": \"#abc\" }, { \"tint\": \"red\" }, { \"tint\": \"#12\" } ],\n  \"anyColor\": \"#GGGGGG\",\n  \"extra\": \"#abcd\",\n  \"fromAllOf\": \"#12345678\",\n  \"colPattern\": \"#1234\",\n  \"colOther\": \"rgb(1, 2, 3)\",\n  \"short\": \"#12\",\n  \"notString\": 123\n}",
+      "uri": "file:///other.json",
+      "schemas": [
+        {
+          "uri": "http://example.com/color-schema.json",
+          "fileMatch": [
+            "*.json",
+            "!test.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "format": "color"
+              },
+              "bg": {
+                "type": "string",
+                "format": "color-hex"
+              },
+              "name": {
+                "type": "string"
+              },
+              "nested": {
+                "type": "object",
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              },
+              "list": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tint": {
+                      "type": "string",
+                      "format": "color"
+                    }
+                  }
+                }
+              },
+              "anyColor": {
+                "type": "string",
+                "format": "color"
+              },
+              "extra": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "patternProperties": {
+              "^col": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            9,
+            16,
+            9,
+            27
+          ],
+          "red": 0.07058823529411765,
+          "green": 0.20392156862745098,
+          "blue": 0.33725490196078434,
+          "alpha": 0.47058823529411764
+        },
+        {
+          "range": [
+            2,
+            12,
+            2,
+            18
+          ],
+          "red": 1,
+          "green": 1,
+          "blue": 1,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            20
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.13333333333333333,
+          "blue": 0.2,
+          "alpha": 0.26666666666666666
+        },
+        {
+          "range": [
+            5,
+            20,
+            5,
+            29
+          ],
+          "red": 0.6705882352941176,
+          "green": 0.803921568627451,
+          "blue": 0.9372549019607843,
+          "alpha": 1
+        },
+        {
+          "range": [
+            6,
+            23,
+            6,
+            29
+          ],
+          "red": 0.6666666666666666,
+          "green": 0.7333333333333333,
+          "blue": 0.8,
+          "alpha": 1
+        },
+        {
+          "range": [
+            7,
+            15,
+            7,
+            24
+          ],
+          "red": 0,
+          "green": 0,
+          "blue": 0,
+          "alpha": 1
+        },
+        {
+          "range": [
+            8,
+            12,
+            8,
+            19
+          ],
+          "red": 0.6666666666666666,
+          "green": 0.7333333333333333,
+          "blue": 0.8,
+          "alpha": 0.8666666666666667
+        },
+        {
+          "range": [
+            10,
+            17,
+            10,
+            24
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.13333333333333333,
+          "blue": 0.2,
+          "alpha": 0.26666666666666666
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#12345678",
+          "newText": "\"#12345678\"",
+          "range": [
+            9,
+            16,
+            9,
+            27
+          ]
+        },
+        {
+          "label": "#ffffff",
+          "newText": "\"#ffffff\"",
+          "range": [
+            2,
+            12,
+            2,
+            18
+          ]
+        },
+        {
+          "label": "#11223344",
+          "newText": "\"#11223344\"",
+          "range": [
+            3,
+            9,
+            3,
+            20
+          ]
+        },
+        {
+          "label": "#abcdef",
+          "newText": "\"#abcdef\"",
+          "range": [
+            5,
+            20,
+            5,
+            29
+          ]
+        },
+        {
+          "label": "#aabbcc",
+          "newText": "\"#aabbcc\"",
+          "range": [
+            6,
+            23,
+            6,
+            29
+          ]
+        },
+        {
+          "label": "#000000",
+          "newText": "\"#000000\"",
+          "range": [
+            7,
+            15,
+            7,
+            24
+          ]
+        },
+        {
+          "label": "#aabbccdd",
+          "newText": "\"#aabbccdd\"",
+          "range": [
+            8,
+            12,
+            8,
+            19
+          ]
+        },
+        {
+          "label": "#11223344",
+          "newText": "\"#11223344\"",
+          "range": [
+            10,
+            17,
+            10,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dollar_schema",
+      "text": "{\n  \"$schema\": \"http://example.com/color-schema.json\",\n  \"color\": \"#abc\",\n  \"bg\": \"#abcdef12\"\n}",
+      "uri": "file:///untitled.json",
+      "schemas": [
+        {
+          "uri": "http://example.com/color-schema.json",
+          "fileMatch": [],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "format": "color"
+              },
+              "bg": {
+                "type": "string",
+                "format": "color-hex"
+              },
+              "name": {
+                "type": "string"
+              },
+              "nested": {
+                "type": "object",
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              },
+              "list": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tint": {
+                      "type": "string",
+                      "format": "color"
+                    }
+                  }
+                }
+              },
+              "anyColor": {
+                "type": "string",
+                "format": "color"
+              },
+              "extra": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "patternProperties": {
+              "^col": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            3,
+            12,
+            3,
+            18
+          ],
+          "red": 0.6666666666666666,
+          "green": 0.7333333333333333,
+          "blue": 0.8,
+          "alpha": 1
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            20
+          ],
+          "red": 0.6705882352941176,
+          "green": 0.803921568627451,
+          "blue": 0.9372549019607843,
+          "alpha": 0.07058823529411765
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#aabbcc",
+          "newText": "\"#aabbcc\"",
+          "range": [
+            3,
+            12,
+            3,
+            18
+          ]
+        },
+        {
+          "label": "#abcdef12",
+          "newText": "\"#abcdef12\"",
+          "range": [
+            4,
+            9,
+            4,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dollar_schema_unknown",
+      "text": "{\"$schema\": \"http://example.com/missing.json\", \"color\": \"#abc\"}",
+      "uri": "file:///untitled.json",
+      "schemas": [],
+      "colors": [],
+      "presentations": []
+    }
+  ]
+}

@@ -19,6 +19,8 @@
 
 import 'dart:io' show Platform;
 
+import 'view_layout.dart' show ViewLayout;
+
 /// 1:1: `GOLDEN_LINE_HEIGHT_RATIO`.
 double get goldenLineHeightRatio => Platform.isMacOS ? 1.5 : 1.35;
 
@@ -117,44 +119,60 @@ class EditorLineMetrics {
     );
   }
 
-  /// The visible row range for a viewport, given a scroll offset.
+  /// Legacy fixed-height geometry — moved to [ViewLayout].
   ///
-  /// This is the O(1) window computation the fixed height buys. Mirrors
-  /// `ViewLayout.getLinesViewportData`: the first row is the one *containing* the
-  /// scroll offset, and the last is the one containing the bottom edge, both
-  /// clamped to `[1, totalLines]`.
+  /// Kept (and delegated to `ViewLayout.fixedVisibleRowRange`) so existing
+  /// callers and the exported public API keep working. New code must ask a
+  /// `ViewLayout`; WP3 P5 removes these wrappers once all call sites migrate.
+  @Deprecated(
+    'Vertical geometry belongs to ViewLayout; use '
+    'ViewLayout.visibleRowRange / ViewLayout.fixedVisibleRowRange.',
+  )
   ({int startLineNumber, int endLineNumber}) visibleRowRange({
     required double scrollTop,
     required double viewportHeight,
     required int totalLines,
-  }) {
-    if (totalLines <= 0) {
-      return (startLineNumber: 1, endLineNumber: 1);
-    }
-    final double contentTop = scrollTop - paddingTop;
-    int first = (contentTop / lineHeight).floor() + 1;
-    int last = ((contentTop + viewportHeight) / lineHeight).ceil();
+  }) => ViewLayout.fixedVisibleRowRange(
+    paddingTop: paddingTop,
+    lineHeight: lineHeight,
+    scrollTop: scrollTop,
+    viewportHeight: viewportHeight,
+    totalLines: totalLines,
+  );
 
-    if (first < 1) first = 1;
-    if (last < first) last = first;
-    if (first > totalLines) first = totalLines;
-    if (last > totalLines) last = totalLines;
+  /// Legacy fixed-height geometry — moved to [ViewLayout].
+  @Deprecated(
+    'Vertical geometry belongs to ViewLayout; use '
+    'ViewLayout.contentHeight / ViewLayout.contentHeightFor.',
+  )
+  double contentHeight(int totalLines) => ViewLayout.fixedContentHeight(
+    paddingTop: paddingTop,
+    paddingBottom: paddingBottom,
+    lineHeight: lineHeight,
+    totalLines: totalLines,
+  );
 
-    return (startLineNumber: first, endLineNumber: last);
-  }
+  /// Legacy fixed-height geometry — moved to [ViewLayout.lineTop].
+  @Deprecated(
+    'Vertical geometry belongs to ViewLayout; use ViewLayout.lineTop.',
+  )
+  double rowTop(int lineNumber) => ViewLayout.fixedRowTop(
+    paddingTop: paddingTop,
+    lineHeight: lineHeight,
+    viewLineNumber: lineNumber,
+  );
 
-  /// Total content height for [totalLines] rows.
-  double contentHeight(int totalLines) =>
-      paddingTop + totalLines * lineHeight + paddingBottom;
-
-  /// The vertical offset of a row's top edge, in content coordinates.
-  double rowTop(int lineNumber) => paddingTop + (lineNumber - 1) * lineHeight;
-
-  /// The row index containing a content-space vertical offset (1-based).
-  int rowAtContentY(double y) {
-    final int row = ((y - paddingTop) / lineHeight).floor() + 1;
-    return row < 1 ? 1 : row;
-  }
+  /// Legacy fixed-height geometry — moved to
+  /// [ViewLayout.lineNumberAtContentY] / [ViewLayout.lineAtContentY].
+  @Deprecated(
+    'Vertical geometry belongs to ViewLayout; use '
+    'ViewLayout.lineNumberAtContentY / ViewLayout.lineAtContentY.',
+  )
+  int rowAtContentY(double y) => ViewLayout.fixedRowAtContentY(
+    paddingTop: paddingTop,
+    lineHeight: lineHeight,
+    y: y,
+  );
 
   /// Whether two metrics would produce the same layout.
   ///

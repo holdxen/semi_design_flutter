@@ -125,11 +125,13 @@ class SemiPopover extends StatelessWidget {
     this.mouseEnterDelay = const Duration(milliseconds: 50),
     this.mouseLeaveDelay = const Duration(milliseconds: 50),
     this.clickToHide = false,
+    this.condition = true,
     this.closeOnEsc = true,
     this.visible,
     this.onVisibleChange,
     this.onClickOutSide,
     this.onEscKeyDown,
+    this.afterClose,
     this.motion = true,
     this.zIndex = 1030,
     this.repositionKey,
@@ -178,6 +180,9 @@ class SemiPopover extends StatelessWidget {
   /// Hide when the popup itself is tapped (upstream `clickToHide`).
   final bool clickToHide;
 
+  /// Whether trigger events may show the popup (upstream Tooltip `condition`).
+  final bool condition;
+
   /// Consume Escape and close while visible (upstream `closeOnEsc: true`).
   final bool closeOnEsc;
 
@@ -194,6 +199,10 @@ class SemiPopover extends StatelessWidget {
 
   /// Called when Escape is consumed (visible and [closeOnEsc]).
   final VoidCallback? onEscKeyDown;
+
+  /// Called after the leave animation and overlay removal (upstream
+  /// `afterClose` forwarded to Tooltip).
+  final VoidCallback? afterClose;
 
   /// Whether the show/hide motion plays (upstream `motion: true`).
   final bool motion;
@@ -258,11 +267,13 @@ class SemiPopover extends StatelessWidget {
         mouseEnterDelay: mouseEnterDelay,
         mouseLeaveDelay: mouseLeaveDelay,
         clickToHide: clickToHide,
+        condition: condition,
         closeOnEsc: closeOnEsc,
         visible: visible,
         onVisibleChange: onVisibleChange,
         onEscKeyDown: onEscKeyDown,
         onClickOutSide: onClickOutSide,
+        afterClose: afterClose,
         motion: motion,
         // `z-index: $z-popover` (popover.scss wrapper = 1030).
         zIndex: zIndex,

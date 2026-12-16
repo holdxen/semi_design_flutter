@@ -909,12 +909,17 @@ class _SemiTransferState extends State<SemiTransfer> {
     _commit(next);
   }
 
-  /// 清空（foundation.ts:155-172 `handleClear`）：删所有**非 disabled** 选中项、
-  /// disabled 保留。
+  /// 清空（foundation.ts:155-172 `handleClear`）：按当前 data 迭代，删所有
+  /// **非 disabled** 且仍存在于 data 的选中项；data 中不存在的 stale 选中项
+  /// 与 disabled 选中项保留。
   void _handleClear() {
     if (widget.disabled) return;
     final next = Map<Object, SemiTransferItem>.of(_selected);
-    next.removeWhere((_, item) => !item.disabled);
+    final removable = <Object>{
+      for (final item in _data)
+        if (!item.disabled) item.key,
+    };
+    next.removeWhere((key, _) => removable.contains(key));
     _commit(next);
   }
 

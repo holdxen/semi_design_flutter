@@ -15,6 +15,7 @@ import 'package:flutter/gestures.dart'
     show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 
 import 'editor_line_metrics.dart';
+import 'view_layout.dart';
 
 /// Scroll position plus the extents it is clamped against.
 class EditorScrollState extends ChangeNotifier {
@@ -117,6 +118,32 @@ class EditorScrollState extends ChangeNotifier {
     } else if (bottom > _scrollTop + _viewportHeight) {
       setScrollPosition(top: bottom - _viewportHeight);
     }
+  }
+
+  /// Scrolls so [lineNumber]'s top edge is the first visible row, using a
+  /// `ViewLayout` so padding, custom row heights and view zones above the line
+  /// are included.
+  ///
+  /// Layout-aware counterpart of [revealLine] (which still uses the fixed-height
+  /// `EditorLineMetrics` arithmetic for existing `SemiCodeView`/`SemiCodeEditor`
+  /// callers). The layout should be built at this state's current
+  /// `scrollTop`/`viewportHeight`; [ViewLayout.scrollOffsetForLineTop] is used.
+  void revealLineInLayout(int lineNumber, ViewLayout layout) {
+    final double top = layout.scrollOffsetForLineTop(lineNumber);
+    if (top < _scrollTop || top >= _scrollTop + _viewportHeight) {
+      setScrollPosition(top: top);
+    }
+  }
+
+  /// Minimal scroll that reveals [lineNumber], delegating to
+  /// [ViewLayout.scrollOffsetToReveal].
+  ///
+  /// Layout-aware counterpart of [revealLineMinimal]. A line whose visual box
+  /// already lies inside the viewport leaves the scroll offset untouched; the
+  /// line's real top/bottom (custom height + zones above) decide the target.
+  void revealLineMinimalInLayout(int lineNumber, ViewLayout layout) {
+    final double? next = layout.scrollOffsetToReveal(lineNumber);
+    if (next != null && next != _scrollTop) setScrollPosition(top: next);
   }
 
   double _clampTop(double value) {

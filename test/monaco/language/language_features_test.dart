@@ -25,6 +25,92 @@ void main() {
       d1(); // idempotent
       expect(registry.providersFor('dart'), <String>['pattern']);
     });
+
+    test('onDidChange notifies on register and disposal', () {
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      int notifications = 0;
+      final MonacoDisposable stop =
+          registry.onDidChange(() => notifications++);
+
+      final MonacoDisposable dispose = registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'p',
+      );
+      expect(notifications, 1);
+
+      dispose();
+      expect(notifications, 2);
+      dispose(); // idempotent: no second notification
+      expect(notifications, 2);
+
+      stop();
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'q',
+      );
+      expect(notifications, 2);
+    });
+  });
+
+  group('LanguageFeatureRegistry.topPriorityProvidersFor', () {
+    test('returns every provider sharing the highest priority in registration '
+        'order', () {
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'low',
+        priority: 1,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'top-first',
+        priority: 5,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'mid',
+        priority: 3,
+      );
+      registry.register(
+        selector: LanguageSelector.pattern(RegExp(r'^dart')),
+        provider: 'top-second',
+        priority: 5,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('json'),
+        provider: 'json-top',
+        priority: 99,
+      );
+      expect(registry.topPriorityProvidersFor('dart'), <String>[
+        'top-first',
+        'top-second',
+      ]);
+      expect(registry.topPriorityProvidersFor('dart-extra'), <String>[
+        'top-second',
+      ]);
+      expect(registry.topPriorityProvidersFor('json'), <String>['json-top']);
+      expect(registry.topPriorityProvidersFor('rust'), isEmpty);
+    });
+
+    test('keeps only the matching highest group after disposal', () {
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      final MonacoDisposable disposeHigh = registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'high',
+        priority: 5,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'low',
+        priority: 1,
+      );
+      expect(registry.topPriorityProvidersFor('dart'), <String>['high']);
+      disposeHigh();
+      expect(registry.topPriorityProvidersFor('dart'), <String>['low']);
+    });
   });
 
   group('CancellationToken', () {

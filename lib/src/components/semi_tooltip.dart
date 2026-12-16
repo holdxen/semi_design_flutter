@@ -56,11 +56,13 @@ class SemiTooltip extends StatefulWidget {
     this.mouseEnterDelay = const Duration(milliseconds: 50),
     this.mouseLeaveDelay = const Duration(milliseconds: 50),
     this.clickToHide = false,
+    this.condition = true,
     this.closeOnEsc = false,
     this.visible,
     this.onVisibleChange,
     this.onClickOutSide,
     this.onEscKeyDown,
+    this.afterClose,
     this.motion = true,
     this.zIndex = 1060,
     this.repositionKey,
@@ -107,6 +109,11 @@ class SemiTooltip extends StatefulWidget {
   /// Hide when the popup itself is tapped.
   final bool clickToHide;
 
+  /// Whether trigger events may show the popup (upstream `condition`, default
+  /// true). A programmatic/controlled [visible] is not gated by this flag,
+  /// matching the upstream custom/controlled path.
+  final bool condition;
+
   /// Consume Escape and close while visible. Escape is never consumed when
   /// false (it keeps propagating to ancestors).
   final bool closeOnEsc;
@@ -124,6 +131,11 @@ class SemiTooltip extends StatefulWidget {
 
   /// Called when Escape is consumed (visible and [closeOnEsc]).
   final VoidCallback? onEscKeyDown;
+
+  /// Called after the leave animation has finished and the overlay is removed
+  /// (upstream `afterClose`). Not called when the widget is disposed while
+  /// open, matching the upstream unmount behavior.
+  final VoidCallback? afterClose;
 
   /// Whether the show/hide motion plays.
   final bool motion;
@@ -273,6 +285,10 @@ class _SemiTooltipState extends State<SemiTooltip>
 
   bool get _effectiveVisible => _isControlled ? widget.visible! : _visible;
   bool _visible = false;
+
+  /// A shown overlay is removed through the leave path; upstream `afterClose`
+  /// fires once at that point, but not for unmount/dispose.
+  bool _shownSinceLastClose = false;
 
   bool get _reducedMotion =>
       !widget.motion ||
@@ -444,6 +460,7 @@ class _SemiTooltipState extends State<SemiTooltip>
     }
     _entry = OverlayEntry(builder: _buildEntry);
     Overlay.of(context).insert(_entry!);
+    _shownSinceLastClose = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _firstPosition());
   }
 
@@ -463,6 +480,7 @@ class _SemiTooltipState extends State<SemiTooltip>
   }
 
   void _requestShow() {
+    if (!widget.condition) return;
     if (_isControlled) {
       if (widget.visible != true) widget.onVisibleChange?.call(true);
       return;
@@ -507,11 +525,14 @@ class _SemiTooltipState extends State<SemiTooltip>
   }
 
   void _removeOverlay() {
+    final notifyAfterClose = _shownSinceLastClose;
+    _shownSinceLastClose = false;
     _ancestorScope?.removeRegion(_exemptRegion);
     _entry?.remove();
     _entry = null;
     _result = null;
     _exemptScope = null;
+    if (notifyAfterClose) widget.afterClose?.call();
   }
 
   /// Global rect of this tooltip's popup (null before the first layout).

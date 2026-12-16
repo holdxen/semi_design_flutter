@@ -1,0 +1,363 @@
+// Token-inspector data (`standalone/browser/inspectTokens`).
+//
+// Reference (VS Code @ bfbf12b35b9):
+//   * `src/vs/editor/standalone/browser/inspectTokens/inspectTokens.ts` —
+//     `renderTokenText` (tab → `→`, space → `·`), the token-under-caret rule
+//     (`position.column - 1 >= token.offset`, scanning from the end), the
+//     metadata rows (language, token type, font style, foreground, background)
+//     and the `Other`/`Comment`/`String`/`RegEx` + `italic`/`bold`/`underline`/
+//     `strikethrough`/`---` labels;
+//   * `getSafeTokenizationSupport` — languages without a tokenizer fall back to
+//     `nullTokenize` (a single unscoped token at offset 0, even on empty lines).
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/inspect_tokens.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_types.dart';
+import 'package:semi_design_flutter/src/monaco/languages/json_tokenizer.dart';
+import 'package:semi_design_flutter/src/monaco/languages/plaintext_tokenizer.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
+
+List<TokenizedToken> _tokens() => const <TokenizedToken>[
+  TokenizedToken(startIndex: 0, endIndex: 2, type: 'text'),
+  TokenizedToken(
+    startIndex: 2,
+    endIndex: 6,
+    type: 'string',
+    scope: 'string.ts',
+    language: 'ts',
+  ),
+  TokenizedToken(startIndex: 6, endIndex: 8, type: 'text'),
+  TokenizedToken(
+    startIndex: 8,
+    endIndex: 12,
+    type: 'comment.line',
+    scope: 'comment.line.ts',
+    language: 'ts',
+  ),
+];
+
+InspectTokensLineResult _inspect(String line, int column) =>
+    inspectTokensOnLine(
+      lineNumber: 1,
+      lineText: line,
+      column: column,
+      tokens: _tokens(),
+      languageId: 'typescript',
+      tokenPostfix: 'ts',
+    );
+
+void main() {
+  group('token text rendering', () {
+    test('tabs become → and spaces become ·', () {
+      expect(renderInspectTokenText('a\tb c'), 'a→b·c');
+      expect(renderInspectTokenText('  '), '··');
+      expect(renderInspectTokenText('\t'), '→');
+      expect(renderInspectTokenText(''), '');
+      expect(renderInspectTokenText('const'), 'const');
+    });
+  });
+
+  group('token type classification', () {
+    test(
+      'comment/string/regexp scopes map to upstream StandardTokenType labels',
+      () {
+        expect(
+          inspectTokenTypeForScope('comment.line', 'comment.line.js'),
+          'Comment',
+        );
+        expect(
+          inspectTokenTypeForScope('comment.block', 'comment.block.css'),
+          'Comment',
+        );
+        expect(inspectTokenTypeForScope('string', 'string.key.json'), 'String');
+        expect(inspectTokenTypeForScope('string', 'string.ts'), 'String');
+        expect(inspectTokenTypeForScope('regexp', 'regexp.ts'), 'RegEx');
+        expect(inspectTokenTypeForScope('regex', ''), 'RegEx');
+        expect(inspectTokenTypeForScope('keyword', 'keyword.ts'), 'Other');
+        expect(inspectTokenTypeForScope('number', 'number.json'), 'Other');
+        expect(inspectTokenTypeForScope('text', ''), 'Other');
+        expect(InspectTokenTypes.unknown, '??');
+      },
+    );
+  });
+
+  group('font style labels', () {
+    test('mirrors _fontStyleToString (including the trailing space)', () {
+      expect(inspectFontStyleLabel(0), '---');
+      expect(inspectFontStyleLabel(1), 'italic ');
+      expect(inspectFontStyleLabel(2), 'bold ');
+      expect(inspectFontStyleLabel(4), 'underline ');
+      expect(inspectFontStyleLabel(8), 'strikethrough ');
+      expect(inspectFontStyleLabel(3), 'italic bold ');
+      expect(inspectFontStyleLabel(15), 'italic bold underline strikethrough ');
+      expect(inspectFontStyleLabel(1 | 8), 'italic strikethrough ');
+    });
+  });
+
+  group('colour hex', () {
+    test('formats #rrggbb like Color.Format.CSS.formatHex', () {
+      expect(inspectColorHex(0xFF000000), '#000000');
+      expect(inspectColorHex(0xFFAABBCC), '#aabbcc');
+      expect(inspectColorHex(0x80123456), '#123456');
+      expect(inspectColorHex(0xFFFFFFFF), '#ffffff');
+    });
+  });
+
+  group('language labels', () {
+    test('host postfix maps back to the editor language id', () {
+      expect(
+        inspectTokenLanguage(
+          const TokenizedToken(
+            startIndex: 0,
+            endIndex: 1,
+            type: 'keyword',
+            scope: 'keyword.ts',
+            language: 'ts',
+          ),
+          languageId: 'typescript',
+          tokenPostfix: 'ts',
+        ),
+        'typescript',
+      );
+    });
+
+    test('embedded token keeps its own postfix', () {
+      expect(
+        inspectTokenLanguage(
+          const TokenizedToken(
+            startIndex: 0,
+            endIndex: 1,
+            type: 'tag.css',
+            scope: 'tag.css',
+            language: 'css',
+          ),
+          languageId: 'html',
+          tokenPostfix: 'html',
+        ),
+        'css',
+      );
+    });
+
+    test('unscoped tokens belong to the editor language id', () {
+      expect(
+        inspectTokenLanguage(
+          const TokenizedToken(startIndex: 0, endIndex: 1, type: 'text'),
+          languageId: 'dart',
+        ),
+        'dart',
+      );
+    });
+  });
+
+  group('tokens under the caret', () {
+    test(
+      'picks the last token whose start is at or before the caret offset',
+      () {
+        const String line = '  "hi"  // c';
+        // 0-2 text, 2-6 string, 6-8 text, 8-12 comment.
+        expect(_inspect(line, 1).activeIndex, 0);
+        expect(_inspect(line, 2).activeIndex, 0);
+        expect(_inspect(line, 3).activeIndex, 1);
+        expect(_inspect(line, 5).activeIndex, 1);
+        expect(_inspect(line, 7).activeIndex, 2);
+        expect(_inspect(line, 9).activeIndex, 3);
+        // Caret at the trailing edge of the line (max column 13): last token.
+        expect(_inspect(line, 13).activeIndex, 3);
+      },
+    );
+
+    test('builds columns, ranges and rendered text', () {
+      final InspectTokensLineResult result = _inspect('  "hi"  // c', 4);
+      expect(result.tokens, hasLength(4));
+      final InspectTokenEntry active = result.activeToken!;
+      expect(active.text, '"hi"');
+      expect(active.renderedText, '"hi"');
+      expect(active.startColumn, 3);
+      expect(active.endColumn, 7);
+      expect(active.range, Range(1, 3, 1, 7));
+      expect(active.tokenType, 'String');
+      expect(active.languageId, 'typescript');
+      expect(active.scope, 'string.ts');
+      expect(result.activeTokenText, '"hi"');
+
+      // Whitespace tokens visualise spaces.
+      expect(result.tokens[0].renderedText, '··');
+      expect(result.tokens[2].renderedText, '··');
+      expect(result.tokens[2].tokenType, 'Other');
+      expect(result.tokens[3].tokenType, 'Comment');
+      expect(result.tokens[3].scope, 'comment.line.ts');
+    });
+
+    test('no tokens means no active token', () {
+      final InspectTokensLineResult result = inspectTokensOnLine(
+        lineNumber: 1,
+        lineText: 'abc',
+        column: 1,
+        tokens: const <TokenizedToken>[],
+        languageId: 'plaintext',
+      );
+      expect(result.tokens, isEmpty);
+      expect(result.activeIndex, -1);
+      expect(result.activeToken, isNull);
+      expect(result.activeTokenText, '');
+    });
+
+    test('a zero-length fallback token is still selectable', () {
+      final InspectTokensLineResult result = inspectTokensOnLine(
+        lineNumber: 2,
+        lineText: '',
+        column: 1,
+        tokens: const <TokenizedToken>[
+          TokenizedToken(startIndex: 0, endIndex: 0, type: 'text'),
+        ],
+        languageId: 'dart',
+      );
+      expect(result.tokens, hasLength(1));
+      expect(result.activeIndex, 0);
+      expect(result.activeToken!.text, '');
+      expect(result.activeToken!.renderedText, '');
+      expect(result.activeToken!.startColumn, 1);
+      expect(result.activeToken!.endColumn, 1);
+      expect(result.activeToken!.tokenType, 'Other');
+      expect(result.activeToken!.languageId, 'dart');
+    });
+
+    test('clamps token bounds to the line text', () {
+      final InspectTokensLineResult result = inspectTokensOnLine(
+        lineNumber: 1,
+        lineText: 'ab',
+        column: 2,
+        tokens: const <TokenizedToken>[
+          TokenizedToken(startIndex: 0, endIndex: 99, type: 'text'),
+        ],
+        languageId: 'plaintext',
+      );
+      expect(result.activeToken!.text, 'ab');
+      expect(result.activeToken!.endColumn, 3);
+    });
+  });
+
+  group('style resolution', () {
+    const List<InspectStyleSpan> spans = <InspectStyleSpan>[
+      InspectStyleSpan(start: 0, end: 3, foreground: 0xFF111111),
+      InspectStyleSpan(
+        start: 3,
+        end: 7,
+        foreground: 0xFF22AA33,
+        background: 0xFFEEEEEE,
+        fontStyle: 3,
+      ),
+    ];
+
+    test('uses the span containing the token start', () {
+      final InspectTokenStyle style = resolveInspectTokenStyle(
+        startIndex: 3,
+        endIndex: 7,
+        spans: spans,
+        fallbackForeground: 0xFF000000,
+        fallbackBackground: 0xFFFFFFFF,
+      );
+      expect(style.foreground, 0xFF22AA33);
+      expect(style.background, 0xFFEEEEEE);
+      expect(style.fontStyle, 3);
+      expect(inspectColorHex(style.foreground), '#22aa33');
+      expect(inspectFontStyleLabel(style.fontStyle), 'italic bold ');
+    });
+
+    test('falls back to theme colours and no font style', () {
+      final InspectTokenStyle style = resolveInspectTokenStyle(
+        startIndex: 7,
+        endIndex: 9,
+        spans: spans,
+        fallbackForeground: 0xFF010203,
+        fallbackBackground: 0xFFF0F0F0,
+      );
+      expect(style.foreground, 0xFF010203);
+      expect(style.background, 0xFFF0F0F0);
+      expect(style.fontStyle, 0);
+      expect(inspectFontStyleLabel(style.fontStyle), '---');
+    });
+
+    test('a span without a background keeps the fallback background', () {
+      final InspectTokenStyle style = resolveInspectTokenStyle(
+        startIndex: 1,
+        endIndex: 2,
+        spans: spans,
+        fallbackForeground: 0xFF000000,
+        fallbackBackground: 0xFFFFFFFF,
+      );
+      expect(style.foreground, 0xFF111111);
+      expect(style.background, 0xFFFFFFFF);
+      expect(style.fontStyle, 0);
+    });
+  });
+
+  group('inspectTokensForLine', () {
+    test(
+      'tokenizes with the language support and carries state from line 1',
+      () {
+        final LanguageTokenizationRegistry registry =
+            LanguageTokenizationRegistry();
+        registry.register('json', const JsonTokenizer());
+        final TokenizationSupport support = registry.supportFor('json')!;
+        final List<String> lines = <String>[
+          '{',
+          '  /* start',
+          '  still */ "a": 1',
+          '}',
+        ];
+        final List<TokenizedToken> tokens = inspectTokensForLine(
+          support: support,
+          languageId: 'json',
+          lineNumber: 3,
+          lineContent: (int line) => lines[line - 1],
+        );
+        // The block comment opened on line 2 continues on line 3 up to "*/".
+        expect(tokens.first.scope, 'comment.block.json');
+        expect(tokens.first.startIndex, 0);
+        expect(tokens.first.endIndex, 10);
+        expect(
+          tokens.any((TokenizedToken t) => t.scope == 'string.key.json'),
+          isTrue,
+        );
+      },
+    );
+
+    test('line 1 starts from the initial state', () {
+      final TokenizationSupport support = const PlaintextTokenizer();
+      final List<TokenizedToken> tokens = inspectTokensForLine(
+        support: support,
+        languageId: 'plaintext',
+        lineNumber: 1,
+        lineContent: (int line) => 'hello',
+      );
+      expect(tokens, hasLength(1));
+      expect(tokens.single.startIndex, 0);
+      expect(tokens.single.endIndex, 5);
+      expect(tokens.single.type, 'text');
+    });
+
+    test('null support reproduces upstream nullTokenize (single token, even empty)', () {
+      final List<TokenizedToken> nonEmpty = inspectTokensForLine(
+        support: null,
+        languageId: 'dart',
+        lineNumber: 2,
+        lineContent: (int line) => line == 1 ? 'ignored' : 'void main() {}',
+      );
+      expect(nonEmpty, hasLength(1));
+      expect(nonEmpty.single.startIndex, 0);
+      expect(nonEmpty.single.endIndex, 14);
+      expect(nonEmpty.single.type, 'text');
+
+      final List<TokenizedToken> empty = inspectTokensForLine(
+        support: null,
+        languageId: 'dart',
+        lineNumber: 1,
+        lineContent: (int line) => '',
+      );
+      expect(empty, hasLength(1));
+      expect(empty.single.startIndex, 0);
+      expect(empty.single.endIndex, 0);
+    });
+  });
+}

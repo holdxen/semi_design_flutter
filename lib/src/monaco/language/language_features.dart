@@ -63,7 +63,34 @@ class _RegisteredProvider<T> {
 /// A priority-ordered set of providers selected by language id.
 class LanguageFeatureRegistry<T> {
   final List<_RegisteredProvider<T>> _entries = <_RegisteredProvider<T>>[];
+  final List<void Function()> _changeListeners = <void Function()>[];
   int _nextOrder = 0;
+
+  /// Registers [listener] for provider add/remove notifications.
+  ///
+  /// Mirrors upstream `LanguageFeatureRegistry.onDidChange`: services such as
+  /// linked editing re-query when the set of providers changes at runtime.
+  /// The returned disposable removes only this registration.
+  MonacoDisposable onDidChange(void Function() listener) {
+    _changeListeners.add(listener);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _changeListeners.remove(listener);
+    };
+  }
+
+  void _notifyChanged() {
+    if (_changeListeners.isEmpty) return;
+    // A listener may register or dispose providers while being notified; work
+    // on a snapshot so every listener that was registered at notification
+    // time sees the event exactly once.
+    for (final void Function() listener
+        in List<void Function()>.of(_changeListeners)) {
+      listener();
+    }
+  }
 
   /// Registers [provider] for [selector]. Higher [priority] wins/comes first.
   MonacoDisposable register({
@@ -74,11 +101,12 @@ class LanguageFeatureRegistry<T> {
     final _RegisteredProvider<T> entry =
         _RegisteredProvider<T>(selector, provider, priority, _nextOrder++);
     _entries.add(entry);
+    _notifyChanged();
     bool disposed = false;
     return () {
       if (disposed) return;
       disposed = true;
-      _entries.remove(entry);
+      if (_entries.remove(entry)) _notifyChanged();
     };
   }
 
@@ -95,6 +123,30 @@ class LanguageFeatureRegistry<T> {
       return a.order.compareTo(b.order);
     });
     return <T>[for (final _RegisteredProvider<T> entry in matched) entry.provider];
+  }
+
+  /// Providers matching [languageId] that share the highest registered
+  /// priority, in registration order.
+  ///
+  /// Mirrors upstream `LanguageFeatureRegistry.orderedGroups(model)[0]`, which
+  /// features that only consult the top-scoring provider group rely on (for
+  /// example `DocumentRangeSemanticTokensProvider` and the on-type formatting
+  /// feature). Returns an empty list when nothing matches.
+  List<T> topPriorityProvidersFor(String languageId) {
+    int? topPriority;
+    final List<T> result = <T>[];
+    for (final _RegisteredProvider<T> entry in _entries) {
+      if (!entry.selector.matches(languageId)) continue;
+      if (topPriority == null || entry.priority > topPriority) {
+        topPriority = entry.priority;
+        result
+          ..clear()
+          ..add(entry.provider);
+      } else if (entry.priority == topPriority) {
+        result.add(entry.provider);
+      }
+    }
+    return result;
   }
 
   bool hasProvidersFor(String languageId) =>

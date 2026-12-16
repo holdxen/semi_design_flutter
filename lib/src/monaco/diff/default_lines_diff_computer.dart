@@ -20,6 +20,12 @@ typedef ComputeDiffResult = ({LinesDiff diff, List<RangeMapping> rawChanges});
 
 /// 现代默认行 diff 计算机（词级细化 + 启发式优化 + move 检测）。
 class DefaultLinesDiffComputer implements ILinesDiffComputer {
+  /// [timeoutFactory] 仅用于测试替换实际时钟超时（对应上游测试用 sinon stub
+  /// `DateTimeout.prototype.isValid` 的做法）；生产代码保持默认即可。
+  DefaultLinesDiffComputer({this.timeoutFactory});
+
+  final ITimeout Function(int timeoutMs)? timeoutFactory;
+
   final DynamicProgrammingDiffing _dynamicProgrammingDiffing =
       DynamicProgrammingDiffing();
   final MyersDiffAlgorithm _myersDiffingAlgorithm = MyersDiffAlgorithm();
@@ -65,7 +71,8 @@ class DefaultLinesDiffComputer implements ILinesDiffComputer {
 
     final ITimeout timeout = options.maxComputationTimeMs == 0
         ? InfiniteTimeout.instance
-        : DateTimeout(options.maxComputationTimeMs);
+        : (timeoutFactory?.call(options.maxComputationTimeMs) ??
+            DateTimeout(options.maxComputationTimeMs));
     final bool considerWhitespaceChanges = !options.ignoreTrimWhitespace;
 
     final Map<String, int> perfectHashes = <String, int>{};

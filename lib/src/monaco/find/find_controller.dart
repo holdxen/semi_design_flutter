@@ -12,6 +12,7 @@ import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import '../textbuffer/text_model_search.dart';
 import '../textbuffer/word_character_classifier.dart';
+import 'replace_pattern.dart';
 
 class FindOptions {
   const FindOptions({
@@ -66,6 +67,10 @@ class FindController {
   }) : _options = options {
     editor.addListener(_onEditorChanged);
     _refresh();
+    // 1:1: research() derives the current match from the editor selection.
+    // Seed it here so an initial selection covering a match behaves like
+    // Monaco (findNext moves past it, findPrevious moves before it).
+    _syncCurrentFromSelection();
   }
 
   final MonacoEditorController editor;
@@ -79,7 +84,8 @@ class FindController {
   bool _disposed = false;
   final List<void Function()> _listeners = <void Function()>[];
 
-  static const int _matchLimit = 20000;
+  /// 1:1: `MATCHES_LIMIT` in `findModel.ts`.
+  static const int _matchLimit = 19999;
 
   FindOptions get options => _options;
   Range? get searchScope => _searchScopes != null && _searchScopes!.length == 1
@@ -161,7 +167,27 @@ class FindController {
       lastLine,
       editor.model.getLineMaxColumn(lastLine),
     );
-    final List<Range> ranges = _searchScopes ?? <Range>[fullRange];
+    // 1:1: `research()` expands a multi-line find scope to whole lines: the
+    // first line from column 1 and the last line to its max column. When the
+    // scope ends at column 1, that end line is dropped entirely so the scope
+    // stops at the previous line's end.
+    final List<Range> ranges = (_searchScopes ?? <Range>[fullRange])
+        .map((Range scope) {
+          if (scope.startLineNumber != scope.endLineNumber) {
+            int endLineNumber = scope.endLineNumber;
+            if (scope.endColumn == 1) {
+              endLineNumber = endLineNumber - 1;
+            }
+            return Range(
+              scope.startLineNumber,
+              1,
+              endLineNumber,
+              editor.model.getLineMaxColumn(endLineNumber),
+            );
+          }
+          return scope;
+        })
+        .toList(growable: false);
     final List<FindMatch> found = <FindMatch>[];
     for (final Range range in ranges) {
       if (found.length >= _matchLimit) break;
@@ -314,16 +340,11 @@ class FindController {
     _notify();
   }
 
-  /// Expands `$1`, `$2`, … and `$&`/`$0` capture references in a replacement.
+  /// Expands `$1`, `$2`, … and `$&`/`$0` capture references in a replacement,
+  /// plus the regex replacement escapes/operators from `replacePattern.ts`.
   String _expandReplacement(String replacement, List<String>? groups) {
-    if (groups == null || !_options.regex) return replacement;
-    return replacement.replaceAllMapped(RegExp(r'\$(\$|&|\d+)'), (Match m) {
-      final String token = m.group(1)!;
-      if (token == r'$') return r'$';
-      if (token == '&') return groups.isNotEmpty ? groups[0] : '';
-      final int index = int.parse(token);
-      return index < groups.length ? groups[index] : '';
-    });
+    if (!_options.regex) return replacement;
+    return parseReplaceString(replacement).buildReplaceString(groups);
   }
 
   bool replace() {
@@ -363,10 +384,8 @@ class FindController {
   int replaceAll() {
     if (_disposed || _matches.isEmpty) return 0;
     final String value = editor.value;
-    final StringBuffer out = StringBuffer();
+    final List<_ReplaceEdit> edits = <_ReplaceEdit>[];
     int cursor = 0;
-    int firstReplacementStart = -1;
-    int firstReplacementEnd = -1;
     int replacedCount = 0;
     for (final FindMatch match in _matches) {
       final int start = editor.model.getOffsetAt(
@@ -378,31 +397,141 @@ class FindController {
         match.range.endColumn,
       );
       if (start < cursor) continue;
-      out.write(value.substring(cursor, start));
       final String replacement = _expandReplacement(
         _options.replaceString,
         match.matches,
       );
-      if (firstReplacementStart < 0) {
-        firstReplacementStart = start;
-        firstReplacementEnd = start + replacement.length;
+      // ReplaceAllCommand merges edit operations that touch each other before
+      // applying them; selection tracking below sees the merged operations.
+      if (edits.isNotEmpty && edits.last.end == start) {
+        edits.last.text += replacement;
+        edits.last.end = end;
+      } else {
+        edits.add(_ReplaceEdit(start, end, replacement));
       }
-      out.write(replacement);
       replacedCount++;
       cursor = end;
     }
-    if (firstReplacementStart < 0) return 0;
-    out.write(value.substring(cursor));
+    if (replacedCount == 0) return 0;
+
+    final StringBuffer out = StringBuffer();
+    int valueCursor = 0;
+    for (final _ReplaceEdit edit in edits) {
+      out.write(value.substring(valueCursor, edit.start));
+      out.write(edit.text);
+      valueCursor = edit.end;
+    }
+    out.write(value.substring(valueCursor));
     final String newText = out.toString();
-    final int caret = firstReplacementEnd;
+
+    // 1:1: ReplaceAllCommand tracks the editor selection through the edits
+    // (`builder.trackSelection` / `helper.getTrackedSelection`). A non-empty
+    // selection end sticks to the previous character; a collapsed caret
+    // sticks only when it sits at the end of a line.
+    final Selection selection = editor.primarySelection;
+    final Range selectionRange = selection.getRange();
+    final bool emptySelection = selectionRange.isEmptyRange();
+    final bool stickToPreviousCharacter = emptySelection &&
+        selectionRange.startColumn ==
+            editor.model.getLineMaxColumn(selectionRange.startLineNumber);
+    final int trackedStart = _trackOffsetThroughEdits(
+      _offsetOfPosition(selectionRange.getStartPosition()),
+      edits,
+      stickToPreviousCharacter,
+    );
+    final int trackedEnd = _trackOffsetThroughEdits(
+      _offsetOfPosition(selectionRange.getEndPosition()),
+      edits,
+      emptySelection ? stickToPreviousCharacter : true,
+    );
+    final bool reversed = selection.getDirection() == 1;
+    final int anchor = reversed ? trackedEnd : trackedStart;
+    final int extent = reversed ? trackedStart : trackedEnd;
+
     _currentIndex = -1;
     editor.applyTextInput(
       newText,
-      selectionAnchorOffset: caret,
-      selectionExtentOffset: caret,
+      selectionAnchorOffset: anchor,
+      selectionExtentOffset: extent,
       closeUndoGroup: true,
     );
     return replacedCount;
+  }
+
+  /// Maps one marker offset through all [edits] (ascending, non-overlapping).
+  int _trackOffsetThroughEdits(
+    int offset,
+    List<_ReplaceEdit> edits,
+    bool stickToPreviousCharacter,
+  ) {
+    int tracked = offset;
+    int delta = 0;
+    for (final _ReplaceEdit edit in edits) {
+      final int start = edit.start + delta;
+      final int end = edit.end + delta;
+      tracked = _trackOffset(
+        tracked,
+        start,
+        end,
+        edit.text.length,
+        stickToPreviousCharacter,
+      );
+      delta += edit.text.length - (edit.end - edit.start);
+    }
+    return tracked;
+  }
+
+  /// 1:1: `nodeAcceptEdit` in `intervalTree.ts` for a single marker.
+  ///
+  /// [start]..[end] is the replaced range and [inserting] the replacement
+  /// length; [stick] is whether the marker sticks to the previous character
+  /// (`startStickToPreviousCharacter` / `endStickToPreviousCharacter`).
+  int _trackOffset(
+    int offset,
+    int start,
+    int end,
+    int inserting,
+    bool stick,
+  ) {
+    final int deleting = end - start;
+    final int common = deleting < inserting ? deleting : inserting;
+    bool done = false;
+    int result = offset;
+
+    // Marker at the edit start. Replacements keep a marker at their start; a
+    // pure insertion only keeps it when the marker sticks to the previous
+    // character.
+    if (offset < start) {
+      done = true;
+    } else if (offset == start) {
+      if (deleting > 0 || stick) done = true;
+    }
+
+    // Marker inside the replaced common prefix.
+    if (!done && common > 0) {
+      final int checkOffset = start + common;
+      if (offset < checkOffset) {
+        done = true;
+      } else if (offset == checkOffset) {
+        if (deleting > inserting || stick) done = true;
+      }
+    }
+
+    // Marker at the edit end (when the common prefix did not decide, i.e. for
+    // replacements that grow the text).
+    if (!done) {
+      if (offset < end) {
+        done = true;
+      } else if (offset == end && stick) {
+        result = start + inserting;
+        done = true;
+      }
+    }
+
+    if (!done) {
+      result = offset + (inserting - deleting);
+    }
+    return result < 0 ? 0 : result;
   }
 
   void dispose() {
@@ -411,4 +540,13 @@ class FindController {
     editor.removeListener(_onEditorChanged);
     _listeners.clear();
   }
+}
+
+/// One merged replacement operation used by [FindController.replaceAll].
+class _ReplaceEdit {
+  _ReplaceEdit(this.start, this.end, this.text);
+
+  final int start;
+  int end;
+  String text;
 }

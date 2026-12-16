@@ -66,12 +66,12 @@ void main() {
     });
 
     test('known gaps point at captured scenarios and carry evidence', () {
-      for (final BehaviorKnownGap gap in gaps.values) {
-        expect(
-          reference.scenarios.containsKey(gap.id),
-          isTrue,
-          reason: '${gap.id}: known gap does not match a captured scenario',
-        );
+      // known_gaps.json is shared by all behavior families; this test owns the
+      // find scenarios only, while options/keybindings tests validate their
+      // own ids against their reference files.
+      for (final BehaviorKnownGap gap in gaps.values.where(
+        (BehaviorKnownGap gap) => reference.scenarios.containsKey(gap.id),
+      )) {
         expect(gap.todo, isNotEmpty, reason: '${gap.id}: todo is required');
         expect(
           gap.upstream,

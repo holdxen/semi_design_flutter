@@ -165,7 +165,7 @@ class IntervalNode {
   Range? range;
 
   /// 1:1: `reset(versionId, start, end, range)`.
-  void reset(int versionId, int start, int end, Range range) {
+  void reset(int versionId, int start, int end, Range? range) {
     this.start = start;
     this.end = end;
     maxEnd = end;
@@ -489,9 +489,12 @@ void nodeAcceptEdit(IntervalNode node, int start, int end, int textLength,
   final bool startStickToPreviousCharacter =
       nodeStickiness == TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges ||
           nodeStickiness == TrackedRangeStickiness.growsOnlyWhenTypingBefore;
+  // Upstream `nodeAcceptEdit`: the end marker sticks to the previous character
+  // for `NeverGrowsWhenTypingAtEdges` and `GrowsOnlyWhenTypingBefore`; a range
+  // only grows at its end edge when the end marker does not stick.
   final bool endStickToPreviousCharacter =
-      nodeStickiness == TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges ||
-          nodeStickiness == TrackedRangeStickiness.growsOnlyWhenTypingAfter;
+      nodeStickiness == TrackedRangeStickiness.neverGrowsWhenTypingAtEdges ||
+          nodeStickiness == TrackedRangeStickiness.growsOnlyWhenTypingBefore;
 
   final int deletingCnt = end - start;
   final int insertingCnt = textLength;
@@ -504,11 +507,24 @@ void nodeAcceptEdit(IntervalNode node, int start, int end, int textLength,
   bool startDone = false;
   bool endDone = false;
 
+  if (start <= nodeStart &&
+      nodeEnd <= end &&
+      getCollapseOnReplaceEdit(node)) {
+    // This edit encompasses the entire decoration range and the decoration has
+    // asked to become collapsed.
+    node.start = start;
+    startDone = true;
+    node.end = start;
+    endDone = true;
+  }
+
   {
     // Handle start of range.
     final int moveSemantics = forceMoveMarkers
         ? _MarkerMoveSemantics.forceMove
-        : _MarkerMoveSemantics.markerDefined;
+        : (deletingCnt > 0
+            ? _MarkerMoveSemantics.forceStay
+            : _MarkerMoveSemantics.markerDefined);
     if (!startDone &&
         _adjustMarkerBeforeColumn(nodeStart, startStickToPreviousCharacter,
             start, moveSemantics)) {
@@ -521,20 +537,18 @@ void nodeAcceptEdit(IntervalNode node, int start, int end, int textLength,
     }
   }
 
-  if (!startDone || !endDone) {
-    final int moveSemantics = forceMoveMarkers
-        ? _MarkerMoveSemantics.forceMove
+  if (commonLength > 0 && !forceMoveMarkers) {
+    final int moveSemantics = deletingCnt > insertingCnt
+        ? _MarkerMoveSemantics.forceStay
         : _MarkerMoveSemantics.markerDefined;
     if (!startDone &&
         _adjustMarkerBeforeColumn(nodeStart, startStickToPreviousCharacter,
             start + commonLength, moveSemantics)) {
-      node.start = start + insertingCnt;
       startDone = true;
     }
     if (!endDone &&
         _adjustMarkerBeforeColumn(nodeEnd, endStickToPreviousCharacter,
             start + commonLength, moveSemantics)) {
-      node.end = start + insertingCnt;
       endDone = true;
     }
   }
@@ -1243,8 +1257,11 @@ int _max3(int a, int b, int c) {
 
 void _recomputeMaxEndWalkToRoot(IntervalNode node) {
   while (!identical(node, intervalSentinel)) {
+    // Upstream `computeMaxEnd(node)` starts from `node.end`; using `node.start`
+    // under-reports the subtree maximum and makes `intervalSearch` /
+    // `_searchForEditing` prune nodes that actually intersect the query.
     final int maxEnd =
-        _max3(node.start, _maxEndOf(node.left), _maxEndOf(node.right) + node.delta);
+        _max3(node.end, _maxEndOf(node.left), _maxEndOf(node.right) + node.delta);
     if (node.maxEnd == maxEnd) break;
     node.maxEnd = maxEnd;
     node = node.parent;

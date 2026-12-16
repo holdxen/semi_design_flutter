@@ -19,7 +19,7 @@ dataSource `List<Object>` 缺省 `const []`（[SemiTransferType.list] 时 `List<
 
 ### 全选与清空
 
-全选按钮（foundation.ts:111-153 `handleAll` + index.tsx:490-513）：动态文案——过滤结果中存在未选非 disabled 项→「全选」，否则「取消全选」；搜索态只操作 searchResult（`inSearchMode ? data.filter(searchResult) : data`）；disabled 项跳过保留（全选时 disabled 已选保留、未选不加；取消全选时 disabled 保留）；**全部过滤项 disabled（或过滤结果为空）时不显示按钮**（filterDataAllDisabled）。清空（foundation.ts:155-172 + index.tsx:835-841）：删所有**非 disabled** 选中项、disabled 保留；按钮显示条件 = 有选中 && 含非 disabled。
+全选按钮（foundation.ts:111-153 `handleAll` + index.tsx:490-513）：动态文案——过滤结果中存在未选非 disabled 项→「全选」，否则「取消全选」；搜索态只操作 searchResult（`inSearchMode ? data.filter(searchResult) : data`）；disabled 项跳过保留（全选时 disabled 已选保留、未选不加；取消全选时 disabled 保留）；**全部过滤项 disabled（或过滤结果为空）时不显示按钮**（filterDataAllDisabled）。清空（foundation.ts:155-172 + index.tsx:835-841）：按当前 `data` 迭代，删 `data` 中存在且**非 disabled** 的选中项；`data` 中已不存在的 stale 选中项与 disabled 项保留；按钮显示条件 = 有选中 && 含非 disabled。
 
 ### 搜索
 
@@ -159,7 +159,7 @@ dataSource `List<Object>` 缺省 `const []`（[SemiTransferType.list] 时 `List<
 20. **受控判定**：`'value' in props`（连 `undefined` 都算受控）→ `value != null`（项目惯例）。
 21. **Form/键盘上游即无**：无 Form 联动、无键盘导航（照搬不加戏）。
 22. **defaultValue 仅初值语义**（★照搬，上游 constructor 只跑一次）：内部状态重建仅由受控 value 或数据变化触发，`defaultValue`/dataSource 引用变化（列表字面量 churn）不重置已选值。
-23. **清空的 stale 选中项**：上游 handleClear 按 `data` 迭代删除（不在 data 的 stale 选中项幸存）；本移植按 brief 语义直接删选中集内所有非 disabled 项（数据全在场时行为一致）。
+23. **清空的 stale 选中项（已对齐）**：上游 `handleClear` 按 `data` 迭代删除（不在 data 的 stale 选中项幸存）；本移植已按同一语义修复：只删除当前 `data` 中存在且非 disabled 的选中项，stale 项与 disabled 项保留（2026-12-17）。
 24. **locale zh 硬编码**：zh_CN.ts:161-171 九条文案直接内置（LocaleConsumer 无对应）。
 25. **CSS `direction: rtl` flex 镜像**：Flutter Row 走 Directionality 自然镜像（左右面板互换位置），中缝/margin/padding 方向互换照 rtl.scss:3-30（EdgeInsetsDirectional + 翻边先例 semi_time_picker.dart:903-915）。
 26. **右栏空态 absolute 静态位**：CSS abspos 在 flex 静态位 = 容器起点（sole flex item 语义）+ `height: 100%`——本移植 `Positioned(top: 0)` + 面板高填充（全中于右面板）。

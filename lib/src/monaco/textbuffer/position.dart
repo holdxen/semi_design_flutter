@@ -54,7 +54,7 @@ class Position implements IPosition {
   }
 
   /// 1:1: `equals(other)`.
-  bool equalsPosition(IPosition other) => equals(other, other);
+  bool equalsPosition(IPosition other) => equals(this, other);
 
   /// 1:1: `static equals(a, b)`.
   static bool equals(IPosition? a, IPosition? b) {

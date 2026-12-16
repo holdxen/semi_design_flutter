@@ -102,6 +102,13 @@ enum MonacoMatchBrackets { always, never, near }
 /// Mirrors `editor.find.seedSearchStringFromSelection`.
 enum MonacoSeedSearchStringFromSelection { never, singleSelection, always }
 
+/// Mirrors `editor.unusualLineTerminators`.
+///
+/// * [auto] — remove unusual line terminators immediately;
+/// * [off] — ignore them;
+/// * [prompt] — ask the host before removing them (the default).
+enum MonacoUnusualLineTerminators { auto, off, prompt }
+
 /// Subset of `editor.find`.
 class MonacoFindOptions {
   const MonacoFindOptions({
@@ -283,6 +290,7 @@ class MonacoEditorOptions {
     this.accessibilitySupport = 0,
     this.accessibilityPageSize = 500,
     this.tabFocusMode = false,
+    this.unusualLineTerminators = MonacoUnusualLineTerminators.prompt,
     this.wordSeparators = usualWordSeparators,
     this.multiCursorModifier = MonacoMultiCursorModifier.altKey,
     this.cursorStyle = MonacoCursorStyle.line,
@@ -484,7 +492,14 @@ class MonacoEditorOptions {
   final int accessibilityPageSize;
 
   /// `editor.tabFocusMode` (stored for option parity).
+  ///
+  /// This is the per-editor override. The effective mode is
+  /// `tabFocusMode || MonacoTabFocus.instance.tabFocusMode`; read it through
+  /// `MonacoEditorController.tabMovesFocus`.
   final bool tabFocusMode;
+
+  /// `editor.unusualLineTerminators`.
+  final MonacoUnusualLineTerminators unusualLineTerminators;
 
   /// `editor.wordSeparators`.
   final String wordSeparators;
@@ -604,6 +619,7 @@ class MonacoEditorOptions {
     int? accessibilitySupport,
     int? accessibilityPageSize,
     bool? tabFocusMode,
+    MonacoUnusualLineTerminators? unusualLineTerminators,
     String? wordSeparators,
     MonacoMultiCursorModifier? multiCursorModifier,
     MonacoCursorStyle? cursorStyle,
@@ -702,6 +718,8 @@ class MonacoEditorOptions {
       accessibilityPageSize:
           accessibilityPageSize ?? this.accessibilityPageSize,
       tabFocusMode: tabFocusMode ?? this.tabFocusMode,
+      unusualLineTerminators:
+          unusualLineTerminators ?? this.unusualLineTerminators,
       wordSeparators: wordSeparators ?? this.wordSeparators,
       multiCursorModifier: multiCursorModifier ?? this.multiCursorModifier,
       cursorStyle: cursorStyle ?? this.cursorStyle,
@@ -756,6 +774,8 @@ class MonacoEditorOptions {
         return accessibilityPageSize;
       case 'tabFocusMode':
         return tabFocusMode;
+      case 'unusualLineTerminators':
+        return unusualLineTerminators.name;
       case 'fontSize':
         return fontSize;
       case 'lineHeight':
@@ -974,6 +994,7 @@ class MonacoEditorOptions {
         other.accessibilitySupport == accessibilitySupport &&
         other.accessibilityPageSize == accessibilityPageSize &&
         other.tabFocusMode == tabFocusMode &&
+        other.unusualLineTerminators == unusualLineTerminators &&
         other.wordSeparators == wordSeparators &&
         other.multiCursorModifier == multiCursorModifier &&
         other.cursorStyle == cursorStyle &&
@@ -1036,6 +1057,7 @@ class MonacoEditorOptions {
     accessibilitySupport,
     accessibilityPageSize,
     tabFocusMode,
+    unusualLineTerminators,
     wordSeparators,
     multiCursorModifier,
     cursorStyle,

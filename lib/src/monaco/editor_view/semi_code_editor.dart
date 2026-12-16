@@ -8,29 +8,45 @@
 //  * the syntax highlighter is always owned by the caller.
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart'
     show
+        CircularProgressIndicator,
         InkWell,
         InputBorder,
         InputDecoration,
         Material,
         TextField,
+        Tooltip,
         UnderlineInputBorder;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/widgets.dart';
 
+import '../commands/command_catalog.dart';
+import '../commands/context_key_service.dart';
+import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
+import '../commands/keybinding_label.dart';
 import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
+import '../controller/floating_menu.dart';
+import '../controller/inline_progress.dart';
+import '../controller/inspect_tokens.dart';
+import '../controller/marker_navigation.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../controller/tab_focus_mode.dart';
+import '../controller/unusual_line_terminators.dart';
 import '../find/find_controller.dart';
 import '../input/flutter_keymap.dart';
+import '../input/tab_key_bridge.dart';
 import '../language/code_action.dart';
 import '../language/code_lens.dart';
 import '../language/color.dart';
 import '../language/completion.dart';
+import '../language/document_highlight.dart';
 import '../language/document_link.dart';
 import '../language/document_symbol.dart';
 import '../language/formatting.dart' show MonacoTextEdit;
@@ -38,6 +54,7 @@ import '../language/hover.dart';
 import '../language/fuzzy_match.dart';
 import '../language/inlay_hint.dart';
 import '../language/inline_completion.dart';
+import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
 import '../language/rename.dart';
@@ -46,6 +63,8 @@ import '../language/semantic_tokens.dart';
 import '../language/signature_help.dart';
 import '../language/snippet.dart';
 import '../language/snippet_session.dart';
+import '../language/tokenization/tokenization.dart';
+import '../language/unicode_highlighter.dart';
 import '../standalone/monaco.dart' show Monaco;
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
@@ -56,6 +75,7 @@ import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import 'bracket_pair_colorizer.dart';
 import 'bracket_matcher.dart';
+import 'color_picker.dart';
 import 'display_text.dart';
 import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
@@ -72,11 +92,18 @@ import 'editor_minimap.dart';
 import 'editor_scroll_state.dart';
 import 'font_family.dart';
 import 'lib_text_metrics.dart';
+import 'line_heights.dart';
 import 'monaco_editor_view.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
 import 'text_model.dart';
+import 'view_layout.dart';
 import 'view_model.dart';
+import 'view_zones.dart';
+
+export 'color_picker.dart';
+
+enum _QuickAccessMode { command, help }
 
 class SemiCodeEditor extends StatefulWidget {
   const SemiCodeEditor({
@@ -90,6 +117,9 @@ class SemiCodeEditor extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.scrollState,
+    this.lineHeights,
+    this.lineHeightDecorations = const <EditorLineHeightDecoration>[],
+    this.viewZoneController,
     this.semanticLabel,
     this.onChanged,
     this.onSelectionChanged,
@@ -99,6 +129,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.contentWidgets = const <MonacoContentWidget>[],
     this.overlayWidgets = const <MonacoOverlayWidget>[],
     this.markers,
+    this.inlineProgressManagers = const <InlineProgressManager>[],
+    this.floatingMenu = const FloatingMenuConfig(),
     this.monaco,
     this.hoverService,
     this.completionService,
@@ -115,9 +147,17 @@ class SemiCodeEditor extends StatefulWidget {
     this.onOpenLink,
     this.inlayHintService,
     this.documentColorService,
+    this.colorPickerHost,
     this.codeLensService,
     this.onCodeLensCommand,
     this.semanticTokensService,
+    this.documentHighlightService,
+    this.linkedEditingRangeService,
+    this.unicodeHighlighter,
+    this.unusualLineTerminatorsConfirmationService,
+    this.onUnusualLineTerminatorsConfirm,
+    this.onUnusualLineTerminatorsPrompt,
+    this.onMoveFocus,
     this.extraKeybindings = const <KeybindingRule>[],
     this.decorations = const <EditorDecoration>[],
     this.collapsedRegions = const <FoldingRegion>[],
@@ -149,6 +189,29 @@ class SemiCodeEditor extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final EditorScrollState? scrollState;
+
+  /// Optional custom row heights (WP3 P2), expressed in model space.
+  ///
+  /// The manager is shared with the internal `MonacoEditorView`, the gutter and
+  /// this widget's own overlay positioning. Like `MonacoEditorView`, the
+  /// manager is a value holder rather than a `Listenable`: the host owns it and
+  /// triggers a rebuild after changing decorations. When omitted and
+  /// [lineHeightDecorations] is non-empty, the editor owns one internally.
+  final LineHeightsManager? lineHeights;
+
+  /// Convenience channel for [lineHeights]: decorations applied to an
+  /// internally owned [LineHeightsManager]. Ignored when [lineHeights] is
+  /// supplied.
+  final List<EditorLineHeightDecoration> lineHeightDecorations;
+
+  /// Optional host-owned view zones (WP3 P3/P4): diff spacers, custom bands.
+  ///
+  /// The editor merges these with its own zones (the per-line CodeLens zones)
+  /// and feeds the result to the internal `MonacoEditorView`, the gutter and
+  /// layout-aware overlay/reveal positioning. Host zones may be submitted with
+  /// `setZones`/`addOrUpdate`; ids starting with `codeLens:` are reserved for
+  /// the editor's own zones (a colliding host zone is ignored).
+  final ViewZoneController? viewZoneController;
   final String? semanticLabel;
 
   /// Called only for user-initiated edits (commands), not programmatic
@@ -179,6 +242,29 @@ class SemiCodeEditor extends StatefulWidget {
   /// Standalone facade supplying global commands, keybindings and markers.
   /// An explicit [markers] service takes priority over its marker service.
   final Monaco? monaco;
+
+  /// `contrib/inlineProgress` managers whose progress widgets this editor
+  /// renders. One manager is typically shared by a host feature (rename,
+  /// format, ...); the editor shows at most one clickable spinner per manager
+  /// once the manager's show delay elapsed, and cancels the operation when the
+  /// spinner is clicked. Managers stay caller-owned and are never disposed by
+  /// the widget.
+  final List<InlineProgressManager> inlineProgressManagers;
+
+  /// Configuration for the floating editor toolbar
+  /// (`contrib/floatingMenu`, MON-F-19).
+  ///
+  /// Upstream renders `MenuId.EditorContent`'s primary actions at the bottom
+  /// right corner whenever the menu has any. This port has no workbench menu
+  /// service, so the toolbar is configured through [FloatingMenuConfig]:
+  /// `actions == null` (the default) uses the editor's default action list
+  /// (Format Document when a formatter is registered, Inspect Tokens and Quick
+  /// Command); an explicit list replaces it, and [FloatingMenuConfig.disabled]
+  /// hides the toolbar. Per-action `when` / `enablement` expressions are
+  /// evaluated against the editor's context keys, and the toolbar re-evaluates
+  /// them on every rebuild. See `lib/src/monaco/controller/floating_menu.dart`
+  /// for the full list of differences from upstream's menu service.
+  final FloatingMenuConfig floatingMenu;
 
   /// Optional hover service; results are shown in a small overlay (M7).
   final HoverService? hoverService;
@@ -226,6 +312,11 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional document-color service; colors are drawn as underlines (M10).
   final DocumentColorService? documentColorService;
 
+  /// Optional host handle for opening the color picker at a decoration
+  /// position or an explicit range (the `editor.action.showColorPicker`
+  /// entry point of upstream's colorPicker contribution).
+  final ColorPickerHost? colorPickerHost;
+
   /// Optional code-lens service; lenses are drawn at line starts (M10).
   final CodeLensService? codeLensService;
 
@@ -234,6 +325,61 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Optional semantic-token service; tokens are drawn as coloured underlines (M10).
   final SemanticTokensService? semanticTokensService;
+
+  /// Optional occurrence-highlight service used by the word highlighter
+  /// (`contrib/wordHighlighter`). When set it replaces the controller's
+  /// default service; when omitted the controller's own
+  /// `documentHighlightService` is used (providers can be registered on it).
+  final DocumentHighlightService? documentHighlightService;
+
+  /// Optional linked-editing range service (`contrib/linkedEditing`). When set
+  /// it replaces the controller's default service; when omitted the
+  /// controller's own `linkedEditingRangeService` is used (providers can be
+  /// registered on it).
+  final LinkedEditingRangeService? linkedEditingRangeService;
+
+  /// Optional unicode highlighter service (`contrib/unicodeHighlighter`).
+  ///
+  /// When set its options/workspace-trust/locale configuration are used as-is
+  /// and the editor renders its highlights through [EditorDecoration]s. When
+  /// omitted the editor owns one configured from the `unicodeHighlight`
+  /// editor option merged with the upstream per-language defaults
+  /// (plaintext/diff disable ambiguous and invisible-character highlighting).
+  final UnicodeHighlighter? unicodeHighlighter;
+
+  /// Host confirmation service for `unusualLineTerminators: prompt`,
+  /// equivalent to upstream's `IDialogService.confirm`.
+  ///
+  /// When set the editor forwards it to the controller and never shows its
+  /// built-in prompt dialog. When omitted (and no [onUnusualLineTerminatorsConfirm]
+  /// is provided) the editor shows the built-in dialog; see
+  /// [onUnusualLineTerminatorsPrompt] to take over the prompt UI instead.
+  final UnusualLineTerminatorsConfirmationService?
+  unusualLineTerminatorsConfirmationService;
+
+  /// Callback form of [unusualLineTerminatorsConfirmationService]: returns
+  /// true for "Remove Unusual Line Terminators" and false for "Ignore".
+  ///
+  /// Ignored when [unusualLineTerminatorsConfirmationService] is set.
+  final UnusualLineTerminatorsConfirmCallback? onUnusualLineTerminatorsConfirm;
+
+  /// Called when the controller raises an unusual-line-terminators prompt and
+  /// no confirmation service/callback is attached.
+  ///
+  /// When set the host owns the prompt UI; the editor does not show its
+  /// built-in dialog and the host resolves the prompt through
+  /// `controller.confirmUnusualLineTerminators()` /
+  /// `controller.ignoreUnusualLineTerminators()`.
+  final void Function(UnusualLineTerminatorsPrompt prompt)?
+  onUnusualLineTerminatorsPrompt;
+
+  /// Moves Flutter focus when Tab focus mode is on (`editorTabMovesFocus`) or
+  /// the model is read-only. See [MonacoEditorView.onMoveFocus].
+  ///
+  /// When omitted the editor moves focus through the enclosing
+  /// `FocusTraversalGroup` (`nextFocus`/`previousFocus`); returning false lets
+  /// the event continue to Flutter's own traversal.
+  final MonacoTabFocusMover? onMoveFocus;
 
   /// Extra keybinding rules merged with the platform defaults.
   final List<KeybindingRule> extraKeybindings;
@@ -258,7 +404,8 @@ class SemiCodeEditor extends StatefulWidget {
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
 
-class _SemiCodeEditorState extends State<SemiCodeEditor> {
+class _SemiCodeEditorState extends State<SemiCodeEditor>
+    with WidgetsBindingObserver {
   Monaco get _monaco => widget.monaco ?? Monaco.instance;
   MarkerService get _markerService => widget.markers ?? _monaco.markers;
   MonacoEditorController? _ownedController;
@@ -275,6 +422,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
   late ViewModel _viewModel;
+  LineHeightsManager? _ownedLineHeights;
+
+  /// CodeLens zones owned by this editor (one zone per model line with lenses).
+  late final ViewZoneController _codeLensZones;
+
+  /// Effective zone set handed to the internal view, the gutter and overlays:
+  /// this editor's CodeLens zones plus any host-supplied
+  /// [SemiCodeEditor.viewZoneController] zones. Always non-null so the layout
+  /// path is one code path whether or not zones are in use.
+  late final ViewZoneController _mergedViewZones;
   BracketColorizer? _bracketColorizer;
   EditorInputBridge? _inputBridge;
   FindController? _findController;
@@ -295,6 +452,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   int _replaceHistoryIndex = -1;
   Offset? _contextMenuPosition;
   int _contextMenuIndex = 0;
+
+  /// First chord of a two-chord command (`Ctrl+K ...`) consumed by the preview
+  /// handler so it resolves against the widget's full context (focus plus the
+  /// controller-owned keys `selectionAnchorSet` / `hasWordHighlights` /
+  /// `LinkedEditingInputVisible`). The bare `MonacoEditorView` also gets those
+  /// keys through `controller.applyContextKeys`, so both paths agree.
+  EditorKeyChord? _pendingSequenceChord;
   Timer? _hoverTimer;
   Timer? _hoverHideTimer;
   Position? _hoverPosition;
@@ -365,25 +529,127 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   List<MonacoColorInformation> _documentColors =
       const <MonacoColorInformation>[];
   int _colorRequest = 0;
+  ColorPickerModel? _colorPickerModel;
+  final FocusNode _colorPickerFocus = FocusNode(
+    debugLabel: 'monaco-color-picker',
+  );
   Timer? _lensTimer;
   List<MonacoCodeLens> _codeLenses = const <MonacoCodeLens>[];
   int _lensRequest = 0;
   Timer? _semanticTimer;
   List<SemanticToken> _semanticTokens = const <SemanticToken>[];
   int _semanticRequest = 0;
+
+  // `contrib/unicodeHighlighter`: view-owned highlighter when the host did not
+  // supply one, plus the last scan's decorations.
+  UnicodeHighlighter? _ownedUnicodeHighlighter;
+  List<UnicodeHighlight> _unicodeHighlights = const <UnicodeHighlight>[];
+  Timer? _unicodeTimer;
+  int _unicodeRequest = 0;
+
+  // `contrib/unusualLineTerminators`: built-in prompt dialog state.
+  UnusualLineTerminatorsPrompt? _unusualPrompt;
+  bool _unusualPromptBusy = false;
+  bool _unusualPromptReturnFocus = false;
+  final FocusScopeNode _unusualDialogFocus = FocusScopeNode(
+    debugLabel: 'monaco-unusual-line-terminators',
+  );
+  UnusualLineTerminatorsConfirmationService? _attachedUnusualService;
+  bool _resolvingPendingUnusualPrompt = false;
+  void Function(UnusualLineTerminatorsPrompt prompt)?
+  _controllerUnusualPromptCallback;
+  bool _unusualPromptCallbackOverridden = false;
+
+  // `contrib/inlineProgress`: managers currently subscribed to. Host-owned;
+  // listeners are attached on init/update and removed on dispose.
+  final Set<InlineProgressManager> _inlineProgressManagers =
+      Set<InlineProgressManager>.identity();
+
   bool _gotoLineVisible = false;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
+  bool _quickAccessVisible = false;
+  _QuickAccessMode _quickAccessMode = _QuickAccessMode.command;
+  final TextEditingController _quickAccessController = TextEditingController();
+  final FocusNode _quickAccessFocus = FocusNode();
+  final ScrollController _quickAccessScrollController = ScrollController();
+  int _quickAccessIndex = 0;
+  String? _quickAccessError;
+  final List<String> _recentCommands = <String>[];
+  late KeybindingResolver _quickAccessKeyResolver;
 
   List<Selection> _lastSelections = const <Selection>[];
   Selection? _lastPrimary;
   bool _hadFocus = false;
+  bool _mediaQueryHighContrast = false;
   List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];
 
   /// lineDecorationsWidth (10) + folding controls (16).
   static const double _lineNumberPadding = 26;
   static const int _lineNumbersMinChars = 5;
   static const double _minGutterWidth = 40;
+  static const double _codeLensZoneHeight = 22;
+  static const String _codeLensZoneIdPrefix = 'codeLens:';
+
+  /// Custom row heights in use: the host's manager or one owned by this editor
+  /// when only [SemiCodeEditor.lineHeightDecorations] was supplied.
+  LineHeightsManager? get _lineHeights =>
+      widget.lineHeights ?? _ownedLineHeights;
+
+  /// The vertical layout for the current state, resolving model-space line
+  /// heights and view zones through the projection. Every vertical query in
+  /// this widget (gutter, reveal, overlays, fold controls, ruler, sticky
+  /// scroll) reads it instead of the fixed-height `EditorLineMetrics` helpers.
+  ViewLayout _viewLayout({double? scrollTop, double? viewportHeight}) {
+    return ViewLayout.compute(
+      metrics: _metrics,
+      viewModel: _viewModel,
+      scrollTop: scrollTop ?? _scroll.scrollTop,
+      viewportHeight: viewportHeight ?? _scroll.viewportHeight,
+      overscanRows: 1,
+      lineHeights: _lineHeights,
+      viewZoneController: _mergedViewZones,
+    );
+  }
+
+  /// Keeps the internally owned line-height manager in step with
+  /// [SemiCodeEditor.lineHeightDecorations]. A host-supplied manager is never
+  /// touched; the host owns its lifecycle and decoration set.
+  void _syncLineHeightDecorations() {
+    if (widget.lineHeights != null) return;
+    final List<EditorLineHeightDecoration> decorations =
+        widget.lineHeightDecorations;
+    if (decorations.isEmpty) {
+      _ownedLineHeights?.clear();
+      return;
+    }
+    (_ownedLineHeights ??= LineHeightsManager()).apply(decorations, _viewModel);
+  }
+
+  /// Rebuilds [_mergedViewZones] after either zone source changes.
+  ///
+  /// CodeLens ids win on a collision: host zones whose id is reserved are
+  /// skipped rather than throwing from `ViewZoneController.setZones`.
+  void _syncMergedZones() {
+    final List<ViewZoneSpec> next = <ViewZoneSpec>[..._codeLensZones.zones];
+    final ViewZoneController? external = widget.viewZoneController;
+    if (external != null) {
+      for (final ViewZoneSpec zone in external.zones) {
+        if (_codeLensZones.zoneById(zone.id) == null) next.add(zone);
+      }
+    }
+    _mergedViewZones.setZones(next);
+  }
+
+  void _onViewZonesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Scrolls so [viewLine] is visible, using the shared layout so padding,
+  /// custom row heights and view zones above the line are included.
+  void _revealViewLine(int viewLine) {
+    _scroll.revealLineMinimalInLayout(viewLine, _viewLayout());
+  }
 
   MonacoEditorOptions get _options => _controller.options;
 
@@ -452,23 +718,45 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.controller == null) {
       _ownedController = MonacoEditorController(
         text: widget.text ?? '',
         languageId: widget.languageId,
         options: widget.options ?? MonacoEditorOptions(),
         clipboard: const FlutterMonacoClipboard(),
+        documentHighlightService: widget.documentHighlightService,
+        linkedEditingRangeService: widget.linkedEditingRangeService,
+        renameService: widget.renameService,
       );
+    }
+    if (widget.controller != null && widget.documentHighlightService != null) {
+      _controller.attachDocumentHighlightService(
+        widget.documentHighlightService,
+      );
+    }
+    if (widget.controller != null && widget.linkedEditingRangeService != null) {
+      _controller.attachLinkedEditingRangeService(
+        widget.linkedEditingRangeService,
+      );
+    }
+    if (widget.controller != null && widget.renameService != null) {
+      // `editorHasRenameProvider` is computed from the controller's rename
+      // service; a host-supplied controller may also carry its own.
+      _controller.renameService = widget.renameService;
     }
     _lastSelections = _controller.selections;
     _lastPrimary = _controller.primarySelection;
     _suggestBaseValue = _controller.value;
     _controller.addListener(_onControllerChanged);
     _monaco.attachEditor(_controller);
+    _syncInlineProgressManagers();
+    unawaited(_controller.refreshWordHighlights());
     _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
     _focus.addListener(_onFocusChanged);
     _scroll.addListener(_onScrollForHover);
+    _attachCursorHistoryScroll();
     _hadFocus = _focus.hasFocus;
     _foldingRegions = widget.foldingRegions.isNotEmpty
         ? widget.foldingRegions
@@ -476,6 +764,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _measureMetrics();
     _syncBracketColorizer();
     _rebuildViewModel();
+    // `contrib/gotoError`: the editor supplies the marker service the
+    // controller's navigation commands read from. Attached after the view
+    // model exists so a reset notification can map positions safely.
+    _controller.attachMarkerService(_markerService);
+    _codeLensZones = ViewZoneController();
+    _mergedViewZones = ViewZoneController();
+    _codeLensZones.addListener(_syncMergedZones);
+    widget.viewZoneController?.addListener(_syncMergedZones);
+    _syncMergedZones();
+    _mergedViewZones.addListener(_onViewZonesChanged);
     _createInputBridge();
     _createFindController();
     _markerService.addListener(_onMarkersChanged);
@@ -487,6 +785,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       }
       return KeyEventResult.ignored;
     };
+    _quickAccessFocus.onKeyEvent = (FocusNode node, KeyEvent event) =>
+        _handleQuickAccessKey(event);
+    _quickAccessFocus.addListener(_onQuickAccessFocusChanged);
+    _quickAccessKeyResolver = _buildQuickAccessKeyResolver();
     _workspaceQueryFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
       if (event is KeyDownEvent) {
         if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -554,16 +856,74 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       }
       return KeyEventResult.ignored;
     };
+    _colorPickerFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _closeColorPicker();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
+    _colorPickerFocus.addListener(_onColorPickerFocusChanged);
+    widget.colorPickerHost?.attach(
+      openAt: _openColorPickerAtPosition,
+      openRange: _openColorPickerForRange,
+    );
     _scheduleDocumentLinks();
     _scheduleInlayHints();
     _scheduleDocumentColors();
     _scheduleCodeLenses();
     _scheduleSemanticTokens();
+    _syncUnusualLineTerminatorsHost();
+    _syncUnusualLineTerminatorsPromptFromController();
+    _scheduleUnicodeHighlights();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // High-contrast auto-detection: a host may drive it through the platform
+    // accessibility flag (`WidgetsBindingObserver.didChangeAccessibilityFeatures`)
+    // or through an ancestor `MediaQuery.highContrast`. Both feed
+    // `MonacoThemes.setHighContrastActive`, which switches between the
+    // high-contrast and non-high-contrast theme matching the current dark/light
+    // base exactly like upstream's `_onOSSchemeChanged`.
+    _mediaQueryHighContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
+    _syncHighContrastFromHost();
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    _syncHighContrastFromHost();
+  }
+
+  /// Reports the platform's high-contrast flag (and any `MediaQuery` override)
+  /// to [MonacoThemes]. `syncHighContrastFromPlatform` reads the platform side;
+  /// the `MediaQuery` value covers hosts/tests that inject the signal through
+  /// the widget tree instead of the platform dispatcher.
+  void _syncHighContrastFromHost() {
+    final bool platformHighContrast = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .highContrast;
+    MonacoThemes.setHighContrastActive(
+      platformHighContrast || _mediaQueryHighContrast,
+    );
   }
 
   @override
   void didUpdateWidget(SemiCodeEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _quickAccessKeyResolver = _buildQuickAccessKeyResolver();
+    _syncInlineProgressManagers();
+    if (!identical(oldWidget.colorPickerHost, widget.colorPickerHost)) {
+      oldWidget.colorPickerHost?.detach();
+      widget.colorPickerHost?.attach(
+        openAt: _openColorPickerAtPosition,
+        openRange: _openColorPickerForRange,
+      );
+    }
     final bool controllerChanged = !identical(
       oldWidget.controller,
       widget.controller,
@@ -573,12 +933,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final MonacoEditorController? previousController =
         oldWidget.controller ?? _ownedController;
     if (controllerChanged) {
+      _pendingSequenceChord = null;
+      _unusualPrompt = null;
+      _unusualPromptBusy = false;
+      _attachedUnusualService = null;
+      _resolvingPendingUnusualPrompt = false;
+      _controllerUnusualPromptCallback = null;
+      _unusualPromptCallbackOverridden = false;
       _findController?.dispose();
       _findController = null;
       (oldWidget.controller ?? _ownedController)?.removeListener(
         _onControllerChanged,
       );
       (oldWidget.controller ?? _ownedController)?.attachViewModel(null);
+      (oldWidget.controller ??
+              _ownedController)
+          ?.attachCursorHistoryScroll();
+      previousController?.stopWordHighlighting();
+      // Linked editing is a view contribution upstream too: switching the
+      // controller ends the previous editor's session.
+      previousController?.stopLinkedEditing();
+      // `InspectTokensController` stops on `onDidChangeModel`; the widget
+      // owns the inspector overlay, so a controller swap closes it on the
+      // previous controller too.
+      previousController?.hideInspectTokens();
       if (previousController != null) {
         oldMonaco.detachEditor(previousController);
       }
@@ -593,14 +971,66 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           languageId: widget.languageId,
           options: widget.options ?? MonacoEditorOptions(),
           clipboard: const FlutterMonacoClipboard(),
+          linkedEditingRangeService: widget.linkedEditingRangeService,
+          renameService: widget.renameService,
         );
       }
       _controller.addListener(_onControllerChanged);
       _monaco.attachEditor(_controller);
+      unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
       _viewModel.dispose();
       _rebuildViewModel();
+      // Attach after the new view model exists (a reset may notify listeners
+      // and the handler maps the marker position through `_viewModel`).
+      _controller.attachMarkerService(_markerService);
+      _attachCursorHistoryScroll();
+    }
+
+    if (controllerChanged ||
+        !identical(
+          oldWidget.documentHighlightService,
+          widget.documentHighlightService,
+        )) {
+      if (widget.documentHighlightService != null) {
+        _controller.attachDocumentHighlightService(
+          widget.documentHighlightService,
+        );
+      } else if (!controllerChanged) {
+        // Drop the widget-supplied service and fall back to the controller's
+        // default one. On a controller swap the new controller keeps its own.
+        _controller.attachDocumentHighlightService(null);
+      }
+    }
+
+    if (controllerChanged ||
+        !identical(
+          oldWidget.linkedEditingRangeService,
+          widget.linkedEditingRangeService,
+        )) {
+      if (widget.linkedEditingRangeService != null) {
+        _controller.attachLinkedEditingRangeService(
+          widget.linkedEditingRangeService,
+        );
+      } else if (!controllerChanged) {
+        // Drop the widget-supplied service and fall back to the controller's
+        // default one. On a controller swap the new controller keeps its own.
+        _controller.attachLinkedEditingRangeService(null);
+      }
+    }
+
+    if (controllerChanged ||
+        !identical(oldWidget.renameService, widget.renameService)) {
+      if (widget.renameService != null) {
+        _controller.renameService = widget.renameService;
+      } else if (!controllerChanged &&
+          oldWidget.renameService != null &&
+          identical(_controller.renameService, oldWidget.renameService)) {
+        // Drop the widget-supplied service only when it is the one we attached;
+        // on a controller swap the new controller keeps its own.
+        _controller.renameService = null;
+      }
     }
 
     if (monacoChanged && !controllerChanged && previousController != null) {
@@ -620,6 +1050,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       _ownedScroll?.dispose();
       _ownedScroll = null;
+    }
+    if (!identical(oldWidget.viewZoneController, widget.viewZoneController)) {
+      oldWidget.viewZoneController?.removeListener(_syncMergedZones);
+      widget.viewZoneController?.addListener(_syncMergedZones);
+      _syncMergedZones();
     }
 
     if (widget.controller == null) {
@@ -643,6 +1078,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _syncBracketColorizer();
       _applyWrap();
       _createInputBridge();
+      if (previous.codeLens != _options.codeLens) {
+        _scheduleCodeLenses();
+      }
       if (previous.folding != _options.folding) {
         _viewModel.setCollapsedRegions(
           _options.folding
@@ -652,6 +1090,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               : const <FoldingRegion>[],
         );
       }
+      if (previous != _options) _scheduleUnicodeHighlights();
     }
     if (controllerChanged) {
       _measureMetrics();
@@ -665,11 +1104,32 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (controllerChanged) {
       _createFindController();
     }
+    if (controllerChanged ||
+        !identical(
+          oldWidget.unusualLineTerminatorsConfirmationService,
+          widget.unusualLineTerminatorsConfirmationService,
+        ) ||
+        oldWidget.onUnusualLineTerminatorsConfirm !=
+            widget.onUnusualLineTerminatorsConfirm ||
+        oldWidget.onUnusualLineTerminatorsPrompt !=
+            widget.onUnusualLineTerminatorsPrompt) {
+      _syncUnusualLineTerminatorsHost();
+      // Pick up a prompt that is pending on the (possibly swapped) controller
+      // after the rebuild rather than calling setState during didUpdateWidget.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncUnusualLineTerminatorsPromptFromController();
+      });
+    }
+    if (controllerChanged ||
+        !identical(oldWidget.unicodeHighlighter, widget.unicodeHighlighter)) {
+      _scheduleUnicodeHighlights();
+    }
     final MarkerService oldMarkerService =
         oldWidget.markers ?? (oldWidget.monaco ?? Monaco.instance).markers;
     if (!identical(oldMarkerService, _markerService)) {
       oldMarkerService.removeListener(_onMarkersChanged);
       _markerService.addListener(_onMarkersChanged);
+      _controller.attachMarkerService(_markerService);
       setState(() {});
     }
     final bool foldingChanged = !_sameFoldingRegions(
@@ -712,7 +1172,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           .modelToViewLine(widget.revealLine!, 1)
           .clamp(1, math.max(1, _viewModel.viewLineCount));
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _scroll.revealLineMinimal(viewLine, _metrics);
+        if (mounted) _revealViewLine(viewLine);
       });
     }
   }
@@ -726,6 +1186,32 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   void _onMarkersChanged() {
+    if (mounted) setState(() {});
+  }
+
+  // -------------------------------------------------------------------------
+  // Inline progress (`contrib/inlineProgress`)
+  // -------------------------------------------------------------------------
+
+  void _syncInlineProgressManagers() {
+    final Set<InlineProgressManager> next =
+        Set<InlineProgressManager>.identity()
+          ..addAll(widget.inlineProgressManagers);
+    for (final InlineProgressManager manager
+        in _inlineProgressManagers.toList()) {
+      if (!next.contains(manager)) {
+        manager.removeListener(_onInlineProgressChanged);
+        _inlineProgressManagers.remove(manager);
+      }
+    }
+    for (final InlineProgressManager manager in next) {
+      if (_inlineProgressManagers.add(manager)) {
+        manager.addListener(_onInlineProgressChanged);
+      }
+    }
+  }
+
+  void _onInlineProgressChanged() {
     if (mounted) setState(() {});
   }
 
@@ -758,6 +1244,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
@@ -766,6 +1253,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _signatureTimer?.cancel();
     _snippetSession?.dispose();
     _markerService.removeListener(_onMarkersChanged);
+    for (final InlineProgressManager manager
+        in _inlineProgressManagers.toList()) {
+      manager.removeListener(_onInlineProgressChanged);
+    }
+    _inlineProgressManagers.clear();
     _inputBridge?.dispose();
     _findController?.dispose();
     _findSearchController.dispose();
@@ -774,6 +1266,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _replaceFocus.dispose();
     _gotoLineController.dispose();
     _gotoLineFocus.dispose();
+    _quickAccessFocus.removeListener(_onQuickAccessFocusChanged);
+    _quickAccessController.dispose();
+    _quickAccessFocus.dispose();
+    _quickAccessScrollController.dispose();
     _renameController.dispose();
     _renameFocus.dispose();
     _renamePreviewTimer?.cancel();
@@ -787,12 +1283,35 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _colorTimer?.cancel();
     _lensTimer?.cancel();
     _semanticTimer?.cancel();
+    _unicodeTimer?.cancel();
+    _detachUnusualLineTerminatorsHost();
+    _unusualDialogFocus.dispose();
+    widget.colorPickerHost?.detach();
+    _colorPickerFocus.removeListener(_onColorPickerFocusChanged);
+    _colorPickerFocus.dispose();
+    _colorPickerModel?.dispose();
+    _colorPickerModel = null;
+    widget.viewZoneController?.removeListener(_syncMergedZones);
+    _codeLensZones.removeListener(_syncMergedZones);
+    _mergedViewZones.removeListener(_onViewZonesChanged);
+    _codeLensZones.dispose();
+    _mergedViewZones.dispose();
     _controller.removeListener(_onControllerChanged);
+    // The word highlighter is a view contribution upstream: disposing the
+    // editor drops its decorations even when the controller is host-owned.
+    _controller.stopWordHighlighting();
+    // Same for linked editing (`LinkedEditingContribution.dispose` clears the
+    // ranges): disposing the widget ends a session on a host-owned controller.
+    _controller.stopLinkedEditing();
+    // `InspectTokensController.dispose` stops the widget: a host-owned
+    // controller must not keep the inspector open after its editor is gone.
+    _controller.hideInspectTokens();
     _monaco.detachEditor(_controller);
     _monaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.removeListener(_onGlobalThemeChanged);
     _focus.removeListener(_onFocusChanged);
     _controller.attachViewModel(null);
+    _controller.attachCursorHistoryScroll();
     _viewModel.dispose();
     _ownedController?.dispose();
     _ownedFocus?.dispose();
@@ -935,7 +1454,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       child: ListenableBuilder(
         listenable: _scroll,
         builder: (BuildContext context, Widget? child) {
-          final int viewCount = _viewModel.viewLineCount;
+          final ViewLayout layout = _viewLayout();
+          final int viewCount = layout.viewLineCount;
           return Stack(
             clipBehavior: Clip.hardEdge,
             children: <Widget>[
@@ -948,17 +1468,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   if (viewLine < 1 || viewLine > viewCount) {
                     return const SizedBox.shrink();
                   }
+                  final double rowHeight = layout.lineHeightFor(viewLine);
                   final double top =
-                      _metrics.rowTop(viewLine) - _scroll.scrollTop;
-                  if (top < -_metrics.lineHeight ||
-                      top > _scroll.viewportHeight) {
+                      layout.lineTop(viewLine) - _scroll.scrollTop;
+                  if (top < -rowHeight || top > _scroll.viewportHeight) {
                     return const SizedBox.shrink();
                   }
                   return Positioned(
                     left: glyphWidth + gutterWidth - 16,
                     top: top,
                     width: 16,
-                    height: _metrics.lineHeight,
+                    height: rowHeight,
                     child: GestureDetector(
                       key: ValueKey<String>(
                         'monaco-fold-toggle-${fold.startLine}',
@@ -1014,6 +1534,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (!_hadFocus && mounted) {
       // 1:1: the editor hides suggest / signature help / inline completion /
       // rename / hover / context menu when it loses text focus.
+      _pendingSequenceChord = null;
+      // Upstream `WordHighlighter` stops occurrence highlighting on
+      // `onDidBlurEditorWidget` and re-runs when text focus returns.
+      _controller.stopWordHighlighting();
       _hideSuggest();
       _hideSignatureHelp();
       _hideInlineCompletion();
@@ -1031,8 +1555,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       });
       _hideHover();
       _closeContextMenu();
+    } else if (_hadFocus && mounted) {
+      unawaited(_controller.refreshWordHighlights());
     }
     widget.onFocusChanged?.call(_hadFocus);
+    // Context-key driven overlays (the floating menu's default actions use
+    // `editorTextFocus`) re-evaluate when focus enters or leaves the editor.
+    if (mounted) setState(() {});
   }
 
   void _handleGutterLineTap(int lineNumber, {bool extend = false}) {
@@ -1062,15 +1591,48 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   void _onGlobalKeybindingsChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _quickAccessKeyResolver = _buildQuickAccessKeyResolver();
+    setState(() {});
   }
 
   void _onControllerChanged(MonacoEditorChange change) {
     if (!mounted) return;
+    // A prompt resolved outside the built-in dialog (a host confirmation
+    // service, the host callback, or the option switching to `auto`/`off`)
+    // must not leave the dialog on screen.
+    if (_unusualPrompt != null &&
+        _controller.unusualLineTerminatorsPrompt == null) {
+      _closeUnusualLineTerminatorsPrompt(restoreFocus: true);
+    }
+    if (change.content && _colorPickerModel != null) {
+      // Upstream hides the color picker hover when the model changes outside
+      // the picker. Apply closes the picker before issuing its edit.
+      _closeColorPicker(restoreFocus: false);
+    } else if (change.options &&
+        _colorPickerModel != null &&
+        !_options.colorDecorators) {
+      _closeColorPicker(restoreFocus: false);
+    }
+    if (change.markers) {
+      // `MarkerNavigationWidget.showAtMarker` reveals the marker. The view
+      // already reveals caret changes; this covers the case where the cursor
+      // was already inside the marker (selection unchanged) or the popup was
+      // updated without moving the cursor.
+      final MarkerNavigationState? navigation = _controller.markerNavigation;
+      if (navigation != null) {
+        final int viewLine = _viewModel.modelToViewLine(
+          navigation.position.lineNumber,
+          navigation.position.column,
+        );
+        _revealViewLine(viewLine);
+      }
+    }
     if (change.options) {
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
+      if (!_options.codeLens) _clearCodeLenses();
     }
     if (change.content && change.userInitiated) {
       widget.onChanged?.call(_controller.value);
@@ -1135,18 +1697,393 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _scheduleCodeLenses();
       _scheduleSemanticTokens();
     }
+    if (change.content || change.language || change.options) {
+      _scheduleUnicodeHighlights();
+    }
     if (change.content ||
         change.options ||
         change.language ||
-        change.selection) {
+        change.selection ||
+        change.decorations ||
+        change.markers ||
+        change.inspectTokens) {
       setState(() {});
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Unicode highlighter (`contrib/unicodeHighlighter`)
+  // -------------------------------------------------------------------------
+
+  /// Builds the widget-owned highlighter from the `unicodeHighlight` editor
+  /// option merged with the upstream per-language defaults.
+  UnicodeHighlighter _buildOwnedUnicodeHighlighter() => UnicodeHighlighter(
+    options: UnicodeHighlightOptions.fromOptionValue(
+      _options.optionValue('unicodeHighlight'),
+      languageId: _controller.languageId,
+    ),
+  );
+
+  UnicodeHighlighter? _effectiveUnicodeHighlighter() {
+    final UnicodeHighlighter? host = widget.unicodeHighlighter;
+    if (host != null) return host;
+    return _ownedUnicodeHighlighter;
+  }
+
+  /// Rebuilds the owned highlighter (option/language changes) and schedules the
+  /// upstream `DocumentUnicodeHighlighter` 250ms debounce.
+  void _scheduleUnicodeHighlights() {
+    _unicodeTimer?.cancel();
+    _unicodeTimer = null;
+    final UnicodeHighlighter highlighter;
+    final UnicodeHighlighter? host = widget.unicodeHighlighter;
+    if (host != null) {
+      _ownedUnicodeHighlighter = null;
+      highlighter = host;
+    } else {
+      _ownedUnicodeHighlighter = _buildOwnedUnicodeHighlighter();
+      highlighter = _ownedUnicodeHighlighter!;
+    }
+    if (!highlighter.isEnabled) {
+      if (_unicodeHighlights.isNotEmpty && mounted) {
+        setState(() => _unicodeHighlights = const <UnicodeHighlight>[]);
+      }
+      return;
+    }
+    _unicodeTimer = Timer(const Duration(milliseconds: 250), () {
+      _refreshUnicodeHighlights();
+    });
+  }
+
+  void _refreshUnicodeHighlights() {
+    if (!mounted) return;
+    final UnicodeHighlighter? highlighter = _effectiveUnicodeHighlighter();
+    if (highlighter == null || !highlighter.isEnabled) return;
+    final int request = ++_unicodeRequest;
+    final int version = _controller.model.getVersionId();
+    final String languageId = _controller.languageId;
+    final Document document = _controller.model;
+    final ResolvedUnicodeHighlightOptions resolved =
+        highlighter.resolvedOptions;
+    // Upstream's decoration layer hides ranges in comments/strings through
+    // token metadata; the core applies the same rule through a context
+    // provider. Only tokenize when one of the two filters is active.
+    TokenizedUnicodeHighlightContext? context;
+    if (!resolved.includeComments || !resolved.includeStrings) {
+      final TokenizedDocument? tokenized = _monaco.tokenizers.tokenize(
+        _controller.value,
+        languageId: languageId,
+      );
+      if (tokenized != null) {
+        context = TokenizedUnicodeHighlightContext.fromDocument(tokenized);
+      }
+    }
+    final UnicodeHighlightsResult result = highlighter.highlight(
+      document,
+      contextProvider: context?.contextAt,
+    );
+    if (!mounted || request != _unicodeRequest) return;
+    if (version != _controller.model.getVersionId()) return;
+    if (languageId != _controller.languageId) return;
+    // Upstream hides every decoration when a 1001st highlight is found and
+    // shows the "many characters" banner instead. The banner is not
+    // implemented in this port yet, so the decorations are withheld the same
+    // way; the core result still carries the counts for a future banner.
+    final List<UnicodeHighlight> next = result.hasMore
+        ? const <UnicodeHighlight>[]
+        : result.highlights;
+    setState(() => _unicodeHighlights = next);
+  }
+
+  /// Border color for a unicode highlight: the theme's
+  /// `editorUnicodeHighlight.border` (upstream CSS), falling back to a
+  /// severity-specific editor color (`editorWarning.foreground` default) for
+  /// themes that do not carry the unicode key.
+  Color _unicodeHighlightBorderColor(UnicodeHighlightSeverity severity) {
+    final int? themed = _theme.themeColors['editorUnicodeHighlight.border'];
+    if (themed != null) return Color(themed);
+    final int fallback = switch (severity) {
+      UnicodeHighlightSeverity.error =>
+        _theme.themeColors['editorError.foreground'] ?? 0xFFF48771,
+      UnicodeHighlightSeverity.warning =>
+        _theme.themeColors['editorWarning.foreground'] ?? 0xFFCCA700,
+      UnicodeHighlightSeverity.info =>
+        _theme.themeColors['editorInfo.foreground'] ?? 0xFF75BEFF,
+      UnicodeHighlightSeverity.hint =>
+        _theme.themeColors['editorInfo.foreground'] ?? 0xFF75BEFF,
+    };
+    return Color(fallback);
+  }
+
+  /// Background color for a unicode highlight: `editorUnicodeHighlight.background`
+  /// when themed; upstream's default is null (transparent). The severity
+  /// fallback is a Dart extension for themes without the unicode key.
+  Color _unicodeHighlightBackgroundColor(UnicodeHighlightSeverity severity) {
+    final int? themed = _theme.themeColors['editorUnicodeHighlight.background'];
+    if (themed != null) return Color(themed);
+    final int? fallback = switch (severity) {
+      UnicodeHighlightSeverity.error =>
+        _theme.themeColors['editorError.background'],
+      UnicodeHighlightSeverity.warning =>
+        _theme.themeColors['editorWarning.background'],
+      UnicodeHighlightSeverity.info || UnicodeHighlightSeverity.hint =>
+        _theme.themeColors['editorInfo.background'],
+    };
+    return Color(fallback ?? 0x00000000);
+  }
+
+  // -------------------------------------------------------------------------
+  // Unusual line terminators (`contrib/unusualLineTerminators`)
+  // -------------------------------------------------------------------------
+
+  UnusualLineTerminatorsConfirmationService? _widgetUnusualService() {
+    final UnusualLineTerminatorsConfirmationService? explicit =
+        widget.unusualLineTerminatorsConfirmationService;
+    if (explicit != null) return explicit;
+    final UnusualLineTerminatorsConfirmCallback? callback =
+        widget.onUnusualLineTerminatorsConfirm;
+    if (callback != null) {
+      return CallbackUnusualLineTerminatorsConfirmationService(callback);
+    }
+    return null;
+  }
+
+  /// Wires the host's confirmation service/callback and the prompt callback
+  /// into the controller. The widget owns prompt presentation; a host service
+  /// or callback takes precedence over the built-in dialog.
+  void _syncUnusualLineTerminatorsHost() {
+    final UnusualLineTerminatorsConfirmationService? service =
+        _widgetUnusualService();
+    if (service != null) {
+      if (!identical(
+        _controller.unusualLineTerminatorsConfirmationService,
+        service,
+      )) {
+        _controller.attachUnusualLineTerminatorsConfirmationService(service);
+      }
+      _attachedUnusualService = service;
+    } else if (_attachedUnusualService != null) {
+      if (identical(
+        _controller.unusualLineTerminatorsConfirmationService,
+        _attachedUnusualService,
+      )) {
+        _controller.attachUnusualLineTerminatorsConfirmationService(null);
+      }
+      _attachedUnusualService = null;
+    }
+    if (!_unusualPromptCallbackOverridden) {
+      // Remember a callback the host configured directly on the controller so
+      // it keeps receiving prompts instead of losing them to the built-in UI.
+      final void Function(UnusualLineTerminatorsPrompt prompt)? current =
+          _controller.onUnusualLineTerminatorsPrompt;
+      if (current != _handleUnusualLineTerminatorsPrompt) {
+        _controllerUnusualPromptCallback = current;
+      }
+      _unusualPromptCallbackOverridden = true;
+    }
+    _controller.onUnusualLineTerminatorsPrompt =
+        _handleUnusualLineTerminatorsPrompt;
+  }
+
+  void _detachUnusualLineTerminatorsHost() {
+    try {
+      if (_attachedUnusualService != null &&
+          identical(
+            _controller.unusualLineTerminatorsConfirmationService,
+            _attachedUnusualService,
+          )) {
+        _controller.attachUnusualLineTerminatorsConfirmationService(null);
+      }
+      if (_controller.onUnusualLineTerminatorsPrompt ==
+          _handleUnusualLineTerminatorsPrompt) {
+        _controller.onUnusualLineTerminatorsPrompt =
+            _controllerUnusualPromptCallback;
+      }
+    } on StateError {
+      // A host-owned controller may already be disposed; nothing to detach.
+    }
+    _attachedUnusualService = null;
+    _controllerUnusualPromptCallback = null;
+    _unusualPromptCallbackOverridden = false;
+  }
+
+  void _handleUnusualLineTerminatorsPrompt(
+    UnusualLineTerminatorsPrompt prompt,
+  ) {
+    if (!mounted) return;
+    final void Function(UnusualLineTerminatorsPrompt prompt)? host =
+        widget.onUnusualLineTerminatorsPrompt ??
+        _controllerUnusualPromptCallback;
+    if (host != null) {
+      // The host owns the prompt UI; it resolves the pending prompt through
+      // `confirmUnusualLineTerminators()` / `ignoreUnusualLineTerminators()`.
+      host(prompt);
+      return;
+    }
+    _showUnusualLineTerminatorsPrompt(prompt);
+  }
+
+  /// Picks up a prompt that was already pending when the widget mounted (or
+  /// when an external controller was swapped in).
+  void _syncUnusualLineTerminatorsPromptFromController() {
+    final UnusualLineTerminatorsPrompt? prompt =
+        _controller.unusualLineTerminatorsPrompt;
+    if (prompt == null || _unusualPrompt == prompt) return;
+    // An external controller may have raised the prompt before the widget
+    // attached its host service/callback. Resolve it through that service
+    // instead of showing the built-in dialog.
+    final UnusualLineTerminatorsConfirmationService? service =
+        _widgetUnusualService();
+    if (service != null) {
+      if (_resolvingPendingUnusualPrompt) return;
+      _resolvingPendingUnusualPrompt = true;
+      unawaited(_resolvePendingUnusualPrompt(prompt, service));
+      return;
+    }
+    if (widget.onUnusualLineTerminatorsPrompt != null) {
+      widget.onUnusualLineTerminatorsPrompt!(prompt);
+      return;
+    }
+    // A controller-level callback was already notified when the detector
+    // raised the prompt; keep the host in charge instead of showing the dialog.
+    if (_controllerUnusualPromptCallback != null) return;
+    _handleUnusualLineTerminatorsPrompt(prompt);
+  }
+
+  Future<void> _resolvePendingUnusualPrompt(
+    UnusualLineTerminatorsPrompt prompt,
+    UnusualLineTerminatorsConfirmationService service,
+  ) async {
+    bool confirmed;
+    try {
+      confirmed = await service.confirm(prompt);
+    } catch (_) {
+      _resolvingPendingUnusualPrompt = false;
+      if (mounted && _controller.unusualLineTerminatorsPrompt == prompt) {
+        _showUnusualLineTerminatorsPrompt(prompt);
+      }
+      return;
+    }
+    _resolvingPendingUnusualPrompt = false;
+    if (!mounted) return;
+    if (_controller.unusualLineTerminatorsPrompt != prompt) return;
+    await _controller.resolveUnusualLineTerminatorsPrompt(confirmed: confirmed);
+  }
+
+  void _showUnusualLineTerminatorsPrompt(UnusualLineTerminatorsPrompt prompt) {
+    if (!mounted) return;
+    _unusualPromptReturnFocus = _focus.hasFocus;
+    setState(() {
+      _unusualPrompt = prompt;
+      _unusualPromptBusy = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _unusualPrompt != prompt) return;
+      _unusualDialogFocus.requestFocus();
+      // ARIA: announce the dialog title/message like a native modal dialog.
+      _announce('${prompt.title}. ${prompt.message}');
+    });
+  }
+
+  Future<void> _confirmUnusualLineTerminators() async {
+    if (_unusualPromptBusy || _unusualPrompt == null) return;
+    setState(() => _unusualPromptBusy = true);
+    await _controller.confirmUnusualLineTerminators();
+    if (!mounted) return;
+    _closeUnusualLineTerminatorsPrompt(restoreFocus: true);
+  }
+
+  void _ignoreUnusualLineTerminators() {
+    if (_unusualPromptBusy || _unusualPrompt == null) return;
+    _controller.ignoreUnusualLineTerminators();
+    _closeUnusualLineTerminatorsPrompt(restoreFocus: true);
+  }
+
+  void _closeUnusualLineTerminatorsPrompt({required bool restoreFocus}) {
+    if (_unusualPrompt == null) return;
+    final bool shouldRestore =
+        restoreFocus &&
+        (_unusualPromptReturnFocus || _unusualDialogFocus.hasFocus);
+    setState(() {
+      _unusualPrompt = null;
+      _unusualPromptBusy = false;
+    });
+    if (shouldRestore) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Tab focus mode (`contrib/toggleTabFocusMode`)
+  // -------------------------------------------------------------------------
+
+  /// Moves Flutter focus for Tab/Shift+Tab; see [MonacoEditorView.onMoveFocus].
+  bool _moveFocus({required bool forward}) {
+    final MonacoTabFocusMover? override = widget.onMoveFocus;
+    if (override != null) return override(forward: forward);
+    final FocusTraversalPolicy? policy = FocusTraversalGroup.maybeOfNode(
+      _focus,
+    );
+    if (policy == null) return false;
+    return forward ? policy.next(_focus) : policy.previous(_focus);
+  }
+
+  /// ARIA announcement for commands whose upstream action calls `alert()`
+  /// (`toggleTabFocusMode`), forwarded to `SemanticsService`.
+  void _announceCommand(String commandId) {
+    if (commandId != 'editor.action.toggleTabFocusMode') return;
+    _announce(
+      MonacoTabFocus.announcementFor(MonacoTabFocus.instance.tabFocusMode),
+    );
+  }
+
+  void _announce(String message) {
+    if (message.isEmpty || !mounted) return;
+    final FlutterView? view = View.maybeOf(context);
+    if (view == null) return;
+    final TextDirection direction =
+        Directionality.maybeOf(context) ?? TextDirection.ltr;
+    unawaited(SemanticsService.sendAnnouncement(view, message, direction));
   }
 
   List<EditorDecoration> _decorations() {
     final List<EditorDecoration> decorations = <EditorDecoration>[
       ...widget.decorations,
     ];
+    // `contrib/anchorSelect`: the tracked `selection-anchor` decoration is
+    // painted as the 2px bar, whether or not the anchor is the current cursor.
+    final Position? selectionAnchor = _controller.selectionAnchor;
+    if (selectionAnchor != null) {
+      decorations.add(
+        EditorDecoration.anchor(
+          range: Range(
+            selectionAnchor.lineNumber,
+            selectionAnchor.column,
+            selectionAnchor.lineNumber,
+            selectionAnchor.column,
+          ),
+        ),
+      );
+    }
+    // `contrib/inPlaceReplace`: the `valueSetReplacement` 2px outline shown
+    // for 350 ms after a replacement. The controller owns the range and its
+    // removal timer; the view only paints it with the theme's
+    // `editorBracketMatch.border` colour (upstream's
+    // `.valueSetReplacement { outline: solid 2px ... }`).
+    final Range? replacementHighlight = _controller.inPlaceReplaceHighlight;
+    if (replacementHighlight != null) {
+      decorations.add(
+        EditorDecoration.valueSetReplacement(
+          range: replacementHighlight,
+          color: _theme.color(
+            'editorBracketMatch.border',
+            fallback: const Color(0xFFB9B9B9),
+          ),
+        ),
+      );
+    }
     final TextRange? composing = _inputBridge?.composingRange;
     if (composing != null &&
         composing.isValid &&
@@ -1242,6 +2179,88 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         );
       }
     }
+    // `contrib/wordHighlighter`: occurrence highlights use the theme's
+    // wordHighlight* colours, selected by `DocumentHighlightKind` the same way
+    // upstream `getHighlightDecorationOptions` does.
+    for (final DocumentHighlight highlight in _controller.wordHighlights) {
+      final String backgroundKey;
+      final String borderKey;
+      final int fallbackBackground;
+      switch (highlight.kind) {
+        case DocumentHighlightKind.write:
+          backgroundKey = 'editor.wordHighlightStrongBackground';
+          borderKey = 'editor.wordHighlightStrongBorder';
+          fallbackBackground = 0x400E639C;
+          break;
+        case DocumentHighlightKind.text:
+          backgroundKey = 'editor.wordHighlightTextBackground';
+          borderKey = 'editor.wordHighlightTextBorder';
+          fallbackBackground = 0x40575757;
+          break;
+        case DocumentHighlightKind.read:
+          backgroundKey = 'editor.wordHighlightBackground';
+          borderKey = 'editor.wordHighlightBorder';
+          fallbackBackground = 0x40575757;
+          break;
+      }
+      final int? background =
+          _theme.themeColors[backgroundKey] ??
+          _theme.themeColors['editor.wordHighlightBackground'];
+      final int? border =
+          _theme.themeColors[borderKey] ??
+          _theme.themeColors['editor.wordHighlightBorder'];
+      if (background == null && border != null) {
+        // High-contrast themes only define the border.
+        decorations.add(
+          EditorDecoration.bracketMatch(
+            range: highlight.range,
+            color: const Color(0x00000000),
+            borderColor: Color(border),
+          ),
+        );
+      } else if (background != null && border != null) {
+        decorations.add(
+          EditorDecoration.bracketMatch(
+            range: highlight.range,
+            color: Color(background),
+            borderColor: Color(border),
+          ),
+        );
+      } else {
+        decorations.add(
+          EditorDecoration.inline(
+            range: highlight.range,
+            color: Color(background ?? fallbackBackground),
+          ),
+        );
+      }
+    }
+    // `contrib/linkedEditing`: every linked range is painted with the theme's
+    // `editor.linkedEditingBackground` (upstream's `.linked-editing-decoration`
+    // background). The default theme value is `#f00` at 0.3 alpha.
+    final int? linkedEditingBackground =
+        _theme.themeColors['editor.linkedEditingBackground'];
+    final Color linkedEditingColor = Color(
+      linkedEditingBackground ?? 0x4CFF0000,
+    );
+    for (final Range range in _controller.linkedEditingRanges) {
+      decorations.add(
+        EditorDecoration.linkedEditing(range: range, color: linkedEditingColor),
+      );
+    }
+    // `contrib/unicodeHighlighter`: ranges come from the unicode highlighter
+    // core (or a host-provided `UnicodeHighlighter`), with comment/string
+    // filtering applied before they reach this list. Upstream paints them with
+    // a 1px `editorUnicodeHighlight.border` and optional background.
+    for (final UnicodeHighlight highlight in _unicodeHighlights) {
+      decorations.add(
+        EditorDecoration.unicodeHighlight(
+          range: highlight.range,
+          color: _unicodeHighlightBackgroundColor(highlight.severity),
+          borderColor: _unicodeHighlightBorderColor(highlight.severity),
+        ),
+      );
+    }
     final FindController? find = _findController;
     if (_findVisible && find != null && find.matches.isNotEmpty) {
       final int current = find.currentIndex;
@@ -1288,6 +2307,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           );
         }
       }
+    }
+    // `contrib/inlineProgress`: the placeholder decoration shown while an
+    // operation is visible. Positional only — the spinner itself is rendered
+    // as an overlay at the same anchor.
+    for (final InlineProgressManager manager in widget.inlineProgressManagers) {
+      final InlineProgressOperation? operation = manager.current;
+      if (operation == null || !operation.isVisible) continue;
+      decorations.add(
+        EditorDecoration.inlineProgress(
+          range: operation.range,
+          color: _theme.color(
+            'progressBar.background',
+            fallback: const Color(0xFF0E70C0),
+          ),
+        ),
+      );
     }
     return decorations;
   }
@@ -1348,15 +2383,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final List<EditorRulerMarker> result = <EditorRulerMarker>[];
     final int lineCount = _controller.model.getLineCount();
     if (lineCount <= 0) return result;
+    final ViewLayout layout = _viewLayout();
+    final double contentHeight = layout.contentHeight;
+    if (contentHeight <= 0) return result;
     double fractionForLine(int modelLine) {
       final int viewLine = _viewModel
           .modelToViewLine(modelLine, 1)
           .clamp(1, math.max(1, _viewModel.viewLineCount));
-      final double contentHeight = _scroll.contentHeight > 0
-          ? _scroll.contentHeight
-          : _metrics.contentHeight(_viewModel.viewLineCount);
-      if (contentHeight <= 0) return 0;
-      return ((_metrics.rowTop(viewLine) + _metrics.lineHeight / 2) /
+      return ((layout.lineTop(viewLine) + layout.lineHeightFor(viewLine) / 2) /
               contentHeight)
           .clamp(0.0, 1.0);
     }
@@ -1407,7 +2441,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       match.range.startLineNumber,
       match.range.startColumn,
     );
-    _scroll.revealLineMinimal(viewLine, _metrics);
+    _revealViewLine(viewLine);
   }
 
   void _syncFindScopeFromSelections() {
@@ -1706,8 +2740,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (_metrics.charWidth <= 0) return null;
     final int totalRows = _viewModel.viewLineCount;
     if (totalRows <= 0) return null;
-    final int row = _metrics
-        .rowAtContentY(_scroll.scrollTop + local.dy)
+    final int row = _viewLayout()
+        .lineNumberAtContentY(_scroll.scrollTop + local.dy)
         .clamp(1, totalRows);
     final ViewLine line = _viewModel.getLine(row);
     final int tabSize = _controller.tabSize;
@@ -1776,8 +2810,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final Position viewPosition = _viewModel.modelToViewPosition(caret);
     final double left =
         (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    final ViewLayout layout = _viewLayout();
     final double top =
-        _metrics.rowTop(viewPosition.lineNumber) - _scroll.scrollTop;
+        layout.lineTop(viewPosition.lineNumber) - _scroll.scrollTop;
     _showContextMenu(
       Offset(left.clamp(0, double.infinity), top.clamp(0, double.infinity)),
     );
@@ -1843,7 +2878,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           enabled: true,
           onTap: () => unawaited(_openDefinitionPicker()),
         ),
-      if (widget.renameService != null)
+      if (widget.renameService != null && _controller.hasRenameProvider)
         (
           label: '重命名符号',
           shortcut: 'F2',
@@ -1960,7 +2995,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   Future<void> _openRename() async {
     final RenameService? service = widget.renameService;
-    if (service == null) return;
+    if (service == null || !_controller.hasRenameProvider) return;
     final int request = ++_renameRequest;
     final Selection selection = _controller.primarySelection;
     final Position position = selection.getPosition();
@@ -2227,6 +3262,572 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // Quick command (F1) and quick help (`?`)
+  // -------------------------------------------------------------------------
+
+  static const double _quickAccessWidth = 420;
+  static const double _quickAccessItemExtent = 32;
+  static const double _quickAccessMaxListHeight = 256;
+  static const int _quickAccessHistoryLength = 20;
+
+  KeybindingResolver _buildQuickAccessKeyResolver() =>
+      KeybindingResolver(<KeybindingRule>[
+        ...defaultMonacoKeybindings(os: currentMonacoOperatingSystem()),
+        ..._quickAccessExtraKeybindings(),
+      ]);
+
+  List<KeybindingRule> _quickAccessExtraKeybindings() => <KeybindingRule>[
+    ...widget.extraKeybindings,
+    ..._monaco.keybindingRules,
+  ];
+
+  /// Context keys mirroring `MonacoEditorView._keyContext`. The keybinding
+  /// resolver needs the real focus state; quick command/help always evaluate
+  /// availability as if the editor were focused, because the palette opened
+  /// from the editor and its filter field now owns keyboard focus.
+  ContextKeyService _buildKeyContext({required bool editorFocused}) {
+    final ContextKeyService context = ContextKeyService(<String, Object?>{
+      'editorTextFocus': editorFocused,
+      'textInputFocus': editorFocused,
+      'editorFocus': editorFocused,
+    });
+    // Controller-owned keys (read-only/writable, selections, tab focus mode,
+    // language and feature context keys such as `selectionAnchorSet`,
+    // `hasWordHighlights` and `LinkedEditingInputVisible`) come from the
+    // controller's single source of truth. Focus keys stay owned by the widget.
+    _controller.applyContextKeys(context);
+    return context;
+  }
+
+  ContextKeyService _keyContext() =>
+      _buildKeyContext(editorFocused: _focus.hasFocus);
+
+  ContextKeyService _quickAccessContext() =>
+      _buildKeyContext(editorFocused: true);
+
+  String? _quickAccessKeybindingLabel(MonacoCommandMetadata descriptor) =>
+      monacoCommandKeybindingLabel(
+        descriptor.id,
+        os: currentMonacoOperatingSystem(),
+        extraKeybindings: _quickAccessExtraKeybindings(),
+        overrideLabel: descriptor.keybindingLabel,
+      );
+
+  void _openQuickCommand() {
+    if (_contextMenuPosition != null) _closeContextMenu();
+    _hideSuggest();
+    _hideSignatureHelp();
+    setState(() {
+      _quickAccessMode = _QuickAccessMode.command;
+      _quickAccessVisible = true;
+      _quickAccessIndex = 0;
+      _quickAccessError = null;
+      _quickAccessController.value = const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    });
+    _requestQuickAccessFocus();
+  }
+
+  void _openQuickHelp({String query = ''}) {
+    if (_contextMenuPosition != null) _closeContextMenu();
+    _hideSuggest();
+    _hideSignatureHelp();
+    setState(() {
+      _quickAccessMode = _QuickAccessMode.help;
+      _quickAccessVisible = true;
+      _quickAccessIndex = 0;
+      _quickAccessError = null;
+      _quickAccessController.value = TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      );
+    });
+    _requestQuickAccessFocus();
+  }
+
+  void _requestQuickAccessFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_quickAccessVisible) return;
+      _quickAccessFocus.requestFocus();
+      _quickAccessController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _quickAccessController.text.length,
+      );
+    });
+  }
+
+  /// Closes the overlay. `restoreFocus` is false when the close is caused by
+  /// focus moving elsewhere, so the overlay does not steal focus back.
+  void _closeQuickAccess({bool restoreFocus = true}) {
+    if (_quickAccessVisible) {
+      setState(() {
+        _quickAccessVisible = false;
+        _quickAccessMode = _QuickAccessMode.command;
+        _quickAccessIndex = 0;
+        _quickAccessError = null;
+      });
+      _quickAccessFocus.unfocus();
+    }
+    if (restoreFocus) {
+      _focus.requestFocus();
+      // When the close comes from a pointer tap, the focused filter field is
+      // removed in the same frame and Flutter can move primary focus back to
+      // the enclosing scope. Re-assert the editor focus after the rebuild so
+      // both Escape and row clicks leave the caret ready for typing.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_quickAccessVisible) _focus.requestFocus();
+      });
+    }
+  }
+
+  void _onQuickAccessFocusChanged() {
+    if (!mounted || !_quickAccessVisible) return;
+    if (_quickAccessFocus.hasFocus) return;
+    // Focus moved to the editor or another widget: close like a Monaco quick
+    // input. If the tap landed on a non-focusable area, primary focus falls
+    // back to the enclosing scope; in that case hand focus back to the editor.
+    // When another widget took focus, leave it there.
+    final FocusNode? primary = FocusManager.instance.primaryFocus;
+    final bool lostToScope = primary == null || primary is FocusScopeNode;
+    _closeQuickAccess(restoreFocus: lostToScope);
+  }
+
+  void _onQuickAccessChanged(String value) {
+    if (_quickAccessMode == _QuickAccessMode.command && value.startsWith('?')) {
+      // Upstream opens the help provider when quick input starts with `?`.
+      _openQuickHelp(query: value.substring(1));
+      return;
+    }
+    setState(() {
+      _quickAccessIndex = 0;
+      _quickAccessError = null;
+    });
+  }
+
+  /// Commands offered by quick command or quick help.
+  ///
+  /// Quick command lists every registered controller command (with metadata)
+  /// plus both UI actions. Quick help omits itself, mirroring upstream's
+  /// `getQuickAccessProviders().filter(p => p.prefix !== '?')`, but keeps the
+  /// "run command" entry so Enter can open the palette from help.
+  List<MonacoCommandMetadata> _quickAccessCommands(_QuickAccessMode mode) {
+    final MonacoCommandCatalog catalog = MonacoCommandCatalog.builtIn;
+    final Set<String> availableIds = <String>{
+      ..._controller.registeredCommandIds,
+      ...MonacoQuickAccessCommands.uiActionIds,
+    };
+    final List<MonacoCommandMetadata> all = <MonacoCommandMetadata>[];
+    final Set<String> seen = <String>{};
+    void add(MonacoCommandMetadata? descriptor) {
+      if (descriptor != null && seen.add(descriptor.id)) {
+        all.add(descriptor);
+      }
+    }
+
+    for (final MonacoCommandMetadata descriptor
+        in _controller.commandMetadata) {
+      add(descriptor);
+    }
+    add(catalog.metadataFor(MonacoQuickAccessCommands.quickCommand));
+    if (mode == _QuickAccessMode.command) {
+      add(catalog.metadataFor(MonacoQuickAccessCommands.quickHelp));
+    }
+    return MonacoCommandCatalog.availableCommands(
+      all,
+      availableIds: availableIds,
+      context: _quickAccessContext(),
+    );
+  }
+
+  List<MonacoCommandMetadata> _quickAccessMatches() {
+    return MonacoCommandCatalog.builtIn.search(
+      _quickAccessController.text,
+      candidates: _quickAccessCommands(_quickAccessMode),
+      recentCommandIds: _recentCommands,
+    );
+  }
+
+  int _selectedQuickAccessIndex(int count) {
+    if (count <= 0) return 0;
+    return _quickAccessIndex.clamp(0, count - 1);
+  }
+
+  void _moveQuickAccess(int step) {
+    final int count = _quickAccessMatches().length;
+    if (count == 0) return;
+    final int current = _selectedQuickAccessIndex(count);
+    final int next = (current + step + count) % count;
+    setState(() {
+      _quickAccessIndex = next;
+      _quickAccessError = null;
+    });
+    _revealQuickAccessIndex(next);
+  }
+
+  void _revealQuickAccessIndex(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_quickAccessScrollController.hasClients) return;
+      final ScrollPosition position = _quickAccessScrollController.position;
+      final double top = index * _quickAccessItemExtent;
+      final double bottom = top + _quickAccessItemExtent;
+      final double viewport = position.viewportDimension;
+      double? target;
+      if (top < position.pixels) {
+        target = top;
+      } else if (bottom > position.pixels + viewport) {
+        target = bottom - viewport;
+      }
+      if (target != null) {
+        _quickAccessScrollController.jumpTo(
+          target.clamp(position.minScrollExtent, position.maxScrollExtent),
+        );
+      }
+    });
+  }
+
+  void _acceptQuickAccess() {
+    final List<MonacoCommandMetadata> visible = _quickAccessMatches();
+    if (visible.isEmpty) return;
+    _runQuickAccessCommand(visible[_selectedQuickAccessIndex(visible.length)]);
+  }
+
+  void _runQuickAccessCommand(MonacoCommandMetadata descriptor) {
+    final String id = descriptor.id;
+    if (id == MonacoQuickAccessCommands.quickCommand) {
+      _openQuickCommand();
+      return;
+    }
+    if (id == MonacoQuickAccessCommands.quickHelp) {
+      _openQuickHelp();
+      return;
+    }
+    final bool ran = _controller.executeCommand(id);
+    if (!ran) {
+      // Upstream surfaces an error for a command that disappeared or is
+      // blocked; keep the palette open and explain instead of closing with no
+      // feedback.
+      setState(() {
+        _quickAccessError = '无法执行命令：${descriptor.title}（${descriptor.id}）';
+      });
+      return;
+    }
+    _announceCommand(id);
+    _recentCommands
+      ..remove(id)
+      ..insert(0, id);
+    if (_recentCommands.length > _quickAccessHistoryLength) {
+      _recentCommands.removeRange(
+        _quickAccessHistoryLength,
+        _recentCommands.length,
+      );
+    }
+    _closeQuickAccess();
+  }
+
+  KeyEventResult _handleQuickAccessKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !_quickAccessVisible) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeQuickAccess();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      _moveQuickAccess(1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      _moveQuickAccess(-1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      _acceptQuickAccess();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _buildQuickAccessOverlay() {
+    if (!_quickAccessVisible) return const SizedBox.shrink();
+    final bool commandMode = _quickAccessMode == _QuickAccessMode.command;
+    final String modeKey = commandMode ? 'quick-command' : 'quick-help';
+    final Color fg = _theme.colors.foreground;
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    final Color errorColor = _theme.color(
+      'errorForeground',
+      fallback: const Color(0xFFF48771),
+    );
+    final List<MonacoCommandMetadata> visible = _quickAccessMatches();
+    final int selectedIndex = _selectedQuickAccessIndex(visible.length);
+    return Positioned(
+      top: 8,
+      left: 0,
+      right: 0,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Material(
+          color: _widgetBackground,
+          elevation: 4,
+          child: Container(
+            key: ValueKey<String>('monaco-$modeKey'),
+            width: _quickAccessWidth,
+            decoration: BoxDecoration(
+              border: Border.all(color: _widgetBorder),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  child: ListenableBuilder(
+                    listenable: _quickAccessFocus,
+                    builder: (BuildContext context, Widget? child) {
+                      final bool focused = _quickAccessFocus.hasFocus;
+                      return Container(
+                        height: 26,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: focused
+                                  ? focusColor
+                                  : fg.withValues(alpha: 0.15),
+                              width: focused ? 1.5 : 1,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Text(
+                              commandMode ? '>' : '?',
+                              style: TextStyle(
+                                color: fg.withValues(alpha: 0.65),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Stack(
+                                alignment: Alignment.centerLeft,
+                                children: <Widget>[
+                                  if (_quickAccessController.text.isEmpty)
+                                    IgnorePointer(
+                                      child: Text(
+                                        commandMode ? '输入命令名称' : '筛选帮助',
+                                        style: TextStyle(
+                                          color: fg.withValues(alpha: 0.4),
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  EditableText(
+                                    key: ValueKey<String>(
+                                      'monaco-$modeKey-input',
+                                    ),
+                                    controller: _quickAccessController,
+                                    focusNode: _quickAccessFocus,
+                                    style: TextStyle(color: fg, fontSize: 12),
+                                    cursorColor: fg,
+                                    backgroundCursorColor: fg,
+                                    onChanged: _onQuickAccessChanged,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (_quickAccessError != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _quickAccessError!,
+                        key: const ValueKey<String>(
+                          'monaco-quick-access-error',
+                        ),
+                        style: TextStyle(color: errorColor, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                if (visible.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '无匹配命令',
+                        key: ValueKey<String>('monaco-$modeKey-empty'),
+                        style: TextStyle(
+                          color: fg.withValues(alpha: 0.5),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxHeight: _quickAccessMaxListHeight,
+                    ),
+                    child: ListView.builder(
+                      key: ValueKey<String>('monaco-$modeKey-list'),
+                      controller: _quickAccessScrollController,
+                      shrinkWrap: true,
+                      itemExtent: _quickAccessItemExtent,
+                      itemCount: visible.length,
+                      itemBuilder: (BuildContext context, int index) =>
+                          _buildQuickAccessRow(
+                            visible,
+                            index,
+                            selectedIndex,
+                            modeKey,
+                          ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          commandMode ? '输入 ? 打开快速帮助' : '快速帮助（命令与键位）',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: fg.withValues(alpha: 0.45),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '↑↓ 选择 · Enter 执行 · Esc 关闭',
+                        style: TextStyle(
+                          color: fg.withValues(alpha: 0.45),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickAccessRow(
+    List<MonacoCommandMetadata> visible,
+    int index,
+    int selectedIndex,
+    String modeKey,
+  ) {
+    final MonacoCommandMetadata descriptor = visible[index];
+    final bool selected = index == selectedIndex;
+    final bool duplicateTitle =
+        visible
+            .where(
+              (MonacoCommandMetadata other) => other.title == descriptor.title,
+            )
+            .length >
+        1;
+    final String secondary = duplicateTitle
+        ? '${descriptor.category} · ${descriptor.id}'
+        : descriptor.category;
+    final String? shortcut = _quickAccessKeybindingLabel(descriptor);
+    final Color fg = _theme.colors.foreground;
+    final Color foreground = selected ? _menuSelectedForeground : fg;
+    return Semantics(
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      label: shortcut == null
+          ? '${descriptor.title}，${descriptor.category}'
+          : '${descriptor.title}，${descriptor.category}，$shortcut',
+      child: GestureDetector(
+        key: ValueKey<String>('monaco-$modeKey-item-${descriptor.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _runQuickAccessCommand(descriptor),
+        child: Container(
+          color: selected ? _selectedWidgetBackground : null,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        descriptor.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: foreground, fontSize: 13),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        secondary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: fg.withValues(alpha: selected ? 0.7 : 0.45),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (shortcut != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: fg.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(
+                    shortcut,
+                    key: ValueKey<String>(
+                      'monaco-$modeKey-shortcut-${descriptor.id}',
+                    ),
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.75),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openGotoLine() {
     setState(() {
       _gotoLineVisible = true;
@@ -2264,7 +3865,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       Selection.collapsed(Position(line, 1)),
     ]);
     final int viewLine = _viewModel.modelToViewLine(line, 1);
-    _scroll.revealLineMinimal(viewLine, _metrics);
+    _revealViewLine(viewLine);
     _closeGotoLine();
   }
 
@@ -3132,7 +4733,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         range.startLineNumber,
         range.startColumn,
       );
-      _scroll.revealLineMinimal(viewLine, _metrics);
+      _revealViewLine(viewLine);
     }
     _hideLocationPicker();
     _focus.requestFocus();
@@ -3316,7 +4917,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       range.startLineNumber,
       range.startColumn,
     );
-    _scroll.revealLineMinimal(viewLine, _metrics);
+    _revealViewLine(viewLine);
     _hideSymbolPicker();
     _focus.requestFocus();
   }
@@ -3580,12 +5181,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       position.lineNumber,
       position.column,
     );
+    final ViewLayout layout = _viewLayout();
     final double left =
         (position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     final double top =
-        _metrics.rowTop(viewLine) -
+        layout.lineTop(viewLine) -
         _scroll.scrollTop -
-        _metrics.lineHeight -
+        layout.lineHeightFor(viewLine) -
         44;
     final Color fg = _theme.colors.foreground;
     return Positioned(
@@ -3670,7 +5272,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   KeyEventResult _handlePreviewKeyEvent(KeyEvent event) {
+    // `contrib/unusualLineTerminators`: while the modal prompt is open the
+    // editor must not process editing keys. The dialog owns focus; handling
+    // Escape/Enter here as well keeps the prompt operable if focus has not
+    // moved to the dialog yet.
+    if (_unusualPrompt != null) {
+      if (event is KeyDownEvent) {
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _ignoreUnusualLineTerminators();
+        } else if (event.logicalKey == LogicalKeyboardKey.enter) {
+          unawaited(_confirmUnusualLineTerminators());
+        }
+      }
+      return KeyEventResult.handled;
+    }
     if (event is KeyDownEvent) {
+      if (_colorPickerModel != null &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _closeColorPicker();
+        return KeyEventResult.handled;
+      }
+      if (_quickAccessVisible) {
+        final KeyEventResult quickAccess = _handleQuickAccessKey(event);
+        if (quickAccess != KeyEventResult.ignored) return quickAccess;
+      }
       if (_contextMenuPosition != null) {
         final List<
           ({String label, String? shortcut, bool enabled, VoidCallback onTap})
@@ -3796,6 +5421,48 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       final bool shift =
           pressed.contains(LogicalKeyboardKey.shiftLeft) ||
           pressed.contains(LogicalKeyboardKey.shiftRight);
+      // Resolve F1 (and any host binding to the quick-access actions) through
+      // the same keymap the editor view uses, so the default `F1` rule in
+      // `defaultMonacoKeybindings` is what actually drives the palette.
+      final EditorKeyChord? quickAccessChord = chordForKeyboardEvent(event);
+      if (quickAccessChord != null) {
+        final ContextKeyService chordContext = _keyContext();
+        final EditorKeyChord? pendingSequence = _pendingSequenceChord;
+        if (pendingSequence != null) {
+          _pendingSequenceChord = null;
+          final String? chained = _quickAccessKeyResolver.resolveSequence(
+            <EditorKeyChord>[pendingSequence, quickAccessChord],
+            chordContext,
+          );
+          if (chained != null && _controller.executeCommand(chained)) {
+            return KeyEventResult.handled;
+          }
+        }
+        if (_quickAccessKeyResolver.startsSequence(
+          quickAccessChord,
+          chordContext,
+        )) {
+          _pendingSequenceChord = quickAccessChord;
+          return KeyEventResult.handled;
+        }
+        final String? quickAccessCommand = _quickAccessKeyResolver.resolve(
+          quickAccessChord,
+          chordContext,
+        );
+        if (quickAccessCommand == MonacoQuickAccessCommands.quickCommand) {
+          _openQuickCommand();
+          return KeyEventResult.handled;
+        }
+        if (quickAccessCommand == MonacoQuickAccessCommands.quickHelp) {
+          _openQuickHelp();
+          return KeyEventResult.handled;
+        }
+        if (quickAccessCommand != null &&
+            _isAnchorOrWordHighlightCommand(quickAccessCommand) &&
+            _controller.executeCommand(quickAccessCommand)) {
+          return KeyEventResult.handled;
+        }
+      }
       if ((ctrl || meta) &&
           shift &&
           event.logicalKey == LogicalKeyboardKey.keyO &&
@@ -3858,11 +5525,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _openCodeActionPicker();
         return KeyEventResult.handled;
       }
+      // `editor.action.linkedEditing` is CtrlCmd+Shift+F2 upstream. F2 is in
+      // the shared hardware key map and the rule in `defaultMonacoKeybindings`
+      // carries `writable && editorHasRenameProvider`, so the preview chord
+      // resolver above dispatches it with the real context keys. Plain F2 is
+      // the rename action, which upstream also gates on `hasRenameProvider`.
       if (event.logicalKey == LogicalKeyboardKey.f2 &&
           !ctrl &&
           !meta &&
           !shift &&
-          widget.renameService != null) {
+          widget.renameService != null &&
+          _controller.hasRenameProvider) {
         _openRename();
         return KeyEventResult.handled;
       }
@@ -3915,6 +5588,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           _hideLocationPicker();
           return KeyEventResult.handled;
         }
+      }
+      if (_controller.inspectTokensVisible &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        // `InspectTokensController`: `editor.onKeyUp` stops the widget on
+        // Escape. Placed after the other overlay handlers so Escape closes the
+        // topmost overlay first (quick access, snippet, symbol/code-action/
+        // location pickers, ...).
+        _controller.hideInspectTokens();
+        return KeyEventResult.handled;
       }
     }
     if (_inlineCompletion != null && event is KeyDownEvent) {
@@ -4011,7 +5693,65 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _hideSignatureHelp();
       return KeyEventResult.handled;
     }
+    // Tab / Shift+Tab routing (`MonacoTabKeyBridge`): when the keymap did not
+    // handle Tab — tab focus mode is on, the model is read-only, or a host
+    // override declined it — move Flutter focus instead of trapping Tab.
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.tab) {
+      final Set<LogicalKeyboardKey> pressed =
+          HardwareKeyboard.instance.logicalKeysPressed;
+      final bool shift =
+          pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+          pressed.contains(LogicalKeyboardKey.shiftRight);
+      final bool plainTab =
+          !pressed.contains(LogicalKeyboardKey.controlLeft) &&
+          !pressed.contains(LogicalKeyboardKey.controlRight) &&
+          !pressed.contains(LogicalKeyboardKey.metaLeft) &&
+          !pressed.contains(LogicalKeyboardKey.metaRight) &&
+          !pressed.contains(LogicalKeyboardKey.altLeft) &&
+          !pressed.contains(LogicalKeyboardKey.altRight);
+      if (plainTab) {
+        final MonacoTabKeyBridge bridge = MonacoTabKeyBridge(
+          controller: _controller,
+          resolver: _quickAccessKeyResolver,
+          os: currentMonacoOperatingSystem(),
+          onMoveFocus: _moveFocus,
+        );
+        if (bridge.handleTabKey(
+          shift: shift,
+          editorHasFocus: _focus.hasFocus,
+        )) {
+          return KeyEventResult.handled;
+        }
+      }
+    }
     return KeyEventResult.ignored;
+  }
+
+  /// Commands whose default chords depend on contrib context keys (anchor,
+  /// word highlight, linked editing, marker navigation) or that are handled by
+  /// the preview path before MonacoEditorView's own key handler. The preview
+  /// handler resolves and executes them here so the context key state of this
+  /// widget (focus plus controller-owned keys) drives the default chords.
+  bool _isAnchorOrWordHighlightCommand(String commandId) {
+    switch (commandId) {
+      case 'editor.action.setSelectionAnchor':
+      case 'editor.action.goToSelectionAnchor':
+      case 'editor.action.selectFromAnchorToCursor':
+      case 'editor.action.cancelSelectionAnchor':
+      case 'editor.action.wordHighlight.next':
+      case 'editor.action.wordHighlight.prev':
+      case 'editor.action.wordHighlight.trigger':
+      case 'editor.action.linkedEditing':
+      case 'cancelLinkedEditingInput':
+      case 'editor.action.marker.next':
+      case 'editor.action.marker.prev':
+      case 'editor.action.marker.nextInFiles':
+      case 'editor.action.marker.prevInFiles':
+      case 'closeMarkersNavigation':
+        return true;
+      default:
+        return false;
+    }
   }
 
   bool _handleLinkActivated(Position position) {
@@ -4155,14 +5895,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _lensTimer?.cancel();
     _semanticTimer?.cancel();
     if (widget.codeLensService == null || !_options.codeLens) {
-      if (_codeLenses.isNotEmpty && mounted) {
-        setState(() => _codeLenses = const <MonacoCodeLens>[]);
-      }
+      _clearCodeLenses();
       return;
     }
     _lensTimer = Timer(const Duration(milliseconds: 150), () {
       _refreshCodeLenses();
     });
+  }
+
+  /// Drops the resolved lenses and their per-line zones (service removed or
+  /// `editor.codeLens` turned off).
+  void _clearCodeLenses() {
+    if (_codeLenses.isEmpty && _codeLensZones.isEmpty) return;
+    _codeLenses = const <MonacoCodeLens>[];
+    _syncCodeLensZones();
+    if (mounted) setState(() {});
   }
 
   Future<void> _refreshCodeLenses() async {
@@ -4179,28 +5926,77 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
     if (!mounted || request != _lensRequest) return;
     if (_controller.model.getVersionId() != version) return;
-    if (!mounted) return;
-    setState(() => _codeLenses = resolved);
+    _codeLenses = resolved;
+    _syncCodeLensZones();
+    if (mounted) setState(() {});
   }
 
-  Widget _buildCodeLensBand() {
+  /// Submits one view zone per model line that carries CodeLens commands.
+  ///
+  /// 1:1 with upstream `CodeLensViewZone`/`CodeLensContentWidget`: a lens group
+  /// starting on line `L` is a zone anchored before `L` (`afterLineNumber =
+  /// L - 1`, end-of-line column, large ordinal), `editorCodeLens` height 22 and
+  /// `suppressMouseDown` (`ViewZoneHitPolicy.capture`). The zone reserves the
+  /// row space (so lines below move down instead of being covered) and its
+  /// builder draws the lens links for that line at column 1.
+  ///
+  /// Zones are rebuilt only when the resolved lens set or the feature toggle
+  /// changes — not on every build — so the spec's builder identity (and hence
+  /// `ViewZoneController.revision`) stays stable across unrelated rebuilds.
+  /// Builders read the current theme/callback at invocation time, so theme
+  /// changes still apply when the view rebuilds.
+  void _syncCodeLensZones() {
+    final List<ViewZoneSpec> zones = <ViewZoneSpec>[];
+    if (_options.codeLens && widget.codeLensService != null) {
+      final int lineCount = math.max(1, _controller.model.getLineCount());
+      final Map<int, List<({int index, MonacoCodeLens lens})>> byLine =
+          <int, List<({int index, MonacoCodeLens lens})>>{};
+      for (int i = 0; i < _codeLenses.length; i++) {
+        final MonacoCodeLens lens = _codeLenses[i];
+        if (lens.command == null) continue;
+        final int line = lens.range.startLineNumber.clamp(1, lineCount);
+        (byLine[line] ??= <({int index, MonacoCodeLens lens})>[]).add((
+          index: i,
+          lens: lens,
+        ));
+      }
+      final List<int> lines = byLine.keys.toList()..sort();
+      for (final int line in lines) {
+        final List<({int index, MonacoCodeLens lens})> entries = byLine[line]!;
+        zones.add(
+          ViewZoneSpec.beforeLine(
+            line,
+            id: '$_codeLensZoneIdPrefix$line',
+            heightInPx: _codeLensZoneHeight,
+            kind: ViewZoneKind.codeLens,
+            hitPolicy: ViewZoneHitPolicy.capture,
+            builder: (BuildContext context) =>
+                _buildCodeLensZone(line, entries),
+          ),
+        );
+      }
+    }
+    _codeLensZones.setZones(zones);
+  }
+
+  /// Builder for the zone above model [line]: one horizontal row of lens
+  /// commands, styled like the former top band (`editorCodeLens.foreground`,
+  /// underline, focus/hover colors, bottom border).
+  Widget _buildCodeLensZone(
+    int line,
+    List<({int index, MonacoCodeLens lens})> entries,
+  ) {
     final Color fg = _theme.colors.foreground;
     final Color focusColor = _theme.color(
       'focusBorder',
       fallback: const Color(0xFF007ACC),
     );
-    final List<({int index, MonacoCodeLens lens})> entries =
-        <({int index, MonacoCodeLens lens})>[
-          for (int i = 0; i < _codeLenses.length; i++)
-            if (_codeLenses[i].command != null)
-              (index: i, lens: _codeLenses[i]),
-        ];
-    if (entries.isEmpty) return const SizedBox.shrink();
     return Material(
       color: _widgetBackground,
       elevation: 0,
       child: Container(
-        height: 22,
+        key: ValueKey<String>('monaco-code-lens-band-$line'),
+        height: _codeLensZoneHeight,
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: fg.withValues(alpha: 0.08))),
         ),
@@ -4271,6 +6067,149 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (_controller.model.getVersionId() != version) return;
     if (!mounted) return;
     setState(() => _documentColors = colors);
+  }
+
+  void _onColorPickerFocusChanged() {
+    if (_colorPickerModel == null || _colorPickerFocus.hasFocus) return;
+    // Wait for the focus manager to settle; only close when focus really left
+    // the picker (for example to another widget or the platform).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _colorPickerModel != null && !_colorPickerFocus.hasFocus) {
+        _closeColorPicker(restoreFocus: false);
+      }
+    });
+  }
+
+  bool _openColorPickerAtPosition(Position position) {
+    for (final MonacoColorInformation info in _documentColors) {
+      if (_positionInRange(info.range, position)) {
+        return _openColorPickerForRange(info.range, info.color);
+      }
+    }
+    return false;
+  }
+
+  bool _openColorPickerForRange(Range range, MonacoColor color) {
+    if (!mounted) return false;
+    final Document doc = _controller.model;
+    final int lineCount = doc.getLineCount();
+    if (range.startLineNumber < 1 ||
+        range.startLineNumber > lineCount ||
+        range.endLineNumber < 1 ||
+        range.endLineNumber > lineCount) {
+      return false;
+    }
+    final String originalText;
+    try {
+      originalText = doc.getValueInRange(range);
+    } catch (_) {
+      return false;
+    }
+    _hideHover();
+    _closeContextMenu();
+    _colorPickerModel?.dispose();
+    final ColorPickerModel model = ColorPickerModel(
+      color: color,
+      range: range,
+      originalText: originalText,
+    );
+    setState(() => _colorPickerModel = model);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_colorPickerModel, model)) return;
+      _colorPickerFocus.requestFocus();
+      model.inputController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: model.inputController.text.length,
+      );
+    });
+    return true;
+  }
+
+  void _handleColorSwatchTap(int index) {
+    if (index < 0 || index >= _documentColors.length) return;
+    final MonacoColorInformation info = _documentColors[index];
+    _openColorPickerForRange(info.range, info.color);
+  }
+
+  void _closeColorPicker({bool restoreFocus = true}) {
+    final ColorPickerModel? model = _colorPickerModel;
+    if (model == null) return;
+    setState(() => _colorPickerModel = null);
+    _colorPickerFocus.unfocus();
+    model.dispose();
+    if (restoreFocus && mounted) _focus.requestFocus();
+  }
+
+  void _applyColorPicker() {
+    final ColorPickerModel? model = _colorPickerModel;
+    if (model == null) return;
+    if (_controller.readOnly) return;
+    final ({MonacoColor color, String text})? value = model.applyValue;
+    if (value == null) return;
+    final Range range = model.range;
+    final String text = value.text;
+    // Close first so the edit's content change is not treated as an external
+    // change that would close the picker; upstream pushUndoStop is covered by
+    // the user-initiated `applyTextEdits` command.
+    _closeColorPicker();
+    _controller.executeCommand('editor.action.applyTextEdits', <MonacoTextEdit>[
+      MonacoTextEdit(range: range, newText: text),
+    ]);
+  }
+
+  Widget _buildColorPickerOverlay() {
+    final ColorPickerModel? model = _colorPickerModel;
+    if (model == null) return const SizedBox.shrink();
+    final Document doc = _controller.model;
+    final int lineCount = math.max(1, doc.getLineCount());
+    final int startLine = model.range.startLineNumber
+        .clamp(1, lineCount)
+        .toInt();
+    final int maxColumn = doc.getLineMaxColumn(startLine);
+    final int startColumn = model.range.startColumn.clamp(1, maxColumn).toInt();
+    final int viewLine = _viewModel.modelToViewLine(startLine, startColumn);
+    final ViewLayout layout = _viewLayout();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double anchorLeft =
+        (startColumn - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    const double panelWidth = 302;
+    const double estimatedHeight = 226;
+    final double viewportWidth = _scroll.viewportWidth;
+    final double viewportHeight = _scroll.viewportHeight;
+    final double maxLeft = math.max(0.0, viewportWidth - panelWidth - 8);
+    final double left = anchorLeft.clamp(0.0, maxLeft).toDouble();
+    final double belowTop = rowTop + layout.lineHeightFor(viewLine) + 4;
+    final bool placeAbove =
+        belowTop + estimatedHeight > viewportHeight &&
+        rowTop - estimatedHeight - 4 >= 0;
+    final double top = (placeAbove ? rowTop - estimatedHeight - 4 : belowTop)
+        .clamp(0.0, math.max(0.0, viewportHeight - estimatedHeight - 4))
+        .toDouble();
+    return Positioned(
+      left: left,
+      top: top,
+      child: ColorPickerOverlay(
+        model: model,
+        focusNode: _colorPickerFocus,
+        readOnly: _controller.readOnly,
+        onApply: _applyColorPicker,
+        onCancel: _closeColorPicker,
+        style: ColorPickerStyle(
+          background: _widgetBackground,
+          foreground: _theme.colors.foreground,
+          border: _widgetBorder,
+          selectedBackground: _selectedWidgetBackground,
+          accent: _theme.color(
+            'focusBorder',
+            fallback: const Color(0xFF007ACC),
+          ),
+          error: _theme.color(
+            'errorForeground',
+            fallback: const Color(0xFFF48771),
+          ),
+        ),
+      ),
+    );
   }
 
   void _scheduleInlayHints() {
@@ -4608,10 +6547,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final Position viewPosition = _viewModel.modelToViewPosition(
       displayPosition,
     );
+    final ViewLayout layout = _viewLayout();
     final double left =
         (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     final double top =
-        _metrics.rowTop(viewPosition.lineNumber) - _scroll.scrollTop;
+        layout.lineTop(viewPosition.lineNumber) - _scroll.scrollTop;
     final Color fg = _theme.colors.foreground;
     return Positioned(
       left: left < 0 ? 0 : left,
@@ -4625,7 +6565,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                 left: 0,
                 top: 0,
                 width: hideWidth,
-                height: _metrics.lineHeight,
+                height: layout.lineHeightFor(viewPosition.lineNumber),
                 child: ColoredBox(color: _theme.colors.background),
               ),
             Text(
@@ -5076,8 +7016,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       caret.lineNumber,
       caret.column,
     );
-    final double rowTop = _metrics.rowTop(viewLine) - _scroll.scrollTop;
-    final double belowTop = rowTop + _metrics.lineHeight + 2;
+    final ViewLayout layout = _viewLayout();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double belowTop = rowTop + layout.lineHeightFor(viewLine) + 2;
     const double itemExtent = 26;
     final List<CompletionItem> items = list.items;
     final int selectedIndex = _suggestIndex.clamp(0, items.length - 1);
@@ -5296,6 +7237,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (_hover != null) _hideHover();
   }
 
+  /// `CursorUndoRedoController` records/restores the viewport scroll offset
+  /// with each cursor history entry; the view owns the scroll state.
+  void _attachCursorHistoryScroll() {
+    _controller.attachCursorHistoryScroll(
+      readTop: () => _scroll.scrollTop,
+      readLeft: () => _scroll.scrollLeft,
+      restore: (double scrollTop, double scrollLeft) =>
+          _scroll.setScrollPosition(top: scrollTop, left: scrollLeft),
+    );
+  }
+
   Future<void> _requestHover(Position position) async {
     final HoverService? service = widget.hoverService;
     if (service == null) return;
@@ -5322,8 +7274,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
     final double left =
         (position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
-    final double rowTop = _metrics.rowTop(viewLine) - _scroll.scrollTop;
-    final double top = rowTop + _metrics.lineHeight + 2;
+    final ViewLayout layout = _viewLayout();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double top = rowTop + layout.lineHeightFor(viewLine) + 2;
     final int lines = hover.contents.split('\n').length;
     final double estimatedHeight = 28 + (lines * 18).clamp(0, 240).toDouble();
     final double viewportWidth = _scroll.viewportWidth;
@@ -5389,11 +7342,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       link.range.startLineNumber,
       link.range.startColumn,
     );
-    final double rowTop = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+    final ViewLayout layout = _viewLayout();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
     final double left =
         ((link.range.startColumn - 1) * _metrics.charWidth - _scroll.scrollLeft)
             .clamp(0.0, math.max(0.0, _scroll.viewportWidth - 260));
-    final double below = rowTop + _metrics.lineHeight + 2;
+    final double below = rowTop + layout.lineHeightFor(viewLine) + 2;
     final bool above = below + 40 > _scroll.viewportHeight && rowTop - 42 >= 0;
     final double top = (above ? rowTop - 42 : below).clamp(
       0.0,
@@ -5420,9 +7374,994 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // Token inspector (`standalone/browser/inspectTokens`)
+  // ---------------------------------------------------------------------------
+
+  /// The `tokens-inspect-widget` content widget: rendered below (or above, when
+  /// there is no room) the caret's line.
+  ///
+  /// Upstream's widget shows the token under the caret as a heading with its
+  /// character count, a metadata table (language, token type, font style,
+  /// foreground, background) and the token type again below. This port keeps
+  /// that layout, adds the token's range (explicitly requested for the Dart
+  /// debug overlay) and lists every token of the current line so the line can
+  /// be inspected as a whole. Selection/colour metadata comes from the
+  /// controller cursor (the list and metadata update whenever the cursor
+  /// moves) and from the optional TextMate highlighter's `SyntaxSpan`s; without
+  /// a highlighter the theme's default foreground/background are shown with
+  /// font style `---`, like a token with no theme rule upstream.
+  Widget _buildInspectTokensOverlay() {
+    final Position caret = _controller.primarySelection.getPosition();
+    final int lineCount = _controller.model.getLineCount();
+    final int lineNumber = caret.lineNumber.clamp(1, math.max(1, lineCount));
+    final String languageId = _controller.languageId;
+    final TokenizationSupport? support = _monaco.tokenizers.supportFor(
+      languageId,
+    );
+    final String tokenPostfix = support?.tokenPostfix ?? '';
+    final InspectTokensLineResult inspection = inspectTokensOnLine(
+      lineNumber: lineNumber,
+      lineText: _controller.model.getLineContent(lineNumber),
+      column: caret.column,
+      tokens: inspectTokensForLine(
+        support: support,
+        languageId: languageId,
+        lineNumber: lineNumber,
+        lineContent: (int line) => _controller.model.getLineContent(line),
+      ),
+      languageId: languageId,
+      tokenPostfix: tokenPostfix,
+    );
+    final List<SyntaxSpan> spans =
+        widget.highlighter?.spansFor(
+          lineNumber,
+          (int line) => _controller.model.getLineContent(line),
+          totalLines: lineCount,
+        ) ??
+        const <SyntaxSpan>[];
+
+    final InspectTokenEntry? active = inspection.activeToken;
+    final ({int foreground, int background, int fontStyle}) activeStyle =
+        _inspectStyleFor(active, spans);
+    final String tokenText = active?.text ?? '';
+    final String renderedToken = active?.renderedText ?? '';
+    final String lengthLabel = tokenText.length == 1
+        ? '1 char'
+        : '${tokenText.length} chars';
+    final String languageValue = active?.languageId ?? '-?-';
+    final String tokenTypeValue = active?.tokenType ?? '-?-';
+    final String fontStyleValue = active == null
+        ? '-?-'
+        : inspectFontStyleLabel(activeStyle.fontStyle);
+    final String foregroundValue = active == null
+        ? '-?-'
+        : inspectColorHex(activeStyle.foreground);
+    final String backgroundValue = active == null
+        ? '-?-'
+        : inspectColorHex(activeStyle.background);
+    final String rangeValue = active == null
+        ? '-?-'
+        : '${active.lineNumber}:${active.startColumn}-'
+              '${active.lineNumber}:${active.endColumn}';
+
+    final Color background = _hoverBackground;
+    final Color border = _hoverBorder;
+    final Color foreground = _hoverForeground;
+
+    final double viewportWidth = _scroll.viewportWidth;
+    final double viewportHeight = _scroll.viewportHeight;
+    final double maxWidth = math.min(
+      380.0,
+      math.max(220.0, viewportWidth - 16),
+    );
+    final int visibleRows = inspection.tokens.length.clamp(0, 6);
+    final double estimatedHeight = 118 + visibleRows * 36.0;
+    final int viewLine = _viewModel.modelToViewLine(
+      caret.lineNumber,
+      caret.column,
+    );
+    final ViewLayout layout = _viewLayout();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double below = rowTop + layout.lineHeightFor(viewLine) + 4;
+    final double above = rowTop - estimatedHeight - 4;
+    final bool placeAbove =
+        below + estimatedHeight > viewportHeight && above >= 0;
+    final double rawTop = placeAbove ? above : below;
+    final double top = rawTop.clamp(
+      0.0,
+      math.max(0.0, viewportHeight - math.min(estimatedHeight, viewportHeight)),
+    );
+    final double rawLeft =
+        (caret.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    final double left = rawLeft.clamp(
+      8.0,
+      math.max(8.0, viewportWidth - maxWidth - 8),
+    );
+
+    return Positioned(
+      left: left,
+      top: top,
+      child: Semantics(
+        container: true,
+        label: 'Token inspector: $renderedToken',
+        child: Container(
+          key: const ValueKey<String>('monaco-tokens-inspect-widget'),
+          width: maxWidth,
+          decoration: BoxDecoration(
+            color: background,
+            border: Border.all(color: border),
+            borderRadius: BorderRadius.circular(3),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 12,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      renderedToken,
+                      key: const ValueKey<String>(
+                        'monaco-tokens-inspect-token',
+                      ),
+                      style: _textStyle.copyWith(
+                        color: foreground,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    lengthLabel,
+                    key: const ValueKey<String>(
+                      'monaco-tokens-inspect-token-length',
+                    ),
+                    style: TextStyle(
+                      color: foreground.withValues(alpha: 0.7),
+                      fontSize: 10,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: const ValueKey<String>(
+                        'monaco-tokens-inspect-close',
+                      ),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _controller.hideInspectTokens,
+                      child: Semantics(
+                        button: true,
+                        label: 'Close',
+                        tooltip: 'Close (Escape)',
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          child: Text(
+                            '×',
+                            style: TextStyle(
+                              color: foreground,
+                              fontSize: 16,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Container(height: 1, color: border),
+              const SizedBox(height: 4),
+              _inspectMetadataRow('language', languageValue, 'language'),
+              _inspectMetadataRow('token type', tokenTypeValue, 'token-type'),
+              _inspectMetadataRow('font style', fontStyleValue, 'font-style'),
+              _inspectMetadataRow('foreground', foregroundValue, 'foreground'),
+              _inspectMetadataRow('background', backgroundValue, 'background'),
+              _inspectMetadataRow('range', rangeValue, 'range'),
+              const SizedBox(height: 4),
+              Container(height: 1, color: border),
+              const SizedBox(height: 4),
+              Text(
+                '第 $lineNumber 行 Token（${inspection.tokens.length}）',
+                key: const ValueKey<String>('monaco-tokens-inspect-list-title'),
+                style: TextStyle(
+                  color: foreground.withValues(alpha: 0.78),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              if (inspection.tokens.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    '无 Token',
+                    key: const ValueKey<String>('monaco-tokens-inspect-empty'),
+                    style: TextStyle(
+                      color: foreground.withValues(alpha: 0.7),
+                      fontSize: 11,
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (int i = 0; i < inspection.tokens.length; i++)
+                          _inspectTokenRow(inspection.tokens[i], i, spans),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  ({int foreground, int background, int fontStyle}) _inspectStyleFor(
+    InspectTokenEntry? entry,
+    List<SyntaxSpan> spans,
+  ) {
+    final int fallbackForeground = _theme.colors.foreground.toARGB32();
+    final int fallbackBackground = _theme.colors.background.toARGB32();
+    if (entry == null) {
+      return (
+        foreground: fallbackForeground,
+        background: fallbackBackground,
+        fontStyle: 0,
+      );
+    }
+    final InspectTokenStyle style = resolveInspectTokenStyle(
+      startIndex: entry.startIndex,
+      endIndex: entry.endIndex,
+      spans: <InspectStyleSpan>[
+        for (final SyntaxSpan span in spans)
+          InspectStyleSpan(
+            start: span.start,
+            end: span.end,
+            foreground: span.foreground,
+            background: span.background,
+            fontStyle: span.fontStyle,
+          ),
+      ],
+      fallbackForeground: fallbackForeground,
+      fallbackBackground: fallbackBackground,
+    );
+    return (
+      foreground: style.foreground,
+      background: style.background,
+      fontStyle: style.fontStyle,
+    );
+  }
+
+  Widget _inspectMetadataRow(String label, String value, String keySuffix) {
+    final Color foreground = _hoverForeground;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: foreground.withValues(alpha: 0.72),
+                fontSize: 11,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              key: ValueKey<String>('monaco-tokens-inspect-$keySuffix'),
+              style: _textStyle.copyWith(
+                color: foreground,
+                fontSize: 11,
+                height: 1.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _inspectTokenRow(
+    InspectTokenEntry entry,
+    int index,
+    List<SyntaxSpan> spans,
+  ) {
+    final ({int foreground, int background, int fontStyle}) style =
+        _inspectStyleFor(entry, spans);
+    final Color foreground = _hoverForeground;
+    final TextStyle tokenStyle = _textStyle.copyWith(
+      color: Color(style.foreground),
+      fontSize: 12,
+      fontStyle: style.fontStyle & 1 != 0 ? FontStyle.italic : FontStyle.normal,
+      fontWeight: style.fontStyle & 2 != 0 ? FontWeight.w700 : FontWeight.w400,
+      decoration: style.fontStyle & 4 != 0
+          ? TextDecoration.underline
+          : style.fontStyle & 8 != 0
+          ? TextDecoration.lineThrough
+          : TextDecoration.none,
+    );
+    final TextStyle detailStyle = TextStyle(
+      color: foreground.withValues(alpha: 0.72),
+      fontSize: 10,
+    );
+    return Container(
+      key: ValueKey<String>('monaco-tokens-inspect-row-$index'),
+      margin: const EdgeInsets.symmetric(vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: entry.isActive
+          ? BoxDecoration(
+              color: _selectedWidgetBackground.withValues(alpha: 0.35),
+              border: Border.all(color: _theme.colors.selection),
+              borderRadius: BorderRadius.circular(2),
+            )
+          : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  entry.renderedText,
+                  key: ValueKey<String>(
+                    'monaco-tokens-inspect-row-$index-text',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokenStyle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                entry.tokenType,
+                key: ValueKey<String>('monaco-tokens-inspect-row-$index-type'),
+                style: detailStyle,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${entry.startColumn}-${entry.endColumn}',
+                key: ValueKey<String>('monaco-tokens-inspect-row-$index-range'),
+                style: detailStyle,
+              ),
+            ],
+          ),
+          Row(
+            children: <Widget>[
+              Text(
+                entry.languageId,
+                key: ValueKey<String>(
+                  'monaco-tokens-inspect-row-$index-language',
+                ),
+                style: detailStyle,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                inspectFontStyleLabel(style.fontStyle),
+                key: ValueKey<String>('monaco-tokens-inspect-row-$index-font'),
+                style: detailStyle,
+              ),
+              if (entry.scope.isNotEmpty) ...<Widget>[
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    entry.scope,
+                    key: ValueKey<String>(
+                      'monaco-tokens-inspect-row-$index-scope',
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: detailStyle,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Floating menu (`contrib/floatingMenu`)
+  // ---------------------------------------------------------------------------
+
+  String _commandTitle(String id, String fallback) =>
+      MonacoCommandCatalog.builtIn.metadataFor(id)?.title ?? fallback;
+
+  /// Default actions wired by `SemiCodeEditor`.
+  ///
+  /// Upstream gets these from the workbench `MenuId.EditorContent` menu; the
+  /// standalone port has no menu service, so the defaults are the editor
+  /// features that make sense in the bottom-right toolbar:
+  ///   * `editor.action.formatDocument` — only when the controller actually has
+  ///     a formatting service (the command is registered conditionally) and
+  ///     only in writable editors (`editorTextFocus && writable`);
+  ///   * `editor.action.inspectTokens` — when the editor is focused (read-only
+  ///     allowed);
+  ///   * `editor.action.quickCommand` — the F1 command palette, invoked
+  ///     through the editor's UI callback because it is not a controller
+  ///     command.
+  ///
+  /// Unlike upstream's overlay, the default actions require `editorTextFocus`,
+  /// so the toolbar hides while the editor is unfocused.
+  List<FloatingMenuAction> _defaultFloatingMenuActions() {
+    final List<FloatingMenuAction> actions = <FloatingMenuAction>[];
+    // The defaults are guarded by `editorTextFocus`: the toolbar belongs to the
+    // focused editor and must not cover the content (or steal context-menu
+    // clicks) while the editor is unfocused. This is a deliberate deviation
+    // from upstream (whose overlay stays while the menu has actions); see
+    // `controller/floating_menu.dart`.
+    if (_controller.isCommandRegistered('editor.action.formatDocument')) {
+      actions.add(
+        FloatingMenuAction(
+          id: 'editor.action.formatDocument',
+          label: _commandTitle('editor.action.formatDocument', '格式化文档'),
+          when: 'editorTextFocus && writable',
+          tooltip: 'Format Document',
+        ),
+      );
+    }
+    actions.add(
+      FloatingMenuAction(
+        id: 'editor.action.inspectTokens',
+        label: _commandTitle('editor.action.inspectTokens', '检查 Token'),
+        when: 'editorTextFocus',
+        tooltip: 'Developer: Inspect Tokens',
+      ),
+    );
+    actions.add(
+      FloatingMenuAction(
+        id: MonacoQuickAccessCommands.quickCommand,
+        label: _commandTitle(MonacoQuickAccessCommands.quickCommand, '显示并运行命令'),
+        when: 'editorTextFocus',
+        tooltip: 'Command Palette (F1)',
+        onInvoke: _openQuickCommand,
+      ),
+    );
+    return actions;
+  }
+
+  void _invokeFloatingMenuAction(FloatingMenuAction action) {
+    final void Function()? invoke = action.onInvoke;
+    if (invoke != null) {
+      invoke();
+      return;
+    }
+    // Upstream forwards the toolbar's action argument
+    // (`shouldForwardArgs: true` / `menuOptions.shouldForwardArgs`).
+    _controller.executeCommand(action.id, action.argument);
+  }
+
+  String? _floatingMenuKeybinding(FloatingMenuAction action) =>
+      monacoCommandKeybindingLabel(
+        action.id,
+        os: currentMonacoOperatingSystem(),
+        extraKeybindings: _quickAccessExtraKeybindings(),
+        overrideLabel: action.keybindingLabel,
+      );
+
+  /// The `floating-menu-overlay-widget`: a bottom-right toolbar rendered while
+  /// at least one configured action is available in the current context.
+  ///
+  /// Mirrors `FloatingEditorToolbarWidget`'s observable behaviour:
+  ///   * no visible actions → nothing is rendered (`hasActions == false`);
+  ///   * exactly one visible action → the `single-button` presentation
+  ///     (transparent outer container, 28px button with a shadow);
+  ///   * several visible actions → the panel presentation (widget background,
+  ///     1px border, 4px gap, 22px buttons);
+  ///   * the first visible action is the primary one and uses the button
+  ///     colours (`button.background` / `button.foreground`), like upstream's
+  ///     `menuPrimaryActionId` highlight;
+  ///   * labels include the derived keybinding as `label (keybinding)`.
+  Widget _buildFloatingMenu() {
+    final FloatingMenuConfig config = widget.floatingMenu;
+    final ContextKeyService context = _keyContext();
+    if (!config.isVisible(context)) return const SizedBox.shrink();
+    final List<FloatingMenuAction> configured =
+        config.actions ?? _defaultFloatingMenuActions();
+    final ResolvedFloatingMenu resolved = resolveFloatingMenu(
+      configured,
+      context,
+    );
+    if (!resolved.hasActions) return const SizedBox.shrink();
+
+    final bool single = resolved.isSingleButton;
+    final Color foreground = _theme.colors.foreground;
+    final Color background = _widgetBackground;
+    final Color border = _theme.color(
+      'contrastBorder',
+      fallback: _widgetBorder,
+    );
+    final Color primaryBackground = _theme.color(
+      'button.background',
+      fallback: const Color(0xFF0E639C),
+    );
+    final Color primaryForeground = _theme.color(
+      'button.foreground',
+      fallback: const Color(0xFFFFFFFF),
+    );
+
+    final List<Widget> buttons = <Widget>[];
+    for (final FloatingMenuAction action in resolved.actions) {
+      final bool primary = resolved.isPrimary(action);
+      final bool enabled = action.isActionEnabled(context);
+      final String? keybinding = config.showKeybindings && action.showKeybinding
+          ? _floatingMenuKeybinding(action)
+          : null;
+      final String label = keybinding != null && keybinding.isNotEmpty
+          ? '${action.label} ($keybinding)'
+          : action.label;
+      final Color actionForeground = !enabled
+          ? foreground.withValues(alpha: 0.45)
+          : (primary ? primaryForeground : foreground);
+      buttons.add(
+        MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          child: Semantics(
+            button: true,
+            enabled: enabled,
+            label: label,
+            tooltip: action.tooltip ?? action.label,
+            child: GestureDetector(
+              key: ValueKey<String>('monaco-floating-menu-action-${action.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: enabled ? () => _invokeFloatingMenuAction(action) : null,
+              child: Container(
+                height: single ? 28 : 22,
+                alignment: Alignment.center,
+                padding: single
+                    ? const EdgeInsets.symmetric(horizontal: 8)
+                    : const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: primary ? primaryBackground : const Color(0x00000000),
+                  borderRadius: BorderRadius.circular(4),
+                  boxShadow: single && primary
+                      ? const <BoxShadow>[
+                          BoxShadow(
+                            color: Color(0x33000000),
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: actionForeground,
+                    fontSize: 11,
+                    height: 1.27,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final Widget row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (int i = 0; i < buttons.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(width: 4),
+          buttons[i],
+        ],
+      ],
+    );
+
+    final Widget content = single
+        ? KeyedSubtree(
+            key: const ValueKey<String>('monaco-floating-menu-single'),
+            child: row,
+          )
+        : KeyedSubtree(
+            key: const ValueKey<String>('monaco-floating-menu-multi'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: border),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: row,
+            ),
+          );
+
+    return Positioned(
+      right: 8,
+      bottom: 8,
+      child: KeyedSubtree(
+        key: const ValueKey<String>('monaco-floating-menu'),
+        child: content,
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Marker navigation widget (`contrib/gotoError/browser/gotoErrorWidget.ts`)
+  // ---------------------------------------------------------------------------
+
+  /// The marker navigation popup: file title, "N of M problems", severity,
+  /// message, details and location, with a close button. Styled with the
+  /// `editorMarkerNavigation*` / `peekViewTitle*` theme colors like upstream's
+  /// `MarkerNavigationWidget`.
+  Widget _buildMarkerNavigationOverlay() {
+    final MarkerNavigationState? navigation = _controller.markerNavigation;
+    if (navigation == null) return const SizedBox.shrink();
+    final MarkerCoordinate coordinate = navigation.coordinate;
+    final MarkerData marker = coordinate.marker;
+    final Range range = marker.range;
+
+    final String severityLabel;
+    final String severityKey;
+    final int fallbackFrame;
+    switch (marker.severity) {
+      case MarkerSeverity.error:
+        severityLabel = 'Error';
+        severityKey = 'Error';
+        fallbackFrame = 0xFFF14C4C;
+        break;
+      case MarkerSeverity.warning:
+        severityLabel = 'Warning';
+        severityKey = 'Warning';
+        fallbackFrame = 0xFFCCA700;
+        break;
+      case MarkerSeverity.info:
+        severityLabel = 'Info';
+        severityKey = 'Info';
+        fallbackFrame = 0xFF59A4F9;
+        break;
+      case MarkerSeverity.hint:
+        severityLabel = 'Hint';
+        severityKey = 'Info';
+        fallbackFrame = 0xFF59A4F9;
+        break;
+    }
+    final Color frameColor = _theme.color(
+      'editorMarkerNavigation$severityKey.background',
+      fallback: Color(fallbackFrame),
+    );
+    final Color headerBackground = _theme.color(
+      'editorMarkerNavigation$severityKey.headerBackground',
+      fallback: frameColor.withValues(alpha: 0.1),
+    );
+    final Color bodyBackground = _theme.color(
+      'editorMarkerNavigation.background',
+      fallback: _theme.colors.background,
+    );
+    final Color primaryForeground = _theme.color(
+      'peekViewTitleLabel.foreground',
+      fallback: _theme.colors.foreground,
+    );
+    final Color secondaryForeground = _theme.color(
+      'peekViewTitleDescription.foreground',
+      fallback: primaryForeground.withValues(alpha: 0.75),
+    );
+
+    final String source = marker.source ?? '';
+    final String code = marker.code == null ? '' : '(${marker.code})';
+    final String details = '$source$code';
+    final String indexLabel = coordinate.total > 1
+        ? '${coordinate.index} of ${coordinate.total} problems'
+        : '${coordinate.index} of ${coordinate.total} problem';
+    final String locationLabel =
+        'Line ${range.startLineNumber}, Column ${range.startColumn}';
+    final String ariaLabel =
+        '$severityLabel: ${marker.message} at '
+        '${range.startLineNumber}:${range.startColumn}.';
+
+    final int viewLine = _viewModel
+        .modelToViewLine(
+          navigation.position.lineNumber,
+          navigation.position.column,
+        )
+        .clamp(1, math.max(1, _viewModel.viewLineCount));
+    final ViewLayout layout = _viewLayout();
+    final double viewportWidth = _scroll.viewportWidth;
+    final double viewportHeight = _scroll.viewportHeight;
+    final double maxWidth = math.min(
+      360.0,
+      math.max(160.0, viewportWidth - 16),
+    );
+    final int messageLines = marker.message.split('\n').length;
+    final double estimatedHeight =
+        30 +
+        messageLines * 18 +
+        (details.isEmpty ? 0 : 18) +
+        20 +
+        16 +
+        (navigation.stale ? 18 : 0);
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double below = rowTop + layout.lineHeightFor(viewLine) + 4;
+    final double above = rowTop - estimatedHeight - 4;
+    final bool placeAbove =
+        below + estimatedHeight > viewportHeight && above >= 0;
+    final double rawTop = placeAbove ? above : below;
+    final double top = rawTop.clamp(
+      0.0,
+      math.max(0.0, viewportHeight - math.min(estimatedHeight, viewportHeight)),
+    );
+    final double rawLeft =
+        (navigation.position.column - 1) * _metrics.charWidth -
+        _scroll.scrollLeft;
+    final double left = rawLeft.clamp(
+      8.0,
+      math.max(8.0, viewportWidth - maxWidth - 8),
+    );
+
+    return Positioned(
+      left: left,
+      top: top,
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: ariaLabel,
+        child: Material(
+          color: bodyBackground,
+          elevation: 4,
+          borderRadius: BorderRadius.circular(3),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            key: const ValueKey<String>('monaco-marker-navigation'),
+            width: maxWidth,
+            decoration: BoxDecoration(
+              border: Border.all(color: frameColor),
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Container(
+                  color: headerBackground,
+                  padding: const EdgeInsets.fromLTRB(8, 3, 4, 3),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          _controller.documentBaseName,
+                          key: const ValueKey<String>('monaco-marker-title'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: primaryForeground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        indexLabel,
+                        key: const ValueKey<String>('monaco-marker-index'),
+                        style: TextStyle(
+                          color: secondaryForeground,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          key: const ValueKey<String>(
+                            'monaco-marker-navigation-close',
+                          ),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _controller.closeMarkersNavigation(),
+                          child: Tooltip(
+                            message: 'Close (Escape)',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              child: Text(
+                                '×',
+                                style: TextStyle(
+                                  color: primaryForeground,
+                                  fontSize: 16,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(top: 4, right: 6),
+                            decoration: BoxDecoration(
+                              color: frameColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              marker.message,
+                              key: const ValueKey<String>(
+                                'monaco-marker-message',
+                              ),
+                              style: TextStyle(
+                                color: primaryForeground,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (details.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Text(
+                          details,
+                          key: const ValueKey<String>('monaco-marker-details'),
+                          style: TextStyle(
+                            color: secondaryForeground,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Text(
+                        locationLabel,
+                        key: const ValueKey<String>('monaco-marker-location'),
+                        style: TextStyle(
+                          color: secondaryForeground,
+                          fontSize: 11,
+                        ),
+                      ),
+                      if (navigation.stale) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Text(
+                          'This problem is no longer available.',
+                          key: const ValueKey<String>('monaco-marker-stale'),
+                          style: TextStyle(
+                            color: secondaryForeground,
+                            fontSize: 11,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Inline progress widget (`contrib/inlineProgress`)
+  // ---------------------------------------------------------------------------
+
+  /// The clickable spinner shown for a visible [InlineProgressOperation].
+  ///
+  /// Upstream's `InlineProgressWidget` is a `ContentWidget` anchored at the
+  /// operation's start position, sized to the line height (`width =
+  /// ceil(0.8 * lineHeight)`), with the title as tooltip and the delegate's
+  /// `cancel()` on click. Here it is an overlay so it scrolls with the text
+  /// and stays inside the editor's viewport clip.
+  Widget _buildInlineProgressOverlay(
+    InlineProgressManager manager,
+    InlineProgressOperation operation,
+  ) {
+    final int lineCount = _controller.model.getLineCount();
+    final Position position = operation.position;
+    final int line = position.lineNumber.clamp(1, lineCount);
+    final int column = position.column.clamp(
+      1,
+      _controller.model.getLineMaxColumn(line),
+    );
+    final int viewLine = _viewModel
+        .modelToViewLine(line, column)
+        .clamp(1, math.max(1, _viewModel.viewLineCount));
+    final ViewLayout layout = _viewLayout();
+    final double height = layout.lineHeightFor(viewLine);
+    final double width = (0.8 * height).ceilToDouble();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double left = (column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    if (rowTop + height <= 0 ||
+        rowTop >= _scroll.viewportHeight ||
+        left + width <= 0 ||
+        left >= _scroll.viewportWidth) {
+      return const SizedBox.shrink();
+    }
+    final Color color = _theme.color(
+      'progressBar.background',
+      fallback: const Color(0xFF0E70C0),
+    );
+    final double iconSize = math.max(10.0, height * 0.8);
+    return Positioned(
+      left: left,
+      top: rowTop,
+      child: Tooltip(
+        message: operation.title,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: ValueKey<String>('monaco-inline-progress-${manager.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => manager.cancel(),
+            child: Semantics(
+              button: true,
+              label: operation.title,
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: Center(
+                  child: SizedBox(
+                    width: iconSize,
+                    height: iconSize,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.5,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildColorSwatchesOverlay() {
     if (_documentColors.isEmpty) return const SizedBox.shrink();
     final Color border = _theme.colors.foreground.withValues(alpha: 0.35);
+    final ViewLayout layout = _viewLayout();
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: <Widget>[
@@ -5434,9 +8373,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               info.range.startColumn,
             );
             final double top =
-                _metrics.rowTop(viewLine) -
+                layout.lineTop(viewLine) -
                 _scroll.scrollTop +
-                (_metrics.lineHeight - 10) / 2;
+                (layout.lineHeightFor(viewLine) - 10) / 2;
             final double left =
                 (info.range.startColumn - 1) * _metrics.charWidth -
                 _scroll.scrollLeft;
@@ -5447,17 +8386,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               return const SizedBox.shrink();
             }
             return Positioned(
-              left: left,
-              top: top,
-              child: IgnorePointer(
-                child: Container(
-                  key: ValueKey<String>('monaco-color-swatch-$i'),
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: Color(info.color.argb),
-                    border: Border.all(color: border),
-                    borderRadius: BorderRadius.circular(2),
+              left: left - 2,
+              top: top - 2,
+              child: Semantics(
+                button: true,
+                label:
+                    '编辑颜色 ${MonacoColorFormat.hex(info.color, compact: true)}',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: ValueKey<String>('monaco-color-swatch-$i'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _handleColorSwatchTap(i),
+                    child: SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: Center(
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: Color(info.color.argb),
+                            border: Border.all(color: border),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -5472,7 +8427,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       widget.position.lineNumber,
       widget.position.column,
     );
-    final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+    final double top = _viewLayout().lineTop(viewLine) - _scroll.scrollTop;
     final double left =
         (widget.position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     return Positioned(
@@ -5504,7 +8459,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final Document doc = _controller.model;
     final int lineCount = doc.getLineCount();
     if (lineCount <= 1) return const <({int line, String content})>[];
-    int viewRow = _metrics.rowAtContentY(_scroll.scrollTop);
+    int viewRow = _viewLayout().lineNumberAtContentY(_scroll.scrollTop);
     final int viewCount = _viewModel.viewLineCount;
     if (viewCount <= 0) return const <({int line, String content})>[];
     if (viewRow < 1) viewRow = 1;
@@ -5544,6 +8499,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
     final Document doc = _controller.model;
     final int totalLines = doc.getLineCount();
+    final ViewLayout layout = _viewLayout();
     return Container(
       key: const ValueKey<String>('monaco-sticky-scroll'),
       decoration: BoxDecoration(
@@ -5561,11 +8517,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               onTap: () {
                 final int viewLine = _viewModel.modelToViewLine(entry.line, 1);
                 _scroll.setScrollPosition(
-                  top: _metrics.rowTop(viewLine) - _metrics.paddingTop,
+                  top: layout.lineTop(viewLine) - layout.paddingTop,
                 );
               },
               child: SizedBox(
-                height: _metrics.lineHeight,
+                height: layout.defaultLineHeight,
                 child: Row(
                   children: <Widget>[
                     if (glyphWidth > 0) SizedBox(width: glyphWidth),
@@ -5664,7 +8620,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final Position modelPosition = _controller.model.getPositionAt(offset);
     final Position viewPosition = _viewModel.modelToViewPosition(modelPosition);
     final double top =
-        _metrics.rowTop(viewPosition.lineNumber) - _scroll.scrollTop;
+        _viewLayout().lineTop(viewPosition.lineNumber) - _scroll.scrollTop;
     final double left =
         (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     return Stack(
@@ -5741,8 +8697,199 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     return width.clamp(40, maxWidth);
   }
 
+  /// `contrib/unusualLineTerminators`: the built-in confirmation dialog.
+  ///
+  /// Upstream's `IDialogService.confirm` opens a modal dialog with a title,
+  /// message, detail, primary "Remove Unusual Line Terminators" button and
+  /// cancel "Ignore" button. This port renders the same content inline (no
+  /// `Navigator` dependency) so the editor works inside any widget tree, and
+  /// announces the title/message through `SemanticsService` for ARIA.
+  Widget _buildUnusualLineTerminatorsDialog(
+    UnusualLineTerminatorsPrompt prompt,
+  ) {
+    final Color background = _theme.color(
+      'editorWidget.background',
+      fallback: _theme.colors.background,
+    );
+    final Color foreground = _theme.color(
+      'editorWidget.foreground',
+      fallback: _theme.colors.foreground,
+    );
+    final Color border = _theme.color(
+      'editorWidget.border',
+      fallback: _theme.colors.foreground.withValues(alpha: 0.24),
+    );
+    final Color primaryBackground = _theme.color(
+      'button.background',
+      fallback: _theme.color('focusBorder', fallback: const Color(0xFF007ACC)),
+    );
+    final Color primaryForeground = _theme.color(
+      'button.foreground',
+      fallback: const Color(0xFFFFFFFF),
+    );
+    final Color secondaryBackground = _theme.color(
+      'button.secondaryBackground',
+      fallback: const Color(0x00000000),
+    );
+
+    Widget button({
+      required String keyName,
+      required String label,
+      required VoidCallback? onTap,
+      required bool primary,
+    }) {
+      final Color background = primary
+          ? primaryBackground
+          : secondaryBackground;
+      final Color textColor = primary ? primaryForeground : foreground;
+      return Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          key: ValueKey<String>(keyName),
+          onTap: onTap,
+          focusColor: textColor.withValues(alpha: 0.16),
+          hoverColor: textColor.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(3),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(3),
+              border: primary ? null : Border.all(color: border),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(color: textColor, fontSize: 13),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      key: const ValueKey<String>('unusual-line-terminators-barrier'),
+      children: <Widget>[
+        // Modal barrier: clicks outside the dialog are swallowed so the editor
+        // below neither takes focus nor handles pointer input.
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+          ),
+        ),
+        Center(
+          child: FocusScope(
+            node: _unusualDialogFocus,
+            autofocus: true,
+            onKeyEvent: (FocusNode node, KeyEvent event) {
+              if (event is KeyDownEvent) {
+                if (event.logicalKey == LogicalKeyboardKey.escape) {
+                  _ignoreUnusualLineTerminators();
+                  return KeyEventResult.handled;
+                }
+                // Enter confirms only while the dialog scope itself owns
+                // focus; when a button is focused, Enter/Space activates that
+                // button through Flutter's ActivateIntent instead.
+                final bool isEnter =
+                    event.logicalKey == LogicalKeyboardKey.enter ||
+                    event.logicalKey == LogicalKeyboardKey.numpadEnter;
+                if (isEnter &&
+                    FocusManager.instance.primaryFocus == _unusualDialogFocus) {
+                  unawaited(_confirmUnusualLineTerminators());
+                  return KeyEventResult.handled;
+                }
+              }
+              return KeyEventResult.ignored;
+            },
+            child: Semantics(
+              key: const ValueKey<String>('unusual-line-terminators-dialog'),
+              scopesRoute: true,
+              namesRoute: true,
+              label: prompt.title,
+              explicitChildNodes: true,
+              child: Material(
+                color: background,
+                elevation: 8,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  side: BorderSide(color: border),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            prompt.title,
+                            style: TextStyle(
+                              color: foreground,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            prompt.message,
+                            style: TextStyle(color: foreground, fontSize: 13),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            prompt.detail,
+                            style: TextStyle(
+                              color: foreground.withValues(alpha: 0.82),
+                              fontSize: 12,
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          // `Wrap` keeps both long button labels usable on
+                          // narrow editors / large text scales.
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: <Widget>[
+                              button(
+                                keyName: 'unusual-line-terminators-ignore',
+                                label: prompt.cancelButton,
+                                onTap: _unusualPromptBusy
+                                    ? null
+                                    : _ignoreUnusualLineTerminators,
+                                primary: false,
+                              ),
+                              button(
+                                keyName: 'unusual-line-terminators-remove',
+                                label: prompt.primaryButton,
+                                onTap: _unusualPromptBusy
+                                    ? null
+                                    : () => unawaited(
+                                        _confirmUnusualLineTerminators(),
+                                      ),
+                                primary: true,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    _syncLineHeightDecorations();
     final MonacoEditorOptions options = _options;
     final Document document = _controller.model;
     final double gutterWidth = _gutterWidth();
@@ -5765,13 +8912,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             children: <Widget>[
               Padding(
                 padding: EdgeInsets.only(
-                  top:
-                      (_findVisible ? (_findReplaceVisible ? 80 : 40) : 0) +
-                      (_codeLenses.any(
-                            (MonacoCodeLens lens) => lens.command != null,
-                          )
-                          ? 22
-                          : 0),
+                  // CodeLens used to add a 22px top band here; lens rows are now
+                  // per-line view zones inside the content itself.
+                  top: _findVisible ? (_findReplaceVisible ? 80 : 40) : 0,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -5785,6 +8928,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         markers: widget.glyphMarkers,
                         viewModel: _viewModel,
                         width: _metrics.lineHeight,
+                        lineHeights: _lineHeights,
+                        viewZoneController: _mergedViewZones,
                       ),
                     if (options.lineNumbers)
                       EditorLineNumberGutter(
@@ -5796,6 +8941,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         colors: _theme.colors,
                         textStyle: _textStyle,
                         viewModel: _viewModel,
+                        lineHeights: _lineHeights,
+                        viewZoneController: _mergedViewZones,
                         lineNumberColor: _theme.color(
                           'editorLineNumber.foreground',
                           fallback: _theme.colors.foreground.withValues(
@@ -5916,6 +9063,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                               bracketColorPalette:
                                                   _theme.bracketPalette,
                                               viewModel: _viewModel,
+                                              lineHeights: _lineHeights,
+                                              viewZoneController:
+                                                  _mergedViewZones,
                                               decorations: _decorations(),
                                               showCaretWhenUnfocused: false,
                                               onContextMenu: _showContextMenu,
@@ -5955,6 +9105,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                                   ],
                                               onPreviewKeyEvent:
                                                   _handlePreviewKeyEvent,
+                                              onMoveFocus: _moveFocus,
                                             ),
                                           );
                                         },
@@ -6005,6 +9156,74 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                   Positioned.fill(
                                     child: Stack(
                                       children: <Widget>[_buildHoverOverlay()],
+                                    ),
+                                  ),
+                                if (_controller.markersNavigationVisible)
+                                  Positioned.fill(
+                                    child: ListenableBuilder(
+                                      listenable: _scroll,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            Widget? child,
+                                          ) {
+                                            return Stack(
+                                              clipBehavior: Clip.hardEdge,
+                                              children: <Widget>[
+                                                _buildMarkerNavigationOverlay(),
+                                              ],
+                                            );
+                                          },
+                                    ),
+                                  ),
+                                if (widget.inlineProgressManagers.any(
+                                  (InlineProgressManager manager) =>
+                                      manager.isShowing,
+                                ))
+                                  Positioned.fill(
+                                    child: ListenableBuilder(
+                                      listenable: _scroll,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            Widget? child,
+                                          ) {
+                                            return Stack(
+                                              clipBehavior: Clip.hardEdge,
+                                              children: <Widget>[
+                                                for (final InlineProgressManager
+                                                    manager
+                                                    in widget
+                                                        .inlineProgressManagers)
+                                                  if (manager.current != null &&
+                                                      manager
+                                                          .current!
+                                                          .isVisible)
+                                                    _buildInlineProgressOverlay(
+                                                      manager,
+                                                      manager.current!,
+                                                    ),
+                                              ],
+                                            );
+                                          },
+                                    ),
+                                  ),
+                                if (_controller.inspectTokensVisible)
+                                  Positioned.fill(
+                                    child: ListenableBuilder(
+                                      listenable: _scroll,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            Widget? child,
+                                          ) {
+                                            return Stack(
+                                              clipBehavior: Clip.hardEdge,
+                                              children: <Widget>[
+                                                _buildInspectTokensOverlay(),
+                                              ],
+                                            );
+                                          },
                                     ),
                                   ),
                                 if (_inlineCompletion != null)
@@ -6178,6 +9397,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                       child: _buildWorkspaceQueryBar(),
                                     ),
                                   ),
+                                _buildFloatingMenu(),
                                 if (_contextMenuPosition != null)
                                   Positioned.fill(
                                     child: GestureDetector(
@@ -6187,6 +9407,45 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                       behavior: HitTestBehavior.opaque,
                                       onTap: _closeContextMenu,
                                       onSecondaryTap: _closeContextMenu,
+                                    ),
+                                  ),
+                                if (_quickAccessVisible)
+                                  Positioned.fill(
+                                    child: GestureDetector(
+                                      key: const ValueKey<String>(
+                                        'monaco-quick-access-barrier',
+                                      ),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _closeQuickAccess(),
+                                      onSecondaryTap: () => _closeQuickAccess(),
+                                    ),
+                                  ),
+                                if (_quickAccessVisible)
+                                  _buildQuickAccessOverlay(),
+                                if (_colorPickerModel != null)
+                                  Positioned.fill(
+                                    child: GestureDetector(
+                                      key: const ValueKey<String>(
+                                        'monaco-color-picker-barrier',
+                                      ),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: _closeColorPicker,
+                                      onSecondaryTap: _closeColorPicker,
+                                    ),
+                                  ),
+                                if (_colorPickerModel != null)
+                                  Positioned.fill(
+                                    child: ListenableBuilder(
+                                      listenable: _scroll,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            Widget? child,
+                                          ) => Stack(
+                                            children: <Widget>[
+                                              _buildColorPickerOverlay(),
+                                            ],
+                                          ),
                                     ),
                                   ),
                                 _positionedContextMenu(),
@@ -6203,19 +9462,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         colors: _theme.colors,
                         width: minimapWidth,
                         lineHeight: _metrics.lineHeight,
+                        metrics: _metrics,
+                        lineHeights: _lineHeights,
+                        viewZoneController: _mergedViewZones,
+                        viewModel: _viewModel,
                       ),
                   ],
                 ),
               ),
-              if (_codeLenses.any(
-                (MonacoCodeLens lens) => lens.command != null,
-              ))
-                Positioned(
-                  top: _findVisible ? (_findReplaceVisible ? 80 : 40) : 0,
-                  left: 0,
-                  right: 0,
-                  child: _buildCodeLensBand(),
-                ),
               _buildFoldControls(
                 glyphWidth: glyphWidth,
                 gutterWidth: gutterWidth,
@@ -6235,6 +9489,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                           glyphWidth: glyphWidth,
                         ),
                   ),
+                ),
+              if (_unusualPrompt != null)
+                Positioned.fill(
+                  child: _buildUnusualLineTerminatorsDialog(_unusualPrompt!),
                 ),
             ],
           ),

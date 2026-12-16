@@ -17,7 +17,9 @@
 // The text layer of the stack is *not* used: the rows already paint the text, so
 // including `EditorViewLinesLayer` would draw every glyph twice.
 
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, listEquals;
@@ -25,14 +27,21 @@ import 'package:flutter/gestures.dart'
     show
         GestureBinding,
         PointerDeviceKind,
+        PointerEnterEvent,
         PointerHoverEvent,
         PointerScrollEvent,
         PointerSignalEvent,
         kMiddleMouseButton,
         kSecondaryButton;
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyRepeatEvent,
+        LogicalKeyboardKey,
+        SystemMouseCursors;
 import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/widgets.dart';
 
 import '../textbuffer/document.dart';
@@ -47,7 +56,9 @@ import '../controller/editor_options.dart'
 import '../commands/context_key_service.dart';
 import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
+import '../controller/tab_focus_mode.dart';
 import '../input/flutter_keymap.dart';
+import '../input/tab_key_bridge.dart';
 import 'editor_cursor_style.dart';
 import 'editor_decoration.dart';
 import 'caret_animation.dart';
@@ -55,7 +66,6 @@ import 'cursor_movement.dart';
 import 'selection_controller.dart';
 import 'editor_layer.dart';
 import 'editor_layer_stack.dart';
-import 'editor_layer_metrics_bridge.dart' show LayerGeometryFromScroll;
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_inlay_hint.dart';
@@ -63,8 +73,14 @@ import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
 import 'display_text.dart';
+import 'drop_into_editor.dart';
+import 'line_heights.dart';
+import 'long_lines_helper.dart';
+import 'middle_scroll.dart';
 import 'syntax_highlighter.dart';
+import 'view_layout.dart';
 import 'view_model.dart';
+import 'view_zones.dart';
 import 'editor_viewport.dart';
 import 'layers/background_layer.dart';
 import 'layers/indent_guides_layer.dart';
@@ -120,6 +136,8 @@ class MonacoEditorView extends StatefulWidget {
     this.mouseStyle = EditorMouseStyle.text,
     this.highlighter,
     this.viewModel,
+    this.lineHeights,
+    this.viewZoneController,
     this.onCaretMoved,
     this.onSelectionChanged,
     this.onContentWidthChanged,
@@ -130,11 +148,15 @@ class MonacoEditorView extends StatefulWidget {
     this.onZoomChange,
     this.onHoverPosition,
     this.onPreviewKeyEvent,
+    this.onMoveFocus,
     this.onLinkActivated,
     this.transformSpans,
     this.inlayHints = const <EditorInlayHint>[],
     this.multiCursorModifier = MonacoMultiCursorModifier.altKey,
     this.extraKeybindings = const <KeybindingRule>[],
+    this.onMiddleScrollDirectionChanged,
+    this.dropIntoEditor,
+    this.dropIntoEditorEnabled = true,
   });
 
   final Document document;
@@ -255,6 +277,37 @@ class MonacoEditorView extends StatefulWidget {
   /// view model's does.
   final ViewModel? viewModel;
 
+  /// Optional custom line heights (WP3 P2).
+  ///
+  /// Model-space decorations are resolved against [viewModel] by `ViewLayout` on
+  /// every frame (folding and wrapping are already applied). Row heights, content
+  /// height, scroll/reveal, layer geometry and hit testing all read the resulting
+  /// layout, so a tall line shifts every row after it and clicks land on the
+  /// correct visual row.
+  ///
+  /// [LineHeightsManager] is a value holder rather than a `Listenable` (the layout
+  /// compares its revision); after calling `apply`/`add`/`remove` on it, rebuild
+  /// the host (or call `setState` on the stateful parent) as with any other
+  /// decoration change. Projection changes (folding, wrapping, line count) are
+  /// picked up automatically when [viewModel] rebuilds. Decorations are anchored
+  /// in model space, so without a [viewModel] only heights the manager already
+  /// resolved for an identity projection are honoured.
+  final LineHeightsManager? lineHeights;
+
+  /// Optional view zones (WP3 P3): inter-line whitespace with optional widgets.
+  ///
+  /// Zones are resolved by `ViewLayout` (model anchors mapped through
+  /// [viewModel] when present), occupy their height in the scrollable content,
+  /// and their builders are rendered by `EditorViewport` at the resolved top.
+  /// [ViewZoneController] is a `ChangeNotifier`: adding, updating or removing a
+  /// zone rebuilds the editor and updates the scroll extent without the host
+  /// having to call `setState`.
+  ///
+  /// Pointer hits inside a zone follow [ViewZoneHitPolicy]: `capture` consumes
+  /// the click (no caret move), `nearestLine` maps it to the line the zone is
+  /// anchored after, `passthrough` to the next line.
+  final ViewZoneController? viewZoneController;
+
   /// Called when a tap or drag lands on the content, with the position in **model**
   /// coordinates.
   ///
@@ -303,8 +356,27 @@ class MonacoEditorView extends StatefulWidget {
   /// popup). Returning handled prevents editor commands from running.
   final KeyEventResult Function(KeyEvent event)? onPreviewKeyEvent;
 
+  /// Moves Flutter focus when Tab focus mode is on (`editorTabMovesFocus`) or
+  /// the model is read-only, so Tab/Shift+Tab are not trapped by the editor.
+  ///
+  /// Upstream lets the browser/workbench move focus when no `tab`/`outdent`
+  /// command matches. In Flutter that traversal belongs to the host tree; when
+  /// omitted the view uses the enclosing `FocusTraversalGroup` policy
+  /// (`FocusNode.nextFocus`/`previousFocus`). Return true when focus moved so
+  /// the key is consumed; returning false lets the event continue to Flutter's
+  /// own traversal.
+  final MonacoTabFocusMover? onMoveFocus;
+
   /// Called on Ctrl/Cmd+click; return true when a link handled the click.
   final bool Function(Position position)? onLinkActivated;
+
+  /// Reports the middle-drag scroll direction (`n`/`s`/`w`/`e`, combined) while
+  /// a middle-button scroll session is active; empty when it ends or while the
+  /// pointer is inside the 5px dead zone.
+  ///
+  /// 1:1: upstream writes the same string to the editor's
+  /// `data-scroll-direction` attribute and styles the scroll dot from it.
+  final ValueChanged<String>? onMiddleScrollDirectionChanged;
 
   /// Optional last-step span transform (e.g. semantic token colours).
   final List<SyntaxSpan> Function(
@@ -322,6 +394,24 @@ class MonacoEditorView extends StatefulWidget {
 
   /// Host keybinding rules; merged with platform defaults (higher weight wins).
   final List<KeybindingRule> extraKeybindings;
+
+  /// Optional drop/paste-into controller (`contrib/dropOrPasteInto`).
+  ///
+  /// When omitted the view lazily creates its own [DropIntoEditorController]
+  /// with the upstream default providers (plain text, absolute URI path, and
+  /// relative path when a workspace root is configured). Pass a controller to
+  /// register providers with priorities or to call [DropIntoEditorController.pasteInto].
+  ///
+  /// A host-supplied controller is not disposed by the view; a view-owned one
+  /// is disposed with the view.
+  final DropIntoEditorController? dropIntoEditor;
+
+  /// Whether dragging text/URI payloads onto the editor applies a drop edit.
+  ///
+  /// Read-only controllers and controller-less (viewer) editors never accept a
+  /// drop, regardless of this flag. The drop indicator and Escape cleanup are
+  /// also disabled when this is false.
+  final bool dropIntoEditorEnabled;
 
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
@@ -480,6 +570,70 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// Viewport width from the last layout, for edge auto-scroll while selecting.
   double _lastViewportWidth = 0;
 
+  /// The vertical layout built on the last frame (tests / diagnostics).
+  ViewLayout? _lastLayout;
+
+  /// The vertical layout used on the last build (tests / diagnostics).
+  ViewLayout? get debugLayout => _lastLayout;
+
+  /// Builds the vertical layout for a set of viewport inputs.
+  ///
+  /// This is the single place the view turns (view model, metrics, custom line
+  /// heights, view zones) into pixels. With a [ViewModel] the layout resolves
+  /// model-space anchors and decorations through the projection
+  /// (`ViewLayout.compute`), so folding and wrapping compose with zones and
+  /// per-line heights; without one it uses the identity projection
+  /// (`ViewLayout.forRowCount`). With neither zones nor custom heights both
+  /// paths are the O(1) fixed-height fast path.
+  ViewLayout _buildLayout({
+    required int rowCount,
+    required double scrollTop,
+    required double viewportHeight,
+  }) {
+    final ViewModel? viewModel = widget.viewModel;
+    if (viewModel != null) {
+      return ViewLayout.compute(
+        metrics: widget.metrics,
+        viewModel: viewModel,
+        scrollTop: scrollTop,
+        viewportHeight: viewportHeight,
+        overscanRows: widget.overscanRows,
+        lineHeights: widget.lineHeights,
+        viewZoneController: widget.viewZoneController,
+      );
+    }
+    return ViewLayout.forRowCount(
+      metrics: widget.metrics,
+      viewLineCount: rowCount,
+      scrollTop: scrollTop,
+      viewportHeight: viewportHeight,
+      overscanRows: widget.overscanRows,
+      lineHeights: widget.lineHeights,
+      viewZoneController: widget.viewZoneController,
+    );
+  }
+
+  /// The vertical layout for the current state.
+  ///
+  /// Every vertical query in this view — caret reveal, hit testing, content
+  /// height, layer geometry, paging — goes through `ViewLayout`; this helper
+  /// builds one at the live scroll/row count so pointer events and controller
+  /// notifications never read a stale snapshot from the last frame.
+  ViewLayout _currentLayout({double? scrollTop, double? viewportHeight}) {
+    return _buildLayout(
+      rowCount:
+          widget.viewModel?.viewLineCount ?? widget.document.getLineCount(),
+      scrollTop: scrollTop ?? _scroll.scrollTop,
+      viewportHeight: viewportHeight ?? _scroll.viewportHeight,
+    );
+  }
+
+  /// Rebuilds when the zone controller changes: zones alter both the content
+  /// height and which builders are mounted, regardless of who submitted them.
+  void _onViewZonesChanged() {
+    if (mounted) setState(() {});
+  }
+
   /// Drives caret repaints.
   ///
   /// The caret's opacity is a function of wall-clock time (`CaretAnimation.frameAt`), so
@@ -496,6 +650,17 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// and nothing scrolled.
   late final Ticker _autoScrollTicker;
 
+  /// Drives per-frame scrolling while the middle mouse button is held down.
+  ///
+  /// 1:1: `MiddleScrollController`'s `AnimationFrameScheduler` loop.
+  late final Ticker _middleScrollTicker;
+
+  /// Elapsed time of the previous middle-scroll tick, for the frame factor.
+  Duration _middleScrollLastElapsed = Duration.zero;
+
+  /// Whether the middle-scroll ticker has produced its first tick.
+  bool _middleScrollHasTicked = false;
+
   /// The latest pointer position during a selection drag, in viewport coordinates.
   Offset? _dragPosition;
 
@@ -506,6 +671,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   Position? _columnDragStart;
   bool _isColumnDragging = false;
   int? _middlePointer;
+
+  /// Middle-button drag scroll session (only when `scrollOnMiddleClick` is on).
+  MiddleScrollSession? _middleScrollSession;
+
+  /// Last reported `data-scroll-direction` value.
+  String _middleScrollDirection = '';
 
   /// First chord of a pending multi-chord binding (e.g. `Ctrl+K`).
   EditorKeyChord? _pendingChord;
@@ -521,19 +692,66 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   Range? _textDragSource;
   bool _pendingTouchTap = false;
 
+  // Drop into editor (`contrib/dropOrPasteInto`).
+  //
+  // The view owns the drag affordance (a `DragTarget` around the content plus
+  // a drop-position indicator); provider registration, resolution and the
+  // actual edit application live in `DropIntoEditorController`.
+  DropIntoEditorController? _ownedDropController;
+  Position? _dropIndicatorPosition;
+  bool _dropSuppressed = false;
+
+  /// Latest global pointer position seen while a pointer is moving with a
+  /// button down, used to locate the drop point.
+  ///
+  /// Flutter's `DragTargetDetails.offset` is the drag feedback's top-left
+  /// (`pointer - dragStartPoint`), not the pointer itself, so with the default
+  /// `childDragAnchorStrategy` it is shifted by where the drag was grabbed.
+  /// Tracking the pointer through the global pointer route gives the actual
+  /// cursor position, which is what upstream's `clientX/clientY` drop point is.
+  /// `DragTargetDetails.offset` remains the fallback for direct/synthetic
+  /// callbacks that did not come from a pointer gesture.
+  Offset? _dropPointerGlobal;
+  int? _dropPointerId;
+
+  /// Pointer position minus `DragTargetDetails.offset` for the current drag,
+  /// learned on the first callback (the pointer was just tracked by the mouse
+  /// tracker). Adding it to later `details.offset` values recovers the exact
+  /// pointer position even though `details.offset` is anchor-shifted.
+  Offset? _dropAnchorOffset;
+
+  /// Whether [_dropPointerGlobal] was observed for the *current* event (the
+  /// mouse tracker runs before the drag recogniser, unlike the global route).
+  bool _dropPointerFresh = false;
+
   @override
   void initState() {
     super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll.addListener(_onScrollChanged);
+    widget.viewZoneController?.addListener(_onViewZonesChanged);
     _blinkTicker = createTicker(_onBlinkTick);
     _autoScrollTicker = createTicker(_onAutoScrollTick);
+    _middleScrollTicker = createTicker(_onMiddleScrollTick);
     _syncBlinkTicker();
     if (widget.controller != null) {
       widget.controller!.addListener(_onControllerChanged);
+      _attachCursorHistoryScroll();
       _syncSelectionFromController();
     } else {
       _seedSelectionFromWidget();
     }
+  }
+
+  /// `CursorUndoRedoController` records/restores the viewport scroll offset
+  /// with each cursor history entry; the view owns the scroll state.
+  void _attachCursorHistoryScroll() {
+    widget.controller?.attachCursorHistoryScroll(
+      readTop: () => _scroll.scrollTop,
+      readLeft: () => _scroll.scrollLeft,
+      restore: (double scrollTop, double scrollLeft) =>
+          _scroll.setScrollPosition(top: scrollTop, left: scrollLeft),
+    );
   }
 
   /// Mirrors the controller's primary selection into the view's local
@@ -552,6 +770,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   void _onControllerChanged(MonacoEditorChange change) {
     if (!mounted) return;
+    if (_middleScrollSession != null && !_scrollOnMiddleClickEnabled) {
+      // Upstream's autorun disposes the session when the option turns off.
+      _endMiddleScrollSession(notify: false);
+    }
     bool selectionChanged = false;
     if (change.selection || change.content) {
       selectionChanged = _syncSelectionFromController();
@@ -574,18 +796,20 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final Position caret = _selection.caret;
     final Position viewPosition =
         widget.viewModel?.modelToViewPosition(caret) ?? caret;
-    final double top = widget.metrics.rowTop(viewPosition.lineNumber);
-    final double bottom = top + widget.metrics.lineHeight;
-    final double viewportHeight = _scroll.viewportHeight;
+    // Vertical reveal comes from the layout's own minimal-scroll rule. When the
+    // viewport has not been laid out yet (height 0), only scrolling up to the
+    // line top makes sense; `scrollOffsetToReveal` would otherwise treat the
+    // whole line as off-screen below and scroll the caret to the top edge.
+    final ViewLayout layout = _currentLayout();
     double? nextTop;
-    if (top < _scroll.scrollTop) {
-      nextTop = top;
-    } else if (viewportHeight > 0 &&
-        bottom > _scroll.scrollTop + viewportHeight) {
-      nextTop = bottom - viewportHeight;
+    if (layout.viewportHeight > 0) {
+      nextTop = layout.scrollOffsetToReveal(viewPosition.lineNumber);
+    } else {
+      final double top = layout.lineTop(viewPosition.lineNumber);
+      if (top < layout.scrollTop) nextTop = top;
     }
 
-    final double charWidth = widget.metrics.charWidth;
+    final double charWidth = layout.metrics.charWidth;
     final double left = (viewPosition.column - 1) * charWidth;
     final double viewportWidth = _scroll.viewportWidth;
     double? nextLeft;
@@ -668,12 +892,36 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     }
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller?.removeListener(_onControllerChanged);
+      oldWidget.controller?.attachCursorHistoryScroll();
       widget.controller?.addListener(_onControllerChanged);
+      _attachCursorHistoryScroll();
       _syncSelectionFromController();
+      if (_middleScrollSession != null && !_scrollOnMiddleClickEnabled) {
+        _endMiddleScrollSession(notify: false);
+      }
+    }
+    if (!identical(oldWidget.controller, widget.controller) ||
+        !identical(oldWidget.dropIntoEditor, widget.dropIntoEditor) ||
+        oldWidget.dropIntoEditorEnabled != widget.dropIntoEditorEnabled) {
+      // A drop operation belongs to the old controller/document/configuration;
+      // cancel it and drop any visible indicator. This also runs during the
+      // build that follows, so no extra setState is needed here.
+      _existingDropController?.cancelPending();
+      _dropIndicatorPosition = null;
+      _dropSuppressed = false;
+      if (!identical(oldWidget.dropIntoEditor, widget.dropIntoEditor) &&
+          _ownedDropController != null) {
+        _ownedDropController!.dispose();
+        _ownedDropController = null;
+      }
     }
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       (oldWidget.scrollState ?? _ownedScroll)?.removeListener(_onScrollChanged);
       _scroll.addListener(_onScrollChanged);
+    }
+    if (!identical(oldWidget.viewZoneController, widget.viewZoneController)) {
+      oldWidget.viewZoneController?.removeListener(_onViewZonesChanged);
+      widget.viewZoneController?.addListener(_onViewZonesChanged);
     }
     _syncBlinkTicker();
 
@@ -700,8 +948,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   @override
   void dispose() {
     widget.controller?.removeListener(_onControllerChanged);
+    widget.controller?.attachCursorHistoryScroll();
+    widget.viewZoneController?.removeListener(_onViewZonesChanged);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(
+      _onGlobalPointerEvent,
+    );
     _blinkTicker.dispose();
     _autoScrollTicker.dispose();
+    _middleScrollTicker.dispose();
+    _middleScrollSession = null;
+    _existingDropController?.cancelPending();
+    _ownedDropController?.dispose();
+    _ownedDropController = null;
     _scroll.removeListener(_onScrollChanged);
     _ownedScroll?.dispose();
     _ownedFocus?.dispose();
@@ -719,9 +977,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// heights past the edge it is.
   double _autoScrollDelta(double position, double extent) {
     if (extent <= 0) return 0;
-    final double lineHeight = widget.metrics.lineHeight <= 0
-        ? 16
-        : widget.metrics.lineHeight;
+    final double defaultHeight = _currentLayout().defaultLineHeight;
+    final double lineHeight = defaultHeight <= 0 ? 16 : defaultHeight;
     double outsideDistance;
     double direction;
     if (position < 0) {
@@ -798,6 +1055,196 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Middle-button drag scrolling (contrib/middleScroll)
+  // ---------------------------------------------------------------------------
+
+  /// Whether `editor.scrollOnMiddleClick` is enabled for this view.
+  ///
+  /// Stored as an explicit-exception option on the controller; a controller-less
+  /// viewer keeps the upstream default (`false`).
+  bool get _scrollOnMiddleClickEnabled => middleScrollEnabled(
+    widget.controller?.options.optionValue('scrollOnMiddleClick'),
+  );
+
+  /// Effective `editor.stopRenderingLineAfter`.
+  ///
+  /// Mirrors `EditorOption.stopRenderingLineAfter`: supplied by the controller
+  /// when present, defaulting to 10000 for standalone viewers.
+  int get _stopRenderingLineAfter {
+    final Object? value = widget.controller?.options.optionValue(
+      'stopRenderingLineAfter',
+    );
+    return value is int ? value : kDefaultStopRenderingLineAfter;
+  }
+
+  void _startMiddleScrollSession(PointerDownEvent event) {
+    _middleScrollSession = MiddleScrollSession(
+      pointer: event.pointer,
+      initialPosition: event.localPosition,
+    );
+    _middlePointer = event.pointer;
+    _middleScrollLastElapsed = Duration.zero;
+    _middleScrollHasTicked = false;
+    _middleScrollDirection = '';
+    _middleScrollTicker.start();
+    if (widget.focusable) _focus.requestFocus();
+    if (mounted) setState(() {});
+  }
+
+  void _stopMiddleScrollTicker() {
+    if (_middleScrollTicker.isActive) _middleScrollTicker.stop();
+  }
+
+  /// Ends the session, removes the scroll dot and reports an empty direction.
+  ///
+  /// `notify: false` is for callers that already rebuild (controller change,
+  /// `didUpdateWidget`).
+  void _endMiddleScrollSession({bool notify = true}) {
+    if (_middleScrollSession == null) return;
+    _middleScrollSession = null;
+    _middlePointer = null;
+    _stopMiddleScrollTicker();
+    final bool directionChanged = _middleScrollDirection.isNotEmpty;
+    _middleScrollDirection = '';
+    if (directionChanged) widget.onMiddleScrollDirectionChanged?.call('');
+    if (notify && mounted) setState(() {});
+  }
+
+  void _reportMiddleScrollDirection() {
+    final MiddleScrollSession? session = _middleScrollSession;
+    final String direction = session == null ? '' : session.direction;
+    if (direction == _middleScrollDirection) return;
+    _middleScrollDirection = direction;
+    widget.onMiddleScrollDirectionChanged?.call(direction);
+  }
+
+  /// 1:1: the controller's animation-frame loop.
+  ///
+  /// `scrollDelta = mouseDeltaAfterThreshold * frameDurationMs / 32`. The first
+  /// Flutter tick reports zero elapsed time, so it uses the nominal 16ms frame
+  /// (upstream's first animation frame arrives one frame after the press).
+  void _onMiddleScrollTick(Duration elapsed) {
+    final MiddleScrollSession? session = _middleScrollSession;
+    if (session == null || !session.pointerDown) {
+      _stopMiddleScrollTicker();
+      return;
+    }
+    if (!_scrollOnMiddleClickEnabled) {
+      _endMiddleScrollSession();
+      return;
+    }
+    final Duration frameDuration;
+    if (!_middleScrollHasTicked) {
+      _middleScrollHasTicked = true;
+      frameDuration = elapsed > Duration.zero
+          ? elapsed
+          : kMiddleScrollFirstFrame;
+    } else {
+      final Duration sinceLast = elapsed - _middleScrollLastElapsed;
+      frameDuration = sinceLast > Duration.zero
+          ? sinceLast
+          : kMiddleScrollFirstFrame;
+    }
+    _middleScrollLastElapsed = elapsed;
+    final Offset scrollDelta = middleScrollFrameDelta(
+      session.deltaAfterThreshold,
+      frameDuration,
+    );
+    if (scrollDelta != Offset.zero) {
+      _scroll.scrollBy(dx: scrollDelta.dx, dy: scrollDelta.dy);
+      session.didScroll = true;
+    }
+    _reportMiddleScrollDirection();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Long lines helper (contrib/longLinesHelper)
+  // ---------------------------------------------------------------------------
+
+  /// 1:1: `LongLinesHelper`'s mousedown handler.
+  ///
+  /// On a line truncated by `stopRenderingLineAfter`, a press whose model column
+  /// is at or past the truncation point sets the option to `-1`. Only a press
+  /// inside the rendered line counts as `CONTENT_TEXT` upstream: a press past
+  /// the rendered width (including the `Show more` suffix) targets
+  /// `CONTENT_EMPTY` and does not expand.
+  ///
+  /// Returns true when the option was changed.
+  bool _handleLongLinesHelperClick(Offset localPosition) {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller == null) return false;
+    final int limit = _stopRenderingLineAfter;
+    if (limit < 0) return false;
+
+    final ViewLayout layout = _currentLayout();
+    final double contentY = localPosition.dy + layout.scrollTop;
+    final ({int? viewLine, ResolvedViewZone? zone, bool inPadding, double top, double height})
+    hit = layout.locateContentY(contentY);
+    // CONTENT_EMPTY for padding/zone; no row under the pointer.
+    if (hit.zone != null || hit.viewLine == null) return false;
+    final int row = hit.viewLine!;
+    final Position? target = _modelPositionAt(localPosition);
+    if (target == null ||
+        !shouldExpandLineAfterClick(
+          stopRenderingLineAfter: limit,
+          column: target.column,
+        )) {
+      return false;
+    }
+
+    // `MouseTargetType.CONTENT_TEXT` only: a press to the right of the rendered
+    // line (after the `Show more` suffix) is CONTENT_EMPTY upstream.
+    final double contentX = localPosition.dx + _scroll.scrollLeft;
+    if (contentX < 0) return false;
+    double lineWidth;
+    final RenderEditorLine? rowObject = _rowRenderObjects[row];
+    if (rowObject != null && rowObject.hasSize) {
+      lineWidth = rowObject.size.width;
+    } else {
+      // The row is normally materialised because the press is inside it; for a
+      // row outside the window fall back to the monospace column estimate.
+      final ViewLine? viewLine = widget.viewModel?.getLine(row);
+      final String rowText =
+          viewLine?.content ?? widget.document.getLineContent(row);
+      final int indent = viewLine?.indent ?? 0;
+      final int modelLine = viewLine?.modelLineNumber ?? row;
+      final int hintWidth = (viewLine?.startColumn ?? 1) == 1
+          ? _inlayWidthThrough(modelLine, rowText.length + 1)
+          : 0;
+      final RenderedLineTruncation? truncation = truncateLineForRendering(
+        rowText,
+        limit,
+      );
+      final int displayColumns =
+          indent +
+          hintWidth +
+          (truncation == null
+              ? visualColumnForRawIndex(
+                  rowText,
+                  rowText.length,
+                  widget.tabSize,
+                )
+              : visualColumnForRawIndex(
+                      rowText,
+                      truncation.limit,
+                      widget.tabSize,
+                    ) +
+                    truncation.suffix.length);
+      lineWidth = displayColumns * widget.metrics.charWidth;
+    }
+    if (contentX >= lineWidth) return false;
+
+    controller.options = controller.options.copyWith(
+      extraOptions: <String, Object?>{
+        ...controller.options.extraOptions,
+        'stopRenderingLineAfter': -1,
+      },
+    );
+    if (mounted) setState(() {});
+    return true;
+  }
+
   void _onScrollChanged() {
     if (mounted) setState(() {});
   }
@@ -816,6 +1263,306 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     widget.onContentWidthChanged?.call(width);
   }
 
+  // ---------------------------------------------------------------------------
+  // Drop into editor (`contrib/dropOrPasteInto`)
+  // ---------------------------------------------------------------------------
+
+  /// The drop controller this view uses: host-supplied, or a lazily created
+  /// default one with the upstream default providers (plain text, absolute
+  /// URI path, relative path when a workspace root was configured).
+  DropIntoEditorController get _dropController =>
+      widget.dropIntoEditor ??
+      (_ownedDropController ??= DropIntoEditorController());
+
+  /// Existing controller only; Escape must not construct a default controller
+  /// just to discover there is nothing to cancel.
+  DropIntoEditorController? get _existingDropController =>
+      widget.dropIntoEditor ?? _ownedDropController;
+
+  bool get _canAcceptDrop =>
+      widget.dropIntoEditorEnabled &&
+      widget.controller != null &&
+      !widget.controller!.readOnly;
+
+  /// The model position under a drag's global pointer position, or null when
+  /// the pointer is outside the editor.
+  ///
+  /// The global-to-local conversion uses the view's layout box (the
+  /// `LayoutBuilder`), which shares its origin with the content stack; model
+  /// mapping then goes through the same `_modelPositionAt` as clicks, so
+  /// scrolling, folding/wrapping and view zones are all honoured.
+  Position? _dropPositionForGlobal(Offset globalPosition) {
+    final RenderObject? renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        !renderObject.attached) {
+      return null;
+    }
+    final Offset local = renderObject.globalToLocal(globalPosition);
+    if (local.dx < 0 ||
+        local.dy < 0 ||
+        local.dx > renderObject.size.width ||
+        local.dy > renderObject.size.height) {
+      return null;
+    }
+    return _modelPositionAt(local);
+  }
+
+  void _setDropIndicator(Position? position) {
+    if (_dropIndicatorPosition == position) return;
+    if (!mounted) return;
+    setState(() => _dropIndicatorPosition = position);
+  }
+
+  void _clearDropIndicator() {
+    if (_dropIndicatorPosition == null) return;
+    _dropIndicatorPosition = null;
+    if (mounted) setState(() {});
+  }
+
+  /// Tracks pressed-pointer movement globally so the drop point is the real
+  /// pointer position rather than the drag feedback's top-left (see
+  /// [_dropPointerGlobal]).
+  ///
+  /// The global route runs *after* the drag recogniser for the same event (the
+  /// binding is last in the hit-test path), so this is the fallback for drags
+  /// where no mouse-tracker callback fires (touch): the position is one move
+  /// behind, which is still the right drop point by the time the pointer is
+  /// released. Clearing on pointer-up is deferred to a microtask so the drop
+  /// callback (which ran earlier in the same dispatch) still sees that final
+  /// position. A synthetic `DragTarget` callback invoked without a pointer
+  /// gesture falls back to `DragTargetDetails.offset`.
+  void _onGlobalPointerEvent(PointerEvent event) {
+    if (event is PointerMoveEvent) {
+      _dropPointerGlobal = event.position;
+      _dropPointerId = event.pointer;
+      return;
+    }
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      final int pointer = event.pointer;
+      scheduleMicrotask(() {
+        if (_dropPointerId == pointer) {
+          _dropPointerGlobal = null;
+          _dropPointerId = null;
+          _dropAnchorOffset = null;
+          _dropPointerFresh = false;
+        }
+      });
+    }
+  }
+
+  /// The pointer's global position for a drop callback, falling back to the
+  /// details' offset when no pointer gesture is in flight.
+  Offset _dropGlobalPosition(DragTargetDetails<Object> details) {
+    final Offset? tracked = _dropPointerGlobal;
+    if (tracked != null && _dropPointerFresh) {
+      // Both values describe the same pointer event: learn the drag anchor.
+      _dropPointerFresh = false;
+      _dropAnchorOffset = tracked - details.offset;
+      return tracked;
+    }
+    final Offset? anchor = _dropAnchorOffset;
+    if (anchor != null) return details.offset + anchor;
+    return tracked ?? details.offset;
+  }
+
+  /// Whether an ancestor widget is a `DragTarget<String>` that already owns
+  /// plain-string drags.
+  ///
+  /// `SemiCodeEditor` wraps this view in its own `DragTarget<String>` and
+  /// inserts dropped text at the caret through `editor.action.dropText`. A
+  /// nested `DragTarget` is the inner-most target Flutter asks first, so this
+  /// view would steal that drag and move the insertion point to the pointer.
+  /// Plain-string drops therefore defer to that host target; richer payloads
+  /// (`EditorDataTransfer`, `Uri`, MIME maps) are rejected by a
+  /// `DragTarget<String>` by type and still reach this view.
+  bool _ancestorDragTargetHandlesStrings() {
+    bool found = false;
+    context.visitAncestorElements((Element element) {
+      if (element.widget is DragTarget<String>) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
+
+  bool _shouldDeferToHostDropTarget(Object? data) =>
+      data is String && _ancestorDragTargetHandlesStrings();
+
+  /// Whether the drag is acceptable: enabled, controller-backed, writable, and
+  /// carrying data the transfer understands. A read-only editor never shows an
+  /// indicator and never runs providers (upstream disables drop into read-only).
+  bool _onDropWillAccept(DragTargetDetails<Object> details) {
+    if (_dropSuppressed || !_canAcceptDrop) return false;
+    if (_shouldDeferToHostDropTarget(details.data)) return false;
+    final EditorDataTransfer? transfer = EditorDataTransfer.tryFrom(
+      details.data,
+    );
+    if (transfer == null || transfer.isEmpty) return false;
+    final Position? position = _dropPositionForGlobal(
+      _dropGlobalPosition(details),
+    );
+    // Accept the drag even when the first tracked position is still outside
+    // the content: with a touch drag the global pointer route is one event
+    // behind (there is no mouse-tracker callback), so the indicator appears on
+    // the next move and the drop uses the last tracked position. Rejecting here
+    // would leave the target in Flutter's rejected set and the drop would never
+    // fire. `_onDropAccept` still refuses to edit when the final position maps
+    // outside the content.
+    if (position == null) {
+      _clearDropIndicator();
+    } else {
+      _setDropIndicator(position);
+    }
+    return true;
+  }
+
+  /// Tracks the pointer while it moves inside the editor so the indicator
+  /// follows the drop target (upstream `onDragOver` -> `showDropIndicatorAt`).
+  void _onDropMove(DragTargetDetails<Object> details) {
+    if (_dropSuppressed || !_canAcceptDrop) return;
+    if (_shouldDeferToHostDropTarget(details.data)) return;
+    final EditorDataTransfer? transfer = EditorDataTransfer.tryFrom(
+      details.data,
+    );
+    if (transfer == null || transfer.isEmpty) return;
+    _setDropIndicator(_dropPositionForGlobal(_dropGlobalPosition(details)));
+  }
+
+  /// Drag left the editor (upstream `onDragLeave` -> `removeDropIndicator`).
+  void _onDropLeave(Object? data) {
+    _dropSuppressed = false;
+    _dropAnchorOffset = null;
+    _dropPointerFresh = false;
+    _clearDropIndicator();
+  }
+
+  /// The pointer was released over the editor.
+  ///
+  /// The indicator is removed first (upstream `onDrop` does the same), then
+  /// the controller resolves providers asynchronously and applies the chosen
+  /// edit. An Escape pressed during the drag suppressed the drop, so releasing
+  /// the pointer inserts nothing.
+  void _onDropAccept(DragTargetDetails<Object> details) {
+    final bool suppressed = _dropSuppressed;
+    _dropSuppressed = false;
+    final Position? position = _dropPositionForGlobal(
+      _dropGlobalPosition(details),
+    );
+    _dropAnchorOffset = null;
+    _dropPointerFresh = false;
+    final EditorDataTransfer? transfer = EditorDataTransfer.tryFrom(
+      details.data,
+    );
+    _clearDropIndicator();
+    if (suppressed ||
+        position == null ||
+        transfer == null ||
+        transfer.isEmpty) {
+      return;
+    }
+    if (!_canAcceptDrop) return;
+    unawaited(_performDropIntoEditor(transfer, position));
+  }
+
+  Future<void> _performDropIntoEditor(
+    EditorDataTransfer transfer,
+    Position position,
+  ) async {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller == null || controller.readOnly) return;
+    // Upstream `onDropIntoEditor` focuses the editor before applying.
+    if (widget.focusable) _focus.requestFocus();
+    try {
+      await _dropController.dropAt(
+        controller: controller,
+        position: position,
+        dataTransfer: transfer,
+      );
+    } catch (_) {
+      // Providers are isolated by the controller; swallow only unexpected
+      // failures so a custom controller cannot tear down the view.
+    }
+  }
+
+  /// Escape: cancel a resolving drop and/or remove the drop indicator.
+  ///
+  /// 1:1-ish `editor.hideDropWidget` (Escape while the drop widget is visible):
+  /// the visible indicator goes away and a pending resolution is cancelled. In
+  /// addition, Escape during the drag itself suppresses the drop, so releasing
+  /// the pointer over the editor cannot still insert text (a browser drag is
+  /// cancelled by Escape before `drop` ever fires).
+  bool _dismissDropIntoEditor() {
+    final bool hadIndicator = _dropIndicatorPosition != null;
+    final bool busy = _existingDropController?.isBusy ?? false;
+    if (!hadIndicator && !busy) return false;
+    _existingDropController?.cancelPending();
+    _dropIndicatorPosition = null;
+    if (hadIndicator) _dropSuppressed = true;
+    if (mounted) setState(() {});
+    return true;
+  }
+
+  /// Accepts in-app drags (`Draggable`/`LongPressDraggable`) over the editor.
+  ///
+  /// `DragTarget<Object>` accepts every payload type so a host can drag a
+  /// plain `String`, a `Uri`, a MIME map, or an `EditorDataTransfer`.
+  Widget _wrapWithDropTarget(Widget child) {
+    if (!widget.dropIntoEditorEnabled) return child;
+    return DragTarget<Object>(
+      onWillAcceptWithDetails: _onDropWillAccept,
+      onMove: _onDropMove,
+      onLeave: _onDropLeave,
+      onAcceptWithDetails: _onDropAccept,
+      hitTestBehavior: HitTestBehavior.translucent,
+      builder: (
+        BuildContext context,
+        List<Object?> candidateData,
+        List<Object?> rejectedData,
+      ) => child,
+    );
+  }
+
+  /// The 2px caret-like bar drawn at the current drop target position.
+  ///
+  /// Upstream paints a `dnd-target` decoration at the model position; the
+  /// Flutter view cannot add a model decoration from here, so the same spot is
+  /// painted as an overlay in view coordinates (mapped through the
+  /// `ViewModel` when present, using the same `ViewLayout`/row metrics as the
+  /// real caret).
+  Widget _buildDropIndicator(ViewLayout layout) {
+    final Position modelPosition = _dropIndicatorPosition!;
+    final Position viewPosition =
+        widget.viewModel?.modelToViewPosition(modelPosition) ?? modelPosition;
+    final int line = viewPosition.lineNumber.clamp(
+      1,
+      math.max(1, layout.viewLineCount),
+    );
+    final double top = layout.lineTop(line) - _scroll.scrollTop;
+    final double height = layout.lineHeightFor(line);
+    final double viewportWidth = _lastViewportWidth > 0
+        ? _lastViewportWidth
+        : widget.metrics.charWidth;
+    final double rawLeft =
+        _columnOffsetFor(line, viewPosition.column) - _scroll.scrollLeft;
+    final double left = rawLeft.clamp(0.0, math.max(0.0, viewportWidth - 2));
+    final Color color = widget.colors.cursor ?? widget.colors.foreground;
+    return Positioned(
+      left: math.max(0.0, left - 1),
+      top: top,
+      width: 2,
+      height: height,
+      child: IgnorePointer(
+        child: ColoredBox(
+          key: const ValueKey<String>('drop-target-indicator'),
+          color: color,
+        ),
+      ),
+    );
+  }
+
   /// Maps a key event to a caret move.
   ///
   /// The mapping is a table rather than a switch on the key so that "which modifier goes
@@ -829,9 +1576,20 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    // 1:1: `MiddleScrollController`'s `editor.onKeyDown` clears the running
+    // session; the key itself still reaches the normal keybinding path.
+    if (_middleScrollSession != null) _endMiddleScrollSession();
     final KeyEventResult intercepted =
         widget.onPreviewKeyEvent?.call(event) ?? KeyEventResult.ignored;
     if (intercepted != KeyEventResult.ignored) return intercepted;
+    // 1:1-ish `editor.hideDropWidget`: Escape clears the drop indicator and
+    // cancels a resolving drop. Checked before `keyboardEnabled` because the
+    // indicator is owned by the view and must be dismissible even when model
+    // keyboard commands are turned off.
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        _dismissDropIntoEditor()) {
+      return KeyEventResult.handled;
+    }
     if (!widget.keyboardEnabled) return KeyEventResult.ignored;
     final MonacoEditorController? controller = widget.controller;
     if (controller != null) {
@@ -856,6 +1614,40 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final String? command = _keybindingResolver.resolve(chord, context);
         if (command != null && _runResolvedCommand(command, controller)) {
           return KeyEventResult.handled;
+        }
+      }
+      // Tab / Shift+Tab routing (`MonacoTabKeyBridge`): when the keymap did
+      // not handle Tab — tab focus mode is on, the model is read-only, or a
+      // host override declined it — move Flutter focus instead of trapping
+      // Tab in the editor. Ctrl/Alt/Meta chords are never treated as Tab.
+      if (event.logicalKey == LogicalKeyboardKey.tab) {
+        final Set<LogicalKeyboardKey> pressed =
+            HardwareKeyboard.instance.logicalKeysPressed;
+        final bool shift =
+            pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+            pressed.contains(LogicalKeyboardKey.shiftRight);
+        // Shift+Tab is the outdent/focus-previous case; other modifiers make
+        // the chord a host binding (Ctrl+Tab, Alt+Tab) that must pass through.
+        final bool plainTab =
+            !pressed.contains(LogicalKeyboardKey.controlLeft) &&
+            !pressed.contains(LogicalKeyboardKey.controlRight) &&
+            !pressed.contains(LogicalKeyboardKey.metaLeft) &&
+            !pressed.contains(LogicalKeyboardKey.metaRight) &&
+            !pressed.contains(LogicalKeyboardKey.altLeft) &&
+            !pressed.contains(LogicalKeyboardKey.altRight);
+        if (plainTab) {
+          final MonacoTabKeyBridge bridge = MonacoTabKeyBridge(
+            controller: controller,
+            resolver: _keybindingResolver,
+            os: currentMonacoOperatingSystem(),
+            onMoveFocus: _moveFocus,
+          );
+          if (bridge.handleTabKey(
+            shift: shift,
+            editorHasFocus: _focus.hasFocus,
+          )) {
+            return KeyEventResult.handled;
+          }
         }
       }
     }
@@ -895,9 +1687,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     // *end*, and reading `startLineNumber` would make Shift+Left jump to the other side.
     final Position current = _selection.caret;
 
-    final int viewportLines = widget.metrics.lineHeight <= 0
-        ? 0
-        : (_lastViewportHeight / widget.metrics.lineHeight).floor();
+    final int viewportLines = _currentLayout(
+      viewportHeight: _lastViewportHeight,
+    ).lineCountForViewportHeight(_lastViewportHeight);
 
     final Position next = moveCursor(
       widget.document,
@@ -920,41 +1712,63 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   }
 
   ContextKeyService _keyContext(MonacoEditorController controller) {
-    final List<Selection> selections = controller.selections;
-    return ContextKeyService(<String, Object?>{
+    final ContextKeyService context = ContextKeyService(<String, Object?>{
       'editorTextFocus': _focus.hasFocus,
       'textInputFocus': _focus.hasFocus,
       'editorFocus': _focus.hasFocus,
-      'editorReadOnly': controller.readOnly,
-      'editorReadonly': controller.readOnly,
-      'writable': !controller.readOnly,
-      'editorHasSelection': selections.any(
-        (Selection s) =>
-            s.startLineNumber != s.endLineNumber ||
-            s.startColumn != s.endColumn,
-      ),
-      'editorHasMultipleSelections': selections.length > 1,
-      'columnSelection': controller.options.columnSelection,
-      'editorColumnSelection': controller.options.columnSelection,
-      'editorTabMovesFocus': false,
-      'tabDoesNotMoveFocus': true,
-      'editorLangId': controller.languageId,
     });
+    // Controller-owned keys (read-only/writable, selections, tab focus mode,
+    // language and feature context keys) come from the single source of truth.
+    // Focus keys stay owned by the view because the controller cannot see
+    // Flutter focus.
+    controller.applyContextKeys(context);
+    return context;
+  }
+
+  /// Moves Flutter focus for Tab/Shift+Tab when the editor does not consume
+  /// the key. Uses the enclosing [FocusTraversalGroup] policy; hosts can
+  /// override this through [MonacoEditorView.onMoveFocus].
+  bool _moveFocus({required bool forward}) {
+    final MonacoTabFocusMover? override = widget.onMoveFocus;
+    if (override != null) return override(forward: forward);
+    final FocusTraversalPolicy? policy = FocusTraversalGroup.maybeOfNode(
+      _focus,
+    );
+    if (policy == null) return false;
+    return forward ? policy.next(_focus) : policy.previous(_focus);
   }
 
   bool _runResolvedCommand(String command, MonacoEditorController controller) {
     if (_handleScrollCommand(command)) return true;
-    final int viewportLines = widget.metrics.lineHeight <= 0
-        ? 0
-        : (_lastViewportHeight / widget.metrics.lineHeight).floor();
-    return controller.executeCommand(command, <String, Object>{
+    final int viewportLines = _currentLayout(
+      viewportHeight: _lastViewportHeight,
+    ).lineCountForViewportHeight(_lastViewportHeight);
+    final bool ran = controller.executeCommand(command, <String, Object>{
       'viewportLines': viewportLines,
     });
+    if (ran) _announceCommand(command);
+    return ran;
+  }
+
+  /// ARIA announcement for commands whose upstream action calls `alert()`
+  /// (`toggleTabFocusMode`) or otherwise needs a live-region message.
+  void _announceCommand(String commandId) {
+    if (commandId != 'editor.action.toggleTabFocusMode') return;
+    final String message = MonacoTabFocus.announcementFor(
+      MonacoTabFocus.instance.tabFocusMode,
+    );
+    if (message.isEmpty) return;
+    final FlutterView? view = View.maybeOf(context);
+    if (view == null) return;
+    final TextDirection direction =
+        Directionality.maybeOf(context) ?? TextDirection.ltr;
+    unawaited(SemanticsService.sendAnnouncement(view, message, direction));
   }
 
   bool _handleScrollCommand(String command) {
-    final double lineHeight = widget.metrics.lineHeight;
-    final double page = (_scroll.viewportHeight - lineHeight).clamp(
+    final ViewLayout layout = _currentLayout();
+    final double lineHeight = layout.defaultLineHeight;
+    final double page = (layout.viewportHeight - lineHeight).clamp(
       lineHeight,
       double.infinity,
     );
@@ -1347,8 +2161,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         viewModel?.viewLineCount ?? widget.document.getLineCount();
     if (totalRows <= 0) return null;
 
-    final double contentY = localPosition.dy + _scroll.scrollTop;
-    final int row = widget.metrics.rowAtContentY(contentY).clamp(1, totalRows);
+    // Content-y hit testing goes through ViewLayout, the same authority that
+    // positions the rows. Padding and view zones are therefore handled in one
+    // place; lines beyond the document still clamp to the last row, matching
+    // the pre-ViewLayout behaviour for the scroll-beyond area.
+    final ViewLayout layout = _currentLayout();
+    final double contentY = localPosition.dy + layout.scrollTop;
+    final int? hitRow = _rowForContentY(layout, contentY, totalRows);
+    // A `capture` zone consumed the hit: the caller must not move the caret.
+    if (hitRow == null) return null;
+    final int row = hitRow;
     final String rowText =
         viewModel?.getLine(row).content ?? widget.document.getLineContent(row);
 
@@ -1384,6 +2206,36 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
     if (viewModel == null) return Position(row, column);
     return viewModel.viewToModelPosition(Position(row, column));
+  }
+
+  /// The view row a content-space y should activate, or null when the hit is
+  /// captured by a view zone.
+  ///
+  /// `ViewLayout.locateContentY` distinguishes a y inside a zone from one inside
+  /// a line; this method turns the zone's [ViewZoneHitPolicy] into the row the
+  /// caret should land on (or null for [ViewZoneHitPolicy.capture]).
+  ///
+  /// * `capture`: null — the zone owns the click (CodeLens, diff spacers).
+  /// * `nearestLine`: the line the zone is anchored after, or line 1 for a zone
+  ///   before the first line. This matches the legacy `lineNumberAtContentY`.
+  /// * `passthrough`: the next view line after the zone (the line below it),
+  ///   clamped to the document for a trailing zone.
+  int? _rowForContentY(ViewLayout layout, double contentY, int totalRows) {
+    final ResolvedViewZone? zone = layout.locateContentY(contentY).zone;
+    if (zone == null) {
+      return layout.lineNumberAtContentY(contentY).clamp(1, totalRows);
+    }
+    switch (zone.hitPolicy) {
+      case ViewZoneHitPolicy.capture:
+        return null;
+      case ViewZoneHitPolicy.nearestLine:
+        return layout.lineNumberAtContentY(contentY).clamp(1, totalRows);
+      case ViewZoneHitPolicy.passthrough:
+        final int next = zone.afterViewLine + 1;
+        if (next < 1) return 1;
+        if (next > totalRows) return totalRows;
+        return next;
+    }
   }
 
   /// Converts a local tap position to a model position and reports it.
@@ -1555,14 +2407,23 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // content would scroll past its end or stop short.
         final int rowCount =
             widget.viewModel?.viewLineCount ?? widget.document.getLineCount();
-        final double contentHeight = widget.metrics.contentHeight(rowCount);
+        // One vertical authority for the frame: content height, row window, row
+        // offsets, hit testing and reveal all come from this `ViewLayout`. If the
+        // scroll clamp below moves `scrollTop`, the layout is rebuilt once with the
+        // clamped offset so every consumer sees the same band.
+        ViewLayout layout = _buildLayout(
+          rowCount: rowCount,
+          scrollTop: _scroll.scrollTop,
+          viewportHeight: height,
+        );
+        final double contentHeight = layout.contentHeight;
         // 1:1: Monaco `_getContentHeight` —— `scrollBeyondLastLine` 时补
         // `viewportHeight - lineHeight` 的空白，使 `maxScrollTop == contentHeight - lineHeight`：
         // 滚到底时**最后一行停在视口顶部、仍然可见**，其下方留白，而不是把文本全部滚没。
         // 无条件补（不限于已溢出），这样原本不超过视口的短文本也能滚起来；但最后一行始终
         // 不会消失（单行文本因已位于顶部，maxScrollTop 为 0）。
         final double scrollHeight = widget.scrollBeyondLastLine
-            ? contentHeight + math.max(0, height - widget.metrics.lineHeight)
+            ? contentHeight + math.max(0, height - layout.defaultLineHeight)
             : contentHeight;
         // Prefer the actual shaped width of materialised rows. This enables the
         // exact column path and keeps the horizontal scroll extent in step with
@@ -1596,8 +2457,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // 1:1: ViewLayout's content width: widest row + the columns allowed past
         // the last character + the vertical scrollbar width.
         final double widestRow = math.max(
-          _measuredContentWidth,
-          shapedContentWidth,
+          math.max(_measuredContentWidth, shapedContentWidth),
+          // Zones can demand more horizontal room than any row (`minWidthInPx`);
+          // fold that into the scroll extent even before the viewport reports it.
+          layout.minZoneWidth,
         );
         final double contentWidth =
             widestRow +
@@ -1610,33 +2473,33 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           viewportHeight: height,
         );
         if (clamped) {
+          layout = _buildLayout(
+            rowCount: rowCount,
+            scrollTop: _scroll.scrollTop,
+            viewportHeight: height,
+          );
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _scroll.notifyAfterClamp();
           });
         }
+        _lastLayout = layout;
 
-        final EditorLayerGeometry baseGeometry = LayerGeometryFromScroll.build(
-          metrics: widget.metrics,
-          scrollTop: _scroll.scrollTop,
-          scrollLeft: _scroll.scrollLeft,
-          viewport: Size(width, height),
-          contentLeft: 0,
-          document: widget.document,
-          viewLineCount: widget.viewModel?.viewLineCount,
-          paddingTop: widget.metrics.paddingTop,
-        );
-
+        // Layers read the same `ViewLayout` as the rows: `lineTop` includes
+        // padding, custom row heights and view zones, and `lineHeightFor` gives
+        // the resolved height of a line. `lineHeight` stays the default height
+        // for the fast path (and for rows the layer does not ask about).
         final EditorLayerGeometry geometry = EditorLayerGeometry(
-          viewport: baseGeometry.viewport,
-          scrollTop: baseGeometry.scrollTop,
-          scrollLeft: baseGeometry.scrollLeft,
-          lineHeight: baseGeometry.lineHeight,
-          charWidth: baseGeometry.charWidth,
-          contentLeft: baseGeometry.contentLeft,
-          paddingTop: baseGeometry.paddingTop,
-          firstVisibleLine: baseGeometry.firstVisibleLine,
-          lastVisibleLine: baseGeometry.lastVisibleLine,
+          viewport: Size(width, height),
+          scrollTop: layout.scrollTop,
+          scrollLeft: _scroll.scrollLeft,
+          lineHeight: layout.defaultLineHeight,
+          charWidth: layout.metrics.charWidth,
+          contentLeft: 0,
+          paddingTop: layout.paddingTop,
+          firstVisibleLine: layout.firstVisibleLine,
+          lastVisibleLine: layout.lastVisibleLine,
           columnOffset: _needsExactColumns ? _columnOffsetFor : null,
+          layout: layout,
         );
 
         final List<EditorLayer> allLayers = <EditorLayer>[
@@ -1681,11 +2544,28 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final Widget content = Listener(
           onPointerSignal: _handlePointerSignal,
           onPointerDown: (PointerDownEvent event) {
+            // A lingering middle-scroll session (released before it scrolled)
+            // is cleared by the next press, like upstream's scrollingSession
+            // observable; the press itself still goes through normal handling.
+            final bool hadMiddleScrollSession = _middleScrollSession != null;
+            if (hadMiddleScrollSession) _endMiddleScrollSession();
+            // `LongLinesHelper` listens to every mousedown on content text,
+            // before the button-specific handling below.
+            _handleLongLinesHelperClick(event.localPosition);
             if ((event.buttons & kSecondaryButton) != 0) {
               widget.onContextMenu?.call(event.localPosition);
               return;
             }
             if ((event.buttons & kMiddleMouseButton) != 0) {
+              if (_scrollOnMiddleClickEnabled) {
+                // With `scrollOnMiddleClick` the middle button scrolls instead
+                // of column-selecting or pasting. A press that dismissed a
+                // lingering session does not start a new one (upstream returns
+                // from the mousedown handler after clearing the session).
+                if (hadMiddleScrollSession) return;
+                _startMiddleScrollSession(event);
+                return;
+              }
               _middlePointer = event.pointer;
               _pressPosition = event.localPosition;
               if (widget.focusable) _focus.requestFocus();
@@ -1735,6 +2615,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             _handleTapDown(event.localPosition);
           },
           onPointerUp: (PointerUpEvent event) {
+            final MiddleScrollSession? session = _middleScrollSession;
+            if (session != null && session.pointer == event.pointer) {
+              session.pointerDown = false;
+              _middlePointer = null;
+              _stopMiddleScrollTicker();
+              // 1:1: releasing only ends the session if it scrolled. Without
+              // scrolling the session lingers (dot visible) until the next
+              // press or keydown, so a stray middle click cannot turn into a
+              // drag on the next press.
+              if (session.didScroll) _endMiddleScrollSession();
+              return;
+            }
             if (_middlePointer == event.pointer) {
               _middlePointer = null;
               _isColumnDragging = false;
@@ -1751,12 +2643,28 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             }
           },
           onPointerMove: (PointerMoveEvent event) {
+            final MiddleScrollSession? session = _middleScrollSession;
+            if (session != null && session.pointer == event.pointer) {
+              if (session.pointerDown) {
+                session.mousePosition = event.localPosition;
+                // Upstream updates `data-scroll-direction` on mousemove via the
+                // derived observable, before the next frame scrolls.
+                _reportMiddleScrollDirection();
+              }
+              return;
+            }
             if (_middlePointer == event.pointer && _isColumnDragging) {
               final Position? position = _modelPositionAt(event.localPosition);
               if (position != null) _updateColumnSelection(position);
             }
           },
           onPointerCancel: (PointerCancelEvent event) {
+            final MiddleScrollSession? session = _middleScrollSession;
+            if (session != null && session.pointer == event.pointer) {
+              // No mouseup will follow a cancelled pointer; drop the session.
+              _endMiddleScrollSession();
+              return;
+            }
             if (_middlePointer == event.pointer) {
               _middlePointer = null;
               _isColumnDragging = false;
@@ -1937,6 +2845,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       document: widget.document,
                       metrics: widget.metrics,
                       textStyle: widget.textStyle,
+                      layout: layout,
                       scrollOffset: Offset(
                         _scroll.scrollLeft,
                         _scroll.scrollTop,
@@ -1955,6 +2864,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       selections: _selections,
                       transformSpans: widget.transformSpans,
                       inlayHints: widget.inlayHints,
+                      lineHeights: widget.lineHeights,
+                      viewZoneController: widget.viewZoneController,
+                      stopRenderingLineAfter: _stopRenderingLineAfter,
                     ),
                   ),
                   // Overlays that belong above the glyphs — the caret.
@@ -1974,6 +2886,35 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                         ),
                       ),
                     ),
+                  // Drop position indicator: a caret-like bar at the model
+                  // position the pointer would drop into. Painted above the
+                  // text and caret, like upstream's `dnd-target` decoration.
+                  if (_dropIndicatorPosition != null)
+                    _buildDropIndicator(layout),
+                  // 1:1: `scroll-editor-on-middle-click-dot` — marks the press
+                  // point while a middle-button scroll session is active.
+                  if (_middleScrollSession != null)
+                    Positioned(
+                      left: _middleScrollSession!.initialPosition.dx - 2.5,
+                      top: _middleScrollSession!.initialPosition.dy - 2.5,
+                      child: IgnorePointer(
+                        child: Container(
+                          key: const ValueKey<String>('middle-scroll-dot'),
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: widget.colors.foreground.withValues(
+                              alpha: 0.5,
+                            ),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: widget.colors.background,
+                              width: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -1983,19 +2924,44 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // 1:1: the editor root carries `cursor: text` by default (Monaco adds a
         // `mouse-default` / `mouse-copy` class for the other two styles).
         final Widget pointed = MouseRegion(
-          cursor: _cursorFor(widget.mouseStyle),
+          cursor: _middleScrollSession != null
+              ? SystemMouseCursors.allScroll
+              : _cursorFor(widget.mouseStyle),
+          // Mouse tracker callbacks run before the drag gesture recogniser for
+          // the same move event, so they give the drop path the *current*
+          // pointer position (the global pointer route only runs after the
+          // recogniser and is therefore one move behind). This keeps the drop
+          // indicator exactly under the cursor while a mouse drag is in flight;
+          // see also [_onGlobalPointerEvent] for non-mouse drags.
+          onEnter: (PointerEnterEvent event) {
+            if (event.buttons != 0) {
+              _dropPointerGlobal = event.position;
+              _dropPointerId = event.pointer;
+              _dropPointerFresh = true;
+            }
+          },
           onHover: (PointerHoverEvent event) {
+            if (event.buttons != 0) {
+              _dropPointerGlobal = event.position;
+              _dropPointerId = event.pointer;
+              _dropPointerFresh = true;
+            }
             widget.onHoverPosition?.call(_modelPositionAt(event.localPosition));
           },
           onExit: (_) => widget.onHoverPosition?.call(null),
           child: content,
         );
 
+        // Drag and drop: the `DragTarget` receives in-app drags over the content
+        // surface and drives the drop review/apply path. It sits below the
+        // scrollbars so a drag on a scrollbar thumb does not count as a drop.
+        final Widget withDropTarget = _wrapWithDropTarget(pointed);
+
         // Scrollbars sit above the text surface but outside its gesture detector, so a
         // drag on a thumb moves the viewport rather than starting a text selection.
         final Widget withScrollbars = widget.showScrollbars
-            ? _wrapWithScrollbars(pointed)
-            : pointed;
+            ? _wrapWithScrollbars(withDropTarget)
+            : withDropTarget;
 
         // A Focus node is attached whenever the widget can take focus, which includes a
         // read-only viewer: it needs focus for the caret to be visible and for the
@@ -2306,6 +3272,7 @@ class _CaretLayer extends EditorLayer {
       // Same reasoning as the selection layer: exact offsets when available.
       final double left = g.columnLeft(caret.column, lineNumber: line);
       final double top = g.lineTop(line);
+      final double rowHeight = g.lineHeightFor(line);
       final Paint paint = Paint()
         ..color = color.withValues(alpha: color.a * frame.opacity)
         ..style = PaintingStyle.fill;
@@ -2317,13 +3284,13 @@ class _CaretLayer extends EditorLayer {
               left,
               top,
               caretWidth < 1 ? 2 : caretWidth,
-              g.lineHeight,
+              rowHeight,
             ),
             paint,
           );
         case EditorCursorStyle.lineThin:
           context.canvas.drawRect(
-            Rect.fromLTWH(left, top, 1, g.lineHeight),
+            Rect.fromLTWH(left, top, 1, rowHeight),
             paint,
           );
         case EditorCursorStyle.block:
@@ -2331,7 +3298,7 @@ class _CaretLayer extends EditorLayer {
             left,
             top,
             g.charWidth,
-            g.lineHeight,
+            rowHeight,
           );
           context.canvas.drawRect(block, paint);
           _paintBlockGlyph(context, caret, block, frame.opacity);
@@ -2342,17 +3309,17 @@ class _CaretLayer extends EditorLayer {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1;
           context.canvas.drawRect(
-            Rect.fromLTWH(left, top, g.charWidth, g.lineHeight).deflate(0.5),
+            Rect.fromLTWH(left, top, g.charWidth, rowHeight).deflate(0.5),
             outline,
           );
         case EditorCursorStyle.underline:
           context.canvas.drawRect(
-            Rect.fromLTWH(left, top + g.lineHeight - 2, g.charWidth, 2),
+            Rect.fromLTWH(left, top + rowHeight - 2, g.charWidth, 2),
             paint,
           );
         case EditorCursorStyle.underlineThin:
           context.canvas.drawRect(
-            Rect.fromLTWH(left, top + g.lineHeight - 1, g.charWidth, 1),
+            Rect.fromLTWH(left, top + rowHeight - 1, g.charWidth, 1),
             paint,
           );
       }

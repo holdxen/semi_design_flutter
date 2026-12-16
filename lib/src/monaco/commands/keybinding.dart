@@ -40,6 +40,7 @@ enum EditorKey {
   keyJ,
   keyK,
   keyL,
+  keyM,
   keyN,
   keyO,
   keyP,
@@ -47,13 +48,19 @@ enum EditorKey {
   keyV,
   keyX,
   slash,
+  comma,
+  period,
   keyU,
   keyY,
   keyZ,
   bracketLeft,
   bracketRight,
   backslash,
+  f1,
+  f2,
   f3,
+  f7,
+  f8,
 }
 
 /// Supported desktop platforms for default keybindings.

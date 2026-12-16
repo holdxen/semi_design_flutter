@@ -26,9 +26,14 @@ import '../editor_view/monaco_builtin_themes.dart'
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../language/marker_service.dart';
+import '../language/tokenization/tokenization.dart';
+import '../languages/builtin_tokenizers.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
 import '../textmate/textmate.dart' show RawTheme;
+
+export '../language/tokenization/tokenization.dart';
+export '../languages/languages.dart';
 
 /// A disposable returned by event subscriptions and command registration.
 class MonacoSubscription {
@@ -211,18 +216,86 @@ class MonacoMultiFileDiffEditor {
 }
 
 /// One token from [Monaco.tokenize].
+///
+/// For tokens produced by a registered language tokenizer (the real path):
+/// * [type] is the canonical token class with the language postfix stripped
+///   (`keyword`, `delimiter.parenthesis`, `string.key`, ...), or `text` for
+///   unscoped text;
+/// * [scope] is the upstream scoped token type including the postfix
+///   (`keyword.ts`, `delimiter.parenthesis.ts`, `tag.css`, ...), or null for
+///   unscoped text;
+/// * [language] is the token's language postfix (`ts`, `css`, ...), or null
+///   for unscoped text. Embedded-language tokens (CSS inside HTML `<style>`)
+///   keep their own postfix, which also appears in [type] (`tag.css`);
+/// * [isFallback] is false.
+///
+/// For tokens produced by the generic regex fallback (no tokenizer is
+/// registered for the requested language): [type] is the generic
+/// keyword/identifier/number/string/delimiter/text classification, [scope] and
+/// [language] are null, and [isFallback] is **true**. Such tokens are a
+/// best-effort fallback, not a language tokenizer; use
+/// [Monaco.tokenizeResult] to inspect the source explicitly.
 class MonacoToken {
   const MonacoToken({
     required this.text,
     required this.startIndex,
     required this.endIndex,
     required this.type,
+    this.scope,
+    this.language,
+    this.isFallback = false,
   });
 
   final String text;
   final int startIndex;
   final int endIndex;
   final String type;
+
+  /// Upstream scoped token type (`keyword.ts`, `string.key.json`, ...), or
+  /// null for unscoped text and for fallback tokens.
+  final String? scope;
+
+  /// Language postfix of the token (`ts`, `js`, `css`, `json`, `html`), or null
+  /// for unscoped text and for fallback tokens.
+  final String? language;
+
+  /// True when this token came from the generic regex fallback rather than a
+  /// registered language tokenizer.
+  final bool isFallback;
+
+  @override
+  String toString() =>
+      '$startIndex-$endIndex:$type${scope == null ? '' : '[$scope]'}'
+      '${isFallback ? '(fallback)' : ''}';
+}
+
+/// Where [Monaco.tokenizeResult]'s tokens came from.
+enum MonacoTokenizationSource {
+  /// A real language tokenizer registered in [Monaco.tokenizers] produced the
+  /// tokens. This includes `plaintext`, whose real tokenizer emits no scopes
+  /// (one `text` token per non-empty line), matching upstream `nullTokenize`.
+  languageTokenizer,
+
+  /// No tokenizer is registered for the language, so the generic regex
+  /// fallback produced the tokens. Every token has
+  /// [MonacoToken.isFallback] set to true.
+  fallbackRegex,
+}
+
+/// Source-aware result of [Monaco.tokenizeResult].
+class MonacoTokenizationResult {
+  const MonacoTokenizationResult({
+    required this.languageId,
+    required this.source,
+    required this.tokens,
+  });
+
+  final String languageId;
+  final MonacoTokenizationSource source;
+  final List<MonacoToken> tokens;
+
+  /// Whether the generic regex fallback was used (no registered tokenizer).
+  bool get usedFallback => source == MonacoTokenizationSource.fallbackRegex;
 }
 
 /// Upstream `createMonacoEditorAPI()` result shape: a thin namespace over
@@ -298,6 +371,17 @@ class Monaco {
 
   final MonacoModelService models = MonacoModelService();
   final MarkerService markers = MarkerService();
+
+  /// Registry of real language tokenizers (`languageId -> support`).
+  ///
+  /// Built-ins (JSON/JSONC, plaintext, TypeScript, JavaScript, CSS, HTML) are
+  /// registered by the constructor. Register a custom language with
+  /// [registerTokenizer] (or `tokenizers.register(...)`); a language without
+  /// a registered tokenizer is tokenized by the generic regex fallback, which
+  /// [tokenizeResult] reports as [MonacoTokenizationSource.fallbackRegex] and
+  /// whose tokens carry `isFallback: true`.
+  final LanguageTokenizationRegistry tokenizers =
+      LanguageTokenizationRegistry();
   final Map<String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>
   _commands =
       <String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>{};
@@ -324,6 +408,7 @@ class Monaco {
       MonacoEvent<MonacoModel?>();
 
   Monaco() {
+    registerBuiltinTokenizers(tokenizers);
     models.addCreateListener(onDidCreateModel.emit);
     models.addWillDisposeListener(onWillDisposeModel.emit);
     models.addLanguageListener((MonacoModel model, String language) {
@@ -639,8 +724,27 @@ class Monaco {
   );
 
   /// Escaped HTML view of a line/string, useful for non-widget hosts.
-  String colorize(String text, {String languageId = 'plaintext'}) {
-    final List<MonacoToken> tokens = tokenize(text, languageId: languageId);
+  ///
+  /// Every token becomes `<span class="mtk-<type>">...</span>`, where `<type>`
+  /// is the canonical token class ([MonacoToken.type]): real tokenizer classes
+  /// such as `keyword`, `delimiter.parenthesis`, `string.key`, `tag`,
+  /// `attribute.value.hex`, or the fallback's generic classes. Un-tokenized
+  /// gaps (line breaks in real tokenizer output) are emitted as escaped plain
+  /// text, so the returned HTML reproduces the input text when stripped.
+  ///
+  /// Fallback tokens (no language tokenizer registered, and `allowFallback`
+  /// left true) additionally carry the `mtk-fallback` class, so consumers can
+  /// tell a best-effort regex class from a real language token.
+  String colorize(
+    String text, {
+    String languageId = 'plaintext',
+    bool allowFallback = true,
+  }) {
+    final List<MonacoToken> tokens = tokenizeResult(
+      text,
+      languageId: languageId,
+      allowFallback: allowFallback,
+    ).tokens;
     final StringBuffer out = StringBuffer();
     int cursor = 0;
     for (final MonacoToken token in tokens) {
@@ -649,7 +753,10 @@ class Monaco {
           const HtmlEscape().convert(text.substring(cursor, token.startIndex)),
         );
       }
-      out.write('<span class="mtk-${token.type}">');
+      final String classes = token.isFallback
+          ? 'mtk-${token.type} mtk-fallback'
+          : 'mtk-${token.type}';
+      out.write('<span class="$classes">');
       out.write(const HtmlEscape().convert(token.text));
       out.write('</span>');
       cursor = token.endIndex;
@@ -672,10 +779,105 @@ class Monaco {
     );
   }
 
-  /// A small language-agnostic tokenizer (identifier / keyword / number /
-  /// string / whitespace / delimiter). Full TextMate tokenization is available
-  /// through [SyntaxHighlighter] for widget hosts.
-  List<MonacoToken> tokenize(String text, {String languageId = 'plaintext'}) {
+  /// Registers a real language tokenizer for [languageId] (or replaces the
+  /// existing one). Also available as `tokenizers.register(...)`.
+  void registerTokenizer(String languageId, TokenizationSupport support) =>
+      tokenizers.register(languageId, support);
+
+  /// Unregisters the tokenizer for [languageId]; returns true when one was
+  /// registered. After unregistering, [tokenize] for that language falls back
+  /// explicitly (or throws with `allowFallback: false`).
+  bool unregisterTokenizer(String languageId) =>
+      tokenizers.unregister(languageId) != null;
+
+  /// Whether a real language tokenizer is registered for [languageId].
+  bool hasTokenizer(String languageId) => tokenizers.isRegistered(languageId);
+
+  /// Tokenizes [text] and reports which implementation produced the tokens.
+  ///
+  /// A registered tokenizer (see [tokenizers], [registerTokenizer]) is used
+  /// for [languageId]; the result source is
+  /// [MonacoTokenizationSource.languageTokenizer] and tokens are per-line
+  /// (never spanning `\n`), carrying both the canonical `type` and the
+  /// upstream `scope`/`language`.
+  ///
+  /// When no tokenizer is registered and [allowFallback] is true (the
+  /// default), the legacy generic regex runs. Its tokens are explicitly
+  /// marked [MonacoToken.isFallback] == true and the result source is
+  /// [MonacoTokenizationSource.fallbackRegex]; it must not be mistaken for a
+  /// language tokenizer. Pass `allowFallback: false` to fail instead.
+  MonacoTokenizationResult tokenizeResult(
+    String text, {
+    String languageId = 'plaintext',
+    bool allowFallback = true,
+  }) {
+    final TokenizedDocument? document = tokenizers.tokenize(
+      text,
+      languageId: languageId,
+    );
+    if (document != null) {
+      final List<MonacoToken> tokens = <MonacoToken>[];
+      for (final TokenizedToken token in document.flatTokens) {
+        tokens.add(
+          MonacoToken(
+            text: text.substring(token.startIndex, token.endIndex),
+            startIndex: token.startIndex,
+            endIndex: token.endIndex,
+            type: token.type,
+            scope: token.scope.isEmpty ? null : token.scope,
+            language: token.language.isEmpty ? null : token.language,
+          ),
+        );
+      }
+      return MonacoTokenizationResult(
+        languageId: languageId,
+        source: MonacoTokenizationSource.languageTokenizer,
+        tokens: tokens,
+      );
+    }
+    if (!allowFallback) {
+      throw StateError(
+        'No language tokenizer is registered for "$languageId"; '
+        'register one with Monaco.registerTokenizer or allow the fallback.',
+      );
+    }
+    return MonacoTokenizationResult(
+      languageId: languageId,
+      source: MonacoTokenizationSource.fallbackRegex,
+      tokens: _tokenizeWithGenericRegex(text),
+    );
+  }
+
+  /// Tokenizes [text] with the real language tokenizer registered for
+  /// [languageId].
+  ///
+  /// Tokens are document-relative; real tokenizer tokens are per-line and
+  /// never span `\n`, while fallback tokens follow the legacy regex (a
+  /// whitespace run may include line breaks). Plaintext is a registered real
+  /// tokenizer (one `text` token per non-empty line, matching upstream
+  /// `nullTokenize`), so it is never reported as fallback.
+  ///
+  /// When no tokenizer is registered, [allowFallback] (default true) selects
+  /// the explicitly-marked generic regex fallback: every returned token has
+  /// [MonacoToken.isFallback] == true. Use [tokenizeResult] to inspect
+  /// [MonacoTokenizationSource], or pass `allowFallback: false` to throw a
+  /// [StateError] instead of falling back. Full TextMate tokenization for
+  /// widget hosts remains available through [SyntaxHighlighter].
+  List<MonacoToken> tokenize(
+    String text, {
+    String languageId = 'plaintext',
+    bool allowFallback = true,
+  }) => tokenizeResult(
+    text,
+    languageId: languageId,
+    allowFallback: allowFallback,
+  ).tokens;
+
+  /// Generic regex fallback used only when no language tokenizer is
+  /// registered. Kept for compatibility with language ids that have no ported
+  /// tokenizer yet (for example `dart`); every token is marked
+  /// [MonacoToken.isFallback] == true.
+  List<MonacoToken> _tokenizeWithGenericRegex(String text) {
     const Set<String> keywords = <String>{
       'abstract',
       'async',
@@ -736,7 +938,13 @@ class Monaco {
         type = 'delimiter';
       }
       tokens.add(
-        MonacoToken(text: token, startIndex: start, endIndex: end, type: type),
+        MonacoToken(
+          text: token,
+          startIndex: start,
+          endIndex: end,
+          type: type,
+          isFallback: true,
+        ),
       );
     }
     return tokens;

@@ -16,6 +16,20 @@ class MonacoTextEdit {
   final String newText;
 }
 
+/// Formatting options passed to on-type formatting providers.
+///
+/// Mirrors upstream `FormattingOptions` (`tabSize`, `insertSpaces`); the
+/// defaults match the editor defaults used elsewhere in this package.
+class MonacoFormattingOptions {
+  const MonacoFormattingOptions({this.tabSize = 4, this.insertSpaces = true});
+
+  /// Size of a tab in spaces.
+  final int tabSize;
+
+  /// Whether spaces are preferred over tabs.
+  final bool insertSpaces;
+}
+
 abstract interface class DocumentFormattingProvider {
   Future<List<MonacoTextEdit>?> provideDocumentFormattingEdits(
     Document model,

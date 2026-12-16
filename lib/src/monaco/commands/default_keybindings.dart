@@ -479,6 +479,13 @@ List<KeybindingRule> defaultMonacoKeybindings({
     );
   }
 
+  // Command palette: F1, mirroring upstream `GotoLineAction` in
+  // `standaloneCommandsQuickAccess.ts` (id `editor.action.quickCommand`).
+  // `SemiCodeEditor` handles the action in its preview key handler, but the
+  // rule lives here so the chord is discoverable through quick help and
+  // resolvable like every other shortcut.
+  addWhen(_c(EditorKey.f1), 'editor.action.quickCommand', 'editorTextFocus');
+
   // Clipboard.
   add(ctrlCmd(EditorKey.keyC), 'editor.action.clipboardCopyAction');
   add(ctrlCmd(EditorKey.keyX), 'editor.action.clipboardCutAction');
@@ -490,6 +497,172 @@ List<KeybindingRule> defaultMonacoKeybindings({
   if (!mac) {
     add(_c(EditorKey.keyY, ctrl: true), 'redo');
   }
+
+  // Selection anchor (`contrib/anchorSelect/browser/anchorSelect.ts`):
+  //   * setSelectionAnchor      CtrlCmd+K CtrlCmd+B (editorTextFocus)
+  //   * selectFromAnchorToCursor CtrlCmd+K CtrlCmd+K (editorTextFocus &&
+  //                                selectionAnchorSet; the when lives on the
+  //                                rule so the chord is unavailable without an
+  //                                anchor)
+  //   * cancelSelectionAnchor   Escape (textInputFocus && selectionAnchorSet,
+  //                                EditorContrib weight: outranks the core
+  //                                removeSecondaryCursors/cancelSelection rules)
+  //   * goToSelectionAnchor     no default keybinding upstream
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyB),
+    'editor.action.setSelectionAnchor',
+    'editorTextFocus',
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyK),
+    'editor.action.selectFromAnchorToCursor',
+    'editorTextFocus && selectionAnchorSet',
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'editor.action.cancelSelectionAnchor',
+    'textInputFocus && selectionAnchorSet',
+    // Core rules use 1000/1001; upstream's EditorContrib weight puts the
+    // anchor cancel above them.
+    weight: 1100,
+  );
+
+  // Linked editing (`contrib/linkedEditing/browser/linkedEditing.ts`):
+  //   * editor.action.linkedEditing — CtrlCmd+Shift+F2 (editorTextFocus;
+  //     upstream's action precondition is writable && hasRenameProvider, and
+  //     EditorAction folds the precondition into the keybinding's `when`. The
+  //     rule therefore carries both `writable` and `editorHasRenameProvider`
+  //     (`EditorContextKeys.hasRenameProvider`'s key string), so read-only
+  //     editors and editors without a rename provider do not consume the
+  //     chord or run the action).
+  //   * cancelLinkedEditingInput — Escape (editorTextFocus &&
+  //     LinkedEditingInputVisible), weight EditorContrib+99 so it outranks the
+  //     anchor cancel and core selection commands; upstream also binds
+  //     Shift+Escape as a secondary chord.
+  addWhen(
+    ctrlCmd(EditorKey.f2, shift: true),
+    'editor.action.linkedEditing',
+    'editorTextFocus && writable && editorHasRenameProvider',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'cancelLinkedEditingInput',
+    'textInputFocus && LinkedEditingInputVisible',
+    weight: 1200,
+  );
+  addWhen(
+    _c(EditorKey.escape, shift: true),
+    'cancelLinkedEditingInput',
+    'textInputFocus && LinkedEditingInputVisible',
+    weight: 1200,
+  );
+
+  // Toggle tab focus mode (`contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts`):
+  //   * primary `CtrlCmd+M`, with the macOS override
+  //     `WinCtrl+Shift+M` replacing the primary: Windows/Linux use Ctrl+M,
+  //     macOS uses Control+Shift+M (not Command).
+  //   * weight `KeybindingWeight.EditorContrib` (100 upstream; this port uses
+  //     1100 for contrib rules, above the 1000/1001 core rules). Upstream has
+  //     no `when`/precondition, so the action also runs on read-only editors
+  //     and while another widget owns the keyboard.
+  rules.add(
+    KeybindingRule(
+      mac
+          ? _c(EditorKey.keyM, ctrl: true, shift: true)
+          : _c(EditorKey.keyM, ctrl: true),
+      'editor.action.toggleTabFocusMode',
+      weight: 1100,
+    ),
+  );
+
+  // In-place replace (`contrib/inPlaceReplace/browser/inPlaceReplace.ts`):
+  //   * editor.action.inPlaceReplace.up   CtrlCmd+Shift+,
+  //   * editor.action.inPlaceReplace.down CtrlCmd+Shift+.
+  // Both use `editorTextFocus` and weight `EditorContrib` (1100 here) and are
+  // guarded by the writable precondition, so read-only editors do not consume
+  // the chord. Upstream `.up` replaces with the *previous* value and `.down`
+  // with the next one.
+  addWhen(
+    ctrlCmd(EditorKey.comma, shift: true),
+    'editor.action.inPlaceReplace.up',
+    'editorTextFocus && writable',
+    weight: 1100,
+  );
+  addWhen(
+    ctrlCmd(EditorKey.period, shift: true),
+    'editor.action.inPlaceReplace.down',
+    'editorTextFocus && writable',
+    weight: 1100,
+  );
+
+  // Word highlighter (`contrib/wordHighlighter/browser/wordHighlighter.ts`):
+  //   * next  F7         (editorTextFocus && hasWordHighlights)
+  //   * prev  Shift+F7   (editorTextFocus && hasWordHighlights)
+  //   * trigger has no default keybinding upstream (`primary: 0`).
+  addWhen(
+    _c(EditorKey.f7),
+    'editor.action.wordHighlight.next',
+    'editorTextFocus && hasWordHighlights',
+  );
+  addWhen(
+    _c(EditorKey.f7, shift: true),
+    'editor.action.wordHighlight.prev',
+    'editorTextFocus && hasWordHighlights',
+  );
+
+  // Marker navigation (`contrib/gotoError/browser/gotoError.ts`):
+  //   * editor.action.marker.next        Alt+F8
+  //   * editor.action.marker.prev        Shift+Alt+F8
+  //   * editor.action.marker.nextInFiles F8
+  //   * editor.action.marker.prevInFiles Shift+F8
+  // Upstream binds all four with `EditorContextKeys.focus` and weight
+  // `EditorContrib`; this port's contrib rules use `editorTextFocus` (the
+  // editor's focus keys move together) and weight 1100, like the other
+  // contrib actions.
+  addWhen(
+    _c(EditorKey.f8, alt: true),
+    'editor.action.marker.next',
+    'editorTextFocus',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.f8, alt: true, shift: true),
+    'editor.action.marker.prev',
+    'editorTextFocus',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.f8),
+    'editor.action.marker.nextInFiles',
+    'editorTextFocus',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.f8, shift: true),
+    'editor.action.marker.prevInFiles',
+    'editorTextFocus',
+    weight: 1100,
+  );
+
+  // `closeMarkersNavigation` (upstream `gotoError.ts`): Escape / Shift+Escape
+  // while the marker navigation widget is visible, weight
+  // `EditorContrib + 50` (1150 here), above the anchor cancel and core
+  // Escape rules and below the linked-editing cancel (1200).
+  addWhen(
+    _c(EditorKey.escape),
+    'closeMarkersNavigation',
+    'editorTextFocus && markersNavigationVisible',
+    weight: 1150,
+  );
+  addWhen(
+    _c(EditorKey.escape, shift: true),
+    'closeMarkersNavigation',
+    'editorTextFocus && markersNavigationVisible',
+    weight: 1150,
+  );
 
   // Escape first removes secondary cursors (higher priority) and then
   // collapses the remaining selection, matching Monaco's core commands.

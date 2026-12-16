@@ -21,6 +21,7 @@ import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../diff.dart';
 import 'diff_theme.dart';
+import 'diff_unchanged_runs.dart';
 
 /// What a row represents.
 enum DiffRowKind {
@@ -55,16 +56,82 @@ class DiffCollapsedBand {
     required this.displayRowIndex,
     required this.hiddenLineCount,
     required this.expandId,
+    this.hiddenOriginalRange,
+    this.hiddenModifiedRange,
+    this.revealedTop = 0,
+    this.revealedBottom = 0,
   });
 
   /// 0-based display row covered by the band.
   final int displayRowIndex;
 
-  /// Number of original rows the band replaces.
+  /// Number of rows still hidden behind the band.
+  ///
+  /// With a partial reveal (see [DiffCollapseReveal]) this is the remaining
+  /// middle, not the original run length: upstream's
+  /// `getHiddenModifiedRange().length`, which the overlay labels "N hidden
+  /// lines".
   final int hiddenLineCount;
 
   /// Key used by the editor's expanded-set.
   final int expandId;
+
+  /// Model lines hidden by this band, as `[start, endExclusive)`.
+  ///
+  /// `null` only when a side has no model line among the hidden rows (not the
+  /// case for the unchanged runs the view model collapses, but kept nullable so
+  /// the band stays valid if future row kinds ever collapse). These ranges are
+  /// what the diff breadcrumbs query: upstream calls
+  /// `UnchangedRegion.getHiddenOriginalRange` / `getHiddenModifiedRange`.
+  /// When the top or bottom of the run has been partially revealed, the ranges
+  /// shrink to the rows still hidden behind the band.
+  final LineRange? hiddenOriginalRange;
+  final LineRange? hiddenModifiedRange;
+
+  /// Rows revealed at the top of the hidden run while the band stays visible.
+  ///
+  /// Mirrors upstream `UnchangedRegion.visibleLineCountTop`.
+  final int revealedTop;
+
+  /// Rows revealed at the bottom of the hidden run while the band stays visible.
+  ///
+  /// Mirrors upstream `UnchangedRegion.visibleLineCountBottom`.
+  final int revealedBottom;
+}
+
+/// Partial reveal state for one collapsed unchanged run.
+///
+/// Mirrors upstream `UnchangedRegion.visibleLineCountTop` /
+/// `visibleLineCountBottom`: [top] lines are shown above the band, [bottom]
+/// lines below it, and the rest of the run remains hidden. Once `top + bottom`
+/// reaches the run's hidden row count, the run is fully revealed and no band is
+/// emitted. Values are clamped by [DiffModel.render].
+class DiffCollapseReveal {
+  const DiffCollapseReveal({this.top = 0, this.bottom = 0});
+
+  /// Nothing revealed: the run collapses to its band.
+  static const DiffCollapseReveal none = DiffCollapseReveal();
+
+  /// Number of hidden rows shown at the top of the run.
+  final int top;
+
+  /// Number of hidden rows shown at the bottom of the run.
+  final int bottom;
+
+  int get total => top + bottom;
+
+  DiffCollapseReveal copyWith({int? top, int? bottom}) =>
+      DiffCollapseReveal(top: top ?? this.top, bottom: bottom ?? this.bottom);
+
+  @override
+  bool operator ==(Object other) =>
+      other is DiffCollapseReveal && other.top == top && other.bottom == bottom;
+
+  @override
+  int get hashCode => Object.hash(top, bottom);
+
+  @override
+  String toString() => 'DiffCollapseReveal(top: $top, bottom: $bottom)';
 }
 
 /// Everything both panes need for one frame.
@@ -217,36 +284,20 @@ class DiffModel {
     int contextLineCount = 3,
     int minimumLineCount = 3,
     Set<int> expanded = const <int>{},
+    Map<int, DiffCollapseReveal> revealed = const <int, DiffCollapseReveal>{},
   }) {
     final List<_UnchangedRun> runs = hideUnchangedRegions
         ? _unchangedRuns(rows, contextLineCount, minimumLineCount)
         : const <_UnchangedRun>[];
 
-    final Map<int, _UnchangedRun> collapseAt = <int, _UnchangedRun>{};
-    for (final _UnchangedRun run in runs) {
-      if (!expanded.contains(run.id)) collapseAt[run.hiddenStart] = run;
-    }
-
-    final List<DiffRow> display = <DiffRow>[];
-    final List<DiffCollapsedBand> bands = <DiffCollapsedBand>[];
-    int i = 0;
-    while (i < rows.length) {
-      final _UnchangedRun? run = collapseAt[i];
-      if (run != null) {
-        bands.add(
-          DiffCollapsedBand(
-            displayRowIndex: display.length,
-            hiddenLineCount: run.hiddenEnd - run.hiddenStart,
-            expandId: run.id,
-          ),
-        );
-        display.add(const DiffRow(null, null, DiffRowKind.collapsed));
-        i = run.hiddenEnd;
-      } else {
-        display.add(rows[i]);
-        i++;
-      }
-    }
+    final _CollapsedDisplay collapsed = _collapseRows(
+      rows,
+      runs,
+      expanded,
+      revealed,
+    );
+    final List<DiffRow> display = collapsed.rows;
+    final List<DiffCollapsedBand> bands = collapsed.bands;
 
     final List<String> originalText = <String>[];
     final List<String> modifiedText = <String>[];
@@ -369,6 +420,7 @@ class DiffModel {
     int contextLineCount = 3,
     int minimumLineCount = 3,
     Set<int> expanded = const <int>{},
+    Map<int, DiffCollapseReveal> revealed = const <int, DiffCollapseReveal>{},
   }) {
     final List<DiffRow> base = <DiffRow>[];
     for (final DiffRow row in rows) {
@@ -388,31 +440,14 @@ class DiffModel {
     final List<_UnchangedRun> runs = hideUnchangedRegions
         ? _unchangedRuns(base, contextLineCount, minimumLineCount)
         : const <_UnchangedRun>[];
-    final Map<int, _UnchangedRun> collapseAt = <int, _UnchangedRun>{};
-    for (final _UnchangedRun run in runs) {
-      if (!expanded.contains(run.id)) collapseAt[run.hiddenStart] = run;
-    }
-
-    final List<DiffRow> display = <DiffRow>[];
-    final List<DiffCollapsedBand> bands = <DiffCollapsedBand>[];
-    int i = 0;
-    while (i < base.length) {
-      final _UnchangedRun? run = collapseAt[i];
-      if (run != null) {
-        bands.add(
-          DiffCollapsedBand(
-            displayRowIndex: display.length,
-            hiddenLineCount: run.hiddenEnd - run.hiddenStart,
-            expandId: run.id,
-          ),
-        );
-        display.add(const DiffRow(null, null, DiffRowKind.collapsed));
-        i = run.hiddenEnd;
-      } else {
-        display.add(base[i]);
-        i++;
-      }
-    }
+    final _CollapsedDisplay collapsed = _collapseRows(
+      base,
+      runs,
+      expanded,
+      revealed,
+    );
+    final List<DiffRow> display = collapsed.rows;
+    final List<DiffCollapsedBand> bands = collapsed.bands;
 
     final List<String> text = <String>[];
     final List<int> lineNumbers = <int>[];
@@ -544,45 +579,131 @@ class DiffModel {
     int context,
     int minimum,
   ) {
-    final List<_UnchangedRun> result = <_UnchangedRun>[];
+    return <_UnchangedRun>[
+      for (final DiffUnchangedRun run in computeDiffUnchangedRuns(
+        rows,
+        contextLineCount: context,
+        minimumLineCount: minimum,
+      ))
+        _UnchangedRun(run.startRow, run.hiddenStartRow, run.hiddenEndRowExclusive),
+    ];
+  }
+
+  /// Builds a band, recording the source line ranges it hides.
+  ///
+  /// The rows of an unchanged run pair one original line with one modified
+  /// line; the first and last still-hidden model lines of each side give the
+  /// hidden ranges. This mirrors `UnchangedRegion.getHiddenOriginalRange` /
+  /// `getHiddenModifiedRange` in upstream `diffEditorViewModel.ts`, including
+  /// the way [DiffCollapseReveal] trims the top/bottom of the hidden range.
+  ///
+  /// [hiddenStart] / [hiddenEnd] are the row indices of the still-hidden middle
+  /// (after a partial reveal); they default to the whole run.
+  static DiffCollapsedBand _bandForRun(
+    List<DiffRow> rows,
+    _UnchangedRun run,
+    int displayRowIndex, {
+    int? hiddenStart,
+    int? hiddenEnd,
+    int revealedTop = 0,
+    int revealedBottom = 0,
+  }) {
+    final int middleStart = hiddenStart ?? run.hiddenStart;
+    final int middleEnd = hiddenEnd ?? run.hiddenEnd;
+    int? originalStart;
+    int? originalEnd;
+    int? modifiedStart;
+    int? modifiedEnd;
+    for (int index = middleStart; index < middleEnd; index++) {
+      final DiffRow row = rows[index];
+      final int? originalLine = row.originalLine;
+      if (originalLine != null) {
+        originalStart ??= originalLine;
+        originalEnd = originalLine;
+      }
+      final int? modifiedLine = row.modifiedLine;
+      if (modifiedLine != null) {
+        modifiedStart ??= modifiedLine;
+        modifiedEnd = modifiedLine;
+      }
+    }
+    return DiffCollapsedBand(
+      displayRowIndex: displayRowIndex,
+      hiddenLineCount: middleEnd - middleStart,
+      expandId: run.id,
+      hiddenOriginalRange: originalStart == null || originalEnd == null
+          ? null
+          : LineRange(originalStart, originalEnd + 1),
+      hiddenModifiedRange: modifiedStart == null || modifiedEnd == null
+          ? null
+          : LineRange(modifiedStart, modifiedEnd + 1),
+      revealedTop: revealedTop,
+      revealedBottom: revealedBottom,
+    );
+  }
+
+  /// Expands [rows] into display rows, replacing runs that are not fully
+  /// revealed with their visible top, a band, and their visible bottom.
+  ///
+  /// Mirrors upstream `UnchangedRegion.getHiddenOriginalRange` /
+  /// `getHiddenModifiedRange` + the `setHiddenAreas` view zones: the top and
+  /// bottom revealed rows are ordinary rows around the band, so both panes
+  /// keep the exact same row list and stay aligned.
+  static _CollapsedDisplay _collapseRows(
+    List<DiffRow> rows,
+    List<_UnchangedRun> runs,
+    Set<int> expanded,
+    Map<int, DiffCollapseReveal> revealed,
+  ) {
+    final Map<int, _UnchangedRun> collapseAt = <int, _UnchangedRun>{};
+    final Map<int, DiffCollapseReveal> windowAt = <int, DiffCollapseReveal>{};
+    for (final _UnchangedRun run in runs) {
+      if (expanded.contains(run.id)) continue;
+      final int hiddenCount = run.hiddenEnd - run.hiddenStart;
+      final DiffCollapseReveal? request = revealed[run.id];
+      final int top = request == null ? 0 : request.top.clamp(0, hiddenCount);
+      final int bottom = request == null
+          ? 0
+          : request.bottom.clamp(0, hiddenCount - top);
+      if (top + bottom >= hiddenCount) continue;
+      collapseAt[run.hiddenStart] = run;
+      windowAt[run.hiddenStart] = DiffCollapseReveal(top: top, bottom: bottom);
+    }
+
+    final List<DiffRow> display = <DiffRow>[];
+    final List<DiffCollapsedBand> bands = <DiffCollapsedBand>[];
     int i = 0;
     while (i < rows.length) {
-      if (rows[i].kind != DiffRowKind.unchanged) {
-        i++;
-        continue;
-      }
-      int j = i;
-      while (j < rows.length && rows[j].kind == DiffRowKind.unchanged) {
-        j++;
-      }
-      final bool atStart = i == 0;
-      final bool atEnd = j == rows.length;
-
-      // A document with no changes at all: never collapse everything.
-      if (atStart && atEnd) {
-        i = j;
-        continue;
-      }
-
-      final int hiddenStart;
-      final int hiddenEnd;
-      if (atStart) {
-        hiddenStart = i;
-        hiddenEnd = j - context;
-      } else if (atEnd) {
-        hiddenStart = i + context;
-        hiddenEnd = j;
+      final _UnchangedRun? run = collapseAt[i];
+      final DiffCollapseReveal? window = windowAt[i];
+      if (run != null && window != null) {
+        for (int k = 0; k < window.top; k++) {
+          display.add(rows[run.hiddenStart + k]);
+        }
+        final int hiddenStart = run.hiddenStart + window.top;
+        final int hiddenEnd = run.hiddenEnd - window.bottom;
+        bands.add(
+          _bandForRun(
+            rows,
+            run,
+            display.length,
+            hiddenStart: hiddenStart,
+            hiddenEnd: hiddenEnd,
+            revealedTop: window.top,
+            revealedBottom: window.bottom,
+          ),
+        );
+        display.add(const DiffRow(null, null, DiffRowKind.collapsed));
+        for (int k = hiddenEnd; k < run.hiddenEnd; k++) {
+          display.add(rows[k]);
+        }
+        i = run.hiddenEnd;
       } else {
-        hiddenStart = i + context;
-        hiddenEnd = j - context;
+        display.add(rows[i]);
+        i++;
       }
-
-      if (hiddenEnd - hiddenStart >= minimum) {
-        result.add(_UnchangedRun(i, hiddenStart, hiddenEnd));
-      }
-      i = j;
     }
-    return result;
+    return _CollapsedDisplay(rows: display, bands: bands);
   }
 }
 
@@ -595,4 +716,11 @@ class _UnchangedRun {
   final int hiddenEnd;
 
   int get id => start;
+}
+
+class _CollapsedDisplay {
+  const _CollapsedDisplay({required this.rows, required this.bands});
+
+  final List<DiffRow> rows;
+  final List<DiffCollapsedBand> bands;
 }

@@ -22,7 +22,9 @@ import 'editor_line_metrics.dart';
 import 'editor_decoration.dart';
 import 'editor_scroll_state.dart';
 import 'font_family.dart';
+import 'line_heights.dart';
 import 'upstream_theme_colors.dart';
+import 'view_zones.dart';
 import 'bracket_pair_colorizer.dart';
 import 'layers/background_layer.dart';
 import 'monaco_editor_view.dart';
@@ -68,6 +70,8 @@ class SemiCodeView extends StatefulWidget {
     this.lineNumberPadding = 12,
     this.minGutterWidth = 40,
     this.scrollState,
+    this.lineHeights,
+    this.viewZoneController,
     this.semanticLabel,
     this.mouseStyle = EditorMouseStyle.text,
     this.highlighter,
@@ -133,6 +137,12 @@ class SemiCodeView extends StatefulWidget {
 
   /// External scroll state, for hosts that need to observe or drive scrolling.
   final EditorScrollState? scrollState;
+
+  /// Optional custom row heights (WP3 P2) shared with the gutter and view.
+  final LineHeightsManager? lineHeights;
+
+  /// Optional view zones (WP3 P3/P4) shared with the gutter and view.
+  final ViewZoneController? viewZoneController;
 
   /// Accessibility label; defaults to `'${lineCount} lines of $languageId'`.
   final String? semanticLabel;
@@ -587,6 +597,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               colors: _theme.colors,
               textStyle: _textStyle,
               viewModel: _viewModel,
+              lineHeights: widget.lineHeights,
+              viewZoneController: widget.viewZoneController,
               lineNumberColor: _theme.color(
                 'editorLineNumber.foreground',
                 fallback: _theme.colors.foreground.withValues(alpha: 0.55),
@@ -609,6 +621,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               showIndentGuides: widget.showIndentGuides,
               showScrollbars: widget.showScrollbars,
               scrollBeyondLastLine: widget.scrollBeyondLastLine,
+              lineHeights: widget.lineHeights,
+              viewZoneController: widget.viewZoneController,
               // Read-only: taking focus would register the platform text-input
               // client and offer a keyboard for a document nobody can edit.
               focusable: true,

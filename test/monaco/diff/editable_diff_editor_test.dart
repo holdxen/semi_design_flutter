@@ -3,9 +3,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/view_layout.dart';
+
+ViewLayout _layoutAt(WidgetTester tester, int viewport) {
+  final dynamic state = tester.state(find.byType(EditorViewport).at(viewport));
+  return state.debugLayout as ViewLayout;
+}
+
+List<EditorLineSlot> _lineSlotsAt(WidgetTester tester, int viewport) {
+  final List<EditorLineSlot> slots =
+      tester
+          .widgetList<EditorLineSlot>(
+            find.descendant(
+              of: find.byType(EditorViewport).at(viewport),
+              matching: find.byType(EditorLineSlot),
+            ),
+          )
+          .toList()
+        ..sort(
+          (EditorLineSlot a, EditorLineSlot b) =>
+              a.offsetY.compareTo(b.offsetY),
+        );
+  return slots;
+}
+
+List<String> _rowTextsAt(WidgetTester tester, int viewport) => <String>[
+  for (final EditorLineWidget row in tester.widgetList<EditorLineWidget>(
+    find.descendant(
+      of: find.byType(EditorViewport).at(viewport),
+      matching: find.byType(EditorLineWidget),
+    ),
+  ))
+    row.line.text,
+];
 
 void main() {
   testWidgets('inline hunk controls apply a side', (WidgetTester tester) async {
@@ -111,11 +146,16 @@ void main() {
   testWidgets('hideUnchangedRegions folds unchanged line runs', (
     WidgetTester tester,
   ) async {
+    // 40 lines with a change at each end: the 38-line run keeps three context
+    // lines on both sides (lines 2..4 and 37..39); lines 5..36 stay hidden.
+    final List<String> unchanged = <String>[
+      for (int i = 1; i <= 38; i++) 'same$i',
+    ];
     final MonacoEditorController original = MonacoEditorController(
-      text: 'a\nb\nc\nd\ne',
+      text: <String>['a', ...unchanged, 'z'].join('\n'),
     );
     final MonacoEditorController modified = MonacoEditorController(
-      text: 'a\nb\nX\nd\ne',
+      text: <String>['a2', ...unchanged, 'z2'].join('\n'),
     );
     addTearDown(original.dispose);
     addTearDown(modified.dispose);
@@ -140,20 +180,28 @@ void main() {
       ))
         row.line.text,
     ];
-    expect(visibleRows, contains('c'));
-    expect(visibleRows, contains('X'));
-    expect(visibleRows, isNot(contains('b')));
-    expect(visibleRows, isNot(contains('e')));
+    // Context lines at both ends stay visible; the middle is hidden.
+    expect(visibleRows, contains('same1'));
+    expect(visibleRows, contains('same3'));
+    expect(visibleRows, isNot(contains('same4')));
+    expect(visibleRows, isNot(contains('same35')));
+    expect(visibleRows, contains('same36'));
+    expect(visibleRows, contains('same38'));
+    expect(find.text('32 unchanged lines'), findsNWidgets(2));
   });
 
   testWidgets('toolbar toggle shows and hides unchanged regions', (
     WidgetTester tester,
   ) async {
+    // 30 lines with a change at each end: hidden window is lines 5..26.
+    final List<String> unchanged = <String>[
+      for (int i = 1; i <= 28; i++) 'same$i',
+    ];
     final MonacoEditorController original = MonacoEditorController(
-      text: 'a\nb\nc',
+      text: <String>['a', ...unchanged, 'z'].join('\n'),
     );
     final MonacoEditorController modified = MonacoEditorController(
-      text: 'a\nb\nX',
+      text: <String>['a2', ...unchanged, 'z2'].join('\n'),
     );
     addTearDown(original.dispose);
     addTearDown(modified.dispose);
@@ -177,19 +225,24 @@ void main() {
       ))
         row.line.text,
     ];
-    expect(visibleRows(), contains('b'));
+    expect(visibleRows(), contains('same4'));
+    expect(find.textContaining('unchanged lines'), findsNothing);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('editable-diff-toggle-unchanged')),
     );
     await tester.pump();
-    expect(visibleRows(), isNot(contains('b')));
+    expect(visibleRows(), isNot(contains('same4')));
+    expect(visibleRows(), isNot(contains('same5')));
+    expect(find.text('22 unchanged lines'), findsNWidgets(2));
 
     await tester.tap(
       find.byKey(const ValueKey<String>('editable-diff-toggle-unchanged')),
     );
     await tester.pump();
-    expect(visibleRows(), contains('b'));
+    expect(visibleRows(), contains('same4'));
+    expect(visibleRows(), contains('same5'));
+    expect(find.textContaining('unchanged lines'), findsNothing);
   });
 
   testWidgets('aligned preview shows SemiDiffEditor and can return to edit', (
@@ -342,5 +395,151 @@ void main() {
     await tester.pump();
     expect(find.text('差异 2/2'), findsOneWidget);
     expect(scroll.scrollTop, greaterThan(0));
+  });
+
+  testWidgets(
+    'inserted lines become diffSpacer view zones on the shorter pane',
+    (WidgetTester tester) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: 'a\nc',
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: 'a\nb\nc',
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 700,
+            height: 300,
+            child: EditableDiffEditor(
+              originalController: original,
+              modifiedController: modified,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final ViewLayout originalLayout = _layoutAt(tester, 0);
+      final ViewLayout modifiedLayout = _layoutAt(tester, 1);
+      final double lh = originalLayout.defaultLineHeight;
+      expect(modifiedLayout.defaultLineHeight, lh);
+
+      // The original pane has a spacer after model line 1 for the modified-only
+      // line 2; the modified pane needs none.
+      final ResolvedViewZone spacer = originalLayout.resolvedZones.single;
+      expect(spacer.id, 'diffSpacer:original:1');
+      expect(spacer.spec.kind, ViewZoneKind.diffSpacer);
+      expect(spacer.spec.hitPolicy, ViewZoneHitPolicy.capture);
+      expect(spacer.spec.showInHiddenAreas, isTrue);
+      expect(spacer.afterViewLine, 1);
+      expect(spacer.height, lh);
+      expect(modifiedLayout.resolvedZones, isEmpty);
+
+      // 'c' (original line 2) and 'c' (modified line 3) sit at the same y.
+      expect(originalLayout.lineTop(2), 2 * lh);
+      expect(modifiedLayout.lineTop(3), 2 * lh);
+      expect(originalLayout.lineTop(2), modifiedLayout.lineTop(3));
+
+      // Rows: the original pane has no empty spacer row, it simply skips a row.
+      expect(
+        _lineSlotsAt(tester, 0).map((EditorLineSlot s) => s.offsetY).toList(),
+        <double>[0, 2 * lh],
+      );
+      expect(
+        _lineSlotsAt(tester, 1).map((EditorLineSlot s) => s.offsetY).toList(),
+        <double>[0, lh, 2 * lh],
+      );
+      expect(_rowTextsAt(tester, 0), <String>['a', 'c']);
+      expect(_rowTextsAt(tester, 1), <String>['a', 'b', 'c']);
+    },
+  );
+
+  testWidgets(
+    'deleted lines become diffSpacer view zones on the modified pane',
+    (WidgetTester tester) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: 'a\nb\nc',
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: 'a\nc',
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 700,
+            height: 300,
+            child: EditableDiffEditor(
+              originalController: original,
+              modifiedController: modified,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final ViewLayout originalLayout = _layoutAt(tester, 0);
+      final ViewLayout modifiedLayout = _layoutAt(tester, 1);
+      final double lh = originalLayout.defaultLineHeight;
+      expect(originalLayout.resolvedZones, isEmpty);
+      final ResolvedViewZone spacer = modifiedLayout.resolvedZones.single;
+      expect(spacer.id, 'diffSpacer:modified:1');
+      expect(spacer.afterViewLine, 1);
+      expect(spacer.height, lh);
+      expect(originalLayout.lineTop(3), 2 * lh);
+      expect(modifiedLayout.lineTop(2), 2 * lh);
+      expect(
+        _lineSlotsAt(tester, 1).map((EditorLineSlot s) => s.offsetY).toList(),
+        <double>[0, 2 * lh],
+      );
+      expect(_rowTextsAt(tester, 1), <String>['a', 'c']);
+    },
+  );
+
+  testWidgets('clicking a diff spacer does not move the caret', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController original = MonacoEditorController(
+      text: 'a\nc',
+    );
+    final MonacoEditorController modified = MonacoEditorController(
+      text: 'a\nb\nc',
+    );
+    addTearDown(original.dispose);
+    addTearDown(modified.dispose);
+    original.setSelections(<Selection>[
+      Selection.collapsed(const Position(2, 1)),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SizedBox(
+          width: 700,
+          height: 300,
+          child: EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final ViewLayout layout = _layoutAt(tester, 0);
+    final ResolvedViewZone spacer = layout.resolvedZones.single;
+    final Rect viewport = tester.getRect(find.byType(EditorViewport).at(0));
+    // Click the middle of the spacer band on the original pane.
+    await tester.tapAt(
+      Offset(viewport.left + 10, viewport.top + spacer.top + spacer.height / 2),
+    );
+    await tester.pump();
+    expect(original.primarySelection.getPosition(), const Position(2, 1));
+    expect(modified.primarySelection.getPosition(), const Position(1, 1));
   });
 }

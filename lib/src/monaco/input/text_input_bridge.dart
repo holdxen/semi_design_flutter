@@ -389,10 +389,17 @@ class EditorInputBridge with TextInputClient {
               removed +
               pair.close +
               oldText.substring(oldEnd);
-          final int caret = oldStart + pair.open.length + removed.length;
+          // Upstream `SurroundSelectionCommand.computeCursorState()` selects
+          // from after the opening character to before the closing one, i.e.
+          // the original text now sitting between the pair.
+          final int selectionStart = oldStart + pair.open.length;
+          final int selectionEnd = selectionStart + removed.length;
           return (
             text: adjusted,
-            selection: TextSelection.collapsed(offset: caret),
+            selection: TextSelection(
+              baseOffset: selectionStart,
+              extentOffset: selectionEnd,
+            ),
             autoClosedOpenStart: null,
             autoClosedCloseOffset: null,
           );

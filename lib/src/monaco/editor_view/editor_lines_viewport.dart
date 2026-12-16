@@ -12,8 +12,10 @@
 // leaf: it sizes itself to its text and paints itself. That mirrors Monaco's
 // `ViewLines` — it decides which rows exist, and each row draws itself.
 //
-// Parent data is a single `double` (the row's top edge), which is all a fixed-row
-// editor needs.
+// Each slot carries its own top edge and optional height. With no custom line
+// heights the height is null and every row uses the container's fixed
+// `lineHeight`; when `ViewLayout` later produces per-row heights, the same slot
+// and render object accept them without changing the container contract.
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -29,8 +31,13 @@ class EditorLineParentData extends ContainerBoxParentData<RenderBox> {
   /// Top edge of the row, in the container's coordinate space.
   double offsetY = 0;
 
+  /// Row height supplied by the slot, or null to use the container's fixed
+  /// `lineHeight`.
+  double? height;
+
   @override
-  String toString() => 'offsetY=$offsetY';
+  String toString() =>
+      'offsetY=$offsetY${height == null ? '' : ', height=$height'}';
 }
 
 /// Lays out a list of already-materialised rows.
@@ -106,18 +113,23 @@ class _EditorLineParentDataWidget
     extends ParentDataWidget<EditorLineParentData> {
   const _EditorLineParentDataWidget({
     required this.offsetY,
+    this.height,
     required super.child,
   });
 
   final double offsetY;
+  final double? height;
 
   @override
   void applyParentData(RenderObject renderObject) {
     final Object parentData = renderObject.parentData!;
-    if (parentData is EditorLineParentData && parentData.offsetY != offsetY) {
-      parentData.offsetY = offsetY;
-      final RenderObject? targetParent = renderObject.parent;
-      if (targetParent is RenderObject) targetParent.markNeedsLayout();
+    if (parentData is EditorLineParentData) {
+      if (parentData.offsetY != offsetY || parentData.height != height) {
+        parentData.offsetY = offsetY;
+        parentData.height = height;
+        final RenderObject? targetParent = renderObject.parent;
+        if (targetParent is RenderObject) targetParent.markNeedsLayout();
+      }
     }
   }
 
@@ -130,14 +142,60 @@ class _EditorLineParentDataWidget
 /// The offset is supplied in *content* coordinates (the same space the container's
 /// children live in), so the container can scroll without rebuilding children.
 class EditorLineSlot extends StatelessWidget {
-  const EditorLineSlot({super.key, required this.offsetY, required this.child});
+  const EditorLineSlot({
+    super.key,
+    required this.offsetY,
+    this.height,
+    required this.child,
+  });
 
   final double offsetY;
+
+  /// Optional row height. Null means "use the container's `lineHeight`".
+  final double? height;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      _EditorLineParentDataWidget(offsetY: offsetY, child: child);
+  Widget build(BuildContext context) => _EditorLineParentDataWidget(
+    offsetY: offsetY,
+    height: height,
+    child: child,
+  );
+}
+
+/// Places a view zone (inter-line whitespace) at a content-space offset.
+///
+/// Zones use the same parent-data channel as rows: `ViewLayout` decides both the
+/// `offsetY` (which already includes every line and zone above) and the
+/// `height` (which may come from custom line heights). The row container treats
+/// zone slots exactly like row slots for layout and painting — the difference is
+/// semantic: a zone never creates a view line and never participates in line
+/// numbering, folding or wrapping.
+///
+/// A zone slot's child receives tight height constraints of `height`; the
+/// viewport wraps builders in a finite-width box so `Row`/`Wrap` layouts behave.
+class EditorViewZoneSlot extends StatelessWidget {
+  const EditorViewZoneSlot({
+    super.key,
+    required this.offsetY,
+    required this.height,
+    required this.child,
+  });
+
+  /// Content-space top edge from `ResolvedViewZone.top`.
+  final double offsetY;
+
+  /// Zone height from `ResolvedViewZone.height`; must be > 0 (hidden zones are
+  /// not materialised).
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _EditorLineParentDataWidget(
+    offsetY: offsetY,
+    height: height,
+    child: child,
+  );
 }
 
 /// The render object behind [EditorLinesViewport].
@@ -215,20 +273,22 @@ class RenderEditorLinesViewport extends RenderBox
 
   @override
   void performLayout() {
-    final BoxConstraints childConstraints = BoxConstraints(
-      minHeight: _lineHeight,
-      maxHeight: _lineHeight,
-      // Rows size to their text; the viewport does not constrain width.
-      minWidth: 0,
-      maxWidth: double.infinity,
-    );
-
     double maxWidth = 0;
     RenderBox? child = firstChild;
     while (child != null) {
-      child.layout(childConstraints, parentUsesSize: true);
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
+      // A slot may carry the height `ViewLayout` assigned to the row; otherwise
+      // the container's fixed line height applies.
+      final double rowHeight = parentData.height ?? _lineHeight;
+      final BoxConstraints childConstraints = BoxConstraints(
+        minHeight: rowHeight,
+        maxHeight: rowHeight,
+        // Rows size to their text; the viewport does not constrain width.
+        minWidth: 0,
+        maxWidth: double.infinity,
+      );
+      child.layout(childConstraints, parentUsesSize: true);
       // The offset arrives from the widget; keep it, but clamp to non-negative
       // so a stale slot cannot paint above the content box.
       if (parentData.offsetY < 0) parentData.offsetY = 0;

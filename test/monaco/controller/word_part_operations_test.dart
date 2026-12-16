@@ -474,6 +474,19 @@ void main() {
       expect(controller.executeCommand('cursorWordPartStartLeft'), isTrue);
       expect(controller.primarySelection, caret(1, 4));
     });
+
+    test('legacy cursorWordPartStartLeftSelect alias extends the same way', () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'fooBar',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[sel(1, 2, 1, 7)]);
+      expect(
+        controller.executeCommand('cursorWordPartStartLeftSelect'),
+        isTrue,
+      );
+      expect(controller.primarySelection, sel(1, 2, 1, 4));
+    });
   });
 
   group('multiple cursors', () {
@@ -563,6 +576,60 @@ void main() {
     });
   });
 
+  group('auto-closing pair delete', () {
+    test('deleteWordPartLeft removes an auto-closed pair when allowed', () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '()',
+        languageId: 'dart',
+        options: MonacoEditorOptions(
+          detectIndentation: false,
+          extraOptions: const <String, Object?>{'autoClosingDelete': 'always'},
+        ),
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[caret(1, 2)]);
+      controller.executeCommand('deleteWordPartLeft');
+      expect(controller.value, '');
+      expect(controller.primarySelection, caret(1, 1));
+    });
+
+    test('deleteWordPartRight does not use the auto-closing-pair path', () {
+      // Upstream `WordOperations.deleteWordRight` has no auto-closing-pair
+      // check (only `deleteWordLeft` does), so the right part delete removes
+      // the closing separator alone.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '()',
+        languageId: 'dart',
+        options: MonacoEditorOptions(
+          detectIndentation: false,
+          extraOptions: const <String, Object?>{'autoClosingDelete': 'always'},
+        ),
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[caret(1, 2)]);
+      controller.executeCommand('deleteWordPartRight');
+      expect(controller.value, '(');
+      expect(controller.primarySelection, caret(1, 2));
+    });
+
+    test('autoClosingDelete: never leaves the closing character', () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '()',
+        languageId: 'dart',
+        options: MonacoEditorOptions(
+          detectIndentation: false,
+          extraOptions: const <String, Object?>{'autoClosingDelete': 'never'},
+        ),
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[caret(1, 2)]);
+      controller.executeCommand('deleteWordPartLeft');
+      // Without the auto-pair path only the opening separator is deleted.
+      expect(controller.value, ')');
+      expect(controller.primarySelection, caret(1, 1));
+    });
+  });
+
   group('boundaries, empty document, read-only and undo', () {
     test('movement clamps at document boundaries', () {
       final MonacoEditorController controller = MonacoEditorController(
@@ -605,6 +672,27 @@ void main() {
       controller.executeCommand('cursorWordPartRight');
       expect(controller.primarySelection, caret(2, 1));
     });
+
+    test(
+      'deletion consumes a whitespace run without crossing the line break',
+      () {
+        for (final String command in <String>[
+          'deleteWordPartLeft',
+          'deleteWordPartRight',
+        ]) {
+          final MonacoEditorController controller = MonacoEditorController(
+            text: 'foo   ',
+          );
+          addTearDown(controller.dispose);
+          controller.setSelections(<Selection>[
+            command == 'deleteWordPartLeft' ? caret(1, 7) : caret(1, 4),
+          ]);
+          controller.executeCommand(command);
+          expect(controller.value, 'foo', reason: command);
+          expect(controller.primarySelection, caret(1, 4), reason: command);
+        }
+      },
+    );
 
     test('deletion crosses a line boundary', () {
       final MonacoEditorController controller = MonacoEditorController(

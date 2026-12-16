@@ -26,11 +26,13 @@ SemiTooltip(
 | `spacing` | 触发物与弹层主轴间距 | `8` |
 | `mouseEnterDelay` / `mouseLeaveDelay` | `hover`/`focus` 显隐延时（`Duration`） | 50ms |
 | `clickToHide` | 点击弹层关闭 | `false` |
+| `condition` | 是否允许触发事件打开弹层（上游 `condition`）。为 false 时 click/hover/focus/contextMenu 事件不显示也不回调 `onVisibleChange`；受控 `visible`（及 custom）仍可按 prop 显示 | `true` |
 | `closeOnEsc` | Escape 消费并关闭（见下）。按键经触发物或弹层的 Focus 节点送达：click/contextMenu 在按下时聚焦触发物（对齐浏览器 tabindex 点击聚焦），故点击打开后按 Esc 即可关闭；弹层内容持有焦点（如 Dropdown 菜单）时由弹层侧处理器关闭；hover 只有触发物本身已获焦点（如 Tab 进入）时才响应 Esc | `false` |
 | `visible` | 非空即受控 | null |
 | `onVisibleChange` | 可见性请求/变化回调 | - |
 | `onClickOutSide` | 外部点击（trigger 之外）回调 | - |
 | `onEscKeyDown` | Escape 被消费时回调 | - |
+| `afterClose` | 离场动画结束、Overlay 条目移除后回调；组件 dispose 时不回调（对齐上游 unmount 语义） | - |
 | `motion` | 显隐动画（100ms scale 0.8→1 + opacity 0→1，响应 `MediaQuery.disableAnimations` 与 `TickerMode`） | `true` |
 | `zIndex` | 保留参数，实际不做全局管理（见差异清单） | `1060` |
 | `repositionKey` | 变化时强制重定位 | null |
@@ -145,6 +147,7 @@ bottomLeft   bottom   bottomRight  （下方三位置，translateY=0）
 - **hover 显示只认真实指针移动**：Flutter 的 `MouseRegion.onEnter` 会在布局变化时为静止光标合成触发（web mouseenter 不会——如收起侧边栏后按钮在光标下换新），故显示挂 `Listener.onPointerHover`（只随真实移动），`MouseRegion` 仅管 `onExit` 隐藏，对齐 web 语义。
 - **zIndex**：参数保留但不生效；弹层插入 `Overlay` 顶层同层、按插入序叠放（web 也无全局 z-index 互斥）。
 - **滚动跟随**：位置跟随由 `CompositedTransformFollower` 承担，翻转判定不随滚动重算（web 滚动时重算 `calcPosition`）。
-- **未移植**：`getPopupContainer`（固定 ambient Overlay）、`keepDOM`、`wrapWhenSpecial`（disabled/loading 包裹）、`guardFocus`、`returnFocusOnClose`、`preventScroll`、`disableFocusListener`、`disableArrowKeyDown`、自定义箭头节点（`showArrow` 仅支持 bool）、`spacing: {x, y}` 扩展（仅标量）、`margin`（固定 0）、`afterClose`、`condition`、`role`/`wrapperClassName`/`stopPropagation` 等。
+- **未移植**：`getPopupContainer`（固定 ambient Overlay）、`keepDOM`、`wrapWhenSpecial`（disabled/loading 包裹）、`guardFocus`、`returnFocusOnClose`、`preventScroll`、`disableFocusListener`、`disableArrowKeyDown`、自定义箭头节点（`showArrow` 仅支持 bool）、`spacing: {x, y}` 扩展（仅标量）、`margin`（固定 0）、`role`/`wrapperClassName`/`stopPropagation` 等。
+- **`afterClose`（已移植）**：离场动画结束并移除 Overlay 条目后回调一次；`motion: false`/`disableAnimations`/`TickerMode` 关闭时在移除条目时回调；组件 dispose 不回调。对应上游 `tooltip/index.tsx:786-790` 的 leave 结束回调。
 - **动画细节**：收起动画为展开动画的对称逆播（100ms scale/opacity 回落），未逐关键帧复刻上游 `zoomOut`（60% 处 opacity 已到 0）；动画中重开挂起补播（`_pendingShow`）语义保留。
 - **布局引擎**：web 的 body margin 修正、缩放容器（scaled）补偿、容器内滚动补偿不适用（Flutter 容器为无滚动 Overlay），不移植；`reduce` 门限按上游意图生效（见上）。

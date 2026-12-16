@@ -3269,14 +3269,34 @@ void main() {
     );
     expect(lens, findsOneWidget);
     expect(find.text('1 reference'), findsOneWidget);
-    final Rect lensRect = tester.getRect(lens);
-    final Rect rowRect = tester.getRect(find.byType(EditorLineWidget).first);
-    expect(
-      lensRect.bottom,
-      lessThanOrEqualTo(rowRect.top + 0.5),
-      reason: 'code lens band must sit above the source row',
+    // The lens is a per-line view zone anchored before model line 1, so it
+    // reserves a 22px band above the source row (the old fixed top band was
+    // removed). Row/zone paint offsets are reported by the slots because
+    // `EditorLinesViewport` paints children at their own offsets.
+    final EditorViewZoneSlot zone = tester.widget<EditorViewZoneSlot>(
+      find.byKey(const ValueKey<String>('viewZone:codeLens:1')),
     );
-    await tester.tap(find.text('1 reference'));
+    final List<EditorLineSlot> rows =
+        tester.widgetList<EditorLineSlot>(find.byType(EditorLineSlot)).toList()
+          ..sort(
+            (EditorLineSlot a, EditorLineSlot b) =>
+                a.offsetY.compareTo(b.offsetY),
+          );
+    expect(zone.offsetY, 0);
+    expect(zone.height, 22);
+    expect(
+      zone.offsetY + zone.height,
+      lessThanOrEqualTo(rows.first.offsetY + 0.5),
+      reason: 'code lens zone must sit above and push down the source row',
+    );
+    expect(rows.first.offsetY, 22);
+    // Click at the lens's painted position inside the zone band.
+    final Rect viewport = tester.getRect(
+      find.byType(EditorLinesViewport).first,
+    );
+    await tester.tapAt(
+      Offset(viewport.left + 20, viewport.top + zone.offsetY + 11),
+    );
     await tester.pump();
     expect(commands.single.id, 'refs');
   });

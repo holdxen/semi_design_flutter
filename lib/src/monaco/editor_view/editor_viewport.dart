@@ -4,9 +4,9 @@
 // the only place that turns a `Document` into widgets.
 //
 // The contract in one sentence: **the widget tree contains only the rows in the
-// current window (+ overscan), and their vertical offsets come from the fixed row
-// height**. Everything else — the layer stack, the decorations, the caret — is
-// painted on top of this by callers.
+// current window (+ overscan), and their vertical offsets come from `ViewLayout`**.
+// Everything else — the layer stack, the decorations, the caret — is painted on
+// top of this by callers. The viewport never computes a row's y itself.
 //
 // Why a `StatefulWidget` and not a `RenderObject`: the window changes with scroll,
 // and Flutter's element reuse (`ValueKey(lineNumber)`) is what keeps row render
@@ -27,8 +27,12 @@ import 'editor_inlay_hint.dart';
 import 'editor_lines_viewport.dart';
 import 'editor_row_source.dart';
 import 'editor_row_window.dart';
+import 'line_heights.dart';
+import 'long_lines_helper.dart';
 import 'syntax_highlighter.dart';
+import 'view_layout.dart';
 import 'view_model.dart';
+import 'view_zones.dart';
 
 /// Renders a [Document] with only the visible rows materialised.
 class EditorViewport extends StatefulWidget {
@@ -44,6 +48,7 @@ class EditorViewport extends StatefulWidget {
     this.onContentWidthMeasured,
     this.viewModel,
     this.onRowRenderObject,
+    this.layout,
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
     this.renderWhitespace = MonacoRenderWhitespace.none,
@@ -52,6 +57,9 @@ class EditorViewport extends StatefulWidget {
     this.selections = const <Range>[],
     this.transformSpans,
     this.inlayHints = const <EditorInlayHint>[],
+    this.lineHeights,
+    this.viewZoneController,
+    this.stopRenderingLineAfter,
   });
 
   final Document document;
@@ -99,6 +107,14 @@ class EditorViewport extends StatefulWidget {
   /// behaviour every existing caller relies on.
   final ViewModel? viewModel;
 
+  /// Vertical layout computed by the parent for this frame.
+  ///
+  /// When supplied (and still matching this widget's inputs) it is used as-is so
+  /// the rows, the layer geometry and the parent's content height all read the
+  /// same numbers. When omitted — standalone use and tests — the viewport builds
+  /// an equivalent `ViewLayout` from its own constraints.
+  final ViewLayout? layout;
+
   /// 括号着色器（可选）。为 null 时不做括号着色。
   final BracketColorizer? bracketColorizer;
 
@@ -128,6 +144,32 @@ class EditorViewport extends StatefulWidget {
   /// Model-positioned inlay hints injected into row text.
   final List<EditorInlayHint> inlayHints;
 
+  /// Optional custom line heights (WP3 P2).
+  ///
+  /// When supplied, the viewport does not reuse a [layout] built without it: it
+  /// computes its own `ViewLayout` (through `ViewModel.compute` when [viewModel]
+  /// is present, identity projection otherwise) so rows are sized by
+  /// `lineHeightFor` and positioned by `lineTop`.
+  final LineHeightsManager? lineHeights;
+
+  /// Optional view zones (WP3 P3): inter-line whitespace with optional widgets.
+  ///
+  /// Zones are resolved by `ViewLayout` (anchors mapped through [viewModel] when
+  /// present), occupy their `height` in the scrollable content, and their
+  /// builders are rendered in the same row container as rows. Hidden zones
+  /// (height 0) are neither rendered nor hit. Pointer hit policy still belongs to
+  /// the host: the viewport does not translate pointer events, so it relies on
+  /// `ViewLayout.locateContentY` returning the zone for the host's hit tester.
+  final ViewZoneController? viewZoneController;
+
+  /// 1:1: `editor.stopRenderingLineAfter`; null or negative renders whole lines.
+  ///
+  /// When non-negative and shorter than a row's content, the row renders the
+  /// first N characters followed by upstream's `Show more (<n> chars)` suffix.
+  /// The parent (`MonacoEditorView`) supplies the live option value; standalone
+  /// viewport callers keep the old untruncated behaviour by leaving this null.
+  final int? stopRenderingLineAfter;
+
   /// Current scroll position; only `dy` affects which rows exist.
   final Offset scrollOffset;
 
@@ -140,6 +182,7 @@ class EditorViewport extends StatefulWidget {
 
 class _EditorViewportState extends State<EditorViewport> {
   late EditorRowWindow? _window;
+  ViewLayout? _layout;
 
   /// The row source for the current widget, rebuilt when its inputs change.
   late EditorRowSource _rows;
@@ -150,6 +193,14 @@ class _EditorViewportState extends State<EditorViewport> {
     _rows = _buildRowSource();
     widget.document.addContentListener(_onContentChanged);
     widget.document.addDecorationListener(_onDecorationsChanged);
+    widget.viewZoneController?.addListener(_onViewZonesChanged);
+  }
+
+  // A feature submitting/removing zones (CodeLens refresh, diff spacers) changes
+  // both the content height and which builders are mounted; rebuild from the
+  // controller rather than relying on the host to also call setState.
+  void _onViewZonesChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Picks the view-space or model-space source.
@@ -182,6 +233,10 @@ class _EditorViewportState extends State<EditorViewport> {
       widget.document.addContentListener(_onContentChanged);
       widget.document.addDecorationListener(_onDecorationsChanged);
     }
+    if (!identical(oldWidget.viewZoneController, widget.viewZoneController)) {
+      oldWidget.viewZoneController?.removeListener(_onViewZonesChanged);
+      widget.viewZoneController?.addListener(_onViewZonesChanged);
+    }
     // The row source caches the line count and reads through a `ViewModel` that may
     // have been swapped, so it is rebuilt whenever any of its inputs changes identity.
     if (!identical(oldWidget.document, widget.document) ||
@@ -196,6 +251,7 @@ class _EditorViewportState extends State<EditorViewport> {
   void dispose() {
     widget.document.removeContentListener(_onContentChanged);
     widget.document.removeDecorationListener(_onDecorationsChanged);
+    widget.viewZoneController?.removeListener(_onViewZonesChanged);
     super.dispose();
   }
 
@@ -248,35 +304,105 @@ class _EditorViewportState extends State<EditorViewport> {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints c) {
         final double viewportHeight = c.maxHeight.isFinite ? c.maxHeight : 0;
-        final EditorRowWindow window = computeRowWindow(
-          metrics: widget.metrics,
-          scrollTop: widget.scrollOffset.dy,
-          viewportHeight: viewportHeight,
-          // `rowCount`, not `document.getLineCount()`: in view space a folded document
-          // has fewer rows than lines, and sizing the scroll extent from the model line
-          // count would leave dead space below the last row.
-          totalLines: _rows.rowCount,
-          overscanRows: widget.overscanRows,
-        );
+        // `rowCount`, not `document.getLineCount()`: in view space a folded document
+        // has fewer rows than lines, and sizing the scroll extent from the model line
+        // count would leave dead space below the last row.
+        final int rowCount = _rows.rowCount;
+        final ViewLayout? provided = widget.layout;
+        final bool reuseProvided =
+            provided != null &&
+            provided.viewLineCount == rowCount &&
+            provided.scrollTop == widget.scrollOffset.dy &&
+            (provided.viewportHeight - viewportHeight).abs() < 0.001 &&
+            provided.overscanRows == widget.overscanRows &&
+            provided.metrics.sameGeometry(widget.metrics) &&
+            _providedMatchesDynamicInputs(provided);
+        final ViewLayout layout;
+        if (reuseProvided) {
+          layout = provided;
+        } else if (widget.viewModel != null) {
+          // Dynamic inputs or no usable parent layout: resolve model-space
+          // anchors and custom line heights through the projection. This is the
+          // only path that can map zones on folded/wrapped lines correctly.
+          layout = ViewLayout.compute(
+            metrics: widget.metrics,
+            viewModel: widget.viewModel!,
+            scrollTop: widget.scrollOffset.dy,
+            viewportHeight: viewportHeight,
+            overscanRows: widget.overscanRows,
+            lineHeights: widget.lineHeights,
+            viewZoneController: widget.viewZoneController,
+          );
+        } else {
+          layout = ViewLayout.forRowCount(
+            metrics: widget.metrics,
+            viewLineCount: rowCount,
+            scrollTop: widget.scrollOffset.dy,
+            viewportHeight: viewportHeight,
+            overscanRows: widget.overscanRows,
+            lineHeights: widget.lineHeights,
+            viewZoneController: widget.viewZoneController,
+          );
+        }
+        _layout = layout;
+        final EditorRowWindow window = layout.window_;
         _window = window;
 
         // Content width for horizontal scrolling. A monospace row's width is its column
         // count times the character width, so this does not need to shape the text a
-        // second time — the rows will shape themselves during layout.
+        // second time — the rows will shape themselves during layout. View zones may
+        // demand a wider content area (`minWidthInPx`); fold that in.
         int widestColumns = 0;
         for (int row = window.firstBuilt; row <= window.lastBuilt; row++) {
           final String raw = _rows.textOf(row);
+          final RenderedLineTruncation? truncation = truncateLineForRendering(
+            raw,
+            widget.stopRenderingLineAfter,
+          );
+          final int contentColumns = truncation == null
+              ? visualColumnForRawIndex(raw, raw.length, widget.tabSize)
+              : visualColumnForRawIndex(raw, truncation.limit, widget.tabSize) +
+                    truncation.suffix.length;
           final int columns =
-              visualColumnForRawIndex(raw, raw.length, widget.tabSize) +
-              _rows.indentOf(row) +
-              _hintColumnsForRow(row);
+              contentColumns + _rows.indentOf(row) + _hintColumnsForRow(row);
           if (columns > widestColumns) widestColumns = columns;
         }
-        _reportContentWidth(widestColumns * widget.metrics.charWidth);
+        final double rowsWidth = widestColumns * widget.metrics.charWidth;
+        final double zoneMinWidth = layout.minZoneWidth;
+        _reportContentWidth(
+          rowsWidth > zoneMinWidth ? rowsWidth : zoneMinWidth,
+        );
 
         // The row container positions rows itself from `offsetY`, so scrollOffset
         // goes to *it* rather than to a scroll view — one owner of the vertical
-        // translation.
+        // translation. Zones are materialised in the same container at
+        // `ResolvedViewZone.top`; they occupy non-overlapping bands between rows.
+        final List<Widget> children = <Widget>[];
+        final List<ResolvedViewZone> zones = layout.zonesInViewport;
+        int zoneIndex = 0;
+        for (int row = window.firstBuilt; row <= window.lastBuilt; row++) {
+          final double rowTop = layout.lineTop(row);
+          while (zoneIndex < zones.length && zones[zoneIndex].top < rowTop) {
+            final Widget? zoneSlot = _buildViewZoneSlot(
+              context,
+              zones[zoneIndex],
+              c.maxWidth,
+            );
+            if (zoneSlot != null) children.add(zoneSlot);
+            zoneIndex++;
+          }
+          children.add(_buildEditorLineSlot(row, layout));
+        }
+        while (zoneIndex < zones.length) {
+          final Widget? zoneSlot = _buildViewZoneSlot(
+            context,
+            zones[zoneIndex],
+            c.maxWidth,
+          );
+          if (zoneSlot != null) children.add(zoneSlot);
+          zoneIndex++;
+        }
+
         return ClipRect(
           child: SizedBox(
             width: c.maxWidth.isFinite ? c.maxWidth : 0,
@@ -285,18 +411,11 @@ class _EditorViewportState extends State<EditorViewport> {
               children: <Widget>[
                 Positioned.fill(
                   child: EditorLinesViewport(
-                    lineHeight: widget.metrics.lineHeight,
+                    lineHeight: layout.defaultLineHeight,
                     scrollOffset: widget.scrollOffset.dy,
                     horizontalScrollOffset: widget.horizontalScrollOffset,
                     reversed: false,
-                    children: <Widget>[
-                      for (
-                        int row = window.firstBuilt;
-                        row <= window.lastBuilt;
-                        row++
-                      )
-                        _buildEditorLineSlot(row),
-                    ],
+                    children: children,
                   ),
                 ),
               ],
@@ -307,10 +426,65 @@ class _EditorViewportState extends State<EditorViewport> {
     );
   }
 
+  /// Whether a parent-provided [ViewLayout] was built with the same dynamic
+  /// inputs (custom line heights / view zones) the viewport was given.
+  ///
+  /// Reusing a stale fixed-height layout would silently drop the new geometry, so
+  /// any mismatch makes the viewport compute its own layout.
+  bool _providedMatchesDynamicInputs(ViewLayout provided) {
+    final LineHeightsManager? heights = widget.lineHeights;
+    if (heights != null) {
+      final bool hasCustom = heights.hasCustomHeights;
+      if (hasCustom != provided.hasCustomLineHeights) return false;
+      if (hasCustom && provided.lineHeightsRevision != heights.revision) {
+        return false;
+      }
+    }
+    final ViewZoneController? zones = widget.viewZoneController;
+    if (zones != null) {
+      final bool anyDeclared = zones.zones.isNotEmpty;
+      if (anyDeclared || provided.resolvedZones.isNotEmpty) {
+        if (provided.zonesRevision != zones.revision) return false;
+      }
+    }
+    return true;
+  }
+
+  /// Builds the slot for one visible view zone, or null when the zone has no
+  /// builder (it still reserves its height through `ViewLayout`).
+  Widget? _buildViewZoneSlot(
+    BuildContext context,
+    ResolvedViewZone zone,
+    double maxWidth,
+  ) {
+    final WidgetBuilder? builder = zone.spec.builder;
+    if (builder == null) return null;
+    final Widget child = builder(context);
+    return EditorViewZoneSlot(
+      key: ValueKey<String>('viewZone:${zone.id}'),
+      offsetY: zone.top,
+      height: zone.height,
+      child: SizedBox(
+        width: maxWidth.isFinite ? maxWidth : null,
+        height: zone.height,
+        child: child,
+      ),
+    );
+  }
+
   /// Builds one row slot, applying bracket colors on top of the syntax spans when enabled.
-  Widget _buildEditorLineSlot(int row) {
+  Widget _buildEditorLineSlot(int row, ViewLayout layout) {
     final int indent = _rows.indentOf(row);
-    final String rawText = _rows.textOf(row);
+    final String fullRawText = _rows.textOf(row);
+    final RenderedLineTruncation? truncation = truncateLineForRendering(
+      fullRawText,
+      widget.stopRenderingLineAfter,
+    );
+    // Upstream truncates the raw line before token rendering/whitespace/decoration
+    // handling, then appends the `Show more` part after all styled content.
+    final String rawText = truncation == null
+        ? fullRawText
+        : fullRawText.substring(0, truncation.limit);
     final int modelLine = _rows.modelLineOf(row);
     final int startColumn = _rows.startColumnOf(row);
     final List<int> whitespaceOffsets = <int>[];
@@ -323,15 +497,19 @@ class _EditorViewportState extends State<EditorViewport> {
       onWhitespaceMarker: whitespaceOffsets.add,
     );
     String text = indent > 0 ? '${' ' * indent}$display' : display;
+    final List<SyntaxSpan> rawSpans = truncation == null
+        ? _rows.spansOf(row)
+        : _clipSpansToPrefix(_rows.spansOf(row), truncation.limit);
     List<SyntaxSpan> spans = shiftSpansForTabs(
-      _rows.spansOf(row),
+      rawSpans,
       rawText,
       widget.tabSize,
     );
     Map<int, int> brackets = <int, int>{
       for (final MapEntry<int, int> entry in _rows.bracketColorsOf(row).entries)
-        visualColumnForRawIndex(rawText, entry.key, widget.tabSize):
-            entry.value,
+        if (truncation == null || entry.key < truncation.limit)
+          visualColumnForRawIndex(rawText, entry.key, widget.tabSize):
+              entry.value,
     };
     if (indent > 0) {
       spans = <SyntaxSpan>[
@@ -375,23 +553,35 @@ class _EditorViewportState extends State<EditorViewport> {
       );
     }
     final List<EditorInlayHint> rowHints = _hintsForRow(row);
-    if (rowHints.isNotEmpty) {
+    final List<EditorInlayHint> visibleRowHints = truncation == null
+        ? rowHints
+        : rowHints
+              .where((EditorInlayHint hint) => hint.column - 1 <= rawText.length)
+              .toList(growable: false);
+    if (visibleRowHints.isNotEmpty) {
       final ({String text, List<SyntaxSpan> spans}) injected =
           _injectInlayHints(
             text: text,
             spans: spans,
-            hints: rowHints,
+            hints: visibleRowHints,
             indent: indent,
             rawText: rawText,
           );
       text = injected.text;
       spans = injected.spans;
     }
+    if (truncation != null) {
+      text = '$text${truncation.suffix}';
+    }
     return EditorLineSlot(
       // Keyed by row, not by model line: a wrapped model line occupies several rows and
       // the keys must stay unique.
       key: ValueKey<int>(row),
-      offsetY: widget.metrics.rowTop(row),
+      offsetY: layout.lineTop(row),
+      // Passing the height through now keeps the slot contract ready for WP3 P2's
+      // per-row heights; on the fixed-height path it always equals the container's
+      // lineHeight.
+      height: layout.lineHeightFor(row),
       child: _RowBinding(
         rowNumber: row,
         onRenderObject: widget.onRowRenderObject,
@@ -409,6 +599,24 @@ class _EditorViewportState extends State<EditorViewport> {
         ),
       ),
     );
+  }
+
+  /// Clips syntax spans to the rendered prefix when `stopRenderingLineAfter`
+  /// truncates the line. Spans are half-open `[start, end)` offsets into the raw
+  /// line.
+  List<SyntaxSpan> _clipSpansToPrefix(List<SyntaxSpan> spans, int length) {
+    if (length <= 0) return const <SyntaxSpan>[];
+    return <SyntaxSpan>[
+      for (final SyntaxSpan span in spans)
+        if (span.start < length)
+          SyntaxSpan(
+            start: span.start,
+            end: span.end > length ? length : span.end,
+            foreground: span.foreground,
+            background: span.background,
+            fontStyle: span.fontStyle,
+          ),
+    ];
   }
 
   List<SyntaxSpan> _applyWhitespaceColor({
@@ -480,9 +688,15 @@ class _EditorViewportState extends State<EditorViewport> {
   }
 
   int _hintColumnsForRow(int row) {
+    final RenderedLineTruncation? truncation = truncateLineForRendering(
+      _rows.textOf(row),
+      widget.stopRenderingLineAfter,
+    );
+    final int maxRawIndex =
+        truncation?.limit ?? _rows.textOf(row).length;
     int columns = 0;
     for (final EditorInlayHint hint in _hintsForRow(row)) {
-      columns += hint.displayText.length;
+      if (hint.column - 1 <= maxRawIndex) columns += hint.displayText.length;
     }
     return columns;
   }
@@ -641,6 +855,9 @@ class _EditorViewportState extends State<EditorViewport> {
 
   /// The window computed on the last build (for tests and diagnostics).
   EditorRowWindow? get debugWindow => _window;
+
+  /// The vertical layout used on the last build (for tests and diagnostics).
+  ViewLayout? get debugLayout => _layout;
 
   /// Rows currently materialised in the widget tree.
   int get debugMaterialisedRowCount {

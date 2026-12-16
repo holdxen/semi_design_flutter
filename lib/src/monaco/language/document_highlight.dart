@@ -1,0 +1,312 @@
+// Document-highlight providers and the service that merges them.
+//
+// Mirrors upstream `getOccurrencesAtPosition` (wordHighlighter.ts), including
+// the two provider-selection modes:
+//
+// * default (`mergeProviders: false`, upstream's
+//   `editor.occurrencesHighlightFromAllProviders: false`): providers are asked
+//   in priority order and the first non-null answer wins. An empty list is a
+//   valid answer and stops the search; null/undefined or a thrown error falls
+//   through to the next provider.
+// * `mergeProviders: true`: every matching non-textual provider is queried and
+//   all non-null results are merged in priority order; duplicate ranges are
+//   dropped, keeping the highest-priority provider's entry. Like upstream
+//   `getOccurrencesAtPosition`, the built-in textual fallback is only used in
+//   merge mode when no other provider is registered.
+//
+// Upstream also registers `TextualDocumentHighlightProvider` for every
+// language (`contrib/wordHighlighter/browser/textualHighlightProvider.ts`), so
+// plain word occurrences are highlighted even without a language provider.
+// [DocumentHighlightService] does the same through
+// [DefaultTextualDocumentHighlightProvider], registered at the lowest priority.
+import '../controller/monaco_editor_controller.dart';
+import '../textbuffer/document.dart';
+import '../textbuffer/piece_tree_types.dart' show FindMatch;
+import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
+import '../textbuffer/text_model_search.dart';
+import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
+import 'language_features.dart';
+
+/// Mirrors upstream `DocumentHighlightKind`.
+enum DocumentHighlightKind { text, read, write }
+
+/// Mirrors upstream `DocumentHighlight`: a range that deserves special
+/// attention, usually a background-colour highlight.
+class DocumentHighlight {
+  const DocumentHighlight({
+    required this.range,
+    this.kind = DocumentHighlightKind.text,
+  });
+
+  final Range range;
+
+  /// Defaults to [DocumentHighlightKind.text] like upstream's `kind?:`.
+  final DocumentHighlightKind kind;
+
+  @override
+  String toString() => 'DocumentHighlight(${kind.name}, $range)';
+}
+
+abstract interface class DocumentHighlightProvider {
+  Future<List<DocumentHighlight>?> provideDocumentHighlights(
+    Document model,
+    Position position,
+    CancellationToken token,
+  );
+}
+
+/// Marker interface for upstream's `TextualDocumentHighlightProvider`.
+///
+/// In merge mode `getOccurrencesAtPosition` filters these providers out as
+/// long as any other provider is registered; the fallback is only used when
+/// no language provider exists.
+abstract interface class TextualDocumentHighlightProvider
+    implements DocumentHighlightProvider {}
+
+/// Upstream's default word definition (`DEFAULT_WORD_REGEXP` in
+/// `common/core/wordHelper.ts`): numbers with an optional decimal part, or a
+/// run of characters that are neither whitespace nor one of
+/// [usualWordSeparators].
+const String defaultWordPattern =
+    r'''(-?\d*\.\d\w*)|([^`~!@#$%^&*()\-=+\[\]\\|;:'",.<>/?\s]+)''';
+
+/// Mirrors upstream `IWordAtPosition` / `getWordAtPosition`.
+class WordAtPosition {
+  const WordAtPosition({
+    required this.word,
+    required this.startColumn,
+    required this.endColumn,
+  });
+
+  /// The matched text.
+  final String word;
+
+  /// 1-based inclusive start column.
+  final int startColumn;
+
+  /// 1-based inclusive end column (the caret may sit at this column).
+  final int endColumn;
+
+  @override
+  String toString() => 'WordAtPosition($word, $startColumn..$endColumn)';
+}
+
+/// 1:1: `model.getWordAtPosition(position)` for the default word definition
+/// (or a language's `wordPattern` when supplied).
+///
+/// A position touches a word when `startColumn <= column <= endColumn`, so the
+/// caret at the end of `foo` belongs to `foo` and the caret at the start of
+/// `bar` belongs to `bar` — the same inclusive-end rule as upstream
+/// `getWordAtText`. Whitespace and separator runs return null.
+WordAtPosition? getWordAtPosition(
+  Document model,
+  Position position, {
+  String? wordPattern,
+}) {
+  final int lineCount = model.getLineCount();
+  if (lineCount <= 0) return null;
+  final int line = position.lineNumber.clamp(1, lineCount);
+  final String text = model.getLineContent(line);
+  final int column = position.column.clamp(1, text.length + 1);
+  final RegExp pattern;
+  try {
+    pattern = RegExp(
+      wordPattern == null || wordPattern.isEmpty
+          ? defaultWordPattern
+          : wordPattern,
+    );
+  } on FormatException {
+    return null;
+  }
+  for (final RegExpMatch match in pattern.allMatches(text)) {
+    if (match.end == match.start) continue;
+    final int startColumn = match.start + 1;
+    final int endColumn = match.end + 1;
+    if (startColumn <= column && column <= endColumn) {
+      return WordAtPosition(
+        word: match.group(0)!,
+        startColumn: startColumn,
+        endColumn: endColumn,
+      );
+    }
+  }
+  return null;
+}
+
+/// Upstream's built-in `TextualDocumentHighlightProvider`: highlight every
+/// occurrence of the word under the position, with kind
+/// [DocumentHighlightKind.text].
+///
+/// It uses the same plain, case-sensitive, whole-word search as upstream:
+/// `model.findMatches(word.word, true, false, true, USUAL_WORD_SEPARATORS,
+/// false)`.
+class DefaultTextualDocumentHighlightProvider
+    implements TextualDocumentHighlightProvider {
+  const DefaultTextualDocumentHighlightProvider();
+
+  /// 1:1: `LIMIT_FIND_COUNT` in `textModel.ts` (upstream `findMatches` default).
+  static const int limit = 999;
+
+  @override
+  Future<List<DocumentHighlight>?> provideDocumentHighlights(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) => provideDocumentHighlightsWithWordPattern(
+    model,
+    position,
+    token,
+    wordPattern: null,
+  );
+
+  /// Same as [provideDocumentHighlights], using the language's `wordPattern`
+  /// when one is configured (upstream's `model.getWordAtPosition` resolves the
+  /// word through the language configuration).
+  Future<List<DocumentHighlight>?> provideDocumentHighlightsWithWordPattern(
+    Document model,
+    Position position,
+    CancellationToken token, {
+    required String? wordPattern,
+  }) async {
+    if (token.isCancelled) return const <DocumentHighlight>[];
+    final WordAtPosition? word = getWordAtPosition(
+      model,
+      position,
+      wordPattern: wordPattern,
+    );
+    if (word == null) return const <DocumentHighlight>[];
+    final List<FindMatch> matches = TextModelSearch.findMatches(
+      model,
+      SearchParams(word.word, false, true, usualWordSeparators),
+      model.getFullModelRange(),
+      false,
+      limit,
+    );
+    if (token.isCancelled) return const <DocumentHighlight>[];
+    return <DocumentHighlight>[
+      for (final FindMatch match in matches)
+        DocumentHighlight(range: match.range, kind: DocumentHighlightKind.text),
+    ];
+  }
+}
+
+class DocumentHighlightService {
+  DocumentHighlightService([
+    LanguageFeatureRegistry<DocumentHighlightProvider>? registry,
+    bool includeTextualProvider = true,
+  ]) : registry =
+           registry ?? LanguageFeatureRegistry<DocumentHighlightProvider>() {
+    if (includeTextualProvider) {
+      this.registry.register(
+        selector: LanguageSelector.pattern(RegExp('.*')),
+        provider: const DefaultTextualDocumentHighlightProvider(),
+        // Below every user provider: only consulted when lighter providers have
+        // no answer (default mode) or when no other provider exists (merge).
+        priority: -1000,
+      );
+    }
+  }
+
+  final LanguageFeatureRegistry<DocumentHighlightProvider> registry;
+
+  /// Queries one provider. The built-in textual fallback receives the
+  /// controller's language `wordPattern`, mirroring upstream's
+  /// `model.getWordAtPosition` inside `TextualDocumentHighlightProvider`.
+  Future<List<DocumentHighlight>?> _provide(
+    DocumentHighlightProvider provider,
+    MonacoEditorController controller,
+    Position position,
+    CancellationToken token,
+  ) {
+    if (provider is DefaultTextualDocumentHighlightProvider) {
+      return provider.provideDocumentHighlightsWithWordPattern(
+        controller.model,
+        position,
+        token,
+        wordPattern: controller.languageConfiguration?.wordPattern,
+      );
+    }
+    return provider.provideDocumentHighlights(
+      controller.model,
+      position,
+      token,
+    );
+  }
+
+  /// [mergeProviders] mirrors upstream's
+  /// `editor.occurrencesHighlightFromAllProviders` option and defaults to
+  /// `false` like upstream: only the highest-priority provider that returns a
+  /// non-null list contributes. Pass `true` to merge all matching providers.
+  Future<List<DocumentHighlight>> provideHighlights({
+    required MonacoEditorController controller,
+    required Position position,
+    bool mergeProviders = false,
+    CancellationToken? token,
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    final List<DocumentHighlightProvider> ordered = registry.providersFor(
+      controller.languageId,
+    );
+    if (!mergeProviders) {
+      for (final DocumentHighlightProvider provider in ordered) {
+        if (effectiveToken.isCancelled) break;
+        try {
+          final List<DocumentHighlight>? highlights = await _provide(
+            provider,
+            controller,
+            position,
+            effectiveToken,
+          );
+          if (effectiveToken.isCancelled) return <DocumentHighlight>[];
+          // Upstream accepts any non-null result, including an empty list.
+          if (highlights != null) return highlights;
+        } catch (_) {
+          continue;
+        }
+      }
+      return <DocumentHighlight>[];
+    }
+    // Upstream merge mode ignores the textual fallback as long as at least one
+    // language provider is registered.
+    final List<DocumentHighlightProvider> nonTextual = ordered
+        .where(
+          (DocumentHighlightProvider provider) =>
+              provider is! TextualDocumentHighlightProvider,
+        )
+        .toList(growable: false);
+    final List<DocumentHighlightProvider> providers = nonTextual.isNotEmpty
+        ? nonTextual
+        : ordered;
+    final List<DocumentHighlight> result = <DocumentHighlight>[];
+    final Set<String> seenRanges = <String>{};
+    for (final DocumentHighlightProvider provider in providers) {
+      if (effectiveToken.isCancelled) break;
+      try {
+        final List<DocumentHighlight>? highlights = await _provide(
+          provider,
+          controller,
+          position,
+          effectiveToken,
+        );
+        if (highlights == null || effectiveToken.isCancelled) continue;
+        for (final DocumentHighlight highlight in highlights) {
+          // Upstream `mergeHighlights` deduplicates by the exact range and
+          // keeps the first (highest-priority) provider's entry.
+          final String key =
+              '${highlight.range.startLineNumber}:'
+              '${highlight.range.startColumn}:'
+              '${highlight.range.endLineNumber}:'
+              '${highlight.range.endColumn}';
+          if (seenRanges.add(key)) {
+            result.add(highlight);
+          }
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    return result;
+  }
+}

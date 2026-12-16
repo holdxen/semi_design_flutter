@@ -1,58 +1,13 @@
 {
   "schema": "monaco-behavior-known-gaps/v1",
   "notes": [
-    "Gaps recorded while building the WP0-B behavior harness. Each id is a captured scenario in reference/find.json; its assertions stay in find_behavior_test.dart unchanged and are skipped by default so the main suite stays runnable.",
+    "Gaps recorded while building and extending the WP0-B behavior harness. Each id is a captured scenario in the reference file of its family (find, options, keybindings, diff or tokenization); its assertions stay in the family's *_behavior_test.dart unchanged and are skipped by default so the main suite stays runnable.",
     "Run `MONACO_BEHAVIOR_RUN_GAPS=1 flutter test test/monaco/behavior` to execute the gap scenarios and observe the failures.",
-    "Close a gap by fixing the Flutter side until the scenario passes, then remove its entry here. Do not edit reference JSON to match the implementation."
+    "Close a gap by fixing the Flutter side until the scenario passes, then remove its entry here. Do not edit reference JSON to match the implementation.",
+    "WP4-A closed the initial 8 find gaps (MON-F-18); the find slice now runs every captured scenario unskipped.",
+    "WP2-B closed the 2 options gaps (MON-CORE-05: tab.selection-indents-lines and autosurround.selection-language-defined); the options slice now runs every captured scenario unskipped.",
+    "WP0-B3 added the diff and tokenization families (MON-CORE-10, MON-CORE-09). The diff slice has 0 gaps (15/15 match upstream).",
+    "WP5/8-C added the real language tokenization layer (`lib/src/monaco/languages/` + `lib/src/monaco/language/tokenization/`) and wired `Monaco.tokenize`/`colorize` to it: JSON/JSONC, plaintext, TypeScript, JavaScript, CSS and HTML tokenizers are registered, and all 9 tokenization gaps (typescript.line-comment, typescript.block-comment-multiline, typescript.control-flow, typescript.type-annotation, javascript.function-declaration, css.rule, html.element, json.object, plaintext.unscoped) are closed, so the tokenization slice runs every captured scenario unskipped. Languages without a registered tokenizer still use the legacy generic regex, which is now explicitly marked as fallback (`MonacoToken.isFallback`, `MonacoTokenizationSource.fallbackRegex`, `mtk-fallback` colorize class); it is not a language tokenizer."
   ],
-  "gaps": {
-    "matches.scope.multiline-expands": {
-      "todo": "MON-F-18: expand a multi-line find scope to whole lines like upstream research() before searching",
-      "upstream": "src/vs/editor/contrib/find/browser/findModel.ts, FindModelBoundToEditorModel.research(): a findScope with startLineNumber !== endLineNumber is rewritten to [startLineNumber, 1]..[endLineNumber (or endLineNumber-1 when endColumn===1), model.getLineMaxColumn(endLineNumber)] before _findMatches.",
-      "flutter": "lib/src/monaco/find/find_controller.dart, _refresh(): _searchScopes are passed verbatim to TextModelSearch.findMatches; no multi-line line expansion. Scenario 1:5-2:6 should expand to 1:1-2:12 and find 3 matches.",
-      "observed": "Upstream: 3 matches (1:1-1:4, 1:9-1:12, 2:5-2:8). Flutter: 1 match (1:9-1:12)."
-    },
-    "matches.scope.multiline-end-column-1": {
-      "todo": "MON-F-18: apply the endColumn===1 rule when expanding a multi-line find scope",
-      "upstream": "src/vs/editor/contrib/find/browser/findModel.ts, research(): for a multi-line findScope whose endColumn is 1, the end line is decreased by one and extended to that line's max column. Scope 1:5-2:1 therefore becomes 1:1-1:12.",
-      "flutter": "lib/src/monaco/find/find_controller.dart, _refresh(): raw scope 1:5-2:1 only covers the tail of line 1 plus an empty prefix of line 2.",
-      "observed": "Upstream: 2 matches (1:1-1:4, 1:9-1:12). Flutter: 1 match (1:9-1:12)."
-    },
-    "matches.limit.matches-limit": {
-      "todo": "MON-F-18: use upstream MATCHES_LIMIT (19999) instead of 20000 as the find match cap",
-      "upstream": "src/vs/editor/contrib/find/browser/findModel.ts: export const MATCHES_LIMIT = 19999; research() calls _findMatches(findScopes, false, MATCHES_LIMIT), so the match count is capped at 19999.",
-      "flutter": "lib/src/monaco/find/find_controller.dart: static const int _matchLimit = 20000, passed to TextModelSearch.findMatches and used as the scope-loop guard.",
-      "observed": "Text of 20001 'a' characters, query 'a': upstream matchCount 19999; Flutter matchCount 20000."
-    },
-    "nav.selection-on-match.next": {
-      "todo": "MON-F-18: make findNext start from the current selection end when the initial selection is non-empty (or seed the current match index from the selection, like upstream research())",
-      "upstream": "src/vs/editor/contrib/find/browser/findModel.ts: moveToNextMatch() calls _moveToNextMatch(editor.getSelection().getEndPosition()); research() also derives the current match position from the editor selection, so a selected first match makes the next match the one after it.",
-      "flutter": "lib/src/monaco/find/find_controller.dart: findNext() with _currentIndex == -1 reads primarySelection.getStartPosition() and picks the first match with start >= caret. With the first match selected (1:1-1:4) it re-selects 1:1-1:4.",
-      "observed": "Selection 1:1-1:4, query 'foo' in 'foo bar foo', findNext: upstream selects 1:9-1:12; Flutter selects 1:1-1:4."
-    },
-    "replaceAll.regex.escapes": {
-      "todo": "MON-F-18: parse regex replacement escapes (\\\\, \\n, \\t) like upstream parseReplaceString",
-      "upstream": "src/vs/editor/contrib/find/browser/replacePattern.ts, parseReplaceString(): when isRegex is true, \\\\ -> '\\', \\n -> LF, \\t -> TAB. Static (non-regex) replacements keep the text literal, which Flutter already matches.",
-      "flutter": "lib/src/monaco/find/find_controller.dart, _expandReplacement(): only $$, $&, $0 and $n are expanded; backslash sequences are copied literally.",
-      "observed": "Query '(foo)', replace 'a\\nb\\t\\\\c', isRegex: upstream text 'a<LF>b<TAB>\\c bar a<LF>b<TAB>\\c'; Flutter text 'a\\nb\\t\\\\c bar a\\nb\\t\\\\c' (literal backslashes)."
-    },
-    "replaceAll.regex.case-ops": {
-      "todo": "MON-F-18: support replacePattern.ts case operators (\\u, \\U, \\l, \\L) on capture references",
-      "upstream": "src/vs/editor/contrib/find/browser/replacePattern.ts, parseReplaceString() + ReplacePattern.buildReplaceString(): \\U upper-cases all following characters of the $1 match, so '\\U$1' turns 'foo' into 'FOO'.",
-      "flutter": "lib/src/monaco/find/find_controller.dart, _expandReplacement(): has no case operators; '\\U' stays in the output and $1 is inserted unchanged.",
-      "observed": "Query '(foo)', replace '\\U$1', isRegex: upstream text 'FOO bar FOO'; Flutter text '\\Ufoo bar \\Ufoo'."
-    },
-    "replaceAll.selection-range-preserved": {
-      "todo": "MON-F-18: preserve/track the editor selection through replace-all edits like upstream ReplaceAllCommand",
-      "upstream": "src/vs/editor/contrib/find/browser/replaceAllCommand.ts: getEditOperations() calls builder.trackSelection(editorSelection), computeCursorState() returns helper.getTrackedSelection(id). A selection inside unaffected text shifts with earlier replacements and keeps its range.",
-      "flutter": "lib/src/monaco/find/find_controller.dart, replaceAll(): the caret is placed at firstReplacementEnd; any original non-empty selection is collapsed there.",
-      "observed": "Text 'x foo bar foo', replace 'foo' -> 'longer', selection 1:6-1:7: upstream selects 1:9-1:10 after the edits; Flutter selects 1:9-1:9."
-    },
-    "replaceAll.selection-caret-tracked": {
-      "todo": "MON-F-18: track a collapsed caret through replace-all edits like upstream ReplaceAllCommand",
-      "upstream": "src/vs/editor/contrib/find/browser/replaceAllCommand.ts: trackSelection shifts a caret after characters inserted/deleted before it; a caret at 1:5 (between matches) moves to 1:3 after the first 'foo' -> 'X' replacement.",
-      "flutter": "lib/src/monaco/find/find_controller.dart, replaceAll(): unconditionally places the caret at firstReplacementEnd, which is 1:2 for that scenario.",
-      "observed": "Text 'foo bar foo', replace 'foo' -> 'X', caret 1:5: upstream ends at 1:3; Flutter ends at 1:2."
-    }
-  }
+  "gaps": {}
 }

@@ -214,6 +214,9 @@ List<SelectionPiece> selectionPieces({
     }
 
     final double top = geometry.lineTop(lineNumber);
+    // The piece covers the row's resolved height, not the default line height:
+    // custom row heights and view zones above the line both move/resize the box.
+    final double rowHeight = geometry.lineHeightFor(lineNumber);
     pieces.add(
       SelectionPiece(
         lineNumber: lineNumber,
@@ -221,7 +224,7 @@ List<SelectionPiece> selectionPieces({
           cur.left,
           top,
           cur.right,
-          top + geometry.lineHeight,
+          top + rowHeight,
         ),
         topLeft: topLeft,
         topRight: topRight,

@@ -219,7 +219,8 @@ void main() {
     _input(tester, '<', caret: 1);
     await tester.pump();
     expect(controller.value, '<abc>');
-    expect(controller.primarySelection, caret(1, 5));
+    // Upstream SurroundSelectionCommand keeps the surrounded text selected.
+    expect(controller.primarySelection, Selection(1, 2, 1, 5));
 
     // Typing '(' over a selection is not a surround char anymore.
     controller.value = 'abc';

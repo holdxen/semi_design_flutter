@@ -290,7 +290,85 @@ void main() {
     await tester.pumpWidget(
       _app(
         SemiTooltip(
+          key: const ValueKey('condition-controlled'),
           trigger: SemiTooltipTrigger.custom,
+          visible: true,
+          motion: false,
+          content: const Text('Hint'),
+          child: _trigger(),
+        ),
+      ),
+    );
+    await _settleOpen(tester);
+    expect(find.byType(SemiTooltipPopup), findsOneWidget);
+  });
+
+  testWidgets('afterClose fires once after the leave animation finishes', (
+    tester,
+  ) async {
+    final visible = ValueNotifier<bool>(false);
+    var closes = 0;
+    await tester.pumpWidget(
+      _app(
+        ValueListenableBuilder<bool>(
+          valueListenable: visible,
+          builder: (context, value, _) => SemiTooltip(
+            trigger: SemiTooltipTrigger.click,
+            visible: value,
+            motion: true,
+            afterClose: () => closes++,
+            content: const Text('Hint'),
+            child: _trigger(),
+          ),
+        ),
+      ),
+    );
+    visible.value = true;
+    await _settleOpen(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(SemiTooltipPopup), findsOneWidget);
+    expect(closes, 0);
+
+    visible.value = false;
+    await tester.pump();
+    // The leave animation is still running; the overlay has not been removed.
+    expect(find.byType(SemiTooltipPopup), findsOneWidget);
+    expect(closes, 0);
+    await tester.pumpAndSettle();
+    expect(find.byType(SemiTooltipPopup), findsNothing);
+    expect(closes, 1);
+  });
+
+  testWidgets('condition false suppresses event-triggered tooltip', (
+    tester,
+  ) async {
+    final log = <bool>[];
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          trigger: SemiTooltipTrigger.click,
+          condition: false,
+          onVisibleChange: log.add,
+          motion: false,
+          content: const Text('Hint'),
+          child: _trigger(),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(_kTrigger), warnIfMissed: false);
+    await _settleOpen(tester);
+    expect(find.byType(SemiTooltipPopup), findsNothing);
+    expect(log, isEmpty);
+  });
+
+  testWidgets('condition false does not gate controlled visible', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          trigger: SemiTooltipTrigger.custom,
+          condition: false,
           visible: true,
           motion: false,
           content: const Text('Hint'),

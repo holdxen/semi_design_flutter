@@ -93,11 +93,11 @@ behaviour is wired.
 | 83 | `lineHeight` | implemented | options_registry_test.dart（defaults/clamp）； |
 | 84 | `lineNumbers` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；on/off is wired; relative, interval and render-function modes remain incomplete. |
 | 85 | `lineNumbersMinChars` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 86 | `linkedEditing` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 86 | `linkedEditing` | implemented | test/monaco/controller/linked_editing_test.dart / test/monaco/editor_view/linked_editing_test.dart；已接入 controller linkedEditing 会话（进入/镜像同步/wordPattern/强制启动一次高亮/取消/只读与语言切换）、SemiCodeEditor 装饰渲染与 CtrlCmd+Shift+F2 键位、editorHasRenameProvider 上下文键及 provider registry 变更刷新；option 切换即时重初始化。 |
 | 87 | `links` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 88 | `markdownImages` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 89 | `matchBrackets` | partial | options_behavior_test.dart（matchBrackets: never）；never and always are wired; near does not yet match upstream semantics. |
-| 90 | `minimap` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；enabled, width and scroll-window interaction are wired; character rendering and many minimap sub-options remain incomplete. |
+| 90 | `minimap` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；enabled, width and scroll-window interaction are wired; sectionHeaders 查找与 MinimapPainter 绘制已实现（SemiCodeEditor 尚未传参接线）；character rendering and many minimap sub-options remain incomplete. |
 | 91 | `mouseStyle` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 92 | `mouseWheelScrollSensitivity` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 93 | `mouseWheelZoom` | implemented | options_behavior_test.dart（SemiCodeView Ctrl+wheel zoom）； |
@@ -106,9 +106,9 @@ behaviour is wired.
 | 96 | `mouseMiddleClickAction` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 97 | `multiCursorPaste` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 98 | `multiCursorLimit` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 99 | `occurrencesHighlight` | explicit exception | —（显式例外，无需行为测试）；occurrences 高亮未实现；仅存值。 |
-| 100 | `occurrencesHighlightDelay` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 101 | `occurrencesHighlightFromAllProviders` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 99 | `occurrencesHighlight` | partial | test/monaco/controller/word_highlighter_test.dart；off/singleFile 与多 provider merge 已接入 wordHighlighter；multiFile 跨编辑器/notebook 高亮未实现。 |
+| 100 | `occurrencesHighlightDelay` | implemented | test/monaco/controller/word_highlighter_test.dart；已接入 wordHighlighter 的延迟渲染（毫秒）。 |
+| 101 | `occurrencesHighlightFromAllProviders` | implemented | test/monaco/controller/word_highlighter_test.dart；已作为 DocumentHighlightService.provideHighlights 的 mergeProviders 接入 wordHighlighter。 |
 | 102 | `overtypeOnPaste` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 103 | `overviewRulerBorder` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 104 | `overviewRulerLanes` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
@@ -122,7 +122,7 @@ behaviour is wired.
 | 112 | `quickSuggestionsDelay` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 113 | `readOnly` | implemented | semi_code_editor_test.dart / controller tests； |
 | 114 | `readOnlyMessage` | implemented | options_behavior_test.dart（ariaLabel/readOnlyMessage）； |
-| 115 | `renameOnType` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 115 | `renameOnType` | implemented | test/monaco/controller/linked_editing_test.dart（renameOnType enables linked editing）；Upstream 的 linkedEditing 别名：与 linkedEditing 共用同一会话入口（任一为 true 即启用），option 切换即时重初始化。 |
 | 116 | `renderControlCharacters` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 117 | `renderFinalNewline` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 118 | `renderLineHighlight` | implemented | options_behavior_test.dart（renderLineHighlight）； |
@@ -135,7 +135,7 @@ behaviour is wired.
 | 125 | `scrollbar` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；sizes and visibility entry points are wired; auto-hide and several scrollbar sub-options remain incomplete. |
 | 126 | `scrollBeyondLastColumn` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 127 | `scrollBeyondLastLine` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
-| 128 | `scrollOnMiddleClick` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 128 | `scrollOnMiddleClick` | implemented | test/monaco/editor_view/middle_scroll_test.dart；MonacoEditorView 已接入中键按住拖动滚动（5px 阈值、按帧速度、方向回调/滚动点/光标、mouseup/keydown/选项关闭/控制器切换结束，中键事件不再触发列选择或改变内容；对应 Upstream contrib/middleScroll）。 |
 | 129 | `scrollPredominantAxis` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 130 | `selectionClipboard` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 131 | `selectionHighlight` | explicit exception | —（显式例外，无需行为测试）；选区相同文本高亮未实现；仅存值。 |
@@ -150,7 +150,7 @@ behaviour is wired.
 | 140 | `snippetSuggestions` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 141 | `smartSelect` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 142 | `smoothScrolling` | explicit exception | —（显式例外，无需行为测试）；平滑滚动未实现；仅存值。 |
-| 143 | `stopRenderingLineAfter` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 143 | `stopRenderingLineAfter` | implemented | test/monaco/editor_view/long_lines_helper_test.dart；EditorViewport 支持行文本截断渲染并追加 Show more 后缀；点击截断内容区域会把选项置为 -1 并重绘（对应 Upstream longLinesHelper）；Show more 视觉样式仍为普通文本。 |
 | 144 | `suggest` | partial | semi_code_editor_test.dart（completion suggestions / allow list）；core list and acceptance options are wired; filtering/status-bar/type visibility options remain incomplete. |
 | 145 | `inlineSuggest` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 146 | `inlineCompletionsAccessibilityVerbose` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
@@ -161,8 +161,8 @@ behaviour is wired.
 | 151 | `tabCompletion` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 152 | `tabIndex` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 153 | `trimWhitespaceOnDelete` | explicit exception | —（显式例外，无需行为测试）；删除时去尾空白未实现；仅存值。 |
-| 154 | `unicodeHighlight` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 155 | `unusualLineTerminators` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 154 | `unicodeHighlight` | partial | test/monaco/editor_view/unicode_highlighter_widget_test.dart；SemiCodeEditor 已接入 UnicodeHighlighter 装饰渲染：option 值含 severity 解析、注释/字符串过滤（内置 tokenizer 上下文）、主题色 editorUnicodeHighlight.border/background、Upstream 语言默认覆盖（plaintext/diff 关闭 ambiguous/invisible）。缺口：1000+ 高亮时仅按上游抑制装饰、未显示 banner；hover 提示与排除命令未实现；OS/VS Code locale 未自动探测（宿主可传 UnicodeHighlighter 注入）。 |
+| 155 | `unusualLineTerminators` | implemented | test/monaco/editor_view/unusual_line_terminators_widget_test.dart；控制器检测/auto/off/prompt 确认服务、删除与 undo/选区映射，以及 SemiCodeEditor 内置提示对话框（Remove/Ignore、Escape/Enter、宿主 confirmation service/回调/onUnusualLineTerminatorsPrompt 覆盖）与 SemanticsService 公告已接入；上游 HEAD 删除 U+2028/U+2029 而非替换为 EOL。 |
 | 156 | `useShadowDOM` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 157 | `useTabStops` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 158 | `wordBreak` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
@@ -180,7 +180,7 @@ behaviour is wired.
 | 170 | `editorClassName` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 171 | `defaultColorDecorators` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 172 | `pixelRatio` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 173 | `tabFocusMode` | explicit exception | —（显式例外，无需行为测试）；Tab 捕获模式未实现；仅存值。 |
+| 173 | `tabFocusMode` | implemented | test/monaco/editor_view/tab_focus_mode_widget_test.dart；控制器有效状态（option || 全局 TabFocus）、editor.action.toggleTabFocusMode 命令/键位与 SemanticsService 公告；SemiCodeEditor/MonacoEditorView 的上下文键改由 controller.applyContextKeys 生成，Tab/Shift+Tab 在真实控件经 MonacoTabKeyBridge 路由（插入/缩进或 FocusTraversalGroup 移动焦点，可注入 onMoveFocus）。 |
 | 174 | `layoutInfo` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 175 | `wrappingInfo` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 176 | `wrappingIndent` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |

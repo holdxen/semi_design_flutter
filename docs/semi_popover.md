@@ -4,7 +4,7 @@
 
 ## API
 
-`SemiPopover({content, child, position: bottom, trigger: hover, showArrow: false, arrowStyle, arrowPointAtCenter: true, autoAdjustOverflow: true, spacing, mouseEnterDelay: 50ms, mouseLeaveDelay: 50ms, clickToHide: false, closeOnEsc: true, visible, onVisibleChange, onClickOutSide, onEscKeyDown, motion: true, zIndex: 1030, repositionKey, arrowBoundingOffsetY: 6})`。
+`SemiPopover({content, child, position: bottom, trigger: hover, showArrow: false, arrowStyle, arrowPointAtCenter: true, autoAdjustOverflow: true, spacing, mouseEnterDelay: 50ms, mouseLeaveDelay: 50ms, clickToHide: false, condition: true, closeOnEsc: true, visible, onVisibleChange, onClickOutSide, onEscKeyDown, afterClose, motion: true, zIndex: 1030, repositionKey, arrowBoundingOffsetY: 6})`。
 
 content `Widget`（上游 `content` 节点；函数式 `content({ initialFocusRef })` 未移植）。position `SemiTooltipPosition`（缺省 bottom）、trigger `SemiTooltipTrigger`（缺省 hover）。showArrow `bool`（缺省 false；上游 `showArrow ? <Arrow {...arrowProps} /> : false` 传节点，本地只支持 bool 并自绘双路径箭头）。arrowStyle `SemiPopoverArrowStyle({borderColor, backgroundColor, borderOpacity})`——Arrow.tsx `get(arrowStyle, 'borderColor', get(popStyle, 'borderColor',))` / `get(arrowStyle, 'backgroundColor', …)` 覆写两路径 fill、`get(arrowStyle, 'borderOpacity')` 合成 fringe 透明度（`popStyle` = 未移植的 `style` prop，缺省取 CSS fill token）。spacing `double?`（缺省 showArrow ? 10 : 4）。visible `bool?`（非空即受控，只经 onVisibleChange 报告请求）。arrowBoundingOffsetY 缺省 6（上游 `arrowBounding: numbers.ARROW_BOUNDING` 的 `offsetY: 6`，小触发物修正门限）。
 
@@ -104,7 +104,9 @@ rtl.scss 的 `direction: rtl`（卡片）由 Directionality 承担；无边距�
 - **arrowStyle.borderOpacity**：上游 `string | number` → `double?`（与 fringe fill alpha 相乘）。
 - **spacing**：上游 `number | {x, y}` → 仅标量。
 - **role / focus 系**：`role`（click/custom → dialog）、`guardFocus`、`returnFocusOnClose`、`disableFocusListener`、`disableArrowKeyDown` 未移植（shell 无 ARIA/焦点管理）。
-- **未移植 API**：`className`/`style`（外层布局承担）、`contentClassName`、`prefixCls`、`getPopupContainer`、`margin`、`stopPropagation`、`keepDOM`、`condition`、`afterClose`、`rePosKey` 命名为 `repositionKey`。
+- **未移植 API**：`className`/`style`（外层布局承担）、`contentClassName`、`prefixCls`、`getPopupContainer`、`margin`、`stopPropagation`、`keepDOM`、`rePosKey` 命名为 `repositionKey`。
+- **`condition`（已移植）**：为 false 时触发事件不会显示 Popover；受控 `visible`/custom 仍按 prop 显示。
+- **`afterClose`（已移植）**：转发给内置 `SemiTooltip`；离场动画结束/Overlay 移除后回调，`motion: false` 路径同样回调，组件 dispose 不回调。
 - **cancelText/okText**：上游 defaultProps 遗留（Popover 无消费方）→ 仅 HARDCODES 留档。
 - **`&-title` 钩子**：padding 8 + border-bottom 1px 上游亦无渲染方（内容侧 class 约定）→ 3 字段注释留档。
 - **主题补丁的溢出**：`SemiTooltipTheme` 补丁 ≈ 上游编译期变量遮蔽；差异是内容内嵌套 tooltip 也继承补丁（上游不影响嵌套 tooltip 的独立编译样式）。

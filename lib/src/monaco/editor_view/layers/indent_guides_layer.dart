@@ -92,10 +92,13 @@ class EditorIndentGuidesLayer extends EditorLayer {
     for (final IndentGuideRow row in rows) {
       if (!g.isLineVisible(row.lineNumber)) continue;
       final double top = g.lineTop(row.lineNumber);
-      final double bottom = top + g.lineHeight;
+      // Guides span the row's resolved height: a custom-height row (for example a
+      // taller decorated line) or a line shifted by a view zone above it must not
+      // stop at the default row height.
+      final double bottom = top + g.lineHeightFor(row.lineNumber);
       for (int i = 0; i < row.levels.length; i++) {
         final int column = row.levels[i];
-        final double x = g.columnLeft(column);
+        final double x = g.columnLeft(column, lineNumber: row.lineNumber);
         final bool isActive = row.activeLevel == i + 1;
         context.canvas.drawLine(
           Offset(x + lineWidth / 2, top),

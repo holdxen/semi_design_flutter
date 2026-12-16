@@ -31,12 +31,15 @@ void main() {
     controller.dispose();
   });
 
-  test('mixed commented lines are all commented rather than double-commented', () {
+  test('mixed commented and uncommented lines are all commented', () {
+    // Upstream `LineCommentCommand._analyzeLines`: in toggle mode a single
+    // uncommented line switches the whole payload to "add", so already
+    // commented lines get a second comment token.
     final MonacoEditorController controller =
         MonacoEditorController(text: '// a\nb', languageId: 'dart');
     controller.setSelections(<Selection>[Selection(1, 1, 2, 2)]);
     controller.executeCommand('editor.action.commentLine');
-    expect(controller.value, '// a\n// b');
+    expect(controller.value, '// // a\n// b');
     controller.dispose();
   });
 
@@ -45,7 +48,10 @@ void main() {
         MonacoEditorController(text: 'x', languageId: 'dart');
     controller.executeCommand('editor.action.addCommentLine');
     expect(controller.value, '// x');
+    // `ForceAdd` always inserts another line comment token.
     controller.executeCommand('editor.action.addCommentLine');
+    expect(controller.value, '// // x');
+    controller.executeCommand('editor.action.removeCommentLine');
     expect(controller.value, '// x');
     controller.executeCommand('editor.action.removeCommentLine');
     expect(controller.value, 'x');

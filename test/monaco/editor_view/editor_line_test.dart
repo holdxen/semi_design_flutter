@@ -270,6 +270,57 @@ void main() {
       await tester.pump();
       expect(box.scrollOffset, 20);
     });
+
+    testWidgets('a slot may carry the row height supplied by ViewLayout',
+        (WidgetTester tester) async {
+      // Fixed-height rows leave `height` null and use the container's
+      // `lineHeight`; WP3 P2's per-row heights use the same slot contract.
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: EditorLinesViewport(
+              lineHeight: _lineHeight,
+              scrollOffset: 0,
+              reversed: false,
+              children: <Widget>[
+                EditorLineSlot(
+                  offsetY: 0,
+                  height: 30,
+                  child: EditorLineWidget(
+                    line: const EditorLine(lineNumber: 1, text: 'tall'),
+                    style: _style,
+                    lineHeight: _lineHeight,
+                  ),
+                ),
+                EditorLineSlot(
+                  offsetY: 30,
+                  height: 12,
+                  child: EditorLineWidget(
+                    line: const EditorLine(lineNumber: 2, text: 'short'),
+                    style: _style,
+                    lineHeight: _lineHeight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final RenderEditorLinesViewport box =
+          tester.renderObject<RenderEditorLinesViewport>(
+              find.byType(EditorLinesViewport));
+      expect(box.size.height, 42, reason: '30px + 12px rows');
+      final RenderBox first = box.firstChild!;
+      final RenderBox second = box.childAfter(first)!;
+      expect(first.size.height, 30);
+      expect(second.size.height, 12);
+      expect((first.parentData! as EditorLineParentData).offsetY, 0);
+      expect((second.parentData! as EditorLineParentData).offsetY, 30);
+      expect(box.rowAt(const Offset(10, 35)), second);
+    });
   });
 
   group('EditorLinesViewport — painting', () {

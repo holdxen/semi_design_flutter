@@ -49,19 +49,27 @@ EditorKey? editorKeyFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.keyJ) return EditorKey.keyJ;
   if (key == LogicalKeyboardKey.keyK) return EditorKey.keyK;
   if (key == LogicalKeyboardKey.keyL) return EditorKey.keyL;
+  if (key == LogicalKeyboardKey.keyM) return EditorKey.keyM;
   if (key == LogicalKeyboardKey.keyN) return EditorKey.keyN;
   if (key == LogicalKeyboardKey.keyO) return EditorKey.keyO;
   if (key == LogicalKeyboardKey.keyP) return EditorKey.keyP;
+  if (key == LogicalKeyboardKey.keyT) return EditorKey.keyT;
   if (key == LogicalKeyboardKey.keyU) return EditorKey.keyU;
   if (key == LogicalKeyboardKey.keyV) return EditorKey.keyV;
   if (key == LogicalKeyboardKey.keyX) return EditorKey.keyX;
   if (key == LogicalKeyboardKey.slash) return EditorKey.slash;
+  if (key == LogicalKeyboardKey.comma) return EditorKey.comma;
+  if (key == LogicalKeyboardKey.period) return EditorKey.period;
   if (key == LogicalKeyboardKey.keyY) return EditorKey.keyY;
   if (key == LogicalKeyboardKey.keyZ) return EditorKey.keyZ;
   if (key == LogicalKeyboardKey.bracketLeft) return EditorKey.bracketLeft;
   if (key == LogicalKeyboardKey.bracketRight) return EditorKey.bracketRight;
   if (key == LogicalKeyboardKey.backslash) return EditorKey.backslash;
+  if (key == LogicalKeyboardKey.f1) return EditorKey.f1;
+  if (key == LogicalKeyboardKey.f2) return EditorKey.f2;
   if (key == LogicalKeyboardKey.f3) return EditorKey.f3;
+  if (key == LogicalKeyboardKey.f7) return EditorKey.f7;
+  if (key == LogicalKeyboardKey.f8) return EditorKey.f8;
   return null;
 }
 

@@ -1,0 +1,1233 @@
+// Command metadata shared by quick command (F1), quick help (`?`) and any
+// future command discovery UI.
+//
+// Monaco gets this information from editor actions (`EditorAction.label`,
+// `alias`, `precondition`, `kbOpts`) and the keybinding service. The Dart port
+// keeps the same information in one pure-Dart catalog so the widget layer does
+// not have to know command ids or titles:
+//
+//  * id       — the upstream command id passed to `controller.executeCommand`
+//  * title    — the human label shown in quick command/help
+//  * category — the group shown beside the label (and used for filtering)
+//  * aliases  — extra search terms (English labels, synonyms)
+//  * when     — optional Monaco-style context expression for availability
+//  * keybindingLabel — optional explicit label (otherwise derived from the
+//               default keymap by `monacoCommandKeybindingLabel`)
+//
+// The catalog deliberately contains no Flutter dependency. The widget owns the
+// platform OS, focus context and rendering.
+
+import 'context_key_service.dart';
+
+/// Command ids for quick-access actions handled by `SemiCodeEditor` itself
+/// rather than by a controller command handler.
+///
+/// `editor.action.quickCommand` is upstream's `GotoLineAction.ID`
+/// (`standaloneCommandsQuickAccess.ts`). `editor.action.quickHelp` is this
+/// port's equivalent of the `?` quick-access provider; it has no upstream
+/// editor action and is only a Dart UI action.
+abstract final class MonacoQuickAccessCommands {
+  static const String quickCommand = 'editor.action.quickCommand';
+  static const String quickHelp = 'editor.action.quickHelp';
+
+  /// Actions that `SemiCodeEditor` dispatches itself. They are advertised to
+  /// the overlay through the same metadata as controller commands, but are not
+  /// registered on the controller (so `controller.executeCommand` returns
+  /// false for them).
+  static const List<String> uiActionIds = <String>[quickCommand, quickHelp];
+}
+
+/// Static description of one editor command.
+class MonacoCommandMetadata {
+  const MonacoCommandMetadata({
+    required this.id,
+    required this.title,
+    required this.category,
+    this.aliases = const <String>[],
+    this.when,
+    this.keybindingLabel,
+    this.showInQuickAccess = true,
+  });
+
+  /// Command id passed to `MonacoEditorController.executeCommand`.
+  final String id;
+
+  /// Human-readable label shown in quick command and quick help.
+  final String title;
+
+  /// Group label (for example 导航, 编辑, 行操作).
+  final String category;
+
+  /// Additional search terms. English labels and common synonyms live here so
+  /// both Chinese and English queries find the command.
+  final List<String> aliases;
+
+  /// Optional Monaco-style `when` expression. Null means always available.
+  /// Evaluated against the editor's context keys; read-only editing commands
+  /// use `!editorReadonly`.
+  final String? when;
+
+  /// Optional explicit keybinding label. When null, quick command/help derive
+  /// one from the default keymap for the current platform.
+  final String? keybindingLabel;
+
+  /// Whether the command is worth listing in quick command/help.
+  ///
+  /// Internal commands that need a structured argument and cannot run from a
+  /// palette (for example `editor.action.applyTextEdits`) keep their metadata
+  /// but are hidden from both overlays.
+  final bool showInQuickAccess;
+
+  /// Evaluates [when] against [context]. A malformed expression is treated as
+  /// unavailable rather than crashing the keyboard path (same policy as
+  /// `KeybindingResolver`).
+  bool isAvailable(ContextKeyService context) {
+    final String? expression = when;
+    if (expression == null || expression.trim().isEmpty) return true;
+    try {
+      return context.evaluate(expression);
+    } on FormatException {
+      return false;
+    }
+  }
+}
+
+/// A command plus the catalog metadata.
+///
+/// The controller exposes registered commands as descriptors; the overlays
+/// combine those descriptors with quick-access UI actions and filter them.
+class MonacoCommandCatalog {
+  MonacoCommandCatalog(Iterable<MonacoCommandMetadata> descriptors)
+    : descriptors = List<MonacoCommandMetadata>.unmodifiable(descriptors) {
+    for (final MonacoCommandMetadata descriptor in this.descriptors) {
+      _byId[descriptor.id] = descriptor;
+    }
+  }
+
+  /// Built-in metadata for every command registered by the Dart controller
+  /// (including conditional formatting/clipboard commands and argument-only
+  /// commands that are hidden from quick access).
+  static final MonacoCommandCatalog builtIn = MonacoCommandCatalog(
+    _buildBuiltInDescriptors(),
+  );
+
+  final List<MonacoCommandMetadata> descriptors;
+  final Map<String, MonacoCommandMetadata> _byId =
+      <String, MonacoCommandMetadata>{};
+
+  MonacoCommandMetadata? metadataFor(String id) => _byId[id];
+
+  /// Keeps only descriptors that are executable, available in [context], and
+  /// visible in quick access.
+  ///
+  /// [availableIds] is the set of ids that currently have a handler. For the
+  /// widget that is `controller.registeredCommandIds` plus the quick-access UI
+  /// actions; for tests it can be any set. [includeHidden] can be used by
+  /// diagnostics to inspect commands with `showInQuickAccess == false`.
+  static List<MonacoCommandMetadata> availableCommands(
+    Iterable<MonacoCommandMetadata> descriptors, {
+    required Set<String> availableIds,
+    ContextKeyService? context,
+    bool includeHidden = false,
+  }) {
+    final ContextKeyService effective = context ?? ContextKeyService();
+    return descriptors
+        .where(
+          (MonacoCommandMetadata descriptor) =>
+              availableIds.contains(descriptor.id) &&
+              (includeHidden || descriptor.showInQuickAccess) &&
+              descriptor.isAvailable(effective),
+        )
+        .toList(growable: false);
+  }
+
+  /// Filters and orders [candidates] for quick command/help.
+  ///
+  /// Matching follows the standalone command palette closely enough to be
+  /// predictable:
+  ///  * the query is split on whitespace; every term must occur
+  ///    (case-insensitively) in the title, an alias, the category or the id;
+  ///  * an exact id match is always included because the id is one of the
+  ///    searched fields;
+  ///  * recently executed commands ([recentCommandIds], most recent first) are
+  ///    listed before untouched commands, then by title and id.
+  ///
+  /// Upstream's TF-IDF "similar commands" tier and match highlighting are not
+  /// ported; those differences are listed in the WP1/WP4-A report.
+  List<MonacoCommandMetadata> search(
+    String query, {
+    required Iterable<MonacoCommandMetadata> candidates,
+    List<String> recentCommandIds = const <String>[],
+  }) {
+    final String trimmed = query.trim();
+    final List<String> terms = trimmed.isEmpty
+        ? const <String>[]
+        : trimmed.toLowerCase().split(RegExp(r'\s+'));
+    final List<MonacoCommandMetadata> matches = <MonacoCommandMetadata>[];
+    for (final MonacoCommandMetadata descriptor in candidates) {
+      if (_matchesAll(descriptor, terms)) matches.add(descriptor);
+    }
+    final Map<String, int> recentIndex = <String, int>{
+      for (int i = 0; i < recentCommandIds.length; i++) recentCommandIds[i]: i,
+    };
+    final int untouched = recentCommandIds.length;
+    matches.sort((MonacoCommandMetadata a, MonacoCommandMetadata b) {
+      final int aRecent = recentIndex[a.id] ?? untouched;
+      final int bRecent = recentIndex[b.id] ?? untouched;
+      if (aRecent != bRecent) return aRecent.compareTo(bRecent);
+      final int title = a.title.compareTo(b.title);
+      if (title != 0) return title;
+      return a.id.compareTo(b.id);
+    });
+    return matches;
+  }
+
+  static bool _matchesAll(
+    MonacoCommandMetadata descriptor,
+    List<String> terms,
+  ) {
+    if (terms.isEmpty) return true;
+    final List<String> haystacks = <String>[
+      descriptor.title,
+      descriptor.category,
+      descriptor.id,
+      ...descriptor.aliases,
+    ].map((String value) => value.toLowerCase()).toList(growable: false);
+    for (final String term in terms) {
+      if (!haystacks.any((String value) => value.contains(term))) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+const String _nav = '导航';
+const String _selection = '选择';
+const String _edit = '编辑';
+const String _lines = '行操作';
+const String _transform = '转换';
+const String _multiCursor = '多光标';
+const String _clipboard = '剪贴板';
+const String _history = '历史';
+const String _format = '格式';
+const String _quickAccess = '命令面板';
+const String _appearance = '外观';
+const String _developer = '开发';
+
+/// Commands that mutate the document require `!editorReadonly`. Read-only safe
+/// commands (movement, selection, copy, cursor undo, ...) leave `when` null.
+const String _writable = '!editorReadonly';
+
+MonacoCommandMetadata _d(
+  String id,
+  String title,
+  String category, {
+  List<String> aliases = const <String>[],
+  String? when,
+  String? keybindingLabel,
+  bool showInQuickAccess = true,
+}) => MonacoCommandMetadata(
+  id: id,
+  title: title,
+  category: category,
+  aliases: aliases,
+  when: when,
+  keybindingLabel: keybindingLabel,
+  showInQuickAccess: showInQuickAccess,
+);
+
+List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
+  return <MonacoCommandMetadata>[
+    // --- Cursor movement -------------------------------------------------
+    _d(
+      'cursorLeft',
+      '向左移动光标',
+      _nav,
+      aliases: <String>['Cursor Left', 'Move Left', 'Left'],
+    ),
+    _d(
+      'cursorLeftSelect',
+      '向左扩展选区',
+      _selection,
+      aliases: <String>['Cursor Left Select', 'Extend Selection Left'],
+    ),
+    _d(
+      'cursorRight',
+      '向右移动光标',
+      _nav,
+      aliases: <String>['Cursor Right', 'Move Right', 'Right'],
+    ),
+    _d(
+      'cursorRightSelect',
+      '向右扩展选区',
+      _selection,
+      aliases: <String>['Cursor Right Select', 'Extend Selection Right'],
+    ),
+    _d(
+      'cursorUp',
+      '向上移动光标',
+      _nav,
+      aliases: <String>['Cursor Up', 'Move Up', 'Up'],
+    ),
+    _d(
+      'cursorUpSelect',
+      '向上扩展选区',
+      _selection,
+      aliases: <String>['Cursor Up Select', 'Extend Selection Up'],
+    ),
+    _d(
+      'cursorDown',
+      '向下移动光标',
+      _nav,
+      aliases: <String>['Cursor Down', 'Move Down', 'Down'],
+    ),
+    _d(
+      'cursorDownSelect',
+      '向下扩展选区',
+      _selection,
+      aliases: <String>['Cursor Down Select', 'Extend Selection Down'],
+    ),
+    _d(
+      'cursorHome',
+      '移到行首非空白',
+      _nav,
+      aliases: <String>['Cursor Home', 'Smart Home', 'First Non-Whitespace'],
+    ),
+    _d(
+      'cursorHomeSelect',
+      '选择到行首非空白',
+      _selection,
+      aliases: <String>['Cursor Home Select', 'Select to First Non-Whitespace'],
+    ),
+    _d(
+      'cursorLineStart',
+      '移到行首',
+      _nav,
+      aliases: <String>['Cursor Line Start', 'Go to Line Start', 'Home'],
+    ),
+    _d(
+      'cursorLineStartSelect',
+      '选择到行首',
+      _selection,
+      aliases: <String>['Cursor Line Start Select', 'Select to Line Start'],
+    ),
+    _d(
+      'cursorEnd',
+      '移到行尾',
+      _nav,
+      aliases: <String>['Cursor End', 'Go to Line End', 'End'],
+    ),
+    _d(
+      'cursorEndSelect',
+      '选择到行尾',
+      _selection,
+      aliases: <String>['Cursor End Select', 'Select to Line End'],
+    ),
+    _d(
+      'cursorLineEnd',
+      '移到行尾（行末）',
+      _nav,
+      aliases: <String>['Cursor Line End', 'Go to Line End'],
+    ),
+    _d(
+      'cursorLineEndSelect',
+      '选择到行尾（行末）',
+      _selection,
+      aliases: <String>['Cursor Line End Select', 'Select to Line End'],
+    ),
+    _d(
+      'cursorWordLeft',
+      '向左移动一个词',
+      _nav,
+      aliases: <String>['Cursor Word Left', 'Move Word Left'],
+    ),
+    _d(
+      'cursorWordLeftSelect',
+      '向左扩展一个词',
+      _selection,
+      aliases: <String>['Cursor Word Left Select', 'Select Word Left'],
+    ),
+    _d(
+      'cursorWordRight',
+      '向右移动一个词',
+      _nav,
+      aliases: <String>['Cursor Word Right', 'Move Word Right'],
+    ),
+    _d(
+      'cursorWordRightSelect',
+      '向右扩展一个词',
+      _selection,
+      aliases: <String>['Cursor Word Right Select', 'Select Word Right'],
+    ),
+    _d(
+      'cursorWordPartLeft',
+      '向左移动一个词段',
+      _nav,
+      aliases: <String>['Cursor Word Part Left', 'Move Word Part Left'],
+    ),
+    _d(
+      'cursorWordPartLeftSelect',
+      '向左扩展一个词段',
+      _selection,
+      aliases: <String>['Cursor Word Part Left Select'],
+    ),
+    _d(
+      'cursorWordPartStartLeft',
+      '移到词段开头',
+      _nav,
+      aliases: <String>['Cursor Word Part Start Left'],
+    ),
+    _d(
+      'cursorWordPartStartLeftSelect',
+      '选择到词段开头',
+      _selection,
+      aliases: <String>['Cursor Word Part Start Left Select'],
+    ),
+    _d(
+      'cursorWordPartRight',
+      '向右移动一个词段',
+      _nav,
+      aliases: <String>['Cursor Word Part Right', 'Move Word Part Right'],
+    ),
+    _d(
+      'cursorWordPartRightSelect',
+      '向右扩展一个词段',
+      _selection,
+      aliases: <String>['Cursor Word Part Right Select'],
+    ),
+    _d(
+      'cursorPageUp',
+      '向上翻页移动光标',
+      _nav,
+      aliases: <String>['Cursor Page Up', 'Page Up'],
+    ),
+    _d(
+      'cursorPageUpSelect',
+      '向上翻页扩展选区',
+      _selection,
+      aliases: <String>['Cursor Page Up Select', 'Select Page Up'],
+    ),
+    _d(
+      'cursorPageDown',
+      '向下翻页移动光标',
+      _nav,
+      aliases: <String>['Cursor Page Down', 'Page Down'],
+    ),
+    _d(
+      'cursorPageDownSelect',
+      '向下翻页扩展选区',
+      _selection,
+      aliases: <String>['Cursor Page Down Select', 'Select Page Down'],
+    ),
+    _d(
+      'cursorTop',
+      '移到文档开头',
+      _nav,
+      aliases: <String>['Cursor Top', 'Go to Top', 'Document Start'],
+    ),
+    _d(
+      'cursorTopSelect',
+      '选择到文档开头',
+      _selection,
+      aliases: <String>['Cursor Top Select', 'Select to Top'],
+    ),
+    _d(
+      'cursorBottom',
+      '移到文档末尾',
+      _nav,
+      aliases: <String>['Cursor Bottom', 'Go to Bottom', 'Document End'],
+    ),
+    _d(
+      'cursorBottomSelect',
+      '选择到文档末尾',
+      _selection,
+      aliases: <String>['Cursor Bottom Select', 'Select to Bottom'],
+    ),
+    _d(
+      'editor.action.jumpToBracket',
+      '跳转到匹配括号',
+      _nav,
+      aliases: <String>['Go to Bracket', 'Jump to Bracket', 'Matching Bracket'],
+    ),
+    _d(
+      'editor.action.wordHighlight.next',
+      '跳到下一个符号高亮',
+      _nav,
+      when: 'hasWordHighlights',
+      aliases: <String>[
+        'Go to Next Symbol Highlight',
+        'Word Highlight Next',
+        'Next Occurrence',
+      ],
+    ),
+    _d(
+      'editor.action.wordHighlight.prev',
+      '跳到上一个符号高亮',
+      _nav,
+      when: 'hasWordHighlights',
+      aliases: <String>[
+        'Go to Previous Symbol Highlight',
+        'Word Highlight Previous',
+        'Previous Occurrence',
+      ],
+    ),
+    _d(
+      'editor.action.wordHighlight.trigger',
+      '触发符号高亮',
+      _nav,
+      aliases: <String>['Trigger Symbol Highlight', 'Word Highlight Trigger'],
+    ),
+    // `contrib/gotoError/browser/gotoError.ts`:
+    //   * editor.action.marker.next/prev — single-file navigation,
+    //     Alt+F8 / Shift+Alt+F8;
+    //   * editor.action.marker.nextInFiles/prevInFiles — multi-file
+    //     navigation, F8 / Shift+F8;
+    //   * closeMarkersNavigation — Escape/Shift+Escape while the marker
+    //     navigation widget is visible (`markersNavigationVisible`).
+    // Upstream's action labels are "Go to Next/Previous Problem (Error,
+    // Warning, Info)" and "Go to Next/Previous Problem in Files (Error,
+    // Warning, Info)"; none of them carries a writable precondition.
+    _d(
+      'editor.action.marker.next',
+      '转到下一个问题',
+      _nav,
+      aliases: <String>[
+        'Go to Next Problem (Error, Warning, Info)',
+        'Go to Next Problem',
+        'Next Problem',
+        'Next Marker',
+        '下一个问题',
+      ],
+    ),
+    _d(
+      'editor.action.marker.prev',
+      '转到上一个问题',
+      _nav,
+      aliases: <String>[
+        'Go to Previous Problem (Error, Warning, Info)',
+        'Go to Previous Problem',
+        'Previous Problem',
+        'Previous Marker',
+        '上一个问题',
+      ],
+    ),
+    _d(
+      'editor.action.marker.nextInFiles',
+      '转到文件中的下一个问题',
+      _nav,
+      aliases: <String>[
+        'Go to Next Problem in Files (Error, Warning, Info)',
+        'Go to Next Problem in Files',
+        'Next Problem in Files',
+        '下一个问题（文件）',
+      ],
+    ),
+    _d(
+      'editor.action.marker.prevInFiles',
+      '转到文件中的上一个问题',
+      _nav,
+      aliases: <String>[
+        'Go to Previous Problem in Files (Error, Warning, Info)',
+        'Go to Previous Problem in Files',
+        'Previous Problem in Files',
+        '上一个问题（文件）',
+      ],
+    ),
+    _d(
+      'closeMarkersNavigation',
+      '关闭问题导航',
+      _nav,
+      when: 'markersNavigationVisible',
+      aliases: <String>[
+        'Close Markers Navigation',
+        'Close Problems Navigation',
+        '关闭问题导航浮层',
+      ],
+    ),
+    // `contrib/linkedEditing/browser/linkedEditing.ts`:
+    //   * editor.action.linkedEditing — label "Start Linked Editing",
+    //     precondition `writable && hasRenameProvider`; the context key is
+    //     `EditorContextKeys.hasRenameProvider` (`editorHasRenameProvider`).
+    //   * cancelLinkedEditingInput — only while `LinkedEditingInputVisible`;
+    //     no writable precondition upstream.
+    _d(
+      'editor.action.linkedEditing',
+      '开始链接编辑',
+      _edit,
+      when: '$_writable && editorHasRenameProvider',
+      aliases: <String>[
+        'Start Linked Editing',
+        'Linked Editing',
+        'Linked Editing Range',
+        '链接编辑',
+        '同步编辑',
+      ],
+    ),
+    _d(
+      'cancelLinkedEditingInput',
+      '取消链接编辑',
+      _edit,
+      when: 'LinkedEditingInputVisible',
+      aliases: <String>[
+        'Cancel Linked Editing',
+        'Cancel Linked Editing Input',
+        '取消链接编辑',
+      ],
+    ),
+
+    // --- Selection -------------------------------------------------------
+    _d(
+      'expandLineSelection',
+      '扩展行选区',
+      _selection,
+      aliases: <String>['Expand Line Selection', 'Select Line'],
+    ),
+    _d(
+      'editor.action.selectAll',
+      '全选',
+      _selection,
+      aliases: <String>['Select All'],
+    ),
+    _d(
+      'cancelSelection',
+      '取消选区',
+      _selection,
+      aliases: <String>['Cancel Selection', 'Collapse Selection'],
+    ),
+    // `contrib/anchorSelect`: all four commands carry no writable
+    // precondition upstream; the anchor commands are gated on the
+    // `selectionAnchorSet` context key.
+    _d(
+      'editor.action.setSelectionAnchor',
+      '设置选择锚点',
+      _selection,
+      aliases: <String>['Set Selection Anchor', 'Selection Anchor'],
+    ),
+    _d(
+      'editor.action.goToSelectionAnchor',
+      '跳转到选择锚点',
+      _nav,
+      when: 'selectionAnchorSet',
+      aliases: <String>['Go to Selection Anchor', 'Jump to Selection Anchor'],
+    ),
+    _d(
+      'editor.action.selectFromAnchorToCursor',
+      '从锚点选择到光标',
+      _selection,
+      when: 'selectionAnchorSet',
+      aliases: <String>[
+        'Select from Anchor to Cursor',
+        'Select Anchor to Cursor',
+      ],
+    ),
+    _d(
+      'editor.action.cancelSelectionAnchor',
+      '取消选择锚点',
+      _selection,
+      when: 'selectionAnchorSet',
+      aliases: <String>['Cancel Selection Anchor', 'Clear Selection Anchor'],
+    ),
+    _d(
+      'editor.action.addSelectionToNextFindMatch',
+      '添加到下一个匹配项',
+      _selection,
+      aliases: <String>['Add Selection to Next Find Match', 'Next Occurrence'],
+    ),
+    _d(
+      'editor.action.addSelectionToPreviousFindMatch',
+      '添加到上一个匹配项',
+      _selection,
+      aliases: <String>[
+        'Add Selection to Previous Find Match',
+        'Previous Occurrence',
+      ],
+    ),
+    _d(
+      'editor.action.selectHighlights',
+      '选中所有匹配项',
+      _selection,
+      aliases: <String>['Select All Occurrences', 'Select Highlights'],
+    ),
+    _d(
+      'editor.action.smartSelect.expand',
+      '扩展智能选区',
+      _selection,
+      aliases: <String>['Expand Selection', 'Smart Select Expand'],
+    ),
+    _d(
+      'editor.action.smartSelect.shrink',
+      '缩小智能选区',
+      _selection,
+      aliases: <String>['Shrink Selection', 'Smart Select Shrink'],
+    ),
+
+    // --- Multi-cursor ----------------------------------------------------
+    _d(
+      'removeSecondaryCursors',
+      '移除次级光标',
+      _multiCursor,
+      aliases: <String>['Remove Secondary Cursors', 'Single Cursor'],
+    ),
+    _d(
+      'editor.action.insertCursorAbove',
+      '在上方添加光标',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Add Cursor Above', 'Insert Cursor Above'],
+    ),
+    _d(
+      'editor.action.insertCursorBelow',
+      '在下方添加光标',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Add Cursor Below', 'Insert Cursor Below'],
+    ),
+    _d(
+      'editor.action.insertCursorAtEndOfEachLineSelected',
+      '在所选各行末尾添加光标',
+      _multiCursor,
+      aliases: <String>['Add Cursors to Line Ends', 'Cursor at Line Ends'],
+    ),
+    _d(
+      'cursorColumnSelectUp',
+      '向上扩展列选区',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Column Select Up'],
+    ),
+    _d(
+      'cursorColumnSelectDown',
+      '向下扩展列选区',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Column Select Down'],
+    ),
+    _d(
+      'cursorColumnSelectPageUp',
+      '向上翻页扩展列选区',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Column Select Page Up'],
+    ),
+    _d(
+      'cursorColumnSelectPageDown',
+      '向下翻页扩展列选区',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Column Select Page Down'],
+    ),
+    _d(
+      'cursorColumnSelectLeft',
+      '向左扩展列选区',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Column Select Left'],
+    ),
+    _d(
+      'cursorColumnSelectRight',
+      '向右扩展列选区',
+      _multiCursor,
+      when: _writable,
+      aliases: <String>['Column Select Right'],
+    ),
+    _d(
+      'cursorUndo',
+      '撤销光标更改',
+      _multiCursor,
+      aliases: <String>['Undo Cursor Change', 'Cursor Undo'],
+    ),
+    _d(
+      'cursorRedo',
+      '重做光标更改',
+      _multiCursor,
+      aliases: <String>['Redo Cursor Change', 'Cursor Redo'],
+    ),
+
+    // --- History ---------------------------------------------------------
+    _d('undo', '撤销', _history, when: _writable, aliases: <String>['Undo']),
+    _d('redo', '重做', _history, when: _writable, aliases: <String>['Redo']),
+
+    // --- Editing ---------------------------------------------------------
+    _d(
+      'editor.action.insertSnippet',
+      '插入代码片段',
+      _edit,
+      when: _writable,
+      aliases: <String>['Insert Snippet', 'Snippet'],
+      // The controller handler needs a snippet string or map argument; there
+      // is no snippet picker yet, so running this from a palette is a no-op.
+      showInQuickAccess: false,
+    ),
+    _d(
+      'deleteLeft',
+      '删除左侧字符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Delete Left', 'Backspace'],
+    ),
+    _d(
+      'deleteRight',
+      '删除右侧字符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Delete Right', 'Delete'],
+    ),
+    _d(
+      'deleteWordLeft',
+      '删除左侧一个词',
+      _edit,
+      when: _writable,
+      aliases: <String>['Delete Word Left'],
+    ),
+    _d(
+      'deleteWordRight',
+      '删除右侧一个词',
+      _edit,
+      when: _writable,
+      aliases: <String>['Delete Word Right'],
+    ),
+    _d(
+      'deleteWordPartLeft',
+      '删除左侧一个词段',
+      _edit,
+      when: _writable,
+      aliases: <String>['Delete Word Part Left'],
+    ),
+    _d(
+      'deleteWordPartRight',
+      '删除右侧一个词段',
+      _edit,
+      when: _writable,
+      aliases: <String>['Delete Word Part Right'],
+    ),
+    _d(
+      'tab',
+      '插入制表符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Tab', 'Indent'],
+    ),
+    _d(
+      'editor.action.insertNewline',
+      '插入换行',
+      _edit,
+      when: _writable,
+      aliases: <String>['Insert Newline', 'Enter', 'New Line'],
+    ),
+    // `contrib/insertFinalNewLine`: upstream action label "Insert Final New
+    // Line", writable precondition.
+    _d(
+      'editor.action.insertFinalNewLine',
+      '在文档末尾插入换行',
+      _lines,
+      when: _writable,
+      aliases: <String>[
+        'Insert Final New Line',
+        'Insert Final Newline',
+        'Final New Line',
+        '末尾换行',
+      ],
+    ),
+    // `contrib/inPlaceReplace/browser/inPlaceReplace.ts`:
+    //   * editor.action.inPlaceReplace.up — "Replace with Previous Value",
+    //     CtrlCmd+Shift+, (editorTextFocus, writable);
+    //   * editor.action.inPlaceReplace.down — "Replace with Next Value",
+    //     CtrlCmd+Shift+. (editorTextFocus, writable).
+    // Note the naming: `.up` moves to the *previous* value in the set and
+    // `.down` to the next one; the chord follows the list direction, not the
+    // action suffix.
+    _d(
+      'editor.action.inPlaceReplace.up',
+      '替换为上一个值',
+      _edit,
+      when: _writable,
+      aliases: <String>[
+        'Replace with Previous Value',
+        'In Place Replace Up',
+        'InPlaceReplace Up',
+        'Previous Value',
+        '上一个值',
+      ],
+    ),
+    _d(
+      'editor.action.inPlaceReplace.down',
+      '替换为下一个值',
+      _edit,
+      when: _writable,
+      aliases: <String>[
+        'Replace with Next Value',
+        'In Place Replace Down',
+        'InPlaceReplace Down',
+        'Next Value',
+        '下一个值',
+      ],
+    ),
+    _d(
+      'editor.action.commentLine',
+      '切换行注释',
+      _edit,
+      when: _writable,
+      aliases: <String>['Toggle Line Comment', 'Comment Line'],
+    ),
+    _d(
+      'editor.action.addCommentLine',
+      '添加行注释',
+      _edit,
+      when: _writable,
+      aliases: <String>['Add Line Comment'],
+    ),
+    _d(
+      'editor.action.removeCommentLine',
+      '移除行注释',
+      _edit,
+      when: _writable,
+      aliases: <String>['Remove Line Comment'],
+    ),
+    _d(
+      'editor.action.blockComment',
+      '切换块注释',
+      _edit,
+      when: _writable,
+      aliases: <String>['Toggle Block Comment', 'Block Comment'],
+    ),
+    _d(
+      'editor.action.duplicateSelection',
+      '复制选区',
+      _edit,
+      when: _writable,
+      aliases: <String>['Duplicate Selection', 'Duplicate'],
+    ),
+    _d(
+      'editor.action.transpose',
+      '交换光标两侧字符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Transpose'],
+    ),
+    _d(
+      'editor.action.transposeLetters',
+      '交换光标两侧字母',
+      _edit,
+      when: _writable,
+      aliases: <String>['Transpose Letters'],
+    ),
+    _d(
+      'editor.action.moveCarretLeftAction',
+      '左移选区一个字符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Move Selection Left', 'Move Caret Left'],
+    ),
+    _d(
+      'editor.action.moveCarretRightAction',
+      '右移选区一个字符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Move Selection Right', 'Move Caret Right'],
+    ),
+    // Corrected-spelling aliases of the two upstream ids above.
+    _d(
+      'editor.action.moveCaretLeftAction',
+      '左移选区一个字符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Move Selection Left', 'Move Caret Left'],
+    ),
+    _d(
+      'editor.action.moveCaretRightAction',
+      '右移选区一个字符',
+      _edit,
+      when: _writable,
+      aliases: <String>['Move Selection Right', 'Move Caret Right'],
+    ),
+    _d(
+      'editor.action.toggleOvertypeInsertMode',
+      '切换插入/覆盖模式',
+      _edit,
+      aliases: <String>['Toggle Overtype/Insert Mode', 'Overtype'],
+    ),
+    // Host-facing commands that require arguments; keep metadata for
+    // discovery but do not offer them as palette actions.
+    _d(
+      'editor.action.applyTextEdits',
+      '应用文本编辑',
+      _edit,
+      when: _writable,
+      aliases: <String>['Apply Text Edits'],
+      showInQuickAccess: false,
+    ),
+    _d(
+      'editor.action.dropText',
+      '插入拖放文本',
+      _edit,
+      when: _writable,
+      aliases: <String>['Drop Text', 'Insert Dropped Text'],
+      showInQuickAccess: false,
+    ),
+
+    // --- Line operations -------------------------------------------------
+    _d(
+      'editor.action.insertLineBefore',
+      '在上方插入行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Insert Line Above', 'Insert Line Before'],
+    ),
+    _d(
+      'editor.action.insertLineAfter',
+      '在下方插入行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Insert Line Below', 'Insert Line After'],
+    ),
+    _d(
+      'editor.action.indentLines',
+      '增加缩进',
+      _lines,
+      when: _writable,
+      aliases: <String>['Indent Lines'],
+    ),
+    _d(
+      'editor.action.outdentLines',
+      '减少缩进',
+      _lines,
+      when: _writable,
+      aliases: <String>['Outdent Lines'],
+    ),
+    _d(
+      'outdent',
+      '减少缩进',
+      _lines,
+      when: _writable,
+      aliases: <String>['Outdent'],
+    ),
+    _d(
+      'editor.action.deleteLines',
+      '删除行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Delete Lines'],
+    ),
+    _d(
+      'editor.action.moveLinesUpAction',
+      '上移行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Move Lines Up'],
+    ),
+    _d(
+      'editor.action.moveLinesDownAction',
+      '下移行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Move Lines Down'],
+    ),
+    _d(
+      'editor.action.copyLinesUpAction',
+      '向上复制行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Copy Lines Up'],
+    ),
+    _d(
+      'editor.action.copyLinesDownAction',
+      '向下复制行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Copy Lines Down'],
+    ),
+    _d(
+      'editor.action.joinLines',
+      '合并行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Join Lines'],
+    ),
+    _d(
+      'editor.action.sortLinesAscending',
+      '升序排序行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Sort Lines Ascending'],
+    ),
+    _d(
+      'editor.action.sortLinesDescending',
+      '降序排序行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Sort Lines Descending'],
+    ),
+    _d(
+      'editor.action.removeDuplicateLines',
+      '删除重复行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Delete Duplicate Lines', 'Remove Duplicate Lines'],
+    ),
+    _d(
+      'editor.action.reverseLines',
+      '反转行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Reverse Lines'],
+    ),
+
+    // --- Transformations -------------------------------------------------
+    _d(
+      'editor.action.transformToUppercase',
+      '转换为大写',
+      _transform,
+      when: _writable,
+      aliases: <String>['Transform to Uppercase', 'Uppercase'],
+    ),
+    _d(
+      'editor.action.transformToLowercase',
+      '转换为小写',
+      _transform,
+      when: _writable,
+      aliases: <String>['Transform to Lowercase', 'Lowercase'],
+    ),
+    _d(
+      'editor.action.transformToTitlecase',
+      '转换为标题式大小写',
+      _transform,
+      when: _writable,
+      aliases: <String>['Transform to Title Case', 'Titlecase'],
+    ),
+    _d(
+      'editor.action.transformToSnakecase',
+      '转换为蛇形命名',
+      _transform,
+      when: _writable,
+      aliases: <String>['Transform to Snake Case', 'snake_case'],
+    ),
+    _d(
+      'editor.action.transformToKebabcase',
+      '转换为短横线命名',
+      _transform,
+      when: _writable,
+      aliases: <String>['Transform to Kebab Case', 'kebab-case'],
+    ),
+    _d(
+      'editor.action.transformToCamelcase',
+      '转换为驼峰命名',
+      _transform,
+      when: _writable,
+      aliases: <String>['Transform to Camel Case', 'camelCase'],
+    ),
+    _d(
+      'editor.action.transformToPascalcase',
+      '转换为帕斯卡命名',
+      _transform,
+      when: _writable,
+      aliases: <String>['Transform to Pascal Case', 'PascalCase'],
+    ),
+
+    // --- Clipboard -------------------------------------------------------
+    _d(
+      'editor.action.clipboardCopyAction',
+      '复制',
+      _clipboard,
+      aliases: <String>['Copy', 'Clipboard Copy'],
+    ),
+    _d(
+      'editor.action.clipboardCutAction',
+      '剪切',
+      _clipboard,
+      when: _writable,
+      aliases: <String>['Cut', 'Clipboard Cut'],
+    ),
+    _d(
+      'editor.action.clipboardPasteAction',
+      '粘贴',
+      _clipboard,
+      when: _writable,
+      aliases: <String>['Paste', 'Clipboard Paste'],
+    ),
+
+    // --- Formatting (registered only with a formatting service) ----------
+    _d(
+      'editor.action.formatDocument',
+      '格式化文档',
+      _format,
+      when: _writable,
+      aliases: <String>['Format Document'],
+    ),
+    _d(
+      'editor.action.formatSelection',
+      '格式化选区',
+      _format,
+      when: _writable,
+      aliases: <String>['Format Selection'],
+    ),
+
+    // --- Appearance / standalone theme actions ---------------------------
+    // `standalone/browser/toggleHighContrast/toggleHighContrast.ts`: label
+    // "Toggle High Contrast Theme", no writable precondition.
+    _d(
+      'editor.action.toggleHighContrast',
+      '切换高对比度主题',
+      _appearance,
+      aliases: <String>[
+        'Toggle High Contrast Theme',
+        'Toggle High Contrast',
+        'High Contrast',
+        '高对比度',
+      ],
+    ),
+    // `contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts`: label
+    // "Toggle Tab Key Moves Focus", no precondition (so read-only editors can
+    // run it), default keybinding Ctrl+M (macOS Control+Shift+M).
+    _d(
+      'editor.action.toggleTabFocusMode',
+      '切换 Tab 键移动焦点',
+      _appearance,
+      aliases: <String>[
+        'Toggle Tab Key Moves Focus',
+        'Toggle Tab Focus Mode',
+        'Tab Moves Focus',
+        'Tab Focus Mode',
+        'Tab Trapping',
+        'Tab 焦点模式',
+        'Tab 移动焦点',
+      ],
+    ),
+    // `standalone/browser/inspectTokens/inspectTokens.ts`: label "Inspect
+    // Tokens", alias "Developer: Inspect Tokens", no precondition and no
+    // default keybinding upstream.
+    _d(
+      'editor.action.inspectTokens',
+      '检查 Token',
+      _developer,
+      aliases: <String>[
+        'Inspect Tokens',
+        'Developer: Inspect Tokens',
+        'Token Inspector',
+        'Tokens',
+        'Token 检查器',
+        '检查 Token',
+      ],
+    ),
+
+    // --- Quick access UI actions ----------------------------------------
+    _d(
+      MonacoQuickAccessCommands.quickCommand,
+      '显示并运行命令',
+      _quickAccess,
+      aliases: <String>[
+        'Command Palette',
+        'Show and Run Commands',
+        '命令面板',
+        'quickCommand',
+      ],
+    ),
+    _d(
+      MonacoQuickAccessCommands.quickHelp,
+      '显示快速帮助',
+      _quickAccess,
+      aliases: <String>['Quick Help', 'Help', '帮助', 'quickHelp'],
+      keybindingLabel: '?',
+    ),
+  ];
+}

@@ -110,8 +110,11 @@ class EditorViewCursorsLayer extends EditorLayer {
     final int line = selection.startLineNumber;
     if (!g.isLineVisible(line)) return;
 
-    final double left = g.columnLeft(selection.startColumn);
+    final double left = g.columnLeft(selection.startColumn, lineNumber: line);
     final double top = g.lineTop(line);
+    // The caret spans the row's resolved height: with a custom line height or a
+    // view zone above the line, `g.lineHeight` (the default) is not the row box.
+    final double rowHeight = g.lineHeightFor(line);
 
     final Paint paint = Paint()
       ..color = color
@@ -120,19 +123,19 @@ class EditorViewCursorsLayer extends EditorLayer {
     switch (style) {
       case EditorCursorStyle.line:
         context.canvas.drawRect(
-          Rect.fromLTWH(left, top, caretWidth, g.lineHeight),
+          Rect.fromLTWH(left, top, caretWidth, rowHeight),
           paint,
         );
       case EditorCursorStyle.lineThin:
         context.canvas.drawRect(
-          Rect.fromLTWH(left, top, caretWidth / 2, g.lineHeight),
+          Rect.fromLTWH(left, top, caretWidth / 2, rowHeight),
           paint,
         );
       case EditorCursorStyle.underline:
         context.canvas.drawRect(
           Rect.fromLTWH(
             left,
-            top + g.lineHeight - caretWidth,
+            top + rowHeight - caretWidth,
             g.charWidth,
             caretWidth,
           ),
@@ -142,14 +145,14 @@ class EditorViewCursorsLayer extends EditorLayer {
         context.canvas.drawRect(
           Rect.fromLTWH(
             left,
-            top + g.lineHeight - caretWidth / 2,
+            top + rowHeight - caretWidth / 2,
             g.charWidth,
             caretWidth / 2,
           ),
           paint,
         );
       case EditorCursorStyle.block:
-        final Rect block = Rect.fromLTWH(left, top, g.charWidth, g.lineHeight);
+        final Rect block = Rect.fromLTWH(left, top, g.charWidth, rowHeight);
         context.canvas.drawRect(block, paint);
         _paintGlyph(context, selection, block);
       case EditorCursorStyle.blockOutline:
@@ -158,7 +161,7 @@ class EditorViewCursorsLayer extends EditorLayer {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1;
         context.canvas.drawRect(
-          Rect.fromLTWH(left, top, g.charWidth, g.lineHeight),
+          Rect.fromLTWH(left, top, g.charWidth, rowHeight),
           stroke,
         );
     }

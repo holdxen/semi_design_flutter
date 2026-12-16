@@ -47,7 +47,12 @@ String _maskBasedSubstring(String str, List<bool> mask) {
 /// 对应 VSCode 测试里的 `assertAnswer`：把变更区间从两侧掩掉后，剩下的应当相等且
 /// 等于给定的公共子序列。
 void _assertAnswer(
-    String originalStr, String modifiedStr, List<DiffChange> changes, String answer) {
+  String originalStr,
+  String modifiedStr,
+  List<DiffChange> changes,
+  String answer, {
+  bool onlyLength = false,
+}) {
   final List<bool> originalMask = List<bool>.filled(originalStr.length, true);
   final List<bool> modifiedMask = List<bool>.filled(modifiedStr.length, true);
   for (final DiffChange change in changes) {
@@ -58,16 +63,44 @@ void _assertAnswer(
       modifiedMask[change.modifiedStart + j] = false;
     }
   }
-  expect(_maskBasedSubstring(originalStr, originalMask), answer);
-  expect(_maskBasedSubstring(modifiedStr, modifiedMask), answer);
+  final String originalAnswer = _maskBasedSubstring(originalStr, originalMask);
+  final String modifiedAnswer = _maskBasedSubstring(modifiedStr, modifiedMask);
+  if (onlyLength) {
+    expect(originalAnswer.length, answer.length);
+    expect(modifiedAnswer.length, answer.length);
+  } else {
+    expect(originalAnswer, answer);
+    expect(modifiedAnswer, answer);
+  }
 }
 
-void _lcsTest(String originalStr, String modifiedStr, String answerStr) {
+void _lcsInnerTest(String originalStr, String modifiedStr, String answerStr,
+    {bool onlyLength = false}) {
   final List<DiffChange> changes = LcsDiff(StringDiffSequence(originalStr),
           StringDiffSequence(modifiedStr))
       .computeDiff(false)
       .changes;
-  _assertAnswer(originalStr, modifiedStr, changes, answerStr);
+  _assertAnswer(originalStr, modifiedStr, changes, answerStr,
+      onlyLength: onlyLength);
+}
+
+/// 1:1 上游 `stringPower`。
+String _stringPower(String str, int power) {
+  String r = str;
+  for (int i = 0; i < power; i++) {
+    r += r;
+  }
+  return r;
+}
+
+/// 1:1 上游 `lcsTest`：单次全量校验 + 2..5 次方重复后按长度校验。
+void _lcsTest(String originalStr, String modifiedStr, String answerStr) {
+  _lcsInnerTest(originalStr, modifiedStr, answerStr);
+  for (int i = 2; i <= 5; i++) {
+    _lcsInnerTest(_stringPower(originalStr, i), _stringPower(modifiedStr, i),
+        _stringPower(answerStr, i),
+        onlyLength: true);
+  }
 }
 
 void main() {
@@ -195,24 +228,83 @@ void main() {
           <DiffChange>[DiffChange(0, 2, 0, 0)]);
     });
 
-    test('continue-processing predicate quit early', () {
+    test('using continue processing predicate to quit early', () {
       const String left = 'abcdef';
       const String right = 'abxxcyyydzzzzezzzzzzzzzzzzzzzzzzzzf';
 
-      for (final (int limit, String answer) in <(int, String)>[
-        (0, 'abf'),
-        (1, 'abcf'),
-        (2, 'abcdf'),
-        (3, 'abcdef'),
-      ]) {
-        final LcsDiff diff = LcsDiff(
-          StringDiffSequence(left),
-          StringDiffSequence(right),
-          (int leftIndex, int longestMatchSoFar) =>
-              longestMatchSoFar < limit,
-        );
-        _assertAnswer(left, right, diff.computeDiff(true).changes, answer);
-      }
+      // We use a long non-matching portion at the end of the right-side string, so the backwards tracking logic
+      // doesn't get there first.
+      int predicateCallCount = 0;
+      LcsDiff diff = LcsDiff(
+        StringDiffSequence(left),
+        StringDiffSequence(right),
+        (int leftIndex, int longestMatchSoFar) {
+          expect(predicateCallCount, 0);
+          predicateCallCount++;
+          expect(leftIndex, 1);
+          // cancel processing
+          return false;
+        },
+      );
+      List<DiffChange> changes = diff.computeDiff(true).changes;
+      expect(predicateCallCount, 1);
+      // Doesn't include 'c', 'd', or 'e', since we quit on the first request
+      _assertAnswer(left, right, changes, 'abf');
+
+      // Cancel after the first match ('c')
+      diff = LcsDiff(
+        StringDiffSequence(left),
+        StringDiffSequence(right),
+        (int leftIndex, int longestMatchSoFar) {
+          expect(longestMatchSoFar <= 1, isTrue); // We never see a match of length > 1
+          // Continue processing as long as there hasn't been a match made.
+          return longestMatchSoFar < 1;
+        },
+      );
+      changes = diff.computeDiff(true).changes;
+      _assertAnswer(left, right, changes, 'abcf');
+
+      // Cancel after the second match ('d')
+      diff = LcsDiff(
+        StringDiffSequence(left),
+        StringDiffSequence(right),
+        (int leftIndex, int longestMatchSoFar) {
+          expect(longestMatchSoFar <= 2, isTrue); // We never see a match of length > 2
+          // Continue processing as long as there hasn't been a match made.
+          return longestMatchSoFar < 2;
+        },
+      );
+      changes = diff.computeDiff(true).changes;
+      _assertAnswer(left, right, changes, 'abcdf');
+
+      // Cancel *one iteration* after the second match ('d')
+      bool hitSecondMatch = false;
+      diff = LcsDiff(
+        StringDiffSequence(left),
+        StringDiffSequence(right),
+        (int leftIndex, int longestMatchSoFar) {
+          expect(longestMatchSoFar <= 2, isTrue); // We never see a match of length > 2
+          final bool hitYet = hitSecondMatch;
+          hitSecondMatch = longestMatchSoFar > 1;
+          // Continue processing as long as there hasn't been a match made.
+          return !hitYet;
+        },
+      );
+      changes = diff.computeDiff(true).changes;
+      _assertAnswer(left, right, changes, 'abcdf');
+
+      // Cancel after the third and final match ('e')
+      diff = LcsDiff(
+        StringDiffSequence(left),
+        StringDiffSequence(right),
+        (int leftIndex, int longestMatchSoFar) {
+          expect(longestMatchSoFar <= 3, isTrue); // We never see a match of length > 3
+          // Continue processing as long as there hasn't been a match made.
+          return longestMatchSoFar < 3;
+        },
+      );
+      changes = diff.computeDiff(true).changes;
+      _assertAnswer(left, right, changes, 'abcdef');
     });
   });
 }

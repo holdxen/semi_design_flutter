@@ -2,9 +2,11 @@
 
 > **审计警示（2026-12-16）：** 本页是里程碑自评，**不是独立移植审计结论**。
 > 独立的阶段 1 审计见仓库根目录 `PORTING_AUDIT.md` 与
-> `PORTING_MONACO_MANIFEST.json`：Monaco 专项 84 条中 0 条 VERIFIED，
-> 25 MISSING / 33 PARTIAL / 1 APPROXIMATE / 24 UNVERIFIED / 1 NOT_APPLICABLE；现有测试只有回归基线，
-> 没有 Upstream 来源的验收测试。下文的“完成”不得再用于对外声明完整移植。
+> `PORTING_MONACO_MANIFEST.json`：Monaco 专项 86 条（84 行为项 + 2 support 库存项）中
+> 11 条 VERIFIED，0 MISSING / 48 PARTIAL / 1 APPROXIMATE / 23 UNVERIFIED / 1 NOT_APPLICABLE
+> （support 两项另计 UNVERIFIED）；已有 find 38、options 20、keybindings 20、diff 15、
+> tokenization 15 场景及 caret/line/wordPart 等 Upstream 行为测试，但多数条目仍以回归测试为主。
+> 下文的“完成”不得再用于对外声明完整移植。
 > 2026-12-16 用户确认：不要求 JS API 形状兼容；功能/行为等价仍是验收要求。
 
 > 最后更新：2026-12-16（M0–M7 完成，M8 部分；自动清单见 `options.md`/`commands.md`/`contribs.md`/`view_parts.md`/`providers.md`/`standalone_api.md`）。

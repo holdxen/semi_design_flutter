@@ -1,0 +1,166 @@
+// Diagnostics options, diagnostic records and marker conversion for JSON/JSONC.
+//
+// Mirrors the relevant parts of `vscode-json-languageservice`:
+//   * `DiagnosticsOptions` (`allowComments`, `comments`, `trailingCommas`,
+//     `validate`) — see `jsonLanguageTypes.d.ts` in the upstream package and
+//     `jsonValidation.js`.
+//   * `ErrorCode` numeric values (`jsonLanguageTypes.js`), which the Monaco
+//     diagnostics adapter turns into string marker codes.
+//   * Diagnostic ranges are 1-based (Monaco/Flutter coordinates); upstream LSP
+//     ranges are 0-based and shifted by one.
+//
+// Defaults:
+//   * `JsonDiagnosticsOptions.json`  = Monaco `jsonDefaults`: comments are
+//     errors, trailing commas are errors (see
+//     `monaco-editor/src/languages/features/json/register.ts`).
+//   * `JsonDiagnosticsOptions.jsonc` = VS Code json-language-features server
+//     defaults for `jsonc`: comments ignored, trailing commas warnings (see
+//     `extensions/json-language-features/server/src/jsonServer.ts`).
+//
+// Pure Dart: only depends on `Range` and the pure marker types.
+
+import '../../language/marker_service.dart';
+import '../../textbuffer/range.dart';
+
+/// Upstream `SeverityLevel` for the configurable diagnostic categories.
+enum JsonSeverity { error, warning, ignore }
+
+/// Diagnostic configuration, mirroring upstream `DiagnosticsOptions`.
+///
+/// [allowComments] only applies when [comments] is `null` (upstream: the
+/// explicit `comments` setting overrides `allowComments`).
+class JsonDiagnosticsOptions {
+  const JsonDiagnosticsOptions({
+    this.validate = true,
+    this.allowComments = true,
+    this.comments,
+    this.trailingCommas,
+  });
+
+  /// Whether validation runs at all.
+  final bool validate;
+
+  /// Whether comments are tolerated *unless* [comments] is set.
+  final bool allowComments;
+
+  /// Severity reported for comments; `null` means "use [allowComments]".
+  final JsonSeverity? comments;
+
+  /// Severity reported for trailing commas; `null` means error.
+  final JsonSeverity? trailingCommas;
+
+  /// Monaco `jsonDefaults` (allowComments=true, comments=error,
+  /// trailingCommas=error).
+  static const JsonDiagnosticsOptions json = JsonDiagnosticsOptions(
+    allowComments: true,
+    comments: JsonSeverity.error,
+    trailingCommas: JsonSeverity.error,
+  );
+
+  /// VS Code `jsonc` server defaults (comments ignored, trailing commas
+  /// warnings). `allowComments: true` keeps the raw parser lenient; the
+  /// explicit `comments: ignore` is what actually suppresses comment errors.
+  static const JsonDiagnosticsOptions jsonc = JsonDiagnosticsOptions(
+    allowComments: true,
+    comments: JsonSeverity.ignore,
+    trailingCommas: JsonSeverity.warning,
+  );
+
+  static const Object _unset = Object();
+
+  JsonDiagnosticsOptions copyWith({
+    bool? validate,
+    bool? allowComments,
+    Object? comments = _unset,
+    Object? trailingCommas = _unset,
+  }) {
+    return JsonDiagnosticsOptions(
+      validate: validate ?? this.validate,
+      allowComments: allowComments ?? this.allowComments,
+      comments: identical(comments, _unset)
+          ? this.comments
+          : comments as JsonSeverity?,
+      trailingCommas: identical(trailingCommas, _unset)
+          ? this.trailingCommas
+          : trailingCommas as JsonSeverity?,
+    );
+  }
+}
+
+/// Upstream `ErrorCode` numeric values used by the JSON service.
+abstract final class JsonErrorCode {
+  static const int undefined = 0;
+
+  // Scanner errors.
+  static const int unexpectedEndOfComment = 257;
+  static const int unexpectedEndOfString = 258;
+  static const int unexpectedEndOfNumber = 259;
+  static const int invalidUnicode = 260;
+  static const int invalidEscapeCharacter = 261;
+  static const int invalidCharacter = 262;
+
+  // Parser errors.
+  static const int propertyExpected = 513;
+  static const int commaExpected = 514;
+  static const int colonExpected = 515;
+  static const int valueExpected = 516;
+  static const int commaOrCloseBracketExpected = 517;
+  static const int commaOrCloseBraceExpected = 518;
+  static const int trailingComma = 519;
+  static const int duplicateKey = 520;
+  static const int commentNotPermitted = 521;
+  static const int propertyKeysMustBeDoublequoted = 528;
+}
+
+/// One validation problem, mirroring upstream `jsonService.Diagnostic` with the
+/// coordinates converted to this package's 1-based [Range].
+class JsonDiagnostic {
+  const JsonDiagnostic({
+    required this.range,
+    required this.severity,
+    required this.message,
+    required this.code,
+    this.source,
+  });
+
+  final Range range;
+  final MarkerSeverity severity;
+  final String message;
+
+  /// Upstream numeric `ErrorCode`; `0` is the upstream `Undefined` code.
+  final int code;
+
+  /// Upstream `Diagnostic.source`. Syntax errors carry the document language
+  /// id (`json`/`jsonc`); comment errors and duplicate-key warnings are created
+  /// without a source upstream, so they stay `null` here too.
+  final String? source;
+
+  JsonDiagnostic copyWith({MarkerSeverity? severity, String? source}) {
+    return JsonDiagnostic(
+      range: range,
+      severity: severity ?? this.severity,
+      message: message,
+      code: code,
+      source: source ?? this.source,
+    );
+  }
+
+  /// Converts to [MarkerData] the way Monaco's `DiagnosticsAdapter` does:
+  /// numeric codes become strings, the range stays 1-based, and [source] is
+  /// passed through.
+  MarkerData toMarkerData() {
+    return MarkerData(
+      range: range,
+      severity: severity,
+      message: message,
+      source: source,
+      code: '$code',
+    );
+  }
+
+  @override
+  String toString() =>
+      'JsonDiagnostic(${range.startLineNumber}:${range.startColumn}-'
+      '${range.endLineNumber}:${range.endColumn}, ${severity.name}, '
+      'code $code, "$message")';
+}

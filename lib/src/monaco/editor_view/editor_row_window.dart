@@ -5,16 +5,17 @@
 // creates elements only for that window plus a small overscan band, so a 100k-line
 // file lays out ~50 rows.
 //
-// This file is the pure algorithm: given metrics, scroll offset and viewport size,
-// produce the row range to materialise. It is separate from the widget so the
-// arithmetic can be tested without a render tree — and so a later GPU/scrolling
-// path can reuse it.
+// `EditorRowWindow` is the pure value object for the row range to materialise.
+// Its arithmetic now lives in `ViewLayout` (the single vertical authority); the
+// `computeRowWindow` entry point is kept as a compatibility wrapper and simply
+// asks a `ViewLayout`, so old call sites and the viewport cannot disagree.
 //
 // The overscan exists because of sub-pixel scrolling: while a row is half scrolled
 // into view its neighbours must already be built, otherwise a fling shows a blank
 // band at the edge before the next frame catches up.
 
 import 'editor_line_metrics.dart';
+import 'view_layout.dart';
 
 /// The row window to materialise.
 class EditorRowWindow {
@@ -27,6 +28,7 @@ class EditorRowWindow {
     required this.scrollTop,
     required this.viewportHeight,
     required this.lineHeight,
+    this.paddingTop = 0,
   });
 
   /// First row a user can see (1-based, inclusive).
@@ -46,6 +48,9 @@ class EditorRowWindow {
   final double viewportHeight;
   final double lineHeight;
 
+  /// `editor.padding.top`, included in [builtTop]/[builtBottom].
+  final double paddingTop;
+
   /// Rows a user can see.
   int get visibleCount => lastVisible - firstVisible + 1;
 
@@ -57,10 +62,20 @@ class EditorRowWindow {
       lineNumber >= firstBuilt && lineNumber <= lastBuilt;
 
   /// Content-space top edge of [firstBuilt].
-  double get builtTop => (firstBuilt - 1) * lineHeight;
+  double get builtTop => ViewLayout.fixedRowTop(
+    paddingTop: paddingTop,
+    lineHeight: lineHeight,
+    viewLineNumber: firstBuilt,
+  );
 
   /// Content-space top edge just past [lastBuilt].
-  double get builtBottom => lastBuilt * lineHeight;
+  double get builtBottom =>
+      ViewLayout.fixedRowTop(
+        paddingTop: paddingTop,
+        lineHeight: lineHeight,
+        viewLineNumber: lastBuilt,
+      ) +
+      lineHeight;
 
   @override
   String toString() =>
@@ -73,38 +88,24 @@ class EditorRowWindow {
 /// [overscanRows] is the number of extra rows built on each side. Monaco's
 /// equivalent is baked into `ViewLines`'s renderer pooling; two rows is enough for
 /// 60fps flings and keeps the element count small.
+///
+/// Compatibility entry point: it delegates to [ViewLayout], which owns the
+/// visible-range and built-band arithmetic. Production code builds a `ViewLayout`
+/// once per frame and reads `layout.window_`; this function exists so tests and
+/// external callers that still pass metrics + scroll keep working unchanged.
 EditorRowWindow computeRowWindow({
   required EditorLineMetrics metrics,
   required double scrollTop,
   required double viewportHeight,
   required int totalLines,
   int overscanRows = 1,
-}) {
-  final ({int startLineNumber, int endLineNumber}) visible = metrics
-      .visibleRowRange(
-        scrollTop: scrollTop,
-        viewportHeight: viewportHeight,
-        totalLines: totalLines,
-      );
-
-  final int firstBuilt = visible.startLineNumber - overscanRows < 1
-      ? 1
-      : visible.startLineNumber - overscanRows;
-  final int lastBuilt = visible.endLineNumber + overscanRows > totalLines
-      ? totalLines
-      : visible.endLineNumber + overscanRows;
-
-  return EditorRowWindow(
-    firstVisible: visible.startLineNumber,
-    lastVisible: visible.endLineNumber,
-    firstBuilt: firstBuilt,
-    lastBuilt: lastBuilt,
-    totalLines: totalLines,
-    scrollTop: scrollTop,
-    viewportHeight: viewportHeight,
-    lineHeight: metrics.lineHeight,
-  );
-}
+}) => ViewLayout.forRowCount(
+  metrics: metrics,
+  viewLineCount: totalLines,
+  scrollTop: scrollTop,
+  viewportHeight: viewportHeight,
+  overscanRows: overscanRows,
+).window_;
 
 /// Whether a scroll change is large enough to need a new window.
 ///

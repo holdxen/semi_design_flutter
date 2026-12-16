@@ -42,6 +42,18 @@ flutter:
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 
+  # Codicon icon font used by the Monaco port (`lib/src/monaco/codicon/`).
+  # The font file is byte-identical to `@vscode/codicons@0.0.46-21/22`
+  # (`dist/codicon.ttf`, fontVersion 1.15) as bundled with Monaco 0.57.0; the
+  # Dart mapping is generated from VS Code HEAD `codiconsLibrary`/`codiconsDerived`
+  # (789 names / 658 code points), filtered to the 742 names / 611 code points
+  # that have glyphs in this font. See `assets/fonts/README.md` for provenance,
+  # license, the 47 unavailable HEAD code points and how zero-tofu is verified.
+  fonts:
+    - family: codicon
+      fonts:
+        - asset: assets/fonts/codicon.ttf
+
   # To add custom fonts to your package, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a
   # "family" key with the font family name, and a "fonts" key with a

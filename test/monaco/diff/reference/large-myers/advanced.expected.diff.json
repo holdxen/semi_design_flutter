@@ -1,0 +1,195 @@
+{
+	"diffs": [
+		{
+			"originalRange": "[1,1)",
+			"modifiedRange": "[1,4)",
+			"innerChanges": [
+				{
+					"originalRange": "[1,1 -> 1,1]",
+					"modifiedRange": "[1,1 -> 4,1]"
+				}
+			]
+		},
+		{
+			"originalRange": "[101,106)",
+			"modifiedRange": "[104,104)",
+			"innerChanges": [
+				{
+					"originalRange": "[101,1 -> 106,1]",
+					"modifiedRange": "[104,1 -> 104,1]"
+				}
+			]
+		},
+		{
+			"originalRange": "[206,211)",
+			"modifiedRange": "[204,209)",
+			"innerChanges": [
+				{
+					"originalRange": "[206,9 -> 206,10]",
+					"modifiedRange": "[204,9 -> 204,10]"
+				},
+				{
+					"originalRange": "[206,25 -> 206,26]",
+					"modifiedRange": "[204,25 -> 204,26]"
+				},
+				{
+					"originalRange": "[206,36 -> 206,36]",
+					"modifiedRange": "[204,36 -> 204,43]"
+				},
+				{
+					"originalRange": "[206,39 -> 206,40]",
+					"modifiedRange": "[204,46 -> 204,47]"
+				},
+				{
+					"originalRange": "[206,43 -> 206,50]",
+					"modifiedRange": "[204,50 -> 204,57]"
+				},
+				{
+					"originalRange": "[206,54 -> 206,55]",
+					"modifiedRange": "[204,61 -> 204,62]"
+				},
+				{
+					"originalRange": "[207,9 -> 207,10]",
+					"modifiedRange": "[205,9 -> 205,10]"
+				},
+				{
+					"originalRange": "[207,25 -> 207,26]",
+					"modifiedRange": "[205,25 -> 205,26]"
+				},
+				{
+					"originalRange": "[207,36 -> 207,36]",
+					"modifiedRange": "[205,36 -> 205,43]"
+				},
+				{
+					"originalRange": "[207,39 -> 207,40]",
+					"modifiedRange": "[205,46 -> 205,47]"
+				},
+				{
+					"originalRange": "[207,43 -> 207,50]",
+					"modifiedRange": "[205,50 -> 205,57]"
+				},
+				{
+					"originalRange": "[207,54 -> 207,55]",
+					"modifiedRange": "[205,61 -> 205,62]"
+				},
+				{
+					"originalRange": "[208,9 -> 208,10]",
+					"modifiedRange": "[206,9 -> 206,10]"
+				},
+				{
+					"originalRange": "[208,25 -> 208,26]",
+					"modifiedRange": "[206,25 -> 206,26]"
+				},
+				{
+					"originalRange": "[208,36 -> 208,36]",
+					"modifiedRange": "[206,36 -> 206,43]"
+				},
+				{
+					"originalRange": "[208,39 -> 208,40]",
+					"modifiedRange": "[206,46 -> 206,47]"
+				},
+				{
+					"originalRange": "[208,43 -> 208,50]",
+					"modifiedRange": "[206,50 -> 206,57]"
+				},
+				{
+					"originalRange": "[208,54 -> 208,55]",
+					"modifiedRange": "[206,61 -> 206,62]"
+				},
+				{
+					"originalRange": "[209,9 -> 209,10]",
+					"modifiedRange": "[207,9 -> 207,10]"
+				},
+				{
+					"originalRange": "[209,25 -> 209,26]",
+					"modifiedRange": "[207,25 -> 207,26]"
+				},
+				{
+					"originalRange": "[209,36 -> 209,36]",
+					"modifiedRange": "[207,36 -> 207,43]"
+				},
+				{
+					"originalRange": "[209,39 -> 209,40]",
+					"modifiedRange": "[207,46 -> 207,47]"
+				},
+				{
+					"originalRange": "[209,43 -> 209,50]",
+					"modifiedRange": "[207,50 -> 207,57]"
+				},
+				{
+					"originalRange": "[209,54 -> 209,55]",
+					"modifiedRange": "[207,61 -> 207,62]"
+				},
+				{
+					"originalRange": "[210,9 -> 210,10]",
+					"modifiedRange": "[208,9 -> 208,10]"
+				},
+				{
+					"originalRange": "[210,25 -> 210,26]",
+					"modifiedRange": "[208,25 -> 208,26]"
+				},
+				{
+					"originalRange": "[210,36 -> 210,36]",
+					"modifiedRange": "[208,36 -> 208,43]"
+				},
+				{
+					"originalRange": "[210,39 -> 210,40]",
+					"modifiedRange": "[208,46 -> 208,47]"
+				},
+				{
+					"originalRange": "[210,43 -> 210,50]",
+					"modifiedRange": "[208,50 -> 208,57]"
+				},
+				{
+					"originalRange": "[210,54 -> 210,55]",
+					"modifiedRange": "[208,61 -> 208,62]"
+				}
+			]
+		},
+		{
+			"originalRange": "[306,316)",
+			"modifiedRange": "[304,304)",
+			"innerChanges": [
+				{
+					"originalRange": "[306,1 -> 316,1]",
+					"modifiedRange": "[304,1 -> 304,1]"
+				}
+			]
+		},
+		{
+			"originalRange": "[526,526)",
+			"modifiedRange": "[514,524)",
+			"innerChanges": [
+				{
+					"originalRange": "[526,1 -> 526,1]",
+					"modifiedRange": "[514,1 -> 524,1]"
+				}
+			]
+		},
+		{
+			"originalRange": "[653,656)",
+			"modifiedRange": "[651,654)",
+			"innerChanges": [
+				{
+					"originalRange": "[653,58 -> 653,58 EOL]",
+					"modifiedRange": "[651,58 -> 651,70 EOL]"
+				},
+				{
+					"originalRange": "[654,58 -> 654,58 EOL]",
+					"modifiedRange": "[652,58 -> 652,70 EOL]"
+				},
+				{
+					"originalRange": "[655,58 -> 655,58 EOL]",
+					"modifiedRange": "[653,58 -> 653,70 EOL]"
+				}
+			]
+		}
+	],
+	"moves": [
+		{
+			"originalRange": "[306,316)",
+			"modifiedRange": "[514,524)",
+			"changes": []
+		}
+	]
+}

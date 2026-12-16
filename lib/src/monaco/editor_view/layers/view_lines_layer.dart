@@ -85,7 +85,8 @@ class EditorViewLinesLayer extends EditorLayer
       for (int line = g.firstVisibleLine; line <= last; line++) {
         final String content = context.document.getLineContent(line);
         final double top = g.lineTop(line);
-        if (top + g.lineHeight < 0 || top > g.viewport.height) continue;
+        final double rowHeight = g.lineHeightFor(line);
+        if (top + rowHeight < 0 || top > g.viewport.height) continue;
 
         if (content.isEmpty) {
           _cache.remove(line);

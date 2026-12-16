@@ -14,14 +14,25 @@
 //    the Document reports post-edit/undo selection in its content event.
 
 import 'dart:async';
+import 'dart:math' as math;
 
+import '../commands/command_catalog.dart';
+import '../commands/context_key_service.dart';
 import '../language/auto_closing.dart' as auto_closing;
+import '../language/document_highlight.dart';
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
+import '../language/linked_editing.dart';
+import '../language/marker_service.dart';
+import '../language/rename.dart';
 import '../language/snippet_session.dart';
 import '../editor_view/bracket_matcher.dart';
+import '../editor_view/monaco_builtin_themes.dart' show MonacoThemes;
 import '../editor_view/view_model.dart';
+import '../textbuffer/decorations.dart' show DecorationSpec;
 import '../textbuffer/document.dart';
+import '../textbuffer/interval_tree.dart'
+    show DecorationOptionsLike, TrackedRangeStickiness;
 import '../textbuffer/model_types.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
@@ -36,7 +47,14 @@ import 'caret_operations.dart';
 import 'cursor_collection.dart';
 import 'cursor_movement.dart';
 import 'editor_options.dart';
+import 'in_place_replace.dart';
+import 'insert_final_new_line.dart';
 import 'line_selection.dart' as line_selection;
+import 'linked_editing.dart';
+import 'marker_navigation.dart';
+import 'tab_focus_mode.dart';
+import 'unusual_line_terminators.dart';
+import 'word_highlighter.dart';
 import 'word_part_operations.dart';
 
 /// A controller change notification. At least one flag is true.
@@ -46,6 +64,9 @@ final class MonacoEditorChange {
     this.selection = false,
     this.options = false,
     this.language = false,
+    this.decorations = false,
+    this.markers = false,
+    this.inspectTokens = false,
     this.userInitiated = false,
   });
 
@@ -53,6 +74,23 @@ final class MonacoEditorChange {
   final bool selection;
   final bool options;
   final bool language;
+
+  /// Editor decorations changed without a content/selection change: the
+  /// selection anchor was set, moved or cancelled, or the word highlighter
+  /// finished (or cleared) an occurrence query. Views repaint on this flag;
+  /// it is the Dart equivalent of Monaco's `onDidChangeDecorations`.
+  final bool decorations;
+
+  /// Marker navigation state changed without a content/selection change: the
+  /// marker popup was shown, updated or closed (`contrib/gotoError`). Views
+  /// repaint the marker navigation widget on this flag.
+  final bool markers;
+
+  /// Token inspector state changed without a content/selection change: the
+  /// `editor.action.inspectTokens` overlay was opened or closed
+  /// (`standalone/browser/inspectTokens`). Views repaint the token inspector
+  /// on this flag.
+  final bool inspectTokens;
 
   /// True when the change was produced by a command dispatched through
   /// [executeCommand] (keyboard input, actions), false for programmatic
@@ -63,7 +101,8 @@ final class MonacoEditorChange {
   String toString() =>
       'MonacoEditorChange(content: $content, '
       'selection: $selection, options: $options, language: $language, '
-      'userInitiated: $userInitiated)';
+      'decorations: $decorations, markers: $markers, '
+      'inspectTokens: $inspectTokens, userInitiated: $userInitiated)';
 }
 
 typedef MonacoEditorListener = void Function(MonacoEditorChange change);
@@ -82,6 +121,18 @@ abstract interface class MonacoEditorController {
     LanguageConfigurationRegistry? languageConfigurations,
     DocumentFormattingService? formattingService,
     DocumentRangeFormattingService? rangeFormattingService,
+    DocumentHighlightService? documentHighlightService,
+    LinkedEditingRangeService? linkedEditingRangeService,
+    RenameService? renameService,
+    String? documentName,
+    MarkerService? markerService,
+    MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
+    Iterable<Object> Function()? markerModelsProvider,
+    void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    UnusualLineTerminatorsConfirmationService?
+    unusualLineTerminatorsConfirmationService,
+    void Function(UnusualLineTerminatorsPrompt prompt)?
+    onUnusualLineTerminatorsPrompt,
   }) {
     return _MonacoEditorController(
       text: text,
@@ -92,6 +143,17 @@ abstract interface class MonacoEditorController {
       languageConfigurations: languageConfigurations,
       formattingService: formattingService,
       rangeFormattingService: rangeFormattingService,
+      documentHighlightService: documentHighlightService,
+      linkedEditingRangeService: linkedEditingRangeService,
+      renameService: renameService,
+      documentName: documentName,
+      markerService: markerService,
+      markerNavigationOrder: markerNavigationOrder,
+      markerModelsProvider: markerModelsProvider,
+      onOpenMarkerDocument: onOpenMarkerDocument,
+      unusualLineTerminatorsConfirmationService:
+          unusualLineTerminatorsConfirmationService,
+      onUnusualLineTerminatorsPrompt: onUnusualLineTerminatorsPrompt,
     );
   }
 
@@ -105,6 +167,11 @@ abstract interface class MonacoEditorController {
 
   String get languageId;
   set languageId(String value);
+
+  /// Basename of the document (for example `main.dart`), or `Untitled`.
+  /// Mirrors upstream `basename(model.uri)` used by the marker navigation
+  /// widget title.
+  String get documentBaseName;
 
   /// Effective language configuration for [languageId], if any (M3).
   LanguageConfiguration? get languageConfiguration;
@@ -131,6 +198,289 @@ abstract interface class MonacoEditorController {
   /// View projection used by wrapped-line movement. Supplied by the hosting
   /// widget; pure-headless controllers leave it null.
   void attachViewModel(ViewModel? viewModel);
+
+  /// View hooks used by `cursorUndo`/`cursorRedo` to record and restore the
+  /// viewport scroll offset, matching upstream `CursorUndoRedoController`
+  /// (`StackElement` stores `scrollTop`/`scrollLeft`). Supplied by the hosting
+  /// view; headless controllers leave the callbacks unset.
+  void attachCursorHistoryScroll({
+    double Function()? readTop,
+    double Function()? readLeft,
+    void Function(double scrollTop, double scrollLeft)? restore,
+  });
+
+  // --- Selection anchor (`contrib/anchorSelect`) ---------------------------
+
+  /// The selection anchor position, or null when no anchor is set.
+  ///
+  /// Mirrors upstream `getDecorationRange(decorationId)` for the
+  /// `selection-anchor` decoration: content edits move the anchor through the
+  /// model's tracked-range stickiness
+  /// (`TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges`).
+  Position? get selectionAnchor;
+
+  /// Mirrors the `selectionAnchorSet` context key.
+  bool get selectionAnchorSet;
+
+  /// `editor.action.setSelectionAnchor`: remembers the primary cursor position.
+  void setSelectionAnchor();
+
+  /// `editor.action.goToSelectionAnchor`: collapses the cursor onto the anchor.
+  void goToSelectionAnchor();
+
+  /// `editor.action.selectFromAnchorToCursor`: selects from the anchor to the
+  /// primary cursor and clears the anchor.
+  void selectFromAnchorToCursor();
+
+  /// `editor.action.cancelSelectionAnchor`: removes the anchor.
+  void cancelSelectionAnchor();
+
+  // --- Word highlighter (`contrib/wordHighlighter`) ------------------------
+
+  /// Document-highlight providers and occurrence querying for this editor.
+  DocumentHighlightService get documentHighlightService;
+  set documentHighlightService(DocumentHighlightService value);
+
+  /// Replaces the highlight service; null restores the built-in default.
+  void attachDocumentHighlightService(DocumentHighlightService? service);
+
+  /// The word highlighter state (`highlights`, `currentWord`, `trigger`, ...).
+  WordHighlighter get wordHighlighter;
+
+  /// Mirrors the `hasWordHighlights` context key.
+  bool get hasWordHighlights;
+
+  /// Occurrent ranges currently highlighted under the primary cursor.
+  List<DocumentHighlight> get wordHighlights;
+
+  /// Stops word highlighting and drops any in-flight query.
+  void stopWordHighlighting();
+
+  /// Re-queries occurrences at the primary cursor; completes when the query
+  /// (and its optional delay) has settled.
+  Future<void> refreshWordHighlights();
+
+  // --- Linked editing (`contrib/linkedEditing`) ----------------------------
+
+  /// Optional rename provider service used for `editorHasRenameProvider`.
+  ///
+  /// Upstream computes `EditorContextKeys.hasRenameProvider` from the shared
+  /// language-features registry (`renameProvider.has(model)`); the Dart
+  /// controller owns the same registry so the context key follows the current
+  /// language and runtime provider changes.
+  RenameService? get renameService;
+  set renameService(RenameService? value);
+
+  /// Mirrors `EditorContextKeys.hasRenameProvider`: true when the current
+  /// language has at least one registered [RenameProvider].
+  bool get hasRenameProvider;
+
+  /// Linked-editing range providers and session querying for this editor.
+  LinkedEditingRangeService get linkedEditingRangeService;
+  set linkedEditingRangeService(LinkedEditingRangeService value);
+
+  /// Replaces the linked-editing service; null restores the built-in default.
+  void attachLinkedEditingRangeService(LinkedEditingRangeService? service);
+
+  /// The linked-editing session (`ranges`, `updateRanges`, `settled`, ...).
+  LinkedEditingSession get linkedEditing;
+
+  /// Mirrors the `LinkedEditingInputVisible` context key.
+  bool get linkedEditingInputVisible;
+
+  /// Current linked ranges, reference range first. Empty when no session is
+  /// active.
+  List<Range> get linkedEditingRanges;
+
+  /// `editor.action.linkedEditing`: force-starts (or refreshes) a session at
+  /// the primary cursor, even when the `linkedEditing` option is off.
+  Future<void> startLinkedEditing();
+
+  /// `cancelLinkedEditingInput` / Escape: ends the active session.
+  void stopLinkedEditing();
+
+  // --- Marker navigation (`contrib/gotoError`) -----------------------------
+
+  /// Marker service the navigation commands read from.
+  ///
+  /// `MarkerList` is created from this service on the first navigation; hints
+  /// are excluded, errors/warnings/infos are ordered by
+  /// [markerNavigationOrder]. Null means the marker commands are no-ops.
+  MarkerService? get markerService;
+
+  /// Replaces the marker service. The active marker list and popup are dropped
+  /// when the service changes (mirrors rebuilding `MarkerController` state).
+  void attachMarkerService(MarkerService? service);
+
+  /// `problems.sortOrder` equivalent: severity (upstream default) or position.
+  MarkerSortOrder get markerNavigationOrder;
+  set markerNavigationOrder(MarkerSortOrder value);
+
+  /// Other models that may own markers for `nextInFiles` / `prevInFiles`.
+  ///
+  /// The current document is always included first. Because `MarkerService`
+  /// is keyed by the model object (not by a URI resource) and cannot enumerate
+  /// its models, the host supplies the other open documents here; a null
+  /// provider makes multi-file navigation equivalent to single-file.
+  Iterable<Object> Function()? get markerModelsProvider;
+  set markerModelsProvider(Iterable<Object> Function()? value);
+
+  /// Invoked when a cross-file navigation selects a marker that belongs to
+  /// another document (upstream `ICodeEditorService.openCodeEditor`). The local
+  /// popup is closed and the current selection is left untouched; the host is
+  /// expected to open the model and reveal the marker.
+  void Function(Object model, MarkerData marker)? get onOpenMarkerDocument;
+  set onOpenMarkerDocument(
+    void Function(Object model, MarkerData marker)? value,
+  );
+
+  /// Mirrors upstream `MarkerController.navigate(next, multiFile)`.
+  ///
+  /// Cycles through the markers of the current document (`multiFile: false`)
+  /// or of all provided models (`multiFile: true`), wrapping at both ends.
+  /// Places a collapsed cursor on the marker start (or keeps the cursor when
+  /// it already sits inside the marker), reveals it and shows the marker
+  /// popup. No markers → no-op returning null. Available on read-only models
+  /// like upstream.
+  MarkerCoordinate? navigateMarker({
+    required bool next,
+    bool multiFile = false,
+  });
+
+  /// Mirrors `closeMarkersNavigation` / `MarkerController.close`: hides the
+  /// popup and drops the active marker list.
+  void closeMarkersNavigation();
+
+  /// Mirrors the `markersNavigationVisible` context key.
+  bool get markersNavigationVisible;
+
+  /// The popup state (marker, index/total, anchor position, stale flag), or
+  /// null when the popup is hidden.
+  MarkerNavigationState? get markerNavigation;
+
+  /// Markers of the active marker list in navigation order; empty before the
+  /// first navigation or when no marker service is attached.
+  List<MarkerData> get markerNavigationMarkers;
+
+  // --- In-place replace (`contrib/inPlaceReplace`) -------------------------
+
+  /// `editor.action.inPlaceReplace.up`: replace the selection (or the word at
+  /// the primary cursor) with the previous value in its number/value set.
+  ///
+  /// Returns false when the model is read-only, the selection spans multiple
+  /// lines, there is no word at the cursor, or no replacement is available.
+  bool replaceWithPreviousValue();
+
+  /// `editor.action.inPlaceReplace.down`: replace with the next value.
+  bool replaceWithNextValue();
+
+  /// The `valueSetReplacement` highlight range shown for 350 ms after a
+  /// replacement, or null when no highlight is active.
+  Range? get inPlaceReplaceHighlight;
+
+  // --- Inspect tokens (`standalone/browser/inspectTokens`) -----------------
+
+  /// True while the token inspector overlay (`editor.action.inspectTokens`)
+  /// is open.
+  bool get inspectTokensVisible;
+
+  /// `editor.action.inspectTokens`: opens the token inspector for the current
+  /// line. Like upstream `InspectTokensController.launch`, calling this while
+  /// the inspector is already open is a no-op.
+  void showInspectTokens();
+
+  /// Closes the token inspector (Escape, model/language change, view dispose).
+  void hideInspectTokens();
+
+  // --- Tab focus mode (`contrib/toggleTabFocusMode`) -----------------------
+
+  /// Effective tab-focus mode: `options.tabFocusMode || MonacoTabFocus`.
+  ///
+  /// Mirrors upstream `editor.getOption(EditorOption.tabFocusMode)` and the
+  /// `editorTabMovesFocus` context key. When true, Tab/Shift+Tab move focus
+  /// out of the editor instead of inserting/outdenting; when false they are
+  /// handled by the editor (see `tab`/`outdent`).
+  bool get tabMovesFocus;
+
+  /// Mirrors `EditorContextKeys.tabDoesNotMoveFocus` (`!editorTabMovesFocus`).
+  bool get tabDoesNotMoveFocus;
+
+  /// Writes the context keys derived from controller state (tab focus,
+  /// read-only/writable, selection, feature context keys) into [context].
+  ///
+  /// Focus keys (`editorTextFocus`, `editorFocus`, `textInputFocus`) are owned
+  /// by the view and are not touched. `SemiCodeEditor` and `MonacoEditorView`
+  /// seed the focus keys and then call this method, so `editorTabMovesFocus` /
+  /// `tabDoesNotMoveFocus` follow `tabMovesFocus` and the keymap routes Tab
+  /// correctly (`tab`/`outdent` or the tab bridge's focus move).
+  void applyContextKeys(ContextKeyService context);
+
+  // --- Unusual line terminators (`contrib/unusualLineTerminators`) ---------
+
+  /// Confirmation service used for `unusualLineTerminators: prompt`.
+  ///
+  /// Mirrors upstream `IDialogService.confirm`; when null, a prompt stays
+  /// pending on the controller instead of removing text.
+  UnusualLineTerminatorsConfirmationService?
+  get unusualLineTerminatorsConfirmationService;
+  set unusualLineTerminatorsConfirmationService(
+    UnusualLineTerminatorsConfirmationService? value,
+  );
+
+  /// Replaces the confirmation service; null clears it.
+  void attachUnusualLineTerminatorsConfirmationService(
+    UnusualLineTerminatorsConfirmationService? service,
+  );
+
+  /// Callback invoked when a prompt is raised and no confirmation service is
+  /// attached. The prompt also remains available through
+  /// [unusualLineTerminatorsPrompt].
+  void Function(UnusualLineTerminatorsPrompt prompt)?
+  get onUnusualLineTerminatorsPrompt;
+  set onUnusualLineTerminatorsPrompt(
+    void Function(UnusualLineTerminatorsPrompt prompt)? value,
+  );
+
+  /// The prompt currently waiting for a host decision, or null.
+  UnusualLineTerminatorsPrompt? get unusualLineTerminatorsPrompt;
+
+  /// Whether the document currently contains U+2028 or U+2029.
+  bool get hasUnusualLineTerminators;
+
+  /// Current U+2028/U+2029 matches in document order.
+  List<UnusualLineTerminatorMatch> get unusualLineTerminatorMatches;
+
+  /// Runs the upstream detector check now.
+  ///
+  /// The future completes after any prompt raised by this check is answered
+  /// and the resulting edit (if any) is applied. Calling it while a prompt is
+  /// already pending or in flight is a no-op, matching upstream's
+  /// `_isPresentingDialog` guard.
+  Future<void> checkForUnusualLineTerminators();
+
+  /// Completes when the most recently scheduled check has settled.
+  Future<void> get unusualLineTerminatorsSettled;
+
+  /// Removes every U+2028/U+2029, tracking the current selections.
+  ///
+  /// Mirrors `TextModel.removeUnusualLineTerminators(editor.getSelections())`
+  /// with the controller's current selections. The edit is undoable as its own
+  /// undo step and selection anchors/extents are mapped through the removals
+  /// (direction preserved). Read-only controllers and documents without
+  /// matches return false without editing.
+  bool removeUnusualLineTerminators();
+
+  /// Confirms [unusualLineTerminatorsPrompt] ("Remove Unusual Line
+  /// Terminators"). Returns whether text was removed.
+  Future<bool> confirmUnusualLineTerminators();
+
+  /// Dismisses [unusualLineTerminatorsPrompt] ("Ignore") and remembers the
+  /// decision for the document.
+  void ignoreUnusualLineTerminators();
+
+  /// Resolves [unusualLineTerminatorsPrompt] with the host's choice: `true`
+  /// removes the terminators, `false` records the ignore state.
+  Future<bool> resolveUnusualLineTerminatorsPrompt({required bool confirmed});
 
   bool get canUndo;
   bool get canRedo;
@@ -185,12 +535,39 @@ abstract interface class MonacoEditorController {
   /// return true.
   bool executeCommand(String id, [Object? argument]);
 
+  /// Ids of every command currently registered on this controller: built-ins
+  /// whose prerequisites are present plus host commands added through
+  /// [registerCommand].
+  Set<String> get registeredCommandIds;
+
+  /// Whether [id] currently has a handler.
+  bool isCommandRegistered(String id);
+
+  /// Metadata for every registered command, in catalog order followed by
+  /// host-registered commands.
+  ///
+  /// Built-in metadata comes from [MonacoCommandCatalog.builtIn]. A host
+  /// command registered with a [MonacoCommandMetadata] keeps that metadata;
+  /// one registered without a descriptor is synthesized with the id as its
+  /// title and category `扩展` so it still appears in quick command/help.
+  /// Argument-only built-ins (for example `editor.action.applyTextEdits`) are
+  /// present here but hidden from quick access by
+  /// [MonacoCommandMetadata.showInQuickAccess].
+  List<MonacoCommandMetadata> get commandMetadata;
+
   /// Registers (or replaces) a host command. Commands run through
   /// [executeCommand] and can be bound by extra keybinding rules.
+  ///
+  /// Pass [metadata] to expose the command in quick command/help with a
+  /// proper title, category, aliases and availability condition. Its
+  /// [MonacoCommandMetadata.id] must equal [id]. Without metadata the
+  /// command is still listed, using the id as its title; its availability
+  /// mirrors [allowReadOnly] (`!editorReadonly` when false).
   void registerCommand(
     String id,
     MonacoEditorCommandHandler handler, {
     bool allowReadOnly = false,
+    MonacoCommandMetadata? metadata,
   });
 
   void addListener(MonacoEditorListener listener);
@@ -218,6 +595,18 @@ class _MonacoEditorController implements MonacoEditorController {
     LanguageConfigurationRegistry? languageConfigurations,
     DocumentFormattingService? formattingService,
     DocumentRangeFormattingService? rangeFormattingService,
+    DocumentHighlightService? documentHighlightService,
+    LinkedEditingRangeService? linkedEditingRangeService,
+    RenameService? renameService,
+    String? documentName,
+    MarkerService? markerService,
+    MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
+    Iterable<Object> Function()? markerModelsProvider,
+    void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    UnusualLineTerminatorsConfirmationService?
+    unusualLineTerminatorsConfirmationService,
+    void Function(UnusualLineTerminatorsPrompt prompt)?
+    onUnusualLineTerminatorsPrompt,
   }) : assert(
          !(text != null && model != null),
          'Pass either text or model to MonacoEditorController, not both.',
@@ -230,14 +619,61 @@ class _MonacoEditorController implements MonacoEditorController {
        _languageConfigurations =
            languageConfigurations ?? defaultLanguageConfigurations,
        _formattingService = formattingService,
-       _rangeFormattingService = rangeFormattingService {
+       _rangeFormattingService = rangeFormattingService,
+       _renameService = renameService,
+       _documentName = documentName,
+       _markerService = markerService,
+       _markerNavigationOrder = markerNavigationOrder,
+       _markerModelsProvider = markerModelsProvider,
+       _onOpenMarkerDocument = onOpenMarkerDocument,
+       _unusualLineTerminatorsConfirmationService =
+           unusualLineTerminatorsConfirmationService,
+       _onUnusualLineTerminatorsPrompt = onUnusualLineTerminatorsPrompt {
     _cursors = CursorCollection(_document);
     _lastCursorSelection = _cursors.selections;
     _lastKnownValue = _document.getValue();
+    _mightContainUnusualLineTerminators = containsUnusualLineTerminators(
+      _lastKnownValue,
+    );
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
+    _defaultDocumentHighlightService = DocumentHighlightService();
+    _documentHighlightService =
+        documentHighlightService ?? _defaultDocumentHighlightService;
+    _wordHighlighter = WordHighlighter(
+      controller: this,
+      service: () => _documentHighlightService,
+      onDecorationsChanged: () => _emit(decorations: true),
+    );
+    _defaultLinkedEditingRangeService = LinkedEditingRangeService();
+    _linkedEditingRangeService =
+        linkedEditingRangeService ?? _defaultLinkedEditingRangeService;
+    _linkedEditing = LinkedEditingSession(
+      controller: this,
+      service: () => _linkedEditingRangeService,
+      applyEdits: _applyLinkedEditingMirrorEdits,
+      onDecorationsChanged: () => _emit(decorations: true),
+    );
+    _markerNavigation = MarkerNavigationController(
+      markerService: () => _markerService,
+      document: () => _document,
+      cursorPosition: () => _cursors.primarySelection.getPosition(),
+      collapseTo: (Position position) =>
+          setSelections(<Selection>[Selection.collapsed(position)]),
+      onChanged: () => _emit(markers: true),
+      modelsProvider: () => _markerModelsProvider?.call() ?? const <Object>[],
+      sortOrder: _markerNavigationOrder,
+      onOpenMarkerDocument: _onOpenMarkerDocument,
+    );
     _registerBuiltins();
     _detectIndentation();
+    _linkedEditing.initialize();
+    _lastTabMovesFocus =
+        _options.tabFocusMode || MonacoTabFocus.instance.tabFocusMode;
+    MonacoTabFocus.instance.addListener(_handleGlobalTabFocusChanged);
+    // `UnusualLineTerminatorsDetector` creates itself after first render and
+    // checks the initial model immediately.
+    _scheduleUnusualLineTerminatorsCheck();
   }
 
   final Document _document;
@@ -249,9 +685,53 @@ class _MonacoEditorController implements MonacoEditorController {
   final LanguageConfigurationRegistry _languageConfigurations;
   final DocumentFormattingService? _formattingService;
   final DocumentRangeFormattingService? _rangeFormattingService;
+  RenameService? _renameService;
   late void Function(DocumentContentChangedEvent) _documentListener;
+  late DocumentHighlightService _defaultDocumentHighlightService;
+  late DocumentHighlightService _documentHighlightService;
+  late final WordHighlighter _wordHighlighter;
+  late LinkedEditingRangeService _defaultLinkedEditingRangeService;
+  late LinkedEditingRangeService _linkedEditingRangeService;
+  late final LinkedEditingSession _linkedEditing;
+  final String? _documentName;
+  MarkerService? _markerService;
+  MarkerSortOrder _markerNavigationOrder;
+  Iterable<Object> Function()? _markerModelsProvider;
+  void Function(Object model, MarkerData marker)? _onOpenMarkerDocument;
+  late final MarkerNavigationController _markerNavigation;
+  UnusualLineTerminatorsConfirmationService?
+  _unusualLineTerminatorsConfirmationService;
+  void Function(UnusualLineTerminatorsPrompt prompt)?
+  _onUnusualLineTerminatorsPrompt;
+  UnusualLineTerminatorsPrompt? _pendingUnusualLineTerminatorsPrompt;
+  bool _unusualPromptInFlight = false;
+  bool _removingUnusualLineTerminators = false;
+  bool _unusualCheckScheduled = false;
+  Future<void>? _unusualCheckFuture;
+
+  /// Mirrors upstream `TextBuffer.mightContainUnusualLineTerminators()`: set
+  /// when an edit inserts U+2028/U+2029 and cleared by the removal pass, so
+  /// ordinary typing never scans the document.
+  bool _mightContainUnusualLineTerminators = false;
+  late bool _lastTabMovesFocus;
+
+  /// Decoration id of the `selection-anchor` tracked range, or null when no
+  /// anchor is set. Mirrors `SelectionAnchorController.decorationId`.
+  String? _selectionAnchorDecorationId;
+
+  /// `contrib/inPlaceReplace`: the `valueSetReplacement` highlight range and
+  /// its 350 ms removal timer.
+  Range? _inPlaceReplaceHighlight;
+  Timer? _inPlaceReplaceHighlightTimer;
+
+  /// `standalone/browser/inspectTokens`: whether the token inspector overlay
+  /// is open. The view renders the inspector; its lifetime is owned here so
+  /// Escape, language changes and view disposal close it consistently.
+  bool _inspectTokensVisible = false;
   final List<MonacoEditorListener> _listeners = <MonacoEditorListener>[];
   final Map<String, _CommandEntry> _commands = <String, _CommandEntry>{};
+  final Map<String, MonacoCommandMetadata> _customMetadata =
+      <String, MonacoCommandMetadata>{};
 
   /// Set while the controller itself is applying an edit and will publish the
   /// resulting selection itself. Prevents the document listener from emitting
@@ -262,10 +742,14 @@ class _MonacoEditorController implements MonacoEditorController {
   String? _activeCommandId;
   String? _editGroupType;
   ViewModel? _viewModel;
-  final List<List<Selection>> _cursorUndoStack = <List<Selection>>[];
-  final List<List<Selection>> _cursorRedoStack = <List<Selection>>[];
+  final List<_CursorHistoryEntry> _cursorUndoStack = <_CursorHistoryEntry>[];
+  final List<_CursorHistoryEntry> _cursorRedoStack = <_CursorHistoryEntry>[];
   List<Selection> _lastCursorSelection = const <Selection>[];
   bool _replayingCursorHistory = false;
+  double Function()? _cursorHistoryReadScrollTop;
+  double Function()? _cursorHistoryReadScrollLeft;
+  void Function(double scrollTop, double scrollLeft)?
+  _cursorHistoryRestoreScroll;
   int _columnSelectFromLine = 1;
   int _columnSelectToLine = 1;
   int _columnSelectFromColumn = 1;
@@ -310,8 +794,11 @@ class _MonacoEditorController implements MonacoEditorController {
   set languageId(String value) {
     _checkNotDisposed();
     if (value == _languageId) return;
+    final bool wasInspecting = _inspectTokensVisible;
+    _inspectTokensVisible = false;
     _languageId = value;
-    _emit(language: true);
+    // `InspectTokensController` stops on `onDidChangeModelLanguage`.
+    _emit(language: true, inspectTokens: wasInspecting);
   }
 
   @override
@@ -321,9 +808,26 @@ class _MonacoEditorController implements MonacoEditorController {
   set options(MonacoEditorOptions value) {
     _checkNotDisposed();
     if (value == _options) return;
+    final bool unusualLineTerminatorsChanged =
+        value.unusualLineTerminators != _options.unusualLineTerminators;
     _options = value;
     _detectIndentation();
+    _lastTabMovesFocus =
+        value.tabFocusMode || MonacoTabFocus.instance.tabFocusMode;
     _emit(options: true);
+    // Upstream `UnusualLineTerminatorsDetector` re-checks when
+    // `EditorOption.unusualLineTerminators` changes.
+    if (unusualLineTerminatorsChanged) {
+      if (value.unusualLineTerminators == MonacoUnusualLineTerminators.auto &&
+          _pendingUnusualLineTerminatorsPrompt != null) {
+        // Switching from prompt to auto while a prompt is unanswered: the
+        // prompt can no longer decide anything, so run the removal now.
+        _pendingUnusualLineTerminatorsPrompt = null;
+        unawaited(checkForUnusualLineTerminators());
+      } else {
+        _scheduleUnusualLineTerminatorsCheck();
+      }
+    }
   }
 
   @override
@@ -515,6 +1019,615 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   void attachViewModel(ViewModel? viewModel) {
     _viewModel = viewModel;
+  }
+
+  @override
+  void attachCursorHistoryScroll({
+    double Function()? readTop,
+    double Function()? readLeft,
+    void Function(double scrollTop, double scrollLeft)? restore,
+  }) {
+    _cursorHistoryReadScrollTop = readTop;
+    _cursorHistoryReadScrollLeft = readLeft;
+    _cursorHistoryRestoreScroll = restore;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Selection anchor (`contrib/anchorSelect/browser/anchorSelect.ts`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  Position? get selectionAnchor {
+    final String? id = _selectionAnchorDecorationId;
+    if (id == null) return null;
+    return _document.getDecorationRange(id)?.getStartPosition();
+  }
+
+  @override
+  bool get selectionAnchorSet => selectionAnchor != null;
+
+  @override
+  void setSelectionAnchor() {
+    _checkNotDisposed();
+    // Upstream `editor.getPosition()`: the primary cursor's active end.
+    final Position position = _cursors.primarySelection.getPosition();
+    final String? previous = _selectionAnchorDecorationId;
+    final List<String> ids = _document.deltaDecorations(
+      <String>[if (previous != null) previous],
+      <DecorationSpec>[
+        DecorationSpec(
+          range: Range(
+            position.lineNumber,
+            position.column,
+            position.lineNumber,
+            position.column,
+          ),
+          options: const DecorationOptionsLike(
+            className: 'selection-anchor',
+            // Upstream `TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges`:
+            // typing at the anchor moves it after the inserted text, just like
+            // a cursor; edits before/after shift or leave it in place.
+            stickiness: TrackedRangeStickiness.neverGrowsWhenTypingAtEdges,
+          ),
+        ),
+      ],
+    );
+    _selectionAnchorDecorationId = ids.first;
+    _emit(decorations: true);
+  }
+
+  @override
+  void goToSelectionAnchor() {
+    _checkNotDisposed();
+    final Position? anchor = selectionAnchor;
+    if (anchor == null) return;
+    // Upstream `editor.setPosition(anchorPosition.getStartPosition())`:
+    // collapses every cursor onto the anchor.
+    setSelections(<Selection>[Selection.collapsed(anchor)]);
+  }
+
+  @override
+  void selectFromAnchorToCursor() {
+    _checkNotDisposed();
+    final Position? anchor = selectionAnchor;
+    if (anchor == null) return;
+    final Position cursor = _cursors.primarySelection.getPosition();
+    // `Selection.fromPositions(anchor, cursor)` keeps the anchor as the
+    // selection anchor and the cursor as the active end, even when the cursor
+    // is before the anchor (a reversed selection).
+    setSelections(<Selection>[
+      Selection(
+        anchor.lineNumber,
+        anchor.column,
+        cursor.lineNumber,
+        cursor.column,
+      ),
+    ]);
+    cancelSelectionAnchor();
+  }
+
+  @override
+  void cancelSelectionAnchor() {
+    final String? id = _selectionAnchorDecorationId;
+    if (id == null) return;
+    _selectionAnchorDecorationId = null;
+    _document.deltaDecorations(<String>[id], const <DecorationSpec>[]);
+    _emit(decorations: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Word highlighter (`contrib/wordHighlighter/browser/wordHighlighter.ts`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  DocumentHighlightService get documentHighlightService =>
+      _documentHighlightService;
+
+  @override
+  set documentHighlightService(DocumentHighlightService value) {
+    _checkNotDisposed();
+    if (identical(value, _documentHighlightService)) return;
+    _documentHighlightService = value;
+    unawaited(_wordHighlighter.refresh());
+  }
+
+  @override
+  void attachDocumentHighlightService(DocumentHighlightService? service) {
+    final DocumentHighlightService next =
+        service ?? _defaultDocumentHighlightService;
+    if (identical(next, _documentHighlightService)) return;
+    _documentHighlightService = next;
+    unawaited(_wordHighlighter.refresh());
+  }
+
+  @override
+  WordHighlighter get wordHighlighter => _wordHighlighter;
+
+  @override
+  bool get hasWordHighlights => _wordHighlighter.hasHighlights;
+
+  @override
+  List<DocumentHighlight> get wordHighlights => _wordHighlighter.highlights;
+
+  @override
+  void stopWordHighlighting() {
+    _wordHighlighter.stop();
+  }
+
+  @override
+  Future<void> refreshWordHighlights() => _wordHighlighter.trigger();
+
+  // ---------------------------------------------------------------------------
+  // Linked editing (`contrib/linkedEditing/browser/linkedEditing.ts`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  RenameService? get renameService => _renameService;
+
+  @override
+  set renameService(RenameService? value) {
+    _checkNotDisposed();
+    if (identical(value, _renameService)) return;
+    _renameService = value;
+  }
+
+  @override
+  bool get hasRenameProvider =>
+      _renameService?.registry.hasProvidersFor(_languageId) ?? false;
+
+  @override
+  LinkedEditingRangeService get linkedEditingRangeService =>
+      _linkedEditingRangeService;
+
+  @override
+  set linkedEditingRangeService(LinkedEditingRangeService value) {
+    _checkNotDisposed();
+    if (identical(value, _linkedEditingRangeService)) return;
+    _linkedEditingRangeService = value;
+    // Providers may have changed; clear the session and re-query when enabled.
+    _linkedEditing.reinitialize();
+  }
+
+  @override
+  void attachLinkedEditingRangeService(LinkedEditingRangeService? service) {
+    final LinkedEditingRangeService next =
+        service ?? _defaultLinkedEditingRangeService;
+    if (identical(next, _linkedEditingRangeService)) return;
+    _linkedEditingRangeService = next;
+    _linkedEditing.reinitialize();
+  }
+
+  @override
+  LinkedEditingSession get linkedEditing => _linkedEditing;
+
+  @override
+  bool get linkedEditingInputVisible => _linkedEditing.isActive;
+
+  @override
+  List<Range> get linkedEditingRanges => _linkedEditing.ranges;
+
+  @override
+  Future<void> startLinkedEditing() => _linkedEditing.start();
+
+  @override
+  void stopLinkedEditing() {
+    _linkedEditing.cancel();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Marker navigation (`contrib/gotoError/browser/gotoError.ts`,
+  // `markerNavigationService.ts`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  MarkerService? get markerService => _markerService;
+
+  @override
+  void attachMarkerService(MarkerService? service) {
+    _checkNotDisposed();
+    if (identical(service, _markerService)) return;
+    _markerService = service;
+    // The active MarkerList is bound to the old service; drop it and the popup.
+    _markerNavigation.reset();
+  }
+
+  @override
+  MarkerSortOrder get markerNavigationOrder => _markerNavigationOrder;
+
+  @override
+  set markerNavigationOrder(MarkerSortOrder value) {
+    _checkNotDisposed();
+    if (value == _markerNavigationOrder) return;
+    _markerNavigationOrder = value;
+    _markerNavigation.sortOrder = value;
+  }
+
+  @override
+  Iterable<Object> Function()? get markerModelsProvider =>
+      _markerModelsProvider;
+
+  @override
+  set markerModelsProvider(Iterable<Object> Function()? value) {
+    _checkNotDisposed();
+    if (identical(value, _markerModelsProvider)) return;
+    _markerModelsProvider = value;
+    // The multi-file list's model set changed; drop the active list.
+    _markerNavigation.reset();
+  }
+
+  @override
+  void Function(Object model, MarkerData marker)? get onOpenMarkerDocument =>
+      _onOpenMarkerDocument;
+
+  @override
+  set onOpenMarkerDocument(
+    void Function(Object model, MarkerData marker)? value,
+  ) {
+    _onOpenMarkerDocument = value;
+    _markerNavigation.onOpenMarkerDocument = value;
+  }
+
+  @override
+  MarkerCoordinate? navigateMarker({
+    required bool next,
+    bool multiFile = false,
+  }) {
+    _checkNotDisposed();
+    return _markerNavigation.navigate(next: next, multiFile: multiFile);
+  }
+
+  @override
+  void closeMarkersNavigation() {
+    _checkNotDisposed();
+    _markerNavigation.close();
+  }
+
+  @override
+  bool get markersNavigationVisible => _markerNavigation.visible;
+
+  @override
+  MarkerNavigationState? get markerNavigation => _markerNavigation.state;
+
+  @override
+  List<MarkerData> get markerNavigationMarkers => _markerNavigation.markers;
+
+  // ---------------------------------------------------------------------------
+  // Tab focus mode (`contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  bool get tabMovesFocus =>
+      _options.tabFocusMode || MonacoTabFocus.instance.tabFocusMode;
+
+  @override
+  bool get tabDoesNotMoveFocus => !tabMovesFocus;
+
+  @override
+  void applyContextKeys(ContextKeyService context) {
+    final bool readOnly = _options.readOnly;
+    final List<Selection> selections = _cursors.selections;
+    context.setAll(<String, Object?>{
+      'editorReadOnly': readOnly,
+      'editorReadonly': readOnly,
+      'writable': !readOnly,
+      'editorHasSelection': selections.any(
+        (Selection s) =>
+            s.startLineNumber != s.endLineNumber ||
+            s.startColumn != s.endColumn,
+      ),
+      'editorHasMultipleSelections': selections.length > 1,
+      'columnSelection': _options.columnSelection,
+      'editorColumnSelection': _options.columnSelection,
+      'editorTabMovesFocus': tabMovesFocus,
+      'tabDoesNotMoveFocus': tabDoesNotMoveFocus,
+      'editorLangId': _languageId,
+      'selectionAnchorSet': selectionAnchorSet,
+      'hasWordHighlights': hasWordHighlights,
+      // Upstream `EditorContextKeys.hasRenameProvider` is the RawContextKey
+      // constant name; its context-key string is `editorHasRenameProvider`.
+      // The bare alias keeps the Dart/TS constant name usable in `when`
+      // expressions too.
+      'editorHasRenameProvider': hasRenameProvider,
+      'hasRenameProvider': hasRenameProvider,
+      'LinkedEditingInputVisible': linkedEditingInputVisible,
+      'markersNavigationVisible': markersNavigationVisible,
+    });
+  }
+
+  /// `EditorConfiguration` listens to the global `TabFocus` emitter and only
+  /// emits when the *effective* `tabFocusMode` (option OR global) changes.
+  void _handleGlobalTabFocusChanged(bool globalTabFocusMode) {
+    if (_disposed) return;
+    final bool next = _options.tabFocusMode || globalTabFocusMode;
+    if (next == _lastTabMovesFocus) return;
+    _lastTabMovesFocus = next;
+    _emit(options: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unusual line terminators
+  // (`contrib/unusualLineTerminators/browser/unusualLineTerminators.ts`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  UnusualLineTerminatorsConfirmationService?
+  get unusualLineTerminatorsConfirmationService =>
+      _unusualLineTerminatorsConfirmationService;
+
+  @override
+  set unusualLineTerminatorsConfirmationService(
+    UnusualLineTerminatorsConfirmationService? value,
+  ) {
+    _checkNotDisposed();
+    _unusualLineTerminatorsConfirmationService = value;
+  }
+
+  @override
+  void attachUnusualLineTerminatorsConfirmationService(
+    UnusualLineTerminatorsConfirmationService? service,
+  ) {
+    _checkNotDisposed();
+    _unusualLineTerminatorsConfirmationService = service;
+  }
+
+  @override
+  void Function(UnusualLineTerminatorsPrompt prompt)?
+  get onUnusualLineTerminatorsPrompt => _onUnusualLineTerminatorsPrompt;
+
+  @override
+  set onUnusualLineTerminatorsPrompt(
+    void Function(UnusualLineTerminatorsPrompt prompt)? value,
+  ) {
+    _checkNotDisposed();
+    _onUnusualLineTerminatorsPrompt = value;
+  }
+
+  @override
+  UnusualLineTerminatorsPrompt? get unusualLineTerminatorsPrompt =>
+      _pendingUnusualLineTerminatorsPrompt;
+
+  @override
+  bool get hasUnusualLineTerminators =>
+      documentContainsUnusualLineTerminators(_document);
+
+  @override
+  List<UnusualLineTerminatorMatch> get unusualLineTerminatorMatches =>
+      findUnusualLineTerminators(_document);
+
+  @override
+  Future<void> get unusualLineTerminatorsSettled async {
+    // A pending prompt is not waited for: it needs a host decision. This only
+    // waits for the scheduled check chain itself to settle.
+    Future<void>? current = _unusualCheckFuture;
+    for (int i = 0; i < 32; i++) {
+      if (current == null) return;
+      await current;
+      final Future<void>? next = _unusualCheckFuture;
+      if (identical(next, current)) return;
+      current = next;
+    }
+  }
+
+  @override
+  Future<void> checkForUnusualLineTerminators() {
+    _checkNotDisposed();
+    final Future<void> future = _runUnusualLineTerminatorsCheck();
+    _unusualCheckFuture = future;
+    return future;
+  }
+
+  /// Schedules the detector on a microtask, mirroring upstream's deferred
+  /// `onDidChangeModelContent` delivery (the Dart document listener runs
+  /// synchronously inside `pushEditOperations`).
+  void _scheduleUnusualLineTerminatorsCheck() {
+    if (_disposed || _unusualCheckScheduled) return;
+    // A pending/in-flight prompt already covers the current document state:
+    // the confirmation removes every current match, and on "Ignore" the model
+    // is remembered. Re-checking on each edit would only spam the host.
+    if (_pendingUnusualLineTerminatorsPrompt != null ||
+        _unusualPromptInFlight) {
+      return;
+    }
+    _unusualCheckScheduled = true;
+    final Future<void> future = Future<void>.microtask(() async {
+      _unusualCheckScheduled = false;
+      await _runUnusualLineTerminatorsCheck();
+    });
+    _unusualCheckFuture = future;
+  }
+
+  Future<void> _runUnusualLineTerminatorsCheck() async {
+    if (_disposed) return;
+    final MonacoUnusualLineTerminators mode = _options.unusualLineTerminators;
+    if (mode == MonacoUnusualLineTerminators.off) return;
+    if (_options.readOnly) return;
+    if (isUnusualLineTerminatorsIgnored(_document)) return;
+    if (!_mightContainUnusualLineTerminators) return;
+    final List<UnusualLineTerminatorMatch> matches = findUnusualLineTerminators(
+      _document,
+    );
+    if (matches.isEmpty) {
+      // The user removed them manually: clear the cached flag so future typing
+      // does not keep rescanning.
+      _mightContainUnusualLineTerminators = false;
+      return;
+    }
+    if (mode == MonacoUnusualLineTerminators.auto) {
+      removeUnusualLineTerminators();
+      return;
+    }
+    // Upstream `_isPresentingDialog` guard: avoid spamming the user while the
+    // previous prompt is still unanswered.
+    if (_pendingUnusualLineTerminatorsPrompt != null ||
+        _unusualPromptInFlight) {
+      return;
+    }
+    final UnusualLineTerminatorsPrompt prompt = UnusualLineTerminatorsPrompt(
+      documentName: documentBaseName,
+      matchCount: matches.length,
+    );
+    final UnusualLineTerminatorsConfirmationService? service =
+        _unusualLineTerminatorsConfirmationService;
+    if (service == null) {
+      _pendingUnusualLineTerminatorsPrompt = prompt;
+      _onUnusualLineTerminatorsPrompt?.call(prompt);
+      return;
+    }
+    _unusualPromptInFlight = true;
+    bool confirmed;
+    try {
+      confirmed = await service.confirm(prompt);
+    } catch (_) {
+      // A failing dialog must not remove text. Keep the prompt pending so the
+      // host can still resolve it (or retry on the next content change).
+      _unusualPromptInFlight = false;
+      if (_disposed) return;
+      _pendingUnusualLineTerminatorsPrompt = prompt;
+      _onUnusualLineTerminatorsPrompt?.call(prompt);
+      return;
+    }
+    _unusualPromptInFlight = false;
+    if (_disposed) return;
+    if (!confirmed) {
+      // Upstream writes `ignoreUnusualLineTerminators` for the model.
+      setUnusualLineTerminatorsIgnored(_document, true);
+      return;
+    }
+    removeUnusualLineTerminators();
+  }
+
+  @override
+  String get documentBaseName {
+    final String? name = _documentName;
+    if (name == null || name.isEmpty) return 'Untitled';
+    int lastSeparator = -1;
+    for (int i = 0; i < name.length; i++) {
+      final int codeUnit = name.codeUnitAt(i);
+      if (codeUnit == 0x2F || codeUnit == 0x5C) lastSeparator = i;
+    }
+    final String base = lastSeparator < 0
+        ? name
+        : name.substring(lastSeparator + 1);
+    return base.isEmpty ? 'Untitled' : base;
+  }
+
+  @override
+  bool removeUnusualLineTerminators() {
+    _checkNotDisposed();
+    if (_options.readOnly) return false;
+    _pendingUnusualLineTerminatorsPrompt = null;
+    final List<UnusualLineTerminatorMatch> matches = findUnusualLineTerminators(
+      _document,
+    );
+    if (matches.isEmpty) {
+      _mightContainUnusualLineTerminators = false;
+      return false;
+    }
+    final List<Selection> before = _cursors.selections;
+    // Map the non-normalized anchor and active ends through the single-char
+    // deletions, preserving selection direction (upstream reads the tracked
+    // cursor markers after `pushEditOperations(selections, edits, () => null)`).
+    int mapOffset(int oldOffset) {
+      int removed = 0;
+      for (final UnusualLineTerminatorMatch match in matches) {
+        if (oldOffset > match.offset) {
+          removed++;
+        } else {
+          break;
+        }
+      }
+      return oldOffset - removed;
+    }
+
+    final List<({int anchor, int extent})> mappedOffsets =
+        <({int anchor, int extent})>[
+          for (final Selection selection in before)
+            (
+              anchor: mapOffset(
+                _document.getOffsetAt(
+                  selection.selectionStartLineNumber,
+                  selection.selectionStartColumn,
+                ),
+              ),
+              extent: mapOffset(
+                _document.getOffsetAt(
+                  selection.positionLineNumber,
+                  selection.positionColumn,
+                ),
+              ),
+            ),
+        ];
+    final List<ValidAnnotatedEditOperation> operations =
+        <ValidAnnotatedEditOperation>[
+          for (final UnusualLineTerminatorMatch match in matches)
+            ValidAnnotatedEditOperation(
+              null,
+              match.range,
+              null,
+              false,
+              false,
+              false,
+            ),
+        ];
+    // Upstream's `TextModel.removeUnusualLineTerminators` relies on the
+    // editor's open undo group. The Dart command runs at model-open/prompt
+    // boundaries, so wrap it in explicit undo stops to keep the removal a
+    // separate, reversible step.
+    _document.pushStackElement();
+    _editGroupType = null;
+    _removingUnusualLineTerminators = true;
+    _suspendModelSync = true;
+    List<Selection>? after;
+    try {
+      _document.pushEditOperations(before, operations, (
+        List<IValidEditOperation> inverse,
+      ) {
+        final List<Selection> selections = <Selection>[
+          for (final ({int anchor, int extent}) offsets in mappedOffsets)
+            _selectionFromOffsets(offsets.anchor, offsets.extent),
+        ];
+        _cursors.setSelections(selections);
+        after = _cursors.selections;
+        return after;
+      });
+      _document.pushStackElement();
+      _editGroupType = null;
+    } finally {
+      _suspendModelSync = false;
+      _removingUnusualLineTerminators = false;
+    }
+    final List<Selection> resulting = after ?? _cursors.selections;
+    _mightContainUnusualLineTerminators = false;
+    _emit(
+      content: true,
+      selection: !Selection.selectionsArrEqual(before, resulting),
+      userInitiated: _userCommandActive,
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> confirmUnusualLineTerminators() =>
+      resolveUnusualLineTerminatorsPrompt(confirmed: true);
+
+  @override
+  void ignoreUnusualLineTerminators() {
+    _checkNotDisposed();
+    _pendingUnusualLineTerminatorsPrompt = null;
+    setUnusualLineTerminatorsIgnored(_document, true);
+  }
+
+  @override
+  Future<bool> resolveUnusualLineTerminatorsPrompt({
+    required bool confirmed,
+  }) async {
+    _checkNotDisposed();
+    if (!confirmed) {
+      ignoreUnusualLineTerminators();
+      return false;
+    }
+    _pendingUnusualLineTerminatorsPrompt = null;
+    return removeUnusualLineTerminators();
   }
 
   @override
@@ -744,6 +1857,7 @@ class _MonacoEditorController implements MonacoEditorController {
         int editEnd = end;
         String text = inserted;
         int caretBase = start + inserted.length;
+        int? autoCaretExtent;
         if (oldChanged.isNotEmpty &&
             offsets.start == offsets.end &&
             (i == 0 || primaryWasCollapsed)) {
@@ -794,7 +1908,10 @@ class _MonacoEditorController implements MonacoEditorController {
               if (!canSurroundSelection(pair, start, end)) continue;
               final String selected = oldValue.substring(start, end);
               autoText = '${pair.open}$selected${pair.close}';
-              autoCaret = start + pair.open.length + selected.length;
+              // Like upstream SurroundSelectionCommand, keep the surrounded
+              // text selected instead of collapsing the caret.
+              autoCaret = start + pair.open.length;
+              autoCaretExtent = autoCaret + selected.length;
               handled = true;
               break;
             }
@@ -838,6 +1955,7 @@ class _MonacoEditorController implements MonacoEditorController {
             end: editEnd,
             text: text,
             caretBase: caretBase,
+            caretExtentBase: autoCaretExtent,
           ),
         );
       }
@@ -967,6 +2085,32 @@ class _MonacoEditorController implements MonacoEditorController {
   void _handleDocumentChanged(DocumentContentChangedEvent event) {
     final String oldValue = _lastKnownValue;
     _lastKnownValue = _document.getValue();
+    // The transient `valueSetReplacement` highlight is not a tracked
+    // decoration in this port. Clear it on any content change so an edit made
+    // during the 350 ms window cannot leave a stale range behind; the
+    // in-place replacement sets its own fresh highlight after this handler.
+    _inPlaceReplaceHighlightTimer?.cancel();
+    _inPlaceReplaceHighlightTimer = null;
+    _inPlaceReplaceHighlight = null;
+    // Track `mightContainUnusualLineTerminators` like the piece-tree buffer
+    // does: an edit that inserts LS/PS flips the flag; the removal pass clears
+    // it. Undo restores the flag but, like upstream, does not run the detector.
+    if (!_removingUnusualLineTerminators) {
+      if (!_mightContainUnusualLineTerminators) {
+        for (final DocumentContentChange change in event.changes) {
+          if (containsUnusualLineTerminators(change.text)) {
+            _mightContainUnusualLineTerminators = true;
+            break;
+          }
+        }
+      }
+      if (!event.isUndoing && _mightContainUnusualLineTerminators) {
+        _scheduleUnusualLineTerminatorsCheck();
+      }
+    }
+    // Linked editing reacts to the concrete change list before the cursor
+    // restoration below; decoration ranges were already shifted by the model.
+    _linkedEditing.handleDocumentContent(event);
     if (event.isUndoing || event.isRedoing) {
       _autoClosedPairs.clear();
     } else {
@@ -1093,6 +2237,44 @@ class _MonacoEditorController implements MonacoEditorController {
   // Commands
   // ---------------------------------------------------------------------------
 
+  @override
+  Set<String> get registeredCommandIds =>
+      Set<String>.unmodifiable(_commands.keys);
+
+  @override
+  bool isCommandRegistered(String id) => _commands.containsKey(id);
+
+  @override
+  List<MonacoCommandMetadata> get commandMetadata {
+    final List<MonacoCommandMetadata> result = <MonacoCommandMetadata>[];
+    final Set<String> seen = <String>{};
+    for (final MonacoCommandMetadata builtIn
+        in MonacoCommandCatalog.builtIn.descriptors) {
+      if (!_commands.containsKey(builtIn.id)) continue;
+      final MonacoCommandMetadata descriptor =
+          _customMetadata[builtIn.id] ?? builtIn;
+      result.add(descriptor);
+      seen.add(descriptor.id);
+    }
+    // Host commands that are not in the built-in catalog, in registration
+    // order. A command registered without metadata still gets a descriptor so
+    // quick command covers everything the controller can run.
+    for (final String id in _commands.keys) {
+      if (!seen.add(id)) continue;
+      final MonacoCommandMetadata? custom = _customMetadata[id];
+      result.add(
+        custom ??
+            MonacoCommandMetadata(
+              id: id,
+              title: id,
+              category: '扩展',
+              when: _commands[id]!.allowReadOnly ? null : '!editorReadonly',
+            ),
+      );
+    }
+    return result;
+  }
+
   void _registerBuiltins() {
     // Navigation commands. `select` variants keep the anchor; the others
     // collapse onto the moved caret. Every move closes the current undo group,
@@ -1183,6 +2365,95 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => _removeSecondaryCursors(),
       allowReadOnly: true,
     );
+    // `contrib/anchorSelect`: selection commands, allowed on read-only models.
+    _register(
+      'editor.action.setSelectionAnchor',
+      (Object? _) => setSelectionAnchor(),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.goToSelectionAnchor',
+      (Object? _) => goToSelectionAnchor(),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.selectFromAnchorToCursor',
+      (Object? _) => selectFromAnchorToCursor(),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.cancelSelectionAnchor',
+      (Object? _) => cancelSelectionAnchor(),
+      allowReadOnly: true,
+    );
+    // `contrib/wordHighlighter`: navigation and on-demand trigger. All three
+    // are cursor/decoration actions, so they stay available on read-only
+    // models like upstream.
+    _register(
+      'editor.action.wordHighlight.next',
+      (Object? _) => _wordHighlighter.moveNext(),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.wordHighlight.prev',
+      (Object? _) => _wordHighlighter.moveBack(),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.wordHighlight.trigger',
+      (Object? _) => unawaited(_wordHighlighter.trigger()),
+      allowReadOnly: true,
+    );
+    // `contrib/gotoError`: all four navigation actions only move the cursor
+    // and show a read-only popup, so they stay available on read-only models
+    // like upstream (the actions carry no writable precondition).
+    _register(
+      'editor.action.marker.next',
+      (Object? _) => navigateMarker(next: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.marker.prev',
+      (Object? _) => navigateMarker(next: false),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.marker.nextInFiles',
+      (Object? _) => navigateMarker(next: true, multiFile: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.marker.prevInFiles',
+      (Object? _) => navigateMarker(next: false, multiFile: true),
+      allowReadOnly: true,
+    );
+    // Upstream `closeMarkersNavigation` has the `markersNavigationVisible`
+    // precondition; the keybinding carries that `when` and the handler is a
+    // harmless no-op while hidden.
+    _register(
+      'closeMarkersNavigation',
+      (Object? _) => closeMarkersNavigation(),
+      allowReadOnly: true,
+    );
+    // `contrib/linkedEditing`: `editor.action.linkedEditing` has the
+    // `writable && hasRenameProvider` precondition upstream (the keybinding and
+    // command catalog carry both context keys; the handler repeats the rename
+    // check so direct `executeCommand` calls cannot bypass it).
+    // `cancelLinkedEditingInput` only runs while the session is visible (the
+    // context key guards its Escape binding) and is safe on read-only models.
+    _register(
+      'editor.action.linkedEditing',
+      (Object? _) {
+        if (!hasRenameProvider) return;
+        unawaited(_linkedEditing.start());
+      },
+      allowReadOnly: false,
+    );
+    _register(
+      'cancelLinkedEditingInput',
+      (Object? _) => _linkedEditing.cancel(),
+      allowReadOnly: true,
+    );
     _register('undo', (Object? _) => _document.undo(), allowReadOnly: false);
     _register('redo', (Object? _) => _document.redo(), allowReadOnly: false);
     _register(
@@ -1241,6 +2512,31 @@ class _MonacoEditorController implements MonacoEditorController {
       'editor.action.insertNewline',
       (Object? _) => _insertNewline(),
       allowReadOnly: false,
+    );
+    _register(
+      'editor.action.insertFinalNewLine',
+      (Object? _) => _insertFinalNewLine(),
+      allowReadOnly: false,
+    );
+    // `contrib/inPlaceReplace`: the `.up` action replaces with the previous
+    // value (`run(source, false)` upstream) and `.down` with the next value
+    // (`run(source, true)`). Both carry the `writable` precondition.
+    _register(
+      'editor.action.inPlaceReplace.up',
+      (Object? _) => replaceWithPreviousValue(),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.inPlaceReplace.down',
+      (Object? _) => replaceWithNextValue(),
+      allowReadOnly: false,
+    );
+    // `standalone/browser/inspectTokens`: the action has no precondition, so
+    // it also runs on read-only models (it only inspects).
+    _register(
+      'editor.action.inspectTokens',
+      (Object? _) => showInspectTokens(),
+      allowReadOnly: true,
     );
     _register(
       'editor.action.commentLine',
@@ -1506,6 +2802,24 @@ class _MonacoEditorController implements MonacoEditorController {
     _register(
       'editor.action.smartSelect.shrink',
       (Object? _) => _smartSelect(expand: false),
+      allowReadOnly: true,
+    );
+    // `standalone/browser/toggleHighContrast/toggleHighContrast.ts`: a
+    // standalone theme action with no precondition, so it stays available on a
+    // read-only model. A host keybinding resolves through the command registry
+    // to this handler, and quick command discovers it through the catalog.
+    _register(
+      'editor.action.toggleHighContrast',
+      (Object? _) => MonacoThemes.toggleHighContrast(),
+      allowReadOnly: true,
+    );
+    // `contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts`: toggles the
+    // process-wide `TabFocus` mode. Upstream has no precondition, so this is
+    // allowed on read-only editors. `MonacoTabFocus.toggle()` records the
+    // upstream alert text on `MonacoTabFocus.instance.lastAnnouncement`.
+    _register(
+      'editor.action.toggleTabFocusMode',
+      (Object? _) => MonacoTabFocus.instance.toggle(),
       allowReadOnly: true,
     );
 
@@ -2846,6 +4160,255 @@ class _MonacoEditorController implements MonacoEditorController {
     return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // In-place replace (`contrib/inPlaceReplace`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  Range? get inPlaceReplaceHighlight => _inPlaceReplaceHighlight;
+
+  @override
+  bool replaceWithPreviousValue() => _executeInPlaceReplace(up: false);
+
+  @override
+  bool replaceWithNextValue() => _executeInPlaceReplace(up: true);
+
+  /// Port of `InPlaceReplaceController.run(source, up)` plus
+  /// `InPlaceReplaceCommand.computeCursorState`.
+  ///
+  /// Upstream runs the value-set lookup in the editor worker and revalidates
+  /// the editor state afterwards; this port is synchronous, so there is no
+  /// in-flight request to cancel or revalidate. Everything else follows the
+  /// upstream order:
+  ///  1. only the primary selection is considered; a multi-line selection is
+  ///     rejected (`startLineNumber !== endLineNumber`);
+  ///  2. a collapsed selection is extended by one character for the
+  ///     selection candidate, then the word at the selection start is tried;
+  ///  3. `diff = value.length - selectionLength`; when `diff > 1` the
+  ///     selection is extended by `diff - 1` before the command runs;
+  ///  4. `pushUndoStop()` before and after the edit makes it its own undo
+  ///     step;
+  ///  5. the `InPlaceReplaceCommand` edit is tracked and its cursor state is
+  ///     computed from the post-edit range: a non-empty selection selects the
+  ///     typed text, an empty one keeps the caret at
+  ///     `min(originalPositionColumn, insertedEndColumn)`;
+  ///  6. the `valueSetReplacement` highlight covers the inserted value (or
+  ///     the replaced range when it was longer) and clears after 350 ms,
+  ///     with a new replacement restarting the timer.
+  bool _executeInPlaceReplace({required bool up}) {
+    _checkNotDisposed();
+    if (_options.readOnly) return false;
+    final Selection primary = _cursors.primarySelection;
+    if (primary.startLineNumber != primary.endLineNumber) {
+      // Can't accept a multiline selection.
+      return false;
+    }
+    final Range selectionRange = Range(
+      primary.startLineNumber,
+      primary.startColumn,
+      primary.endLineNumber,
+      primary.endColumn,
+    );
+    final String? wordPattern = _languageConfigurations
+        .get(_languageId)
+        ?.wordPattern;
+    final InplaceReplaceSupportResult? result = navigateValueSetAtPosition(
+      model: _document,
+      range: selectionRange,
+      up: up,
+      wordPattern: wordPattern,
+    );
+    if (result == null || result.value.isEmpty) return false;
+
+    final String value = result.value;
+    final Range editRange = result.range;
+
+    // Selection adjustment (`InPlaceReplaceController.run`): a collapsed
+    // selection is expanded to cover the whole new value when that covers
+    // more than one character, so the command's cursor-state computer sees a
+    // non-empty selection and selects the inserted text.
+    Selection selection = primary;
+    final int diff =
+        value.length - (selection.endColumn - selection.startColumn);
+    if (diff > 1) {
+      selection = Selection(
+        selection.startLineNumber,
+        selection.startColumn,
+        selection.endLineNumber,
+        selection.endColumn + diff - 1,
+      );
+    }
+
+    // `highlightRange = result.range` with endColumn = startColumn + value
+    // length. The same range is the post-edit range of the inserted text
+    // (`inverseEditOperations[0].range` upstream), so the cursor state never
+    // depends on the buffer's inverse-range bookkeeping.
+    final Range insertedRange = Range(
+      editRange.startLineNumber,
+      editRange.startColumn,
+      editRange.endLineNumber,
+      editRange.startColumn + value.length,
+    );
+
+    final List<Selection> before = <Selection>[primary];
+    final ValidAnnotatedEditOperation operation = ValidAnnotatedEditOperation(
+      null,
+      editRange,
+      value,
+      false,
+      false,
+      // `builder.addTrackedEditOperation(...)`.
+      true,
+    );
+
+    // `this.editor.pushUndoStop();` before the command.
+    _document.pushStackElement();
+    _editGroupType = null;
+    List<Selection>? after;
+    _suspendModelSync = true;
+    try {
+      _document.pushEditOperations(
+        before,
+        <ValidAnnotatedEditOperation>[operation],
+        (List<IValidEditOperation> inverse) {
+          final Selection next;
+          if (selection.startLineNumber != selection.endLineNumber ||
+              selection.startColumn != selection.endColumn) {
+            // Preserve selection and extend to the typed text:
+            // `new Selection(srcRange.endLine, srcRange.endColumn - text.length,
+            //   srcRange.endLine, srcRange.endColumn)`.
+            next = Selection(
+              insertedRange.endLineNumber,
+              insertedRange.endColumn - value.length,
+              insertedRange.endLineNumber,
+              insertedRange.endColumn,
+            );
+          } else {
+            // Empty selection: keep the caret at
+            // `min(originalSelection.positionColumn, srcRange.endColumn)`.
+            final int column = math.min(
+              selection.positionColumn,
+              insertedRange.endColumn,
+            );
+            next = Selection(
+              insertedRange.endLineNumber,
+              column,
+              insertedRange.endLineNumber,
+              column,
+            );
+          }
+          after = <Selection>[next];
+          _cursors.setSelections(after!);
+          return after;
+        },
+      );
+      // `this.editor.pushUndoStop();` after the command.
+      _document.pushStackElement();
+      _editGroupType = null;
+    } finally {
+      _suspendModelSync = false;
+    }
+
+    final List<Selection> resulting = after ?? _cursors.selections;
+    _inPlaceReplaceHighlight = insertedRange;
+    _inPlaceReplaceHighlightTimer?.cancel();
+    _inPlaceReplaceHighlightTimer = Timer(
+      const Duration(milliseconds: 350),
+      () {
+        _inPlaceReplaceHighlightTimer = null;
+        if (_disposed || _inPlaceReplaceHighlight == null) return;
+        _inPlaceReplaceHighlight = null;
+        _emit(decorations: true);
+      },
+    );
+    _emit(
+      content: true,
+      selection: !Selection.selectionsArrEqual(before, resulting),
+      decorations: true,
+      userInitiated: _userCommandActive,
+    );
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Inspect tokens (`standalone/browser/inspectTokens`)
+  // ---------------------------------------------------------------------------
+
+  @override
+  bool get inspectTokensVisible => _inspectTokensVisible;
+
+  @override
+  void showInspectTokens() {
+    _checkNotDisposed();
+    // `InspectTokensController.launch()` returns when a widget already exists;
+    // re-running the action does not toggle it off.
+    if (_inspectTokensVisible) return;
+    _inspectTokensVisible = true;
+    _emit(inspectTokens: true, userInitiated: _userCommandActive);
+  }
+
+  @override
+  void hideInspectTokens() {
+    if (!_inspectTokensVisible) return;
+    _inspectTokensVisible = false;
+    // A view may call this while it is being disposed after its listener was
+    // removed; `_emit` still updates other listeners (for example a second
+    // editor sharing this controller) and is a no-op when the controller is
+    // disposed.
+    if (!_disposed) _emit(inspectTokens: true);
+  }
+
+  /// `editor.action.insertFinalNewLine` (`contrib/insertFinalNewLine`).
+  ///
+  /// Upstream's action wraps `InsertFinalNewLineCommand` in `pushUndoStop()`
+  /// before and after, so the insertion is its own undo step. The command
+  /// unconditionally inserts the model EOL at the end of the last line — even
+  /// when the document already ends with a terminator or is empty (upstream
+  /// HEAD after #324194) — and tracks the active selection. Tracking leaves
+  /// every selection where it was: the edit happens at or after the last
+  /// position in the document, and a caret at the very end sticks to the
+  /// previous character (`GrowsOnlyWhenTypingBefore`). Read-only models are
+  /// rejected by the command gate (`writable` precondition upstream).
+  void _insertFinalNewLine() {
+    final InsertFinalNewLineEdit edit = insertFinalNewLineEdit(_document);
+    final List<Selection> before = _cursors.selections;
+    final ValidAnnotatedEditOperation operation = ValidAnnotatedEditOperation(
+      null,
+      Range(edit.lineNumber, edit.column, edit.lineNumber, edit.column),
+      edit.text,
+      false,
+      false,
+      false,
+    );
+    // `pushUndoStop()` before the command: close any open typing group.
+    _document.pushStackElement();
+    _editGroupType = null;
+    List<Selection>? after;
+    _suspendModelSync = true;
+    try {
+      _document.pushEditOperations(
+        before,
+        <ValidAnnotatedEditOperation>[operation],
+        (List<IValidEditOperation> inverse) {
+          _cursors.setSelections(before);
+          after = _cursors.selections;
+          return after;
+        },
+      );
+      // `pushUndoStop()` after the command.
+      _document.pushStackElement();
+      _editGroupType = null;
+    } finally {
+      _suspendModelSync = false;
+    }
+    final List<Selection> resulting = after ?? _cursors.selections;
+    _emit(
+      content: true,
+      selection: !Selection.selectionsArrEqual(before, resulting),
+      userInitiated: true,
+    );
+  }
+
   void _insertNewline() {
     final LanguageConfiguration? config = _languageConfigurations.get(
       _languageId,
@@ -3104,35 +4667,54 @@ class _MonacoEditorController implements MonacoEditorController {
     _emit(selection: true, userInitiated: true);
   }
 
+  _CursorHistoryEntry _captureCursorHistoryEntry(List<Selection> selections) {
+    return _CursorHistoryEntry(
+      selections,
+      _cursorHistoryReadScrollTop?.call() ?? 0,
+      _cursorHistoryReadScrollLeft?.call() ?? 0,
+    );
+  }
+
+  /// `CursorUndoRedoController` onDidChangeCursorSelection: pushes the previous
+  /// cursor state unless it equals the top of the undo stack.
   void _pushCursorHistory(List<Selection> before) {
-    _cursorUndoStack.add(before);
+    if (_cursorUndoStack.isNotEmpty &&
+        Selection.selectionsArrEqual(
+          _cursorUndoStack.last.selections,
+          before,
+        )) {
+      return;
+    }
+    _cursorUndoStack.add(_captureCursorHistoryEntry(before));
     if (_cursorUndoStack.length > 50) _cursorUndoStack.removeAt(0);
     _cursorRedoStack.clear();
   }
 
-  void _cursorUndo() {
-    if (_cursorUndoStack.isEmpty) return;
+  void _applyCursorHistoryEntry(_CursorHistoryEntry entry) {
     _replayingCursorHistory = true;
-    _cursorRedoStack.add(_cursors.selections);
     try {
-      _cursors.setSelections(_cursorUndoStack.removeLast());
+      _cursors.setSelections(entry.selections);
       _emit(selection: true, userInitiated: true);
+      // Restore after the listeners ran so the view's caret reveal cannot
+      // override the saved position (upstream calls setScrollPosition after
+      // setSelections as well).
+      _cursorHistoryRestoreScroll?.call(entry.scrollTop, entry.scrollLeft);
     } finally {
       _replayingCursorHistory = false;
     }
   }
 
+  void _cursorUndo() {
+    if (_cursorUndoStack.isEmpty) return;
+    _cursorRedoStack.add(_captureCursorHistoryEntry(_cursors.selections));
+    _applyCursorHistoryEntry(_cursorUndoStack.removeLast());
+  }
+
   void _cursorRedo() {
     if (_cursorRedoStack.isEmpty) return;
-    _replayingCursorHistory = true;
-    _cursorUndoStack.add(_cursors.selections);
+    _cursorUndoStack.add(_captureCursorHistoryEntry(_cursors.selections));
     if (_cursorUndoStack.length > 50) _cursorUndoStack.removeAt(0);
-    try {
-      _cursors.setSelections(_cursorRedoStack.removeLast());
-      _emit(selection: true, userInitiated: true);
-    } finally {
-      _replayingCursorHistory = false;
-    }
+    _applyCursorHistoryEntry(_cursorRedoStack.removeLast());
   }
 
   void _addCursor({required bool up, int steps = 1}) {
@@ -4126,58 +5708,505 @@ class _MonacoEditorController implements MonacoEditorController {
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
-  void _blockComment() {
-    final BlockCommentConfig? block = _languageConfigurations
-        .get(_languageId)
-        ?.comments
-        ?.blockComment;
-    if (block == null || block.start.isEmpty || block.end.isEmpty) return;
-    final String value = _document.getValue();
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final Selection selection in _cursors.selections) {
-      final ({int start, int end}) offsets = _selectionOffsets(selection);
-      final String selected = value.substring(offsets.start, offsets.end);
-      if (selected.isEmpty) {
-        final String inserted = block.start + block.end;
-        plans.add(
-          _EditPlan(
-            start: offsets.start,
-            end: offsets.start,
-            text: inserted,
-            caretBase: offsets.start + block.start.length,
-          ),
+  // ---------------------------------------------------------------------------
+  // contrib/comment (`editor.action.commentLine`, `addCommentLine`,
+  // `removeCommentLine`, `blockComment`)
+  //
+  // Upstream sources:
+  //  * contrib/comment/browser/comment.ts
+  //  * contrib/comment/browser/lineCommentCommand.ts
+  //  * contrib/comment/browser/blockCommentCommand.ts
+  //  * contrib/comment/test/browser/{line,block}CommentCommand.test.ts
+  // ---------------------------------------------------------------------------
+
+  /// `EditorOption.comments` (`{insertSpace, ignoreEmptyLines}`). Both default
+  /// to `true`; `MonacoEditorOptions.extraOptions['comments']` overrides them.
+  ({bool insertSpace, bool ignoreEmptyLines}) _commentOptions() {
+    bool insertSpace = true;
+    bool ignoreEmptyLines = true;
+    final Object? raw = _options.optionValue('comments');
+    if (raw is Map) {
+      final Object? i = raw['insertSpace'];
+      if (i is bool) insertSpace = i;
+      final Object? e = raw['ignoreEmptyLines'];
+      if (e is bool) ignoreEmptyLines = e;
+    }
+    return (insertSpace: insertSpace, ignoreEmptyLines: ignoreEmptyLines);
+  }
+
+  CommentRule? _commentRule() =>
+      _languageConfigurations.get(_languageId)?.comments;
+
+  /// 1:1 `BlockCommentCommand._haystackHasNeedleAtOffset`: case-insensitive
+  /// ASCII comparison used by the line-comment analysis.
+  static bool _haystackHasNeedleAtOffset(
+    String haystack,
+    String needle,
+    int offset,
+  ) {
+    if (offset < 0) return false;
+    if (offset + needle.length > haystack.length) return false;
+    for (int i = 0; i < needle.length; i++) {
+      final int codeA = haystack.codeUnitAt(offset + i);
+      final int codeB = needle.codeUnitAt(i);
+      if (codeA == codeB) continue;
+      if (codeA >= 0x41 && codeA <= 0x5A && codeA + 32 == codeB) continue;
+      if (codeB >= 0x41 && codeB <= 0x5A && codeB + 32 == codeA) continue;
+      return false;
+    }
+    return true;
+  }
+
+  static int _firstNonWhitespaceIndex(String content) {
+    for (int i = 0; i < content.length; i++) {
+      final int c = content.codeUnitAt(i);
+      if (c != 0x20 && c != 0x09) return i;
+    }
+    return -1;
+  }
+
+  /// `model.getLineFirstNonWhitespaceColumn` (1-based, 0 for whitespace-only).
+  int _lineFirstNonWhitespaceColumn(int lineNumber) {
+    final int index = _firstNonWhitespaceIndex(
+      _document.getLineContent(lineNumber),
+    );
+    return index == -1 ? 0 : index + 1;
+  }
+
+  /// JS `String.prototype.substring` (clamps and swaps reversed bounds).
+  static String _jsSubstring(String value, int start, int end) {
+    int a = start < 0 ? 0 : (start > value.length ? value.length : start);
+    int b = end < 0 ? 0 : (end > value.length ? value.length : end);
+    if (a > b) {
+      final int t = a;
+      a = b;
+      b = t;
+    }
+    return value.substring(a, b);
+  }
+
+  /// JS `String.prototype.lastIndexOf(pattern, position)`.
+  static int _jsLastIndexOf(String value, String pattern, int position) {
+    int from = position < 0 ? 0 : position;
+    if (from > value.length) from = value.length;
+    if (pattern.isEmpty) return from;
+    return value.lastIndexOf(pattern, from);
+  }
+
+  /// JS `String.prototype.indexOf(pattern, position)`.
+  static int _jsIndexOf(String value, String pattern, int position) {
+    int from = position < 0 ? 0 : position;
+    if (from > value.length) return pattern.isEmpty ? value.length : -1;
+    if (pattern.isEmpty) return from;
+    return value.indexOf(pattern, from);
+  }
+
+  /// `Selection.setEndPosition` (preserves the selection direction).
+  static Selection _setSelectionEndPosition(
+    Selection selection,
+    int endLineNumber,
+    int endColumn,
+  ) {
+    if (!selection.isReversed()) {
+      return Selection(
+        selection.selectionStartLineNumber,
+        selection.selectionStartColumn,
+        endLineNumber,
+        endColumn,
+      );
+    }
+    return Selection(
+      endLineNumber,
+      endColumn,
+      selection.startLineNumber,
+      selection.startColumn,
+    );
+  }
+
+  static int _compareSelectionsByStart(Selection a, Selection b) {
+    final int byStartLine = a.startLineNumber.compareTo(b.startLineNumber);
+    if (byStartLine != 0) return byStartLine;
+    final int byStartColumn = a.startColumn.compareTo(b.startColumn);
+    if (byStartColumn != 0) return byStartColumn;
+    final int byEndLine = a.endLineNumber.compareTo(b.endLineNumber);
+    if (byEndLine != 0) return byEndLine;
+    return a.endColumn.compareTo(b.endColumn);
+  }
+
+  /// 1:1 `BlockCommentCommand._createRemoveBlockCommentOperations`.
+  List<_CursorEditOp> _createRemoveBlockCommentOperations(
+    int startLineNumber,
+    int startColumn,
+    int endLineNumber,
+    int endColumn,
+    String startToken,
+    String endToken,
+  ) {
+    final int rangeStart = _document.getOffsetAt(startLineNumber, startColumn);
+    final int rangeEnd = _document.getOffsetAt(endLineNumber, endColumn);
+    final List<_CursorEditOp> result = <_CursorEditOp>[];
+    if (rangeStart != rangeEnd) {
+      result.add(
+        _CursorEditOp(rangeStart - startToken.length, rangeStart, ''),
+      );
+      result.add(
+        _CursorEditOp(rangeEnd, rangeEnd + endToken.length, ''),
+      );
+    } else {
+      result.add(
+        _CursorEditOp(
+          rangeStart - startToken.length,
+          rangeEnd + endToken.length,
+          '',
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// 1:1 `BlockCommentCommand._createAddBlockCommentOperations`.
+  List<_CursorEditOp> _createAddBlockCommentOperations(
+    int rangeStart,
+    int rangeEnd,
+    String startToken,
+    String endToken,
+    bool insertSpace,
+  ) {
+    final List<_CursorEditOp> result = <_CursorEditOp>[];
+    if (rangeStart != rangeEnd) {
+      result.add(
+        _CursorEditOp(
+          rangeStart,
+          rangeStart,
+          startToken + (insertSpace ? ' ' : ''),
+        ),
+      );
+      result.add(
+        _CursorEditOp(
+          rangeEnd,
+          rangeEnd,
+          (insertSpace ? ' ' : '') + endToken,
+        ),
+      );
+    } else {
+      result.add(
+        _CursorEditOp(rangeStart, rangeEnd, '$startToken  $endToken'),
+      );
+    }
+    return result;
+  }
+
+  /// `BlockCommentCommand._createOperationsForBlockComment`: look for the
+  /// block tokens around the selection (fuzzy removal) and otherwise wrap the
+  /// selection. Returns `null` when the selection is not wrapped.
+  List<_CursorEditOp>? _directRemoveBlockCommentOperations(
+    Selection selection,
+    String startToken,
+    String endToken,
+    bool insertSpace,
+  ) {
+    final int startLineNumber = selection.startLineNumber;
+    final int startColumn = selection.startColumn;
+    final int endLineNumber = selection.endLineNumber;
+    final int endColumn = selection.endColumn;
+    final String startLineText = _document.getLineContent(startLineNumber);
+    final String endLineText = _document.getLineContent(endLineNumber);
+
+    int startTokenIndex = _jsLastIndexOf(
+      startLineText,
+      startToken,
+      startColumn - 1 + startToken.length,
+    );
+    int endTokenIndex = _jsIndexOf(
+      endLineText,
+      endToken,
+      endColumn - 1 - endToken.length,
+    );
+
+    if (startTokenIndex != -1 && endTokenIndex != -1) {
+      if (startLineNumber == endLineNumber) {
+        final String lineBetweenTokens = _jsSubstring(
+          startLineText,
+          startTokenIndex + startToken.length,
+          endTokenIndex,
         );
-      } else if (selected.length >= block.start.length + block.end.length &&
-          selected.startsWith(block.start) &&
-          selected.endsWith(block.end)) {
-        final String inner = selected.substring(
-          block.start.length,
-          selected.length - block.end.length,
-        );
-        plans.add(
-          _EditPlan(
-            start: offsets.start,
-            end: offsets.end,
-            text: inner,
-            caretBase: offsets.start,
-            caretExtentBase: offsets.start + inner.length,
-          ),
-        );
+        if (lineBetweenTokens.contains(endToken)) {
+          // force to add a block comment
+          startTokenIndex = -1;
+          endTokenIndex = -1;
+        }
       } else {
-        final String wrapped = block.start + selected + block.end;
-        plans.add(
-          _EditPlan(
-            start: offsets.start,
-            end: offsets.end,
-            text: wrapped,
-            caretBase: offsets.start + block.start.length,
-            caretExtentBase:
-                offsets.start + block.start.length + selected.length,
-          ),
+        final String startLineAfterStartToken = startLineText.substring(
+          startTokenIndex + startToken.length,
+        );
+        final String endLineBeforeEndToken = endLineText.substring(
+          0,
+          endTokenIndex,
+        );
+        if (startLineAfterStartToken.contains(endToken) ||
+            endLineBeforeEndToken.contains(endToken)) {
+          // force to add a block comment
+          startTokenIndex = -1;
+          endTokenIndex = -1;
+        }
+      }
+    }
+
+    if (startTokenIndex != -1 && endTokenIndex != -1) {
+      String start = startToken;
+      String end = endToken;
+      int endIndex = endTokenIndex;
+      if (insertSpace &&
+          startTokenIndex + start.length < startLineText.length &&
+          startLineText.codeUnitAt(startTokenIndex + start.length) == 0x20) {
+        start = '$start ';
+      }
+      if (insertSpace &&
+          endIndex > 0 &&
+          endLineText.codeUnitAt(endIndex - 1) == 0x20) {
+        end = ' $end';
+        endIndex -= 1;
+      }
+      return _createRemoveBlockCommentOperations(
+        startLineNumber,
+        startTokenIndex + start.length + 1,
+        endLineNumber,
+        endIndex + 1,
+        start,
+        end,
+      );
+    }
+    return null;
+  }
+
+  /// `LineCommentCommand._attemptRemoveBlockComment`: the slightly different
+  /// fuzzy removal used when a language has no line comment token and the
+  /// command falls back to block comments.
+  List<_CursorEditOp>? _attemptRemoveBlockCommentOperations(
+    Selection selection,
+    String startToken,
+    String endToken,
+  ) {
+    int startLineNumber = selection.startLineNumber;
+    int endLineNumber = selection.endLineNumber;
+
+    final int firstNonWhitespace = _lineFirstNonWhitespaceColumn(
+      selection.startLineNumber,
+    );
+    final int startTokenAllowedBeforeColumn =
+        endToken.length +
+        (firstNonWhitespace > selection.startColumn
+            ? firstNonWhitespace
+            : selection.startColumn);
+
+    int startTokenIndex = _jsLastIndexOf(
+      _document.getLineContent(startLineNumber),
+      startToken,
+      startTokenAllowedBeforeColumn - 1,
+    );
+    int endTokenIndex = _jsIndexOf(
+      _document.getLineContent(endLineNumber),
+      endToken,
+      selection.endColumn - 1 - startToken.length,
+    );
+
+    if (startTokenIndex != -1 && endTokenIndex == -1) {
+      endTokenIndex = _jsIndexOf(
+        _document.getLineContent(startLineNumber),
+        endToken,
+        startTokenIndex + startToken.length,
+      );
+      endLineNumber = startLineNumber;
+    }
+
+    if (startTokenIndex == -1 && endTokenIndex != -1) {
+      startTokenIndex = _jsLastIndexOf(
+        _document.getLineContent(endLineNumber),
+        startToken,
+        endTokenIndex,
+      );
+      startLineNumber = endLineNumber;
+    }
+
+    if (selection.getRange().isEmptyRange() &&
+        (startTokenIndex == -1 || endTokenIndex == -1)) {
+      startTokenIndex = _jsIndexOf(
+        _document.getLineContent(startLineNumber),
+        startToken,
+        0,
+      );
+      if (startTokenIndex != -1) {
+        endTokenIndex = _jsIndexOf(
+          _document.getLineContent(startLineNumber),
+          endToken,
+          startTokenIndex + startToken.length,
         );
       }
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+
+    String start = startToken;
+    String end = endToken;
+    int endIndex = endTokenIndex;
+
+    // Upstream treats surrounding spaces as part of the tokens here,
+    // independently of `comments.insertSpace`.
+    final String startLineText = _document.getLineContent(startLineNumber);
+    if (startTokenIndex != -1 &&
+        startTokenIndex + start.length < startLineText.length &&
+        startLineText.codeUnitAt(startTokenIndex + start.length) == 0x20) {
+      start = '$start ';
+    }
+    final String endLineText = _document.getLineContent(endLineNumber);
+    if (endIndex != -1 &&
+        endIndex > 0 &&
+        endLineText.codeUnitAt(endIndex - 1) == 0x20) {
+      end = ' $end';
+      endIndex -= 1;
+    }
+
+    if (startTokenIndex != -1 && endIndex != -1) {
+      return _createRemoveBlockCommentOperations(
+        startLineNumber,
+        startTokenIndex + start.length + 1,
+        endLineNumber,
+        endIndex + 1,
+        start,
+        end,
+      );
+    }
+    return null;
+  }
+
+  /// Builds the block-comment operations for one cursor. When [lineFallback]
+  /// is true the line-comment command fell back to block comments (cursor
+  /// state is then computed by tracking the selection, like
+  /// `LineCommentCommand`); otherwise the `BlockCommentCommand` inverse-edit
+  /// cursor state is used.
+  void _buildBlockCommentPlan(
+    _CommentCursorPlan plan,
+    BlockCommentConfig? block, {
+    required bool insertSpace,
+    required bool lineFallback,
+  }) {
+    if (block == null || block.start.isEmpty || block.end.isEmpty) return;
+    final Selection s = lineFallback
+        ? (plan.trackSelection ?? plan.selection)
+        : plan.selection;
+    final String startToken = block.start;
+    final String endToken = block.end;
+
+    final List<_CursorEditOp>? removeOps = lineFallback
+        ? _attemptRemoveBlockCommentOperations(s, startToken, endToken)
+        : _directRemoveBlockCommentOperations(
+            s,
+            startToken,
+            endToken,
+            insertSpace,
+          );
+    if (removeOps != null) {
+      plan.operations.addAll(removeOps);
+      return;
+    }
+
+    if (lineFallback) {
+      final List<_CursorEditOp> addOps;
+      if (s.getRange().isEmptyRange()) {
+        final String lineContent = _document.getLineContent(
+          s.startLineNumber,
+        );
+        int firstNonWhitespace = _firstNonWhitespaceIndex(lineContent);
+        if (firstNonWhitespace == -1) {
+          firstNonWhitespace = lineContent.length;
+        }
+        final int rangeStart = _document.getOffsetAt(
+          s.startLineNumber,
+          firstNonWhitespace + 1,
+        );
+        final int rangeEnd = _document.getOffsetAt(
+          s.startLineNumber,
+          lineContent.length + 1,
+        );
+        addOps = _createAddBlockCommentOperations(
+          rangeStart,
+          rangeEnd,
+          startToken,
+          endToken,
+          insertSpace,
+        );
+      } else {
+        final int firstColumn = _lineFirstNonWhitespaceColumn(
+          s.startLineNumber,
+        );
+        final int rangeStart = _document.getOffsetAt(
+          s.startLineNumber,
+          firstColumn < 1 ? 1 : firstColumn,
+        );
+        final int rangeEnd = _document.getOffsetAt(
+          s.endLineNumber,
+          _document.getLineMaxColumn(s.endLineNumber),
+        );
+        addOps = _createAddBlockCommentOperations(
+          rangeStart,
+          rangeEnd,
+          startToken,
+          endToken,
+          insertSpace,
+        );
+      }
+      // `LineCommentCommand._executeBlockComment`: leave the cursor after the
+      // start token and its space for a single-operation insertion.
+      if (addOps.length == 1) {
+        plan.deltaColumn = startToken.length + 1;
+      }
+      plan.operations.addAll(addOps);
+      return;
+    }
+
+    final int rangeStart = _document.getOffsetAt(
+      s.startLineNumber,
+      s.startColumn,
+    );
+    final int rangeEnd = _document.getOffsetAt(
+      s.endLineNumber,
+      s.endColumn,
+    );
+    final List<_CursorEditOp> addOps = _createAddBlockCommentOperations(
+      rangeStart,
+      rangeEnd,
+      startToken,
+      endToken,
+      insertSpace,
+    );
+    if (addOps.length == 1) {
+      plan.usedEndToken = endToken;
+    }
+    plan.operations.addAll(addOps);
+  }
+
+  void _blockComment() {
+    final List<Selection> before = _cursors.selections;
+    if (before.isEmpty) return;
+    final BlockCommentConfig? block = _commentRule()?.blockComment;
+    if (block == null || block.start.isEmpty || block.end.isEmpty) return;
+    final ({bool insertSpace, bool ignoreEmptyLines}) options =
+        _commentOptions();
+    final List<_CommentCursorPlan> plans = <_CommentCursorPlan>[
+      for (int i = 0; i < before.length; i++)
+        _CommentCursorPlan(index: i, selection: before[i], useBlockCursorState: true),
+    ];
+    for (final _CommentCursorPlan plan in plans) {
+      _buildBlockCommentPlan(
+        plan,
+        block,
+        insertSpace: options.insertSpace,
+        lineFallback: false,
+      );
+    }
+    _applyCommentPlans(
+      plans,
+      before: before,
+      groupType: _activeCommandId ?? 'editor.action.blockComment',
+    );
   }
 
   List<int> _selectedLineNumbers() {
@@ -4203,10 +6232,17 @@ class _MonacoEditorController implements MonacoEditorController {
     final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     final List<_EditPlan> plans = <_EditPlan>[];
+    final Set<int> editedLines = <int>{};
+    // `ShiftCommand` compares the selection start against the first
+    // non-whitespace column of the original line when deciding whether the
+    // start column should stay put (see `_mapShiftCommandSelection`).
+    final Map<int, int> indentationEndByLine = <int, int>{};
     for (final int line in lines ?? _selectedLineNumbers()) {
       final String content = _document.getLineContent(line);
       final int lineStart = _document.getOffsetAt(line, 1);
       if (indent) {
+        editedLines.add(line);
+        indentationEndByLine[line] = _leadingWhitespace(content).length;
         plans.add(
           _EditPlan(
             start: lineStart,
@@ -4227,6 +6263,8 @@ class _MonacoEditorController implements MonacoEditorController {
           }
         }
         if (remove == 0) continue;
+        editedLines.add(line);
+        indentationEndByLine[line] = _leadingWhitespace(content).length;
         plans.add(
           _EditPlan(
             start: lineStart,
@@ -4237,10 +6275,20 @@ class _MonacoEditorController implements MonacoEditorController {
         );
       }
     }
-    if (plans.isNotEmpty) _applyUserEditPlansMappingSelections(plans);
+    if (plans.isNotEmpty) {
+      _applyUserEditPlansMappingSelections(
+        plans,
+        shiftEditedLines: editedLines,
+        indentationEndByLine: indentationEndByLine,
+      );
+    }
   }
 
-  bool _applyUserEditPlansMappingSelections(List<_EditPlan> plans) {
+  bool _applyUserEditPlansMappingSelections(
+    List<_EditPlan> plans, {
+    Set<int>? shiftEditedLines,
+    Map<int, int>? indentationEndByLine,
+  }) {
     if (plans.isEmpty) return false;
     final List<_EditPlan> sorted = List<_EditPlan>.of(plans)
       ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
@@ -4249,7 +6297,15 @@ class _MonacoEditorController implements MonacoEditorController {
         <ValidAnnotatedEditOperation>[];
     final List<({int anchor, int extent})> mapped =
         <({int anchor, int extent})>[];
+    final Set<int>? shiftLines = shiftEditedLines;
+    final Map<int, int>? indentEnds = indentationEndByLine;
     for (final Selection selection in before) {
+      if (shiftLines != null && indentEnds != null) {
+        mapped.add(
+          _mapShiftCommandSelection(selection, sorted, shiftLines, indentEnds),
+        );
+        continue;
+      }
       // Map the non-normalised anchor and active ends so selection direction
       // survives the edit.
       final int anchorOffset = _document.getOffsetAt(
@@ -4306,6 +6362,133 @@ class _MonacoEditorController implements MonacoEditorController {
     return true;
   }
 
+  /// Maps one selection through line-indent edits like upstream `ShiftCommand`.
+  ///
+  /// Upstream tracks a non-empty selection with `NeverGrowsWhenTypingAtEdges`
+  /// and, when the selection starts inside (or right after) the start line's
+  /// indentation, forces the start column to stay put because the indentation
+  /// edit is inserted after it (`_selectionStartColumnStaysPut`).
+  ({int anchor, int extent}) _mapShiftCommandSelection(
+    Selection selection,
+    List<_EditPlan> sorted,
+    Set<int> editedLines,
+    Map<int, int> indentationEndByLine,
+  ) {
+    if (selection.startLineNumber == selection.endLineNumber &&
+        selection.startColumn == selection.endColumn) {
+      final int offset = _document.getOffsetAt(
+        selection.startLineNumber,
+        selection.startColumn,
+      );
+      final int mapped = _mapOffsetThroughPlans(offset, sorted);
+      return (anchor: mapped, extent: mapped);
+    }
+    final int startOffset = _document.getOffsetAt(
+      selection.startLineNumber,
+      selection.startColumn,
+    );
+    final int endOffset = _document.getOffsetAt(
+      selection.endLineNumber,
+      selection.endColumn,
+    );
+    int mappedStart = _mapTrackedOffsetThroughPlans(
+      startOffset,
+      sorted,
+      isStart: true,
+    );
+    final int mappedEnd = _mapTrackedOffsetThroughPlans(
+      endOffset,
+      sorted,
+      isStart: false,
+    );
+    final int? indentationEnd = indentationEndByLine[selection.startLineNumber];
+    if (editedLines.contains(selection.startLineNumber) &&
+        indentationEnd != null &&
+        selection.startColumn <= indentationEnd + 1) {
+      // The indent edit starts before the selection start; leave the start
+      // column where it was instead of moving it after the inserted indent.
+      // The edits never add or remove line breaks, so the start stays on the
+      // same line; only earlier lines shift its post-edit line start.
+      final int originalLineStart = _document.getOffsetAt(
+        selection.startLineNumber,
+        1,
+      );
+      int lineShift = 0;
+      for (final _EditPlan plan in sorted) {
+        if (plan.start >= originalLineStart) break;
+        lineShift += plan.text.length - (plan.end - plan.start);
+      }
+      final int lineStartAfterEdits = originalLineStart + lineShift;
+      final int mappedStartColumn = mappedStart - lineStartAfterEdits + 1;
+      if (mappedStartColumn > selection.startColumn) {
+        mappedStart = lineStartAfterEdits + selection.startColumn - 1;
+      }
+    }
+    if (selection.isReversed()) {
+      return (anchor: mappedEnd, extent: mappedStart);
+    }
+    return (anchor: mappedStart, extent: mappedEnd);
+  }
+
+  /// Maps an offset through [sorted] like a non-empty tracked selection with
+  /// `TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges`: the start marker
+  /// does not stick to the previous character, the end marker does.
+  int _mapTrackedOffsetThroughPlans(
+    int offset,
+    List<_EditPlan> sorted, {
+    required bool isStart,
+  }) {
+    int mapped = offset;
+    int shift = 0;
+    for (final _EditPlan plan in sorted) {
+      final int start = plan.start + shift;
+      final int end = plan.end + shift;
+      final int inserted = plan.text.length;
+      final int deleted = end - start;
+      if (mapped < start) break;
+      if (mapped > end) {
+        mapped += inserted - deleted;
+        shift += inserted - deleted;
+        continue;
+      }
+      if (mapped == start) {
+        if (deleted > 0) {
+          // Replacement/deletion: markers at the edit start stay put.
+          return start;
+        }
+        if (!isStart) {
+          // Insertion: the end marker sticks to the previous character.
+          return start;
+        }
+        mapped = start + inserted;
+        shift += inserted;
+        continue;
+      }
+      // `start < mapped <= end`: the marker is inside the edited range.
+      final int common = deleted < inserted ? deleted : inserted;
+      if (common > 0) {
+        final int commonEnd = start + common;
+        if (mapped < commonEnd) return mapped;
+        if (mapped == commonEnd && (deleted > inserted || !isStart)) {
+          return mapped;
+        }
+      }
+      if (mapped < end) {
+        mapped = start + inserted;
+        shift += inserted - deleted;
+        continue;
+      }
+      // `mapped == end`.
+      if (!isStart) {
+        // The end marker sticks to the inserted text (or start of a deletion).
+        return start + inserted;
+      }
+      mapped += inserted - deleted;
+      shift += inserted - deleted;
+    }
+    return mapped;
+  }
+
   int _mapOffsetThroughPlans(int offset, List<_EditPlan> sorted) {
     int delta = 0;
     for (final _EditPlan plan in sorted) {
@@ -4323,88 +6506,609 @@ class _MonacoEditorController implements MonacoEditorController {
     return offset + delta;
   }
 
+  /// `LineCommentCommand._normalizeInsertionPoint`: align the line comments of
+  /// one selection so they share the smallest visible indentation (rounded
+  /// down to a tab stop).
+  void _normalizeLineCommentInsertionPoints(
+    List<_LineCommentLineData> lines,
+    int startLineNumber,
+    int indentSize,
+  ) {
+    final int tabSize = indentSize < 1 ? 1 : indentSize;
+    int minVisibleColumn = 1 << 30;
+    for (int i = 0; i < lines.length; i++) {
+      final _LineCommentLineData lineData = lines[i];
+      if (lineData.ignore) continue;
+      final String lineContent = _document.getLineContent(
+        startLineNumber + i,
+      );
+      int currentVisibleColumn = 0;
+      int j = 0;
+      final int lenJ = lineData.commentStrOffset;
+      while (currentVisibleColumn < minVisibleColumn && j < lenJ) {
+        currentVisibleColumn = _nextVisibleColumn(
+          currentVisibleColumn,
+          tabSize,
+          lineContent.codeUnitAt(j) == 0x09,
+        );
+        j++;
+      }
+      if (currentVisibleColumn < minVisibleColumn) {
+        minVisibleColumn = currentVisibleColumn;
+      }
+    }
+    minVisibleColumn = (minVisibleColumn ~/ tabSize) * tabSize;
+    for (int i = 0; i < lines.length; i++) {
+      final _LineCommentLineData lineData = lines[i];
+      if (lineData.ignore) continue;
+      final String lineContent = _document.getLineContent(
+        startLineNumber + i,
+      );
+      int currentVisibleColumn = 0;
+      int j = 0;
+      final int lenJ = lineData.commentStrOffset;
+      while (currentVisibleColumn < minVisibleColumn && j < lenJ) {
+        currentVisibleColumn = _nextVisibleColumn(
+          currentVisibleColumn,
+          tabSize,
+          lineContent.codeUnitAt(j) == 0x09,
+        );
+        j++;
+      }
+      lineData.commentStrOffset = currentVisibleColumn > minVisibleColumn
+          ? j - 1
+          : j;
+    }
+  }
+
+  static int _nextVisibleColumn(
+    int currentVisibleColumn,
+    int indentSize,
+    bool isTab,
+  ) {
+    if (isTab) {
+      return currentVisibleColumn +
+          (indentSize - (currentVisibleColumn % indentSize));
+    }
+    return currentVisibleColumn + 1;
+  }
+
+  /// Prepares the tracked selection used by the line-comment command:
+  /// a multi-line selection ending at column 1 does not include the last
+  /// line (`_moveEndPositionDown` is applied to the result afterwards).
+  void _prepareLineCommentTracking(_CommentCursorPlan plan) {
+    Selection s = plan.selection;
+    if (s.startLineNumber < s.endLineNumber && s.endColumn == 1) {
+      final int endLine = s.endLineNumber;
+      s = _setSelectionEndPosition(
+        s,
+        endLine - 1,
+        _document.getLineMaxColumn(endLine - 1),
+      );
+      plan.moveEndPositionDown = true;
+    }
+    plan.trackSelection = s;
+    // Selection offsets and stickiness have to be captured while the document
+    // still has its pre-command content: the cursor state is computed after
+    // the buffer has already changed.
+    final bool empty =
+        s.selectionStartLineNumber == s.positionLineNumber &&
+        s.selectionStartColumn == s.positionColumn;
+    if (empty) {
+      final int maxColumn = _document.getLineMaxColumn(
+        s.selectionStartLineNumber,
+      );
+      final bool atEndOfLine = s.selectionStartColumn == maxColumn;
+      plan.trackStartStick = atEndOfLine; // GrowsOnlyWhenTypingBefore
+      plan.trackEndStick = atEndOfLine;
+    } else {
+      plan.trackStartStick = false; // NeverGrowsWhenTypingAtEdges
+      plan.trackEndStick = true;
+    }
+    plan.trackReversed = s.isReversed();
+    final int anchorOffset = _document.getOffsetAt(
+      s.selectionStartLineNumber,
+      s.selectionStartColumn,
+    );
+    final int extentOffset = _document.getOffsetAt(
+      s.positionLineNumber,
+      s.positionColumn,
+    );
+    plan.trackStartOffset = plan.trackReversed! ? extentOffset : anchorOffset;
+    plan.trackEndOffset = plan.trackReversed! ? anchorOffset : extentOffset;
+  }
+
+  /// 1:1 `LineCommentCommand.getEditOperations` (line-comment branch).
+  void _buildLineCommentPlanOperations(
+    _CommentCursorPlan plan,
+    String token, {
+    required _CommentLineType type,
+    required bool insertSpace,
+    required bool ignoreEmptyLines,
+  }) {
+    final Selection s = plan.trackSelection!;
+    final int startLineNumber = s.startLineNumber;
+    final int endLineNumber = s.endLineNumber;
+    final List<_LineCommentLineData> lines = <_LineCommentLineData>[
+      for (int i = 0; i <= endLineNumber - startLineNumber; i++)
+        _LineCommentLineData(commentStrLength: token.length),
+    ];
+
+    bool onlyWhitespaceLines = true;
+    bool shouldRemoveComments = type != _CommentLineType.forceAdd;
+
+    // `LineCommentCommand._analyzeLines`.
+    for (int i = 0; i < lines.length; i++) {
+      final _LineCommentLineData lineData = lines[i];
+      final int lineNumber = startLineNumber + i;
+      if (lineNumber == startLineNumber && plan.ignoreFirstLine) {
+        lineData.ignore = true;
+        continue;
+      }
+      final String lineContent = _document.getLineContent(lineNumber);
+      final int firstNonWhitespace = _firstNonWhitespaceIndex(lineContent);
+      if (firstNonWhitespace == -1) {
+        lineData.ignore = ignoreEmptyLines;
+        lineData.commentStrOffset = lineContent.length;
+        continue;
+      }
+      onlyWhitespaceLines = false;
+      lineData.ignore = false;
+      lineData.commentStrOffset = firstNonWhitespace;
+      if (shouldRemoveComments &&
+          !_haystackHasNeedleAtOffset(
+            lineContent,
+            token,
+            firstNonWhitespace,
+          )) {
+        if (type == _CommentLineType.toggle) {
+          // Every line so far has been a line comment, but this one is not.
+          shouldRemoveComments = false;
+        } else if (type == _CommentLineType.forceRemove) {
+          lineData.ignore = true;
+        }
+      }
+      if (shouldRemoveComments && insertSpace) {
+        final int commentStrEndOffset =
+            firstNonWhitespace + lineData.commentStrLength;
+        if (commentStrEndOffset < lineContent.length &&
+            lineContent.codeUnitAt(commentStrEndOffset) == 0x20) {
+          lineData.commentStrLength += 1;
+        }
+      }
+    }
+
+    if (type == _CommentLineType.toggle && onlyWhitespaceLines) {
+      // For only whitespace lines, insert comments instead of removing.
+      shouldRemoveComments = false;
+      for (final _LineCommentLineData lineData in lines) {
+        lineData.ignore = false;
+      }
+    }
+
+    if (shouldRemoveComments) {
+      for (int i = 0; i < lines.length; i++) {
+        final _LineCommentLineData lineData = lines[i];
+        if (lineData.ignore) continue;
+        final int lineNumber = startLineNumber + i;
+        final int lineStart = _document.getOffsetAt(lineNumber, 1);
+        final int start = lineStart + lineData.commentStrOffset;
+        // Upstream edit ranges are validated and clamped to the line's max
+        // column: a removal at the end of a whitespace-only line (with
+        // `ignoreEmptyLines: false`) is a no-op instead of eating the newline.
+        final int lineEnd = _document.getOffsetAt(
+          lineNumber,
+          _document.getLineMaxColumn(lineNumber),
+        );
+        final int end = start + lineData.commentStrLength > lineEnd
+            ? lineEnd
+            : start + lineData.commentStrLength;
+        if (end <= start) continue;
+        plan.operations.add(_CursorEditOp(start, end, ''));
+      }
+      return;
+    }
+
+    _normalizeLineCommentInsertionPoints(
+      lines,
+      startLineNumber,
+      tabSize,
+    );
+    final String afterComment = insertSpace ? ' ' : '';
+    final Position cursor = s.getPosition();
+    for (int i = 0; i < lines.length; i++) {
+      final _LineCommentLineData lineData = lines[i];
+      if (lineData.ignore) continue;
+      final int lineNumber = startLineNumber + i;
+      final int lineStart = _document.getOffsetAt(lineNumber, 1);
+      final int insertAt = lineStart + lineData.commentStrOffset;
+      final String text = token + afterComment;
+      plan.operations.add(_CursorEditOp(insertAt, insertAt, text));
+      // `_executeLineComments`: when the insertion lands on the active cursor
+      // at the end of its line, the cursor moves after the inserted token.
+      if (cursor.lineNumber == lineNumber &&
+          lineData.commentStrOffset + 1 == cursor.column &&
+          _document.getLineContent(lineNumber).length + 1 == cursor.column) {
+        plan.deltaColumn = text.length;
+      }
+    }
+  }
+
   void _commentSelection({
     bool toggle = false,
     bool addOnly = false,
     bool removeOnly = false,
   }) {
-    final String? token = _languageConfigurations
-        .get(_languageId)
-        ?.comments
-        ?.lineComment;
-    if (token == null || token.isEmpty) return;
+    final List<Selection> before = _cursors.selections;
+    if (before.isEmpty) return;
+    final _CommentLineType type = toggle
+        ? _CommentLineType.toggle
+        : (addOnly
+              ? _CommentLineType.forceAdd
+              : _CommentLineType.forceRemove);
+    final ({bool insertSpace, bool ignoreEmptyLines}) options =
+        _commentOptions();
+    final CommentRule? rule = _commentRule();
+    final String? token = rule?.lineComment;
+    final BlockCommentConfig? block = rule?.blockComment;
 
-    // Unique lines touched by every cursor, excluding a trailing line end at
-    // column 1 (selecting a line break must not comment the next line).
-    final Set<int> lines = <int>{};
-    for (final Selection selection in _cursors.selections) {
-      int startLine = selection.startLineNumber;
-      int endLine = selection.endLineNumber;
-      if (endLine > startLine && selection.endColumn == 1) endLine--;
-      for (int line = startLine; line <= endLine; line++) {
-        lines.add(line);
+    final List<_CommentCursorPlan> plans = <_CommentCursorPlan>[
+      for (int i = 0; i < before.length; i++)
+        _CommentCursorPlan(index: i, selection: before[i]),
+    ];
+
+    // `comment.ts`: sort the selections by start and mark the first line of a
+    // selection that would re-comment a line already handled by the previous
+    // selection (`ignoreFirstLine`).
+    final List<_CommentCursorPlan> sorted = List<_CommentCursorPlan>.of(plans)
+      ..sort(
+        (_CommentCursorPlan a, _CommentCursorPlan b) =>
+            _compareSelectionsByStart(a.selection, b.selection),
+      );
+    _CommentCursorPlan? previous = sorted.isEmpty ? null : sorted.first;
+    for (int i = 1; i < sorted.length; i++) {
+      final _CommentCursorPlan current = sorted[i];
+      if (previous != null &&
+          previous.selection.endLineNumber ==
+              current.selection.startLineNumber) {
+        if (previous.index < current.index) {
+          // prev wins
+          current.ignoreFirstLine = true;
+        } else {
+          // curr wins
+          previous.ignoreFirstLine = true;
+          previous = current;
+        }
       }
     }
-    if (lines.isEmpty) return;
-    final List<int> sortedLines = lines.toList()..sort();
 
-    bool anyNonEmpty = false;
-    bool allCommented = true;
-    for (final int line in sortedLines) {
-      final String content = _document.getLineContent(line);
-      final String trimmed = content.trimLeft();
-      if (trimmed.isEmpty) continue;
-      anyNonEmpty = true;
-      if (!trimmed.startsWith(token)) {
-        allCommented = false;
-        break;
+    for (final _CommentCursorPlan plan in plans) {
+      if (plan.ignoreFirstLine &&
+          plan.selection.startLineNumber ==
+              plan.selection.endLineNumber) {
+        // Upstream inserts a newline in place of the newline (a no-op); the
+        // selection stays where it was.
+        continue;
       }
-    }
-    final bool removeMode =
-        removeOnly || (toggle && allCommented && anyNonEmpty);
-
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final int line in sortedLines) {
-      final String content = _document.getLineContent(line);
-      int indent = 0;
-      while (indent < content.length &&
-          (content.codeUnitAt(indent) == 0x20 ||
-              content.codeUnitAt(indent) == 0x09)) {
-        indent++;
-      }
-      final String trimmed = content.substring(indent);
-      final bool commented = trimmed.startsWith(token);
-      final int lineStart = _document.getOffsetAt(line, 1);
-
-      if (removeMode) {
-        if (!commented) continue;
-        int end = indent + token.length;
-        if (end < content.length && content.codeUnitAt(end) == 0x20) end++;
-        final int start = lineStart + indent;
-        plans.add(
-          _EditPlan(
-            start: start,
-            end: lineStart + end,
-            text: '',
-            caretBase: start,
-          ),
+      _prepareLineCommentTracking(plan);
+      if (token == null || token.isEmpty) {
+        // `LineCommentCommand` falls back to the block comment command when
+        // the language has no line comment token.
+        _buildBlockCommentPlan(
+          plan,
+          block,
+          insertSpace: options.insertSpace,
+          lineFallback: true,
         );
       } else {
-        if (addOnly && commented) continue;
-        if (commented) continue;
-        final int at = lineStart + indent;
-        final String inserted = '$token ';
-        plans.add(
-          _EditPlan(
-            start: at,
-            end: at,
-            text: inserted,
-            caretBase: at + inserted.length,
-          ),
+        _buildLineCommentPlanOperations(
+          plan,
+          token,
+          type: type,
+          insertSpace: options.insertSpace,
+          ignoreEmptyLines: options.ignoreEmptyLines,
         );
       }
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+
+    _applyCommentPlans(
+      plans,
+      before: before,
+      groupType:
+          _activeCommandId ??
+          (toggle
+              ? 'editor.action.commentLine'
+              : (addOnly
+                    ? 'editor.action.addCommentLine'
+                    : 'editor.action.removeCommentLine')),
+    );
+  }
+
+  /// Applies the comment command's operations as one undo step and computes
+  /// each cursor's resulting selection the way `CommandExecutor` does.
+  bool _applyCommentPlans(
+    List<_CommentCursorPlan> plans, {
+    required List<Selection> before,
+    required String groupType,
+  }) {
+    final List<_IndexedEditOp> all = <_IndexedEditOp>[];
+    for (final _CommentCursorPlan plan in plans) {
+      for (final _CursorEditOp op in plan.operations) {
+        if (op.start == op.end && op.text.isEmpty) continue;
+        all.add(_IndexedEditOp(plan.index, op.start, op.end, op.text));
+      }
+    }
+    if (all.isEmpty) return false;
+
+    final ({List<_IndexedEditOp> remaining, Set<int> losers}) resolved =
+        _resolveOperationOverlaps(all);
+    if (resolved.losers.contains(0)) return false;
+    final List<_IndexedEditOp> operations =
+        List<_IndexedEditOp>.of(resolved.remaining)
+          ..sort((_IndexedEditOp a, _IndexedEditOp b) {
+            final int byStart = a.start.compareTo(b.start);
+            return byStart != 0 ? byStart : a.end.compareTo(b.end);
+          });
+
+    _prepareEditGroup(groupType);
+    final List<ValidAnnotatedEditOperation> editOperations =
+        <ValidAnnotatedEditOperation>[];
+    for (final _IndexedEditOp op in operations) {
+      final Position start = _document.getPositionAt(op.start);
+      final Position end = _document.getPositionAt(op.end);
+      editOperations.add(
+        ValidAnnotatedEditOperation(
+          null,
+          Range(start.lineNumber, start.column, end.lineNumber, end.column),
+          op.text.isEmpty ? null : op.text,
+          false,
+          false,
+          false,
+        ),
+      );
+    }
+
+    List<Selection>? after;
+    _suspendModelSync = true;
+    try {
+      _document.pushEditOperations(before, editOperations, (
+        List<IValidEditOperation> inverse,
+      ) {
+        final List<Selection> next = _computeCommentSelections(
+          plans,
+          operations,
+          before,
+          resolved.losers,
+        );
+        _cursors.setSelections(next);
+        after = _cursors.selections;
+        return after!;
+      });
+      if (_shouldPushUndoStopAfter(groupType)) {
+        _document.pushStackElement();
+        _editGroupType = null;
+      }
+    } finally {
+      _suspendModelSync = false;
+    }
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      after ?? _cursors.selections,
+    );
+    _emit(content: true, selection: selectionChanged, userInitiated: true);
+    return true;
+  }
+
+  List<Selection> _computeCommentSelections(
+    List<_CommentCursorPlan> plans,
+    List<_IndexedEditOp> operations,
+    List<Selection> before,
+    Set<int> losers,
+  ) {
+    final Map<int, _CommentCursorPlan> byIndex = <int, _CommentCursorPlan>{
+      for (final _CommentCursorPlan plan in plans) plan.index: plan,
+    };
+    final List<Selection> result = <Selection>[];
+    for (int index = 0; index < before.length; index++) {
+      final _CommentCursorPlan? plan = byIndex[index];
+      if (plan == null) {
+        result.add(before[index]);
+        continue;
+      }
+      if (losers.contains(index)) continue;
+      if (plan.operations.isEmpty) {
+        result.add(before[index]);
+        continue;
+      }
+      if (plan.useBlockCursorState) {
+        result.add(
+          _blockCommentCursorState(plan, operations, before[index]),
+        );
+      } else {
+        result.add(_lineCommentCursorState(plan, operations, before[index]));
+      }
+    }
+    return result;
+  }
+
+  /// Maps a range marker through the batch's edits, replicating
+  /// `nodeAcceptEdit` in `common/model/intervalTree.ts` for the subset of
+  /// stickiness rules used by commands. [stick] is `startStick` for a range's
+  /// start and `endStick` for its end.
+  int _mapTrackedMarkerThroughOperations(
+    int marker,
+    List<_IndexedEditOp> operations, {
+    required bool stick,
+  }) {
+    int delta = 0;
+    for (final _IndexedEditOp op in operations) {
+      final int start = op.start;
+      final int end = op.end;
+      if (marker < start) break;
+      if (marker > end) {
+        delta += op.text.length - (end - start);
+        continue;
+      }
+      final int inserted = op.text.length;
+      final int deleted = end - start;
+      final int common = deleted < inserted ? deleted : inserted;
+      bool adjust(int m, int check, int semantics) {
+        if (m < check) return true;
+        if (m > check) return false;
+        if (semantics == 2) return false; // ForceMove
+        if (semantics == 1) return true; // ForceStay
+        return stick;
+      }
+
+      bool done = false;
+      int mapped = marker;
+      final int semStart = deleted > 0 ? 1 : 0;
+      if (adjust(marker, start, semStart)) {
+        mapped = marker;
+        done = true;
+      }
+      if (!done && common > 0) {
+        final int semCommon = deleted > inserted ? 1 : 0;
+        if (adjust(marker, start + common, semCommon)) {
+          mapped = marker;
+          done = true;
+        }
+      }
+      if (!done) {
+        if (adjust(marker, end, 0)) {
+          mapped = start + inserted;
+          done = true;
+        }
+      }
+      if (!done) {
+        mapped = marker + (inserted - deleted);
+        if (mapped < 0) mapped = 0;
+      }
+      return mapped + delta;
+    }
+    return marker + delta;
+  }
+
+  /// `LineCommentCommand.computeCursorState`: track the selection through the
+  /// batch, move the end down when the selection ended at column 1, and apply
+  /// the EOL insertion delta.
+  Selection _lineCommentCursorState(
+    _CommentCursorPlan plan,
+    List<_IndexedEditOp> operations,
+    Selection original,
+  ) {
+    final bool reversed = plan.trackReversed ?? original.isReversed();
+    final bool startStick = plan.trackStartStick ?? false;
+    final bool endStick = plan.trackEndStick ?? true;
+    final int rangeStartOffset =
+        plan.trackStartOffset ??
+        _document.getOffsetAt(
+          (plan.trackSelection ?? original).positionLineNumber,
+          (plan.trackSelection ?? original).positionColumn,
+        );
+    final int rangeEndOffset =
+        plan.trackEndOffset ??
+        _document.getOffsetAt(
+          (plan.trackSelection ?? original).selectionStartLineNumber,
+          (plan.trackSelection ?? original).selectionStartColumn,
+        );
+    int mappedStart = _mapTrackedMarkerThroughOperations(
+      rangeStartOffset,
+      operations,
+      stick: startStick,
+    );
+    int mappedEnd = _mapTrackedMarkerThroughOperations(
+      rangeEndOffset,
+      operations,
+      stick: endStick,
+    );
+    if (mappedStart > mappedEnd) mappedEnd = mappedStart;
+    final Position startPos = _document.getPositionAt(mappedStart);
+    final Position endPos = _document.getPositionAt(mappedEnd);
+    Selection result = reversed
+        ? Selection(
+            endPos.lineNumber,
+            endPos.column,
+            startPos.lineNumber,
+            startPos.column,
+          )
+        : Selection(
+            startPos.lineNumber,
+            startPos.column,
+            endPos.lineNumber,
+            endPos.column,
+          );
+    if (plan.moveEndPositionDown) {
+      result = _setSelectionEndPosition(result, result.endLineNumber + 1, 1);
+    }
+    if (plan.deltaColumn != 0) {
+      result = Selection(
+        result.selectionStartLineNumber,
+        result.selectionStartColumn + plan.deltaColumn,
+        result.positionLineNumber,
+        result.positionColumn + plan.deltaColumn,
+      );
+    }
+    return result;
+  }
+
+  /// `BlockCommentCommand.computeCursorState`: uses the inverse edit
+  /// operations of this cursor's edits.
+  Selection _blockCommentCursorState(
+    _CommentCursorPlan plan,
+    List<_IndexedEditOp> operations,
+    Selection original,
+  ) {
+    final List<_IndexedEditOp> pool = List<_IndexedEditOp>.of(operations);
+    final List<_IndexedEditOp> mine = <_IndexedEditOp>[];
+    for (final _CursorEditOp op in plan.operations) {
+      if (op.start == op.end && op.text.isEmpty) continue;
+      final int index = pool.indexWhere(
+        (_IndexedEditOp candidate) =>
+            candidate.major == plan.index &&
+            candidate.start == op.start &&
+            candidate.end == op.end &&
+            candidate.text == op.text,
+      );
+      if (index >= 0) mine.add(pool.removeAt(index));
+    }
+    if (mine.isEmpty) return original;
+    final List<({int start, int end})> inverseRanges =
+        <({int start, int end})>[];
+    for (final _IndexedEditOp target in mine) {
+      int delta = 0;
+      int postStart = target.start;
+      for (final _IndexedEditOp op in operations) {
+        if (identical(op, target)) {
+          postStart = target.start + delta;
+          break;
+        }
+        delta += op.text.length - (op.end - op.start);
+      }
+      inverseRanges.add((
+        start: postStart,
+        end: postStart + target.text.length,
+      ));
+    }
+    if (inverseRanges.length == 2) {
+      final Position anchor = _document.getPositionAt(inverseRanges[0].end);
+      final Position extent = _document.getPositionAt(inverseRanges[1].start);
+      return Selection(
+        anchor.lineNumber,
+        anchor.column,
+        extent.lineNumber,
+        extent.column,
+      );
+    }
+    final String? usedEndToken = plan.usedEndToken;
+    final int deltaColumn = usedEndToken != null
+        ? -usedEndToken.length - 1
+        : 0;
+    final int documentLength = _document.getValue().length;
+    int offset = inverseRanges.first.end + deltaColumn;
+    if (offset < 0) offset = 0;
+    if (offset > documentLength) offset = documentLength;
+    return Selection.collapsed(_document.getPositionAt(offset));
   }
 
   /// Executes one batch of per-cursor edit commands with upstream
@@ -4442,40 +7146,10 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     if (all.isEmpty) return false;
 
-    // Replicates `CommandExecutor._getLoserCursorMap` (cursor.ts): sort by
-    // range end descending, then repeatedly resolve the first overlap by
-    // dropping every operation of the higher-indexed cursor involved.
-    final List<_IndexedEditOp> remaining = List<_IndexedEditOp>.of(all)
-      ..sort((_IndexedEditOp a, _IndexedEditOp b) {
-        final int byEnd = b.end.compareTo(a.end);
-        return byEnd != 0 ? byEnd : b.start.compareTo(a.start);
-      });
-    final Set<int> losers = <int>{};
-    int i = 1;
-    while (i < remaining.length) {
-      final _IndexedEditOp previous = remaining[i - 1];
-      final _IndexedEditOp current = remaining[i];
-      // Range.getStartPosition(previous).isBefore(Range.getEndPosition(current))
-      if (previous.start < current.end) {
-        final int loserMajor = previous.major > current.major
-            ? previous.major
-            : current.major;
-        losers.add(loserMajor);
-        for (int j = 0; j < remaining.length; j++) {
-          if (remaining[j].major == loserMajor) {
-            remaining.removeAt(j);
-            if (j < i) i--;
-            j--;
-          }
-        }
-        // Mirrors the for-loop's `if (i > 0) i--;` followed by `i++`: net
-        // unchanged for i > 0, and i becomes 1 when it had reached 0.
-        if (i > 0) i--;
-        i++;
-        continue;
-      }
-      i++;
-    }
+    final ({List<_IndexedEditOp> remaining, Set<int> losers}) resolved =
+        _resolveOperationOverlaps(all);
+    final List<_IndexedEditOp> remaining = resolved.remaining;
+    final Set<int> losers = resolved.losers;
     if (losers.contains(0)) {
       // "These commands are very messed up": upstream ignores the batch.
       return false;
@@ -4584,6 +7258,46 @@ class _MonacoEditorController implements MonacoEditorController {
     return true;
   }
 
+  /// Replicates `CommandExecutor._getLoserCursorMap` (cursor.ts): sort the
+  /// operations by range end descending, then repeatedly resolve the first
+  /// overlap by dropping every operation of the higher-indexed cursor
+  /// involved. Returns the surviving operations and the losing cursor set.
+  ({List<_IndexedEditOp> remaining, Set<int> losers})
+  _resolveOperationOverlaps(List<_IndexedEditOp> all) {
+    final List<_IndexedEditOp> remaining = List<_IndexedEditOp>.of(all)
+      ..sort((_IndexedEditOp a, _IndexedEditOp b) {
+        final int byEnd = b.end.compareTo(a.end);
+        return byEnd != 0 ? byEnd : b.start.compareTo(a.start);
+      });
+    final Set<int> losers = <int>{};
+    int i = 1;
+    while (i < remaining.length) {
+      final _IndexedEditOp previous = remaining[i - 1];
+      final _IndexedEditOp current = remaining[i];
+      // Range.getStartPosition(previous).isBefore(Range.getEndPosition(current))
+      if (previous.start < current.end) {
+        final int loserMajor = previous.major > current.major
+            ? previous.major
+            : current.major;
+        losers.add(loserMajor);
+        for (int j = 0; j < remaining.length; j++) {
+          if (remaining[j].major == loserMajor) {
+            remaining.removeAt(j);
+            if (j < i) i--;
+            j--;
+          }
+        }
+        // Mirrors the for-loop's `if (i > 0) i--;` followed by `i++`: net
+        // unchanged for i > 0, and i becomes 1 when it had reached 0.
+        if (i > 0) i--;
+        i++;
+        continue;
+      }
+      i++;
+    }
+    return (remaining: remaining, losers: losers);
+  }
+
   /// Maps a pre-edit offset through a sorted, non-overlapping operation list.
   /// Used to collapse a delete command's cursor onto the post-edit start of
   /// its deleted range.
@@ -4602,6 +7316,71 @@ class _MonacoEditorController implements MonacoEditorController {
       return op.start + delta;
     }
     return offset + delta;
+  }
+
+  /// Applies the mirror edits of a linked-editing sync pass as one model edit.
+  ///
+  /// Mirrors upstream's `executeEdits('linkedEditing', edits)`:
+  ///  * it does not push an undo stop, so the mirror edits join the open undo
+  ///    group of the edit that triggered them (typing, delete, ...);
+  ///  * the cursor/selection is mapped through the mirror edits instead of
+  ///    being moved to an edit position;
+  ///  * the resulting content change is reported as user-initiated so hosts
+  ///    observe the final text after synchronization.
+  Future<void> _applyLinkedEditingMirrorEdits(
+    List<LinkedEditingMirrorEdit> edits,
+  ) async {
+    if (edits.isEmpty) return;
+    final List<Selection> before = _cursors.selections;
+    final String oldValue = _document.getValue();
+    final List<ValidAnnotatedEditOperation> operations =
+        <ValidAnnotatedEditOperation>[];
+    final List<DocumentContentChange> changes = <DocumentContentChange>[];
+    for (final LinkedEditingMirrorEdit edit in edits) {
+      final int startOffset = _document.getOffsetAt(
+        edit.range.startLineNumber,
+        edit.range.startColumn,
+      );
+      final int endOffset = _document.getOffsetAt(
+        edit.range.endLineNumber,
+        edit.range.endColumn,
+      );
+      operations.add(
+        ValidAnnotatedEditOperation(
+          null,
+          edit.range,
+          edit.text.isEmpty ? null : edit.text,
+          false,
+          false,
+          false,
+        ),
+      );
+      changes.add(
+        DocumentContentChange(
+          range: edit.range,
+          rangeOffset: startOffset,
+          rangeLength: endOffset - startOffset,
+          text: edit.text,
+        ),
+      );
+    }
+    final bool previousUserCommandActive = _userCommandActive;
+    _userCommandActive = true;
+    try {
+      _document.pushEditOperations(before, operations, (
+        List<IValidEditOperation> inverse,
+      ) {
+        final List<Selection> mapped = _mapSelectionsThroughChanges(
+          before,
+          oldValue,
+          changes,
+        );
+        _cursors.setSelections(mapped);
+        return _cursors.selections;
+      });
+    } finally {
+      _userCommandActive = previousUserCommandActive;
+    }
   }
 
   /// Applies several non-overlapping user edits as one undo element and
@@ -4730,8 +7509,20 @@ class _MonacoEditorController implements MonacoEditorController {
     String id,
     MonacoEditorCommandHandler handler, {
     bool allowReadOnly = false,
+    MonacoCommandMetadata? metadata,
   }) {
+    if (metadata != null && metadata.id != id) {
+      throw ArgumentError.value(
+        metadata.id,
+        'metadata',
+        'MonacoCommandMetadata.id must match the registered command id '
+            '($id).',
+      );
+    }
     _register(id, handler, allowReadOnly: allowReadOnly);
+    if (metadata != null) {
+      _customMetadata[id] = metadata;
+    }
   }
 
   void _register(
@@ -4790,9 +7581,20 @@ class _MonacoEditorController implements MonacoEditorController {
     bool selection = false,
     bool options = false,
     bool language = false,
+    bool decorations = false,
+    bool markers = false,
+    bool inspectTokens = false,
     bool userInitiated = false,
   }) {
-    if (!content && !selection && !options && !language) return;
+    if (!content &&
+        !selection &&
+        !options &&
+        !language &&
+        !decorations &&
+        !markers &&
+        !inspectTokens) {
+      return;
+    }
     if (content) {
       // Content edits clear cursor history (`cursorUndo` only spans pure
       // selection navigation, matching upstream `cursorUndo.ts`).
@@ -4810,13 +7612,28 @@ class _MonacoEditorController implements MonacoEditorController {
       }
       _lastCursorSelection = current;
     }
+    // `contrib/gotoError`: the cursor listener resets the marker index once
+    // the cursor leaves the selected marker, so the next navigation re-anchors
+    // at the new cursor position. Runs before listeners are notified.
+    if (selection) _markerNavigation.handleCursorChanged();
     final MonacoEditorChange change = MonacoEditorChange(
       content: content,
       selection: selection,
       options: options,
       language: language,
+      decorations: decorations,
+      markers: markers,
+      inspectTokens: inspectTokens,
       userInitiated: userInitiated,
     );
+    // Word highlighting reacts to content/selection/option changes. It may
+    // synchronously clear or start a query; any synchronous decoration change
+    // re-enters `_emit(decorations: true)` and reaches listeners before this
+    // event, while async results arrive later through the same callback.
+    _wordHighlighter.handleChange(change);
+    // Linked editing handles option/language/selection changes here; content
+    // changes were already delivered through `_handleDocumentChanged`.
+    _linkedEditing.handleChange(change);
     // Copy: a listener may add/remove listeners while handling the event.
     for (final MonacoEditorListener listener in List<MonacoEditorListener>.of(
       _listeners,
@@ -4834,11 +7651,27 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   void dispose() {
     if (_disposed) return;
+    MonacoTabFocus.instance.removeListener(_handleGlobalTabFocusChanged);
+    _pendingUnusualLineTerminatorsPrompt = null;
+    _wordHighlighter.dispose();
+    _linkedEditing.dispose();
+    _markerNavigation.dispose();
+    _inPlaceReplaceHighlightTimer?.cancel();
+    _inPlaceReplaceHighlightTimer = null;
+    _inPlaceReplaceHighlight = null;
+    _inspectTokensVisible = false;
+    final String? anchorId = _selectionAnchorDecorationId;
+    _selectionAnchorDecorationId = null;
+    if (anchorId != null) {
+      // Remove the tracked range from an externally owned model too.
+      _document.deltaDecorations(<String>[anchorId], const <DecorationSpec>[]);
+    }
     _snippetSession?.dispose();
     _snippetSession = null;
     _disposed = true;
     _listeners.clear();
     _commands.clear();
+    _customMetadata.clear();
     _document.removeContentListener(_documentListener);
     if (_ownsDocument) _document.dispose();
   }
@@ -4916,4 +7749,77 @@ class _AutoClosedPair {
   int openStart;
   int openLength;
   int closeStart;
+}
+
+/// The three line-comment command variants (`lineCommentCommand.ts` `Type`).
+enum _CommentLineType { toggle, forceAdd, forceRemove }
+
+/// One element of the cursor undo/redo history: the cursor state plus the
+/// viewport scroll offset captured at the time, like upstream
+/// `CursorUndoRedoController`'s `StackElement`.
+class _CursorHistoryEntry {
+  const _CursorHistoryEntry(
+    this.selections,
+    this.scrollTop,
+    this.scrollLeft,
+  );
+
+  final List<Selection> selections;
+  final double scrollTop;
+  final double scrollLeft;
+}
+
+/// Mutable state for one cursor of a comment command batch.
+class _CommentCursorPlan {
+  _CommentCursorPlan({
+    required this.index,
+    required this.selection,
+    this.useBlockCursorState = false,
+  });
+
+  /// Index of the cursor in the original `_cursors.selections` order.
+  final int index;
+
+  /// The selection as it was before the command.
+  final Selection selection;
+
+  /// `editor.action.blockComment` uses `BlockCommentCommand`'s inverse-edit
+  /// cursor state; the line-comment commands (including the block fallback)
+  /// track the selection instead.
+  final bool useBlockCursorState;
+
+  /// Set by `comment.ts` when this cursor's first line was already claimed by
+  /// another cursor.
+  bool ignoreFirstLine = false;
+
+  /// Selection tracked by the line-comment command (end adjusted when the
+  /// selection ended at column 1).
+  Selection? trackSelection;
+
+  /// `_moveEndPositionDown` for multi-line selections ending at column 1.
+  bool moveEndPositionDown = false;
+
+  /// Pre-command offsets and stickiness of the tracked range markers.
+  int? trackStartOffset;
+  int? trackEndOffset;
+  bool? trackReversed;
+  bool? trackStartStick;
+  bool? trackEndStick;
+
+  /// `_deltaColumn` for line comments (`_executeLineComments` / fallback).
+  int deltaColumn = 0;
+
+  /// `_usedEndToken` for the direct block comment command.
+  String? usedEndToken;
+
+  final List<_CursorEditOp> operations = <_CursorEditOp>[];
+}
+
+/// One line analyzed by `LineCommentCommand._analyzeLines`.
+class _LineCommentLineData {
+  _LineCommentLineData({required this.commentStrLength});
+
+  bool ignore = false;
+  int commentStrOffset = 0;
+  int commentStrLength;
 }

@@ -43,6 +43,17 @@ void main() {
       expect(Position.isBeforeOrEqual(a, a), isTrue);
     });
 
+    test('instance equalsPosition compares against this, not the argument', () {
+      const Position a = Position(1, 2);
+      const Position same = Position(1, 2);
+      const Position differentColumn = Position(1, 3);
+      const Position differentLine = Position(2, 2);
+
+      expect(a.equalsPosition(same), isTrue);
+      expect(a.equalsPosition(differentColumn), isFalse);
+      expect(a.equalsPosition(differentLine), isFalse);
+    });
+
     test('compare orders by line then column', () {
       const Position a = Position(1, 5);
       const Position b = Position(2, 1);

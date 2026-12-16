@@ -847,9 +847,9 @@
       "key": "linkedEditing",
       "type": "boolean",
       "default": false,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "已接入 controller linkedEditing 会话（进入/镜像同步/wordPattern/强制启动一次高亮/取消/只读与语言切换）、SemiCodeEditor 装饰渲染与 CtrlCmd+Shift+F2 键位、editorHasRenameProvider 上下文键及 provider registry 变更刷新；option 切换即时重初始化。",
+      "coveredBy": "test/monaco/controller/linked_editing_test.dart / test/monaco/editor_view/linked_editing_test.dart"
     },
     {
       "key": "links",
@@ -900,7 +900,7 @@
         "sectionHeaderLetterSpacing": 1
       },
       "status": "partial",
-      "note": "enabled, width and scroll-window interaction are wired; character rendering and many minimap sub-options remain incomplete.",
+      "note": "enabled, width and scroll-window interaction are wired; sectionHeaders 查找与 MinimapPainter 绘制已实现（SemiCodeEditor 尚未传参接线）；character rendering and many minimap sub-options remain incomplete.",
       "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
@@ -988,25 +988,25 @@
       "key": "occurrencesHighlight",
       "type": "string",
       "default": "singleFile",
-      "status": "explicitException",
-      "note": "occurrences 高亮未实现；仅存值。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "partial",
+      "note": "off/singleFile 与多 provider merge 已接入 wordHighlighter；multiFile 跨编辑器/notebook 高亮未实现。",
+      "coveredBy": "test/monaco/controller/word_highlighter_test.dart"
     },
     {
       "key": "occurrencesHighlightDelay",
       "type": "integer",
       "default": 0,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "已接入 wordHighlighter 的延迟渲染（毫秒）。",
+      "coveredBy": "test/monaco/controller/word_highlighter_test.dart"
     },
     {
       "key": "occurrencesHighlightFromAllProviders",
       "type": "boolean",
       "default": false,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "已作为 DocumentHighlightService.provideHighlights 的 mergeProviders 接入 wordHighlighter。",
+      "coveredBy": "test/monaco/controller/word_highlighter_test.dart"
     },
     {
       "key": "overtypeOnPaste",
@@ -1124,9 +1124,9 @@
       "key": "renameOnType",
       "type": "boolean",
       "default": false,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "Upstream 的 linkedEditing 别名：与 linkedEditing 共用同一会话入口（任一为 true 即启用），option 切换即时重初始化。",
+      "coveredBy": "test/monaco/controller/linked_editing_test.dart（renameOnType enables linked editing）"
     },
     {
       "key": "renderControlCharacters",
@@ -1263,9 +1263,9 @@
       "key": "scrollOnMiddleClick",
       "type": "boolean",
       "default": false,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "MonacoEditorView 已接入中键按住拖动滚动（5px 阈值、按帧速度、方向回调/滚动点/光标、mouseup/keydown/选项关闭/控制器切换结束，中键事件不再触发列选择或改变内容；对应 Upstream contrib/middleScroll）。",
+      "coveredBy": "test/monaco/editor_view/middle_scroll_test.dart"
     },
     {
       "key": "scrollPredominantAxis",
@@ -1402,9 +1402,9 @@
       "key": "stopRenderingLineAfter",
       "type": "integer",
       "default": 10000,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "EditorViewport 支持行文本截断渲染并追加 Show more 后缀；点击截断内容区域会把选项置为 -1 并重绘（对应 Upstream longLinesHelper）；Show more 视觉样式仍为普通文本。",
+      "coveredBy": "test/monaco/editor_view/long_lines_helper_test.dart"
     },
     {
       "key": "suggest",
@@ -1574,17 +1574,17 @@
           "_vscode": true
         }
       },
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "partial",
+      "note": "SemiCodeEditor 已接入 UnicodeHighlighter 装饰渲染：option 值含 severity 解析、注释/字符串过滤（内置 tokenizer 上下文）、主题色 editorUnicodeHighlight.border/background、Upstream 语言默认覆盖（plaintext/diff 关闭 ambiguous/invisible）。缺口：1000+ 高亮时仅按上游抑制装饰、未显示 banner；hover 提示与排除命令未实现；OS/VS Code locale 未自动探测（宿主可传 UnicodeHighlighter 注入）。",
+      "coveredBy": "test/monaco/editor_view/unicode_highlighter_widget_test.dart"
     },
     {
       "key": "unusualLineTerminators",
       "type": "string",
       "default": "prompt",
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "控制器检测/auto/off/prompt 确认服务、删除与 undo/选区映射，以及 SemiCodeEditor 内置提示对话框（Remove/Ignore、Escape/Enter、宿主 confirmation service/回调/onUnusualLineTerminatorsPrompt 覆盖）与 SemanticsService 公告已接入；上游 HEAD 删除 U+2028/U+2029 而非替换为 EOL。",
+      "coveredBy": "test/monaco/editor_view/unusual_line_terminators_widget_test.dart"
     },
     {
       "key": "useShadowDOM",
@@ -1754,9 +1754,9 @@
       "key": "tabFocusMode",
       "type": "boolean",
       "default": false,
-      "status": "explicitException",
-      "note": "Tab 捕获模式未实现；仅存值。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "控制器有效状态（option || 全局 TabFocus）、editor.action.toggleTabFocusMode 命令/键位与 SemanticsService 公告；SemiCodeEditor/MonacoEditorView 的上下文键改由 controller.applyContextKeys 生成，Tab/Shift+Tab 在真实控件经 MonacoTabKeyBridge 路由（插入/缩进或 FocusTraversalGroup 移动焦点，可注入 onMoveFocus）。",
+      "coveredBy": "test/monaco/editor_view/tab_focus_mode_widget_test.dart"
     },
     {
       "key": "layoutInfo",

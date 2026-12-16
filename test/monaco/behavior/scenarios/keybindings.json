@@ -1,0 +1,560 @@
+{
+  "schema": "monaco-behavior-scenarios/v1",
+  "family": "keybindings",
+  "title": "Default keybinding resolution per platform (KeybindingsRegistry / KeybindingResolver)",
+  "auditEntries": [
+    "MON-CORE-07",
+    "MON-CORE-08"
+  ],
+  "upstreamSources": {
+    "vscode": [
+      "src/vs/platform/keybinding/common/keybindingsRegistry.ts",
+      "src/vs/platform/keybinding/common/keybindingResolver.ts",
+      "src/vs/platform/keybinding/common/resolvedKeybindingItem.ts",
+      "src/vs/platform/keybinding/common/usLayoutResolvedKeybinding.ts",
+      "src/vs/editor/browser/coreCommands.ts",
+      "src/vs/editor/contrib/comment/browser/comment.ts",
+      "src/vs/editor/contrib/wordPartOperations/browser/wordPartOperations.ts",
+      "src/vs/editor/contrib/transpose/browser/transpose.ts"
+    ],
+    "monaco": [
+      "src/features/codeEditor/register.js",
+      "src/features/comment/register.js",
+      "src/features/wordPartOperations/register.js"
+    ]
+  },
+  "notes": [
+    "Scenarios are resolved against the real default keybinding table of the page's platform (mac, windows or linux User-Agent); KeybindingsRegistry.getDefaultKeybindings() is mapped through USLayoutResolvedKeybinding and KeybindingResolver exactly like StandaloneKeybindingService._getResolver.",
+    "Every scenario states the full editor context explicitly. The baseline context represents an editor with text focus, writable, no selection and Tab not moving focus; escape scenarios override the selection keys.",
+    "A scenario with two chords is resolved with currentChords=[first] and keypress=second. A single chord that is only a sequence prefix resolves to MoreChordsNeeded, which the Flutter test compares against KeybindingResolver.resolve()==null plus startsSequence()==true."
+  ],
+  "scenarios": [
+    {
+      "id": "cursor.mac.plain-left",
+      "description": "On macOS, plain LeftArrow resolves to the core cursorLeft command while editor text has focus.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "LeftArrow",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.mac.shift-left",
+      "description": "On macOS, Shift+LeftArrow resolves to cursorLeftSelect (same as the core Shift+LeftArrow binding).",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "LeftArrow",
+          "ctrl": false,
+          "shift": true,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.mac.alt-left",
+      "description": "On macOS, Option+LeftArrow resolves to cursorWordLeft.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "LeftArrow",
+          "ctrl": false,
+          "shift": false,
+          "alt": true,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.win.ctrl-left",
+      "description": "On Windows, Ctrl+LeftArrow resolves to cursorWordLeft; Alt+LeftArrow is not a word-movement binding there.",
+      "os": "windows",
+      "chords": [
+        {
+          "key": "LeftArrow",
+          "ctrl": true,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.win.alt-left",
+      "description": "On Windows, Alt+LeftArrow is unbound (word movement uses Ctrl+LeftArrow), so resolution returns no command.",
+      "os": "windows",
+      "chords": [
+        {
+          "key": "LeftArrow",
+          "ctrl": false,
+          "shift": false,
+          "alt": true,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.mac.home",
+      "description": "On macOS, Home resolves to cursorHome (smart line start) under the default keybindings.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "Home",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.mac.meta-up",
+      "description": "On macOS, Cmd+UpArrow resolves to cursorTop (document start).",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "UpArrow",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": true
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.win.ctrl-home",
+      "description": "On Windows, Ctrl+Home resolves to cursorTop.",
+      "os": "windows",
+      "chords": [
+        {
+          "key": "Home",
+          "ctrl": true,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "cursor.linux.shift-alt-up",
+      "description": "On Linux, Shift+Alt+UpArrow resolves to editor.action.insertCursorAbove (multi-cursor).",
+      "os": "linux",
+      "chords": [
+        {
+          "key": "UpArrow",
+          "ctrl": false,
+          "shift": true,
+          "alt": true,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "edit.mac.tab",
+      "description": "On macOS, Tab resolves to the tab command when editor text has focus and Tab does not move focus.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "Tab",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "edit.mac.shift-tab",
+      "description": "On macOS, Shift+Tab resolves to the outdent command.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "Tab",
+          "ctrl": false,
+          "shift": true,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "edit.mac.meta-enter",
+      "description": "On macOS, Cmd+Enter resolves to editor.action.insertLineAfter.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "Enter",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": true
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "history.mac.undo",
+      "description": "On macOS, Cmd+Z resolves to undo.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "Z",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": true
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "history.win.redo-shift-z",
+      "description": "On Windows, Ctrl+Shift+Z resolves to redo.",
+      "os": "windows",
+      "chords": [
+        {
+          "key": "Z",
+          "ctrl": true,
+          "shift": true,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "comment.mac.meta-slash",
+      "description": "On macOS, Cmd+/ resolves to editor.action.commentLine while editor text has focus and the editor is writable.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "/",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": true
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "comment.mac.meta-k-prefix",
+      "description": "On macOS, Cmd+K is the first chord of the comment-line chord sequence; it resolves to MoreChordsNeeded rather than a command.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "K",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": true
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "comment.mac.meta-k-then-meta-c",
+      "description": "On macOS, the Cmd+K Cmd+C chord sequence resolves to editor.action.addCommentLine.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "K",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": true
+        },
+        {
+          "key": "C",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": true
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "transpose.mac.ctrl-t",
+      "description": "On macOS, Ctrl+T resolves to editor.action.transposeLetters.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "T",
+          "ctrl": true,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": false,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "escape.mac.multi",
+      "description": "On macOS, Escape with multiple selections resolves to removeSecondaryCursors (higher weight than cancelSelection).",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "Escape",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": true,
+        "editorHasMultipleSelections": true,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    },
+    {
+      "id": "escape.mac.selection",
+      "description": "On macOS, Escape with a single non-empty selection resolves to cancelSelection.",
+      "os": "mac",
+      "chords": [
+        {
+          "key": "Escape",
+          "ctrl": false,
+          "shift": false,
+          "alt": false,
+          "meta": false
+        }
+      ],
+      "context": {
+        "editorTextFocus": true,
+        "textInputFocus": true,
+        "editorFocus": true,
+        "writable": true,
+        "editorReadonly": false,
+        "editorHasSelection": true,
+        "editorHasMultipleSelections": false,
+        "editorTabMovesFocus": false,
+        "tabDoesNotMoveFocus": true,
+        "editorColumnSelection": false
+      }
+    }
+  ]
+}

@@ -19,6 +19,7 @@ import 'package:flutter/widgets.dart';
 
 import 'caret_animation.dart';
 import 'editor_cursor_style.dart';
+import 'editor_layer.dart';
 
 /// One caret to draw.
 ///
@@ -37,6 +38,41 @@ class EditorCaret {
     this.caretHeight,
     this.textStyle,
   });
+
+  /// Builds a caret at a row's resolved geometry.
+  ///
+  /// [lineNumber] and [column] are in **view space** (the same space as
+  /// [EditorLayerGeometry.lineTop] / [EditorLayerGeometry.lineHeightFor]). The
+  /// caret's `top` and `lineHeight` therefore follow custom row heights and view
+  /// zones above the line, and its `left` uses the exact column offset when the
+  /// geometry supplies one.
+  ///
+  /// The result is in *content* coordinates, like every other [EditorCaret]:
+  /// the geometry's scroll offset is added back because `RenderEditorCursors`
+  /// subtracts its own `scrollTop` / `scrollLeft` at paint time. Pass the same
+  /// scroll offsets to [EditorCursorsWidget] as the geometry was built with.
+  factory EditorCaret.fromGeometry({
+    required EditorLayerGeometry geometry,
+    required int lineNumber,
+    required int column,
+    bool isPrimary = true,
+    String text = '',
+    double? caretHeight,
+    TextStyle? textStyle,
+  }) {
+    return EditorCaret(
+      left:
+          geometry.columnLeft(column, lineNumber: lineNumber) +
+          geometry.scrollLeft,
+      top: geometry.lineTop(lineNumber) + geometry.scrollTop,
+      lineHeight: geometry.lineHeightFor(lineNumber),
+      charWidth: geometry.charWidth,
+      isPrimary: isPrimary,
+      text: text,
+      caretHeight: caretHeight,
+      textStyle: textStyle,
+    );
+  }
 
   /// Left edge of the caret, in content coordinates.
   final double left;

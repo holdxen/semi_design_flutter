@@ -15,23 +15,27 @@ void main() {
         MonacoEditorController(text: 'abc', languageId: 'dart');
     controller.setSelections(<Selection>[sel(1, 1, 1, 4)]);
     controller.executeCommand('editor.action.blockComment');
-    expect(controller.value, '/*abc*/');
-    expect(controller.primarySelection, sel(1, 3, 1, 6));
+    // Upstream default `comments.insertSpace: true` wraps with spaces and
+    // selects the wrapped text.
+    expect(controller.value, '/* abc */');
+    expect(controller.primarySelection, sel(1, 4, 1, 7));
 
-    controller.setSelections(<Selection>[sel(1, 1, 1, 8)]);
+    controller.setSelections(<Selection>[sel(1, 4, 1, 7)]);
     controller.executeCommand('editor.action.blockComment');
     expect(controller.value, 'abc');
     expect(controller.primarySelection, sel(1, 1, 1, 4));
     controller.dispose();
   });
 
-  test('blockComment with an empty selection inserts an empty pair', () {
+  test('blockComment with an empty selection inserts a spaced pair', () {
     final MonacoEditorController controller =
         MonacoEditorController(text: 'abc', languageId: 'dart');
     controller.setSelections(<Selection>[caret(1, 2)]);
     controller.executeCommand('editor.action.blockComment');
-    expect(controller.value, 'a/**/bc');
-    expect(controller.primarySelection, caret(1, 4));
+    // Upstream `_createAddBlockCommentOperations` hardcodes two spaces for an
+    // empty range: `<start>  <end>`.
+    expect(controller.value, 'a/*  */bc');
+    expect(controller.primarySelection, caret(1, 5));
     controller.dispose();
   });
 
@@ -44,13 +48,15 @@ void main() {
     controller.dispose();
   });
 
-  test('indentLines indents every selected line and keeps the cursor relative', () {
+  test('indentLines indents every selected line and keeps the start column', () {
     final MonacoEditorController controller =
         MonacoEditorController(text: 'a\nb\nc', languageId: 'dart');
     controller.setSelections(<Selection>[sel(1, 1, 2, 2)]);
     controller.executeCommand('editor.action.indentLines');
     expect(controller.value, '    a\n    b\nc');
-    expect(controller.primarySelection, sel(1, 5, 2, 6));
+    // Upstream ShiftCommand keeps a selection start that sits inside the
+    // leading indentation at its original column (1:1-2:6, not 1:5-2:6).
+    expect(controller.primarySelection, sel(1, 1, 2, 6));
     controller.dispose();
   });
 

@@ -114,9 +114,10 @@ class PieceTreeSearchCache {
   final List<_CacheEntry> _byLine = <_CacheEntry>[];
 
   NodePosition? get(int offset) {
-    for (final _CacheEntry c in _byOffset) {
+    for (int i = _byOffset.length - 1; i >= 0; i--) {
+      final _CacheEntry c = _byOffset[i];
       if (c.nodeStartOffset <= offset &&
-          offset < c.nodeStartOffset + c.node.piece.length) {
+          offset <= c.nodeStartOffset + c.node.piece.length) {
         return NodePosition(
             c.node, offset - c.nodeStartOffset, c.nodeStartOffset);
       }
@@ -125,11 +126,15 @@ class PieceTreeSearchCache {
   }
 
   ({TreeNode node, int nodeStartLineNumber})? get2(int lineNumber) {
-    for (final _CacheEntry c in _byLine) {
+    for (int i = _byLine.length - 1; i >= 0; i--) {
+      final _CacheEntry c = _byLine[i];
       final int? start = c.nodeStartLineNumber;
-      if (start == null) continue;
-      if (start <= lineNumber &&
-          lineNumber < start + c.node.piece.lineFeedCnt + 1) {
+      if (start == null || start < 1) continue;
+      // 1:1 with Upstream `PieceTreeSearchCache.get2`: the cached node must
+      // start *before* the requested line, so `getLineRawContent` can index
+      // `lineNumber - nodeStartLineNumber - 1 >= 0`.
+      if (start < lineNumber &&
+          start + c.node.piece.lineFeedCnt >= lineNumber) {
         return (node: c.node, nodeStartLineNumber: start);
       }
     }
