@@ -21,6 +21,7 @@ import '../find/find_controller.dart';
 import '../language/completion.dart';
 import '../language/hover.dart';
 import '../language/marker_service.dart';
+import '../language/signature_help.dart';
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
@@ -68,6 +69,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.markers,
     this.hoverService,
     this.completionService,
+    this.signatureHelpService,
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -127,6 +129,9 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional completion service; a basic suggest list is shown while typing (M8).
   final CompletionService? completionService;
 
+  /// Optional signature-help service; a basic signature overlay is shown (M8).
+  final SignatureHelpService? signatureHelpService;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -171,6 +176,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   bool _suggestVisible = false;
   int _suggestRequest = 0;
   bool _suppressSuggest = false;
+  Timer? _signatureTimer;
+  SignatureHelp? _signatureHelp;
+  Position? _signaturePosition;
+  int _signatureRequest = 0;
   bool _gotoLineVisible = false;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
@@ -322,6 +331,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   void dispose() {
     _hoverTimer?.cancel();
     _suggestTimer?.cancel();
+    _signatureTimer?.cancel();
     widget.markers?.removeListener(_onMarkersChanged);
     _inputBridge?.dispose();
     _findController?.dispose();
@@ -414,8 +424,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
     if (change.content && !_suppressSuggest) {
       _scheduleSuggest();
+      if (change.userInitiated) _scheduleSignatureHelp();
     } else if (change.selection && !change.content) {
       _hideSuggest();
+      _hideSignatureHelp();
     }
     if (change.content ||
         change.options ||
@@ -1015,6 +1027,121 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  void _scheduleSignatureHelp() {
+    _signatureTimer?.cancel();
+    if (widget.signatureHelpService == null || _controller.readOnly) return;
+    _signatureTimer = Timer(const Duration(milliseconds: 100), () {
+      _requestSignatureHelp();
+    });
+  }
+
+  Future<void> _requestSignatureHelp() async {
+    final SignatureHelpService? service = widget.signatureHelpService;
+    if (service == null || _controller.readOnly) return;
+    final int request = ++_signatureRequest;
+    final Position position = _controller.primarySelection.getPosition();
+    final SignatureHelp? result = await service.provideSignatureHelp(
+      controller: _controller,
+      position: position,
+    );
+    if (!mounted || request != _signatureRequest) return;
+    if (result == null || result.signatures.isEmpty) {
+      _hideSignatureHelp();
+      return;
+    }
+    setState(() {
+      _signatureHelp = result;
+      _signaturePosition = position;
+    });
+  }
+
+  void _hideSignatureHelp() {
+    _signatureTimer?.cancel();
+    if (_signatureHelp == null) return;
+    if (!mounted) return;
+    setState(() {
+      _signatureHelp = null;
+      _signaturePosition = null;
+    });
+  }
+
+  Widget _buildSignatureHelpOverlay() {
+    final SignatureHelp? help = _signatureHelp;
+    final Position? position = _signaturePosition;
+    if (help == null || position == null || help.signatures.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final SignatureInformation signature =
+        help.signatures[help.activeSignature.clamp(0, help.signatures.length - 1)];
+    final int viewLine = _viewModel.modelToViewLine(
+      position.lineNumber,
+      position.column,
+    );
+    final double left = (position.column - 1) * _metrics.charWidth -
+        _scroll.scrollLeft;
+    final double top = _metrics.rowTop(viewLine) -
+        _scroll.scrollTop -
+        _metrics.lineHeight -
+        44;
+    final Color fg = widget.theme.colors.foreground;
+    return Positioned(
+      left: left < 0 ? 0 : left,
+      top: top < 0 ? 0 : top,
+      child: IgnorePointer(
+        child: Material(
+          color: widget.theme.colors.background,
+          elevation: 3,
+          child: Container(
+            key: const ValueKey<String>('monaco-signature-help'),
+            constraints: const BoxConstraints(maxWidth: 340),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  signature.label,
+                  style: TextStyle(color: fg, fontSize: 12),
+                ),
+                if (signature.documentation != null &&
+                    signature.documentation!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      signature.documentation!,
+                      style: TextStyle(
+                        color: fg.withValues(alpha: 0.7),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  KeyEventResult _handlePreviewKeyEvent(KeyEvent event) {
+    if (widget.completionService != null) {
+      final KeyEventResult result = _handleSuggestKeyEvent(event);
+      if (result != KeyEventResult.ignored) return result;
+    }
+    if (widget.signatureHelpService != null &&
+        _signatureHelp != null &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      _hideSignatureHelp();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   void _scheduleSuggest() {
     _suggestTimer?.cancel();
     if (widget.completionService == null || _controller.readOnly) return;
@@ -1528,9 +1655,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                             onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
                             onHoverPosition:
                                 widget.hoverService == null ? null : _onHoverPosition,
-                            onPreviewKeyEvent: widget.completionService == null
-                                ? null
-                                : _handleSuggestKeyEvent,
+                            onPreviewKeyEvent:
+                                widget.completionService == null &&
+                                        widget.signatureHelpService == null
+                                    ? null
+                                    : _handlePreviewKeyEvent,
                           ),
                         );
                       },
@@ -1572,6 +1701,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   if (_suggestVisible)
                     Positioned.fill(
                       child: Stack(children: <Widget>[_buildSuggestOverlay()]),
+                    ),
+                  if (_signatureHelp != null)
+                    Positioned.fill(
+                      child: Stack(children: <Widget>[_buildSignatureHelpOverlay()]),
                     ),
                   if (options.rulers.isNotEmpty)
                     Positioned.fill(

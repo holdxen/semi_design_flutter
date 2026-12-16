@@ -10,6 +10,7 @@ export 'cells/semi_cell_registry.dart';
 export 'cells/semi_cell_types.dart';
 export 'cells/semi_date_picker_cell.dart';
 export 'cells/semi_dropdown_cell.dart';
+export 'cells/semi_links_cell.dart';
 export 'cells/semi_misc_cells.dart';
 export 'cells/semi_number_cell.dart';
 export 'cells/semi_range_cell.dart';

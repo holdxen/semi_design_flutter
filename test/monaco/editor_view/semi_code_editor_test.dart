@@ -22,6 +22,7 @@ import 'package:semi_design_flutter/src/monaco/language/completion.dart';
 import 'package:semi_design_flutter/src/monaco/language/hover.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
+import 'package:semi_design_flutter/src/monaco/language/signature_help.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_overlay_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
@@ -53,6 +54,18 @@ class _TestCompletionProvider implements CompletionProvider {
       const CompletionList(items: <CompletionItem>[
         CompletionItem(label: 'alpha', detail: 'word'),
         CompletionItem(label: 'beta'),
+      ]);
+}
+
+class _TestSignatureProvider implements SignatureHelpProvider {
+  @override
+  Future<SignatureHelp?> provideSignatureHelp(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async =>
+      const SignatureHelp(signatures: <SignatureInformation>[
+        SignatureInformation(label: 'foo(int a, String b)'),
       ]);
 }
 
@@ -814,6 +827,40 @@ void main() {
     await tester.pump();
     expect(controller.value, 'alpha');
     expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsNothing);
+  });
+
+  testWidgets('signature help overlay appears after typing and closes on Esc', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final SignatureHelpService service = SignatureHelpService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestSignatureProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      signatureHelpService: service,
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, '(', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('monaco-signature-help')),
+        findsOneWidget);
+    expect(find.text('foo(int a, String b)'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('monaco-signature-help')),
+        findsNothing);
   });
 
   testWidgets('hover service shows an overlay after a mouse hover', (

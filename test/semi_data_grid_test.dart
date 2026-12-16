@@ -1270,6 +1270,53 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    test('links renderer hits and pastes link titles', () {
+      var clicked = false;
+      final cell = SemiLinksCell(
+        data: SemiLinksCellData(
+          navigateOn: SemiLinksNavigateOn.click,
+          links: [
+            SemiLinkItem(title: 'A', onClick: () => clicked = true),
+            const SemiLinkItem(title: 'B'),
+          ],
+        ),
+      );
+      const renderer = SemiLinksCellRenderer();
+      expect(renderer.isMatch(cell), isTrue);
+      renderer.onClick(
+        SemiCellEventArgs(
+          cell: cell,
+          posX: 10,
+          posY: 15,
+          bounds: const SemiRectangle(x: 0, y: 0, width: 200, height: 34),
+          location: const SemiItem(0, 0),
+          theme: SemiDataGridTheme.light(),
+        ),
+      );
+      expect(clicked, isTrue);
+      final pasted =
+          renderer.onPaste('A,B', cell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiLinksCellData>;
+      expect(pasted.data.links.map((l) => l.title), ['A', 'B']);
+      expect(renderer.onPaste('X', cell, const SemiPasteDetails()), isNull);
+    });
+
+    testWidgets('links renderer paints', (tester) async {
+      await _rasterizeCell(
+        tester,
+        const SemiLinksCellRenderer(),
+        const SemiLinksCell(
+          data: SemiLinksCellData(
+            links: [
+              SemiLinkItem(title: 'Alpha'),
+              SemiLinkItem(title: 'Beta'),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   // -------------------------------------------------------------------------
