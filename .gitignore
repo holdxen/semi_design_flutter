@@ -17,6 +17,7 @@ tool
 .kernel
 .opencode
 .screenshots
+.delta
 
 # IntelliJ related
 *.iml
