@@ -1,5 +1,9 @@
 # Monaco Editor for Flutter — 源码对照与实施计划 v4
 
+> **已被取代（2026-12-16）：** 本计划的“1:1 API/渲染移植”路线与“已完成”口径不再作为当前验收依据。
+> 当前范围、审计状态与补齐顺序以根目录 `MONACO_GAP_CLOSURE_PLAN.md` 和
+> `PORTING_MONACO_MANIFEST.json` 为准；用户已确认不要求与 JS API 形状兼容。
+
 > 基线：**VS Code 1.148.0 @ `bfbf12b35b9`**（`$HOME/Documents/Code/Html/vscode`）和
 > **monaco-editor 0.57.0 @ `85549d05`**（`$HOME/Documents/Code/Html/monaco-editor`）。
 > 本文取代 `monaco_editor_计划_v3.md` 和 `code_editor_方案_v2.md` 的路线部分：v2 的诊断仍然成立

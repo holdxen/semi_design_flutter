@@ -1,5 +1,8 @@
 # Monaco 上游对齐计划（外观 + 行为）
 
+> **已被取代（2026-12-16）：** 当前执行计划见根目录 `MONACO_GAP_CLOSURE_PLAN.md`。
+> 本页保留为历史记录；其中“M0 完成”“全绿”等状态不是当前审计结论。
+
 > 关联审计：`docs/monaco_upstream_appearance_behavior_diff.md`（2026-12-16，78 条编号发现）
 > 上游基线固定为：VS Code **1.148.0 @ `bfbf12b35b9`**、Monaco Editor **0.57.0 @ `85549d05`**
 > 计划日期：2026-12-16

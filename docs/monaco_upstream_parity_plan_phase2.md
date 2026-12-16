@@ -1,5 +1,8 @@
 # Monaco 上游差异抹平计划（Phase 2 / M10–M17）
 
+> **已被取代（2026-12-16）：** 当前计划见根目录 `MONACO_GAP_CLOSURE_PLAN.md`。
+> 本页的差异数、API 形状目标与完成口径均不是当前审计结论；用户已确认不要求 JS API 形状兼容。
+
 > 编制日期：2026-12-16
 > 依据：`docs/monaco_upstream_remaining_diff.md`（95 条剩余差异：P0 2 / P1 40 / P2 53，另有若干低置信项待实机确认）、`docs/monaco_parity/gaps.md`、`docs/monaco_parity/status.md`、`docs/monaco_upstream_parity_plan.md`
 > 上游基线冻结：VS Code **1.148.0 @ `bfbf12b35b9`**，Monaco Editor **0.57.0 @ `85549d05`**
