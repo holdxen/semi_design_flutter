@@ -29,6 +29,9 @@ enum EditorDecorationKind {
 
   /// An underline along the bottom of a character range (diagnostics).
   underline,
+
+  /// A fill + outline around a bracket (Monaco's bracket-match highlight).
+  bracketMatch,
 }
 
 /// One decoration, expressed in the coordinates of the document being painted.
@@ -37,23 +40,35 @@ class EditorDecoration {
     required this.range,
     required this.color,
     required this.kind,
+    this.borderColor,
   });
 
   /// A whole-line background.
   const EditorDecoration.line({required this.range, required this.color})
-    : kind = EditorDecorationKind.line;
+    : kind = EditorDecorationKind.line,
+      borderColor = null;
 
   /// A character-range background.
   const EditorDecoration.inline({required this.range, required this.color})
-    : kind = EditorDecorationKind.inline;
+    : kind = EditorDecorationKind.inline,
+      borderColor = null;
 
   /// A diagonal-filled whole-line strip.
   const EditorDecoration.spacer({required this.range, required this.color})
-    : kind = EditorDecorationKind.spacer;
+    : kind = EditorDecorationKind.spacer,
+      borderColor = null;
 
   /// An underline along the bottom of the range (diagnostics).
   const EditorDecoration.underline({required this.range, required this.color})
-    : kind = EditorDecorationKind.underline;
+    : kind = EditorDecorationKind.underline,
+      borderColor = null;
+
+  /// A bracket-match highlight with a fill and an outline.
+  const EditorDecoration.bracketMatch({
+    required this.range,
+    required this.color,
+    required this.borderColor,
+  }) : kind = EditorDecorationKind.bracketMatch;
 
   /// 1-based range. For [EditorDecorationKind.line] and
   /// [EditorDecorationKind.spacer] only the line numbers are read; for
@@ -62,6 +77,7 @@ class EditorDecoration {
 
   final Color color;
   final EditorDecorationKind kind;
+  final Color? borderColor;
 
   @override
   String toString() => 'EditorDecoration(${kind.name}, $range, $color)';

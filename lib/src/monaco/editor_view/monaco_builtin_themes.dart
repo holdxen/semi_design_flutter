@@ -61,6 +61,7 @@ class MonacoTheme {
     scopeName: scopeName,
     semiTheme: semiTheme,
     onigLib: onigLib,
+    followGlobalTheme: true,
   );
 
   @override
@@ -126,6 +127,7 @@ abstract final class MonacoThemes {
     required String id,
     required String base,
     Map<String, Color> colors = const <String, Color>{},
+    Map<String, Color> semanticTokenColors = const <String, Color>{},
     RawTheme? tokenTheme,
   }) {
     final MonacoTheme? baseTheme = _themes[base];
@@ -138,12 +140,19 @@ abstract final class MonacoThemes {
     colors.forEach((String key, Color color) {
       merged[key] = color.toARGB32();
     });
+    final Map<String, int> mergedSemantic = Map<String, int>.of(
+      baseTheme.semiTheme.semanticTokenColors,
+    );
+    semanticTokenColors.forEach((String key, Color color) {
+      mergedSemantic[key] = color.toARGB32();
+    });
     final MonacoTheme theme = MonacoTheme(
       id: id,
       isDark: baseTheme.isDark,
       semiTheme: SemiCodeTheme.fromThemeColors(
         merged,
         fallback: baseTheme.semiTheme,
+        semanticTokenColors: mergedSemantic,
       ),
       tokenTheme: tokenTheme ?? baseTheme.tokenTheme,
     );

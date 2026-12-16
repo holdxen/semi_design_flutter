@@ -71,11 +71,13 @@ class Monaco {
     required String id,
     required String base,
     Map<String, Color> colors = const <String, Color>{},
+    Map<String, Color> semanticTokenColors = const <String, Color>{},
     RawTheme? tokenTheme,
   }) => MonacoThemes.defineTheme(
     id: id,
     base: base,
     colors: colors,
+    semanticTokenColors: semanticTokenColors,
     tokenTheme: tokenTheme,
   );
 

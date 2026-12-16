@@ -45,12 +45,14 @@ import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import 'bracket_pair_colorizer.dart';
+import 'bracket_matcher.dart';
 import 'editor_decoration.dart';
 import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
 import 'editor_line_metrics.dart';
 import 'monaco_content_widget.dart';
+import 'monaco_builtin_themes.dart' show MonacoThemes;
 import 'monaco_markdown.dart';
 import 'monaco_overlay_widget.dart';
 import 'editor_minimap.dart';
@@ -70,7 +72,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.text,
     this.languageId = 'plaintext',
     this.options,
-    this.theme = SemiCodeTheme.vs,
+    this.theme,
     this.highlighter,
     this.focusNode,
     this.autofocus = false,
@@ -123,7 +125,7 @@ class SemiCodeEditor extends StatefulWidget {
   /// external controller, edit `controller.options` instead.
   final MonacoEditorOptions? options;
 
-  final SemiCodeTheme theme;
+  final SemiCodeTheme? theme;
 
   /// Caller-owned syntax highlighter.
   final SyntaxHighlighter? highlighter;
@@ -328,17 +330,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   MonacoEditorOptions get _options => _controller.options;
 
-  Color get _widgetBackground => widget.theme.color(
+  SemiCodeTheme get _theme =>
+      widget.theme ?? MonacoThemes.currentTheme.semiTheme;
+
+  Color get _widgetBackground => _theme.color(
     'editorWidget.background',
-    fallback: widget.theme.colors.background,
+    fallback: _theme.colors.background,
   );
 
   Color get _menuBackground =>
-      widget.theme.color('menu.background', fallback: _widgetBackground);
+      _theme.color('menu.background', fallback: _widgetBackground);
 
-  Color get _selectedWidgetBackground => widget.theme.color(
+  Color get _selectedWidgetBackground => _theme.color(
     'list.activeSelectionBackground',
-    fallback: widget.theme.colors.selection,
+    fallback: _theme.colors.selection,
   );
 
   @override
@@ -355,6 +360,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _lastSelections = _controller.selections;
     _lastPrimary = _controller.primarySelection;
     _controller.addListener(_onControllerChanged);
+    MonacoThemes.current.addListener(_onGlobalThemeChanged);
     _focus.addListener(_onFocusChanged);
     _hadFocus = _focus.hasFocus;
     _measureMetrics();
@@ -446,7 +452,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final MonacoEditorOptions previous = oldWidget.controller == null
         ? (oldWidget.options ?? MonacoEditorOptions())
         : oldWidget.controller!.options;
-    if (previous != _options || oldWidget.theme != widget.theme) {
+    if (previous != _options || oldWidget.theme != _theme) {
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
@@ -539,6 +545,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _lensTimer?.cancel();
     _semanticTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
+    MonacoThemes.current.removeListener(_onGlobalThemeChanged);
     _focus.removeListener(_onFocusChanged);
     _controller.attachViewModel(null);
     _viewModel.dispose();
@@ -562,7 +569,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       fontSize: options.fontSize,
       height: 1.0,
       letterSpacing: options.letterSpacing,
-      color: widget.theme.colors.foreground,
+      color: _theme.colors.foreground,
     );
     final double charWidth = measureCharWidth(
       fontSize: options.fontSize,
@@ -602,6 +609,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (_focus.hasFocus == _hadFocus) return;
     _hadFocus = _focus.hasFocus;
     widget.onFocusChanged?.call(_hadFocus);
+  }
+
+  void _onGlobalThemeChanged() {
+    if (widget.theme != null || !mounted) return;
+    _measureMetrics();
+    setState(() {});
   }
 
   void _onControllerChanged(MonacoEditorChange change) {
@@ -680,9 +693,40 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             end.lineNumber,
             end.column,
           ),
-          color: widget.theme.colors.selection.withValues(alpha: 0.5),
+          color: _theme.colors.selection.withValues(alpha: 0.5),
         ),
       );
+    }
+    final ({Position open, Position close})? bracket = findMatchingBrackets(
+      _controller.model,
+      _controller.primarySelection.getPosition(),
+    );
+    if (bracket != null) {
+      final Color matchBackground = _theme.color(
+        'editorBracketMatch.background',
+        fallback: const Color(0x1A006400),
+      );
+      final Color matchBorder = _theme.color(
+        'editorBracketMatch.border',
+        fallback: const Color(0xFFB9B9B9),
+      );
+      for (final Position bracketPosition in <Position>[
+        bracket.open,
+        bracket.close,
+      ]) {
+        decorations.add(
+          EditorDecoration.bracketMatch(
+            range: Range(
+              bracketPosition.lineNumber,
+              bracketPosition.column,
+              bracketPosition.lineNumber,
+              bracketPosition.column + 1,
+            ),
+            color: matchBackground,
+            borderColor: matchBorder,
+          ),
+        );
+      }
     }
     final MarkerService? markerService = widget.markers;
     if (markerService != null) {
@@ -699,6 +743,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
     for (final SemanticToken token in _semanticTokens) {
       if (token.length <= 0) continue;
+      final Color? color = _semanticTokenColor(token.tokenType);
+      if (color == null) continue;
       decorations.add(
         EditorDecoration.underline(
           range: Range(
@@ -707,7 +753,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             token.line + 1,
             token.character + token.length + 1,
           ),
-          color: _semanticTokenColor(token.tokenType),
+          color: color,
         ),
       );
     }
@@ -723,7 +769,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       decorations.add(
         EditorDecoration.underline(
           range: link.range,
-          color: widget.theme.color(
+          color: _theme.color(
             'editorLink.activeForeground',
             fallback: const Color(0xFF4DA3FF),
           ),
@@ -744,11 +790,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           EditorDecoration.inline(
             range: match.range,
             color: i == current
-                ? widget.theme.color(
+                ? _theme.color(
                     'editor.findMatchBackground',
                     fallback: const Color(0x99FFB74D),
                   )
-                : widget.theme.color(
+                : _theme.color(
                     'editor.findMatchHighlightBackground',
                     fallback: const Color(0x55FFD54F),
                   ),
@@ -762,22 +808,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Color _markerColor(MarkerSeverity severity) {
     switch (severity) {
       case MarkerSeverity.error:
-        return widget.theme.color(
+        return _theme.color(
           'editorError.foreground',
           fallback: const Color(0xFFE51400),
         );
       case MarkerSeverity.warning:
-        return widget.theme.color(
+        return _theme.color(
           'editorWarning.foreground',
           fallback: const Color(0xFFBF8803),
         );
       case MarkerSeverity.info:
-        return widget.theme.color(
+        return _theme.color(
           'editorInfo.foreground',
           fallback: const Color(0xFF1A85FF),
         );
       case MarkerSeverity.hint:
-        return widget.theme.color(
+        return _theme.color(
           'editorHint.foreground',
           fallback: const Color(0xFF6A9955),
         );
@@ -810,11 +856,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
           EditorRulerMarker(
             fraction: (line - 1) / lineCount,
             color: i == current
-                ? widget.theme.color(
+                ? _theme.color(
                     'editorOverviewRuler.findMatchForeground',
                     fallback: const Color(0xCCFFB74D),
                   )
-                : widget.theme.color(
+                : _theme.color(
                     'editorOverviewRuler.findMatchForeground',
                     fallback: const Color(0x88FFD54F),
                   ),
@@ -1012,7 +1058,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   Widget _contextMenuItem(String label, String command, {bool enabled = true}) {
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: enabled
@@ -1043,7 +1089,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         width: 150,
         decoration: BoxDecoration(
           border: Border.all(
-            color: widget.theme.colors.foreground.withValues(alpha: 0.2),
+            color: _theme.colors.foreground.withValues(alpha: 0.2),
           ),
           borderRadius: BorderRadius.circular(4),
         ),
@@ -1054,7 +1100,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             _contextMenuItem('重做', 'redo', enabled: _controller.canRedo),
             Container(
               height: 1,
-              color: widget.theme.colors.foreground.withValues(alpha: 0.12),
+              color: _theme.colors.foreground.withValues(alpha: 0.12),
             ),
             _contextMenuItem(
               '剪切',
@@ -1069,7 +1115,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             ),
             Container(
               height: 1,
-              color: widget.theme.colors.foreground.withValues(alpha: 0.12),
+              color: _theme.colors.foreground.withValues(alpha: 0.12),
             ),
             _contextMenuItem('全选', 'editor.action.selectAll'),
           ],
@@ -1137,7 +1183,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   Widget _buildRenameBar() {
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Material(
       color: _widgetBackground,
       elevation: 3,
@@ -1225,7 +1271,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   Widget _buildGotoLineBar() {
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Material(
       color: _widgetBackground,
       elevation: 3,
@@ -1348,7 +1394,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     Key? key,
     bool active = false,
   }) {
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return GestureDetector(
       key: key,
       behavior: HitTestBehavior.opaque,
@@ -1377,7 +1423,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final String count = _findSearchController.text.isEmpty
         ? ''
         : (total == 0 ? '无结果' : '${current < 0 ? 0 : current + 1}/$total');
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     final TextStyle fieldStyle = TextStyle(color: fg, fontSize: 12);
     final InputDecoration decoration = InputDecoration(
       isDense: true,
@@ -1515,7 +1561,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (!_codeActionPickerVisible || _codeActions.isEmpty) {
       return const SizedBox.shrink();
     }
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     final int count = _codeActions.length < 8 ? _codeActions.length : 8;
     return Positioned(
       top: 8,
@@ -1641,7 +1687,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   Widget _buildWorkspaceQueryBar() {
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Material(
       color: _widgetBackground,
       elevation: 3,
@@ -1763,7 +1809,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (!_locationPickerVisible || _locations.isEmpty) {
       return const SizedBox.shrink();
     }
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     final int count = _locations.length < 8 ? _locations.length : 8;
     return Positioned(
       top: 8,
@@ -1874,7 +1920,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (!_symbolPickerVisible || _symbols.isEmpty) {
       return const SizedBox.shrink();
     }
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     final int count = _symbols.length < 8 ? _symbols.length : 8;
     return Positioned(
       top: 8,
@@ -2030,7 +2076,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _scroll.scrollTop -
         _metrics.lineHeight -
         44;
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Positioned(
       left: left < 0 ? 0 : left,
       top: top < 0 ? 0 : top,
@@ -2358,7 +2404,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     for (final SemanticToken token in lineTokens) {
       final int start = token.character.clamp(0, length);
       final int end = (token.character + token.length).clamp(0, length);
-      final Color color = _semanticTokenColor(token.tokenType);
+      final Color? color = _semanticTokenColor(token.tokenType);
+      if (color == null) continue;
       for (int i = start; i < end; i++) {
         final SyntaxSpan? base = cells[i];
         cells[i] = SyntaxSpan(
@@ -2403,32 +2450,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     return result;
   }
 
-  Color _semanticTokenColor(String tokenType) {
-    switch (tokenType) {
-      case 'keyword':
-        return const Color(0xFF569CD6);
-      case 'type':
-      case 'class':
-      case 'struct':
-      case 'enum':
-        return const Color(0xFF4EC9B0);
-      case 'function':
-      case 'method':
-        return const Color(0xFFDCDCAA);
-      case 'variable':
-      case 'parameter':
-      case 'property':
-      case 'field':
-        return const Color(0xFF9CDCFE);
-      case 'number':
-        return const Color(0xFFB5CEA8);
-      case 'string':
-        return const Color(0xFFCE9178);
-      case 'comment':
-        return const Color(0xFF6A9955);
-      default:
-        return const Color(0xFF9CDCFE);
-    }
+  Color? _semanticTokenColor(String tokenType) {
+    final int? argb = _theme.semanticTokenColors[tokenType];
+    return argb == null ? null : Color(argb);
   }
 
   void _scheduleCodeLenses() {
@@ -2462,7 +2486,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       lens.range.startColumn,
     );
     final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Positioned(
       left:
           (lens.range.startColumn - 1) * _metrics.charWidth -
@@ -2554,7 +2578,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         _scroll.scrollLeft +
         (hint.paddingLeft ? 2 : 0);
     final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Positioned(
       left: left < 0 ? 0 : left,
       top: top,
@@ -2768,7 +2792,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final double left =
         (caret.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Positioned(
       left: left < 0 ? 0 : left,
       top: top < 0 ? 0 : top,
@@ -3053,7 +3077,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         (caret.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     final double top =
         _metrics.rowTop(viewLine) - _scroll.scrollTop + _metrics.lineHeight + 2;
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     final List<CompletionItem> items = list.items;
     final int itemCount = items.length < 8 ? items.length : 8;
     return Positioned(
@@ -3190,7 +3214,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         (position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     final double top =
         _metrics.rowTop(viewLine) - _scroll.scrollTop + _metrics.lineHeight + 2;
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Positioned(
       left: left < 0 ? 0 : left,
       top: top < 0 ? 0 : top,
@@ -3281,13 +3305,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Widget _buildStickyScroll() {
     final List<String> lines = _stickyLines();
     if (lines.isEmpty) return const SizedBox.shrink();
-    final Color fg = widget.theme.colors.foreground;
+    final Color fg = _theme.colors.foreground;
     return Container(
       key: const ValueKey<String>('monaco-sticky-scroll'),
       decoration: BoxDecoration(
-        color: widget.theme.color(
+        color: _theme.color(
           'editorStickyScroll.background',
-          fallback: widget.theme.colors.background,
+          fallback: _theme.colors.background,
         ),
       ),
       child: Column(
@@ -3348,7 +3372,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               document: document,
               metrics: _metrics,
               scroll: _scroll,
-              colors: widget.theme.colors,
+              colors: _theme.colors,
               markers: widget.glyphMarkers,
               viewModel: _viewModel,
             ),
@@ -3359,21 +3383,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               scroll: _scroll,
               width: gutterWidth,
               padding: _lineNumberPadding,
-              colors: widget.theme.colors,
+              colors: _theme.colors,
               textStyle: _textStyle,
               viewModel: _viewModel,
-              lineNumberColor: widget.theme.color(
+              lineNumberColor: _theme.color(
                 'editorLineNumber.foreground',
-                fallback: widget.theme.colors.foreground.withValues(
-                  alpha: 0.55,
-                ),
+                fallback: _theme.colors.foreground.withValues(alpha: 0.55),
               ),
               activeLineNumber: _controller.primarySelection
                   .getPosition()
                   .lineNumber,
-              activeLineNumberColor: widget.theme.color(
+              activeLineNumberColor: _theme.color(
                 'editorLineNumber.activeForeground',
-                fallback: widget.theme.colors.foreground,
+                fallback: _theme.colors.foreground,
               ),
             ),
           Expanded(
@@ -3414,7 +3436,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                 controller: _controller,
                                 metrics: _metrics,
                                 textStyle: _textStyle,
-                                colors: widget.theme.colors,
+                                colors: _theme.colors,
                                 scrollState: _scroll,
                                 showCurrentLine: options.showCurrentLine,
                                 showIndentGuides: options.showIndentGuides,
@@ -3429,8 +3451,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                 // the view must not double-report selections to the host.
                                 highlighter: widget.highlighter,
                                 bracketColorizer: _bracketColorizer,
-                                bracketColorPalette:
-                                    widget.theme.bracketPalette,
+                                bracketColorPalette: _theme.bracketPalette,
                                 viewModel: _viewModel,
                                 decorations: _decorations(),
                                 showCaretWhenUnfocused: false,
@@ -3582,8 +3603,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                 rulers: options.rulers,
                                 charWidth: _metrics.charWidth,
                                 scrollLeft: _scroll.scrollLeft,
-                                color: widget.theme.colors.foreground
-                                    .withValues(alpha: 0.14),
+                                color: _theme.colors.foreground.withValues(
+                                  alpha: 0.14,
+                                ),
                               ),
                             );
                           },
@@ -3600,7 +3622,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         child: Text(
                           options.placeholder!,
                           style: _textStyle.copyWith(
-                            color: widget.theme.colors.foreground.withValues(
+                            color: _theme.colors.foreground.withValues(
                               alpha: 0.4,
                             ),
                           ),
@@ -3678,7 +3700,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             EditorMinimap(
               document: document,
               scroll: _scroll,
-              colors: widget.theme.colors,
+              colors: _theme.colors,
             ),
         ],
       ),

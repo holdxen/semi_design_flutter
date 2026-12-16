@@ -26,6 +26,7 @@ import 'upstream_theme_colors.dart';
 import 'bracket_pair_colorizer.dart';
 import 'layers/background_layer.dart';
 import 'monaco_editor_view.dart';
+import 'monaco_builtin_themes.dart' show MonacoThemes;
 import 'syntax_highlighter.dart';
 import '../textbuffer/folding_model.dart';
 import '../textbuffer/position.dart';
@@ -61,7 +62,7 @@ class SemiCodeView extends StatefulWidget {
     this.scrollBeyondLastLine = true,
     this.bracketPairColorization = false,
     this.decorations = const <EditorDecoration>[],
-    this.theme = SemiCodeTheme.vs,
+    this.theme,
     this.lineNumberPadding = 12,
     this.minGutterWidth = 40,
     this.scrollState,
@@ -110,7 +111,7 @@ class SemiCodeView extends StatefulWidget {
   /// Decoration backgrounds painted under the glyphs (diff highlights, etc.).
   final List<EditorDecoration> decorations;
 
-  final SemiCodeTheme theme;
+  final SemiCodeTheme? theme;
 
   /// Space between the gutter and the code.
   final double lineNumberPadding;
@@ -229,6 +230,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   @override
   void initState() {
     super.initState();
+    MonacoThemes.current.addListener(_onGlobalThemeChanged);
     _caret = widget.initialCaret ?? const Position(1, 1);
     _syncBracketColorizer();
     _createController();
@@ -326,11 +328,21 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 
   @override
   void dispose() {
+    MonacoThemes.current.removeListener(_onGlobalThemeChanged);
     _controller.attachViewModel(null);
     _viewModel.dispose();
     _controller.dispose();
     _ownedScroll?.dispose();
     super.dispose();
+  }
+
+  SemiCodeTheme get _theme =>
+      widget.theme ?? MonacoThemes.currentTheme.semiTheme;
+
+  void _onGlobalThemeChanged() {
+    if (widget.theme != null || !mounted) return;
+    _measureMetrics();
+    setState(() {});
   }
 
   static bool _sameFolds(List<FoldingRegion> a, List<FoldingRegion> b) {
@@ -463,7 +475,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       fontFamilyFallback: fallback,
       fontSize: fontSize,
       height: 1.0,
-      color: widget.theme.colors.foreground,
+      color: _theme.colors.foreground,
     );
 
     // The host must measure because only Flutter knows the font. A `TextPainter`
@@ -525,19 +537,17 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               scroll: _scroll,
               width: gutterWidth,
               padding: widget.lineNumberPadding,
-              colors: widget.theme.colors,
+              colors: _theme.colors,
               textStyle: _textStyle,
               viewModel: _viewModel,
-              lineNumberColor: widget.theme.color(
+              lineNumberColor: _theme.color(
                 'editorLineNumber.foreground',
-                fallback: widget.theme.colors.foreground.withValues(
-                  alpha: 0.55,
-                ),
+                fallback: _theme.colors.foreground.withValues(alpha: 0.55),
               ),
               activeLineNumber: _caret.lineNumber,
-              activeLineNumberColor: widget.theme.color(
+              activeLineNumberColor: _theme.color(
                 'editorLineNumber.activeForeground',
-                fallback: widget.theme.colors.foreground,
+                fallback: _theme.colors.foreground,
               ),
             ),
           Expanded(
@@ -546,7 +556,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               controller: _controller,
               metrics: _metrics,
               textStyle: _textStyle,
-              colors: widget.theme.colors,
+              colors: _theme.colors,
               scrollState: _scroll,
               showCurrentLine: widget.showCurrentLine,
               showIndentGuides: widget.showIndentGuides,
@@ -559,7 +569,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               mouseStyle: widget.mouseStyle,
               highlighter: widget.highlighter,
               bracketColorizer: _bracketColorizer,
-              bracketColorPalette: widget.theme.bracketPalette,
+              bracketColorPalette: _theme.bracketPalette,
               decorations: widget.decorations,
               viewModel: _viewModel,
               // The viewer has no text input, so the caret must be drawn without
@@ -585,6 +595,7 @@ class SemiCodeTheme {
   const SemiCodeTheme({
     required this.colors,
     this.themeColors = const <String, int>{},
+    this.semanticTokenColors = const <String, int>{},
   });
 
   /// Derives a palette from a TextMate theme's own background and foreground.
@@ -626,6 +637,7 @@ class SemiCodeTheme {
   factory SemiCodeTheme.fromThemeColors(
     Map<String, int> themeColors, {
     SemiCodeTheme? fallback,
+    Map<String, int> semanticTokenColors = const <String, int>{},
   }) {
     final EditorLayerColors? fb = fallback?.colors;
     Color? fromKey(String key) {
@@ -636,6 +648,7 @@ class SemiCodeTheme {
     const Color transparent = Color(0x00000000);
     return SemiCodeTheme(
       themeColors: themeColors,
+      semanticTokenColors: semanticTokenColors,
       colors: EditorLayerColors(
         background:
             fromKey('editor.background') ??
@@ -672,6 +685,9 @@ class SemiCodeTheme {
   /// hand-built themes, which fall back through [color].
   final Map<String, int> themeColors;
 
+  /// Semantic-token selector → ARGB (`semanticTokenColors` in the theme).
+  final Map<String, int> semanticTokenColors;
+
   /// A resolved theme color, or null when this palette does not carry it.
   Color? colorOrNull(String key) {
     final int? argb = themeColors[key];
@@ -703,6 +719,12 @@ class SemiCodeTheme {
   /// default 2px `editor.lineHighlightBorder` (`#EEEEEE`).
   static const SemiCodeTheme vs = SemiCodeTheme(
     themeColors: vsThemeColors,
+    semanticTokenColors: <String, int>{
+      'newOperator': 0xFF0000FF,
+      'stringLiteral': 0xFFA31515,
+      'customLiteral': 0xFF000000,
+      'numberLiteral': 0xFF098658,
+    },
     colors: EditorLayerColors(
       background: Color(0xFFFFFFFE),
       foreground: Color(0xFF000000),
@@ -723,6 +745,12 @@ class SemiCodeTheme {
   /// 1:1: `vs-dark` — Monaco's default dark theme.
   static const SemiCodeTheme vsDark = SemiCodeTheme(
     themeColors: vsDarkThemeColors,
+    semanticTokenColors: <String, int>{
+      'newOperator': 0xFFD4D4D4,
+      'stringLiteral': 0xFFCE9178,
+      'customLiteral': 0xFFD4D4D4,
+      'numberLiteral': 0xFFB5CEA8,
+    },
     colors: EditorLayerColors(
       background: Color(0xFF1E1E1E),
       foreground: Color(0xFFD4D4D4),
@@ -743,6 +771,12 @@ class SemiCodeTheme {
   /// 1:1: `hc-black`.
   static const SemiCodeTheme hcBlack = SemiCodeTheme(
     themeColors: hcBlackThemeColors,
+    semanticTokenColors: <String, int>{
+      'newOperator': 0xFFFFFFFF,
+      'stringLiteral': 0xFFCE9178,
+      'customLiteral': 0xFFDCDCAA,
+      'numberLiteral': 0xFFB5CEA8,
+    },
     colors: EditorLayerColors(
       background: Color(0xFF000000),
       foreground: Color(0xFFFFFFFF),

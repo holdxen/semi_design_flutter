@@ -20,7 +20,9 @@
 - **M1 全部完成（2026-12-16，M2 round 1）**：关闭 G-2.3：`SemiCodeView` 默认字号改为跟随 `MonacoEditorOptions.defaults`（平台默认），新增 `font_family.dart` 把 Monaco 的 CSS 字体族列表解析为 Flutter 的 primary family + fallback；`SemiCodeEditor` / `SemiCodeView` 都使用该解析，修正 CSS 列表被当成单个 Flutter family 的问题。`gaps.md` 现为 **14 verified / 64 open，M1 剩余 0**；开始进入 M2。
 - **M2 进展（2026-12-16，round 1）**：参考捕获器新增 `theme-colors.json`（4 套主题 × 431 个 color id 的实际解析值）；生成 `upstream_theme_colors.dart`（vs 353 / vs-dark 352 / hc-black 305 / hc-light 318 个颜色常量）；`SemiCodeTheme` 增加 `themeColors` / `color()` / `bracketPalette`，新增 `SemiCodeTheme.hcBlack` / `hcLight` 与 `MonacoThemes.hcBlack` / `hcLight`。已接入主题键：行号、光标、浮层表面/菜单/选中行、find 匹配、诊断、document link、overview ruler、sticky scroll 背景、括号调色板。`flutter test test/monaco` 全绿（1022 passed / 118 skipped）。
 - **M2 进展（2026-12-16，round 2）**：实现 `MonacoThemes.defineTheme` / `setTheme` / `current`（`ValueNotifier<MonacoTheme>`）与 `Monaco` facade 同名 API，自定义主题以 base theme + 任意 color id 覆盖派生；`SemiCodeTheme.fromThemeColors` 从完整 color map 构造 chrome。G-1.8 已 verified；4 套内置主题（含 HC）和主题切换数据模型测试通过。`gaps.md` 现为 **15 verified / 63 open，M2 剩余 8**。
-- **M2 下一步**：widget 监听全局主题并在切换时同时重建 chrome/highlighter；semantic token 主题、括号匹配高亮、scrollbar/minimap 主题色、`fromColors` 默认值，以及 G-1.3/1.4/1.5/1.6/1.7/1.9/1.10/1.11 的收尾与测试。
+- **M2 进展（2026-12-16，round 3）**：光标 `editorCursor.foreground`、行号 `editorLineNumber.foreground` 与活动行号 `editorLineNumber.activeForeground`、滚动条 `scrollbarSlider.*` 三态色、minimap `minimapSlider.background`、`SemiCodeTheme.fromColors` 的选区/当前行/缩进参考线默认值、sticky scroll 背景（`editorStickyScroll.background`，无边框）均接入主题键（G-1.3/1.6/1.9/1.10）。`gaps.md` 现为 **19 verified / 59 open，M2 剩余 4**。
+- **M2 进展（2026-12-16，round 4）**：semantic token 改为按主题 `semanticTokenColors` 着色（内置 vs/vs-dark/hc-black 映射，未定义类型不再被硬编码覆盖）；新增括号匹配高亮（`editorBracketMatch.*` + 结构配对扫描 + 新 `bracketMatch` 装饰）；G-1.4/1.5/1.11 已 verified。`gaps.md` 现为 **22 verified / 56 open，M2 剩余 1**。
+- **M2 下一步**：G-1.7：让 widget 监听全局主题并在切换时同时更新 chrome 与 token 主题（highlighter 重建/替换）；完成后 M2 即可收尾进入 M3。
 
 ## 已确认的决策（2026-12-16）
 

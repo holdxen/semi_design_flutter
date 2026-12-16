@@ -41,7 +41,8 @@ class EditorContentDecorationsLayer extends EditorLayer {
     // Line highlights and spacers first; inline ranges sit on top of them.
     for (final EditorDecoration decoration in decorations) {
       if (decoration.kind == EditorDecorationKind.inline ||
-          decoration.kind == EditorDecorationKind.underline) {
+          decoration.kind == EditorDecorationKind.underline ||
+          decoration.kind == EditorDecorationKind.bracketMatch) {
         continue;
       }
       for (
@@ -75,6 +76,34 @@ class EditorContentDecorationsLayer extends EditorLayer {
       if (decoration.kind != EditorDecorationKind.underline) continue;
       _paintUnderline(context, decoration, g);
     }
+
+    for (final EditorDecoration decoration in decorations) {
+      if (decoration.kind != EditorDecorationKind.bracketMatch) continue;
+      for (
+        int line = decoration.range.startLineNumber;
+        line <= decoration.range.endLineNumber;
+        line++
+      ) {
+        if (!g.isLineVisible(line)) continue;
+        final int lineMax = context.document.getLineMaxColumn(line);
+        final int start = line == decoration.range.startLineNumber
+            ? decoration.range.startColumn
+            : 1;
+        final int end = line == decoration.range.endLineNumber
+            ? decoration.range.endColumn
+            : lineMax;
+        if (end <= start) continue;
+        final double left = g.columnLeft(start, lineNumber: line);
+        final double right = g.columnLeft(end, lineNumber: line);
+        final Rect rect = Rect.fromLTRB(
+          left,
+          g.lineTop(line),
+          right,
+          g.lineTop(line) + g.lineHeight,
+        );
+        _paintBracketMatch(context.canvas, rect, decoration);
+      }
+    }
   }
 
   /// View-line aware path used once folds/wrapping are active. The model-line
@@ -85,7 +114,8 @@ class EditorContentDecorationsLayer extends EditorLayer {
 
     for (final EditorDecoration decoration in decorations) {
       if (decoration.kind == EditorDecorationKind.inline ||
-          decoration.kind == EditorDecorationKind.underline) {
+          decoration.kind == EditorDecorationKind.underline ||
+          decoration.kind == EditorDecorationKind.bracketMatch) {
         continue;
       }
       for (int viewLine = 1; viewLine <= viewModel.viewLineCount; viewLine++) {
@@ -112,7 +142,8 @@ class EditorContentDecorationsLayer extends EditorLayer {
 
     for (final EditorDecoration decoration in decorations) {
       if (decoration.kind != EditorDecorationKind.inline &&
-          decoration.kind != EditorDecorationKind.underline) {
+          decoration.kind != EditorDecorationKind.underline &&
+          decoration.kind != EditorDecorationKind.bracketMatch) {
         continue;
       }
       final int startView = viewModel.modelToViewLine(
@@ -143,7 +174,7 @@ class EditorContentDecorationsLayer extends EditorLayer {
             ),
             fill,
           );
-        } else {
+        } else if (decoration.kind == EditorDecorationKind.underline) {
           final Paint stroke = Paint()
             ..color = decoration.color
             ..style = PaintingStyle.stroke
@@ -154,8 +185,35 @@ class EditorContentDecorationsLayer extends EditorLayer {
             Offset(segment.right, y),
             stroke,
           );
+        } else {
+          final Rect rect = Rect.fromLTWH(
+            segment.left,
+            g.lineTop(viewLine),
+            segment.right - segment.left,
+            g.lineHeight,
+          );
+          _paintBracketMatch(context.canvas, rect, decoration);
         }
       }
+    }
+  }
+
+  void _paintBracketMatch(
+    Canvas canvas,
+    Rect rect,
+    EditorDecoration decoration,
+  ) {
+    final Paint fill = Paint()
+      ..color = decoration.color
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(rect, fill);
+    final Color? border = decoration.borderColor;
+    if (border != null) {
+      final Paint stroke = Paint()
+        ..color = border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      canvas.drawRect(rect.deflate(0.5), stroke);
     }
   }
 

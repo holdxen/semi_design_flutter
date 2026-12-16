@@ -98,9 +98,9 @@ void main() {
     expect(SemiCodeTheme.of(Brightness.dark), SemiCodeTheme.dark);
   });
 
-  test('SemiCodeView defaults to vs', () {
+  test('SemiCodeView follows the global theme when none is passed', () {
     const SemiCodeView view = SemiCodeView(text: 'abc');
-    expect(identical(view.theme, SemiCodeTheme.vs), isTrue);
+    expect(view.theme, isNull);
   });
 
   group('MonacoThemes', () {

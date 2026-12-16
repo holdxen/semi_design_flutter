@@ -36,6 +36,8 @@
 
 import '../textmate/textmate.dart';
 
+import 'package:flutter/foundation.dart' show Listenable;
+
 /// One coloured run of a line, in code-unit offsets.
 ///
 /// Offsets are `[start, end)` and index into the *line text without* its terminator,
@@ -80,7 +82,8 @@ class SyntaxSpan {
       Object.hash(start, end, foreground, background, fontStyle);
 
   @override
-  String toString() => 'SyntaxSpan($start-$end, #${foreground.toRadixString(16)})';
+  String toString() =>
+      'SyntaxSpan($start-$end, #${foreground.toRadixString(16)})';
 }
 
 /// Turns lines of text into [SyntaxSpan]s using a TextMate grammar.
@@ -99,13 +102,28 @@ class SyntaxHighlighter {
     required Grammar grammar,
     required List<String?> colorMap,
     int defaultForeground = 0xFF000000,
-  })  : _grammar = grammar,
-        _colorMap = colorMap,
-        _defaultForeground = defaultForeground;
+  }) : _grammar = grammar,
+       _colorMap = colorMap,
+       _defaultForeground = defaultForeground;
 
-  final Grammar _grammar;
-  final List<String?> _colorMap;
-  final int _defaultForeground;
+  Grammar _grammar;
+  List<String?> _colorMap;
+  int _defaultForeground;
+
+  /// Optional notifier fired when the owning theme has rethemed this instance.
+  Listenable? themeListenable;
+
+  /// Swaps the compiled grammar and colour table in place, then drops spans.
+  void retheme({
+    required Grammar grammar,
+    required List<String?> colorMap,
+    required int defaultForeground,
+  }) {
+    _grammar = grammar;
+    _colorMap = colorMap;
+    _defaultForeground = defaultForeground;
+    invalidateAll();
+  }
 
   /// The ending state of each line that has been tokenized, 1-based.
   final List<StateStackImpl?> _lineStacks = <StateStackImpl?>[null];
@@ -201,8 +219,10 @@ class SyntaxHighlighter {
       final StateStackImpl? prevStack = line > 1 ? _lineStacks[line - 1] : null;
       final StateStackImpl? previousEndState = _lineStacks[line];
 
-      final ITokenizeLineResult2 result =
-          _grammar.tokenizeLine2(text, prevStack);
+      final ITokenizeLineResult2 result = _grammar.tokenizeLine2(
+        text,
+        prevStack,
+      );
       _lineStacks[line] = result.ruleStack;
       _lineSpans[line] = _spansFromBinary(result.tokens, text.length);
       _retokenizedLineCount++;
@@ -213,7 +233,8 @@ class SyntaxHighlighter {
       // This is only sound when the *text* of later lines is unchanged too, which is
       // the caller's contract: [invalidateFrom] is called with the first changed line,
       // and an edit that changes line N's text marks N as that line.
-      if (previousEndState != null && result.ruleStack.equals(previousEndState)) {
+      if (previousEndState != null &&
+          result.ruleStack.equals(previousEndState)) {
         _staleFrom = null;
         return;
       }
@@ -268,8 +289,7 @@ class SyntaxHighlighter {
     for (int i = 0; i < tokens.length; i += 2) {
       final int start = tokens[i];
       final int metadata = tokens[i + 1];
-      final int end =
-          i + 2 < tokens.length ? tokens[i + 2] : lineLength;
+      final int end = i + 2 < tokens.length ? tokens[i + 2] : lineLength;
 
       // The tokenizer appends a newline; its token starts at or past the line's end
       // and has no text to colour.
@@ -281,12 +301,14 @@ class SyntaxHighlighter {
       final int colorId = EncodedTokenAttributes.getForeground(metadata);
       final int colour = _resolveColor(colorId);
 
-      spans.add(SyntaxSpan(
-        start: start,
-        end: clampedEnd,
-        foreground: colour,
-        fontStyle: EncodedTokenAttributes.getFontStyle(metadata),
-      ));
+      spans.add(
+        SyntaxSpan(
+          start: start,
+          end: clampedEnd,
+          foreground: colour,
+          fontStyle: EncodedTokenAttributes.getFontStyle(metadata),
+        ),
+      );
     }
 
     // Merge adjacent spans that ended up with identical styling. The tokenizer emits
@@ -329,7 +351,7 @@ class SyntaxHighlighter {
   /// stays small. A malformed value returns null rather than throwing: a broken theme
   /// should degrade to the default colour, not break rendering.
   static int? _parseHexColor(String hex) {
-    if (hex.isEmpty || hex.codeUnitAt(0) != 0x23 /* # */) return null;
+    if (hex.isEmpty || hex.codeUnitAt(0) != 0x23 /* # */ ) return null;
     final String body = hex.substring(1);
     switch (body.length) {
       case 3: // #rgb
@@ -337,16 +359,27 @@ class SyntaxHighlighter {
         final int g = _hexDigit(body, 1);
         final int b = _hexDigit(body, 2);
         if (r < 0 || g < 0 || b < 0) return null;
-        return 0xFF000000 | (r << 20) | (r << 16) | (g << 12) | (g << 8) |
-            (b << 4) | b;
+        return 0xFF000000 |
+            (r << 20) |
+            (r << 16) |
+            (g << 12) |
+            (g << 8) |
+            (b << 4) |
+            b;
       case 4: // #rgba
         final int r = _hexDigit(body, 0);
         final int g = _hexDigit(body, 1);
         final int b = _hexDigit(body, 2);
         final int a = _hexDigit(body, 3);
         if (r < 0 || g < 0 || b < 0 || a < 0) return null;
-        return (a << 28) | (a << 24) | (r << 20) | (r << 16) | (g << 12) |
-            (g << 8) | (b << 4) | b;
+        return (a << 28) |
+            (a << 24) |
+            (r << 20) |
+            (r << 16) |
+            (g << 12) |
+            (g << 8) |
+            (b << 4) |
+            b;
       case 6: // #rrggbb
         final int rgb = int.tryParse(body, radix: 16) ?? -1;
         return rgb < 0 ? null : 0xFF000000 | rgb;

@@ -20,6 +20,8 @@ import 'package:semi_design_flutter/src/monaco/editor_view/syntax_highlighter.da
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_content_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/monaco_builtin_themes.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/textmate_code_theme.dart';
 import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
 import 'package:semi_design_flutter/src/monaco/language/code_action.dart';
 import 'package:semi_design_flutter/src/monaco/language/code_lens.dart';
@@ -284,7 +286,7 @@ class _TestCodeLensProvider implements CodeLensProvider {
 class _TestSemanticTokensProvider implements SemanticTokensProvider {
   @override
   SemanticTokensLegend get legend =>
-      const SemanticTokensLegend(tokenTypes: <String>['keyword']);
+      const SemanticTokensLegend(tokenTypes: <String>['stringLiteral']);
 
   @override
   Future<SemanticTokens?> provideDocumentSemanticTokens(
@@ -292,7 +294,12 @@ class _TestSemanticTokensProvider implements SemanticTokensProvider {
     CancellationToken token,
   ) async => const SemanticTokens(
     data: <SemanticToken>[
-      SemanticToken(line: 0, character: 0, length: 3, tokenType: 'keyword'),
+      SemanticToken(
+        line: 0,
+        character: 0,
+        length: 3,
+        tokenType: 'stringLiteral',
+      ),
     ],
   );
 }
@@ -939,6 +946,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('class A {'), findsOneWidget);
+    final Container sticky = tester.widget<Container>(
+      find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
+    );
+    final BoxDecoration decoration = sticky.decoration! as BoxDecoration;
+    expect(decoration.color, const Color(0xFFFFFFFE));
+    expect(decoration.border, isNull);
   });
 
   testWidgets('content widgets are anchored to model positions', (
@@ -1840,7 +1853,7 @@ void main() {
       layer.decorations.any(
         (EditorDecoration d) =>
             d.kind == EditorDecorationKind.underline &&
-            d.color.toARGB32() == 0xFF569CD6,
+            d.color.toARGB32() == 0xFFA31515,
       ),
       isTrue,
     );
@@ -1848,7 +1861,7 @@ void main() {
         .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
         .any(
           (EditorLineWidget row) => row.line.spans.any(
-            (SyntaxSpan span) => span.foreground == 0xFF569CD6,
+            (SyntaxSpan span) => span.foreground == 0xFFA31515,
           ),
         );
     expect(hasSemanticForeground, isTrue);
@@ -2337,5 +2350,84 @@ void inputTests() {
     await tester.pump();
     expect(controller.value, 'ab\n');
     expect(controller.primarySelection.getPosition().lineNumber, 2);
+  });
+
+  testWidgets('bracket match highlights the pair adjacent to the caret', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo(bar)',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 4)),
+    ]);
+    await _pumpEditor(tester, controller, focus);
+    await tester.pump();
+
+    final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+      find.byKey(const ValueKey<String>('editor-underlays')),
+    );
+    final EditorContentDecorationsLayer layer = stack.layers
+        .whereType<EditorContentDecorationsLayer>()
+        .single;
+    final List<EditorDecoration> matches = layer.decorations
+        .where(
+          (EditorDecoration d) => d.kind == EditorDecorationKind.bracketMatch,
+        )
+        .toList();
+    expect(matches, hasLength(2));
+    expect(matches.first.color.toARGB32(), 0x1A006400);
+    expect(matches.first.borderColor?.toARGB32(), 0xFFB9B9B9);
+  });
+
+  testWidgets('global setTheme updates chrome and token colors together', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
+    addTearDown(controller.dispose);
+    addTearDown(() => MonacoThemes.setTheme('vs'));
+
+    final Map<String, Object?> rawGrammar = <String, Object?>{
+      'scopeName': 'source.global-theme-test',
+      'patterns': <Object?>[
+        <String, Object?>{'match': 'foo', 'name': 'keyword.control'},
+      ],
+    };
+    final TextMateCodeTheme tm = TextMateCodeTheme.fromGrammar(
+      rawGrammar: rawGrammar,
+      rawTheme: MonacoThemes.vs.tokenTheme,
+      followGlobalTheme: true,
+    );
+    addTearDown(tm.dispose);
+
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(controller: controller, highlighter: tm.highlighter),
+      ),
+    );
+    await tester.pump();
+
+    MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    expect(view.colors.background, const Color(0xFFFFFFFE));
+    bool hasKeywordColor(int color) => tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .any(
+          (EditorLineWidget row) =>
+              row.line.spans.any((SyntaxSpan span) => span.foreground == color),
+        );
+    expect(hasKeywordColor(0xFF0000FF), isTrue);
+
+    MonacoThemes.setTheme('vs-dark');
+    await tester.pump();
+    view = tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
+    expect(view.colors.background, const Color(0xFF1E1E1E));
+    expect(hasKeywordColor(0xFF569CD6), isTrue);
   });
 }

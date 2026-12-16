@@ -21,15 +21,15 @@
 |---|---|---|---|---|---|---|
 | G-1.1 | P0 | A | token 规则直接拿 Monaco token 名当 TextMate scope，配色系统性错乱 | M1 | verified | monaco_builtin_themes_test |
 | G-1.2 | P0 | A | 当前行高亮画成整行实心填充，上游默认是 2px 边框 | M1 | verified | layer_stack_test + monaco_builtin_themes_test |
-| G-1.3 | P1 | A | 光标颜色取 `editor.foreground`，行号颜色用前景色 55% 透明度 | M2 | open | |
-| G-1.4 | P1 | A | 诊断、查找和辅助色大量硬编码，不随主题切换 | M2 | open | |
-| G-1.5 | P1 | A | 浮层表面色与选中色用错主题键 | M2 | open | |
-| G-1.6 | P1 | A | 滚动条 / minimap 滑块颜色用前景透明度推导 | M2 | open | |
-| G-1.7 | P1 | A | chrome 与 token 主题分离，切换主题不是原子操作 | M2 | open | |
+| G-1.3 | P1 | A | 光标颜色取 `editor.foreground`，行号颜色用前景色 55% 透明度 | M2 | verified | monaco_builtin_themes_test |
+| G-1.4 | P1 | A | 诊断、查找和辅助色大量硬编码，不随主题切换 | M2 | verified | monaco_builtin_themes_test + semi_code_editor_test |
+| G-1.5 | P1 | A | 浮层表面色与选中色用错主题键 | M2 | verified | semi_code_editor_test |
+| G-1.6 | P1 | A | 滚动条 / minimap 滑块颜色用前景透明度推导 | M2 | verified | monaco_builtin_themes_test |
+| G-1.7 | P1 | A | chrome 与 token 主题分离，切换主题不是原子操作 | M2 | verified | semi_code_editor_test |
 | G-1.8 | P1 | A | 自定义主题可配置键过少；无高对比度主题、无 `defineTheme`/`setTheme` 等价物 | M2 | verified | monaco_builtin_themes_test |
-| G-1.9 | P1 | A | `SemiCodeTheme.fromColors` 推导的默认 chrome 与上游颜色默认值不符 | M2 | open | |
-| G-1.10 | P2 | A | sticky scroll 背景半透明 + 常驻下边框 | M2 | open | |
-| G-1.11 | P2 | B | 括号匹配高亮（`editorBracketMatch.*`）未实现 | M2 | open | |
+| G-1.9 | P1 | A | `SemiCodeTheme.fromColors` 推导的默认 chrome 与上游颜色默认值不符 | M2 | verified | monaco_builtin_themes_test |
+| G-1.10 | P2 | A | sticky scroll 背景半透明 + 常驻下边框 | M2 | verified | semi_code_editor_test |
+| G-1.11 | P2 | B | 括号匹配高亮（`editorBracketMatch.*`）未实现 | M2 | verified | semi_code_editor_test |
 | G-2.1 | P0 | A | 折叠/折行启用后，文本与叠加层不在同一坐标系 | M1 | verified | view_line_selection_test + full suite |
 | G-2.2 | P0 | A/B | 缩进参考线实际不会绘制 | M1 | verified | layer_stack_test |
 | G-2.3 | P1 | A | 默认字号、字体族与上游不同（macOS 差 2px） | M1 | verified | semi_code_view_test + reference_defaults_test |

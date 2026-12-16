@@ -16,7 +16,10 @@
 import 'dart:convert';
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+
 import '../textmate/textmate.dart';
+import 'monaco_builtin_themes.dart' show MonacoTheme, MonacoThemes;
 import 'semi_code_view.dart';
 import 'syntax_highlighter.dart';
 
@@ -25,20 +28,34 @@ import 'syntax_highlighter.dart';
 /// Instances are immutable except for the highlighter's internal cache, which is why
 /// [dispose] exists: the grammar holds compiled scanners that wrap native-ish
 /// resources in a real engine.
-class TextMateCodeTheme {
+class TextMateCodeTheme extends ChangeNotifier {
   TextMateCodeTheme._({
     required Grammar grammar,
     required SyncRegistry registry,
     required this.semiTheme,
     required this.colorMap,
-  })  : _grammar = grammar,
-        _registry = registry,
-        highlighter = SyntaxHighlighter(
-          grammar: grammar,
-          colorMap: registry.getColorMap(),
-          defaultForeground: _argbOf(registry.getDefaults().foregroundId,
-              registry.getColorMap(), _fallbackForeground),
-        );
+    required this.rawGrammar,
+    required String scopeName,
+    required this.onigLib,
+    required bool followGlobalTheme,
+  }) : _grammar = grammar,
+       _registry = registry,
+       _scopeName = scopeName,
+       _followGlobalTheme = followGlobalTheme {
+    highlighter = SyntaxHighlighter(
+      grammar: grammar,
+      colorMap: registry.getColorMap(),
+      defaultForeground: _argbOf(
+        registry.getDefaults().foregroundId,
+        registry.getColorMap(),
+        _fallbackForeground,
+      ),
+    );
+    highlighter.themeListenable = this;
+    if (followGlobalTheme) {
+      MonacoThemes.current.addListener(_onGlobalThemeChanged);
+    }
+  }
 
   /// Builds a theme from an already-parsed grammar and theme.
   ///
@@ -54,12 +71,13 @@ class TextMateCodeTheme {
     String? scopeName,
     SemiCodeTheme? semiTheme,
     IOnigLib? onigLib,
+    bool followGlobalTheme = false,
   }) {
     final String scope = scopeName ?? rawScopeName(rawGrammar);
+    final IOnigLib lib = onigLib ?? const OnigurumaDartOnigLib();
     final Theme theme = Theme.createFromRawTheme(rawTheme);
 
-    final SyncRegistry registry =
-        SyncRegistry(theme, onigLib ?? const OnigurumaDartOnigLib());
+    final SyncRegistry registry = SyncRegistry(theme, lib);
     registry.addGrammar(rawGrammar);
 
     final Grammar? grammar = registry.grammarForScopeName(scope, 1);
@@ -69,16 +87,18 @@ class TextMateCodeTheme {
 
     final List<String?> colorMap = registry.getColorMap();
     final ThemeStyleAttributes defaults = theme.getDefaults();
-    final int background = _argbOf(
-        defaults.backgroundId, colorMap, 0xFFFFFFFF);
-    final int foreground = _argbOf(
-        defaults.foregroundId, colorMap, 0xFF000000);
+    final int background = _argbOf(defaults.backgroundId, colorMap, 0xFFFFFFFF);
+    final int foreground = _argbOf(defaults.foregroundId, colorMap, 0xFF000000);
 
     return TextMateCodeTheme._(
       grammar: grammar,
       registry: registry,
       semiTheme: semiTheme ?? SemiCodeTheme.fromColors(background, foreground),
       colorMap: colorMap,
+      rawGrammar: rawGrammar,
+      scopeName: scope,
+      onigLib: lib,
+      followGlobalTheme: followGlobalTheme,
     );
   }
 
@@ -95,14 +115,13 @@ class TextMateCodeTheme {
     String? scopeName,
     SemiCodeTheme? semiTheme,
     IOnigLib? onigLib,
-  }) =>
-      TextMateCodeTheme.fromGrammar(
-        rawGrammar: parseRawGrammar(grammarText, grammarPath),
-        rawTheme: parseRawGrammar(themeText, themePath),
-        scopeName: scopeName,
-        semiTheme: semiTheme,
-        onigLib: onigLib,
-      );
+  }) => TextMateCodeTheme.fromGrammar(
+    rawGrammar: parseRawGrammar(grammarText, grammarPath),
+    rawTheme: parseRawGrammar(themeText, themePath),
+    scopeName: scopeName,
+    semiTheme: semiTheme,
+    onigLib: onigLib,
+  );
 
   /// Builds a theme from a JSON grammar and JSON theme.
   factory TextMateCodeTheme.fromJson({
@@ -111,32 +130,76 @@ class TextMateCodeTheme {
     String? scopeName,
     SemiCodeTheme? semiTheme,
     IOnigLib? onigLib,
-  }) =>
-      TextMateCodeTheme.fromGrammar(
-        rawGrammar: parseRawGrammar(grammarJson, 'grammar.json'),
-        rawTheme: jsonDecode(themeJson) as RawTheme,
-        scopeName: scopeName,
-        semiTheme: semiTheme,
-        onigLib: onigLib,
-      );
+  }) => TextMateCodeTheme.fromGrammar(
+    rawGrammar: parseRawGrammar(grammarJson, 'grammar.json'),
+    rawTheme: jsonDecode(themeJson) as RawTheme,
+    scopeName: scopeName,
+    semiTheme: semiTheme,
+    onigLib: onigLib,
+  );
 
-  final Grammar _grammar;
-  final SyncRegistry _registry;
+  Grammar _grammar;
+  SyncRegistry _registry;
+  final RawGrammar rawGrammar;
+  final IOnigLib onigLib;
+  final String _scopeName;
+  final bool _followGlobalTheme;
 
   /// The highlighter to pass to `SemiCodeView.highlighter`.
-  final SyntaxHighlighter highlighter;
+  late final SyntaxHighlighter highlighter;
 
   /// The editor chrome palette matching this grammar theme.
-  final SemiCodeTheme semiTheme;
+  SemiCodeTheme semiTheme;
 
   /// The theme's colour table, index 0 being the "no colour" sentinel.
-  final List<String?> colorMap;
+  List<String?> colorMap;
 
   /// The scope name this theme highlights.
-  String get scopeName => _grammar.scopeName;
+  String get scopeName => _scopeName;
+
+  void _onGlobalThemeChanged() => _applyMonacoTheme(MonacoThemes.currentTheme);
+
+  void _applyMonacoTheme(MonacoTheme theme) {
+    final Theme parsed = Theme.createFromRawTheme(theme.tokenTheme);
+    final SyncRegistry nextRegistry = SyncRegistry(parsed, onigLib);
+    nextRegistry.addGrammar(rawGrammar);
+    final Grammar? nextGrammar = nextRegistry.grammarForScopeName(
+      _scopeName,
+      1,
+    );
+    if (nextGrammar == null) {
+      nextRegistry.dispose();
+      return;
+    }
+    final List<String?> nextColorMap = nextRegistry.getColorMap();
+    final int foreground = _argbOf(
+      parsed.getDefaults().foregroundId,
+      nextColorMap,
+      _fallbackForeground,
+    );
+    final SyncRegistry oldRegistry = _registry;
+    _registry = nextRegistry;
+    _grammar = nextGrammar;
+    colorMap = nextColorMap;
+    semiTheme = theme.semiTheme;
+    highlighter.retheme(
+      grammar: nextGrammar,
+      colorMap: nextColorMap,
+      defaultForeground: foreground,
+    );
+    oldRegistry.dispose();
+    notifyListeners();
+  }
 
   /// Releases compiled scanners.
-  void dispose() => _registry.dispose();
+  @override
+  void dispose() {
+    if (_followGlobalTheme) {
+      MonacoThemes.current.removeListener(_onGlobalThemeChanged);
+    }
+    _registry.dispose();
+    super.dispose();
+  }
 
   /// The foreground colour the theme assigns to [scopePath], or null.
   ///
@@ -145,8 +208,9 @@ class TextMateCodeTheme {
   Color? colorForScope(List<String> scopePath) {
     final ScopeStack? stack = _stackOf(scopePath);
     if (stack == null) return null;
-    final ThemeStyleAttributes? attributes =
-        _grammar.themeProvider.themeMatch(stack);
+    final ThemeStyleAttributes? attributes = _grammar.themeProvider.themeMatch(
+      stack,
+    );
     if (attributes == null) return null;
 
     final int id = attributes.foregroundId;
@@ -193,13 +257,24 @@ class TextMateCodeTheme {
       case 3:
         final int r = digit(0), g = digit(1), b = digit(2);
         if (r < 0 || g < 0 || b < 0) return null;
-        return 0xFF000000 | (r << 20) | (r << 16) | (g << 12) | (g << 8) |
-            (b << 4) | b;
+        return 0xFF000000 |
+            (r << 20) |
+            (r << 16) |
+            (g << 12) |
+            (g << 8) |
+            (b << 4) |
+            b;
       case 4:
         final int r = digit(0), g = digit(1), b = digit(2), a = digit(3);
         if (r < 0 || g < 0 || b < 0 || a < 0) return null;
-        return (a << 28) | (a << 24) | (r << 20) | (r << 16) | (g << 12) |
-            (g << 8) | (b << 4) | b;
+        return (a << 28) |
+            (a << 24) |
+            (r << 20) |
+            (r << 16) |
+            (g << 12) |
+            (g << 8) |
+            (b << 4) |
+            b;
       case 6:
         final int rgb = int.tryParse(body, radix: 16) ?? -1;
         return rgb < 0 ? null : 0xFF000000 | rgb;
