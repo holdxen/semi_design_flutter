@@ -1576,17 +1576,40 @@ class _ModalContentState extends State<_ModalContent> {
     final desired = origin + (details.globalPosition - start);
     double left = desired.dx;
     double top = desired.dy;
+    // 夹取后指针越过边界的「溢出量」必须丢弃：否则指针在墙外继续外推时
+    // 目标位置一直停在极限，反向拖动要先抵消掉这段溢出才跟手，表现为抵边
+    // 后「粘住/滞后」。做法是把 `_dragStartOffset` 沿被夹取的轴回补溢出量，
+    // 让后续帧的指针位移从墙面重新起算。
+    Offset startAdjust = Offset.zero;
     final bounds = _dragBounds(context);
-    // 内容盒比可用区域大时不夹取该轴（否则会来回抖）。
+    // 夹取区间：内容盒放得下时「四边留 8px」；内容盒比可用区域还大时退到
+    // 「至少留一条 8px 可见」——该区间恒非空（minLeft ≤ maxLeft），不会
+    // 来回抖（抖动只发生在 min > max 的退化 clamp 上）。此前大盒轴直接
+    // 不夹取，长内容弹层会被整个拖出屏幕且再也拖不回来。
+    double minLeft, maxLeft;
     if (bounds.width >= size.width + _dragMargin * 2) {
-      final minLeft = bounds.left + _dragMargin;
-      final maxLeft = bounds.right - size.width - _dragMargin;
-      left = left.clamp(minLeft, maxLeft).toDouble();
+      minLeft = bounds.left + _dragMargin;
+      maxLeft = bounds.right - size.width - _dragMargin;
+    } else {
+      minLeft = bounds.left - size.width + _dragMargin;
+      maxLeft = bounds.right - _dragMargin;
     }
+    final clampedLeft = left.clamp(minLeft, maxLeft).toDouble();
+    startAdjust += Offset(left - clampedLeft, 0);
+    left = clampedLeft;
+    double minTop, maxTop;
     if (bounds.height >= size.height + _dragMargin * 2) {
-      final minTop = bounds.top + _dragMargin;
-      final maxTop = bounds.bottom - size.height - _dragMargin;
-      top = top.clamp(minTop, maxTop).toDouble();
+      minTop = bounds.top + _dragMargin;
+      maxTop = bounds.bottom - size.height - _dragMargin;
+    } else {
+      minTop = bounds.top - size.height + _dragMargin;
+      maxTop = bounds.bottom - _dragMargin;
+    }
+    final clampedTop = top.clamp(minTop, maxTop).toDouble();
+    startAdjust += Offset(0, top - clampedTop);
+    top = clampedTop;
+    if (startAdjust != Offset.zero) {
+      _dragStartOffset = start + startAdjust;
     }
     final next = Offset(left, top) - origin;
     _updateDragOffset(next);
