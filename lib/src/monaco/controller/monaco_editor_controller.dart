@@ -15,6 +15,7 @@
 
 import 'dart:async';
 
+import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/model_types.dart';
@@ -67,6 +68,7 @@ abstract interface class MonacoEditorController {
     Document? model,
     MonacoClipboard? clipboard,
     LanguageConfigurationRegistry? languageConfigurations,
+    DocumentFormattingService? formattingService,
   }) {
     return _MonacoEditorController(
       text: text,
@@ -75,6 +77,7 @@ abstract interface class MonacoEditorController {
       model: model,
       clipboard: clipboard,
       languageConfigurations: languageConfigurations,
+      formattingService: formattingService,
     );
   }
 
@@ -151,6 +154,7 @@ class _MonacoEditorController implements MonacoEditorController {
     Document? model,
     MonacoClipboard? clipboard,
     LanguageConfigurationRegistry? languageConfigurations,
+    DocumentFormattingService? formattingService,
   })  : assert(
           !(text != null && model != null),
           'Pass either text or model to MonacoEditorController, not both.',
@@ -161,7 +165,8 @@ class _MonacoEditorController implements MonacoEditorController {
         _options = options,
         _clipboard = clipboard,
         _languageConfigurations =
-            languageConfigurations ?? defaultLanguageConfigurations {
+            languageConfigurations ?? defaultLanguageConfigurations,
+        _formattingService = formattingService {
     _cursors = CursorCollection(_document);
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
@@ -175,6 +180,7 @@ class _MonacoEditorController implements MonacoEditorController {
   late CursorCollection _cursors;
   final MonacoClipboard? _clipboard;
   final LanguageConfigurationRegistry _languageConfigurations;
+  final DocumentFormattingService? _formattingService;
   late void Function(DocumentContentChangedEvent) _documentListener;
   final List<MonacoEditorListener> _listeners = <MonacoEditorListener>[];
   final Map<String, _CommandEntry> _commands = <String, _CommandEntry>{};
@@ -788,6 +794,13 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register('cursorUndo', (Object? _) => _cursorUndo(), allowReadOnly: true);
     _register('cursorRedo', (Object? _) => _cursorRedo(), allowReadOnly: true);
+    if (_formattingService != null) {
+      _register(
+        'editor.action.formatDocument',
+        (Object? _) => _formatDocument(),
+        allowReadOnly: false,
+      );
+    }
     _register(
       'editor.action.dropText',
       (Object? argument) {
@@ -1037,6 +1050,37 @@ class _MonacoEditorController implements MonacoEditorController {
       }
     }
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
+  }
+
+  Future<void> _formatDocument() async {
+    final DocumentFormattingService? service = _formattingService;
+    if (service == null) return;
+    final int version = _document.getVersionId();
+    final List<MonacoTextEdit>? edits =
+        await service.provideFormatting(controller: this);
+    if (_disposed || edits == null || edits.isEmpty) return;
+    if (_document.getVersionId() != version) return;
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final MonacoTextEdit edit in edits) {
+      final int start = _document.getOffsetAt(
+        edit.range.startLineNumber,
+        edit.range.startColumn,
+      );
+      final int end = _document.getOffsetAt(
+        edit.range.endLineNumber,
+        edit.range.endColumn,
+      );
+      if (end < start) continue;
+      plans.add(_EditPlan(
+        start: start,
+        end: end,
+        text: edit.newText,
+        caretBase: start,
+      ));
+    }
+    if (plans.isEmpty) return;
+    plans.sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    _applyUserEditPlansMappingSelections(plans);
   }
 
   void _insertDroppedText(String text) {

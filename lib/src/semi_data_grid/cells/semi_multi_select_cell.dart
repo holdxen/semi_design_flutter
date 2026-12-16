@@ -307,6 +307,7 @@ class _SemiMultiSelectEditorState extends State<_SemiMultiSelectEditor> {
       return Text(_values.join(', '));
     }
     final options = _prepareOptions(data.options);
+    final theme = widget.props.theme;
     return SizedBox(
       width: 280,
       child: SingleChildScrollView(
@@ -315,58 +316,56 @@ class _SemiMultiSelectEditorState extends State<_SemiMultiSelectEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final option in options)
-              GestureDetector(
-                onTap: () => _toggle(option.value),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Checkbox(
-                      value: _values.contains(option.value),
-                      onChanged: null,
+              SemiCheckbox(
+                checked: _values.contains(option.value),
+                label: Container(
+                  margin: const EdgeInsets.only(left: 8, right: 6, bottom: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: option.color ?? theme.bgBubble,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    option.label,
+                    style: TextStyle(
+                      color: option.color == null
+                          ? theme.textBubble
+                          : option.color!.computeLuminance() > 0.5
+                          ? const Color(0xFF000000)
+                          : const Color(0xFFFFFFFF),
                     ),
-                    Container(
-                      margin: const EdgeInsets.only(
-                        left: 8,
-                        right: 6,
-                        bottom: 6,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: option.color ?? themeBgBubble(context),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(option.label),
-                    ),
-                  ],
+                  ),
                 ),
+                onChanged: (event) {
+                  if (event.checked == _values.contains(option.value)) return;
+                  _toggle(option.value);
+                },
               ),
             if (data.allowCreation)
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: SemiInput(
                       controller: _newValue,
-                      decoration: const InputDecoration(
-                        hintText: 'Add...',
-                        isDense: true,
-                      ),
+                      placeholder: 'Add...',
+                      size: SemiInputSize.small,
+                      onEnterPress: _addCustom,
                     ),
                   ),
-                  TextButton(onPressed: _addCustom, child: const Text('Add')),
+                  SemiButton(
+                    'Add',
+                    onPressed: _addCustom,
+                    size: SemiButtonSize.small,
+                    variant: SemiButtonVariant.light,
+                  ),
                 ],
               ),
           ],
         ),
       ),
     );
-  }
-
-  Color themeBgBubble(BuildContext context) {
-    // The editor runs inside the Material app shell; using a neutral fallback
-    // keeps this lightweight list readable without importing the Semi theme.
-    return Theme.of(context).colorScheme.surfaceContainerHighest;
   }
 }

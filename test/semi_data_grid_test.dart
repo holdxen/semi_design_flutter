@@ -6015,6 +6015,44 @@ void main() {
       expect(find.text('custom: # Title'), findsOneWidget);
     });
 
+    testWidgets('multi-select editor uses Semi controls', (tester) async {
+      await tester.pumpWidget(
+        buildEditor(
+          rendererLookup: SemiDefaultRendererLookup(
+            customRenderers: const [SemiMultiSelectCellRenderer()],
+          ),
+          content: (item) => item == const SemiItem(1, 0)
+              ? const SemiMultiSelectCell(
+                  data: SemiMultiSelectCellData(
+                    values: ['a'],
+                    options: [
+                      'a',
+                      SemiMultiSelectOption(value: 'b', label: 'Bee'),
+                    ],
+                    allowCreation: true,
+                  ),
+                )
+              : const SemiTextCell(data: 'x', displayData: 'x'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 2; i++) {
+        final gesture = await tester.startGesture(
+          const Offset(150, 45),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byType(SemiCheckbox), findsNWidgets(2));
+      expect(find.byType(SemiInput), findsOneWidget);
+      expect(find.byType(SemiButton), findsOneWidget);
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+    });
+
     testWidgets('drilldown cells open a read-only chip editor', (tester) async {
       await tester.pumpWidget(
         buildEditor(

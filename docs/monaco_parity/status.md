@@ -42,7 +42,7 @@
 | Completion / Suggest | `contrib/suggest` | 部分（CompletionService/CompletionItem/CompletionList + 多 provider 合并与异常隔离；suggest 列表（150ms 延迟、前缀过滤、sortText 排序、上下选择、Enter 提交）；选中项文档详情已做；触发字符/图标未做） | M8 |
 | Snippet | `contrib/snippet` | 部分（parser + SnippetSession：tracked range、Tab/Shift+Tab 跳转、suggest 集成；变量替换已做；占位符镜像/transform 未做） | M8 |
 | Signature help | `contrib/parameterHints` | 部分（SignatureHelpService/Provider + 基础浮层，Esc 关闭；参数高亮/重载切换未做） | M8 |
-| 定义/引用/符号/重命名/格式化/Code Action | `contrib/gotoSymbol`、`contrib/rename`、`contrib/format`、`contrib/codeAction` | 未开始 | M9 |
+| 定义/引用/符号/重命名/格式化/Code Action | `contrib/gotoSymbol`、`contrib/rename`、`contrib/format`、`contrib/codeAction` | 部分（DocumentFormattingService/MonacoTextEdit 基础；formatter 命令与 UI 未接，其余未开始） | M9 |
 | Semantic tokens、inlay hints、code lens、links、color、inline completions、linked editing、selection range | `contrib/semanticTokens`、`contrib/inlayHints` 等 | 未开始 | M10 |
 
 ## Diff 与公开 API
@@ -174,4 +174,12 @@
 - [x] snippet 变量替换（$NAME/${NAME:default}）
 - [ ] 占位符镜像与 transform
 - [x] signature help 基础浮层（输入后 100ms 查询、Esc 关闭）
-- [ ] signature help 参数高亮与重载切换
+- [x] signature help 活动参数高亮（按参数 label 匹配；重载切换未做）
+- [ ] signature help 重载切换与键入时参数推进
+
+## M9 进行中
+
+- [x] `DocumentFormattingService` / `DocumentFormattingProvider` / `MonacoTextEdit`
+- [x] provider 优先级、异常隔离、取消令牌
+- [x] `editor.action.formatDocument` 命令接入（异步、版本校验、选区映射、undo、只读拒绝）
+- [ ] 定义/引用/符号/重命名/Code Action 服务与 UI

@@ -1,0 +1,93 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
+import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/language/formatting.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
+
+class _Provider implements DocumentFormattingProvider {
+  @override
+  Future<List<MonacoTextEdit>?> provideDocumentFormattingEdits(
+    Document model,
+    CancellationToken token,
+  ) async =>
+      <MonacoTextEdit>[
+        MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'FORMATTED'),
+      ];
+}
+
+class _FailingProvider implements DocumentFormattingProvider {
+  @override
+  Future<List<MonacoTextEdit>?> provideDocumentFormattingEdits(
+    Document model,
+    CancellationToken token,
+  ) async =>
+      throw StateError('boom');
+}
+
+void main() {
+  test('formatting service returns edits from the highest-priority provider', () async {
+    final DocumentFormattingService service = DocumentFormattingService();
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _FailingProvider(),
+      priority: 10,
+    );
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _Provider(),
+    );
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'foo', languageId: 'dart');
+    final List<MonacoTextEdit>? edits =
+        await service.provideFormatting(controller: controller);
+    expect(edits!.single.newText, 'FORMATTED');
+    controller.dispose();
+  });
+
+  test('formatDocument command applies provider edits and is undoable', () async {
+    final DocumentFormattingService service = DocumentFormattingService();
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _Provider(),
+    );
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar',
+      languageId: 'dart',
+      formattingService: service,
+    );
+    expect(controller.executeCommand('editor.action.formatDocument'), isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.value, 'FORMATTED bar');
+    controller.undo();
+    expect(controller.value, 'foo bar');
+    controller.dispose();
+  });
+
+  test('read-only blocks formatDocument', () async {
+    final DocumentFormattingService service = DocumentFormattingService();
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _Provider(),
+    );
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar',
+      languageId: 'dart',
+      formattingService: service,
+      options: const MonacoEditorOptions(readOnly: true),
+    );
+    expect(controller.executeCommand('editor.action.formatDocument'), isFalse);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.value, 'foo bar');
+    controller.dispose();
+  });
+
+  test('no provider returns null', () async {
+    final DocumentFormattingService service = DocumentFormattingService();
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'foo', languageId: 'dart');
+    expect(await service.provideFormatting(controller: controller), isNull);
+    controller.dispose();
+  });
+}
