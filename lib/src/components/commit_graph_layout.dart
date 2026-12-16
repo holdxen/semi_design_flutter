@@ -324,11 +324,14 @@ class SemiCommitGraphLayout {
           columns[i].add(SemiGraphSegmentData(SemiGraphSegment.leftOut, color));
         } else if (index > i) {
           columns[i].add(SemiGraphSegmentData(SemiGraphSegment.rightOut, color));
+          // nextParents can be longer than parents (e.g. an octopus merge),
+          // so grow the column list before drawing the cross segments —
+          // otherwise the loop below indexes past the end.
+          while (columns.length <= index) {
+            columns.add(<SemiGraphSegmentData>[]);
+          }
           for (var j = i + 1; j < index; j++) {
             columns[j].add(SemiGraphSegmentData(SemiGraphSegment.cross, color));
-          }
-          if (index == columns.length) {
-            columns.add(<SemiGraphSegmentData>[]);
           }
           columns[index].add(SemiGraphSegmentData(SemiGraphSegment.leftIn, color));
         } else {

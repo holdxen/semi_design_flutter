@@ -75,7 +75,23 @@ class SmartNavigatorObserver extends NavigatorObserver {
         SmartAllDialogType.loading,
       },
     );
-    if (!checkDialog || route.settings.name == SmartTag.systemDialog) {
+    // A system-dialog route popped externally (e.g. Android back) never goes
+    // through MainDialog.dismiss, so the completer registered for
+    // awaitOverType.dialogDismiss would never complete and callers awaiting
+    // SmartDialog.show(useSystem: true) would hang forever. Route the pop
+    // through dismiss so waiting callers are released.
+    if (route.settings.name == SmartTag.systemDialog) {
+      if (checkDialog) {
+        unawaited(
+          DialogProxy.instance.dismiss<void>(
+            status: SmartStatus.dialog,
+            closeType: CloseType.route,
+          ),
+        );
+      }
+      return;
+    }
+    if (!checkDialog) {
       return;
     }
 

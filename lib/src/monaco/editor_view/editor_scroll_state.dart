@@ -78,6 +78,13 @@ class EditorScrollState extends ChangeNotifier {
     return changed;
   }
 
+  /// Publishes an offset change produced by clamping in [applyMetrics].
+  ///
+  /// Kept separate because [applyMetrics] runs during layout, where notifying
+  /// listeners synchronously is illegal; the view schedules this for the next
+  /// frame.
+  void notifyAfterClamp() => notifyListeners();
+
   /// 1:1: `ViewLayout.setScrollPosition` — clamps, then notifies.
   void setScrollPosition({double? top, double? left}) {
     final double nextTop = top == null ? _scrollTop : _clampTop(top);
@@ -156,6 +163,10 @@ void registerWheelScroll(
   PointerSignalEvent event,
   EditorScrollState scroll, {
   required bool shiftPressed,
+  bool altPressed = false,
+  double sensitivity = 1,
+  double fastSensitivity = 5,
+  bool predominantAxis = true,
   double stepX = 0,
   double stepY = 60,
 }) {
@@ -169,6 +180,10 @@ void registerWheelScroll(
         dx: resolved.scrollDelta.dx,
         dy: resolved.scrollDelta.dy,
         shiftPressed: shiftPressed,
+        altPressed: altPressed,
+        sensitivity: sensitivity,
+        fastSensitivity: fastSensitivity,
+        predominantAxis: predominantAxis,
         stepX_: stepX,
         stepY_: stepY,
       );
@@ -190,6 +205,10 @@ void applyWheelScroll(
   required double dx,
   required double dy,
   required bool shiftPressed,
+  bool altPressed = false,
+  double sensitivity = 1,
+  double fastSensitivity = 5,
+  bool predominantAxis = true,
   double stepX_ = 0,
   double stepY_ = 60,
 }) {
@@ -199,12 +218,13 @@ void applyWheelScroll(
     dxValue = dyValue;
     dyValue = 0;
   }
-  // Wheel deltas arrive in pixels; the multiplier only matters for hosts that want
-  // "one notch = N lines" instead of pixel-exact scrolling.
-  final double stepsY = stepY_ == 0 ? 0 : dyValue / stepY_;
-  final double stepsX = stepX_ == 0 ? 0 : dxValue / stepX_;
-  scroll.scrollBy(
-    dx: stepsX == 0 ? dxValue : stepsX * stepX_,
-    dy: stepsY == 0 ? dyValue : stepsY * stepY_,
-  );
+  if (predominantAxis && !shiftPressed) {
+    if (dxValue.abs() > dyValue.abs()) {
+      dyValue = 0;
+    } else if (dyValue.abs() > dxValue.abs()) {
+      dxValue = 0;
+    }
+  }
+  final double factor = sensitivity * (altPressed ? fastSensitivity : 1);
+  scroll.scrollBy(dx: dxValue * factor, dy: dyValue * factor);
 }

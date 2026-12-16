@@ -1,7 +1,8 @@
-// Regression tests confirming three suspected bugs.
-// Each test asserts the CORRECT behavior; a failure confirms the bug exists.
+// Regression tests for three fixed bugs:
+// 1. external pop of a useSystem dialog must complete the awaiting caller;
+// 2. keepSingle re-show with no explicit tag must reuse the existing dialog;
+// 3. commit graph layout must tolerate malformed duplicate-parent input.
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-import 'package:semi_design_flutter/src/components/commit_graph_layout.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/flutter_smart_dialog.dart';
 import 'package:semi_design_flutter/src/overlay/dialog_engine/helper/dialog_proxy.dart';
 import 'package:flutter/widgets.dart';

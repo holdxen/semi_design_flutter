@@ -78,6 +78,9 @@ class MonacoEditorOptions {
     this.emptySelectionClipboard = true,
     this.multiCursorPaste = MonacoMultiCursorPaste.spread,
     this.columnSelection = false,
+    this.mouseWheelScrollSensitivity = 1,
+    this.fastScrollSensitivity = 5,
+    this.scrollPredominantAxis = true,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
     this.lineNumbers = true,
@@ -157,6 +160,15 @@ class MonacoEditorOptions {
   /// `editor.columnSelection`.
   final bool columnSelection;
 
+  /// `editor.mouseWheelScrollSensitivity`.
+  final double mouseWheelScrollSensitivity;
+
+  /// `editor.fastScrollSensitivity`.
+  final double fastScrollSensitivity;
+
+  /// `editor.scrollPredominantAxis`.
+  final bool scrollPredominantAxis;
+
   /// `editor.scrollBeyondLastLine`.
   final bool scrollBeyondLastLine;
 
@@ -235,6 +247,9 @@ class MonacoEditorOptions {
     bool? emptySelectionClipboard,
     MonacoMultiCursorPaste? multiCursorPaste,
     bool? columnSelection,
+    double? mouseWheelScrollSensitivity,
+    double? fastScrollSensitivity,
+    bool? scrollPredominantAxis,
     bool? scrollBeyondLastLine,
     int? scrollBeyondLastColumn,
     bool? lineNumbers,
@@ -276,6 +291,12 @@ class MonacoEditorOptions {
           emptySelectionClipboard ?? this.emptySelectionClipboard,
       multiCursorPaste: multiCursorPaste ?? this.multiCursorPaste,
       columnSelection: columnSelection ?? this.columnSelection,
+      mouseWheelScrollSensitivity:
+          mouseWheelScrollSensitivity ?? this.mouseWheelScrollSensitivity,
+      fastScrollSensitivity:
+          fastScrollSensitivity ?? this.fastScrollSensitivity,
+      scrollPredominantAxis:
+          scrollPredominantAxis ?? this.scrollPredominantAxis,
       scrollBeyondLastLine: scrollBeyondLastLine ?? this.scrollBeyondLastLine,
       scrollBeyondLastColumn:
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
@@ -322,6 +343,9 @@ class MonacoEditorOptions {
         other.emptySelectionClipboard == emptySelectionClipboard &&
         other.multiCursorPaste == multiCursorPaste &&
         other.columnSelection == columnSelection &&
+        other.mouseWheelScrollSensitivity == mouseWheelScrollSensitivity &&
+        other.fastScrollSensitivity == fastScrollSensitivity &&
+        other.scrollPredominantAxis == scrollPredominantAxis &&
         other.scrollBeyondLastLine == scrollBeyondLastLine &&
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&

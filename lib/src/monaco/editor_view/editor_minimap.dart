@@ -52,7 +52,6 @@ class EditorMinimap extends StatelessWidget {
                     key: const ValueKey<String>('monaco-minimap'),
                     painter: _MinimapPainter(
                       document: document,
-                      scroll: scroll,
                       colors: colors,
                       width: width,
                       height: height,
@@ -76,7 +75,6 @@ class EditorMinimap extends StatelessWidget {
 class _MinimapPainter extends CustomPainter {
   const _MinimapPainter({
     required this.document,
-    required this.scroll,
     required this.colors,
     required this.width,
     required this.height,
@@ -88,7 +86,6 @@ class _MinimapPainter extends CustomPainter {
   });
 
   final Document document;
-  final EditorScrollState scroll;
   final EditorLayerColors colors;
   final double width;
   final double height;

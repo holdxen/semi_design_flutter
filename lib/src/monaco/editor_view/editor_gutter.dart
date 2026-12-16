@@ -34,6 +34,9 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.activeLineNumber,
     this.activeLineNumberColor,
     this.onLineTap,
+    this.wheelSensitivity = 1,
+    this.fastScrollSensitivity = 5,
+    this.scrollPredominantAxis = true,
   });
 
   final Document document;
@@ -48,6 +51,9 @@ class EditorLineNumberGutter extends StatelessWidget {
   final int? activeLineNumber;
   final Color? activeLineNumberColor;
   final void Function(int lineNumber, {bool extend})? onLineTap;
+  final double wheelSensitivity;
+  final double fastScrollSensitivity;
+  final bool scrollPredominantAxis;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +73,18 @@ class EditorLineNumberGutter extends StatelessWidget {
             final bool shift =
                 pressed.contains(LogicalKeyboardKey.shiftLeft) ||
                 pressed.contains(LogicalKeyboardKey.shiftRight);
-            registerWheelScroll(event, scroll, shiftPressed: shift);
+            final bool alt =
+                pressed.contains(LogicalKeyboardKey.altLeft) ||
+                pressed.contains(LogicalKeyboardKey.altRight);
+            registerWheelScroll(
+              event,
+              scroll,
+              shiftPressed: shift,
+              altPressed: alt,
+              sensitivity: wheelSensitivity,
+              fastSensitivity: fastScrollSensitivity,
+              predominantAxis: scrollPredominantAxis,
+            );
           },
           child: Listener(
             behavior: HitTestBehavior.opaque,

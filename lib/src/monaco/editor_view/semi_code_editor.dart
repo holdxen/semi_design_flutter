@@ -892,6 +892,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final List<EditorRulerMarker> result = <EditorRulerMarker>[];
     final int lineCount = _controller.model.getLineCount();
     if (lineCount <= 0) return result;
+    double fractionForLine(int modelLine) {
+      final int viewLine = _viewModel
+          .modelToViewLine(modelLine, 1)
+          .clamp(1, math.max(1, _viewModel.viewLineCount));
+      final double contentHeight = _scroll.contentHeight > 0
+          ? _scroll.contentHeight
+          : _metrics.contentHeight(_viewModel.viewLineCount);
+      if (contentHeight <= 0) return 0;
+      return ((_metrics.rowTop(viewLine) + _metrics.lineHeight / 2) /
+              contentHeight)
+          .clamp(0.0, 1.0);
+    }
+
     final MarkerService? markerService = widget.markers;
     if (markerService != null) {
       for (final MarkerData marker in markerService.markersFor(
@@ -899,7 +912,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       )) {
         result.add(
           EditorRulerMarker(
-            fraction: (marker.range.startLineNumber - 1) / lineCount,
+            fraction: fractionForLine(marker.range.startLineNumber),
             color: _markerColor(marker.severity),
           ),
         );
@@ -912,7 +925,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         final int line = find.matches[i].range.startLineNumber;
         result.add(
           EditorRulerMarker(
-            fraction: (line - 1) / lineCount,
+            fraction: fractionForLine(line),
             color: i == current
                 ? _theme.color(
                     'editorOverviewRuler.findMatchForeground',
@@ -1791,7 +1804,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
-  Future<void> _openDefinitionPicker() async {
+  Future<void> _openDefinitionPicker({Position? position}) async {
     final DefinitionService? service = widget.definitionService;
     if (service == null) return;
     _suggestRequest++;
@@ -1800,7 +1813,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final int request = ++_locationRequest;
     final List<MonacoLocation> locations = await service.findDefinitions(
       controller: _controller,
-      position: _controller.primarySelection.getPosition(),
+      position: position ?? _controller.primarySelection.getPosition(),
     );
     if (!mounted || request != _locationRequest) return;
     if (locations.isEmpty) return;
@@ -2410,6 +2423,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         widget.onOpenLink?.call(link.target!);
         return true;
       }
+    }
+    if (widget.definitionService != null) {
+      unawaited(_openDefinitionPicker(position: position));
+      return true;
     }
     return false;
   }
@@ -3627,6 +3644,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         fallback: _theme.colors.foreground,
                       ),
                       onLineTap: _handleGutterLineTap,
+                      wheelSensitivity:
+                          options.mouseWheelScrollSensitivity,
+                      fastScrollSensitivity: options.fastScrollSensitivity,
+                      scrollPredominantAxis: options.scrollPredominantAxis,
                     ),
                   Expanded(
                     child: LayoutBuilder(
@@ -3684,6 +3705,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                                 options.scrollBeyondLastLine,
                                             scrollBeyondLastColumn:
                                                 options.scrollBeyondLastColumn,
+                                            mouseWheelScrollSensitivity:
+                                                options
+                                                    .mouseWheelScrollSensitivity,
+                                            fastScrollSensitivity:
+                                                options.fastScrollSensitivity,
+                                            scrollPredominantAxis:
+                                                options.scrollPredominantAxis,
                                             focusable: true,
                                             focusNode: _focus,
                                             autofocus: widget.autofocus,
@@ -3709,7 +3737,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                                 : _onHoverPosition,
                                             onLinkActivated:
                                                 widget.documentLinkService ==
-                                                    null
+                                                        null &&
+                                                    widget.definitionService ==
+                                                        null
                                                 ? null
                                                 : _handleLinkActivated,
                                             transformSpans:

@@ -192,7 +192,14 @@ class CustomDialog extends BaseDialog {
 
     DialogInfo dialogInfo;
     if (keepSingle) {
-      var singleDialogInfo = _getDialog(tag: tag ?? SmartTag.keepSingle);
+      // An untagged dialog is stored under a random tag, so looking up only
+      // SmartTag.keepSingle misses it and creates a second dialog; the first
+      // one then survives dismiss(). Fall back to the keepSingle slot so a
+      // previous untagged show is actually reused.
+      var singleDialogInfo = tag != null
+          ? _getDialog(tag: tag)
+          : (_getDialog(tag: SmartTag.keepSingle) ??
+              _getDialog(tag: null, type: type));
       if (singleDialogInfo == null) {
         singleDialogInfo = DialogInfo(
           dialog: this,

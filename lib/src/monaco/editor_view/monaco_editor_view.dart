@@ -21,6 +21,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
     show
+        GestureBinding,
         PointerHoverEvent,
         PointerScrollEvent,
         PointerSignalEvent,
@@ -99,6 +100,9 @@ class MonacoEditorView extends StatefulWidget {
     this.bracketColorPalette = const <int>[],
     this.decorations = const <EditorDecoration>[],
     this.scrollBy = const Offset(0, 60),
+    this.mouseWheelScrollSensitivity = 1,
+    this.fastScrollSensitivity = 5,
+    this.scrollPredominantAxis = true,
     this.overscanRows = 1,
     this.focusable = true,
     this.keyboardEnabled = true,
@@ -186,6 +190,10 @@ class MonacoEditorView extends StatefulWidget {
 
   /// Pixels scrolled per wheel notch.
   final Offset scrollBy;
+
+  final double mouseWheelScrollSensitivity;
+  final double fastScrollSensitivity;
+  final bool scrollPredominantAxis;
 
   final int overscanRows;
 
@@ -418,6 +426,17 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// First chord of a pending multi-chord binding (e.g. `Ctrl+K`).
   EditorKeyChord? _pendingChord;
 
+  double _zoomWheelAccumulator = 0;
+  DateTime? _lastZoomWheelTime;
+
+  PointerDeviceKind? _activePointerKind;
+  bool _isTouchScrolling = false;
+  Offset? _touchLastPosition;
+  bool _pendingTextDrag = false;
+  bool _isDraggingText = false;
+  Range? _textDragSource;
+  Offset? _textDragPosition;
+
   @override
   void initState() {
     super.initState();
@@ -605,32 +624,40 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   // Edge auto-scroll during a selection drag
   // ---------------------------------------------------------------------------
 
-  /// Width of the edge band, in logical pixels, that triggers auto-scroll.
-  static const double _autoScrollEdge = 24;
-
-  /// Maximum scroll speed per frame, in logical pixels.
-  static const double _autoScrollMaxStep = 16;
-
-  /// Scroll delta for one axis: negative towards the start, positive towards the end, zero
-  /// in the middle. The speed grows with how far past the edge the pointer is.
-  static double _autoScrollDelta(double position, double extent) {
+  /// Scroll delta for one frame, or 0 while the pointer is inside the editor.
+  ///
+  /// 1:1-ish `TopBottomDragScrollingOperation`: auto-scroll only starts when the
+  /// pointer is outside the viewport, and the speed is tiered by how many line
+  /// heights past the edge it is.
+  double _autoScrollDelta(double position, double extent) {
     if (extent <= 0) return 0;
-    final double edge = _autoScrollEdge < extent / 2
-        ? _autoScrollEdge
-        : extent / 2;
-    if (edge <= 0) return 0;
-    if (position < edge) {
-      final double intensity = ((edge - position) / edge).clamp(0.0, 1.0);
-      return -_autoScrollMaxStep * (0.25 + 0.75 * intensity);
+    final double lineHeight = widget.metrics.lineHeight <= 0
+        ? 16
+        : widget.metrics.lineHeight;
+    double outsideDistance;
+    double direction;
+    if (position < 0) {
+      outsideDistance = -position;
+      direction = -1;
+    } else if (position > extent) {
+      outsideDistance = position - extent;
+      direction = 1;
+    } else {
+      return 0;
     }
-    if (position > extent - edge) {
-      final double intensity = ((position - (extent - edge)) / edge).clamp(
-        0.0,
-        1.0,
-      );
-      return _autoScrollMaxStep * (0.25 + 0.75 * intensity);
+    final double viewportLines = extent / lineHeight;
+    final double outsideLines = outsideDistance / lineHeight;
+    double linesPerSecond;
+    if (outsideLines <= 1.5) {
+      linesPerSecond = math.max(30, viewportLines * (1 + outsideLines));
+    } else if (outsideLines <= 3) {
+      linesPerSecond = math.max(60, viewportLines * (2 + outsideLines));
+    } else {
+      linesPerSecond = math.max(200, viewportLines * (7 + outsideLines));
     }
-    return 0;
+    final double pixelsPerFrame =
+        linesPerSecond * lineHeight * (16 / 1000);
+    return direction * pixelsPerFrame;
   }
 
   /// Starts or stops the auto-scroll ticker based on the current drag position.
@@ -696,7 +723,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   double _measuredContentWidth = 0;
 
   void _onContentWidthMeasured(double width) {
-    if (width <= _measuredContentWidth) return;
+    if ((width - _measuredContentWidth).abs() <= 0.5) return;
     _measuredContentWidth = width;
     if (mounted) setState(() {});
     widget.onContentWidthChanged?.call(width);
@@ -718,6 +745,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final KeyEventResult intercepted =
         widget.onPreviewKeyEvent?.call(event) ?? KeyEventResult.ignored;
     if (intercepted != KeyEventResult.ignored) return intercepted;
+    if (!widget.keyboardEnabled) return KeyEventResult.ignored;
     final MonacoEditorController? controller = widget.controller;
     if (controller != null) {
       final EditorKeyChord? chord = chordForKeyboardEvent(event);
@@ -939,6 +967,29 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         HardwareKeyboard.instance.logicalKeysPressed;
     return pressed.contains(LogicalKeyboardKey.altLeft) ||
         pressed.contains(LogicalKeyboardKey.altRight);
+  }
+
+  bool _shiftPressed() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+  }
+
+  bool _positionInRange(Range range, Position position) {
+    final int offset = widget.document.getOffsetAt(
+      position.lineNumber,
+      position.column,
+    );
+    final int start = widget.document.getOffsetAt(
+      range.startLineNumber,
+      range.startColumn,
+    );
+    final int end = widget.document.getOffsetAt(
+      range.endLineNumber,
+      range.endColumn,
+    );
+    return offset >= start && offset <= end;
   }
 
   bool _ctrlOrMetaPressed() {
@@ -1232,20 +1283,60 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         pressed.contains(LogicalKeyboardKey.controlRight) ||
         pressed.contains(LogicalKeyboardKey.metaLeft) ||
         pressed.contains(LogicalKeyboardKey.metaRight);
+    final bool alt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
     if (event is PointerScrollEvent &&
         ctrlOrMeta &&
         widget.onZoomChange != null) {
-      final double dy = event.scrollDelta.dy;
-      if (dy != 0) widget.onZoomChange!(dy > 0 ? -1 : 1);
+      // Claim the event so the page around the editor does not scroll while
+      // zooming (upstream calls preventDefault/stopPropagation).
+      GestureBinding.instance.pointerSignalResolver.register(
+        event,
+        (PointerSignalEvent resolved) {
+          if (resolved is! PointerScrollEvent) return;
+          _applyZoomWheel(resolved.scrollDelta.dy);
+        },
+      );
       return;
     }
+    _zoomWheelAccumulator = 0;
+    _lastZoomWheelTime = null;
     registerWheelScroll(
       event,
       _scroll,
       shiftPressed: shift,
+      altPressed: alt,
+      sensitivity: widget.mouseWheelScrollSensitivity,
+      fastSensitivity: widget.fastScrollSensitivity,
+      predominantAxis: widget.scrollPredominantAxis,
       stepX: widget.scrollBy.dx,
       stepY: widget.scrollBy.dy,
     );
+  }
+
+  void _applyZoomWheel(double dy) {
+    if (dy == 0) return;
+    final DateTime now = DateTime.now();
+    final DateTime? last = _lastZoomWheelTime;
+    if (last == null || now.difference(last) > const Duration(milliseconds: 50)) {
+      _zoomWheelAccumulator = 0;
+    }
+    _lastZoomWheelTime = now;
+    // A physical wheel notch arrives as one large delta: zoom one step.
+    if (dy.abs() >= 80) {
+      _zoomWheelAccumulator = 0;
+      widget.onZoomChange!(dy > 0 ? -1 : 1);
+      return;
+    }
+    // Trackpads send many small deltas; accumulate them before zooming.
+    _zoomWheelAccumulator += dy;
+    const double threshold = 40;
+    while (_zoomWheelAccumulator.abs() >= threshold) {
+      final bool down = _zoomWheelAccumulator > 0;
+      _zoomWheelAccumulator += down ? -threshold : threshold;
+      widget.onZoomChange!(down ? -1 : 1);
+    }
   }
 
   /// The ranges the layers paint.
@@ -1372,12 +1463,17 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             widestRow +
             widget.scrollBeyondLastColumn * widget.metrics.charWidth +
             (widget.showScrollbars ? 14 : 0);
-        _scroll.applyMetrics(
+        final bool clamped = _scroll.applyMetrics(
           contentWidth: contentWidth,
           contentHeight: scrollHeight,
           viewportWidth: width,
           viewportHeight: height,
         );
+        if (clamped) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _scroll.notifyAfterClamp();
+          });
+        }
 
         final EditorLayerGeometry baseGeometry = LayerGeometryFromScroll.build(
           metrics: widget.metrics,
@@ -1445,23 +1541,24 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           onPointerDown: (PointerDownEvent event) {
             if ((event.buttons & kSecondaryButton) != 0) {
               widget.onContextMenu?.call(event.localPosition);
+              return;
             }
+            _activePointerKind = event.kind;
+            _pressPosition = event.localPosition;
+            // Touch drags scroll the content; they never start a selection
+            // (upstream PointerEventHandler returns early for touch).
+            if (event.kind == PointerDeviceKind.touch) return;
+            if (widget.focusable) _focus.requestFocus();
+            if (widget.onLinkActivated != null && _ctrlOrMetaPressed()) {
+              final Position? target = _modelPositionAt(event.localPosition);
+              if (target != null && widget.onLinkActivated!(target)) {
+                return;
+              }
+            }
+            _handleTapDown(event.localPosition);
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (TapDownDetails details) {
-              if (widget.focusable) _focus.requestFocus();
-              _pressPosition = details.localPosition;
-              if (widget.onLinkActivated != null && _ctrlOrMetaPressed()) {
-                final Position? target = _modelPositionAt(
-                  details.localPosition,
-                );
-                if (target != null && widget.onLinkActivated!(target)) {
-                  return;
-                }
-              }
-              _handleTapDown(details.localPosition);
-            },
             // The pan recogniser's own press callback.
             //
             // `onTapDown` and `onPanStart` compete for the same pointer, and when the pan wins
@@ -1478,6 +1575,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               _pressPosition = details.localPosition;
             },
             onPanStart: (DragStartDetails details) {
+              if (_activePointerKind == PointerDeviceKind.touch) {
+                _isTouchScrolling = true;
+                _touchLastPosition = details.localPosition;
+                return;
+              }
               if (widget.focusable) _focus.requestFocus();
               if (widget.controller != null && _altPressed()) {
                 final Position? start = _modelPositionAt(
@@ -1504,6 +1606,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               _updateAutoScroll();
             },
             onPanEnd: (DragEndDetails details) {
+              if (_isTouchScrolling) {
+                _isTouchScrolling = false;
+                _touchLastPosition = null;
+                return;
+              }
               if (_isColumnDragging) {
                 _isColumnDragging = false;
                 _columnDragStart = null;
@@ -1514,6 +1621,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               _endDrag();
             },
             onPanCancel: () {
+              if (_isTouchScrolling) {
+                _isTouchScrolling = false;
+                _touchLastPosition = null;
+                return;
+              }
               if (_isColumnDragging) {
                 _isColumnDragging = false;
                 _columnDragStart = null;
@@ -1524,6 +1636,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               _endDrag();
             },
             onPanUpdate: (DragUpdateDetails details) {
+              if (_isTouchScrolling) {
+                final Offset last = _touchLastPosition ?? details.localPosition;
+                final Offset delta = details.localPosition - last;
+                _touchLastPosition = details.localPosition;
+                _scroll.scrollBy(dx: -delta.dx, dy: -delta.dy);
+                return;
+              }
               if (_isColumnDragging) {
                 final Position? position = _modelPositionAt(
                   details.localPosition,
