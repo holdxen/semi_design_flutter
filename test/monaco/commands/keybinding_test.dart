@@ -10,8 +10,7 @@ EditorKeyChord chord(
   bool shift = false,
   bool alt = false,
   bool meta = false,
-}) =>
-    EditorKeyChord(key, ctrl: ctrl, shift: shift, alt: alt, meta: meta);
+}) => EditorKeyChord(key, ctrl: ctrl, shift: shift, alt: alt, meta: meta);
 
 void main() {
   group('resolver', () {
@@ -21,32 +20,53 @@ void main() {
       ]);
       expect(resolver.resolve(chord(EditorKey.keyA, ctrl: true)), 'cmd.a');
       expect(resolver.resolve(chord(EditorKey.keyA)), isNull);
-      expect(resolver.resolve(chord(EditorKey.keyA, ctrl: true, shift: true)), isNull);
+      expect(
+        resolver.resolve(chord(EditorKey.keyA, ctrl: true, shift: true)),
+        isNull,
+      );
     });
 
     test('when expressions gate a rule', () {
       final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
-        KeybindingRule(chord(EditorKey.keyF, ctrl: true), 'find',
-            when: 'editorTextFocus'),
+        KeybindingRule(
+          chord(EditorKey.keyF, ctrl: true),
+          'find',
+          when: 'editorTextFocus',
+        ),
       ]);
       final ContextKeyService context = ContextKeyService();
-      expect(resolver.resolve(chord(EditorKey.keyF, ctrl: true), context), isNull);
+      expect(
+        resolver.resolve(chord(EditorKey.keyF, ctrl: true), context),
+        isNull,
+      );
       context.set('editorTextFocus', true);
-      expect(resolver.resolve(chord(EditorKey.keyF, ctrl: true), context), 'find');
+      expect(
+        resolver.resolve(chord(EditorKey.keyF, ctrl: true), context),
+        'find',
+      );
     });
 
     test('a later rule runs when the first when expression is false', () {
       final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
-        KeybindingRule(chord(EditorKey.keyF, ctrl: true), 'findInWidget',
-            when: 'findWidgetVisible'),
-        KeybindingRule(chord(EditorKey.keyF, ctrl: true), 'find',
-            when: 'editorTextFocus'),
+        KeybindingRule(
+          chord(EditorKey.keyF, ctrl: true),
+          'findInWidget',
+          when: 'findWidgetVisible',
+        ),
+        KeybindingRule(
+          chord(EditorKey.keyF, ctrl: true),
+          'find',
+          when: 'editorTextFocus',
+        ),
       ]);
       final ContextKeyService context = ContextKeyService(<String, Object?>{
         'findWidgetVisible': false,
         'editorTextFocus': true,
       });
-      expect(resolver.resolve(chord(EditorKey.keyF, ctrl: true), context), 'find');
+      expect(
+        resolver.resolve(chord(EditorKey.keyF, ctrl: true), context),
+        'find',
+      );
     });
 
     test('higher weight wins and insertion order breaks ties', () {
@@ -63,7 +83,10 @@ void main() {
         KeybindingRule(chord(EditorKey.keyA), 'bad', when: 'a &&'),
         KeybindingRule(chord(EditorKey.keyA), 'good'),
       ]);
-      expect(resolver.resolve(chord(EditorKey.keyA), ContextKeyService()), 'good');
+      expect(
+        resolver.resolve(chord(EditorKey.keyA), ContextKeyService()),
+        'good',
+      );
     });
   });
 
@@ -80,29 +103,46 @@ void main() {
 
     test('arrows and shift variants', () {
       expect(mac.resolve(chord(EditorKey.arrowLeft)), 'cursorLeft');
-      expect(mac.resolve(chord(EditorKey.arrowLeft, shift: true)), 'cursorLeftSelect');
-      expect(mac.resolve(chord(EditorKey.arrowDown, shift: true)), 'cursorDownSelect');
+      expect(
+        mac.resolve(chord(EditorKey.arrowLeft, shift: true)),
+        'cursorLeftSelect',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.arrowDown, shift: true)),
+        'cursorDownSelect',
+      );
       expect(mac.resolve(chord(EditorKey.pageDown)), 'cursorPageDown');
     });
 
     test('home, end, top and bottom', () {
       expect(mac.resolve(chord(EditorKey.home)), 'cursorHome');
       expect(mac.resolve(chord(EditorKey.end, shift: true)), 'cursorEndSelect');
-      expect(mac.resolve(chord(EditorKey.home, ctrl: true)), 'cursorTop');
-      expect(mac.resolve(chord(EditorKey.end, meta: true, shift: true)),
-          'cursorBottomSelect');
+      expect(mac.resolve(chord(EditorKey.home, ctrl: true)), isNull);
+      expect(
+        mac.resolve(chord(EditorKey.arrowDown, meta: true, shift: true)),
+        'cursorBottomSelect',
+      );
       expect(mac.resolve(chord(EditorKey.arrowUp, meta: true)), 'cursorTop');
     });
 
-    test('word movement is platform-aware but keeps Ctrl working', () {
-      expect(mac.resolve(chord(EditorKey.arrowLeft, ctrl: true)), 'cursorWordLeft');
-      expect(mac.resolve(chord(EditorKey.arrowLeft, alt: true)), 'cursorWordLeft');
-      expect(mac.resolve(chord(EditorKey.arrowLeft, alt: true, shift: true)),
-          'cursorWordLeftSelect');
-      expect(linux.resolve(chord(EditorKey.arrowRight, ctrl: true)),
-          'cursorWordRight');
-      expect(windows.resolve(chord(EditorKey.arrowRight, ctrl: true, shift: true)),
-          'cursorWordRightSelect');
+    test('word movement is platform-aware', () {
+      expect(mac.resolve(chord(EditorKey.arrowLeft, ctrl: true)), isNull);
+      expect(
+        mac.resolve(chord(EditorKey.arrowLeft, alt: true)),
+        'cursorWordLeft',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.arrowLeft, alt: true, shift: true)),
+        'cursorWordLeftSelect',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.arrowRight, ctrl: true)),
+        'cursorWordRight',
+      );
+      expect(
+        windows.resolve(chord(EditorKey.arrowRight, ctrl: true, shift: true)),
+        'cursorWordRightSelect',
+      );
     });
 
     test('macOS Cmd+Left/Right go to line edges', () {
@@ -114,47 +154,93 @@ void main() {
     test('editing keys map to delete and clipboard commands', () {
       expect(mac.resolve(chord(EditorKey.backspace)), 'deleteLeft');
       expect(mac.resolve(chord(EditorKey.delete)), 'deleteRight');
-      expect(mac.resolve(chord(EditorKey.keyC, meta: true)),
-          'editor.action.clipboardCopyAction');
-      expect(linux.resolve(chord(EditorKey.keyX, ctrl: true)),
-          'editor.action.clipboardCutAction');
-      expect(linux.resolve(chord(EditorKey.keyV, ctrl: true)),
-          'editor.action.clipboardPasteAction');
+      expect(
+        mac.resolve(chord(EditorKey.keyC, meta: true)),
+        'editor.action.clipboardCopyAction',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.keyX, ctrl: true)),
+        'editor.action.clipboardCutAction',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.keyV, ctrl: true)),
+        'editor.action.clipboardPasteAction',
+      );
       expect(mac.resolve(chord(EditorKey.tab)), 'tab');
-      expect(linux.resolve(chord(EditorKey.backspace, ctrl: true)),
-          'deleteWordLeft');
-      expect(mac.resolve(chord(EditorKey.backspace, alt: true)),
-          'deleteWordLeft');
-      expect(linux.resolve(chord(EditorKey.delete, ctrl: true)),
-          'deleteWordRight');
-      expect(mac.resolve(chord(EditorKey.slash, meta: true)),
-          'editor.action.commentLine');
-      expect(linux.resolve(chord(EditorKey.slash, ctrl: true)),
-          'editor.action.commentLine');
+      expect(
+        linux.resolve(chord(EditorKey.backspace, ctrl: true)),
+        'deleteWordLeft',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.backspace, alt: true)),
+        'deleteWordLeft',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.delete, ctrl: true)),
+        'deleteWordRight',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.slash, meta: true)),
+        'editor.action.commentLine',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.slash, ctrl: true)),
+        'editor.action.commentLine',
+      );
       expect(mac.resolve(chord(EditorKey.tab, shift: true)), 'outdent');
-      expect(mac.resolve(chord(EditorKey.keyA, alt: true, shift: true)),
-          'editor.action.blockComment');
-      expect(linux.resolve(chord(EditorKey.keyK, ctrl: true, shift: true)),
-          'editor.action.deleteLines');
-      expect(mac.resolve(chord(EditorKey.arrowUp, alt: true)),
-          'editor.action.moveLinesUpAction');
-      expect(linux.resolve(chord(EditorKey.arrowDown, alt: true, shift: true)),
-          'editor.action.copyLinesDownAction');
-      expect(linux.resolve(chord(EditorKey.keyJ, ctrl: true)),
-          'editor.action.joinLines');
-      expect(mac.resolve(chord(EditorKey.arrowRight, meta: true, ctrl: true, shift: true)),
-          'editor.action.smartSelect.expand');
-      expect(linux.resolve(chord(EditorKey.arrowLeft, alt: true, shift: true)),
-          'editor.action.smartSelect.shrink');
-      expect(linux.resolve(chord(EditorKey.arrowDown, ctrl: true, alt: true, shift: true)),
-          'cursorColumnSelectDown');
+      expect(
+        mac.resolve(chord(EditorKey.keyA, alt: true, shift: true)),
+        'editor.action.blockComment',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.keyK, ctrl: true, shift: true)),
+        'editor.action.deleteLines',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.arrowUp, alt: true)),
+        'editor.action.moveLinesUpAction',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.arrowDown, alt: true, shift: true)),
+        'editor.action.insertCursorBelow',
+      );
+      expect(linux.resolve(chord(EditorKey.keyJ, ctrl: true)), isNull);
+      expect(
+        mac.resolve(chord(EditorKey.keyJ, ctrl: true)),
+        'editor.action.joinLines',
+      );
+      expect(
+        mac.resolve(
+          chord(EditorKey.arrowRight, meta: true, ctrl: true, shift: true),
+        ),
+        'editor.action.smartSelect.expand',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.arrowLeft, alt: true, shift: true)),
+        'editor.action.smartSelect.shrink',
+      );
+      expect(
+        linux.resolve(
+          chord(EditorKey.arrowDown, ctrl: true, alt: true, shift: true),
+        ),
+        'editor.action.copyLinesDownAction',
+      );
     });
 
     test('select all and history', () {
-      expect(mac.resolve(chord(EditorKey.keyA, meta: true)), 'editor.action.selectAll');
-      expect(linux.resolve(chord(EditorKey.keyA, ctrl: true)), 'editor.action.selectAll');
+      expect(
+        mac.resolve(chord(EditorKey.keyA, meta: true)),
+        'editor.action.selectAll',
+      );
+      expect(
+        linux.resolve(chord(EditorKey.keyA, ctrl: true)),
+        'editor.action.selectAll',
+      );
       expect(mac.resolve(chord(EditorKey.keyZ, meta: true)), 'undo');
-      expect(mac.resolve(chord(EditorKey.keyZ, meta: true, shift: true)), 'redo');
+      expect(
+        mac.resolve(chord(EditorKey.keyZ, meta: true, shift: true)),
+        'redo',
+      );
       expect(linux.resolve(chord(EditorKey.keyY, ctrl: true)), 'redo');
       expect(mac.resolve(chord(EditorKey.keyY, ctrl: true)), isNull);
     });

@@ -1,7 +1,8 @@
 // Translates Flutter keyboard events into the pure-Dart chord model used by
 // the keybinding resolver. This is the only place in the key path that knows
 // about `LogicalKeyboardKey` and `HardwareKeyboard`.
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 
 import '../commands/keybinding.dart';
@@ -40,6 +41,7 @@ EditorKey? editorKeyFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.keyA) return EditorKey.keyA;
   if (key == LogicalKeyboardKey.keyC) return EditorKey.keyC;
   if (key == LogicalKeyboardKey.keyD) return EditorKey.keyD;
+  if (key == LogicalKeyboardKey.keyE) return EditorKey.keyE;
   if (key == LogicalKeyboardKey.keyF) return EditorKey.keyF;
   if (key == LogicalKeyboardKey.keyH) return EditorKey.keyH;
   if (key == LogicalKeyboardKey.keyJ) return EditorKey.keyJ;

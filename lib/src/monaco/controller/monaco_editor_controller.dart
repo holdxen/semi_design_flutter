@@ -429,9 +429,13 @@ class _MonacoEditorController implements MonacoEditorController {
     List<Selection>? after;
 
     if (!textChanged) {
-      _cursors.setSelections(<Selection>[
-        _selectionFromOffsets(selectionAnchorOffset, selectionExtentOffset),
-      ]);
+      // With multiple cursors the platform only mirrors the primary selection;
+      // a selection-only update must not collapse the other cursors.
+      if (_cursors.length == 1) {
+        _cursors.setSelections(<Selection>[
+          _selectionFromOffsets(selectionAnchorOffset, selectionExtentOffset),
+        ]);
+      }
       if (closeUndoGroup) {
         _document.pushStackElement();
         _editGroupType = null;
@@ -465,6 +469,36 @@ class _MonacoEditorController implements MonacoEditorController {
     final String inserted = newText.substring(prefix, newText.length - suffix);
     final Position startPosition = _document.getPositionAt(prefix);
     final Position endPosition = _document.getPositionAt(oldEndOffset);
+
+    if (_cursors.length > 1) {
+      final ({int start, int end}) primaryOffsets = _selectionOffsets(
+        _cursors.primarySelection,
+      );
+      if (primaryOffsets.start == prefix &&
+          primaryOffsets.end == oldEndOffset) {
+        // The platform edit is aligned with the primary selection. Apply the
+        // same inserted/deleted text to every cursor, which is how Monaco's
+        // type operations handle multiple selections.
+        final List<_EditPlan> plans = <_EditPlan>[];
+        for (final Selection selection in _cursors.selections) {
+          final ({int start, int end}) offsets = _selectionOffsets(selection);
+          plans.add(
+            _EditPlan(
+              start: offsets.start,
+              end: offsets.end,
+              text: inserted,
+              caretBase: offsets.start + inserted.length,
+            ),
+          );
+        }
+        _applyUserEditPlans(plans, groupType: _activeCommandId ?? 'typing');
+        if (closeUndoGroup) {
+          _document.pushStackElement();
+          _editGroupType = null;
+        }
+        return true;
+      }
+    }
 
     _suspendModelSync = true;
     try {
@@ -2209,9 +2243,9 @@ class _MonacoEditorController implements MonacoEditorController {
   /// collapses every cursor onto [ _EditPlan.caretBase ] plus the delta of
   /// earlier edits. Used by delete/cut/paste; multi-cursor editing (M5) will
   /// reuse the same engine.
-  bool _applyUserEditPlans(List<_EditPlan> plans) {
+  bool _applyUserEditPlans(List<_EditPlan> plans, {String? groupType}) {
     if (plans.isEmpty) return false;
-    _prepareEditGroup(_activeCommandId ?? 'command');
+    _prepareEditGroup(groupType ?? _activeCommandId ?? 'command');
     final List<Selection> before = _cursors.selections;
     final List<ValidAnnotatedEditOperation> operations =
         <ValidAnnotatedEditOperation>[];

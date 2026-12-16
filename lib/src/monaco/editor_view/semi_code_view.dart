@@ -238,26 +238,24 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 
   /// Maps the viewer's historical widget fields onto the shared options type.
   MonacoEditorOptions _editorOptions() => MonacoEditorOptions(
-        readOnly: true,
-        fontSize: widget.fontSize,
-        lineHeight: widget.lineHeight ?? 0,
-        fontFamily: widget.fontFamily,
-        wordWrap: widget.wrapColumn > 0
-            ? MonacoWordWrap.wordWrapColumn
-            : MonacoWordWrap.off,
-        wordWrapColumn: widget.wrapColumn > 0 ? widget.wrapColumn : 80,
-        scrollBeyondLastLine: widget.scrollBeyondLastLine,
-        lineNumbers: widget.showLineNumbers,
-        showIndentGuides: widget.showIndentGuides,
-        showCurrentLine: widget.showCurrentLine,
-        showScrollbars: widget.showScrollbars,
-        bracketPairColorization: widget.bracketPairColorization,
-      );
+    readOnly: true,
+    fontSize: widget.fontSize,
+    lineHeight: widget.lineHeight ?? 0,
+    fontFamily: widget.fontFamily,
+    wordWrap: widget.wrapColumn > 0
+        ? MonacoWordWrap.wordWrapColumn
+        : MonacoWordWrap.off,
+    wordWrapColumn: widget.wrapColumn > 0 ? widget.wrapColumn : 80,
+    scrollBeyondLastLine: widget.scrollBeyondLastLine,
+    lineNumbers: widget.showLineNumbers,
+    showIndentGuides: widget.showIndentGuides,
+    showCurrentLine: widget.showCurrentLine,
+    showScrollbars: widget.showScrollbars,
+    bracketPairColorization: widget.bracketPairColorization,
+  );
 
   void _syncControllerSelectionCollapsed() {
-    _controller.setSelections(<Selection>[
-      Selection.collapsed(_caret),
-    ]);
+    _controller.setSelections(<Selection>[Selection.collapsed(_caret)]);
   }
 
   @override
@@ -265,7 +263,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     super.didUpdateWidget(oldWidget);
 
     final bool textChanged = oldWidget.text != widget.text;
-    final bool styleChanged = oldWidget.fontSize != widget.fontSize ||
+    final bool styleChanged =
+        oldWidget.fontSize != widget.fontSize ||
         oldWidget.lineHeight != widget.lineHeight ||
         oldWidget.fontFamily != widget.fontFamily;
 
@@ -303,7 +302,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     }
     _controller.options = _editorOptions();
 
-    final bool projectionChanged = !_sameFolds(oldWidget.folds, widget.folds) ||
+    final bool projectionChanged =
+        !_sameFolds(oldWidget.folds, widget.folds) ||
         oldWidget.wrapColumn != widget.wrapColumn ||
         !identical(oldWidget.foldingModel, widget.foldingModel);
     if (projectionChanged) _applyProjectionSettings();
@@ -358,8 +358,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   Position _clampPosition(Position position) {
     final int lineCount = _document.getLineCount();
     final int line = position.lineNumber.clamp(1, lineCount);
-    final int column =
-        position.column.clamp(1, _document.getLineMaxColumn(line));
+    final int column = position.column.clamp(
+      1,
+      _document.getLineMaxColumn(line),
+    );
     return Position(line, column);
   }
 
@@ -372,7 +374,6 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     _viewModel = ViewModel(TextModel.wrap(_document));
     _applyProjectionSettings();
   }
-
 
   /// Pushes folding and wrapping settings into the view model.
   void _applyProjectionSettings() {
@@ -404,8 +405,10 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   /// Moves the caret, reporting the model position to the host.
   void _onCaretMoved(Position position) {
     final int line = position.lineNumber.clamp(1, _document.getLineCount());
-    final int column =
-        position.column.clamp(1, _document.getLineMaxColumn(line));
+    final int column = position.column.clamp(
+      1,
+      _document.getLineMaxColumn(line),
+    );
     final Position next = Position(line, column);
     if (next == _caret) return;
     setState(() => _caret = next);
@@ -472,8 +475,12 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   static const String _defaultMonospaceFamily = 'monospace';
 
   /// Fallbacks in preference order, matching Monaco's default stack.
-  static const List<String> _defaultMonospaceFallback =
-      <String>['Menlo', 'Consolas', 'Courier New', 'monospace'];
+  static const List<String> _defaultMonospaceFallback = <String>[
+    'Menlo',
+    'Consolas',
+    'Courier New',
+    'monospace',
+  ];
 
   /// 1:1: `LineNumbersOverlay`'s digits-based width.
   ///
@@ -485,8 +492,9 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     final double perDigit = measureDigitWidth(
       fontSize: widget.fontSize,
       fontFamily: widget.fontFamily ?? _defaultMonospaceFamily,
-      fontFamilyFallback:
-          widget.fontFamily == null ? _defaultMonospaceFallback : null,
+      fontFamilyFallback: widget.fontFamily == null
+          ? _defaultMonospaceFallback
+          : null,
     );
     final double width = digits * perDigit + widget.lineNumberPadding * 2;
     return width < widget.minGutterWidth ? widget.minGutterWidth : width;
@@ -501,7 +509,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     final double gutterWidth = _gutterWidth();
 
     return Semantics(
-      label: widget.semanticLabel ??
+      label:
+          widget.semanticLabel ??
           '${_document.getLineCount()} lines of ${widget.languageId}',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -535,8 +544,9 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               mouseStyle: widget.mouseStyle,
               highlighter: widget.highlighter,
               bracketColorizer: _bracketColorizer,
-              bracketColorPalette:
-                  bracketPaletteFor(widget.theme.colors.background),
+              bracketColorPalette: bracketPaletteFor(
+                widget.theme.colors.background,
+              ),
               decorations: widget.decorations,
               viewModel: _viewModel,
               // The viewer has no text input, so the caret must be drawn without
@@ -559,9 +569,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 /// 1:1: the few theme colours the read-only viewer needs, resolved once so the
 /// render path never touches a theme registry.
 class SemiCodeTheme {
-  const SemiCodeTheme({
-    required this.colors,
-  });
+  const SemiCodeTheme({required this.colors});
 
   /// Derives a palette from a TextMate theme's own background and foreground.
   ///
@@ -574,8 +582,9 @@ class SemiCodeTheme {
     final Color fg = Color(foreground);
     final bool isDark = bg.computeLuminance() < 0.5;
 
-    final Color selection =
-        isDark ? const Color(0xFF264F78) : const Color(0xFFADD6FF);
+    final Color selection = isDark
+        ? const Color(0xFF264F78)
+        : const Color(0xFFADD6FF);
 
     return SemiCodeTheme(
       colors: EditorLayerColors(
@@ -585,8 +594,7 @@ class SemiCodeTheme {
         // 1:1: `editor.inactiveSelectionBackground` is the selection colour at
         // half opacity (`transparent(editorSelectionBackground, 0.5)`).
         inactiveSelection: selection.withValues(alpha: 0.3),
-        currentLine:
-            isDark ? const Color(0xFF282828) : const Color(0xFFF3F3F3),
+        currentLine: isDark ? const Color(0xFF282828) : const Color(0xFFF3F3F3),
         indentGuide: fg.withValues(alpha: isDark ? 0.16 : 0.20),
         indentGuideActive: fg.withValues(alpha: isDark ? 0.34 : 0.40),
       ),
@@ -599,15 +607,17 @@ class SemiCodeTheme {
   ///
   /// Colours are the ones `src/vs/editor/standalone/common/themes.ts` sets,
   /// combined with the `vs` base defaults: `editor.background` `#FFFFFE`,
-  /// `editor.selectionBackground` `#ADD6FF` and `editor.lineHighlightBackground`
-  /// `#F3F3F3`. Selections paint *under* the glyphs, so the background is opaque.
+  /// `editor.selectionBackground` `#ADD6FF`. The standalone theme does not set
+  /// `editor.lineHighlightBackground`; the current line therefore uses the
+  /// default 2px `editor.lineHighlightBorder` (`#EEEEEE`).
   static const SemiCodeTheme vs = SemiCodeTheme(
     colors: EditorLayerColors(
       background: Color(0xFFFFFFFE),
       foreground: Color(0xFF000000),
       selection: Color(0xFFADD6FF),
       inactiveSelection: Color(0xFFE5EBF1),
-      currentLine: Color(0xFFF3F3F3),
+      currentLine: Color(0x00000000),
+      currentLineBorder: Color(0xFFEEEEEE),
       indentGuide: Color(0xFFD3D3D3),
       indentGuideActive: Color(0xFF939393),
     ),
@@ -620,7 +630,8 @@ class SemiCodeTheme {
       foreground: Color(0xFFD4D4D4),
       selection: Color(0xFF264F78),
       inactiveSelection: Color(0xFF3A3D41),
-      currentLine: Color(0xFF282828),
+      currentLine: Color(0x00000000),
+      currentLineBorder: Color(0xFF282828),
       indentGuide: Color(0xFF404040),
       indentGuideActive: Color(0xFF707070),
     ),

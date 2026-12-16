@@ -32,6 +32,7 @@ enum EditorKey {
   keyA,
   keyC,
   keyD,
+  keyE,
   keyF,
   keyH,
   keyJ,
@@ -112,8 +113,7 @@ class KeybindingRule {
 
 /// Maps chords to command ids, honouring `when` expressions.
 class KeybindingResolver {
-  KeybindingResolver(Iterable<KeybindingRule> rules)
-      : _entries = _index(rules);
+  KeybindingResolver(Iterable<KeybindingRule> rules) : _entries = _index(rules);
 
   final List<_IndexedRule> _entries;
 

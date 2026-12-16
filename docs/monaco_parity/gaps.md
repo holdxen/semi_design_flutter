@@ -47,8 +47,8 @@
 | G-2.15 | P2 | A | mouseWheelZoom 改的是 fontSize 而不是 EditorZoom 级别 | M3 | open | |
 | G-2.16 | P2 | A | Rulers 颜色/高度/定位 | M3 | open | |
 | G-2.17 | P0 | A | 存在选区时活动端光标不绘制 | M1 | verified | caret_visible_test |
-| G-3.1 | P0 | A | 多光标键入 / IME 输入只作用于主光标，并清空其他光标 | M1 | open | |
-| G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | open | |
+| G-3.1 | P0 | A | 多光标键入 / IME 输入只作用于主光标，并清空其他光标 | M1 | in_progress | multicursor_input_test（键入已修，IME 组合待办） |
+| G-3.2 | P0 | A | 有选区时按 Left/Right 会先移动再折叠；纵向/Home/Page 忽略折行与可视列 | M1 | in_progress | selection_collapse_test（左右折叠已修，折行纵向/Home 待办） |
 | G-3.3 | P0 | A | 撤销分组边界错误：键入与后续退格/编辑合并；连续退格又不合并 | M1 | verified | undo_grouping_test |
 | G-3.4 | P0 | A | 代理对（emoji 等）按 UTF-16 code unit 移动/删除 | M1 | verified | surrogate_pairs_test |
 | G-3.5 | P0 | A | 键盘移动/翻页/输入后不自动把光标滚动到可见区 | M1 | verified | caret_reveal_test |
@@ -61,7 +61,7 @@
 | G-3.12 | P1 | A | Overtype 会覆盖换行、跨行删除 | M4 | open | |
 | G-3.13 | P1 | A | 只读保护不完整 | M4 | open | |
 | G-3.14 | P2 | C | IME preedit 直接写入文档 | M4 | open | |
-| G-4.1 | P0 | A | 默认键位表不区分平台地双绑 Ctrl/Meta，劫持系统快捷键 | M1 | open | |
+| G-4.1 | P0 | A | 默认键位表不区分平台地双绑 Ctrl/Meta，劫持系统快捷键 | M1 | verified | keybinding_test |
 | G-4.2 | P0 | A | 查找/替换/跳转快捷键在 macOS/Windows 上错绑 | M1 | verified | find_shortcuts_platform_test |
 | G-4.3 | P1 | B | 大量默认键位/核心命令缺失，键位模型不支持 KeyChord | M5 | open | |
 | G-4.4 | P1 | A | 列选择命令语义错误 | M5 | open | |

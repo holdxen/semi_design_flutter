@@ -48,7 +48,7 @@ class EditorBackgroundLayer extends EditorLayer {
 class EditorCurrentLineLayer extends EditorLayer {
   const EditorCurrentLineLayer({
     required this.color,
-    this.renderOnFocus = true,
+    this.renderOnFocus = false,
     this.borderColor,
   });
 
@@ -73,6 +73,9 @@ class EditorCurrentLineLayer extends EditorLayer {
   @override
   void paint(EditorLayerContext context) {
     if (renderOnFocus && !context.focused) return;
+    // The content-area highlight is hidden while a selection exists; Monaco
+    // still highlights the margin, which is a separate part in our view.
+    if (!context.selection.isEmptyRange()) return;
 
     final int line = context.selection.startLineNumber;
     if (!context.geometry.isLineVisible(line)) return;
@@ -81,21 +84,24 @@ class EditorCurrentLineLayer extends EditorLayer {
     final double top = g.lineTop(line);
     final double width = g.viewport.width - g.contentLeft;
 
-    final Paint paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    context.canvas.drawRect(
-        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight), paint);
+    if (color.a > 0) {
+      final Paint paint = Paint()
+        ..color = color
+        ..style = PaintingStyle.fill;
+      context.canvas.drawRect(
+        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight),
+        paint,
+      );
+    }
 
     final ui.Color? border = borderColor;
     if (border != null) {
       final Paint borderPaint = Paint()
         ..color = border
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1;
+        ..strokeWidth = 2;
       context.canvas.drawRect(
-        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight)
-            .deflate(0.5),
+        Rect.fromLTWH(g.contentLeft, top, width, g.lineHeight).deflate(1),
         borderPaint,
       );
     }

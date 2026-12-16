@@ -14,8 +14,9 @@ Selection caret(int line, int column) =>
 void main() {
   group('construction and ownership', () {
     test('creates a document from text', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'hello');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'hello',
+      );
       expect(controller.value, 'hello');
       expect(controller.model.getValue(), 'hello');
       expect(controller.languageId, 'plaintext');
@@ -34,8 +35,9 @@ void main() {
 
     test('an external model is not disposed by the controller', () {
       final Document model = Document.create('abc');
-      final MonacoEditorController controller =
-          MonacoEditorController(model: model);
+      final MonacoEditorController controller = MonacoEditorController(
+        model: model,
+      );
       controller.dispose();
 
       // The document still works and still notifies its own listeners.
@@ -43,7 +45,13 @@ void main() {
       model.addContentListener((_) => events++);
       model.applyEdits(<ValidAnnotatedEditOperation>[
         ValidAnnotatedEditOperation(
-            null, Range(1, 1, 1, 2), 'z', false, false, false),
+          null,
+          Range(1, 1, 1, 2),
+          'z',
+          false,
+          false,
+          false,
+        ),
       ]);
       expect(events, 1);
       expect(model.getValue(), 'zbc');
@@ -51,12 +59,15 @@ void main() {
     });
 
     test('disposed controllers reject calls', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'x');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'x',
+      );
       controller.dispose();
       expect(() => controller.executeCommand('cursorRight'), throwsStateError);
-      expect(() => controller.setSelections(<Selection>[caret(1, 1)]),
-          throwsStateError);
+      expect(
+        () => controller.setSelections(<Selection>[caret(1, 1)]),
+        throwsStateError,
+      );
       expect(() => controller.addListener((_) {}), throwsStateError);
       // Disposing twice is harmless.
       controller.dispose();
@@ -65,8 +76,9 @@ void main() {
 
   group('value setter', () {
     test('applies only the changed middle as one edit', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abcdef');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abcdef',
+      );
       final List<DocumentContentChangedEvent> events =
           <DocumentContentChangedEvent>[];
       controller.model.addContentListener(events.add);
@@ -83,8 +95,9 @@ void main() {
     });
 
     test('setting the same value emits nothing', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abc');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc',
+      );
       int events = 0;
       controller.addListener((_) => events++);
       controller.value = 'abc';
@@ -93,8 +106,9 @@ void main() {
     });
 
     test('a replacement is one undo step and restores the old selection', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abcdef');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abcdef',
+      );
       controller.setSelections(<Selection>[
         Selection(1, 2, 1, 5), // anchor 2, active 5
       ]);
@@ -116,8 +130,9 @@ void main() {
     });
 
     test('a multi-line replacement maps selections after the edit', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'ab\ncd\nef');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'ab\ncd\nef',
+      );
       controller.setSelections(<Selection>[caret(3, 2)]);
       controller.value = 'ab\ncd\nXY\nef';
       expect(controller.value, 'ab\ncd\nXY\nef');
@@ -126,8 +141,9 @@ void main() {
     });
 
     test('selection changes are part of the content notification', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abcdef');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abcdef',
+      );
       final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
       controller.addListener(changes.add);
       controller.value = 'abc';
@@ -140,8 +156,9 @@ void main() {
 
   group('events and options', () {
     test('setSelections emits only when the set changed', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abc\ndef');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc\ndef',
+      );
       final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
       controller.addListener(changes.add);
 
@@ -159,8 +176,9 @@ void main() {
     });
 
     test('options and language emit their own flags', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'x');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'x',
+      );
       final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
       controller.addListener(changes.add);
 
@@ -179,8 +197,9 @@ void main() {
     });
 
     test('listeners can remove themselves during notification', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'x');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'x',
+      );
       int calls = 0;
       late void Function(MonacoEditorChange) listener;
       listener = (MonacoEditorChange change) {
@@ -197,8 +216,9 @@ void main() {
 
   group('commands', () {
     test('moves the caret and extends with the Select variant', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abcdef');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abcdef',
+      );
       expect(controller.executeCommand('cursorRight'), isTrue);
       expect(controller.primarySelection, caret(1, 2));
       expect(controller.executeCommand('cursorRightSelect'), isTrue);
@@ -206,20 +226,22 @@ void main() {
       expect(controller.executeCommand('cursorRightSelect'), isTrue);
       expect(controller.primarySelection, Selection(1, 2, 1, 4));
       expect(controller.executeCommand('cursorRight'), isTrue);
-      expect(controller.primarySelection, caret(1, 5));
+      expect(controller.primarySelection, caret(1, 4));
       controller.dispose();
     });
 
     test('unknown commands return false and do not throw', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'x');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'x',
+      );
       expect(controller.executeCommand('does.not.exist'), isFalse);
       controller.dispose();
     });
 
     test('cursor commands close the typing undo group', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'ab');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'ab',
+      );
       controller.setSelections(<Selection>[caret(1, 3)]);
       // Two programmatic value edits are separate groups because the setter
       // closes each one; a cursor move must not merge future edits either.
@@ -234,25 +256,31 @@ void main() {
       controller.dispose();
     });
 
-    test('read-only allows navigation/select but blocks text-changing commands', () {
-      final MonacoEditorController controller = MonacoEditorController(text: 'abc');
-      controller.options = controller.options.copyWith(readOnly: true);
+    test(
+      'read-only allows navigation/select but blocks text-changing commands',
+      () {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'abc',
+        );
+        controller.options = controller.options.copyWith(readOnly: true);
 
-      expect(controller.executeCommand('cursorRight'), isTrue);
-      expect(controller.primarySelection, caret(1, 2));
-      expect(controller.executeCommand('editor.action.selectAll'), isTrue);
-      expect(controller.primarySelection, Selection(1, 1, 1, 4));
+        expect(controller.executeCommand('cursorRight'), isTrue);
+        expect(controller.primarySelection, caret(1, 2));
+        expect(controller.executeCommand('editor.action.selectAll'), isTrue);
+        expect(controller.primarySelection, Selection(1, 1, 1, 4));
 
-      // No undo history yet, but the command itself must be rejected as an
-      // editing command in read-only mode.
-      expect(controller.executeCommand('undo'), isFalse);
-      expect(controller.canUndo, isFalse);
-      controller.dispose();
-    });
+        // No undo history yet, but the command itself must be rejected as an
+        // editing command in read-only mode.
+        expect(controller.executeCommand('undo'), isFalse);
+        expect(controller.canUndo, isFalse);
+        controller.dispose();
+      },
+    );
 
     test('page commands take viewportLines from their argument', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: '1\n2\n3\n4\n5\n6');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '1\n2\n3\n4\n5\n6',
+      );
       controller.executeCommand('cursorPageDown', <String, Object>{
         'viewportLines': 2,
       });
@@ -265,8 +293,9 @@ void main() {
 
   group('change origin', () {
     test('value setter is programmatic, commands are user-initiated', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abc');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc',
+      );
       final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
       controller.addListener(changes.add);
       controller.value = 'abcd';
@@ -276,8 +305,9 @@ void main() {
       changes.clear();
       expect(controller.executeCommand('undo'), isTrue);
       expect(changes.any((MonacoEditorChange c) => c.content), isTrue);
-      final MonacoEditorChange undoContent =
-          changes.firstWhere((MonacoEditorChange c) => c.content);
+      final MonacoEditorChange undoContent = changes.firstWhere(
+        (MonacoEditorChange c) => c.content,
+      );
       expect(undoContent.userInitiated, isTrue);
       controller.dispose();
     });
@@ -285,8 +315,9 @@ void main() {
 
   group('overtype mode', () {
     test('toggleOvertypeInsertMode flips the option', () {
-      final MonacoEditorController controller =
-          MonacoEditorController(text: 'abc');
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc',
+      );
       expect(controller.options.overtype, isFalse);
       expect(
         controller.executeCommand('editor.action.toggleOvertypeInsertMode'),
@@ -302,8 +333,9 @@ void main() {
   group('external model edits', () {
     test('clamps cursors when the model changes behind the controller', () {
       final Document model = Document.create('abc\nabcdef');
-      final MonacoEditorController controller =
-          MonacoEditorController(model: model);
+      final MonacoEditorController controller = MonacoEditorController(
+        model: model,
+      );
       controller.setSelections(<Selection>[caret(2, 5)]);
       controller.addListener((MonacoEditorChange change) {
         // Not needed; just making sure listeners are not disturbed.
@@ -311,7 +343,13 @@ void main() {
 
       model.applyEdits(<ValidAnnotatedEditOperation>[
         ValidAnnotatedEditOperation(
-            null, Range(2, 1, 2, 7), null, false, false, false),
+          null,
+          Range(2, 1, 2, 7),
+          null,
+          false,
+          false,
+          false,
+        ),
       ]);
       expect(controller.primarySelection.getPosition(), const Position(2, 1));
       controller.dispose();

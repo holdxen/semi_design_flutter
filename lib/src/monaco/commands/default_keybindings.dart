@@ -1,12 +1,10 @@
-// Built-in keybindings for the Flutter editor, covering the core commands that
-// exist in M1. The chords mirror the default rules in VS Code's
-// `browser/coreCommands.ts` (and the undo/redo rules in `history.ts`) for the
-// key combinations that are already implemented.
+// Built-in keybindings for the Flutter editor.
 //
-// Where the existing read-only viewer accepted either Ctrl or Meta as the word
-// modifier on every platform, the defaults here keep those combinations working
-// while also adding the platform-correct ones (Option on macOS). Extra rules
-// are harmless: a chord that no widget produces never resolves.
+// Mirrors VS Code's default rules for the commands this editor implements.
+// `CtrlCmd` is Cmd on macOS and Ctrl on Windows/Linux; platform-specific
+// bindings (word movement, delete word, copy/move lines, column selection)
+// follow the upstream tables instead of binding both modifiers everywhere.
+
 import 'keybinding.dart';
 
 EditorKeyChord _c(
@@ -31,6 +29,8 @@ List<KeybindingRule> defaultMonacoKeybindings({
   required MonacoOperatingSystem os,
 }) {
   final List<KeybindingRule> rules = <KeybindingRule>[];
+  final bool mac = os == MonacoOperatingSystem.mac;
+  final bool linux = os == MonacoOperatingSystem.linux;
 
   void add(EditorKeyChord chord, String command) {
     rules.add(KeybindingRule(chord, command));
@@ -41,58 +41,36 @@ List<KeybindingRule> defaultMonacoKeybindings({
     add(_withShift(chord), selectCommand);
   }
 
+  EditorKeyChord ctrlCmd(
+    EditorKey key, {
+    bool shift = false,
+    bool alt = false,
+  }) => mac
+      ? _c(key, meta: true, shift: shift, alt: alt)
+      : _c(key, ctrl: true, shift: shift, alt: alt);
+
   // Plain arrows.
   addPair(_c(EditorKey.arrowLeft), 'cursorLeft', 'cursorLeftSelect');
   addPair(_c(EditorKey.arrowRight), 'cursorRight', 'cursorRightSelect');
   addPair(_c(EditorKey.arrowUp), 'cursorUp', 'cursorUpSelect');
   addPair(_c(EditorKey.arrowDown), 'cursorDown', 'cursorDownSelect');
 
-  // Home/End: smart home (first non-whitespace) is Monaco's `cursorHome`; the
-  // raw line start is a separate command bound to Ctrl+A on macOS.
+  // Home/End: smart home (first non-whitespace) is Monaco's `cursorHome`;
+  // the raw line start is a separate command.
   addPair(_c(EditorKey.home), 'cursorHome', 'cursorHomeSelect');
   addPair(_c(EditorKey.end), 'cursorEnd', 'cursorEndSelect');
   addPair(_c(EditorKey.pageUp), 'cursorPageUp', 'cursorPageUpSelect');
   addPair(_c(EditorKey.pageDown), 'cursorPageDown', 'cursorPageDownSelect');
 
-  // Document top/bottom. The existing viewer maps Meta+Up/Down on every
-  // platform; Ctrl+Home/End is the Windows/Linux convention and stays as a
-  // second rule so either input works.
-  addPair(_c(EditorKey.arrowUp, meta: true), 'cursorTop', 'cursorTopSelect');
-  addPair(
-    _c(EditorKey.arrowDown, meta: true),
-    'cursorBottom',
-    'cursorBottomSelect',
-  );
-  addPair(_c(EditorKey.home, ctrl: true), 'cursorTop', 'cursorTopSelect');
-  addPair(_c(EditorKey.end, ctrl: true), 'cursorBottom', 'cursorBottomSelect');
-  addPair(_c(EditorKey.home, meta: true), 'cursorTop', 'cursorTopSelect');
-  addPair(_c(EditorKey.end, meta: true), 'cursorBottom', 'cursorBottomSelect');
-
-  // Word movement.
-  addPair(
-    _c(EditorKey.arrowLeft, ctrl: true),
-    'cursorWordLeft',
-    'cursorWordLeftSelect',
-  );
-  addPair(
-    _c(EditorKey.arrowRight, ctrl: true),
-    'cursorWordRight',
-    'cursorWordRightSelect',
-  );
-  if (os == MonacoOperatingSystem.mac) {
+  // Document top/bottom: Ctrl+Home/End on Windows/Linux, Cmd+Up/Down on
+  // macOS.
+  if (mac) {
+    addPair(_c(EditorKey.arrowUp, meta: true), 'cursorTop', 'cursorTopSelect');
     addPair(
-      _c(EditorKey.arrowLeft, alt: true),
-      'cursorWordLeft',
-      'cursorWordLeftSelect',
+      _c(EditorKey.arrowDown, meta: true),
+      'cursorBottom',
+      'cursorBottomSelect',
     );
-    addPair(
-      _c(EditorKey.arrowRight, alt: true),
-      'cursorWordRight',
-      'cursorWordRightSelect',
-    );
-    // macOS: Cmd+Left/Right go to the line's start/end; keep Ctrl+Left/Right
-    // working as word movement for compatibility with the existing tests and
-    // users coming from the read-only viewer.
     addPair(
       _c(EditorKey.arrowLeft, meta: true),
       'cursorHome',
@@ -103,91 +81,177 @@ List<KeybindingRule> defaultMonacoKeybindings({
       'cursorEnd',
       'cursorEndSelect',
     );
+  } else {
+    addPair(_c(EditorKey.home, ctrl: true), 'cursorTop', 'cursorTopSelect');
+    addPair(
+      _c(EditorKey.end, ctrl: true),
+      'cursorBottom',
+      'cursorBottomSelect',
+    );
   }
 
-  // Select all.
-  add(_c(EditorKey.keyA, ctrl: true), 'editor.action.selectAll');
-  add(_c(EditorKey.keyA, meta: true), 'editor.action.selectAll');
+  // Word movement: Option+Arrow on macOS, Ctrl+Arrow elsewhere.
+  if (mac) {
+    addPair(
+      _c(EditorKey.arrowLeft, alt: true),
+      'cursorWordLeft',
+      'cursorWordLeftSelect',
+    );
+    addPair(
+      _c(EditorKey.arrowRight, alt: true),
+      'cursorWordRight',
+      'cursorWordRightSelect',
+    );
+    // macOS raw line start/end: Ctrl+A / Ctrl+E.
+    addPair(
+      _c(EditorKey.keyA, ctrl: true),
+      'cursorLineStart',
+      'cursorLineStartSelect',
+    );
+    addPair(
+      _c(EditorKey.keyE, ctrl: true),
+      'cursorLineEnd',
+      'cursorLineEndSelect',
+    );
+  } else {
+    addPair(
+      _c(EditorKey.arrowLeft, ctrl: true),
+      'cursorWordLeft',
+      'cursorWordLeftSelect',
+    );
+    addPair(
+      _c(EditorKey.arrowRight, ctrl: true),
+      'cursorWordRight',
+      'cursorWordRightSelect',
+    );
+  }
 
-  // Editing keys.
+  // Select all: Cmd+A on macOS, Ctrl+A elsewhere.
+  add(ctrlCmd(EditorKey.keyA), 'editor.action.selectAll');
+
+  // Editing keys. macOS uses Option+Backspace/Delete for words and
+  // Ctrl+Backspace/Delete as secondary single-character deletes.
   add(_c(EditorKey.backspace), 'deleteLeft');
   add(_c(EditorKey.delete), 'deleteRight');
-  if (os == MonacoOperatingSystem.mac) {
-    // macOS uses Ctrl+H as a secondary binding for deleteLeft.
+  if (mac) {
     add(_c(EditorKey.keyH, ctrl: true), 'deleteLeft');
-  }
-  add(_c(EditorKey.backspace, ctrl: true), 'deleteWordLeft');
-  add(_c(EditorKey.delete, ctrl: true), 'deleteWordRight');
-  if (os == MonacoOperatingSystem.mac) {
+    add(_c(EditorKey.backspace, ctrl: true), 'deleteLeft');
+    add(_c(EditorKey.delete, ctrl: true), 'deleteRight');
     add(_c(EditorKey.backspace, alt: true), 'deleteWordLeft');
     add(_c(EditorKey.delete, alt: true), 'deleteWordRight');
+  } else {
+    add(_c(EditorKey.backspace, ctrl: true), 'deleteWordLeft');
+    add(_c(EditorKey.delete, ctrl: true), 'deleteWordRight');
   }
   add(_c(EditorKey.tab), 'tab');
   add(_c(EditorKey.tab, shift: true), 'outdent');
-  add(_c(EditorKey.keyA, alt: true, shift: true), 'editor.action.blockComment');
-  add(_c(EditorKey.keyK, ctrl: true, shift: true), 'editor.action.deleteLines');
-  add(_c(EditorKey.keyK, meta: true, shift: true), 'editor.action.deleteLines');
-  add(_c(EditorKey.keyJ, ctrl: true), 'editor.action.joinLines');
-  add(_c(EditorKey.keyJ, meta: true), 'editor.action.joinLines');
-  add(
-    _c(EditorKey.arrowUp, ctrl: true, alt: true),
-    'editor.action.insertCursorAbove',
-  );
-  add(
-    _c(EditorKey.arrowUp, meta: true, alt: true),
-    'editor.action.insertCursorAbove',
-  );
-  add(
-    _c(EditorKey.arrowDown, ctrl: true, alt: true),
-    'editor.action.insertCursorBelow',
-  );
-  add(
-    _c(EditorKey.arrowDown, meta: true, alt: true),
-    'editor.action.insertCursorBelow',
-  );
-  add(
-    _c(EditorKey.keyD, ctrl: true),
-    'editor.action.addSelectionToNextFindMatch',
-  );
-  add(
-    _c(EditorKey.keyD, meta: true),
-    'editor.action.addSelectionToNextFindMatch',
-  );
-  add(
-    _c(EditorKey.keyL, ctrl: true, shift: true),
-    'editor.action.selectHighlights',
-  );
-  add(
-    _c(EditorKey.keyL, meta: true, shift: true),
-    'editor.action.selectHighlights',
-  );
-  add(_c(EditorKey.keyU, ctrl: true), 'cursorUndo');
-  add(_c(EditorKey.keyU, meta: true), 'cursorUndo');
-  add(
-    _c(EditorKey.arrowUp, ctrl: true, alt: true, shift: true),
-    'cursorColumnSelectUp',
-  );
-  add(
-    _c(EditorKey.arrowDown, ctrl: true, alt: true, shift: true),
-    'cursorColumnSelectDown',
-  );
-  add(
-    _c(EditorKey.arrowUp, meta: true, alt: true, shift: true),
-    'cursorColumnSelectUp',
-  );
-  add(
-    _c(EditorKey.arrowDown, meta: true, alt: true, shift: true),
-    'cursorColumnSelectDown',
-  );
-  add(
-    _c(EditorKey.pageUp, ctrl: true, alt: true, shift: true),
-    'cursorColumnSelectPageUp',
-  );
-  add(
-    _c(EditorKey.pageDown, ctrl: true, alt: true, shift: true),
-    'cursorColumnSelectPageDown',
-  );
-  if (os == MonacoOperatingSystem.mac) {
+
+  // Comments.
+  if (linux) {
+    add(
+      _c(EditorKey.keyA, ctrl: true, shift: true),
+      'editor.action.blockComment',
+    );
+  } else {
+    add(
+      _c(EditorKey.keyA, alt: true, shift: true),
+      'editor.action.blockComment',
+    );
+  }
+  add(ctrlCmd(EditorKey.slash), 'editor.action.commentLine');
+
+  // Lines.
+  add(ctrlCmd(EditorKey.keyK, shift: true), 'editor.action.deleteLines');
+  if (mac) {
+    // Upstream binds joinLines only on macOS (Ctrl+J).
+    add(_c(EditorKey.keyJ, ctrl: true), 'editor.action.joinLines');
+  }
+  add(_c(EditorKey.arrowUp, alt: true), 'editor.action.moveLinesUpAction');
+  add(_c(EditorKey.arrowDown, alt: true), 'editor.action.moveLinesDownAction');
+  if (linux) {
+    add(
+      _c(EditorKey.arrowUp, ctrl: true, alt: true, shift: true),
+      'editor.action.copyLinesUpAction',
+    );
+    add(
+      _c(EditorKey.arrowDown, ctrl: true, alt: true, shift: true),
+      'editor.action.copyLinesDownAction',
+    );
+  } else {
+    add(
+      _c(EditorKey.arrowUp, alt: true, shift: true),
+      'editor.action.copyLinesUpAction',
+    );
+    add(
+      _c(EditorKey.arrowDown, alt: true, shift: true),
+      'editor.action.copyLinesDownAction',
+    );
+  }
+
+  // Multi-cursor: Option+Cmd+Arrow on macOS, Ctrl+Alt+Arrow on Windows,
+  // Shift+Alt+Arrow and Ctrl+Shift+Arrow on Linux.
+  if (mac) {
+    add(
+      _c(EditorKey.arrowUp, alt: true, meta: true),
+      'editor.action.insertCursorAbove',
+    );
+    add(
+      _c(EditorKey.arrowDown, alt: true, meta: true),
+      'editor.action.insertCursorBelow',
+    );
+  } else if (linux) {
+    add(
+      _c(EditorKey.arrowUp, shift: true, alt: true),
+      'editor.action.insertCursorAbove',
+    );
+    add(
+      _c(EditorKey.arrowDown, shift: true, alt: true),
+      'editor.action.insertCursorBelow',
+    );
+    add(
+      _c(EditorKey.arrowUp, ctrl: true, shift: true),
+      'editor.action.insertCursorAbove',
+    );
+    add(
+      _c(EditorKey.arrowDown, ctrl: true, shift: true),
+      'editor.action.insertCursorBelow',
+    );
+  } else {
+    add(
+      _c(EditorKey.arrowUp, ctrl: true, alt: true),
+      'editor.action.insertCursorAbove',
+    );
+    add(
+      _c(EditorKey.arrowDown, ctrl: true, alt: true),
+      'editor.action.insertCursorBelow',
+    );
+  }
+  add(ctrlCmd(EditorKey.keyD), 'editor.action.addSelectionToNextFindMatch');
+  add(ctrlCmd(EditorKey.keyL, shift: true), 'editor.action.selectHighlights');
+  add(ctrlCmd(EditorKey.keyU), 'cursorUndo');
+  if (!linux) {
+    // Linux enters column selection via a mode switch (Shift+Alt+Arrow is the
+    // add-cursor chord there), so these always-on chords are mac/win only.
+    add(
+      ctrlCmd(EditorKey.arrowUp, shift: true, alt: true),
+      'cursorColumnSelectUp',
+    );
+    add(
+      ctrlCmd(EditorKey.arrowDown, shift: true, alt: true),
+      'cursorColumnSelectDown',
+    );
+    add(
+      ctrlCmd(EditorKey.pageUp, shift: true, alt: true),
+      'cursorColumnSelectPageUp',
+    );
+    add(
+      ctrlCmd(EditorKey.pageDown, shift: true, alt: true),
+      'cursorColumnSelectPageDown',
+    );
+  }
+
+  // Smart select.
+  if (mac) {
     add(
       _c(EditorKey.arrowRight, meta: true, ctrl: true, shift: true),
       'editor.action.smartSelect.expand',
@@ -206,31 +270,16 @@ List<KeybindingRule> defaultMonacoKeybindings({
       'editor.action.smartSelect.shrink',
     );
   }
-  add(_c(EditorKey.arrowUp, alt: true), 'editor.action.moveLinesUpAction');
-  add(_c(EditorKey.arrowDown, alt: true), 'editor.action.moveLinesDownAction');
-  add(
-    _c(EditorKey.arrowUp, alt: true, shift: true),
-    'editor.action.copyLinesUpAction',
-  );
-  add(
-    _c(EditorKey.arrowDown, alt: true, shift: true),
-    'editor.action.copyLinesDownAction',
-  );
-  add(_c(EditorKey.keyC, ctrl: true), 'editor.action.clipboardCopyAction');
-  add(_c(EditorKey.keyC, meta: true), 'editor.action.clipboardCopyAction');
-  add(_c(EditorKey.keyX, ctrl: true), 'editor.action.clipboardCutAction');
-  add(_c(EditorKey.keyX, meta: true), 'editor.action.clipboardCutAction');
-  add(_c(EditorKey.keyV, ctrl: true), 'editor.action.clipboardPasteAction');
-  add(_c(EditorKey.keyV, meta: true), 'editor.action.clipboardPasteAction');
-  add(_c(EditorKey.slash, ctrl: true), 'editor.action.commentLine');
-  add(_c(EditorKey.slash, meta: true), 'editor.action.commentLine');
+
+  // Clipboard.
+  add(ctrlCmd(EditorKey.keyC), 'editor.action.clipboardCopyAction');
+  add(ctrlCmd(EditorKey.keyX), 'editor.action.clipboardCutAction');
+  add(ctrlCmd(EditorKey.keyV), 'editor.action.clipboardPasteAction');
 
   // History.
-  add(_c(EditorKey.keyZ, ctrl: true), 'undo');
-  add(_c(EditorKey.keyZ, ctrl: true, shift: true), 'redo');
-  add(_c(EditorKey.keyZ, meta: true), 'undo');
-  add(_c(EditorKey.keyZ, meta: true, shift: true), 'redo');
-  if (os != MonacoOperatingSystem.mac) {
+  add(ctrlCmd(EditorKey.keyZ), 'undo');
+  add(ctrlCmd(EditorKey.keyZ, shift: true), 'redo');
+  if (!mac) {
     add(_c(EditorKey.keyY, ctrl: true), 'redo');
   }
 
