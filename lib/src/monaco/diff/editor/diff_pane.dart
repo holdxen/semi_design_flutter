@@ -18,7 +18,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, LogicalKeyboardKey;
+    show HardwareKeyboard, LogicalKeyboardKey, SystemMouseCursors;
 import 'package:flutter/widgets.dart';
 
 import '../../textbuffer/document.dart';
@@ -255,48 +255,54 @@ class _DiffPaneState extends State<DiffPane> {
       right: 0,
       top: top,
       height: widget.metrics.lineHeight,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onExpand(band.expandId),
-        child: Container(
-          key: ValueKey<String>('diff-unchanged-band-$side'),
-          decoration: BoxDecoration(
-            color: widget.theme.unchangedRegionBackground,
-            border: Border.symmetric(
-              horizontal: BorderSide(color: widget.theme.border),
+      // The band is a click target ("N unchanged lines" + chevron): hovering
+      // it shows the pointing-hand cursor instead of the text cursor the
+      // editor surface sets for the rest of the pane.
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onExpand(band.expandId),
+          child: Container(
+            key: ValueKey<String>('diff-unchanged-band-$side'),
+            decoration: BoxDecoration(
+              color: widget.theme.unchangedRegionBackground,
+              border: Border.symmetric(
+                horizontal: BorderSide(color: widget.theme.border),
+              ),
             ),
-          ),
-          alignment: Alignment.center,
-          // Monaco centres the label in the editor's *content* area: the margin
-          // column is reserved for the fold control. Without the left inset the
-          // label would drift left by half a gutter.
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: widget.showLineNumbers ? widget.gutterWidth : 0,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                Text(
-                  '${band.hiddenLineCount} unchanged lines',
-                  style: labelStyle,
-                ),
-                const SizedBox(width: 6),
-                // A painted chevron in a square the same height as the label is
-                // geometrically centred; the text glyph "⌄" sat on a different
-                // baseline and looked a couple of pixels high.
-                SizedBox(
-                  width: labelFontSize,
-                  height: labelFontSize,
-                  child: CustomPaint(
-                    key: ValueKey<String>('diff-unchanged-chevron-$side'),
-                    painter: _ChevronPainter(
-                      widget.theme.unchangedRegionForeground,
+            alignment: Alignment.center,
+            // Monaco centres the label in the editor's *content* area: the margin
+            // column is reserved for the fold control. Without the left inset the
+            // label would drift left by half a gutter.
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: widget.showLineNumbers ? widget.gutterWidth : 0,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  Text(
+                    '${band.hiddenLineCount} unchanged lines',
+                    style: labelStyle,
+                  ),
+                  const SizedBox(width: 6),
+                  // A painted chevron in a square the same height as the label is
+                  // geometrically centred; the text glyph "⌄" sat on a different
+                  // baseline and looked a couple of pixels high.
+                  SizedBox(
+                    width: labelFontSize,
+                    height: labelFontSize,
+                    child: CustomPaint(
+                      key: ValueKey<String>('diff-unchanged-chevron-$side'),
+                      painter: _ChevronPainter(
+                        widget.theme.unchangedRegionForeground,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

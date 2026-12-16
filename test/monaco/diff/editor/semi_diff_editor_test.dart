@@ -170,6 +170,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the unchanged-region band shows the click cursor', (
+    WidgetTester tester,
+  ) async {
+    final List<String> original = <String>[
+      'A',
+      for (int i = 0; i < 22; i++) 'same',
+      'Z',
+    ];
+    final List<String> modified = <String>[
+      'A2',
+      for (int i = 0; i < 22; i++) 'same',
+      'Z2',
+    ];
+
+    await tester.pumpWidget(
+      _host(
+        SemiDiffEditor(
+          originalText: _text(original),
+          modifiedText: _text(modified),
+          hideUnchangedRegions: true,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final MouseRegion band = tester
+        .widgetList<MouseRegion>(
+          find.ancestor(
+            of: find.byKey(
+              const ValueKey<String>('diff-unchanged-band-original'),
+            ),
+            matching: find.byType(MouseRegion),
+          ),
+        )
+        .first;
+    expect(
+      band.cursor,
+      SystemMouseCursors.click,
+      reason: 'the expand target shows the pointing-hand cursor, not the text cursor',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('draws the overview ruler', (WidgetTester tester) async {
     await tester.pumpWidget(
       _host(
