@@ -5,6 +5,8 @@
 // implementations so a canvas-based layer and a `RenderBox`-based layer can both
 // be driven by the same configuration without one importing the other.
 
+import 'dart:ui' show Color;
+
 /// 1:1: `EditorOption.cursorStyle`.
 enum EditorCursorStyle {
   /// A vertical bar `editor.cursorWidth` wide.
@@ -45,3 +47,11 @@ enum EditorCursorBlinking {
   /// Always visible.
   solid,
 }
+
+/// 1:1: `viewCursors.ts` cursor theming — block-caret glyphs use
+/// `editorCursor.background`; when absent Monaco uses `caret.opposite()`.
+Color cursorGlyphColor(Color cursor, {Color? background}) =>
+    background ??
+    (cursor.computeLuminance() > 0.5
+        ? const Color(0xFF000000)
+        : const Color(0xFFFFFFFF));

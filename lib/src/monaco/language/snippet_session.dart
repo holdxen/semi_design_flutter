@@ -34,8 +34,9 @@ class SnippetSession {
   bool _finished = false;
 
   bool get isActive => _started && !_finished;
-  int get activeStopIndex =>
-      _active >= 0 && _active < _orderedStops.length ? _orderedStops[_active] : -1;
+  int get activeStopIndex => _active >= 0 && _active < _orderedStops.length
+      ? _orderedStops[_active]
+      : -1;
 
   bool start() {
     if (_started) return true;
@@ -52,7 +53,8 @@ class SnippetSession {
     final int selectionStart = anchor <= extent ? anchor : extent;
     final int selectionEnd = anchor <= extent ? extent : anchor;
     final String value = controller.value;
-    final String next = value.substring(0, selectionStart) +
+    final String next =
+        value.substring(0, selectionStart) +
         snippet.text +
         value.substring(selectionEnd);
     controller.applyTextInput(
@@ -62,20 +64,26 @@ class SnippetSession {
       closeUndoGroup: true,
     );
 
-    final Set<int> indices = <int>{
+    final List<int> indices = <int>{
       for (final SnippetTabStop stop in snippet.tabStops) stop.index,
-    };
+    }.toList();
     _orderedStops
       ..clear()
       ..addAll(indices.where((int i) => i > 0).toList()..sort())
       ..addAll(indices.contains(0) ? <int>[0] : const <int>[]);
 
+    final Map<int, int> occurrences = <int, int>{};
     for (final SnippetTabStop stop in snippet.tabStops) {
       final int index = stop.index;
       final int start = selectionStart + stop.start;
       final int end = selectionStart + stop.end;
+      final int occurrence = occurrences.update(
+        index,
+        (int count) => count + 1,
+        ifAbsent: () => 0,
+      );
       final String? actualId = controller.model.setTrackedRange(
-        'snippet-stop-$index-${_trackedIds[index]?.length ?? 0}',
+        'snippet-stop-$index-$occurrence',
         _rangeFromOffsets(controller, start, end),
         TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges,
       );
@@ -117,12 +125,14 @@ class SnippetSession {
     for (final String id in _trackedIds[index] ?? const <String>[]) {
       final Range? range = controller.model.getTrackedRange(id);
       if (range == null) continue;
-      selections.add(Selection(
-        range.startLineNumber,
-        range.startColumn,
-        range.endLineNumber,
-        range.endColumn,
-      ));
+      selections.add(
+        Selection(
+          range.startLineNumber,
+          range.startColumn,
+          range.endLineNumber,
+          range.endColumn,
+        ),
+      );
     }
     if (selections.isNotEmpty) controller.setSelections(selections);
   }
@@ -146,11 +156,7 @@ class SnippetSession {
 
 // Kept as a function (rather than importing Range at every call site) so the
 // session can convert offsets without exposing intermediate positions.
-Range _rangeFromOffsets(
-  MonacoEditorController controller,
-  int start,
-  int end,
-) {
+Range _rangeFromOffsets(MonacoEditorController controller, int start, int end) {
   final a = controller.model.getPositionAt(start);
   final b = controller.model.getPositionAt(end);
   return Range(a.lineNumber, a.column, b.lineNumber, b.column);

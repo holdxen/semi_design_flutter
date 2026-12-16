@@ -18,6 +18,8 @@ import 'dart:async';
 import '../language/auto_closing.dart' as auto_closing;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
+import '../language/snippet.dart';
+import '../language/snippet_session.dart';
 import '../editor_view/bracket_matcher.dart';
 import '../editor_view/view_model.dart';
 import '../textbuffer/document.dart';
@@ -254,6 +256,7 @@ class _MonacoEditorController implements MonacoEditorController {
   /// a half-finished state between buffer mutation and cursor restore.
   bool _suspendModelSync = false;
   bool _userCommandActive = false;
+  SnippetSession? _snippetSession;
   String? _activeCommandId;
   String? _editGroupType;
   ViewModel? _viewModel;
@@ -1142,6 +1145,11 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register('undo', (Object? _) => _document.undo(), allowReadOnly: false);
     _register('redo', (Object? _) => _document.redo(), allowReadOnly: false);
+    _register(
+      'editor.action.insertSnippet',
+      _insertSnippetCommand,
+      allowReadOnly: false,
+    );
 
     _register(
       'deleteLeft',
@@ -2373,7 +2381,55 @@ class _MonacoEditorController implements MonacoEditorController {
     );
   }
 
+  /// Inserts a Monaco snippet at the current selection and starts its tab-stop
+  /// session. The returned session can be advanced with Tab/Shift+Tab.
+  SnippetSession insertSnippet(
+    String source, {
+    Map<String, String> variables = const <String, String>{},
+  }) {
+    _checkNotDisposed();
+    _snippetSession?.dispose();
+    final SnippetSession session = SnippetSession.fromSource(
+      controller: this,
+      source: source,
+      variables: variables,
+    );
+    _snippetSession = session;
+    session.start();
+    return session;
+  }
+
+  void _insertSnippetCommand(Object? argument) {
+    if (argument is String) {
+      insertSnippet(argument);
+      return;
+    }
+    if (argument is Map<Object?, Object?>) {
+      final Object? source = argument['snippet'] ?? argument['template'];
+      if (source is! String) return;
+      final Object? rawVariables = argument['variables'];
+      final Map<String, String> variables = <String, String>{};
+      if (rawVariables is Map) {
+        for (final Object? key in rawVariables.keys) {
+          final Object? value = rawVariables[key];
+          if (key is String && value is String) {
+            variables[key] = value;
+          }
+        }
+      }
+      insertSnippet(source, variables: variables);
+    }
+  }
+
   void _insertTab() {
+    final SnippetSession? snippet = _snippetSession;
+    if (snippet != null && snippet.isActive) {
+      if (!snippet.next()) {
+        snippet.dispose();
+        _snippetSession = null;
+      }
+      return;
+    }
     final bool insertSpaces = this.insertSpaces;
     final int tabSize = this.tabSize;
     final List<_EditPlan> plans = <_EditPlan>[];
@@ -3831,6 +3887,11 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _changeLineIndent({required bool indent, List<int>? lines}) {
+    final SnippetSession? snippet = _snippetSession;
+    if (!indent && lines == null && snippet != null && snippet.isActive) {
+      snippet.previous();
+      return;
+    }
     final bool insertSpaces = this.insertSpaces;
     final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
@@ -4269,6 +4330,8 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   void dispose() {
     if (_disposed) return;
+    _snippetSession?.dispose();
+    _snippetSession = null;
     _disposed = true;
     _listeners.clear();
     _commands.clear();

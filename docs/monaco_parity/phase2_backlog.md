@@ -29,7 +29,7 @@
 | L2 | P1 | A | `wordWrap` 断点与宽度算法不一致 | WP2 | open |  |  |
 | L3 | P2 | A | 空白字符颜色与折行 trailing/填充符 | WP2 | open |  |  |
 | L4 | P2 | A/B | Gutter 宽度与 `lineNumbers` 模式 | WP2 | open |  |  |
-| L5 | P2 | A | 缩进参考线 active 范围与 tab 列；`bracketPairGuides` 未接线 | WP2 | open |  |  |
+| L5 | P2 | A | 缩进参考线 active 范围与 tab 列；`bracketPairGuides` 未接线 | WP2 | in_progress | layer_stack_test | Guides now use upstream per-line counts/columns, blank-line inheritance and active scope; bracketPairGuides remain unwired |
 | L6 | P2 | A | 折叠控件显示时机/外观 | WP2 | open |  |  |
 | L7 | P1 | A/C | Minimap 仍是轻量行条图，且长文档采样坐标错误 | WP2 | in_progress | editor_minimap_test | Fixed scroll-window sampling, click-to-center and drag; full character rendering/options/highlights remain |
 | L8 | P1 | A/B | Sticky scroll 交互失效、数据模型未对齐 | WP2 | in_progress | semi_code_editor_test（sticky scroll pins enclosing lines while scrolling） | Sticky rows are clickable now; outline model/options/hover and hidden-fold filtering remain |
@@ -52,7 +52,7 @@
 | E11 | P2 | A | `emptySelectionClipboard:false` 时仍整行复制/剪切 | WP3 | verified | upstream_input_parity_test | Empty-selection copy/cut are no-ops when disabled |
 | E12 | P2 | A | `detectIndentation` 算法简化 | WP3 | verified | upstream_input_parity_test | Tabs/spaces voting and indentation deltas follow upstream guesser |
 | E13 | P2 | A/B | 模型 API 与编辑校验不完整 | WP3 | in_progress | upstream_input_parity_test | Edit range validation and external cursor mapping fixed; Editor/Model API surface remains under O2/O3 |
-| E14 | P2 | C/B | Snippet 只实现子集 | WP3 | open |  | Full choices, mirrors, variables, transforms and insertSnippet command remain to implement |
+| E14 | P2 | C/B | Snippet 只实现子集 | WP3 | in_progress | snippet_test + snippet_session_test | Nested placeholders, choices, mirrors/ranges, variables, insertSnippet command and Tab/Shift+Tab navigation added; regex transforms remain literal, widget completion/session integration needs broader coverage |
 | E15 | P2 | A | 多光标 IME / composition 边界 | WP3 | verified | upstream_input_parity_test + text_input_bridge_test | Secondary cursor lookback and composition-end auto-close covered; full device matrix remains E16 |
 | E16 | P2 | A | IME 候选窗 / preedit 定位等低置信项（需实机） | WP0 | open |  | low-confidence; needs runtime/device verification (WP0 checklist) |
 | K1 | P1 | B | Escape 取消选区 / 移除额外光标命令缺失 | WP4 | verified | upstream_input_parity_test + keybinding_test + semi_code_editor_test | Commands and platform-neutral Escape bindings remove secondary cursors first, then collapse selection; widget sequence covered |

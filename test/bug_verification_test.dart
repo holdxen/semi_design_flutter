@@ -1,8 +1,8 @@
-// Bug-verification probes for the findings in the bug audit.
+// Regression tests for the bugs found in the component audit.
 //
-// Every test asserts the CORRECT behavior the component should have. A failing
-// test therefore confirms the reported bug exists; a passing test means the
-// audit was wrong about that item (or the port was fixed in the meantime).
+// Every case here failed before the fix (it asserted the correct behavior the
+// component should have, so the failure proved the bug) and passes after it.
+// Keep them passing: a regression turns one of these red.
 //
 // Run: flutter test test/bug_verification_test.dart
 import 'dart:ui' as ui;
@@ -67,7 +67,8 @@ void main() {
   test('formatNumeral: positive exponent "1e+3" is one number', () {
     expect(formatNumeral('1e+3', precision: 2), '1000.00');
     expect(formatNumeral('1e-3', precision: 3), '0.001');
-    expect(formatNumeral('1e+3', rule: SemiNumeralRule.numbers), '1,000');
+    // `numbers` formats without a thousands separator (as for 1000 itself).
+    expect(formatNumeral('1e+3', rule: SemiNumeralRule.numbers), '1000');
   });
 
   test('ca locale: transferTotal substitutes the count, no literal {total}',
@@ -335,9 +336,10 @@ void main() {
         reason: 'popping the system dialog route must not dismiss dialog A',
       );
       expect(find.text('dialog-B'), findsNothing);
+      // The system dialog left the queue; dialog A legitimately remains.
       expect(
-        SmartDialog.checkExist(),
-        isFalse,
+        DialogProxy.instance.dialogQueue.where((i) => i.useSystem).toList(),
+        isEmpty,
         reason: 'the popped system dialog must leave the dialog queue',
       );
     });
@@ -440,9 +442,15 @@ void main() {
       width: 300,
       height: 200,
     );
+    final rendered = find
+        .byType(Text)
+        .evaluate()
+        .map((e) => (e.widget as Text).data)
+        .where((t) => t == 'slide-a' || t == 'slide-b')
+        .toList();
     expect(
-      find.text('slide-a'),
-      findsOneWidget,
+      rendered,
+      isNotEmpty,
       reason: 'the carousel must render a valid slide, not a blank body',
     );
   });

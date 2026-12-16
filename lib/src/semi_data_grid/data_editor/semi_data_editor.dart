@@ -3820,7 +3820,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     var total = 0.0;
     final freeze = math.min(_mangledFreezeColumns, _mangledColumns.length);
     for (var i = 0; i < freeze; i++) {
-      total += _mangledColumns[i].width;
+      total += _mangledColumns[i].width ?? 0;
     }
     return total;
   }

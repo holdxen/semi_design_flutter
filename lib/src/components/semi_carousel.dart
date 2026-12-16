@@ -200,7 +200,11 @@ class _SemiCarouselState extends State<SemiCarousel>
     // Clamp here too: an out-of-range `defaultActiveIndex` would otherwise
     // render no slide at all (`_buildContent` matches neither isCurrent nor
     // isOutgoing), and `didUpdateWidget` only corrects later.
-    _activeIndex = _validIndex(widget.activeIndex ?? widget.defaultActiveIndex);
+    // Clamp in both directions: JS `index % length` keeps the sign for a
+    // negative index, which would also match no slide.
+    final count = widget.children.length;
+    final raw = widget.activeIndex ?? widget.defaultActiveIndex;
+    _activeIndex = count == 0 ? 0 : ((raw % count) + count) % count;
     _fromIndex = _activeIndex;
     widget.controller?._attach(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleAutoPlay());
@@ -251,7 +255,7 @@ class _SemiCarouselState extends State<SemiCarousel>
     super.dispose();
   }
 
-  int _validIndex(int index) => _count == 0 ? 0 : (index + _count) % _count;
+  int _validIndex(int index) => _count == 0 ? 0 : ((index % _count) + _count) % _count;
 
   /// foundation.ts:118 `getSwitchingTime()` = interval + speed。
   Duration _switchingTime() =>

@@ -16,11 +16,21 @@
 
 import 'dart:ui' show Color;
 
-import 'package:flutter/painting.dart' show Paint, PaintingStyle, Rect;
+import 'package:flutter/painting.dart'
+    show
+        Offset,
+        Paint,
+        PaintingStyle,
+        Rect,
+        TextDirection,
+        TextPainter,
+        TextSpan,
+        TextStyle;
 
 import '../../textbuffer/range.dart';
 import '../editor_cursor_style.dart';
 import '../editor_layer.dart';
+import '../../textbuffer/strings.dart' show nextCharLength;
 
 export '../editor_cursor_style.dart'
     show EditorCursorBlinking, EditorCursorStyle;
@@ -29,6 +39,8 @@ export '../editor_cursor_style.dart'
 class EditorViewCursorsLayer extends EditorLayer {
   const EditorViewCursorsLayer({
     required this.color,
+    this.cursorBackground,
+    this.textStyle,
     this.style = EditorCursorStyle.line,
     this.blinking = EditorCursorBlinking.blink,
     this.caretWidth = 2,
@@ -37,6 +49,8 @@ class EditorViewCursorsLayer extends EditorLayer {
 
   /// 1:1: `editorCursor.foreground`.
   final Color color;
+  final Color? cursorBackground;
+  final TextStyle? textStyle;
 
   final EditorCursorStyle style;
   final EditorCursorBlinking blinking;
@@ -135,10 +149,9 @@ class EditorViewCursorsLayer extends EditorLayer {
           paint,
         );
       case EditorCursorStyle.block:
-        context.canvas.drawRect(
-          Rect.fromLTWH(left, top, g.charWidth, g.lineHeight),
-          paint,
-        );
+        final Rect block = Rect.fromLTWH(left, top, g.charWidth, g.lineHeight);
+        context.canvas.drawRect(block, paint);
+        _paintGlyph(context, selection, block);
       case EditorCursorStyle.blockOutline:
         final Paint stroke = Paint()
           ..color = color
@@ -149,5 +162,32 @@ class EditorViewCursorsLayer extends EditorLayer {
           stroke,
         );
     }
+  }
+
+  void _paintGlyph(EditorLayerContext context, Range selection, Rect block) {
+    final TextStyle? base = textStyle;
+    if (base == null) return;
+    final String line = context.viewModel != null
+        ? context.viewModel!.getLine(selection.startLineNumber).content
+        : context.document.getLineContent(
+            selection.startLineNumber.clamp(1, context.document.getLineCount()),
+          );
+    final int offset = (selection.startColumn - 1).clamp(0, line.length);
+    if (offset >= line.length || line[offset] == '\t') return;
+    final String glyph = line.substring(
+      offset,
+      offset + nextCharLength(line, offset),
+    );
+    final TextPainter painter = TextPainter(
+      text: TextSpan(
+        text: glyph,
+        style: base.copyWith(color: cursorGlyphColor(color, background: cursorBackground)),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final double dy = block.top + (block.height - painter.height) / 2;
+    painter.paint(context.canvas, Offset(block.left, dy));
+    painter.dispose();
   }
 }

@@ -6,14 +6,16 @@
 // `IndentGuidesOverlay` is one of the more involved overlays upstream: it reads
 // `ViewLineRenderingData` for the active indent guide, honours
 // `bracketPairGuides`, and draws highlighted guides for the cursor's scope. This
-// skeleton keeps the geometry and the option surface; the guide *computation*
-// (which levels exist, which line is the active scope) is a separate concern that
-// the document/view-model layer will supply.
+// layer mirrors the plain indentation guides (`editor.guides.indentation`):
+// the per-line guide count comes from `TextModel.guides.getLinesIndentGuides`,
+// the active scope from `TextModel.guides.getActiveIndentGuide`. Bracket-pair
+// guides are a separate concern that is not wired yet.
 
 import 'dart:ui' show Color;
 
 import 'package:flutter/painting.dart' show Offset, Paint, PaintingStyle;
 
+import '../../textbuffer/document.dart';
 import '../editor_layer.dart';
 import '../view_model.dart';
 
@@ -28,7 +30,7 @@ class IndentGuideRow {
     this.activeLevel,
   });
 
-  /// 1-based model line.
+  /// 1-based view line this row paints (a model line when not wrapped).
   final int lineNumber;
 
   /// The 1-based *column* of each guide on this line.
@@ -37,7 +39,8 @@ class IndentGuideRow {
   /// expansion, so the layer converts with the row's metrics.
   final List<int> levels;
 
-  /// The level the cursor currently sits in (drawn brighter), or null.
+  /// The 1-based guide level the cursor's scope highlights (drawn brighter), or
+  /// null. This is a level index into [levels], not a column.
   final int? activeLevel;
 }
 
@@ -90,12 +93,14 @@ class EditorIndentGuidesLayer extends EditorLayer {
       if (!g.isLineVisible(row.lineNumber)) continue;
       final double top = g.lineTop(row.lineNumber);
       final double bottom = top + g.lineHeight;
-      for (final int column in row.levels) {
+      for (int i = 0; i < row.levels.length; i++) {
+        final int column = row.levels[i];
         final double x = g.columnLeft(column);
+        final bool isActive = row.activeLevel == i + 1;
         context.canvas.drawLine(
           Offset(x + lineWidth / 2, top),
           Offset(x + lineWidth / 2, bottom),
-          column == row.activeLevel ? active : plain,
+          isActive ? active : plain,
         );
       }
     }
@@ -118,23 +123,48 @@ class EditorIndentGuidesLayer extends EditorLayer {
 List<IndentGuideRow> Function(EditorLayerContext context)?
 indentGuideRowsForContext;
 
-/// Computes guides from the document, for the common "indent every N columns"
-/// case.
+/// Computes guides from the document, mirroring Monaco's
+/// `TextModel.guides.getLinesIndentGuides` + `getActiveIndentGuide`.
 ///
-/// 1:1: `IndentGuidesOverlay`'s default path (no bracket-pair guides, no
-/// highlighter): a guide at every `tabSize` columns that the line indents past.
+/// 1:1: a content line gets `ceil(indent / tabSize)` guides, placed at visible
+/// columns `(level - 1) * tabSize + 1` (so level 1 sits at the start of the
+/// line). Whitespace-only lines inherit their guide count from the nearest
+/// content lines above and below. The active guide covers the whole indent
+/// scope of the primary cursor, not just the cursor's own line.
 List<IndentGuideRow> computeSimpleIndentGuides(
   EditorLayerContext context, {
   required int tabSize,
   bool highlightActiveIndentGuide = true,
 }) {
+  final int indentSize = tabSize < 1 ? 1 : tabSize;
   final EditorLayerGeometry g = context.geometry;
-  final List<IndentGuideRow> rows = <IndentGuideRow>[];
-
-  final int caretLine = context.selection.startLineNumber;
-  final int caretColumn = context.selection.startColumn;
-
+  final Document document = context.document;
   final ViewModel? viewModel = context.viewModel;
+  final _IndentGuidesData data = _IndentGuidesData(document, indentSize);
+
+  // Visible rows may map onto wrapped or folded model lines: resolve the model
+  // lines they cover once, for both guide rows and the active scope bounds.
+  int modelLineOfRow(int row) {
+    if (viewModel == null) return row;
+    if (row > viewModel.viewLineCount) return document.getLineCount() + 1;
+    return viewModel.getLine(row).modelLineNumber;
+  }
+
+  final int firstModelLine = modelLineOfRow(g.firstVisibleLine)
+      .clamp(1, document.getLineCount());
+  final int lastModelLine = modelLineOfRow(g.lastVisibleLine)
+      .clamp(1, document.getLineCount());
+
+  _ActiveIndentGuide? active;
+  if (highlightActiveIndentGuide) {
+    final int caretLine = context.selection.startLineNumber.clamp(
+      1,
+      document.getLineCount(),
+    );
+    active = data.activeGuide(caretLine, firstModelLine, lastModelLine);
+  }
+
+  final List<IndentGuideRow> rows = <IndentGuideRow>[];
   for (int row = g.firstVisibleLine; row <= g.lastVisibleLine; row++) {
     final int line;
     if (viewModel != null) {
@@ -148,27 +178,21 @@ List<IndentGuideRow> computeSimpleIndentGuides(
     } else {
       line = row;
     }
-    if (line > context.document.getLineCount()) break;
-    final String content = context.document.getLineContent(line);
-    final int indent = _leadingWhitespaceLength(content);
-    if (indent < tabSize) continue;
+    if (line < 1 || line > document.getLineCount()) break;
 
-    // A guide marks the *start* of each indent level: level 1 begins at
-    // column tabSize+1, level 2 at 2*tabSize+1, and so on. The last guide
-    // therefore sits at `indent + 1` when `indent` is a multiple of tabSize.
-    final List<int> levels = <int>[];
-    for (int column = tabSize + 1; column <= indent + 1; column += tabSize) {
-      levels.add(column);
-    }
+    final int count = data.guideCount(line);
+    if (count <= 0) continue;
+
+    final List<int> levels = <int>[
+      for (int level = 1; level <= count; level++) (level - 1) * indentSize + 1,
+    ];
 
     int? activeLevel;
-    if (highlightActiveIndentGuide && line == caretLine) {
-      // The caret's own indent level, if it sits past the first guide.
-      final int caretIndent = _leadingWhitespaceLength(content);
-      if (caretColumn > tabSize + 1 && caretIndent >= tabSize) {
-        activeLevel =
-            tabSize + 1 + ((caretColumn - 1) ~/ tabSize - 1) * tabSize;
-      }
+    if (active != null &&
+        active.indent > 0 &&
+        line >= active.startLineNumber &&
+        line <= active.endLineNumber) {
+      activeLevel = active.indent;
     }
 
     rows.add(
@@ -179,12 +203,205 @@ List<IndentGuideRow> computeSimpleIndentGuides(
   return rows;
 }
 
-int _leadingWhitespaceLength(String line) {
+/// 1:1: `computeIndentLevel` — returns the visible indent in columns, or -1 for
+/// a whitespace-only line. Tabs expand to the next `tabSize` stop.
+int _computeIndentLevel(String line, int tabSize) {
+  int indent = 0;
   int i = 0;
-  while (i < line.length) {
+  final int len = line.length;
+  while (i < len) {
     final int c = line.codeUnitAt(i);
-    if (c != 0x20 && c != 0x09) break;
+    if (c == 0x20) {
+      indent++;
+    } else if (c == 0x09) {
+      indent = indent - indent % tabSize + tabSize;
+    } else {
+      break;
+    }
     i++;
   }
-  return i;
+  if (i == len) return -1;
+  return indent;
+}
+
+/// Lazily resolved per-line indent data for one frame.
+class _IndentGuidesData {
+  _IndentGuidesData(this.document, this.indentSize);
+
+  final Document document;
+  final int indentSize;
+  final Map<int, int> _indents = <int, int>{};
+
+  int get lineCount => document.getLineCount();
+
+  /// Visible indent columns, or -1 for a whitespace-only line.
+  int indentOf(int line) => _indents.putIfAbsent(
+    line,
+    () => _computeIndentLevel(document.getLineContent(line), indentSize),
+  );
+
+  /// Nearest content line above [line], or null.
+  int? _aboveContentIndent(int line) {
+    for (int l = line - 1; l >= 1; l--) {
+      final int indent = indentOf(l);
+      if (indent >= 0) return indent;
+    }
+    return null;
+  }
+
+  /// Nearest content line below [line], or null.
+  int? _belowContentIndent(int line) {
+    for (int l = line + 1; l <= lineCount; l++) {
+      final int indent = indentOf(l);
+      if (indent >= 0) return indent;
+    }
+    return null;
+  }
+
+  /// 1:1: `_getIndentLevelForWhitespaceLine` (offSide is false here; the port
+  /// has no language folding rules yet).
+  int _whitespaceLineLevel(int above, int below) {
+    if (above < 0 || below < 0) return 0;
+    if (above < below) return 1 + above ~/ indentSize;
+    if (above == below) return (below + indentSize - 1) ~/ indentSize;
+    return 1 + below ~/ indentSize;
+  }
+
+  /// 1:1: one entry of `getLinesIndentGuides`.
+  int guideCount(int line) {
+    final int indent = indentOf(line);
+    if (indent >= 0) {
+      return (indent + indentSize - 1) ~/ indentSize;
+    }
+    final int? above = _aboveContentIndent(line);
+    final int? below = _belowContentIndent(line);
+    if (above == null || below == null) return 0;
+    return _whitespaceLineLevel(above, below);
+  }
+
+  /// 1:1: `getActiveIndentGuide` — the indent scope of [lineNumber], bounded
+  /// by [minLineNumber] / [maxLineNumber].
+  _ActiveIndentGuide activeGuide(
+    int lineNumber,
+    int minLineNumber,
+    int maxLineNumber,
+  ) {
+    int startLineNumber = 0;
+    bool goUp = true;
+    int endLineNumber = 0;
+    bool goDown = true;
+    int indent = 0;
+    int initialIndent = 0;
+
+    int indentLevelAt(int line) {
+      final int currentIndent = indentOf(line);
+      if (currentIndent >= 0) {
+        return (currentIndent + indentSize - 1) ~/ indentSize;
+      }
+      final int? above = _aboveContentIndent(line);
+      final int? below = _belowContentIndent(line);
+      return _whitespaceLineLevel(above ?? -1, below ?? -1);
+    }
+
+    for (int distance = 0; goUp || goDown; distance++) {
+      final int upLineNumber = lineNumber - distance;
+      final int downLineNumber = lineNumber + distance;
+
+      if (distance > 1 && (upLineNumber < 1 || upLineNumber < minLineNumber)) {
+        goUp = false;
+      }
+      if (distance > 1 &&
+          (downLineNumber > lineCount || downLineNumber > maxLineNumber)) {
+        goDown = false;
+      }
+      if (distance > 50000) {
+        goUp = false;
+        goDown = false;
+      }
+
+      int upLineIndentLevel = -1;
+      if (goUp && upLineNumber >= 1) {
+        upLineIndentLevel = indentLevelAt(upLineNumber);
+      }
+
+      int downLineIndentLevel = -1;
+      if (goDown && downLineNumber <= lineCount) {
+        downLineIndentLevel = indentLevelAt(downLineNumber);
+      }
+
+      if (distance == 0) {
+        initialIndent = upLineIndentLevel;
+        continue;
+      }
+
+      if (distance == 1) {
+        if (downLineNumber <= lineCount &&
+            downLineIndentLevel >= 0 &&
+            initialIndent + 1 == downLineIndentLevel) {
+          // This is the beginning of a scope: highlight the child scope, not
+          // the parent scope.
+          goUp = false;
+          startLineNumber = downLineNumber;
+          endLineNumber = downLineNumber;
+          indent = downLineIndentLevel;
+          continue;
+        }
+
+        if (upLineNumber >= 1 &&
+            upLineIndentLevel >= 0 &&
+            upLineIndentLevel - 1 == initialIndent) {
+          // This is the end of a scope.
+          goDown = false;
+          startLineNumber = upLineNumber;
+          endLineNumber = upLineNumber;
+          indent = upLineIndentLevel;
+          continue;
+        }
+
+        startLineNumber = lineNumber;
+        endLineNumber = lineNumber;
+        indent = initialIndent;
+        if (indent == 0) {
+          return _ActiveIndentGuide(
+            startLineNumber: startLineNumber,
+            endLineNumber: endLineNumber,
+            indent: indent,
+          );
+        }
+      }
+
+      if (goUp) {
+        if (upLineIndentLevel >= indent) {
+          startLineNumber = upLineNumber;
+        } else {
+          goUp = false;
+        }
+      }
+      if (goDown) {
+        if (downLineIndentLevel >= indent) {
+          endLineNumber = downLineNumber;
+        } else {
+          goDown = false;
+        }
+      }
+    }
+
+    return _ActiveIndentGuide(
+      startLineNumber: startLineNumber,
+      endLineNumber: endLineNumber,
+      indent: indent,
+    );
+  }
+}
+
+class _ActiveIndentGuide {
+  const _ActiveIndentGuide({
+    required this.startLineNumber,
+    required this.endLineNumber,
+    required this.indent,
+  });
+
+  final int startLineNumber;
+  final int endLineNumber;
+  final int indent;
 }

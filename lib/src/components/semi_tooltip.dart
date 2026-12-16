@@ -282,6 +282,7 @@ class _SemiTooltipState extends State<SemiTooltip>
   /// Local-history hook that fires when a route is pushed on top of (or popped
   /// back to) the trigger's page; see [_handleRouteChanged].
   LocalHistoryEntry? _routeEntry;
+  ModalRoute<dynamic>? _historyRoute;
 
   bool get _needsOutsideBarrier =>
       widget.trigger == SemiTooltipTrigger.click ||
@@ -302,9 +303,6 @@ class _SemiTooltipState extends State<SemiTooltip>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     )..addStatusListener(_handleStatus);
-    _hostRoute?.addLocalHistoryEntry(
-      _routeEntry = LocalHistoryEntry(onRemove: _handleRouteChanged),
-    );
     if (widget.visible == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_disposed) _show();
@@ -340,6 +338,21 @@ class _SemiTooltipState extends State<SemiTooltip>
     super.didChangeDependencies();
     _ancestorScope = SemiOverlayPointerExempt.maybeOf(context);
     _schedulePostFrame(_reposition);
+    // Route lookup needs the element's dependencies, so it cannot run in
+    // initState. Re-register only when the host route actually changed: the
+    // local-history hook fires when another page covers (or uncovers) this
+    // one, which must dismiss the popup instead of leaving it floating.
+    final route = _hostRoute;
+    if (!identical(route, _historyRoute)) {
+      _routeEntry?.remove();
+      _routeEntry = null;
+      _historyRoute = route;
+      if (route != null) {
+        route.addLocalHistoryEntry(
+          _routeEntry = LocalHistoryEntry(onRemove: _handleRouteChanged),
+        );
+      }
+    }
   }
 
   /// Defers [fn] past the build phase: overlay insertion and controller

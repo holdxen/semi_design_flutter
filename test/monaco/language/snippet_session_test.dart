@@ -45,4 +45,64 @@ void main() {
     expect(controller.primarySelection, Selection(1, 12, 1, 17));
     controller.dispose();
   });
+
+  test(
+    'repeated tab stops select mirrored ranges and command inserts snippets',
+    () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      addTearDown(controller.dispose);
+
+      expect(
+        controller.executeCommand(
+          'editor.action.insertSnippet',
+          <String, Object?>{
+            'snippet': r'${1:$TM_FILENAME} = $1$0',
+            'variables': <String, String>{'TM_FILENAME': 'demo.dart'},
+          },
+        ),
+        isTrue,
+      );
+      expect(controller.value, 'demo.dart = demo.dart');
+      expect(controller.selections, <Selection>[
+        Selection(1, 1, 1, 10),
+        Selection(1, 13, 1, 22),
+      ]);
+      expect(controller.executeCommand('tab'), isTrue);
+      expect(
+        controller.primarySelection,
+        Selection.collapsed(
+          controller.model.getPositionAt(controller.value.length),
+        ),
+      );
+      expect(controller.executeCommand('outdent'), isTrue);
+      expect(controller.selections, <Selection>[
+        Selection(1, 1, 1, 10),
+        Selection(1, 13, 1, 22),
+      ]);
+    },
+  );
+
+  test(
+    'typing in the active tab stop keeps mirrored placeholders synchronized',
+    () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      addTearDown(controller.dispose);
+      final SnippetSession session = SnippetSession.fromSource(
+        controller: controller,
+        source: r'${1:name} = $1$0',
+      )..start();
+
+      controller.applyTextInput(
+        'long = name',
+        selectionAnchorOffset: 4,
+        selectionExtentOffset: 4,
+        closeUndoGroup: true,
+      );
+      expect(controller.value, 'long = long');
+    },
+  );
 }

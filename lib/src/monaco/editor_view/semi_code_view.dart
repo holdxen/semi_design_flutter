@@ -726,6 +726,8 @@ class SemiCodeTheme {
             fromKey('editorIndentGuide.activeBackground1') ??
             fb?.indentGuideActive,
         cursor: fromKey('editorCursor.foreground') ?? fb?.cursor,
+        cursorBackground:
+            fromKey('editorCursor.background') ?? fb?.cursorBackground,
         scrollbarSlider:
             fromKey('scrollbarSlider.background') ?? fb?.scrollbarSlider,
         scrollbarSliderHover:

@@ -42,7 +42,11 @@ void main() {
       formatNumeral('a1 b2.5 c-3', rule: SemiNumeralRule.numbers),
       '1,3,-3',
     );
-    expect(formatNumeral('1e+3'), '1e+3');
+    // A signed exponent is part of the number (like `1e-3`); the old regex
+    // only accepted `e-`, splitting `1e+3` into "1", "e+", "3".
+    expect(formatNumeral('1e+3'), '1000');
+    expect(formatNumeral('1e+3', precision: 2), '1000.00');
+    expect(formatNumeral('1E+5', precision: 1), '100000.0');
     expect(formatNumeral('NaN Infinity -Infinity'), 'NaN Infinity Infinity');
     expect(formatNumeral('1e999'), '1e999');
     expect(formatNumeral('x1e999', rule: SemiNumeralRule.numbers), '1e999');

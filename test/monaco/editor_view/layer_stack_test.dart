@@ -557,18 +557,104 @@ void main() {
       );
 
       expect(rows, hasLength(1));
-      // Guides at columns 5 and 9 (tabSize+1, then +4).
-      expect(rows.single.levels, <int>[5, 9]);
+      // 1:1 upstream: rules start at the line start (column 1), then one per
+      // indent size (columns 1 and 5).
+      expect(rows.single.levels, <int>[1, 5]);
     });
 
-    test('a line indented less than one tab has no guides', () {
+    test('a partially indented line still gets its first-level guide', () {
+      // 1:1 `getLinesIndentGuides`: 2 spaces with indentSize 4 has
+      // ceil(2 / 4) == 1 guide, at the line start.
       final Document doc = Document.create('  abc');
       final _Recorder recorder = _Recorder();
       final List<IndentGuideRow> rows = computeSimpleIndentGuides(
         _context(recorder, doc),
         tabSize: 4,
       );
-      expect(rows, isEmpty);
+      expect(rows.single.levels, <int>[1]);
+    });
+
+    test('tabs expand to tab stops when counting guides', () {
+      final Document doc = Document.create('\t\tabc'); // two tabs
+      final _Recorder recorder = _Recorder();
+      final List<IndentGuideRow> rows = computeSimpleIndentGuides(
+        _context(recorder, doc),
+        tabSize: 4,
+      );
+      expect(rows.single.levels, <int>[1, 5]);
+    });
+
+    test('whitespace-only lines inherit guides from surrounding content', () {
+      // Above and below both indent 4: one guide across the blank line.
+      final Document doc = Document.create('    a\n\n    b');
+      final _Recorder recorder = _Recorder();
+      final List<IndentGuideRow> rows = computeSimpleIndentGuides(
+        _context(recorder, doc),
+        tabSize: 4,
+      );
+      final Map<int, List<int>> byRow = <int, List<int>>{
+        for (final IndentGuideRow row in rows) row.lineNumber: row.levels,
+      };
+      expect(byRow[1], <int>[1]);
+      expect(byRow[2], <int>[1]);
+      expect(byRow[3], <int>[1]);
+    });
+
+    test('a whitespace line inside a region takes the inner level', () {
+      // Above indent 0, below indent 4: inside the region above → 1 guide.
+      final Document doc = Document.create('a\n\n    b');
+      final _Recorder recorder = _Recorder();
+      final List<IndentGuideRow> rows = computeSimpleIndentGuides(
+        _context(recorder, doc),
+        tabSize: 4,
+      );
+      expect(
+        rows.firstWhere((IndentGuideRow row) => row.lineNumber == 2).levels,
+        <int>[1],
+      );
+    });
+
+    test('blank lines at the top or bottom have no guides', () {
+      final Document doc = Document.create('\n    a\n');
+      final _Recorder recorder = _Recorder();
+      final List<IndentGuideRow> rows = computeSimpleIndentGuides(
+        _context(recorder, doc),
+        tabSize: 4,
+      );
+      expect(rows.map((IndentGuideRow row) => row.lineNumber), <int>[2]);
+    });
+
+    test('the active guide spans the cursor scope, not just its line', () {
+      final Document doc = Document.create('a\n    b\n    c\n    d\ne');
+      final _Recorder recorder = _Recorder();
+      final List<IndentGuideRow> rows = computeSimpleIndentGuides(
+        _context(recorder, doc, selection: Range(3, 1, 3, 1)),
+        tabSize: 4,
+      );
+      expect(rows.map((IndentGuideRow row) => row.lineNumber), <int>[2, 3, 4]);
+      expect(rows.map((IndentGuideRow row) => row.activeLevel), <int?>[
+        1,
+        1,
+        1,
+      ]);
+    });
+
+    test('opening a scope highlights the child scope', () {
+      final Document doc = Document.create('a\n    b\n        c\n    d\ne');
+      final _Recorder recorder = _Recorder();
+      final List<IndentGuideRow> rows = computeSimpleIndentGuides(
+        _context(recorder, doc, selection: Range(2, 1, 2, 1)),
+        tabSize: 4,
+      );
+      final IndentGuideRow child = rows.firstWhere(
+        (IndentGuideRow row) => row.lineNumber == 3,
+      );
+      expect(child.levels, <int>[1, 5]);
+      expect(child.activeLevel, 2);
+      final IndentGuideRow parent = rows.firstWhere(
+        (IndentGuideRow row) => row.lineNumber == 2,
+      );
+      expect(parent.activeLevel, isNull);
     });
 
     test('guides are drawn as vertical lines', () {

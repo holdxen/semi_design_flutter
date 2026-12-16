@@ -109,8 +109,8 @@
 - `lineNumbers:false` 时 gutter 不渲染，但折叠控件与 sticky 文本仍按 gutter 宽度定位（`:880, 5624, 6040-6052`），位置错乱。
 - `lineNumbers` 只支持 bool，不支持 `relative` / `interval` / renderFn（`editor_options.dart:399`）。
 
-**L5 [P2][A] 缩进参考线 active 范围与 tab 列；`bracketPairGuides` 未接线**
-- active 高亮只在光标所在行，上游作用于整个缩进作用域的多行（`layers/indent_guides_layer.dart:143-176` vs `indentGuides.ts:189-219`）；guide 列按字符数而非 tab 展开列（`:160`）。
+**L5 [P2][A] `bracketPairGuides` 未接线**
+- 缩进参考线本身已对齐上游：每行 guide 数按 `ceil(indent / indentSize)`，列位为 `(level - 1) * indentSize + 1`，空白行继承上下内容行的层级，active 高亮覆盖光标整个缩进作用域，tab 按 tab stop 展开计数（`layers/indent_guides_layer.dart`；`indentGuides.ts:189-219`）。
 - `bracketPairGuides` 只有存值，无行为；`options_registry.dart:52` 标 `implemented`。
 
 **L6 [P2][A] 折叠控件显示时机/外观**
