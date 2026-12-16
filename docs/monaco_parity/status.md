@@ -219,6 +219,7 @@
 - [x] public API smoke 测试
 - [x] CI 验证脚本 `tool/monaco_ci.sh`（test/analyze/benchmark）
 - [x] benchmark 回归阈值断言
-- [ ] 公开 API 文档最终校对
+- [x] 公共 API 导出与 API 文档公开扩展点校对
+- [ ] changelog 整理
 
 - [ ] 真实 macOS/Web IME 手测（清单：docs/monaco_editor_ime_checklist.md；未验证）

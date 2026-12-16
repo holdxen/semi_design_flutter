@@ -23,7 +23,8 @@
 - [ ] M10 细节：view zone/block decoration、inlay hint 布局占位、inline completion 回退、semantic tokens 增量/修饰符
 - [ ] M6 细节：view zone、block decoration、完整右键菜单项
 - [ ] hover markdown 渲染、completion 触发字符/完整图标、snippet mirror/transform
-- [ ] 公开 API 文档最终校对、changelog
+- [x] 公开 API 扩展导出与 API 文档公开扩展点校对
+- [ ] changelog 最终整理
 - [x] benchmark 回归阈值断言（benchmark/monaco_benchmark_test.dart）
 - [x] 本地/CI 验证脚本 `tool/monaco_ci.sh`（test/analyze/benchmark）
 - [ ] 可选：LSP adapter、multi-diff

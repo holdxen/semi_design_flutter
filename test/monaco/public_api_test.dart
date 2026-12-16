@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 
@@ -36,6 +38,13 @@ void main() {
     expect(DocumentColorService(), isA<DocumentColorService>());
     expect(InlineCompletionService(), isA<InlineCompletionService>());
     expect(DocumentFormattingService(), isA<DocumentFormattingService>());
+    final EditorDecoration decoration = EditorDecoration.line(
+      range: Range(1, 1, 1, 1),
+      color: const Color(0x33FF0000),
+    );
+    expect(decoration.kind, EditorDecorationKind.line);
+    expect(EditorScrollState(), isA<EditorScrollState>());
+    expect(SyntaxHighlighter, isNotNull);
     expect(EditableDiffEditor, isNotNull);
     expect(SemiDiffEditor, isNotNull);
   });

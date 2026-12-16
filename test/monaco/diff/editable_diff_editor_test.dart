@@ -6,6 +6,38 @@ import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decora
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 
 void main() {
+  testWidgets('inline hunk controls apply a side', (WidgetTester tester) async {
+    final MonacoEditorController original =
+        MonacoEditorController(text: 'a\nb');
+    final MonacoEditorController modified =
+        MonacoEditorController(text: 'a\nc');
+    addTearDown(original.dispose);
+    addTearDown(modified.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: SizedBox(
+        width: 700,
+        height: 300,
+        child: EditableDiffEditor(
+          originalController: original,
+          modifiedController: modified,
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('editable-diff-inline-modified-0')),
+      findsNothing,
+    );
+    final Finder modifiedButton = find.byKey(
+      const ValueKey<String>('editable-diff-inline-modified-0'),
+    );
+    expect(modifiedButton, findsOneWidget);
+    await tester.tap(modifiedButton);
+    await tester.pump();
+    expect(original.value, 'a\nc');
+  });
+
   testWidgets('editable diff renders two editors and changed line tints', (
     WidgetTester tester,
   ) async {
@@ -48,5 +80,8 @@ void main() {
     modified.value = 'a\ncc';
     await tester.pump();
     expect(modified.value, 'a\ncc');
+    await tester.tap(find.byKey(const ValueKey<String>('editable-diff-all-right')));
+    await tester.pump();
+    expect(original.value, 'a\ncc');
   });
 }

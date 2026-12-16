@@ -55,12 +55,15 @@ import 'package:semi_design_flutter/monaco_editor.dart';
 
 final MonacoEditorController controller =
     MonacoEditorController(text: 'void main() {}', languageId: 'dart');
+final CompletionService completion = CompletionService();
+final HoverService hover = HoverService();
+final MarkerService markers = MarkerService();
 
 SemiCodeEditor(
   controller: controller,
-  completionService: completionService, // 可选
-  hoverService: hoverService,           // 可选
-  markers: markerService,               // 可选
+  completionService: completion, // 可选
+  hoverService: hover,           // 可选
+  markers: markers,              // 可选
 );
 
 // 宿主拥有 controller 时，记得在页面销毁时 dispose。

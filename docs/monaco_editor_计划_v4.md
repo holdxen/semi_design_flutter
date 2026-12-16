@@ -42,7 +42,8 @@
 > IME 手测、扩展词/光标命令、semantic tokens 增量、inlay hint 布局占位、inline completion 回退、可编辑 diff
 > 完整功能、完整公开 API 文档与发布检查。README 已增加 Monaco 模块/限制说明，新增 `monaco_editor_release_checklist.md`
 > 与 public API smoke 测试；新增 `tool/monaco_ci.sh` 串行执行 monaco 测试、analyze 与 benchmark，
-> 并为 benchmark 加入回归阈值断言；README 增加快速使用示例，新增 IME 手测清单。
+> 并为 benchmark 加入回归阈值断言；README 增加快速使用示例，新增 IME 手测清单；barrel 最终补齐
+> `EditorDecoration`/`EditorScrollState`/`SyntaxHighlighter` 等视图扩展导出，API 文档公开扩展点已按现状校对。
 > 测试 **986 passed / 118 skipped**。
 
 ---

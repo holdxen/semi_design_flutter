@@ -278,16 +278,15 @@ class SemiCodeEditor extends StatefulWidget {
   但只读/禁用导致的拒绝返回 `false`。
 - 快捷键注册扩展点：M11 已提供 `MonacoEditorController.registerCommand` 与 `SemiCodeEditor.extraKeybindings`，以及 `Monaco.addKeybindingRule(s)` facade。
 
-## 7. 后续里程碑的公开扩展点（方向，不冻结签名）
+## 7. 公开扩展点（当前实现）
 
-- **装饰**：`controller.addDecoration` / `removeDecoration`，类型沿用或扩展 `EditorDecoration`；
-  需要 glyph margin、overview ruler 信息时在 M6 增加。
-- **模型/语言服务**：`TextModelService`（URI 模型管理）、`MarkerService`、语言 provider 注册表，
-  在 M7 通过新 barrel 导出；LSP 适配器单独成层，不塞进 controller。
-- **查找**：`controller.find(...)` / `FindController` 或命令 + 宿主 API；M4 定稿。
-- **Diff**：`SemiDiffEditor` 保持只读；M11 新增基础 `EditableDiffEditor`（双 controller、实时 diff、变更行着色），完整块接受/拒绝仍在进行。
-- **主题**：`SemiCodeTheme` 保留；M11 增加 `defineTheme`/`setTheme` 风格 API 时另起文档，不与
-  现有 `SemiCodeTheme` 混用。
+- **装饰**：`SemiCodeEditor.decorations` 接收宿主 `EditorDecoration` 列表，与 marker/find/link 等内置装饰合并；`EditorDecoration` 已从 barrel 导出。`controller.addDecoration` 暂未提供，宿主可自行维护装饰列表并传入。
+- **模型/语言服务**：`MonacoModelService`、`LanguageFeatureRegistry`、hover/completion/signature/snippet/navigation/symbol/rename/formatting/code action/marker/semantic tokens/inlay hint/code lens/link/color/inline completion 服务均从 barrel 导出；LSP 适配器未实现。
+- **查找**：`FindController` 导出；查找栏由 `SemiCodeEditor` 内置。
+- **Diff**：`SemiDiffEditor` 保持只读完整对比；`EditableDiffEditor` 提供双 controller、实时 diff、hunk 采用左/右侧的基础可编辑 diff；spacer、隐藏未变更区域、块内联控件未实现。
+- **快捷键**：`MonacoEditorController.registerCommand`、`SemiCodeEditor.extraKeybindings`、`KeybindingRule`/`EditorKeyChord`/`EditorKey` 导出；`Monaco.addKeybindingRule(s)` facade 可集中管理。
+- **主题**：`SemiCodeTheme` 保留；`defineTheme`/`setTheme` 风格 API 未提供，宿主直接构造 `SemiCodeTheme`。
+- **Editor 视图 API**：`EditorScrollState`、`SyntaxHighlighter`/`SyntaxSpan`、`MonacoContentWidget`、`MonacoOverlayWidget`、`EditorGlyphMarker` 均从 barrel 导出。
 
 ## 8. 实现/测试契约
 

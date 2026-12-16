@@ -14,7 +14,9 @@ import '../../controller/monaco_editor_controller.dart';
 import '../../editor_view/editor_decoration.dart';
 import '../../editor_view/editor_scroll_state.dart';
 import '../../editor_view/semi_code_editor.dart';
+import '../../editor_view/monaco_content_widget.dart';
 import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
+import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'diff_theme.dart';
 import 'diff_view_model.dart';
@@ -153,9 +155,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   }
 
   void _applyHunk({required bool fromOriginal}) {
-    if (_changes.isEmpty) return;
-    if (_hunkIndex < 0 || _hunkIndex >= _changes.length) return;
-    final DetailedLineRangeMapping change = _changes[_hunkIndex];
+    _applyChangeAt(_hunkIndex, fromOriginal: fromOriginal);
+  }
+
+  void _applyChangeAt(int index, {required bool fromOriginal}) {
+    if (index < 0 || index >= _changes.length) return;
+    final DetailedLineRangeMapping change = _changes[index];
     final MonacoEditorController source =
         fromOriginal ? widget.originalController : widget.modifiedController;
     final MonacoEditorController destination =
@@ -179,6 +184,53 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       ...destinationLines.skip(end),
     ];
     destination.value = _joinText(destination.value, next);
+  }
+
+  List<MonacoContentWidget> _buildInlineHunkWidgets({
+    required bool originalSide,
+    required SemiDiffTheme diffTheme,
+  }) {
+    final List<MonacoContentWidget> result = <MonacoContentWidget>[];
+    for (int i = 0; i < _changes.length; i++) {
+      final DetailedLineRangeMapping change = _changes[i];
+      final int line = originalSide
+          ? change.original.startLineNumber
+          : change.modified.startLineNumber;
+      result.add(MonacoContentWidget(
+        id: 'editable-diff-inline-$i-${originalSide ? 'original' : 'modified'}',
+        position: Position(line, 1),
+        builder: (BuildContext context) => GestureDetector(
+          key: ValueKey<String>(
+            'editable-diff-inline-${originalSide ? 'original' : 'modified'}-$i',
+          ),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _applyChangeAt(i, fromOriginal: originalSide),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            color: widget.theme.colors.background.withValues(alpha: 0.9),
+            child: Text(
+              originalSide ? '→' : '←',
+              style: TextStyle(
+                color: originalSide
+                    ? diffTheme.removedText.withValues(alpha: 1)
+                    : diffTheme.insertedText.withValues(alpha: 1),
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ),
+      ));
+    }
+    return result;
+  }
+
+  void _acceptAll({required bool fromOriginal}) {
+    if (fromOriginal) {
+      widget.modifiedController.value = widget.originalController.value;
+    } else {
+      widget.originalController.value = widget.modifiedController.value;
+    }
   }
 
   void _stepHunk(int delta) {
@@ -227,6 +279,10 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                 () => _applyHunk(fromOriginal: true)),
             action('editable-diff-accept-right', '采用右侧',
                 () => _applyHunk(fromOriginal: false)),
+            action('editable-diff-all-left', '全部左侧',
+                () => _acceptAll(fromOriginal: true)),
+            action('editable-diff-all-right', '全部右侧',
+                () => _acceptAll(fromOriginal: false)),
           ],
         ],
       ),
@@ -251,6 +307,10 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                   options: widget.options,
                   scrollState: _scroll,
                   decorations: _originalDecorations,
+                  contentWidgets: _buildInlineHunkWidgets(
+                    originalSide: true,
+                    diffTheme: diffTheme,
+                  ),
                 ),
               ),
               Container(width: 1, color: diffTheme.border),
@@ -261,6 +321,10 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                   options: widget.options,
                   scrollState: _scroll,
                   decorations: _modifiedDecorations,
+                  contentWidgets: _buildInlineHunkWidgets(
+                    originalSide: false,
+                    diffTheme: diffTheme,
+                  ),
                 ),
               ),
             ],
