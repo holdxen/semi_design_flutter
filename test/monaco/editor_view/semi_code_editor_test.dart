@@ -14,6 +14,7 @@ import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controll
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_glyph_margin.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_minimap.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scrollbar.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/syntax_highlighter.dart';
@@ -736,6 +737,11 @@ void main() {
       find.byKey(const ValueKey<String>('monaco-minimap')),
       findsOneWidget,
     );
+    final EditorMinimap minimap = tester.widget<EditorMinimap>(
+      find.byType(EditorMinimap),
+    );
+    expect(minimap.width, greaterThanOrEqualTo(40));
+    expect(minimap.width, lessThanOrEqualTo(120));
 
     controller.options = controller.options.copyWith(minimap: false);
     await tester.pump();
@@ -2385,6 +2391,25 @@ void inputTests() {
     expect(matches, hasLength(2));
     expect(matches.first.color.toARGB32(), 0x1A006400);
     expect(matches.first.borderColor?.toARGB32(), 0xFFB9B9B9);
+  });
+
+  testWidgets('row text style uses CSS line-height half-leading', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
+    await tester.pump();
+    final EditorLineWidget row = tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .first;
+    expect(row.style.fontSize, isNotNull);
+    expect(
+      row.style.height! * row.style.fontSize!,
+      closeTo(row.lineHeight, 0.01),
+    );
   });
 
   testWidgets('global setTheme updates chrome and token colors together', (

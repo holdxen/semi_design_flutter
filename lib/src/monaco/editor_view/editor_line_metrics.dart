@@ -20,8 +20,7 @@
 import 'dart:io' show Platform;
 
 /// 1:1: `GOLDEN_LINE_HEIGHT_RATIO`.
-double get goldenLineHeightRatio =>
-    Platform.isMacOS ? 1.5 : 1.35;
+double get goldenLineHeightRatio => Platform.isMacOS ? 1.5 : 1.35;
 
 /// 1:1: `MINIMUM_LINE_HEIGHT`.
 const double minimumLineHeight = 8;
@@ -99,7 +98,8 @@ class EditorLineMetrics {
     );
     return EditorLineMetrics(
       fontSize: fontSize * zoomLevelMultiplier,
-      lineHeight: resolved,
+      // 1:1: `FontInfo` does `opts.lineHeight | 0` after applying zoom.
+      lineHeight: resolved.floorToDouble(),
       charWidth: measuredCharWidth,
       letterSpacing: letterSpacing,
     );
@@ -166,6 +166,7 @@ class EditorLineMetrics {
       Object.hash(fontSize, lineHeight, charWidth, letterSpacing);
 
   @override
-  String toString() => 'EditorLineMetrics(fontSize: $fontSize, '
+  String toString() =>
+      'EditorLineMetrics(fontSize: $fontSize, '
       'lineHeight: $lineHeight, charWidth: $charWidth)';
 }

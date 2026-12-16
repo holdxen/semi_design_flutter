@@ -496,8 +496,12 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   /// 1:1: `LineNumbersOverlay`'s digits-based width.
   ///
   /// `max(digits, lineNumbersMinChars) * maxDigitWidth + padding`.
+  ///
+  /// The trailing space covers `lineDecorationsWidth` (10px) plus the folding
+  /// controls column (16px); with the default padding of 12 that is 26px.
   double _gutterWidth() {
     final int digits = _document.getLineCount().toString().length;
+    final int digitCount = digits < 5 ? 5 : digits;
     final ({String family, List<String> fallback}) resolved =
         resolveMonacoFontFamily(
           widget.fontFamily ?? MonacoEditorOptions.defaults.fontFamily,
@@ -511,9 +515,11 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       fontFamily: resolved.family,
       fontFamilyFallback: resolved.fallback.isEmpty ? null : resolved.fallback,
     );
-    final double width = digits * perDigit + widget.lineNumberPadding * 2;
+    final double width = digitCount * perDigit + _gutterTrailingWidth;
     return width < widget.minGutterWidth ? widget.minGutterWidth : width;
   }
+
+  double get _gutterTrailingWidth => widget.lineNumberPadding * 2 + 2;
 
   @override
   Widget build(BuildContext context) {
@@ -536,7 +542,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               metrics: _metrics,
               scroll: _scroll,
               width: gutterWidth,
-              padding: widget.lineNumberPadding,
+              padding: _gutterTrailingWidth,
               colors: _theme.colors,
               textStyle: _textStyle,
               viewModel: _viewModel,

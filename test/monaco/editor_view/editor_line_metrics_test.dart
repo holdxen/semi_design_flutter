@@ -15,14 +15,18 @@ void main() {
       // Assert against the platform's own ratio so the test is portable — the
       // two Monaco values give different results for most font sizes.
       final double ratio = goldenLineHeightRatio;
-      expect(resolveLineHeight(fontSize: 12, lineHeight: 0),
-          (12 * ratio).roundToDouble(),
-          reason: '12 * $ratio');
+      expect(
+        resolveLineHeight(fontSize: 12, lineHeight: 0),
+        (12 * ratio).roundToDouble(),
+        reason: '12 * $ratio',
+      );
     });
 
     test('null behaves like 0', () {
-      expect(resolveLineHeight(fontSize: 12, lineHeight: null),
-          resolveLineHeight(fontSize: 12, lineHeight: 0));
+      expect(
+        resolveLineHeight(fontSize: 12, lineHeight: null),
+        resolveLineHeight(fontSize: 12, lineHeight: 0),
+      );
     });
 
     test('the ratio is one of the two Monaco values', () {
@@ -67,17 +71,17 @@ void main() {
   group('zoom', () {
     test('the multiplier scales the resolved height', () {
       expect(
-          resolveLineHeight(
-              fontSize: 14, lineHeight: 20, zoomLevelMultiplier: 2),
-          40);
+        resolveLineHeight(fontSize: 14, lineHeight: 20, zoomLevelMultiplier: 2),
+        40,
+      );
     });
 
     test('the multiplier applies after the minimum clamp', () {
       // 8 minimum, then doubled.
       expect(
-          resolveLineHeight(
-              fontSize: 1, lineHeight: 0, zoomLevelMultiplier: 2),
-          16);
+        resolveLineHeight(fontSize: 1, lineHeight: 0, zoomLevelMultiplier: 2),
+        16,
+      );
     });
   });
 
@@ -94,11 +98,29 @@ void main() {
       expect(m.charWidth, 8);
     });
 
+    test('zoomed line height truncates like FontInfo', () {
+      final EditorLineMetrics m = EditorLineMetrics.resolve(
+        fontSize: 14,
+        lineHeight: 21,
+        measuredCharWidth: 8,
+        zoomLevelMultiplier: 1.1,
+      );
+      expect(m.lineHeight, 23);
+    });
+
     test('geometry equality ignores fontSize and letterSpacing', () {
       const EditorLineMetrics a = EditorLineMetrics(
-          fontSize: 14, lineHeight: 20, charWidth: 8, letterSpacing: 0);
+        fontSize: 14,
+        lineHeight: 20,
+        charWidth: 8,
+        letterSpacing: 0,
+      );
       const EditorLineMetrics b = EditorLineMetrics(
-          fontSize: 15, lineHeight: 20, charWidth: 8, letterSpacing: 1);
+        fontSize: 15,
+        lineHeight: 20,
+        charWidth: 8,
+        letterSpacing: 1,
+      );
 
       expect(a.sameGeometry(b), isTrue);
       expect(a == b, isFalse);
@@ -106,27 +128,45 @@ void main() {
 
     test('geometry equality is false when the height differs', () {
       const EditorLineMetrics a = EditorLineMetrics(
-          fontSize: 14, lineHeight: 20, charWidth: 8, letterSpacing: 0);
+        fontSize: 14,
+        lineHeight: 20,
+        charWidth: 8,
+        letterSpacing: 0,
+      );
       const EditorLineMetrics b = EditorLineMetrics(
-          fontSize: 14, lineHeight: 21, charWidth: 8, letterSpacing: 0);
+        fontSize: 14,
+        lineHeight: 21,
+        charWidth: 8,
+        letterSpacing: 0,
+      );
       expect(a.sameGeometry(b), isFalse);
     });
   });
 
   group('visible row window', () {
     const EditorLineMetrics metrics = EditorLineMetrics(
-        fontSize: 14, lineHeight: 20, charWidth: 8, letterSpacing: 0);
+      fontSize: 14,
+      lineHeight: 20,
+      charWidth: 8,
+      letterSpacing: 0,
+    );
 
     test('the first row contains the scroll offset', () {
       final range = metrics.visibleRowRange(
-          scrollTop: 0, viewportHeight: 100, totalLines: 1000);
+        scrollTop: 0,
+        viewportHeight: 100,
+        totalLines: 1000,
+      );
       expect(range.startLineNumber, 1);
       expect(range.endLineNumber, 5, reason: '100px / 20px, inclusive');
     });
 
     test('scrolling by a partial row still includes it', () {
       final range = metrics.visibleRowRange(
-          scrollTop: 10, viewportHeight: 40, totalLines: 1000);
+        scrollTop: 10,
+        viewportHeight: 40,
+        totalLines: 1000,
+      );
       // 10/20 = 0.5 -> first row 1; (10+40)/20 = 2.5 -> ceil 3.
       expect(range.startLineNumber, 1);
       expect(range.endLineNumber, 3);
@@ -134,35 +174,50 @@ void main() {
 
     test('scrolling a whole row advances the window', () {
       final range = metrics.visibleRowRange(
-          scrollTop: 20, viewportHeight: 40, totalLines: 1000);
+        scrollTop: 20,
+        viewportHeight: 40,
+        totalLines: 1000,
+      );
       expect(range.startLineNumber, 2);
       expect(range.endLineNumber, 3);
     });
 
     test('the window clamps to the document end', () {
       final range = metrics.visibleRowRange(
-          scrollTop: 380, viewportHeight: 100, totalLines: 20);
+        scrollTop: 380,
+        viewportHeight: 100,
+        totalLines: 20,
+      );
       expect(range.startLineNumber, 20);
       expect(range.endLineNumber, 20);
     });
 
     test('a document shorter than the viewport shows every line', () {
       final range = metrics.visibleRowRange(
-          scrollTop: 0, viewportHeight: 200, totalLines: 3);
+        scrollTop: 0,
+        viewportHeight: 200,
+        totalLines: 3,
+      );
       expect(range.startLineNumber, 1);
       expect(range.endLineNumber, 3);
     });
 
     test('an empty document reports a single row', () {
       final range = metrics.visibleRowRange(
-          scrollTop: 0, viewportHeight: 100, totalLines: 0);
+        scrollTop: 0,
+        viewportHeight: 100,
+        totalLines: 0,
+      );
       expect(range.startLineNumber, 1);
       expect(range.endLineNumber, 1);
     });
 
     test('a negative scroll offset is clamped away', () {
       final range = metrics.visibleRowRange(
-          scrollTop: -50, viewportHeight: 40, totalLines: 100);
+        scrollTop: -50,
+        viewportHeight: 40,
+        totalLines: 100,
+      );
       expect(range.startLineNumber, 1);
       expect(range.endLineNumber, greaterThanOrEqualTo(1));
     });
@@ -170,7 +225,11 @@ void main() {
 
   group('geometry helpers', () {
     const EditorLineMetrics metrics = EditorLineMetrics(
-        fontSize: 14, lineHeight: 20, charWidth: 8, letterSpacing: 0);
+      fontSize: 14,
+      lineHeight: 20,
+      charWidth: 8,
+      letterSpacing: 0,
+    );
 
     test('rowTop is zero-based on the fixed height', () {
       expect(metrics.rowTop(1), 0);
@@ -194,7 +253,11 @@ void main() {
   group('EditorLineWidget.fromMetrics', () {
     test('uses the resolved height as the row height', () {
       const EditorLineMetrics metrics = EditorLineMetrics(
-          fontSize: 14, lineHeight: 24, charWidth: 8, letterSpacing: 0);
+        fontSize: 14,
+        lineHeight: 24,
+        charWidth: 8,
+        letterSpacing: 0,
+      );
       final EditorLineWidget widget = EditorLineWidget.fromMetrics(
         line: const EditorLine(lineNumber: 1, text: 'x'),
         style: const TextStyle(fontSize: 14),

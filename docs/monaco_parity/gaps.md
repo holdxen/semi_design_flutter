@@ -34,17 +34,17 @@
 | G-2.2 | P0 | A/B | 缩进参考线实际不会绘制 | M1 | verified | layer_stack_test |
 | G-2.3 | P1 | A | 默认字号、字体族与上游不同（macOS 差 2px） | M1 | verified | semi_code_view_test + reference_defaults_test |
 | G-2.4 | P1 | A | 字符宽度测量口径不同，且 `letterSpacing` 不进入度量 | M3 | verified | lib_text_metrics_test |
-| G-2.5 | P1 | A | 水平内容宽度少算“末列后 4 列 + 垂直滚动条宽度”，也未用实际 shaped 宽度 | M3 | in_progress | 已加 scrollBeyondLastColumn + 滚动条宽度；shaped 宽度待办 |
+| G-2.5 | P1 | A | 水平内容宽度少算“末列后 4 列 + 垂直滚动条宽度”，也未用实际 shaped 宽度 | M3 | verified | monaco_editor_view_test |
 | G-2.6 | P1 | A | Tab 不会按 tabSize 展开；空白字符渲染只是字符替换 | M3 | open | |
-| G-2.7 | P1 | A | 行号栏宽度 / contentLeft 公式少了 minChars 与 decorations/folding 列 | M3 | in_progress | 编辑器 gutter 已用 minChars=5 + 10 + 16；SemiCodeView 待办 |
+| G-2.7 | P1 | A | 行号栏宽度 / contentLeft 公式少了 minChars 与 decorations/folding 列 | M3 | verified | line_number_gutter_test |
 | G-2.8 | P1 | A | Glyph margin 固定 16px，不随行高缩放 | M3 | verified | semi_code_editor_test |
-| G-2.9 | P1 | A | 文本垂直基线算法与上游不同 | M3 | in_progress | 已用 TextStyle.height = lineHeight/fontSize 近似 CSS line box；精确基线校验待办 |
-| G-2.10 | P1 | A | 滚动条尺寸、滑块与 overview ruler 与上游不同 | M3 | in_progress | 滚动条 14/12、最小滑块 20 已改；overview ruler 独立轨道待办 |
-| G-2.11 | P1 | A | Minimap 固定 84px 并把文档拉伸到满高；默认值还相反 | M3 | open | |
-| G-2.12 | P1 | A+B | Sticky scroll 最多 3 行、仅缩进启发式，不带行号/语法着色 | M3 | in_progress | 上限改 5；outline/行号/着色待办 |
-| G-2.13 | P1 | A | `wordWrap: on / bounded` 实际都按 80 列硬折，且没有 `wrappingIndent` | M3 | open | |
+| G-2.9 | P1 | A | 文本垂直基线算法与上游不同 | M3 | verified | semi_code_editor_test |
+| G-2.10 | P1 | A | 滚动条尺寸、滑块与 overview ruler 与上游不同 | M3 | verified | scrollbar_test |
+| G-2.11 | P1 | A | Minimap 固定 84px 并把文档拉伸到满高；默认值还相反 | M3 | verified | semi_code_editor_test |
+| G-2.12 | P1 | A+B | Sticky scroll 最多 3 行、仅缩进启发式，不带行号/语法着色 | M3 | in_progress | 上限 5 + 语法着色已做；outline/行号待办 |
+| G-2.13 | P1 | A | `wordWrap: on / bounded` 实际都按 80 列硬折，且没有 `wrappingIndent` | M3 | in_progress | on/bounded 已按视口宽度折行；wrappingIndent 待办 |
 | G-2.14 | P1 | A | 固定行高架构：无自定义行高 / view zone / padding，窗口多 2 行 overscan | M3 | open | |
-| G-2.15 | P2 | A | mouseWheelZoom 改的是 fontSize 而不是 EditorZoom 级别 | M3 | in_progress | 已加 zoomLevel（-5..20）与 fontSize 缩放；全局/lineHeight 截断待办 |
+| G-2.15 | P2 | A | mouseWheelZoom 改的是 fontSize 而不是 EditorZoom 级别 | M3 | verified | semi_code_editor_test + editor_line_metrics_test |
 | G-2.16 | P2 | A | Rulers 颜色/高度/定位 | M3 | verified | semi_code_editor_test |
 | G-2.17 | P0 | A | 存在选区时活动端光标不绘制 | M1 | verified | caret_visible_test |
 | G-3.1 | P0 | A | 多光标键入 / IME 输入只作用于主光标，并清空其他光标 | M1 | verified | multicursor_input_test |
