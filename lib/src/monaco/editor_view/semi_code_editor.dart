@@ -1090,8 +1090,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     }
     setState(() {
       _findVisible = true;
-      _findReplaceVisible =
-          focusReplace || (wasVisible && _findReplaceVisible);
+      _findReplaceVisible = focusReplace || (wasVisible && _findReplaceVisible);
       _findSelectionSeed = start != end
           ? Range(
               selection.startLineNumber,
@@ -1123,10 +1122,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _applyFindOptions(selectFirst: true);
       return;
     }
-    final List<Range> ranges = <Range>[
+    List<Range> ranges = <Range>[
       for (final Selection selection in _controller.selections)
         if (!selection.getRange().isEmptyRange()) selection.getRange(),
     ];
+    final FindMatch? match = _findController?.currentMatch;
+    if (_findSelectionSeed != null &&
+        ranges.length == 1 &&
+        match != null &&
+        match.range == ranges.first) {
+      ranges = <Range>[_findSelectionSeed!];
+    }
     if (ranges.isEmpty) return;
     setState(() {
       _findInSelection = true;
@@ -1222,7 +1228,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (_replaceHistoryIndex < 0) {
       next = _replaceHistory.length - 1;
     } else {
-      next = (_replaceHistoryIndex - 1 + _replaceHistory.length) %
+      next =
+          (_replaceHistoryIndex - 1 + _replaceHistory.length) %
           _replaceHistory.length;
     }
     _replaceHistoryIndex = next;
@@ -1841,6 +1848,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     final String count = _findSearchController.text.isEmpty
         ? ''
         : (total == 0 ? '无结果' : '${current < 0 ? 0 : current + 1}/$total');
+    final bool noResult = _findSearchController.text.isNotEmpty && total == 0;
     final Color fg = _theme.colors.foreground;
     final TextStyle fieldStyle = TextStyle(color: fg, fontSize: 12);
     final InputDecoration decoration = InputDecoration(
@@ -1854,8 +1862,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       color: _widgetBackground,
       elevation: 2,
       child: Container(
-        width: 460,
-        padding: const EdgeInsets.all(6),
+        width: 419,
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
         decoration: BoxDecoration(
           border: Border.all(color: fg.withValues(alpha: 0.2)),
           borderRadius: BorderRadius.circular(4),
@@ -1883,11 +1891,24 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   width: 40,
                   child: Text(
                     count,
+                    key: const ValueKey<String>('monaco-find-count'),
                     style: TextStyle(
-                      color: fg.withValues(alpha: 0.6),
+                      color: noResult
+                          ? _theme.color(
+                              'editorError.foreground',
+                              fallback: const Color(0xFFE51400),
+                            )
+                          : fg.withValues(alpha: 0.6),
                       fontSize: 11,
                     ),
                   ),
+                ),
+                _findButton(
+                  _findReplaceVisible ? '▾' : '▸',
+                  () => setState(
+                    () => _findReplaceVisible = !_findReplaceVisible,
+                  ),
+                  key: const ValueKey<String>('monaco-find-toggle-replace'),
                 ),
                 _findButton('↑', _findPrevious),
                 _findButton('↓', _findNext),
@@ -1912,24 +1933,28 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                 _findButton('×', _closeFind),
               ],
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey<String>('monaco-find-replace'),
-                    controller: _findReplaceController,
-                    focusNode: _replaceFocus,
-                    style: fieldStyle,
-                    decoration: decoration.copyWith(hintText: '替换'),
-                    onChanged: (String value) =>
-                        _findController?.setReplaceString(value),
+            if (_findReplaceVisible) ...<Widget>[
+              const SizedBox(height: 4),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey<String>('monaco-find-replace'),
+                      controller: _findReplaceController,
+                      focusNode: _replaceFocus,
+                      style: fieldStyle,
+                      decoration: decoration.copyWith(hintText: '替换'),
+                      onChanged: (String value) =>
+                          _findController?.setReplaceString(value),
+                      onSubmitted: _onReplaceSubmitted,
+                    ),
                   ),
-                ),
-                _findButton('替换', _replaceCurrent),
-                _findButton('全部', _replaceAll),
-              ],
-            ),
+                  _findButton('替换', _replaceCurrent),
+                  _findButton('全部', _replaceAll),
+                  _findButton('替换历史', _cycleReplaceHistory),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -4508,176 +4533,212 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               '${document.getLineCount()} lines of ${_controller.languageId}',
           child: Stack(
             children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (options.glyphMargin)
-                    EditorGlyphMargin(
-                      document: document,
-                      metrics: _metrics,
-                      scroll: _scroll,
-                      colors: _theme.colors,
-                      markers: widget.glyphMarkers,
-                      viewModel: _viewModel,
-                      width: _metrics.lineHeight,
-                    ),
-                  if (options.lineNumbers)
-                    EditorLineNumberGutter(
-                      document: document,
-                      metrics: _metrics,
-                      scroll: _scroll,
-                      width: gutterWidth,
-                      padding: _lineNumberPadding,
-                      colors: _theme.colors,
-                      textStyle: _textStyle,
-                      viewModel: _viewModel,
-                      lineNumberColor: _theme.color(
-                        'editorLineNumber.foreground',
-                        fallback: _theme.colors.foreground.withValues(
-                          alpha: 0.55,
+              Padding(
+                padding: EdgeInsets.only(
+                  top: _findVisible ? (_findReplaceVisible ? 80 : 40) : 0,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (options.glyphMargin)
+                      EditorGlyphMargin(
+                        document: document,
+                        metrics: _metrics,
+                        scroll: _scroll,
+                        colors: _theme.colors,
+                        markers: widget.glyphMarkers,
+                        viewModel: _viewModel,
+                        width: _metrics.lineHeight,
+                      ),
+                    if (options.lineNumbers)
+                      EditorLineNumberGutter(
+                        document: document,
+                        metrics: _metrics,
+                        scroll: _scroll,
+                        width: gutterWidth,
+                        padding: _lineNumberPadding,
+                        colors: _theme.colors,
+                        textStyle: _textStyle,
+                        viewModel: _viewModel,
+                        lineNumberColor: _theme.color(
+                          'editorLineNumber.foreground',
+                          fallback: _theme.colors.foreground.withValues(
+                            alpha: 0.55,
+                          ),
                         ),
+                        activeLineNumber: _controller.primarySelection
+                            .getPosition()
+                            .lineNumber,
+                        activeLineNumberColor: _theme.color(
+                          'editorLineNumber.activeForeground',
+                          fallback: _theme.colors.foreground,
+                        ),
+                        onLineTap: _handleGutterLineTap,
+                        wheelSensitivity: options.mouseWheelScrollSensitivity,
+                        fastScrollSensitivity: options.fastScrollSensitivity,
+                        scrollPredominantAxis: options.scrollPredominantAxis,
                       ),
-                      activeLineNumber: _controller.primarySelection
-                          .getPosition()
-                          .lineNumber,
-                      activeLineNumberColor: _theme.color(
-                        'editorLineNumber.activeForeground',
-                        fallback: _theme.colors.foreground,
-                      ),
-                      onLineTap: _handleGutterLineTap,
-                      wheelSensitivity: options.mouseWheelScrollSensitivity,
-                      fastScrollSensitivity: options.fastScrollSensitivity,
-                      scrollPredominantAxis: options.scrollPredominantAxis,
-                    ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (BuildContext context, BoxConstraints constraints) {
-                        _syncViewportWrapWidth(constraints.maxWidth);
-                        return Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          onKeyEvent: _handleFindKeyEvent,
-                          child: Stack(
-                            children: <Widget>[
-                              Positioned.fill(
-                                child: DragTarget<String>(
-                                  onWillAcceptWithDetails:
-                                      (DragTargetDetails<String> details) =>
-                                          details.data.isNotEmpty &&
-                                          !options.readOnly,
-                                  onAcceptWithDetails:
-                                      (DragTargetDetails<String> details) {
-                                        _controller.executeCommand(
-                                          'editor.action.dropText',
-                                          details.data,
-                                        );
-                                      },
-                                  builder:
-                                      (
-                                        BuildContext context,
-                                        List<String?> candidateData,
-                                        List<dynamic> rejectedData,
-                                      ) {
-                                        return Semantics(
-                                          key: const ValueKey<String>(
-                                            'monaco-editor-semantics',
-                                          ),
-                                          container: true,
-                                          textField: true,
-                                          multiline: true,
-                                          readOnly: options.readOnly,
-                                          value: _controller.value,
-                                          child: MonacoEditorView(
-                                            document: document,
-                                            controller: _controller,
-                                            metrics: _metrics,
-                                            textStyle: _textStyle,
-                                            colors: _theme.colors,
-                                            scrollState: _scroll,
-                                            showCurrentLine:
-                                                options.showCurrentLine,
-                                            showIndentGuides:
-                                                options.showIndentGuides,
-                                            tabSize: options.tabSize,
-                                            showScrollbars:
-                                                options.showScrollbars,
-                                            scrollBeyondLastLine:
-                                                options.scrollBeyondLastLine,
-                                            scrollBeyondLastColumn:
-                                                options.scrollBeyondLastColumn,
-                                            mouseWheelScrollSensitivity: options
-                                                .mouseWheelScrollSensitivity,
-                                            fastScrollSensitivity:
-                                                options.fastScrollSensitivity,
-                                            scrollPredominantAxis:
-                                                options.scrollPredominantAxis,
-                                            focusable: true,
-                                            focusNode: _focus,
-                                            autofocus: widget.autofocus,
-                                            // The editable editor subscribes to controller events itself;
-                                            // the view must not double-report selections to the host.
-                                            highlighter: widget.highlighter,
-                                            bracketColorizer: _bracketColorizer,
-                                            bracketColorPalette:
-                                                _theme.bracketPalette,
-                                            viewModel: _viewModel,
-                                            decorations: _decorations(),
-                                            showCaretWhenUnfocused: false,
-                                            onContextMenu: _showContextMenu,
-                                            rulerMarkers: _rulerMarkers(),
-                                            renderWhitespace:
-                                                options.renderWhitespace,
-                                            onZoomChange: options.mouseWheelZoom
-                                                ? _zoomBy
-                                                : null,
-                                            onHoverPosition:
-                                                widget.hoverService == null
-                                                ? null
-                                                : _onHoverPosition,
-                                            onLinkActivated:
-                                                widget.documentLinkService ==
-                                                        null &&
-                                                    widget.definitionService ==
-                                                        null
-                                                ? null
-                                                : _handleLinkActivated,
-                                            transformSpans:
-                                                widget.semanticTokensService ==
-                                                    null
-                                                ? null
-                                                : _transformSpans,
-                                            extraKeybindings:
-                                                widget.extraKeybindings,
-                                            onPreviewKeyEvent:
-                                                _handlePreviewKeyEvent,
-                                          ),
-                                        );
-                                      },
-                                ),
-                              ),
-                              if (widget.contentWidgets.isNotEmpty)
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (BuildContext context, BoxConstraints constraints) {
+                          _syncViewportWrapWidth(constraints.maxWidth);
+                          return Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onKeyEvent: _handleFindKeyEvent,
+                            child: Stack(
+                              children: <Widget>[
                                 Positioned.fill(
-                                  child: ListenableBuilder(
-                                    listenable: _scroll,
+                                  child: DragTarget<String>(
+                                    onWillAcceptWithDetails:
+                                        (DragTargetDetails<String> details) =>
+                                            details.data.isNotEmpty &&
+                                            !options.readOnly,
+                                    onAcceptWithDetails:
+                                        (DragTargetDetails<String> details) {
+                                          _controller.executeCommand(
+                                            'editor.action.dropText',
+                                            details.data,
+                                          );
+                                        },
                                     builder:
-                                        (BuildContext context, Widget? child) {
-                                          return Stack(
-                                            clipBehavior: Clip.hardEdge,
-                                            children: <Widget>[
-                                              for (final MonacoContentWidget
-                                                  contentWidget
-                                                  in widget.contentWidgets)
-                                                _buildContentWidget(
-                                                  contentWidget,
-                                                ),
-                                            ],
+                                        (
+                                          BuildContext context,
+                                          List<String?> candidateData,
+                                          List<dynamic> rejectedData,
+                                        ) {
+                                          return Semantics(
+                                            key: const ValueKey<String>(
+                                              'monaco-editor-semantics',
+                                            ),
+                                            container: true,
+                                            textField: true,
+                                            multiline: true,
+                                            readOnly: options.readOnly,
+                                            value: _controller.value,
+                                            child: MonacoEditorView(
+                                              document: document,
+                                              controller: _controller,
+                                              metrics: _metrics,
+                                              textStyle: _textStyle,
+                                              colors: _theme.colors,
+                                              scrollState: _scroll,
+                                              showCurrentLine:
+                                                  options.showCurrentLine,
+                                              showIndentGuides:
+                                                  options.showIndentGuides,
+                                              tabSize: options.tabSize,
+                                              showScrollbars:
+                                                  options.showScrollbars,
+                                              scrollBeyondLastLine:
+                                                  options.scrollBeyondLastLine,
+                                              scrollBeyondLastColumn: options
+                                                  .scrollBeyondLastColumn,
+                                              mouseWheelScrollSensitivity: options
+                                                  .mouseWheelScrollSensitivity,
+                                              fastScrollSensitivity:
+                                                  options.fastScrollSensitivity,
+                                              scrollPredominantAxis:
+                                                  options.scrollPredominantAxis,
+                                              focusable: true,
+                                              focusNode: _focus,
+                                              autofocus: widget.autofocus,
+                                              // The editable editor subscribes to controller events itself;
+                                              // the view must not double-report selections to the host.
+                                              highlighter: widget.highlighter,
+                                              bracketColorizer:
+                                                  _bracketColorizer,
+                                              bracketColorPalette:
+                                                  _theme.bracketPalette,
+                                              viewModel: _viewModel,
+                                              decorations: _decorations(),
+                                              showCaretWhenUnfocused: false,
+                                              onContextMenu: _showContextMenu,
+                                              rulerMarkers: _rulerMarkers(),
+                                              renderWhitespace:
+                                                  options.renderWhitespace,
+                                              onZoomChange:
+                                                  options.mouseWheelZoom
+                                                  ? _zoomBy
+                                                  : null,
+                                              onHoverPosition:
+                                                  widget.hoverService == null
+                                                  ? null
+                                                  : _onHoverPosition,
+                                              onLinkActivated:
+                                                  widget.documentLinkService ==
+                                                          null &&
+                                                      widget.definitionService ==
+                                                          null
+                                                  ? null
+                                                  : _handleLinkActivated,
+                                              transformSpans:
+                                                  widget.semanticTokensService ==
+                                                      null
+                                                  ? null
+                                                  : _transformSpans,
+                                              extraKeybindings:
+                                                  widget.extraKeybindings,
+                                              onPreviewKeyEvent:
+                                                  _handlePreviewKeyEvent,
+                                            ),
                                           );
                                         },
                                   ),
                                 ),
-                              if (_inlayHints.isNotEmpty)
-                                Positioned.fill(
-                                  child: IgnorePointer(
+                                if (widget.contentWidgets.isNotEmpty)
+                                  Positioned.fill(
+                                    child: ListenableBuilder(
+                                      listenable: _scroll,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            Widget? child,
+                                          ) {
+                                            return Stack(
+                                              clipBehavior: Clip.hardEdge,
+                                              children: <Widget>[
+                                                for (final MonacoContentWidget
+                                                    contentWidget
+                                                    in widget.contentWidgets)
+                                                  _buildContentWidget(
+                                                    contentWidget,
+                                                  ),
+                                              ],
+                                            );
+                                          },
+                                    ),
+                                  ),
+                                if (_inlayHints.isNotEmpty)
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: ListenableBuilder(
+                                        listenable: _scroll,
+                                        builder:
+                                            (
+                                              BuildContext context,
+                                              Widget? child,
+                                            ) {
+                                              return Stack(
+                                                clipBehavior: Clip.hardEdge,
+                                                children: <Widget>[
+                                                  for (
+                                                    int i = 0;
+                                                    i < _inlayHints.length;
+                                                    i++
+                                                  )
+                                                    _buildInlayHint(
+                                                      i,
+                                                      _inlayHints[i],
+                                                    ),
+                                                ],
+                                              );
+                                            },
+                                      ),
+                                    ),
+                                  ),
+                                if (_codeLenses.isNotEmpty)
+                                  Positioned.fill(
                                     child: ListenableBuilder(
                                       listenable: _scroll,
                                       builder:
@@ -4690,237 +4751,219 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                               children: <Widget>[
                                                 for (
                                                   int i = 0;
-                                                  i < _inlayHints.length;
+                                                  i < _codeLenses.length;
                                                   i++
                                                 )
-                                                  _buildInlayHint(
+                                                  _buildCodeLens(
                                                     i,
-                                                    _inlayHints[i],
+                                                    _codeLenses[i],
                                                   ),
                                               ],
                                             );
                                           },
                                     ),
                                   ),
-                                ),
-                              if (_codeLenses.isNotEmpty)
-                                Positioned.fill(
-                                  child: ListenableBuilder(
-                                    listenable: _scroll,
-                                    builder:
-                                        (BuildContext context, Widget? child) {
-                                          return Stack(
-                                            clipBehavior: Clip.hardEdge,
-                                            children: <Widget>[
-                                              for (
-                                                int i = 0;
-                                                i < _codeLenses.length;
-                                                i++
-                                              )
-                                                _buildCodeLens(
-                                                  i,
-                                                  _codeLenses[i],
-                                                ),
-                                            ],
-                                          );
-                                        },
-                                  ),
-                                ),
-                              if (_hover != null)
-                                Positioned.fill(
-                                  child: Stack(
-                                    children: <Widget>[_buildHoverOverlay()],
-                                  ),
-                                ),
-                              if (_inlineCompletion != null)
-                                Positioned.fill(
-                                  child: Stack(
-                                    children: <Widget>[
-                                      _buildInlineCompletionOverlay(),
-                                    ],
-                                  ),
-                                ),
-                              if (_suggestVisible)
-                                Positioned.fill(
-                                  child: Stack(
-                                    children: <Widget>[_buildSuggestOverlay()],
-                                  ),
-                                ),
-                              if (_signatureHelp != null)
-                                Positioned.fill(
-                                  child: Stack(
-                                    children: <Widget>[
-                                      _buildSignatureHelpOverlay(),
-                                    ],
-                                  ),
-                                ),
-                              if (_symbolPickerVisible)
-                                Positioned.fill(
-                                  child: Stack(
-                                    children: <Widget>[
-                                      _buildSymbolPickerOverlay(),
-                                    ],
-                                  ),
-                                ),
-                              if (_locationPickerVisible)
-                                Positioned.fill(
-                                  child: Stack(
-                                    children: <Widget>[
-                                      _buildLocationPickerOverlay(),
-                                    ],
-                                  ),
-                                ),
-                              if (_codeActionPickerVisible)
-                                Positioned.fill(
-                                  child: Stack(
-                                    children: <Widget>[
-                                      _buildCodeActionPickerOverlay(),
-                                    ],
-                                  ),
-                                ),
-                              if (options.rulers.isNotEmpty)
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: ListenableBuilder(
-                                      listenable: _scroll,
-                                      builder:
-                                          (
-                                            BuildContext context,
-                                            Widget? child,
-                                          ) {
-                                            return CustomPaint(
-                                              key: const ValueKey<String>(
-                                                'monaco-rulers',
-                                              ),
-                                              painter: _RulerPainter(
-                                                rulers: options.rulers,
-                                                charWidth: _metrics.charWidth,
-                                                scrollLeft: _scroll.scrollLeft,
-                                                scrollTop: _scroll.scrollTop,
-                                                contentHeight:
-                                                    _scroll.contentHeight,
-                                                color: _theme.color(
-                                                  'editorRuler.foreground',
-                                                  fallback: _theme
-                                                      .colors
-                                                      .foreground
-                                                      .withValues(alpha: 0.14),
-                                                ),
-                                              ),
-                                            );
-                                          },
+                                if (_hover != null)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[_buildHoverOverlay()],
                                     ),
                                   ),
-                                ),
-                              if (options.placeholder != null &&
-                                  options.placeholder!.isNotEmpty &&
-                                  _controller.value.isEmpty)
-                                Positioned(
-                                  left: 8,
-                                  top: 6,
-                                  child: IgnorePointer(
-                                    child: Text(
-                                      options.placeholder!,
-                                      style: _textStyle.copyWith(
-                                        color: _theme.colors.foreground
-                                            .withValues(alpha: 0.4),
+                                if (_inlineCompletion != null)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildInlineCompletionOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (_suggestVisible)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildSuggestOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (_signatureHelp != null)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildSignatureHelpOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (_symbolPickerVisible)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildSymbolPickerOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (_locationPickerVisible)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildLocationPickerOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (_codeActionPickerVisible)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildCodeActionPickerOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (options.rulers.isNotEmpty)
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: ListenableBuilder(
+                                        listenable: _scroll,
+                                        builder:
+                                            (
+                                              BuildContext context,
+                                              Widget? child,
+                                            ) {
+                                              return CustomPaint(
+                                                key: const ValueKey<String>(
+                                                  'monaco-rulers',
+                                                ),
+                                                painter: _RulerPainter(
+                                                  rulers: options.rulers,
+                                                  charWidth: _metrics.charWidth,
+                                                  scrollLeft:
+                                                      _scroll.scrollLeft,
+                                                  scrollTop: _scroll.scrollTop,
+                                                  contentHeight:
+                                                      _scroll.contentHeight,
+                                                  color: _theme.color(
+                                                    'editorRuler.foreground',
+                                                    fallback: _theme
+                                                        .colors
+                                                        .foreground
+                                                        .withValues(
+                                                          alpha: 0.14,
+                                                        ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
                                       ),
                                     ),
                                   ),
-                                ),
-                              for (final MonacoOverlayWidget overlay
-                                  in widget.overlayWidgets)
-                                Positioned.fill(
-                                  child: Transform.translate(
-                                    offset: overlay.offset,
-                                    child: Align(
-                                      alignment: overlay.alignment,
-                                      child: KeyedSubtree(
-                                        key: ValueKey<String>(overlay.id),
-                                        child: Builder(
-                                          builder: overlay.builder,
+                                if (options.placeholder != null &&
+                                    options.placeholder!.isNotEmpty &&
+                                    _controller.value.isEmpty)
+                                  Positioned(
+                                    left: 8,
+                                    top: 6,
+                                    child: IgnorePointer(
+                                      child: Text(
+                                        options.placeholder!,
+                                        style: _textStyle.copyWith(
+                                          color: _theme.colors.foreground
+                                              .withValues(alpha: 0.4),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              if ((_inputBridge?.isDeferredComposition ??
-                                      false) &&
-                                  (_inputBridge?.preeditText.isNotEmpty ??
-                                      false))
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: ListenableBuilder(
-                                      listenable: _scroll,
-                                      builder: (
-                                        BuildContext context,
-                                        Widget? child,
-                                      ) => _buildPreeditOverlay(),
+                                for (final MonacoOverlayWidget overlay
+                                    in widget.overlayWidgets)
+                                  Positioned.fill(
+                                    child: Transform.translate(
+                                      offset: overlay.offset,
+                                      child: Align(
+                                        alignment: overlay.alignment,
+                                        child: KeyedSubtree(
+                                          key: ValueKey<String>(overlay.id),
+                                          child: Builder(
+                                            builder: overlay.builder,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              if (_findVisible)
-                                Positioned(
-                                  top: 8,
-                                  right: 8,
-                                  child: _buildFindBar(),
-                                ),
-                              if (_gotoLineVisible)
-                                Positioned(
-                                  top: 8,
-                                  left: 0,
-                                  right: 0,
-                                  child: Align(
-                                    alignment: Alignment.topCenter,
-                                    child: _buildGotoLineBar(),
-                                  ),
-                                ),
-                              if (_renameVisible)
-                                Positioned(
-                                  top: 8,
-                                  left: 0,
-                                  right: 0,
-                                  child: Align(
-                                    alignment: Alignment.topCenter,
-                                    child: _buildRenameBar(),
-                                  ),
-                                ),
-                              if (_workspaceQueryVisible)
-                                Positioned(
-                                  top: 8,
-                                  left: 0,
-                                  right: 0,
-                                  child: Align(
-                                    alignment: Alignment.topCenter,
-                                    child: _buildWorkspaceQueryBar(),
-                                  ),
-                                ),
-                              if (_contextMenuPosition != null)
-                                Positioned.fill(
-                                  child: GestureDetector(
-                                    key: const ValueKey<String>(
-                                      'monaco-context-menu-barrier',
+                                if ((_inputBridge?.isDeferredComposition ??
+                                        false) &&
+                                    (_inputBridge?.preeditText.isNotEmpty ??
+                                        false))
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: ListenableBuilder(
+                                        listenable: _scroll,
+                                        builder: (
+                                          BuildContext context,
+                                          Widget? child,
+                                        ) => _buildPreeditOverlay(),
+                                      ),
                                     ),
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: _closeContextMenu,
-                                    onSecondaryTap: _closeContextMenu,
                                   ),
-                                ),
-                              _positionedContextMenu(),
-                            ],
-                          ),
-                        );
-                      },
+                                if (_findVisible)
+                                  Positioned(
+                                    top: 0,
+                                    right: 8,
+                                    child: _buildFindBar(),
+                                  ),
+                                if (_gotoLineVisible)
+                                  Positioned(
+                                    top: 8,
+                                    left: 0,
+                                    right: 0,
+                                    child: Align(
+                                      alignment: Alignment.topCenter,
+                                      child: _buildGotoLineBar(),
+                                    ),
+                                  ),
+                                if (_renameVisible)
+                                  Positioned(
+                                    top: 8,
+                                    left: 0,
+                                    right: 0,
+                                    child: Align(
+                                      alignment: Alignment.topCenter,
+                                      child: _buildRenameBar(),
+                                    ),
+                                  ),
+                                if (_workspaceQueryVisible)
+                                  Positioned(
+                                    top: 8,
+                                    left: 0,
+                                    right: 0,
+                                    child: Align(
+                                      alignment: Alignment.topCenter,
+                                      child: _buildWorkspaceQueryBar(),
+                                    ),
+                                  ),
+                                if (_contextMenuPosition != null)
+                                  Positioned.fill(
+                                    child: GestureDetector(
+                                      key: const ValueKey<String>(
+                                        'monaco-context-menu-barrier',
+                                      ),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: _closeContextMenu,
+                                      onSecondaryTap: _closeContextMenu,
+                                    ),
+                                  ),
+                                _positionedContextMenu(),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                  if (options.minimap)
-                    EditorMinimap(
-                      document: document,
-                      scroll: _scroll,
-                      colors: _theme.colors,
-                      width: minimapWidth,
-                    ),
-                ],
+                    if (options.minimap)
+                      EditorMinimap(
+                        document: document,
+                        scroll: _scroll,
+                        colors: _theme.colors,
+                        width: minimapWidth,
+                      ),
+                  ],
+                ),
               ),
               if (options.stickyScroll)
                 Positioned(

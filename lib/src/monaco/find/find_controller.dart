@@ -54,18 +54,13 @@ class FindOptions {
       other.regex == regex;
 
   @override
-  int get hashCode => Object.hash(
-        searchString,
-        replaceString,
-        matchCase,
-        wholeWord,
-        regex,
-      );
+  int get hashCode =>
+      Object.hash(searchString, replaceString, matchCase, wholeWord, regex);
 }
 
 class FindController {
   FindController(this.editor, {FindOptions options = const FindOptions()})
-      : _options = options {
+    : _options = options {
     editor.addListener(_onEditorChanged);
     _refresh();
   }
@@ -83,15 +78,13 @@ class FindController {
   static const int _matchLimit = 20000;
 
   FindOptions get options => _options;
-  Range? get searchScope =>
-      _searchScopes != null && _searchScopes!.length == 1
+  Range? get searchScope => _searchScopes != null && _searchScopes!.length == 1
       ? _searchScopes!.first
       : null;
 
   /// Restricts matching to [scope] when non-null (find-in-selection).
-  void setSearchScope(Range? scope) => setSearchScopes(
-    scope == null ? null : <Range>[scope],
-  );
+  void setSearchScope(Range? scope) =>
+      setSearchScopes(scope == null ? null : <Range>[scope]);
 
   /// Restricts matching to the given ranges (find-in-selection with multiple
   /// cursors); null means the whole document.
@@ -113,13 +106,14 @@ class FindController {
     }
     return true;
   }
+
   List<FindMatch> get matches => List<FindMatch>.unmodifiable(_matches);
   int get matchCount => _matches.length;
   int get currentIndex => _currentIndex;
   FindMatch? get currentMatch =>
       _currentIndex >= 0 && _currentIndex < _matches.length
-          ? _matches[_currentIndex]
-          : null;
+      ? _matches[_currentIndex]
+      : null;
   bool get hasMatches => _matches.isNotEmpty;
 
   void addListener(void Function() listener) => _listeners.add(listener);
@@ -200,8 +194,9 @@ class FindController {
   }
 
   void _notify() {
-    for (final void Function() listener
-        in List<void Function()>.of(_listeners)) {
+    for (final void Function() listener in List<void Function()>.of(
+      _listeners,
+    )) {
       listener();
     }
   }
@@ -244,7 +239,9 @@ class FindController {
       _selectMatch((_currentIndex + 1) % _matches.length);
       return true;
     }
-    final int caret = _offsetOfPosition(editor.primarySelection.getStartPosition());
+    final int caret = _offsetOfPosition(
+      editor.primarySelection.getStartPosition(),
+    );
     int next = 0;
     for (int i = 0; i < _matches.length; i++) {
       final FindMatch match = _matches[i];
@@ -266,7 +263,9 @@ class FindController {
       _selectMatch((_currentIndex - 1 + _matches.length) % _matches.length);
       return true;
     }
-    final int caret = _offsetOfPosition(editor.primarySelection.getStartPosition());
+    final int caret = _offsetOfPosition(
+      editor.primarySelection.getStartPosition(),
+    );
     int previous = _matches.length - 1;
     for (int i = _matches.length - 1; i >= 0; i--) {
       final FindMatch match = _matches[i];
@@ -327,8 +326,10 @@ class FindController {
       match.range.endLineNumber,
       match.range.endColumn,
     );
-    final String replacement =
-        _expandReplacement(_options.replaceString, match.matches);
+    final String replacement = _expandReplacement(
+      _options.replaceString,
+      match.matches,
+    );
     final String newText =
         value.substring(0, start) + replacement + value.substring(end);
     final int newCaret = start + replacement.length;
@@ -364,8 +365,10 @@ class FindController {
       );
       if (start < cursor) continue;
       out.write(value.substring(cursor, start));
-      final String replacement =
-          _expandReplacement(_options.replaceString, match.matches);
+      final String replacement = _expandReplacement(
+        _options.replaceString,
+        match.matches,
+      );
       if (firstReplacementStart < 0) {
         firstReplacementStart = start;
         firstReplacementEnd = start + replacement.length;

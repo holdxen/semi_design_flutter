@@ -655,7 +655,7 @@ void main() {
     await tester.pump();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
 
@@ -674,6 +674,177 @@ void main() {
 
     controller.undo();
     expect(controller.value, 'foo bar foo');
+  });
+
+  testWidgets(
+    'find replace row is collapsed until expanded and Alt+Enter selects all',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo x foo y foo',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 500,
+              height: 240,
+              child: SemiCodeEditor(controller: controller, focusNode: focus),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-find-replace')),
+        findsNothing,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-find-search')),
+        'foo',
+      );
+      await tester.pump();
+      expect(find.text('1/3'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+      expect(controller.selections, hasLength(3));
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('monaco-find-toggle-replace')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-find-replace')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'replace Enter replaces current and Ctrl+Alt+Enter replaces all',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo foo',
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 500,
+              height: 240,
+              child: SemiCodeEditor(controller: controller, focusNode: focus),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-find-search')),
+        'foo',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-find-replace')),
+        'bar',
+      );
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(controller.value, 'bar foo');
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-find-search')),
+        'foo',
+      );
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(controller.value, 'bar bar');
+    },
+  );
+
+  testWidgets('no-result count is red and replace history is independent', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo bar',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-find-search')),
+      'foo',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-find-replace')),
+      'baz',
+    );
+    await tester.pump();
+    await tester.tap(find.text('替换'));
+    await tester.pump();
+    expect(controller.value, 'baz bar');
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-find-search')),
+      'zzz',
+    );
+    await tester.pump();
+    final Text count = tester.widget<Text>(
+      find.byKey(const ValueKey<String>('monaco-find-count')),
+    );
+    expect(count.data, '无结果');
+    expect(count.style!.color, isNot(const Color(0x00000000)));
+
+    await tester.tap(find.text('替换历史'));
+    await tester.pump();
+    final TextField replace = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('monaco-find-replace')),
+    );
+    expect(replace.controller!.text, 'baz');
   });
 
   testWidgets(
