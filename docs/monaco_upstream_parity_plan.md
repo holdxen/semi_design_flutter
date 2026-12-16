@@ -22,7 +22,8 @@
 - **M2 进展（2026-12-16，round 2）**：实现 `MonacoThemes.defineTheme` / `setTheme` / `current`（`ValueNotifier<MonacoTheme>`）与 `Monaco` facade 同名 API，自定义主题以 base theme + 任意 color id 覆盖派生；`SemiCodeTheme.fromThemeColors` 从完整 color map 构造 chrome。G-1.8 已 verified；4 套内置主题（含 HC）和主题切换数据模型测试通过。`gaps.md` 现为 **15 verified / 63 open，M2 剩余 8**。
 - **M2 进展（2026-12-16，round 3）**：光标 `editorCursor.foreground`、行号 `editorLineNumber.foreground` 与活动行号 `editorLineNumber.activeForeground`、滚动条 `scrollbarSlider.*` 三态色、minimap `minimapSlider.background`、`SemiCodeTheme.fromColors` 的选区/当前行/缩进参考线默认值、sticky scroll 背景（`editorStickyScroll.background`，无边框）均接入主题键（G-1.3/1.6/1.9/1.10）。`gaps.md` 现为 **19 verified / 59 open，M2 剩余 4**。
 - **M2 进展（2026-12-16，round 4）**：semantic token 改为按主题 `semanticTokenColors` 着色（内置 vs/vs-dark/hc-black 映射，未定义类型不再被硬编码覆盖）；新增括号匹配高亮（`editorBracketMatch.*` + 结构配对扫描 + 新 `bracketMatch` 装饰）；G-1.4/1.5/1.11 已 verified。`gaps.md` 现为 **22 verified / 56 open，M2 剩余 1**。
-- **M2 下一步**：G-1.7：让 widget 监听全局主题并在切换时同时更新 chrome 与 token 主题（highlighter 重建/替换）；完成后 M2 即可收尾进入 M3。
+- **M2 完成（2026-12-16，round 5）**：G-1.7：`SemiCodeEditor` / `SemiCodeView` 默认跟随 `MonacoThemes.current` 并在切换时重测字体/重绘（显式传入 `theme` 时保持固定）；`SyntaxHighlighter` 支持原地 `retheme`，`TextMateCodeTheme` 监听全局主题重建 grammar/colorMap 并通知 highlighter；`MonacoTheme.textMateTheme` 默认跟随全局主题。测试验证 `setTheme('vs-dark')` 同时把编辑器背景从 `#FFFFFE` 切到 `#1E1E1E`、关键字色从 `#0000FF` 切到 `#569CD6`。`gaps.md` 现为 **23 verified / 55 open，M2 全部 gap 关闭**。
+- **下一步**：进入 M3（字体度量、布局、滚动条、minimap、sticky scroll、view zone 等）。
 
 ## 已确认的决策（2026-12-16）
 
