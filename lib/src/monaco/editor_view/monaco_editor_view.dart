@@ -1061,11 +1061,19 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         viewModel != null && row >= 1 && row <= viewModel.viewLineCount
         ? viewModel.getLine(row).indent
         : 0;
+    final int maxDisplay =
+        indent +
+        visualColumnForRawIndex(rowText, rowText.length, widget.tabSize);
     final int displayColumn = (contentX / metrics.charWidth).floor().clamp(
       0,
-      indent + rowText.length,
+      maxDisplay,
     );
-    final int column = (displayColumn - indent).clamp(0, rowText.length) + 1;
+    final int rawIndex = rawIndexForVisualColumn(
+      rowText,
+      (displayColumn - indent).clamp(0, maxDisplay),
+      widget.tabSize,
+    );
+    final int column = rawIndex + 1;
 
     final Position modelPosition = viewModel == null
         ? Position(row, column)
@@ -1210,8 +1218,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           final ViewModel? viewModel = widget.viewModel;
           if (viewModel != null &&
               entry.key >= 1 &&
-              entry.key <= viewModel.viewLineCount &&
-              viewModel.getLine(entry.key).indent > 0) {
+              entry.key <= viewModel.viewLineCount) {
+            final ViewLine viewLine = viewModel.getLine(entry.key);
+            if (viewLine.indent > 0 || viewLine.content.contains('\t')) {
+              _needsExactColumns = true;
+            }
+          } else if (entry.key >= 1 &&
+              entry.key <= widget.document.getLineCount() &&
+              widget.document.getLineContent(entry.key).contains('\t')) {
             _needsExactColumns = true;
           }
         }

@@ -724,6 +724,38 @@ void main() {
     );
   });
 
+  testWidgets('tabs expand to tab stops even without whitespace rendering', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '\tX',
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
+    await tester.pump();
+    final EditorLineWidget row = tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .first;
+    expect(row.line.text, '    X');
+  });
+
+  testWidgets(
+    'renderWhitespace selection only marks whitespace in selections',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a b c',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[Selection(1, 2, 1, 4)]);
+      await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
+      await tester.pump();
+      final EditorLineWidget row = tester
+          .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+          .first;
+      expect(row.line.text, 'a·b c');
+    },
+  );
+
   testWidgets('minimap is shown only when the option is enabled', (
     WidgetTester tester,
   ) async {

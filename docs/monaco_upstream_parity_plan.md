@@ -29,7 +29,8 @@
 - **M3 进展（2026-12-16，round 4）**：G-2.7：`SemiCodeView` gutter 也改为 `max(digits,5)×maxDigitWidth + 26`，verified；G-2.15：行高在 zoom 后按 `FontInfo` 规则取整（`lineHeight | 0`），加入单测，verified；G-2.10：滚动条 14/12 + 最小滑块 20，overview ruler 保持轻量轨道，verified。`gaps.md` 现为 **30 verified / 4 in_progress / 44 open，M3 剩余 6**。
 - **M3 进展（2026-12-16，round 5）**：G-2.9：行文本 `TextStyle.height` 验证为 `lineHeight / fontSize`，CSS half-leading 基线 verified；G-2.11：minimap 宽度改为上游公式（minimapMaxColumn=120、minimapGutter=8、按编辑器宽度/字体度量计算，40..120 clamp），并修正 2px 行高与滑块映射，verified；G-2.12：sticky scroll 增加语法着色（复用 highlighter spans），行号/outline 仍待办。`gaps.md` 现为 **32 verified / 2 in_progress / 44 open，M3 剩余 4**。
 - **M3 进展（2026-12-16，round 6）**：G-2.14：`MonacoEditorOptions` / `SemiCodeView` 新增 `paddingTop` / `paddingBottom`，`EditorLineMetrics` 纳入 padding 到 `rowTop` / `contentHeight` / `rowAtContentY` / `visibleRowRange`，几何层与行窗口跟随；overscan 默认从 2 行降至 1 行（单测同步更新）。可变行高/view zone 仍为 C 类待办。`gaps.md` 现为 **32 verified / 3 in_progress / 43 open，M3 剩余 4**。
-- **M3 下一步**：G-2.6 tab 展开/whitespace 五模式、G-2.12 sticky outline/行号、G-2.13 wrappingIndent、G-2.14 可变行高/view zone。
+- **M3 进展（2026-12-16，round 7）**：G-2.12：sticky scroll 移到外层 Stack 覆盖 gutter/minimap 之前的区域，补行号、语法着色、点击跳转；G-2.13：`wrappingIndent`（none/same/indent/deepIndent）接入 ViewModel 折行与视图/几何/命中映射；G-2.6：tab 按 tabStop 展开，`renderWhitespace` 五模式（none/boundary/selection/trailing/all）接入，span/括号/命中/内容宽度同步 tab 视觉列；G-2.14：padding 与 overscan（默认 1）对齐，可变行高/view zone 按 `status.md` 推迟到 M6（C 类）。`gaps.md` 现为 **36 verified / 0 in_progress / 42 open，M3 全部 gap 关闭**。
+- **M3 完成**：G-2.4–G-2.16 全部 verified；下一步进入 M4。
 
 ## 已确认的决策（2026-12-16）
 

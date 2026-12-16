@@ -21,8 +21,9 @@ int rawIndexForVisualColumn(String text, int visualColumn, int tabSize) {
   final int target = visualColumn < 0 ? 0 : visualColumn;
   int column = 0;
   for (int i = 0; i < text.length; i++) {
-    final int width =
-        text.codeUnitAt(i) == 0x09 ? _tabWidth(column, tabSize) : 1;
+    final int width = text.codeUnitAt(i) == 0x09
+        ? _tabWidth(column, tabSize)
+        : 1;
     if (target < column + width) return i;
     column += width;
     if (target == column) return i + 1;
