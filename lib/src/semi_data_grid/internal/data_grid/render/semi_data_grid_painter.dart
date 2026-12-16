@@ -246,6 +246,7 @@ class SemiDataGridPainter extends CustomPainter {
             ? a.theme
             : a.theme.merge([_realize(groupTheme), _realize(c.themeOverride)]);
 
+        SemiPrepResult? prepResult;
         walkRowsInCol(
           startRow: startRow,
           drawY: colDrawStartY,
@@ -415,7 +416,7 @@ class SemiDataGridPainter extends CustomPainter {
               // [hoverPosition] is canvas-local, so the cell origin is
               // subtracted before the renderer sees it.
               final onCell = hoverInfo == cellIndex && hoverPosition != null;
-              _drawCell(
+              prepResult = _drawCell(
                 canvas,
                 frameTime: frameTime,
                 cell: cell,
@@ -428,6 +429,7 @@ class SemiDataGridPainter extends CustomPainter {
                 hoverAmount: hoverValue,
                 hoverX: onCell ? hoverPosition.dx - cellRect.x : null,
                 hoverY: onCell ? hoverPosition.dy - cellRect.y : null,
+                lastPrep: prepResult,
               );
             }
 
@@ -454,7 +456,7 @@ class SemiDataGridPainter extends CustomPainter {
   }
 
   /// `drawCell` (`data-grid-render.cells.ts:467-563`).
-  void _drawCell(
+  SemiPrepResult? _drawCell(
     Canvas canvas, {
     required int frameTime,
     required SemiGridCell cell,
@@ -467,9 +469,10 @@ class SemiDataGridPainter extends CustomPainter {
     required double hoverAmount,
     double? hoverX,
     double? hoverY,
+    SemiPrepResult? lastPrep,
   }) {
     final renderer = arg.getCellRenderer(cell);
-    if (renderer == null) return;
+    if (renderer == null) return null;
 
     // `drawLastUpdateUnderlay` (`data-grid-lib.ts:401-428`), whose return
     // value is upstream's `needsAnim`.
@@ -527,6 +530,13 @@ class SemiDataGridPainter extends CustomPainter {
           : (state) => stateProvider.setValue(item, state),
     );
 
+    var prep = lastPrep;
+    if (prep != null && prep.renderer != renderer) {
+      prep.deprep?.call(args);
+      prep = null;
+    }
+    final partialPrep = renderer.drawPrep(args, prep);
+
     // `if (drawCellCallback !== undefined && !isInnerOnlyCell(...))`
     // (`data-grid-render.cells.ts:545-547`): marker and new-row cells are
     // inner-only and never reach a consumer.
@@ -545,6 +555,14 @@ class SemiDataGridPainter extends CustomPainter {
     if (needsAnim || animationFrameRequested) {
       arg.enqueue?.call(item);
     }
+    return partialPrep == null
+        ? null
+        : SemiPrepResult(
+            font: partialPrep.font,
+            fillStyle: partialPrep.fillStyle,
+            renderer: renderer,
+            deprep: partialPrep.deprep,
+          );
   }
 
   // -------------------------------------------------------------------------

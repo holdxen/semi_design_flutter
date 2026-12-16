@@ -138,8 +138,10 @@
 - [x] glyph margin（`EditorGlyphMargin` + `glyphMarkers`）
 - [x] whitespace（空格/Tab 可见字符）
 - [x] sticky scroll（缩进祖先行，最多 3 行）
-- [ ] view zone / content widget / overlay widget / block decoration
+- [x] content widget（简化：模型位置锚定、随滚动）
+- [x] overlay widget（视口对齐 + 偏移）
+- [ ] view zone / block decoration
 - [x] 基础右键菜单（撤销/重做/剪切/复制/粘贴/全选）
 - [x] Ctrl/Cmd+滚轮缩放（mouseWheelZoom）
 - [ ] 拖放、右键菜单完整项/自定义
-- [ ] 可访问性基础
+- [x] 可访问性基础（编辑区 Semantics value/textField/multiline/readOnly）

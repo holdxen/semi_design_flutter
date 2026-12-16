@@ -161,6 +161,7 @@ class SemiDataEditorProps {
     this.imageWindowLoader,
     this.imageEditorOverride,
     this.markdownViewBuilder,
+    this.onMarkdownLinkTap,
     this.fixedShadowX = true,
     this.fixedShadowY = true,
     this.preventDiagonalScrolling = false,
@@ -502,6 +503,9 @@ class SemiDataEditorProps {
   /// `markdownDivCreateNode` (`data-editor.tsx:460`): replaces the built-in
   /// Markdown preview in markdown cell overlays.
   final SemiMarkdownViewBuilder? markdownViewBuilder;
+
+  /// Handler for link taps in the built-in Markdown preview.
+  final SemiMarkdownLinkTap? onMarkdownLinkTap;
 
   /// `fixedShadowX` / `fixedShadowY` (`data-grid.tsx:84,89`): the soft inset
   /// shadow at the frozen-column and frozen-row seams.
@@ -4631,6 +4635,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       activation: overlay.activation,
       imageEditorOverride: widget.props.imageEditorOverride,
       markdownViewBuilder: widget.props.markdownViewBuilder,
+      markdownLinkTap: widget.props.onMarkdownLinkTap,
     );
   }
 }

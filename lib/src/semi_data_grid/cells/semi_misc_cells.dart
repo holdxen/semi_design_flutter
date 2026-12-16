@@ -347,6 +347,7 @@ class SemiMarkdownCellRenderer extends SemiCellRenderer {
         targetWidth: props.target.width,
         forceEditMode: props.forceEditMode,
         markdownViewBuilder: props.markdownViewBuilder,
+        onLinkTap: props.markdownLinkTap,
         validatedSelection: null,
         onChange: (text) => props.onChange(value.copyWith(data: text)),
         onFinishedEditing: (newValue) =>

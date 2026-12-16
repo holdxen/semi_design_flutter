@@ -4,6 +4,7 @@
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsHandle, SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,8 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_glyph_margin.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scrollbar.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/monaco_content_widget.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/monaco_overlay_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
@@ -571,6 +574,111 @@ void main() {
     expect(find.byKey(const ValueKey<String>('monaco-sticky-scroll')),
         findsOneWidget);
     expect(find.text('class A {'), findsOneWidget);
+  });
+
+  testWidgets('content widgets are anchored to model positions', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'line1\nline2');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      contentWidgets: <MonacoContentWidget>[
+        MonacoContentWidget(
+          id: 'cw',
+          position: const Position(2, 3),
+          builder: (BuildContext context) => const Text('CW'),
+        ),
+      ],
+    )));
+    await tester.pump();
+    expect(find.text('CW'), findsOneWidget);
+    final Positioned positioned = tester.widget<Positioned>(
+      find.ancestor(of: find.text('CW'), matching: find.byType(Positioned)).first,
+    );
+    expect(positioned.top, isNotNull);
+    expect(positioned.left, isNotNull);
+  });
+
+  testWidgets('overlay widgets stay fixed in the viewport', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      overlayWidgets: <MonacoOverlayWidget>[
+        MonacoOverlayWidget(
+          id: 'ow',
+          alignment: Alignment.topLeft,
+          offset: const Offset(6, 6),
+          builder: (BuildContext context) => const Text('OW'),
+        ),
+      ],
+    )));
+    await tester.pump();
+    expect(find.text('OW'), findsOneWidget);
+  });
+
+  testWidgets('editor exposes text/node semantics', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    addTearDown(controller.dispose);
+    try {
+      await tester.pumpWidget(_host(SemiCodeEditor(controller: controller)));
+      await tester.pump();
+
+      final SemanticsNode node = tester.getSemantics(
+        find.byKey(const ValueKey<String>('monaco-editor-semantics')),
+      );
+      expect(node.value, 'abc');
+      expect(node.flagsCollection.isTextField, isTrue);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets('Ctrl+G opens goto line and jumps to the requested line', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'one\ntwo\nthree');
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(
+          width: 500,
+          height: 240,
+          child: SemiCodeEditor(controller: controller, focusNode: focus),
+        ),
+      ),
+    ));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final Finder gotoField = find.byKey(const ValueKey<String>('monaco-goto-line'));
+    expect(gotoField, findsOneWidget);
+
+    await tester.enterText(gotoField, '3');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(controller.primarySelection,
+        Selection.collapsed(const Position(3, 1)));
+    expect(gotoField, findsNothing);
   });
 
   testWidgets('an external controller is not disposed with the widget', (

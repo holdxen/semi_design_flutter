@@ -243,6 +243,25 @@ class _StatefulTestRenderer extends SemiCellRenderer {
   }
 }
 
+class _PrepTestRenderer extends SemiCellRenderer {
+  const _PrepTestRenderer(this.id, this.log);
+
+  final String id;
+  final List<String> log;
+
+  @override
+  SemiCellKind get kind => SemiCellKind.custom;
+
+  @override
+  SemiPrepResult? drawPrep(SemiDrawCellArgs args, SemiPrepResult? lastPrep) {
+    log.add('prep:$id:${lastPrep != null}');
+    return SemiPrepResult(deprep: (_) => log.add('deprep:$id'));
+  }
+
+  @override
+  void draw(SemiDrawCellArgs args) {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('SemiCompactSelection', () {
@@ -909,6 +928,23 @@ void main() {
       expect(find.text('code block'), findsOneWidget);
     });
 
+    testWidgets('markdown links call onLinkTap', (tester) async {
+      String? tapped;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SemiMarkdownView(
+              data: '[link](https://example.com)',
+              onLinkTap: (url) => tapped = url,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('link'));
+      await tester.pump();
+      expect(tapped, 'https://example.com');
+    });
+
     testWidgets('render state persists per cell across frames', (tester) async {
       final renderer = _StatefulTestRenderer();
       await tester.pumpWidget(
@@ -921,6 +957,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(renderer.seen.first, isNull);
       expect(renderer.seen, contains('ready'));
+    });
+
+    testWidgets('drawPrep result is reused and deprepped on renderer switch', (
+      tester,
+    ) async {
+      final log = <String>[];
+      final rendererA = _PrepTestRenderer('A', log);
+      final rendererB = _PrepTestRenderer('B', log);
+      await tester.pumpWidget(
+        _standaloneGrid(
+          content: (item, [_]) => SemiCustomCell<String>(
+            data: item.row == 0 ? 'A' : 'B',
+            copyData: 'copy',
+          ),
+          renderer: (cell) => (cell as SemiCustomCell<String>).data == 'A'
+              ? rendererA
+              : rendererB,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(log, contains('prep:A:false'));
+      expect(log, contains('deprep:A'));
+      expect(log, contains('prep:B:false'));
     });
   });
 

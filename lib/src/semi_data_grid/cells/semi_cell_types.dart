@@ -120,6 +120,20 @@ class SemiDrawCellArgs {
   );
 }
 
+/// `PrepResult` (`cell-types.ts:46-51`): optional per-renderer preparation
+/// carried between cells of the same renderer within a column. Flutter has
+/// no canvas-wide font/fill state, so [font] and [fillStyle] are plain
+/// values a renderer may reuse; [deprep] runs when the renderer changes.
+@immutable
+class SemiPrepResult {
+  const SemiPrepResult({this.font, this.fillStyle, this.renderer, this.deprep});
+
+  final TextStyle? font;
+  final Color? fillStyle;
+  final Object? renderer;
+  final void Function(SemiDrawCellArgs args)? deprep;
+}
+
 /// `DrawHeaderCallback` (`data-grid-types.ts:41-60`): replaces the default
 /// header paint. Call [drawContent] to run it, or do not and take over.
 typedef SemiDrawHeaderCallback = void Function(
@@ -219,8 +233,12 @@ abstract class SemiCellRenderer {
   /// `draw` (`cell-types.ts:61`).
   void draw(SemiDrawCellArgs args);
 
-  /// `drawPrep` (`cell-types.ts:62`) — the Flutter painter resolves theme and
-  /// text styles once per frame, so the prep hooks are folded into `draw`.
+  /// `drawPrep` (`cell-types.ts:62`): optional preparation run before [draw],
+  /// receiving the previous prep result when the same renderer is reused.
+  SemiPrepResult? drawPrep(SemiDrawCellArgs args, SemiPrepResult? lastPrep) =>
+      null;
+
+  /// `needsHover` (`cell-types.ts:63`).
   bool get needsHover => false;
 
   /// `needsHover?: boolean | ((cell: T) => boolean)` (`:63`).
@@ -414,6 +432,9 @@ typedef SemiImageEditorBuilder = Widget Function({
 /// preview widget from raw Markdown source.
 typedef SemiMarkdownViewBuilder = Widget Function(String markdown);
 
+/// Optional handler for links rendered by the built-in Markdown preview.
+typedef SemiMarkdownLinkTap = void Function(String url);
+
 /// `ProvideEditorComponent` props.
 class SemiEditorProps {
   const SemiEditorProps({
@@ -429,6 +450,7 @@ class SemiEditorProps {
     this.activation,
     this.imageEditorOverride,
     this.markdownViewBuilder,
+    this.markdownLinkTap,
   });
 
   final SemiGridCell value;
@@ -455,6 +477,9 @@ class SemiEditorProps {
 
   /// `markdownDivCreateNode`: replaces the built-in Markdown preview.
   final SemiMarkdownViewBuilder? markdownViewBuilder;
+
+  /// Handler for link taps in the built-in Markdown preview.
+  final SemiMarkdownLinkTap? markdownLinkTap;
 }
 
 /// `movement?: readonly [-1 | 0 | 1, -1 | 0 | 1]`

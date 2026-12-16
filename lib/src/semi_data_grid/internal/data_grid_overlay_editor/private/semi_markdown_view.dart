@@ -8,9 +8,10 @@ import '../../../../theme/semi_theme.dart';
 /// bundled Markdown renderer, so this covers the common block and inline
 /// forms while keeping the widget tree lightweight.
 class SemiMarkdownView extends StatelessWidget {
-  const SemiMarkdownView({super.key, required this.data});
+  const SemiMarkdownView({super.key, required this.data, this.onLinkTap});
 
   final String data;
+  final void Function(String url)? onLinkTap;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +76,7 @@ class SemiMarkdownView extends StatelessWidget {
                   style,
                   linkColor,
                   codeBackground,
+                  onLinkTap,
                 ),
               ),
             ),
@@ -97,7 +99,13 @@ class SemiMarkdownView extends StatelessWidget {
                 style: base,
                 children: [
                   TextSpan(text: '$prefix '),
-                  ..._inline(list.group(3)!, base, linkColor, codeBackground),
+                  ..._inline(
+                    list.group(3)!,
+                    base,
+                    linkColor,
+                    codeBackground,
+                    onLinkTap,
+                  ),
                 ],
               ),
             ),
@@ -126,7 +134,13 @@ class SemiMarkdownView extends StatelessWidget {
           child: Text.rich(
             TextSpan(
               style: base,
-              children: _inline(text, base, linkColor, codeBackground),
+              children: _inline(
+                text,
+                base,
+                linkColor,
+                codeBackground,
+                onLinkTap,
+              ),
             ),
           ),
         ),
@@ -148,6 +162,7 @@ List<InlineSpan> _inline(
   TextStyle base,
   Color linkColor,
   Color codeBackground,
+  void Function(String url)? onLinkTap,
 ) {
   final spans = <InlineSpan>[];
   var index = 0;
@@ -159,6 +174,7 @@ List<InlineSpan> _inline(
     final emphasis = match.group(3) ?? match.group(4);
     final code = match.group(5);
     final linkText = match.group(6);
+    final linkUrl = match.group(7);
     if (strong != null) {
       spans.add(
         TextSpan(
@@ -184,15 +200,24 @@ List<InlineSpan> _inline(
         ),
       );
     } else if (linkText != null) {
-      spans.add(
-        TextSpan(
-          text: linkText,
-          style: base.copyWith(
-            color: linkColor,
-            decoration: TextDecoration.underline,
-          ),
-        ),
+      final linkStyle = base.copyWith(
+        color: linkColor,
+        decoration: TextDecoration.underline,
       );
+      if (onLinkTap != null && linkUrl != null) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: GestureDetector(
+              onTap: () => onLinkTap(linkUrl),
+              child: Text(linkText, style: linkStyle),
+            ),
+          ),
+        );
+      } else {
+        spans.add(TextSpan(text: linkText, style: linkStyle));
+      }
     }
     index = match.end;
   }

@@ -28,6 +28,8 @@ import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
 import 'editor_line_metrics.dart';
+import 'monaco_content_widget.dart';
+import 'monaco_overlay_widget.dart';
 import 'editor_minimap.dart';
 import 'editor_scroll_state.dart';
 import 'lib_text_metrics.dart';
@@ -55,6 +57,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.onSelectionsChanged,
     this.onFocusChanged,
     this.glyphMarkers = const <EditorGlyphMarker>[],
+    this.contentWidgets = const <MonacoContentWidget>[],
+    this.overlayWidgets = const <MonacoOverlayWidget>[],
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -98,6 +102,12 @@ class SemiCodeEditor extends StatefulWidget {
   /// Markers drawn in the glyph margin when `options.glyphMargin` is true.
   final List<EditorGlyphMarker> glyphMarkers;
 
+  /// Host-supplied widgets anchored at model positions (M6).
+  final List<MonacoContentWidget> contentWidgets;
+
+  /// Host-supplied widgets fixed to the viewport (M6).
+  final List<MonacoOverlayWidget> overlayWidgets;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -132,6 +142,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   final List<String> _findHistory = <String>[];
   int _findHistoryIndex = -1;
   Offset? _contextMenuPosition;
+  bool _gotoLineVisible = false;
+  final TextEditingController _gotoLineController = TextEditingController();
+  final FocusNode _gotoLineFocus = FocusNode();
 
   List<Selection> _lastSelections = const <Selection>[];
   Selection? _lastPrimary;
@@ -273,6 +286,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _findSearchController.dispose();
     _findReplaceController.dispose();
     _findFocus.dispose();
+    _gotoLineController.dispose();
+    _gotoLineFocus.dispose();
     _controller.removeListener(_onControllerChanged);
     _focus.removeListener(_onFocusChanged);
     _viewModel.dispose();
@@ -666,6 +681,89 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  void _openGotoLine() {
+    setState(() {
+      _gotoLineVisible = true;
+      final int line = _controller.primarySelection.getPosition().lineNumber;
+      _gotoLineController.value = TextEditingValue(
+        text: '$line',
+        selection: TextSelection(baseOffset: 0, extentOffset: '$line'.length),
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _gotoLineFocus.requestFocus();
+      _gotoLineController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _gotoLineController.text.length,
+      );
+    });
+  }
+
+  void _closeGotoLine() {
+    if (!_gotoLineVisible) return;
+    setState(() => _gotoLineVisible = false);
+    _gotoLineFocus.unfocus();
+    _focus.requestFocus();
+  }
+
+  void _submitGotoLine(String text) {
+    final int? requested = int.tryParse(text.trim());
+    if (requested == null) {
+      _closeGotoLine();
+      return;
+    }
+    final int line =
+        requested.clamp(1, _controller.model.getLineCount());
+    _controller.setSelections(<Selection>[
+      Selection.collapsed(Position(line, 1)),
+    ]);
+    final int viewLine = _viewModel.modelToViewLine(line, 1);
+    _scroll.revealLineMinimal(viewLine, _metrics);
+    _closeGotoLine();
+  }
+
+  Widget _buildGotoLineBar() {
+    final Color fg = widget.theme.colors.foreground;
+    return Material(
+      color: widget.theme.colors.background,
+      elevation: 3,
+      child: Container(
+        width: 240,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          border: Border.all(color: fg.withValues(alpha: 0.2)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          children: <Widget>[
+            Text('转到行',
+                style: TextStyle(color: fg.withValues(alpha: 0.65), fontSize: 12)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                key: const ValueKey<String>('monaco-goto-line'),
+                controller: _gotoLineController,
+                focusNode: _gotoLineFocus,
+                style: TextStyle(color: fg, fontSize: 12),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: '行号',
+                  hintStyle:
+                      TextStyle(color: fg.withValues(alpha: 0.4), fontSize: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                ),
+                onSubmitted: _submitGotoLine,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   KeyEventResult _handleFindKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -684,6 +782,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _openFind();
       return KeyEventResult.handled;
     }
+    if ((ctrl || meta) && event.logicalKey == LogicalKeyboardKey.keyG) {
+      _openGotoLine();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.f3) {
       if (!_findVisible) {
         _openFind();
@@ -697,6 +799,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (_contextMenuPosition != null) {
         _closeContextMenu();
+        return KeyEventResult.handled;
+      }
+      if (_gotoLineVisible) {
+        _closeGotoLine();
         return KeyEventResult.handled;
       }
       if (_findVisible) {
@@ -826,6 +932,24 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildContentWidget(MonacoContentWidget widget) {
+    final int viewLine = _viewModel.modelToViewLine(
+      widget.position.lineNumber,
+      widget.position.column,
+    );
+    final double top = _metrics.rowTop(viewLine) - _scroll.scrollTop;
+    final double left =
+        (widget.position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    return Positioned(
+      left: left < 0 ? 0 : left,
+      top: top,
+      child: KeyedSubtree(
+        key: ValueKey<String>(widget.id),
+        child: Builder(builder: widget.builder),
       ),
     );
   }
@@ -962,7 +1086,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               child: Stack(
                 children: <Widget>[
                   Positioned.fill(
-                    child: MonacoEditorView(
+                    child: Semantics(
+                      key: const ValueKey<String>('monaco-editor-semantics'),
+                      container: true,
+                      textField: true,
+                      multiline: true,
+                      readOnly: options.readOnly,
+                      value: _controller.value,
+                      child: MonacoEditorView(
                       document: document,
                       controller: _controller,
                       metrics: _metrics,
@@ -988,7 +1119,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       onContextMenu: _showContextMenu,
                       rulerMarkers: _rulerMarkers(),
                       showWhitespace: options.renderWhitespace,
-                      onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
+                        onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
+                      ),
                     ),
                   ),
                   if (options.stickyScroll)
@@ -1002,6 +1134,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                           builder: (BuildContext context, Widget? child) =>
                               _buildStickyScroll(),
                         ),
+                      ),
+                    ),
+                  if (widget.contentWidgets.isNotEmpty)
+                    Positioned.fill(
+                      child: ListenableBuilder(
+                        listenable: _scroll,
+                        builder: (BuildContext context, Widget? child) {
+                          return Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: <Widget>[
+                              for (final MonacoContentWidget contentWidget
+                                  in widget.contentWidgets)
+                                _buildContentWidget(contentWidget),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   if (options.rulers.isNotEmpty)
@@ -1039,11 +1187,35 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                         ),
                       ),
                     ),
+                  for (final MonacoOverlayWidget overlay
+                      in widget.overlayWidgets)
+                    Positioned.fill(
+                      child: Transform.translate(
+                        offset: overlay.offset,
+                        child: Align(
+                          alignment: overlay.alignment,
+                          child: KeyedSubtree(
+                            key: ValueKey<String>(overlay.id),
+                            child: Builder(builder: overlay.builder),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (_findVisible)
                     Positioned(
                       top: 8,
                       right: 8,
                       child: _buildFindBar(),
+                    ),
+                  if (_gotoLineVisible)
+                    Positioned(
+                      top: 8,
+                      left: 0,
+                      right: 0,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: _buildGotoLineBar(),
+                      ),
                     ),
                   if (_contextMenuPosition != null)
                     Positioned.fill(

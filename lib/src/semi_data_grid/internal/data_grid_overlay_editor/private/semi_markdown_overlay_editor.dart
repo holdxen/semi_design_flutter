@@ -20,6 +20,7 @@ class SemiMarkdownOverlayEditor extends StatefulWidget {
     this.targetWidth,
     this.validatedSelection,
     this.markdownViewBuilder,
+    this.onLinkTap,
   });
 
   final SemiMarkdownCell value;
@@ -29,6 +30,7 @@ class SemiMarkdownOverlayEditor extends StatefulWidget {
   final double? targetWidth;
   final SemiSelectionRange? validatedSelection;
   final Widget Function(String markdown)? markdownViewBuilder;
+  final void Function(String url)? onLinkTap;
 
   @override
   State<SemiMarkdownOverlayEditor> createState() =>
@@ -82,7 +84,10 @@ class _SemiMarkdownOverlayEditorState extends State<SemiMarkdownOverlayEditor> {
             child: SingleChildScrollView(
               child:
                   widget.markdownViewBuilder?.call(widget.value.data) ??
-                  SemiMarkdownView(data: widget.value.data),
+                  SemiMarkdownView(
+                    data: widget.value.data,
+                    onLinkTap: widget.onLinkTap,
+                  ),
             ),
           ),
         ),

@@ -118,7 +118,7 @@ renderer 未提供测量时列宽回退 150，与上游 `defaultSize` 一致（`
 
 ### 4.1 自定义单元格契约
 
-`SemiCustomCell` / `SemiCustomRenderer` 已有 `isMatch`/`onPasteData`/绘制/测宽/`onSelect`/`onClick`/编辑/删除/粘贴，`rendererLookup` 可覆盖内置或加自定义；`onPaste` 重建现在保留 `lastUpdated/style/cursor/activationBehaviorOverride`；`SemiDrawCellArgs` 新增 `drawState`/`setDrawState`，由网格级 `SemiRenderStateProvider` 按格持久化并触发重绘。仍缺：`drawPrep/deprep` 的跨格复用钩子（`F:cells/semi_cell_types.dart`、`F:internal/data_grid/render/semi_draw_grid_arg.dart` ↔ `G:cells/cell-types.ts:16–124`）。
+`SemiCustomCell` / `SemiCustomRenderer` 已有 `isMatch`/`onPasteData`/绘制/测宽/`onSelect`/`onClick`/编辑/删除/粘贴，`rendererLookup` 可覆盖内置或加自定义；`onPaste` 重建现在保留 `lastUpdated/style/cursor/activationBehaviorOverride`；`SemiDrawCellArgs` 新增 `drawState`/`setDrawState`，由网格级 `SemiRenderStateProvider` 按格持久化并触发重绘；`drawPrep/deprep` 已接（列内 renderer 切换时调用前一 prep 的 deprep，并携带 `font/fillStyle/renderer/deprep` 结果）。仍存：Flutter 无 Canvas 级字体/填充状态，`font/fillStyle` 仅作为值透传（`F:cells/semi_cell_types.dart`、`F:internal/data_grid/render/semi_draw_grid_arg.dart` ↔ `G:cells/cell-types.ts:16–124`）。
 
 ## 5. Glide `cells` 包与 `source` 包
 

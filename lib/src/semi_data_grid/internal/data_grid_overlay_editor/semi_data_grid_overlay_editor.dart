@@ -62,6 +62,7 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
     this.activation,
     this.imageEditorOverride,
     this.markdownViewBuilder,
+    this.markdownLinkTap,
     this.isOutsideClick,
   });
 
@@ -102,6 +103,8 @@ class SemiDataGridOverlayEditor extends StatefulWidget {
 
   /// `markdownDivCreateNode`.
   final SemiMarkdownViewBuilder? markdownViewBuilder;
+
+  final SemiMarkdownLinkTap? markdownLinkTap;
 
   /// `isOutsideClick` (`data-grid-overlay-editor.tsx:50`): return false to
   /// ignore a click outside the editor instead of committing it.
@@ -275,6 +278,7 @@ class _SemiDataGridOverlayEditorState extends State<SemiDataGridOverlayEditor> {
         activation: widget.activation,
         imageEditorOverride: widget.imageEditorOverride,
         markdownViewBuilder: widget.markdownViewBuilder,
+        markdownLinkTap: widget.markdownLinkTap,
       ),
     );
 

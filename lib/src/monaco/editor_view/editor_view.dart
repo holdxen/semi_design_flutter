@@ -34,6 +34,8 @@ export 'semi_code_view.dart';
 export 'semi_code_editor.dart';
 export 'editor_gutter.dart';
 export 'editor_glyph_margin.dart';
+export 'monaco_content_widget.dart';
+export 'monaco_overlay_widget.dart';
 export 'selection_controller.dart';
 export 'cursor_movement.dart';
 export 'syntax_highlighter.dart';
