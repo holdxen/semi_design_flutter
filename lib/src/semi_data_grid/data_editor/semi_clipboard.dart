@@ -7,7 +7,8 @@
 // The browser clipboard (`navigator.clipboard`, `ClipboardEvent.clipboardData`)
 // is replaced by a small [SemiClipboard] abstraction over Flutter's
 // `Clipboard`; `text/html` is read where the platform exposes it and written
-// as plain text only, since `Clipboard.setData` has no HTML flavour.
+// as plain text, plus an optional [SemiClipboard.writeHtml] hook for platform
+// adapters since `Clipboard.setData` itself has no HTML flavour.
 import 'package:flutter/services.dart';
 
 import '../cells/semi_cell_types.dart';
@@ -28,7 +29,12 @@ typedef SemiCoercePasteValue =
 
 /// System clipboard access, injectable for tests.
 class SemiClipboard {
-  const SemiClipboard();
+  const SemiClipboard({this.writeHtml});
+
+  /// Optional platform hook for the HTML flavour. Flutter's built-in
+  /// `Clipboard.setData` only accepts text, so the default implementation
+  /// writes plain text and leaves this null.
+  final Future<void> Function(String html)? writeHtml;
 
   Future<String?> readText() async =>
       (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -39,8 +45,13 @@ class SemiClipboard {
   Future<String?> readHtml() async =>
       (await Clipboard.getData('text/html'))?.text;
 
-  Future<void> write({required String textPlain, required String textHtml}) =>
-      Clipboard.setData(ClipboardData(text: textPlain));
+  Future<void> write({
+    required String textPlain,
+    required String textHtml,
+  }) async {
+    await Clipboard.setData(ClipboardData(text: textPlain));
+    await writeHtml?.call(textHtml);
+  }
 }
 
 /// `pasteToCell` (`data-editor.tsx:3586-3638`).

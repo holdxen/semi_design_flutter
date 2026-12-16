@@ -576,11 +576,28 @@ class SemiDataEditorController {
   Future<void> emit(SemiEmitEvent event) =>
       _state?._emit(event) ?? Future<void>.value();
 
-  /// `scrollTo` (`data-editor.tsx:741`): scrolls the cell into view. Only the
-  /// cell-addressed form of the upstream signature is ported; pixel amounts,
-  /// alignment and `padding` have no equivalent here.
-  void scrollTo(int col, int row, {SemiScrollAxis? axis}) => _state?._scrollTo(
-    SemiScrollTarget(col, row, axis: axis ?? SemiScrollAxis.both),
+  /// `scrollTo` (`data-editor.tsx:741`): `ScrollToFn`
+  /// (`data-editor.tsx:700-712`). [col]/[row] are either a cell
+  /// index or a [SemiScrollPosition]. Supports padding, alignment and the
+  /// upstream `behavior` option (`smooth` currently resolves immediately).
+  void scrollTo(
+    Object col,
+    Object row, {
+    SemiScrollAxis? axis,
+    double paddingX = 0,
+    double paddingY = 0,
+    SemiScrollAlign? hAlign,
+    SemiScrollAlign? vAlign,
+    SemiScrollToBehavior? behavior,
+  }) => _state?._scrollToPosition(
+    col,
+    row,
+    axis: axis ?? SemiScrollAxis.both,
+    paddingX: paddingX,
+    paddingY: paddingY,
+    hAlign: hAlign,
+    vAlign: vAlign,
+    behavior: behavior,
   );
 
   /// `remeasureColumns` (`data-editor.tsx:746`): re-measures each column in
@@ -1585,10 +1602,22 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       return Future<void>.value();
     }
     if (backoff >= 500) return Future<void>.value();
-    if (backoff > 0) {
-      await Future<void>.delayed(Duration(milliseconds: backoff));
-      if (!mounted) return Future<void>.value();
+    if (backoff == 0) {
+      // Give the parent's state update a frame to land before falling back
+      // to the timer-based backoff.
+      final completer = Completer<void>();
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) {
+          completer.complete();
+          return;
+        }
+        await _focusAfterAppend(col, rowsBefore, targetRow, openOverlay, 50);
+        completer.complete();
+      });
+      return completer.future;
     }
+    await Future<void>.delayed(Duration(milliseconds: backoff));
+    if (!mounted) return Future<void>.value();
     await _focusAfterAppend(
       col,
       rowsBefore,
@@ -1670,10 +1699,20 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       return Future<void>.value();
     }
     if (backoff >= 500) return Future<void>.value();
-    if (backoff > 0) {
-      await Future<void>.delayed(Duration(milliseconds: backoff));
-      if (!mounted) return Future<void>.value();
+    if (backoff == 0) {
+      final completer = Completer<void>();
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) {
+          completer.complete();
+          return;
+        }
+        await _focusAfterColumnAppend(colsBefore, row, result, openOverlay, 50);
+        completer.complete();
+      });
+      return completer.future;
     }
+    await Future<void>.delayed(Duration(milliseconds: backoff));
+    if (!mounted) return Future<void>.value();
     await _focusAfterColumnAppend(
       colsBefore,
       row,
@@ -2448,10 +2487,74 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   // scrollTo (`data-editor.tsx:1524-1674`)
   // -------------------------------------------------------------------------
 
-  void _scrollTo(SemiScrollTarget target) {
-    final col = target.col + _markerOffset;
-    final bounds = _gridController.getBounds(col, target.row);
-    if (bounds == null || bounds.width == 0 || bounds.height == 0) return;
+  void _scrollTo(SemiScrollTarget target) =>
+      _scrollToPosition(target.col, target.row, axis: target.axis);
+
+  void _scrollToPosition(
+    Object col,
+    Object row, {
+    required SemiScrollAxis axis,
+    double paddingX = 0,
+    double paddingY = 0,
+    SemiScrollAlign? hAlign,
+    SemiScrollAlign? vAlign,
+    SemiScrollToBehavior? behavior,
+  }) {
+    int? trueCol;
+    int? trueRow;
+    double? desiredX;
+    double? desiredY;
+    if (col is num) {
+      trueCol = col.toInt();
+    } else if (col is SemiScrollPosition) {
+      if (col.unit == SemiScrollUnit.cell) {
+        trueCol = col.amount.toInt();
+      } else {
+        desiredX = col.amount;
+      }
+    }
+    if (row is num) {
+      trueRow = row.toInt();
+    } else if (row is SemiScrollPosition) {
+      if (row.unit == SemiScrollUnit.cell) {
+        trueRow = row.amount.toInt();
+      } else {
+        desiredY = row.amount;
+      }
+    }
+
+    var targetRect = SemiRectangle.empty();
+    if (trueCol != null || trueRow != null) {
+      final bounds = _gridController.getBounds(
+        (trueCol ?? 0) + _markerOffset,
+        trueRow ?? 0,
+      );
+      if (bounds == null || bounds.width == 0 || bounds.height == 0) return;
+      targetRect = bounds;
+    }
+    if (desiredX != null) {
+      targetRect = SemiRectangle(
+        x: desiredX - _scrollX,
+        y: targetRect.y,
+        width: 1,
+        height: targetRect.height,
+      );
+    }
+    if (desiredY != null) {
+      targetRect = SemiRectangle(
+        x: targetRect.x,
+        y: desiredY - _scrollY,
+        width: targetRect.width,
+        height: 1,
+      );
+    }
+
+    final bounds = SemiRectangle(
+      x: targetRect.x - paddingX,
+      y: targetRect.y - paddingY,
+      width: targetRect.width + 2 * paddingX,
+      height: targetRect.height + 2 * paddingY,
+    );
 
     var frozenWidth = 0.0;
     for (var i = 0; i < _mangledFreezeColumns; i++) {
@@ -2470,6 +2573,29 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     var sTop = _headerHeight;
     var sBottom = _viewportHeight - trailingHeight;
 
+    switch (hAlign) {
+      case SemiScrollAlign.start:
+        sRight = sLeft + bounds.width;
+      case SemiScrollAlign.end:
+        sLeft = sRight - bounds.width;
+      case SemiScrollAlign.center:
+        sLeft = ((sLeft + sRight) / 2).floorToDouble() - bounds.width / 2;
+        sRight = sLeft + bounds.width;
+      case null:
+        break;
+    }
+    switch (vAlign) {
+      case SemiScrollAlign.start:
+        sBottom = sTop + bounds.height;
+      case SemiScrollAlign.end:
+        sTop = sBottom - bounds.height;
+      case SemiScrollAlign.center:
+        sTop = ((sTop + sBottom) / 2).floorToDouble() - bounds.height / 2;
+        sBottom = sTop + bounds.height;
+      case null:
+        break;
+    }
+
     var scrollX = 0.0;
     var scrollY = 0.0;
     if (sLeft > bounds.x) {
@@ -2483,12 +2609,12 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       scrollY = bounds.bottom - sBottom;
     }
 
-    final axis = target.axis;
-    if (axis == SemiScrollAxis.vertical || col < _mangledFreezeColumns) {
+    if (axis == SemiScrollAxis.vertical ||
+        (col is num && col.toInt() < widget.props.freezeColumns)) {
       scrollX = 0;
     }
     if (axis == SemiScrollAxis.horizontal ||
-        target.row >= _mangledRows - frozenRows) {
+        (row is num && row.toInt() >= _mangledRows - frozenRows)) {
       scrollY = 0;
     }
 

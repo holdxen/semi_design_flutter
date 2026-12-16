@@ -151,6 +151,8 @@ class SemiDrawGridArg {
     this.drawCellCallback,
     this.fixedShadowX = true,
     this.fixedShadowY = true,
+    this.shadowOpacityX,
+    this.shadowOpacityY,
     this.hyperWrapping = false,
     this.enqueue,
     this.minimumCellWidth = 10,
@@ -203,6 +205,12 @@ class SemiDrawGridArg {
   final SemiDrawCellCallback? drawCellCallback;
   final bool fixedShadowX;
   final bool fixedShadowY;
+
+  /// Animated sticky-shadow opacities supplied by the grid while the CSS-like
+  /// 200ms transition is in flight. Null falls back to the value computed from
+  /// the scroll offsets.
+  final double? shadowOpacityX;
+  final double? shadowOpacityY;
 
   final bool hyperWrapping;
   final void Function(SemiItem item)? enqueue;

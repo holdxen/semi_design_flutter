@@ -20,6 +20,7 @@
 //   viewToModel  → needed to hit-test a click and to paint a row
 
 import '../textbuffer/folding_model.dart' show FoldingRegion;
+import '../textbuffer/document.dart' show DocumentContentChange;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'text_model.dart';
@@ -32,7 +33,7 @@ export '../textbuffer/folding_model.dart' show FoldingRegion;
 
 /// One view line: what a row shows and where it came from.
 class ViewLine {
-  const ViewLine({
+  ViewLine({
     required this.viewLineNumber,
     required this.modelLineNumber,
     required this.content,
@@ -42,11 +43,12 @@ class ViewLine {
     this.isCollapsedFoldStart = false,
   });
 
-  /// 1-based index in view space.
-  final int viewLineNumber;
+  /// 1-based index in view space. Mutable so an incremental identity update can
+  /// shift the rows below an insertion without reallocating every row.
+  int viewLineNumber;
 
   /// 1-based model line this row shows.
-  final int modelLineNumber;
+  int modelLineNumber;
 
   /// The text slice to render (a whole model line, or one wrap segment).
   final String content;
@@ -158,9 +160,75 @@ class ViewModel {
   /// Clears the dirty flag after the view has consumed the projection.
   void markClean() => _dirty = false;
 
-  void _onModelChanged(TextModelContentChangedEvent _) {
+  void _onModelChanged(TextModelContentChangedEvent event) {
     _dirty = true;
+    // Fast path: with no folds and no wrapping, view lines are an identity
+    // projection of model lines. A single change can then update only the
+    // affected rows instead of rebuilding all 100k rows on every keystroke.
+    // Multi-span edits, folds and wrapping still take the full rebuild path.
+    if (_collapsed.isEmpty &&
+        _wrapColumn == 0 &&
+        event.changes.length == 1 &&
+        _applyIdentityChange(event.changes.single)) {
+      return;
+    }
     _rebuild();
+  }
+
+  /// Incrementally updates the identity projection for one content change.
+  ///
+  /// Returns false (so the caller falls back to [_rebuild]) when the change's
+  /// old-coordinate range is inconsistent with the current projection. That can
+  /// happen when an event was built against an older model state.
+  bool _applyIdentityChange(DocumentContentChange change) {
+    final int oldLineCount = _lines.length;
+    final int startLine = change.range.startLineNumber;
+    final int endLine = change.range.endLineNumber;
+    if (startLine < 1 || endLine < startLine || endLine > oldLineCount) {
+      return false;
+    }
+    final String insertedText = change.text;
+    int insertedNewlines = 0;
+    for (int i = 0; i < insertedText.length; i++) {
+      if (insertedText.codeUnitAt(i) == 0x0A) insertedNewlines++;
+    }
+    final int newEndLine = startLine + insertedNewlines;
+    final int delta = newEndLine - endLine;
+    final int newLineCount = model.getLineCount();
+    if (newLineCount != oldLineCount + delta) return false;
+
+    final List<ViewLine> replacement = <ViewLine>[];
+    for (int line = startLine; line <= newEndLine; line++) {
+      final String content = model.getLineContent(line);
+      replacement.add(ViewLine(
+        viewLineNumber: line,
+        modelLineNumber: line,
+        content: content,
+        startColumn: 1,
+        endColumn: content.length,
+      ));
+    }
+
+    if (delta == 0 &&
+        replacement.length == endLine - startLine + 1) {
+      for (int i = 0; i < replacement.length; i++) {
+        _lines[startLine - 1 + i] = replacement[i];
+      }
+    } else {
+      _lines.removeRange(startLine - 1, endLine);
+      _lines.insertAll(startLine - 1, replacement);
+      // Rows below the edit keep their objects but shift both line numbers.
+      // `viewLineNumber` is always index + 1 in the identity projection.
+      for (int i = newEndLine; i < _lines.length; i++) {
+        _lines[i]
+          ..viewLineNumber = i + 1
+          ..modelLineNumber = i + 1;
+      }
+      // In identity mode model line m maps to view line m. Rebuilding this
+      // int list is far cheaper than rebuilding the ViewLine list.
+      _modelToViewFirst = List<int>.generate(newLineCount + 1, (int i) => i);
+    }
+    return true;
   }
 
   void _rebuild() {

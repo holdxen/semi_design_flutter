@@ -112,18 +112,22 @@ class SemiDataGridPainter extends CustomPainter {
     double totalHeaderHeight,
   ) {
     final a = arg;
-    final opacityX = semiStickyShadowOpacityX(
-      freezeColumns: a.freezeColumns,
-      cellXOffset: a.cellXOffset,
-      translateX: a.translateX,
-      fixedShadowX: a.fixedShadowX,
-    );
-    final opacityY = semiStickyShadowOpacityY(
-      cellYOffset: a.cellYOffset,
-      translateY: a.translateY,
-      rowHeight: a.rowHeight(a.cellYOffset),
-      fixedShadowY: a.fixedShadowY,
-    );
+    final opacityX =
+        a.shadowOpacityX ??
+        semiStickyShadowOpacityX(
+          freezeColumns: a.freezeColumns,
+          cellXOffset: a.cellXOffset,
+          translateX: a.translateX,
+          fixedShadowX: a.fixedShadowX,
+        );
+    final opacityY =
+        a.shadowOpacityY ??
+        semiStickyShadowOpacityY(
+          cellYOffset: a.cellYOffset,
+          translateY: a.translateY,
+          rowHeight: a.rowHeight(a.cellYOffset),
+          fixedShadowY: a.fixedShadowY,
+        );
     if (opacityX <= 0 && opacityY <= 0) return;
 
     if (opacityX > 0) {
@@ -1583,6 +1587,8 @@ class SemiDataGridPainter extends CustomPainter {
         a.drawCellCallback == b.drawCellCallback &&
         a.fixedShadowX == b.fixedShadowX &&
         a.fixedShadowY == b.fixedShadowY &&
+        a.shadowOpacityX == b.shadowOpacityX &&
+        a.shadowOpacityY == b.shadowOpacityY &&
         a.hyperWrapping == b.hyperWrapping &&
         a.enqueue == b.enqueue &&
         a.minimumCellWidth == b.minimumCellWidth &&

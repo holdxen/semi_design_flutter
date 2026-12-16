@@ -178,8 +178,12 @@ void main() {
       await _focus(tester);
 
       await _shiftKey(tester, LogicalKeyboardKey.home);
-      // Home goes to the first non-whitespace column (5), so the selection is 5..14.
-      expect(_paintedRange(tester), Range(1, 5, 1, 14));
+      // Home goes to the first non-whitespace column (5). The line has 12
+      // characters, so the supplied initialCaret column 14 is clamped to the
+      // line's max column 13 when the controller seeds the selection; the
+      // selection is therefore 5..13 (the old viewer kept the out-of-range 14
+      // as an anchor, which painted an impossible range).
+      expect(_paintedRange(tester), Range(1, 5, 1, 13));
     });
   });
 

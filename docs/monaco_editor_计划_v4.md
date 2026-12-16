@@ -6,6 +6,21 @@
 > （不搬 DOM、不做双轨、不做 1:1 移植），v3 的范围过小，本文按实际源码体量重新拆解。
 > 计划以**一名全职工程师**为估算单位，不含设计、产品等待时间。
 
+> **执行状态（2026-12-16）**：M0 完成；M1 完成（范围决策见下）。已落地 CursorCollection、命令/控制器骨架、
+> 撤销选区恢复、`MonacoEditorOptions`、公开 barrel、快捷键解析/context key/默认键位表、Flutter 键映射、
+> `SemiCodeEditor` M1 骨架、`SemiCodeView` controller 只读外观、`MonacoEditorView` 双向选区同步、
+> ViewModel identity 增量更新；测试 **808 passed / 118 skipped**，100k 行单行编辑的 ViewModel 更新由
+> 47.09ms 降到 0.13ms（仅无折叠/无折行/单 change）。明细见 `docs/monaco_editor_baseline.md` 与
+> `docs/monaco_parity/status.md`。
+>
+> **M1 范围决策（2026-12-16）**：M1 的增量 ViewModel 先覆盖 identity 路径（无折叠、无折行、单 change）；
+> 折叠/折行/多 change 的增量投影与可变行高 ViewLayout 推迟到 M6（与 view parts 一起做），避免阻塞
+> M2 输入桥。公开命令/快捷键注册扩展点按 API 文档约定在 M3 冻结。
+>
+> **M2 进行中（2026-12-16）**：`applyTextInput` 与 `EditorInputBridge` 已落地，`SemiCodeEditor` 已可接受
+> 平台文本输入与 IME composition（临时 preedit 文本 + 提交合并 undo）；剪贴板/删除命令与真实平台
+> IME 手测待做。测试 **813 passed / 118 skipped**。
+
 ---
 
 ## 0. 结论摘要
@@ -25,7 +40,7 @@
    contrib 代码的约 65%。`common/cursor`、`common/model`、`browser/controller` 这些"不起眼"的目录
    决定了编辑体验是否与 Monaco 一致。
 
-4. **当前 Dart 实现**（`lib/src/monaco` 约 **3.06 万行**，`test/monaco` 55 个文件 / 753 个测试调用）
+4. **当前 Dart 实现**（`lib/src/monaco` 约 **3.06 万行**，`test/monaco` 55 个文件 / 基线 746 passed + 118 skipped）
    已经是一个不错的**只读查看器 + 只读 diff 查看器**：piece tree、Document 编辑/撤销、装饰、
    折叠、搜索模型、TextMate 高亮、虚拟化行渲染、选择/光标绘制、只读 diff 都有。
    但距离编辑器还差一个**编辑内核**：没有输入/IME/剪贴板，没有命令与快捷键层，没有多光标模型，
@@ -172,7 +187,7 @@
 - **editor_view**：虚拟化行渲染、行缓存、行号栏、滚动状态、拖选、自动滚屏、光标闪烁、选择渲染、
   折行（按列）、折叠渲染、括号对着色、缩进参考线、当前行、滚动条、内置主题、语法高亮接入。
 - **diff**：diff 算法（Myers + 启发式）与只读 `SemiDiffEditor`（双栏/内联、概览标尺、隐藏未改动区域）。
-- **测试**：55 个测试文件 / 753 个测试调用；`textmate` 有上游回放语料。
+- **测试**：55 个测试文件 / 基线 746 passed + 118 skipped；`textmate` 有上游回放语料。
 
 ### 2.2 模块级差距
 
@@ -330,7 +345,8 @@ standalone ──> language ──> controller ──> textbuffer/model
 
 1. **公开 API 冻结**：`SemiCodeView` 的构造函数参数、`SemiCodeTheme`、`onCaretChanged` /
    `onSelectionChanged`、`highlighter` / `foldingModel` / `scrollState` 的所有权语义保持不变；
-   现有 `lib/semi_design_flutter.dart` 的导出不变，已有的 753 个测试与金图作为回归网。
+   现有 `lib/semi_design_flutter.dart` 的导出不变，已有 monaco 测试（746 passed / 118 skipped）
+   与金图作为回归网。
 2. **内部改为共享管道**：M1 抽出内部 `EditorSurface`（渲染/滚动/选区/光标的通用装配）后，
    `SemiCodeView` 只负责把 `text` / `languageId` / 旧字段映射成 controller + `EditorOptions`，
    自身 State 里的 caret、`ViewModel`、`Document` 生命周期逻辑全部移入共享层；`_SemiCodeViewState`
@@ -395,7 +411,7 @@ standalone ──> language ──> controller ──> textbuffer/model
   的薄外观，公开 API 不变。
 - **源码参考**：`common/cursor/*`、`common/viewModel/*`、`common/viewLayout/*`、`browser/coreCommands.ts`、
   `common/viewModelEventDispatcher.ts`、`common/model/textModel.ts`。
-- **验收**：现有 753 个测试全绿；controller 单测覆盖光标/命令/撤销；100k 行按一次键不再全量重建
+- **验收**：现有 monaco 测试保持全绿；controller 单测覆盖光标/命令/撤销；100k 行按一次键不再全量重建
   （基准验证）；旧键位行为不回归。
 
 ### M2 — 输入、IME、剪贴板、基础编辑（3 周）
@@ -610,7 +626,7 @@ standalone ──> language ──> controller ──> textbuffer/model
 | 光标/撤销语义细节多 | 中高 | 复用 Monaco 测试用例做语义对照；先做 CursorCollection 单测再接 UI；编辑事务统一入口 |
 | 语言平台吞掉大部分预算 | 高 | 分层 T2 独立决策；provider 底座 + 共享 UI 先行；跳过/延后 inline completions 等大模块 |
 | CJK/emoji/组合字符/制表符的列与测量 | 中高 | 统一 UTF-16 列语义与坐标转换；M0–M2 建测试矩阵；折行先等宽后测量宽度 |
-| 与现有只读 API 不兼容 | 中 | `SemiCodeView` 保持行为；新 controller 层逐步替换内部状态；现有 753 测试作为回归网 |
+| 与现有只读 API 不兼容 | 中 | `SemiCodeView` 保持行为；新 controller 层逐步替换内部状态；现有 monaco 测试作为回归网 |
 | 公开 API 过早冻结/反复 | 中 | M0 API 文档评审；M1 后只加不改语义；独立 barrel 导出隔离 |
 | 性能优化导致实现复杂 | 中 | 先正确后优化，但增量 ViewModel 必须早做；基准 + 剖析驱动，不做猜测性优化 |
 | 缺少上游语言服务 | 中 | 明确只做 provider 平台，不实现 TS/JSON 等语言服务；LSP 适配器可选 |

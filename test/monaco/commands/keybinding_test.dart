@@ -1,0 +1,123 @@
+// Chord resolution and the built-in default keymap.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/commands/context_key_service.dart';
+import 'package:semi_design_flutter/src/monaco/commands/default_keybindings.dart';
+import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
+
+EditorKeyChord chord(
+  EditorKey key, {
+  bool ctrl = false,
+  bool shift = false,
+  bool alt = false,
+  bool meta = false,
+}) =>
+    EditorKeyChord(key, ctrl: ctrl, shift: shift, alt: alt, meta: meta);
+
+void main() {
+  group('resolver', () {
+    test('returns the matching command and null otherwise', () {
+      final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
+        KeybindingRule(chord(EditorKey.keyA, ctrl: true), 'cmd.a'),
+      ]);
+      expect(resolver.resolve(chord(EditorKey.keyA, ctrl: true)), 'cmd.a');
+      expect(resolver.resolve(chord(EditorKey.keyA)), isNull);
+      expect(resolver.resolve(chord(EditorKey.keyA, ctrl: true, shift: true)), isNull);
+    });
+
+    test('when expressions gate a rule', () {
+      final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
+        KeybindingRule(chord(EditorKey.keyF, ctrl: true), 'find',
+            when: 'editorTextFocus'),
+      ]);
+      final ContextKeyService context = ContextKeyService();
+      expect(resolver.resolve(chord(EditorKey.keyF, ctrl: true), context), isNull);
+      context.set('editorTextFocus', true);
+      expect(resolver.resolve(chord(EditorKey.keyF, ctrl: true), context), 'find');
+    });
+
+    test('a later rule runs when the first when expression is false', () {
+      final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
+        KeybindingRule(chord(EditorKey.keyF, ctrl: true), 'findInWidget',
+            when: 'findWidgetVisible'),
+        KeybindingRule(chord(EditorKey.keyF, ctrl: true), 'find',
+            when: 'editorTextFocus'),
+      ]);
+      final ContextKeyService context = ContextKeyService(<String, Object?>{
+        'findWidgetVisible': false,
+        'editorTextFocus': true,
+      });
+      expect(resolver.resolve(chord(EditorKey.keyF, ctrl: true), context), 'find');
+    });
+
+    test('higher weight wins and insertion order breaks ties', () {
+      final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
+        KeybindingRule(chord(EditorKey.enter), 'low', weight: 0),
+        KeybindingRule(chord(EditorKey.enter), 'high', weight: 10),
+        KeybindingRule(chord(EditorKey.enter), 'highSecond', weight: 10),
+      ]);
+      expect(resolver.resolve(chord(EditorKey.enter)), 'high');
+    });
+
+    test('malformed when expressions are treated as no match', () {
+      final KeybindingResolver resolver = KeybindingResolver(<KeybindingRule>[
+        KeybindingRule(chord(EditorKey.keyA), 'bad', when: 'a &&'),
+        KeybindingRule(chord(EditorKey.keyA), 'good'),
+      ]);
+      expect(resolver.resolve(chord(EditorKey.keyA), ContextKeyService()), 'good');
+    });
+  });
+
+  group('default keybindings', () {
+    final KeybindingResolver mac = KeybindingResolver(
+      defaultMonacoKeybindings(os: MonacoOperatingSystem.mac),
+    );
+    final KeybindingResolver linux = KeybindingResolver(
+      defaultMonacoKeybindings(os: MonacoOperatingSystem.linux),
+    );
+    final KeybindingResolver windows = KeybindingResolver(
+      defaultMonacoKeybindings(os: MonacoOperatingSystem.windows),
+    );
+
+    test('arrows and shift variants', () {
+      expect(mac.resolve(chord(EditorKey.arrowLeft)), 'cursorLeft');
+      expect(mac.resolve(chord(EditorKey.arrowLeft, shift: true)), 'cursorLeftSelect');
+      expect(mac.resolve(chord(EditorKey.arrowDown, shift: true)), 'cursorDownSelect');
+      expect(mac.resolve(chord(EditorKey.pageDown)), 'cursorPageDown');
+    });
+
+    test('home, end, top and bottom', () {
+      expect(mac.resolve(chord(EditorKey.home)), 'cursorHome');
+      expect(mac.resolve(chord(EditorKey.end, shift: true)), 'cursorEndSelect');
+      expect(mac.resolve(chord(EditorKey.home, ctrl: true)), 'cursorTop');
+      expect(mac.resolve(chord(EditorKey.end, meta: true, shift: true)),
+          'cursorBottomSelect');
+      expect(mac.resolve(chord(EditorKey.arrowUp, meta: true)), 'cursorTop');
+    });
+
+    test('word movement is platform-aware but keeps Ctrl working', () {
+      expect(mac.resolve(chord(EditorKey.arrowLeft, ctrl: true)), 'cursorWordLeft');
+      expect(mac.resolve(chord(EditorKey.arrowLeft, alt: true)), 'cursorWordLeft');
+      expect(mac.resolve(chord(EditorKey.arrowLeft, alt: true, shift: true)),
+          'cursorWordLeftSelect');
+      expect(linux.resolve(chord(EditorKey.arrowRight, ctrl: true)),
+          'cursorWordRight');
+      expect(windows.resolve(chord(EditorKey.arrowRight, ctrl: true, shift: true)),
+          'cursorWordRightSelect');
+    });
+
+    test('macOS Cmd+Left/Right go to line edges', () {
+      expect(mac.resolve(chord(EditorKey.arrowLeft, meta: true)), 'cursorHome');
+      expect(mac.resolve(chord(EditorKey.arrowRight, meta: true)), 'cursorEnd');
+      expect(linux.resolve(chord(EditorKey.arrowLeft, meta: true)), isNull);
+    });
+
+    test('select all and history', () {
+      expect(mac.resolve(chord(EditorKey.keyA, meta: true)), 'editor.action.selectAll');
+      expect(linux.resolve(chord(EditorKey.keyA, ctrl: true)), 'editor.action.selectAll');
+      expect(mac.resolve(chord(EditorKey.keyZ, meta: true)), 'undo');
+      expect(mac.resolve(chord(EditorKey.keyZ, meta: true, shift: true)), 'redo');
+      expect(linux.resolve(chord(EditorKey.keyY, ctrl: true)), 'redo');
+      expect(mac.resolve(chord(EditorKey.keyY, ctrl: true)), isNull);
+    });
+  });
+}

@@ -85,14 +85,15 @@ SemiDataGrid 已具备电子表格主体。自 11-25 版本后 19 个提交补�
 
 | Glide 方法 | Flutter 现状 | 仍需补齐 |
 | --- | --- | --- |
-| `appendRow` | `appendRow(col, {openOverlay})`，await 消费者、等待行数增长后选中并开浮层。 | 上游 500ms 退避 vs Flutter 10 帧上限。 |
+| `appendRow` | `appendRow(col, {openOverlay})`，await 消费者；先等一帧，再以 50/150/350ms 退避轮询，500ms 截止，行数增长后选中并开浮层。 | 已对齐上游 500ms 退避语义（Flutter 额外保留首帧检查）。 |
 | `appendColumn` | 同上，支持 `left/right/index`。 | 同上。 |
 | `updateCells` | 转 mangled 坐标后 `damage`，刷新画笔与语义。 | `damage` 不消费格坐标，整视口重画；语义按 revision 全量重建。 |
-| `getBounds` | `(null, null)` 返回整个滚动内容；单格返回网格局部坐标。 | 上游无参时返回浏览器视口坐标（含滚动偏移）；表头/无参默认格语义需再对齐。 |
+| `getBounds` | `(null, null)` 返回 `-scrollX/-scrollY` 起点、含表头与 `overscrollY` 的整个滚动内容；单格返回网格局部坐标。 | 已对齐上游“整个滚动区域”语义。 |
 | `focus` | `gridController.focus()` → `FocusNode.requestFocus`。 | 上游优先恢复语义树逐格焦点；Flutter 只聚焦画布。 |
-| `emit` | 5 个事件齐全，delete/fill 复用按键路径使 `onKeyDown` 可取消；`cut` 刻意不提供（与上游 `EmitEvents` 一致）。 | `copy/paste` 直接调内部函数，不经过 `keybindings.copy/paste`。 |
-| `scrollTo` | 仅支持格坐标 + 轴向。 | 缺像素目标、`paddingX/Y`、`hAlign/vAlign`、平滑 `behavior`。 || `remeasureColumns` | 对每列异步 `_normalSizeColumn`。 | 与上游一致。 |
-| `getMouseArgsForPosition` | 返回**剥离标记**的业务坐标。 | 上游返回原始坐标；Flutter 更友好但需在文档中写明。 |
+| `emit` | 5 个事件齐全；`delete`/fill 复用按键路径使 `onKeyDown` 可取消，`copy`/`paste` 直接调内部函数（与上游 `onCopy`/`onPasteInternal` 一致）；`cut` 刻意不提供（与上游 `EmitEvents` 一致）。 | 已对齐。 |
+| `scrollTo` | 支持 cell/px 目标、`paddingX/Y`、`hAlign/vAlign`、轴向；像素级对齐依赖 `smoothScrollX/Y: true`。 | `behavior: smooth` 仍按即时跳转处理，未做滚动动画。 |
+| `remeasureColumns` | 对每列异步 `_normalSizeColumn`。 | 与上游一致。 |
+| `getMouseArgsForPosition` | 返回**原始**网格坐标（含行标记列）；剥离标记的版本另起 `getBusinessMouseArgsForPosition`。 | 已对齐上游坐标语义。 |
 
 ## 4. 内置单元格：13 种 renderer 的差异
 

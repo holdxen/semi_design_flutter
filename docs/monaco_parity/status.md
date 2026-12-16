@@ -1,0 +1,88 @@
+# Monaco 对拍状态（手工维护）
+
+> 最后更新：2026-12-16（M0/M1 完成，M2 进行中；折叠/折行/多 change 增量与可变行高 ViewLayout 按决策推迟到 M6）。状态取值：`未开始` / `部分` / `已支持`。
+> 自动清单见同目录的 `options.md`、`commands.md`、`contribs.md`、`view_parts.md`、`providers.md`。
+> 每完成一个里程碑更新一次本表；不要用自动生成脚本覆盖本文件。
+
+## 编辑内核
+
+| 领域 | 上游参考 | 当前状态 | 目标里程碑 |
+|---|---|---|---|
+| 文本模型、piece tree、撤销/重做 | `common/model/textModel.ts` | 已支持（controller 层撤销恢复选区） | 已有 / M1 |
+| 多光标模型 CursorCollection | `common/cursor/cursorCollection.ts` | 部分（集合/移动/合并/基础增删已做；多光标交互未接） | M1 |
+| 命令、快捷键、context key | `common/commands`、`browser/coreCommands.ts` | 已支持（命令表、默认键位解析、`when` 表达式、Flutter 键映射、只读拒绝；公开 `addCommand`/`addKeybindingRule` 扩展点留待 M3） | M1 |
+| 控制器与公开 API | `browser/widget/codeEditor` | 已支持（`MonacoEditorController` / `MonacoEditorOptions` / `SemiCodeEditor` / `lib/monaco_editor.dart`；输入桥 M2） | M1 |
+| 文本输入、IME/composition、剪贴板 | `browser/controller/editContext` | 部分（`EditorInputBridge`：焦点连接、平台输入 diff、composition 临时文本与提交合并 undo、newline、preedit 高亮；剪贴板与 delete/backspace 命令未做） | M2 |
+| 剪贴板（copy/cut/paste） | `contrib/clipboard`、`browser/controller/editContext/clipboardUtils.ts` | 未开始 | M2 |
+| 语言配置与自动缩进/括号/注释/行/词操作 | `common/languages`、`contrib/comment`、`contrib/indentation`、`contrib/linesOperations`、`contrib/wordOperations` | 未开始 | M3 |
+| 查找/替换 | `contrib/find` | 仅模型（`text_model_search.dart`） | M4 |
+| 折叠交互与 provider | `contrib/folding` | 部分（静态折叠模型 + 渲染） | M4 |
+| 多光标、smart select | `contrib/multicursor`、`common/cursor` | 未开始 | M5 |
+
+## 视图与交互
+
+| 领域 | 上游参考 | 当前状态 | 目标里程碑 |
+|---|---|---|---|
+| 增量 ViewModel / ViewLayout / 坐标转换 | `common/viewModel`、`common/viewLayout` | 部分（identity 无折叠/折行/单 change 增量；折叠/折行/多 change 仍全量重建，ViewLayout 内容尺寸仍直接由 ViewModel 行数导出） | M1 |
+| 现有图层（行/选区/光标/装饰/缩进参考线等） | `browser/viewParts` | 部分 | 已有 / M6 扩展 |
+| 行号栏、滚动条、当前行高亮 | `browser/viewParts/lineNumbers` 等 | 已支持 | 已有 |
+| 选项体系（180 个选项） | `common/config/editorOptions.ts` | 部分（约 20 个 Widget 字段） | M1 起步 / M6 批量 |
+| glyph margin、overview ruler、minimap、whitespace、rulers、sticky scroll、view zone、content/overlay widget、block decoration 等 | `browser/viewParts/*` | 未开始 | M6 |
+| 右键菜单、拖放、滚轮缩放、可访问性基础 | `browser/controller`、`contrib/contextmenu`、`contrib/dnd` | 未开始 | M6 |
+
+## 语言平台
+
+| 领域 | 上游参考 | 当前状态 | 目标里程碑 |
+|---|---|---|---|
+| TextMate 分词与主题 | `textmate/`（vscode-textmate 移植） | 已支持 | 已有 |
+| 多模型/标记/配置/存储/通知服务 | `common/services` | 未开始 | M7 |
+| Provider 注册与请求调度（27 类注册接口） | `common/languages.ts`、`languageFeatureRegistry.ts` | 未开始 | M7 |
+| 诊断标记渲染 | `common/services/markerDecorationsService.ts` | 未开始 | M7 |
+| Hover | `contrib/hover` | 未开始 | M7 |
+| Completion / Suggest | `contrib/suggest` | 未开始 | M8 |
+| Snippet | `contrib/snippet` | 未开始 | M8 |
+| Signature help | `contrib/parameterHints` | 未开始 | M8 |
+| 定义/引用/符号/重命名/格式化/Code Action | `contrib/gotoSymbol`、`contrib/rename`、`contrib/format`、`contrib/codeAction` | 未开始 | M9 |
+| Semantic tokens、inlay hints、code lens、links、color、inline completions、linked editing、selection range | `contrib/semanticTokens`、`contrib/inlayHints` 等 | 未开始 | M10 |
+
+## Diff 与公开 API
+
+| 领域 | 上游参考 | 当前状态 | 目标里程碑 |
+|---|---|---|---|
+| Myers/启发式 diff 算法 | `common/diff` | 已支持 | 已有 |
+| 只读 diff 编辑器 | `contrib/diffEditor` | 已支持（双栏/内联） | 已有 |
+| 可编辑 diff、接受/拒绝、自动重算 | `browser/widget/diffEditor` | 未开始 | M11 |
+| standalone 公共 API（模型/命令/主题/标记/分词） | `standalone/browser/standalone*.ts` | 部分（少量 Widget 参数） | M11 |
+| `SemiCodeView` 保持公开 API、改为共享内核只读外观 | — | 已支持（公开 API 不变；内部改为 controller + 共享 View/键位，布局与高亮策略仍自持） | M1 |
+
+## M0 已完成项
+
+- [x] 基线：测试、analyze、性能基准（`docs/monaco_editor_baseline.md`）
+- [x] 对拍清单生成器（`tool/monaco_parity/extract.py`）与清单（`docs/monaco_parity/`）
+- [x] IME `TextInputClient` 最小可行性 spike（Widget 测试级）
+- [ ] 真实平台 IME 手测（macOS/Web 等，M2 开始前完成）
+- [x] API 规格（`docs/monaco_editor_api.md`）
+
+## M1 清单
+
+- [x] `CursorCollection` + 移动/选区扩展/合并/基础增删（纯 Dart 单测 10 个）
+- [x] `MonacoEditorController` + `MonacoEditorOptions` + 公开 barrel
+- [x] 内置导航/全选/undo/redo 命令与 `executeCommand`；只读命令拒绝
+- [x] controller 层撤销恢复选区（`Document` 事件携带的 resultingSelection）
+- [x] 快捷键解析、context key / `when` 表达式、默认键位表、Flutter 键盘映射
+- [x] `SemiCodeEditor` M1 骨架（controller-backed；文本输入在 M2）
+- [x] `SemiCodeView` 改为 controller 只读外观，公开 API 不变
+- [x] `MonacoEditorView` 支持 controller、键位经命令表、双向选区同步（无 controller 的旧路径保留）
+- [x] `ViewModel` identity 投影增量更新（仅无折叠/无折行/单 change；已对比全量重建）
+- [ ] 折叠/折行/多 change 的增量 ViewModel；ViewLayout 增量内容尺寸（**2026-12-16 决策：推迟到 M6**）
+- [ ] 可选的公开命令/快捷键注册扩展点（API 文档约定 M3 冻结）
+
+## M2 进行中
+
+- [x] `MonacoEditorController.applyTextInput`：平台编辑值 → 最小模型编辑、选区、userInitiated
+- [x] `EditorInputBridge`：焦点连接/断开、编辑值镜像、IME composition 临时文本、提交合并 undo、newline
+- [x] `SemiCodeEditor` 接入输入桥与 preedit 高亮
+- [ ] 剪贴板 copy/cut/paste 命令
+- [ ] 退格/删除、Tab、overtype 等基础编辑命令
+- [ ] 真实 macOS/Web IME 手测并记录（M0 遗留）
+- [ ] 组合输入取消/回滚与平台差异矩阵

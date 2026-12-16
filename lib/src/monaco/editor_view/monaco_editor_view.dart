@@ -28,6 +28,12 @@ import 'package:flutter/widgets.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import '../textbuffer/selection.dart';
+import '../controller/monaco_editor_controller.dart';
+import '../commands/context_key_service.dart';
+import '../commands/default_keybindings.dart';
+import '../commands/keybinding.dart';
+import '../input/flutter_keymap.dart';
 import 'editor_cursor_style.dart';
 import 'editor_decoration.dart';
 import 'caret_animation.dart';
@@ -66,6 +72,7 @@ class MonacoEditorView extends StatefulWidget {
   const MonacoEditorView({
     super.key,
     required this.document,
+    this.controller,
     required this.metrics,
     required this.textStyle,
     required this.colors,
@@ -85,6 +92,9 @@ class MonacoEditorView extends StatefulWidget {
     this.scrollBy = const Offset(0, 60),
     this.overscanRows = 2,
     this.focusable = true,
+    this.keyboardEnabled = true,
+    this.focusNode,
+    this.autofocus = false,
     this.showCaretWhenUnfocused = false,
     this.mouseStyle = EditorMouseStyle.text,
     this.highlighter,
@@ -95,6 +105,13 @@ class MonacoEditorView extends StatefulWidget {
   });
 
   final Document document;
+  /// Optional controller. When supplied it becomes the source of truth for
+  /// selections (and later content/input); key presses are resolved through the
+  /// keybinding table and dispatched as commands on this controller.
+  ///
+  /// The legacy path (no controller) keeps the view's own selection handling so
+  /// existing read-only hosts and tests do not change behaviour.
+  final MonacoEditorController? controller;
   final EditorLineMetrics metrics;
   final TextStyle textStyle;
   final EditorLayerColors colors;
@@ -155,6 +172,16 @@ class MonacoEditorView extends StatefulWidget {
   /// the keyboard scroll, and neither of those registers a text-input client. What would
   /// is an `EditableText` in the tree, and there is none.
   final bool focusable;
+  /// Whether keyboard commands are dispatched. A viewer that hides its caret or
+  /// deliberately ignores keys passes false; the controller path otherwise
+  /// treats every focusable controller-backed view as keyboard-driven.
+  final bool keyboardEnabled;
+  /// Optional focus node for the editor. When omitted the view creates and
+  /// disposes its own.
+  final FocusNode? focusNode;
+  /// Whether the editor requests focus when first mounted; only meaningful
+  /// when it is focusable.
+  final bool autofocus;
 
   /// Whether the caret is drawn when the view does not have focus.
   ///
@@ -219,7 +246,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       widget.scrollState ?? (_ownedScroll ??= EditorScrollState());
 
   FocusNode? _ownedFocus;
-  FocusNode get _focus => _ownedFocus ??= FocusNode();
+  FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
 
   /// The vertical goal column for up/down, per 1:1: `CursorState`'s column memory.
   final CursorColumnMemory _columnMemory = CursorColumnMemory();
@@ -266,7 +293,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// The widget owns it because it is the thing the keyboard and pointer both manipulate.
   /// A host that needs to read the selection without waiting for a callback can pass one in
   /// through [SemiCodeView.selectionController]; this default is used otherwise.
-  late SelectionController _selection = SelectionController();
+  late final SelectionController _selection = SelectionController();
+
+  /// Built-in keymap for the current platform; only the controller path uses it.
+  late final KeybindingResolver _keybindingResolver = KeybindingResolver(
+    defaultMonacoKeybindings(os: currentMonacoOperatingSystem()),
+  );
 
   /// Viewport height from the last layout, for page moves.
   double _lastViewportHeight = 0;
@@ -303,7 +335,60 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     _blinkTicker = createTicker(_onBlinkTick);
     _autoScrollTicker = createTicker(_onAutoScrollTick);
     _syncBlinkTicker();
-    _seedSelectionFromWidget();
+    if (widget.controller != null) {
+      widget.controller!.addListener(_onControllerChanged);
+      _syncSelectionFromController();
+    } else {
+      _seedSelectionFromWidget();
+    }
+  }
+
+  /// Mirrors the controller's primary selection into the view's local
+  /// anchor/caret pair. Returns whether the local state changed.
+  bool _syncSelectionFromController() {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller == null) return false;
+    final Selection primary = controller.primarySelection;
+    return _selection.set(SelectionState(
+      anchor: primary.getStartPosition(),
+      caret: primary.getPosition(),
+    ));
+  }
+
+  void _onControllerChanged(MonacoEditorChange change) {
+    if (!mounted) return;
+    bool selectionChanged = false;
+    if (change.selection || change.content) {
+      selectionChanged = _syncSelectionFromController();
+    }
+    if (selectionChanged) {
+      restartCaretBlink();
+      widget.onCaretMoved?.call(_selection.caret);
+      widget.onSelectionChanged?.call(_selection.selectionRange);
+    }
+    setState(() {});
+  }
+
+  /// Reports a locally produced selection (click, drag, select-all) to the
+  /// controller and the host callbacks.
+  ///
+  /// The controller write is what makes it the single source of truth; the
+  /// synchronous controller notification updates the local selection too, so
+  /// the callback path is not duplicated when the states already agree.
+  void _publishSelection() {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller != null && widget.keyboardEnabled) {
+      controller.setSelections(<Selection>[
+        Selection(
+          _selection.selection.anchor.lineNumber,
+          _selection.selection.anchor.column,
+          _selection.selection.caret.lineNumber,
+          _selection.selection.caret.column,
+        ),
+      ]);
+    }
+    widget.onCaretMoved?.call(_selection.caret);
+    widget.onSelectionChanged?.call(_selection.selectionRange);
   }
 
   /// Takes the widget's incoming selection as the starting state.
@@ -344,6 +429,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   @override
   void didUpdateWidget(MonacoEditorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller?.removeListener(_onControllerChanged);
+      widget.controller?.addListener(_onControllerChanged);
+      _syncSelectionFromController();
+    }
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       (oldWidget.scrollState ?? _ownedScroll)?.removeListener(_onScrollChanged);
       _scroll.addListener(_onScrollChanged);
@@ -372,6 +462,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_onControllerChanged);
     _blinkTicker.dispose();
     _autoScrollTicker.dispose();
     _scroll.removeListener(_onScrollChanged);
@@ -494,6 +585,27 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    final MonacoEditorController? controller = widget.controller;
+    if (controller != null) {
+      final EditorKeyChord? chord = chordForKeyboardEvent(event);
+      if (chord != null) {
+        final ContextKeyService context = ContextKeyService(<String, Object?>{
+          'editorTextFocus': _focus.hasFocus,
+          'editorReadOnly': controller.readOnly,
+        });
+        final String? command = _keybindingResolver.resolve(chord, context);
+        if (command != null) {
+          final int viewportLines = widget.metrics.lineHeight <= 0
+              ? 0
+              : (_lastViewportHeight / widget.metrics.lineHeight).floor();
+          final bool handled = controller.executeCommand(
+            command,
+            <String, Object>{'viewportLines': viewportLines},
+          );
+          if (handled) return KeyEventResult.handled;
+        }
+      }
+    }
     final ValueChanged<Position>? callback = widget.onCaretMoved;
     if (callback == null) return KeyEventResult.ignored;
 
@@ -550,8 +662,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     // Shift keeps the anchor, which is what turns a move into a selection.
     _selection.moveTo(next, extend: shift);
     restartCaretBlink();
-    callback(_selection.caret);
-    widget.onSelectionChanged?.call(_selection.selectionRange);
+    _publishSelection();
     return KeyEventResult.handled;
   }
 
@@ -670,8 +781,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   void _selectAll() {
     if (!_selection.selectAll(widget.document)) return;
     restartCaretBlink();
-    widget.onCaretMoved?.call(_selection.caret);
-    widget.onSelectionChanged?.call(_selection.selectionRange);
+    _publishSelection();
   }
 
   /// Double-click: select the word at [position].
@@ -698,8 +808,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// host that forgot to listen.
   void _applyRange(PositionRange range) {
     _selection.set(SelectionState(anchor: range.start, caret: range.end));
-    widget.onCaretMoved?.call(range.end);
-    widget.onSelectionChanged?.call(_selection.selectionRange);
+    _publishSelection();
   }
 
   /// The model position under a local offset, or null when the pointer is off-content.
@@ -737,9 +846,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// growing rectangle. Without it the selection collapses onto the point, which is a
   /// click.
   void _reportCaretAt(Offset localPosition, {bool extend = false}) {
-    final ValueChanged<Position>? callback = widget.onCaretMoved;
-    final ValueChanged<Range?>? selectionCallback = widget.onSelectionChanged;
-    if (callback == null && selectionCallback == null) return;
+    if (widget.controller == null &&
+        widget.onCaretMoved == null &&
+        widget.onSelectionChanged == null) {
+      return;
+    }
 
     final double contentY = localPosition.dy + _scroll.scrollTop;
     final EditorLineMetrics metrics = widget.metrics;
@@ -777,8 +888,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     // A caret that just arrived should be solid, not mid-fade — CSS restarts the animation
     // when the class is re-applied, which is what a caret move is.
     if (moved) restartCaretBlink();
-    callback?.call(_selection.caret);
-    selectionCallback?.call(_selection.selectionRange);
+    _publishSelection();
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
@@ -806,12 +916,22 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// the selection layer skip (`!isEmptyRange` is its test), so both read the same value and
   /// cannot disagree.
   List<Range> get _selections {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller != null) {
+      final List<Range> fromController = <Range>[
+        for (final Selection selection in controller.selections)
+          selection.getRange(),
+      ];
+      if (fromController.isNotEmpty) return fromController;
+    }
     final List<Range>? given = widget.selections;
     if (given != null && given.isNotEmpty) return given;
     return <Range>[_primarySelection];
   }
 
   Range get _primarySelection {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller != null) return controller.primarySelection.getRange();
     final List<Range>? given = widget.selections;
     if (given != null && given.isNotEmpty) return given.first;
     return _selection.selectionRange ??
@@ -1092,6 +1212,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         return widget.focusable
             ? Focus(
                 focusNode: _focus,
+                autofocus: widget.autofocus,
                 onKeyEvent: _handleKeyEvent,
                 child: withScrollbars,
               )

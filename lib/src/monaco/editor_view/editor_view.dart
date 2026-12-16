@@ -31,6 +31,8 @@ export 'lib_text_metrics.dart';
 export 'monaco_editor_view.dart';
 export 'monaco_builtin_themes.dart';
 export 'semi_code_view.dart';
+export 'semi_code_editor.dart';
+export 'editor_gutter.dart';
 export 'selection_controller.dart';
 export 'cursor_movement.dart';
 export 'syntax_highlighter.dart';

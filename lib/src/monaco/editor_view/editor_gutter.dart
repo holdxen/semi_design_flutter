@@ -1,0 +1,134 @@
+// The line-number gutter shared by the read-only viewer and the editor.
+//
+// Extracted from semi_code_view.dart so both widgets draw the same gutter
+// against the same scroll state and metrics. The widget key
+// `editor-line-number-gutter` is kept for existing diagnostics and tests.
+
+import 'package:flutter/gestures.dart' show PointerSignalEvent;
+import 'package:flutter/services.dart' show HardwareKeyboard, LogicalKeyboardKey;
+import 'package:flutter/widgets.dart';
+
+import '../textbuffer/document.dart';
+import 'editor_line_metrics.dart';
+import 'editor_scroll_state.dart';
+import 'layers/background_layer.dart';
+
+/// The line-number gutter.
+///
+/// Kept as its own widget because it scrolls with the content but is not part of
+/// it: it repaints when the scroll offset changes and nothing else.
+class EditorLineNumberGutter extends StatelessWidget {
+  const EditorLineNumberGutter({
+    super.key,
+    required this.document,
+    required this.metrics,
+    required this.scroll,
+    required this.width,
+    required this.padding,
+    required this.colors,
+    required this.textStyle,
+  });
+
+  final Document document;
+  final EditorLineMetrics metrics;
+  final EditorScrollState scroll;
+  final double width;
+  final double padding;
+  final EditorLayerColors colors;
+  final TextStyle textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: ColoredBox(
+        color: colors.background,
+        // The gutter accepts the wheel too. It sits to the left of the text and is a natural
+        // place to scroll from, but it is a separate widget from `MonacoEditorView`, so
+        // without this a wheel over the line numbers did nothing at all. Registration goes
+        // through the resolver so the wheel scrolls the editor rather than the page it is
+        // embedded in.
+        child: Listener(
+          onPointerSignal: (PointerSignalEvent event) {
+            final Set<LogicalKeyboardKey> pressed =
+                HardwareKeyboard.instance.logicalKeysPressed;
+            final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+                pressed.contains(LogicalKeyboardKey.shiftRight);
+            registerWheelScroll(event, scroll, shiftPressed: shift);
+          },
+          child: ListenableBuilder(
+            // 行号区是 `MonacoEditorView` 的兄弟节点，滚动的 `setState` 只重建 view 自身，
+            // 不会带着 gutter 一起重建 —— 所以这里必须自己监听 `scroll`，否则行号会一直
+            // 停在首屏（滚动时文字走了，行号却不动）。
+            listenable: scroll,
+            builder: (BuildContext context, Widget? child) {
+              return CustomPaint(
+                key: const ValueKey<String>('editor-line-number-gutter'),
+                painter: EditorGutterPainter(
+                  document: document,
+                  metrics: metrics,
+                  scrollTop: scroll.scrollTop,
+                  padding: padding,
+                  color: colors.foreground.withValues(alpha: 0.55),
+                  textStyle: textStyle.copyWith(
+                      color: colors.foreground.withValues(alpha: 0.55)),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class EditorGutterPainter extends CustomPainter {
+  EditorGutterPainter({
+    required this.document,
+    required this.metrics,
+    required this.scrollTop,
+    required this.padding,
+    required this.color,
+    required this.textStyle,
+  });
+
+  final Document document;
+  final EditorLineMetrics metrics;
+  final double scrollTop;
+  final double padding;
+  final Color color;
+  final TextStyle textStyle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ({int startLineNumber, int endLineNumber}) range =
+        metrics.visibleRowRange(
+      scrollTop: scrollTop,
+      viewportHeight: size.height,
+      totalLines: document.getLineCount(),
+    );
+
+    for (int line = range.startLineNumber; line <= range.endLineNumber; line++) {
+      final String label = '$line';
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: label, style: textStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+
+      final double top = metrics.rowTop(line) - scrollTop +
+          (metrics.lineHeight - painter.height) / 2;
+      // Right-align: Monaco's line numbers sit against the content edge.
+      painter.paint(canvas, Offset(size.width - padding - painter.width, top));
+      painter.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(EditorGutterPainter old) =>
+      old.scrollTop != scrollTop ||
+      old.document.getVersionId() != document.getVersionId() ||
+      old.metrics.lineHeight != metrics.lineHeight ||
+      old.color != color;
+}
+

@@ -28,11 +28,7 @@ enum SemiSelectMode { none, single, multi, auto }
 /// `scrollTo(col, row, axis?)`.
 @immutable
 class SemiScrollTarget {
-  const SemiScrollTarget(
-    this.col,
-    this.row, {
-    this.axis = SemiScrollAxis.both,
-  });
+  const SemiScrollTarget(this.col, this.row, {this.axis = SemiScrollAxis.both});
 
   final int col;
   final int row;
@@ -41,15 +37,30 @@ class SemiScrollTarget {
 
 enum SemiScrollAxis { vertical, horizontal, both }
 
+/// `{ amount, unit }` branch of upstream's `ScrollToFn` coordinate.
+@immutable
+class SemiScrollPosition {
+  const SemiScrollPosition.cell(this.amount) : unit = SemiScrollUnit.cell;
+  const SemiScrollPosition.pixel(this.amount) : unit = SemiScrollUnit.pixel;
+
+  final double amount;
+  final SemiScrollUnit unit;
+}
+
+enum SemiScrollUnit { cell, pixel }
+
+/// `hAlign` / `vAlign` option of `scrollTo`.
+enum SemiScrollAlign { start, center, end }
+
+/// `behavior` option of `scrollTo`.
+enum SemiScrollToBehavior { auto, smooth }
+
 /// `mangledOnCellsEdited` / `onCellsEdited` payload.
-typedef SemiCellsEditedCallback = void Function(
-  List<SemiEditListItem> items,
-);
+typedef SemiCellsEditedCallback = void Function(List<SemiEditListItem> items);
 
 /// `onDelete` (`data-editor.tsx:3230`): `true` (or null) deletes the
 /// selection as-is, `false` aborts, a [SemiGridSelection] replaces it.
-typedef SemiDeleteCallback =
-    Object? Function(SemiGridSelection selection);
+typedef SemiDeleteCallback = Object? Function(SemiGridSelection selection);
 
 class SemiKeyHandler {
   SemiKeyHandler({
@@ -162,22 +173,22 @@ class SemiKeyHandler {
   /// snapshot rather than from each other.
   SemiSelectionBehavior _behaviorFor(SemiGridSelection base) =>
       SemiSelectionBehavior(
-    gridSelection: base,
-    setGridSelection: (newVal, expand) {
-      // Upstream `useSelectionBehavior` does not expand
-      // (`use-selection-behavior.ts` has no `expandSelection` call); the
-      // single expansion point is the data editor's `setGridSelection`
-      // (`data-editor.tsx:1000`), which [setGridSelection] is bound to.
-      // Expanding here as well ran `getCellsForSelection` twice per key.
-      selection = newVal;
-      setGridSelection(newVal, expand);
-    },
-    rangeBehavior: rangeBehavior,
-    columnBehavior: columnBehavior,
-    rowBehavior: rowBehavior,
-    rangeSelect: rangeSelect,
-    rangeSelectionColumnSpanning: rangeSelectionColumnSpanning,
-  );
+        gridSelection: base,
+        setGridSelection: (newVal, expand) {
+          // Upstream `useSelectionBehavior` does not expand
+          // (`use-selection-behavior.ts` has no `expandSelection` call); the
+          // single expansion point is the data editor's `setGridSelection`
+          // (`data-editor.tsx:1000`), which [setGridSelection] is bound to.
+          // Expanding here as well ran `getCellsForSelection` twice per key.
+          selection = newVal;
+          setGridSelection(newVal, expand);
+        },
+        rangeBehavior: rangeBehavior,
+        columnBehavior: columnBehavior,
+        rowBehavior: rowBehavior,
+        rangeSelect: rangeSelect,
+        rangeSelectionColumnSpanning: rangeSelectionColumnSpanning,
+      );
 
   SemiSelectionBehavior _behavior() => _behaviorFor(selection);
 
@@ -203,22 +214,21 @@ class SemiKeyHandler {
     if (!overlayOpen && semiIsHotkey(k.clear, event, details)) {
       behavior.setGridSelection(SemiGridSelection.empty, false);
       onSelectionCleared?.call();
-    } else if (!overlayOpen &&
-        semiIsHotkey(k.selectAll, event, details)) {
+    } else if (!overlayOpen && semiIsHotkey(k.selectAll, event, details)) {
       behavior.setGridSelection(
         SemiGridSelection(
-        columns: const SemiCompactSelection.empty(),
-        rows: const SemiCompactSelection.empty(),
-        current: SemiGridSelectionCurrent(
-          cell: base.current?.cell ?? SemiItem(rowMarkerOffset, 0),
-          range: SemiRectangle(
-            x: rowMarkerOffset.toDouble(),
-            y: 0,
-            width: columnCount.toDouble(),
-            height: _userRows.toDouble(),
+          columns: const SemiCompactSelection.empty(),
+          rows: const SemiCompactSelection.empty(),
+          current: SemiGridSelectionCurrent(
+            cell: base.current?.cell ?? SemiItem(rowMarkerOffset, 0),
+            range: SemiRectangle(
+              x: rowMarkerOffset.toDouble(),
+              y: 0,
+              width: columnCount.toDouble(),
+              height: _userRows.toDouble(),
+            ),
           ),
         ),
-      ),
         false,
       );
     } else if (semiIsHotkey(k.search, event, details)) {
@@ -279,9 +289,7 @@ class SemiKeyHandler {
     var cancelOnlyOnMove = false;
 
     if (semiIsHotkey(k.scrollToSelectedCell, event, details)) {
-      scrollTo?.call(
-        SemiScrollTarget(col - rowMarkerOffset, row),
-      );
+      scrollTo?.call(SemiScrollTarget(col - rowMarkerOffset, row));
     } else if (columnSelect != SemiSelectMode.none &&
         semiIsHotkey(k.selectColumn, event, details)) {
       if (selectedColumns.hasIndex(col)) {
@@ -318,11 +326,7 @@ class SemiKeyHandler {
           allowMixed: true,
         );
       } else {
-        behavior.setSelectedRows(
-          newRows: null,
-          append: row,
-          allowMixed: true,
-        );
+        behavior.setSelectedRows(newRows: null, append: row, allowMixed: true);
       }
     } else if (!overlayOpen &&
         event.bounds != null &&
@@ -514,8 +518,7 @@ class SemiKeyHandler {
 
     if (freeMove && base.current != null) {
       final newStack = [...base.current!.rangeStack];
-      if (base.current!.range.width > 1 ||
-          base.current!.range.height > 1) {
+      if (base.current!.range.width > 1 || base.current!.range.height > 1) {
         newStack.add(base.current!.range);
       }
       final v = SemiGridSelection(
@@ -552,9 +555,7 @@ class SemiKeyHandler {
 
     // `if (scrollToActiveCellRef.current)` (`data-editor.tsx:3066-3068`).
     if (scrollToActiveCell) {
-      scrollTo?.call(
-        SemiScrollTarget(col - rowMarkerOffset, row),
-      );
+      scrollTo?.call(SemiScrollTarget(col - rowMarkerOffset, row));
     }
     return true;
   }
@@ -562,10 +563,7 @@ class SemiKeyHandler {
   /// `adjustSelection` (`data-editor.tsx:2854-3019`).
   ///
   /// `direction` entries mirror upstream's `0 | 1 | -1 | 2 | -2` encoding.
-  void _adjustSelection(
-    (int, int) direction,
-    SemiSelectionBehavior behavior,
-  ) {
+  void _adjustSelection((int, int) direction, SemiSelectionBehavior behavior) {
     final current = selection.current;
     if (current == null) return;
 
@@ -689,11 +687,7 @@ class SemiKeyHandler {
             }
             if (done) {
               scrollTo?.call(
-                SemiScrollTarget(
-                  left,
-                  0,
-                  axis: SemiScrollAxis.horizontal,
-                ),
+                SemiScrollTarget(left, 0, axis: SemiScrollAxis.horizontal),
               );
             }
           }
@@ -833,12 +827,9 @@ class SemiKeyHandler {
     final editList = <SemiEditListItem>[];
     for (var x = r.x.toInt(); x < r.x + r.width; x++) {
       for (var y = r.y.toInt(); y < r.y + r.height; y++) {
-        final cellValue = getCellContent(
-          SemiItem(x - rowMarkerOffset, y),
-        );
+        final cellValue = getCellContent(SemiItem(x - rowMarkerOffset, y));
         if (respectReadonly && cellValue.isReadonly) continue;
-        if (!cellValue.allowOverlay &&
-            cellValue.kind != SemiCellKind.boolean) {
+        if (!cellValue.allowOverlay && cellValue.kind != SemiCellKind.boolean) {
           continue;
         }
 
@@ -866,4 +857,3 @@ class SemiKeyHandler {
     onCellsEdited?.call(editList);
   }
 }
-

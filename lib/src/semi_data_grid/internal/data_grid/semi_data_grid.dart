@@ -23,6 +23,7 @@ import '../../common/semi_math.dart';
 import '../../common/semi_is_hotkey.dart';
 import 'semi_animation_manager.dart';
 import 'semi_event_args.dart';
+import 'semi_geometry.dart';
 import 'render/semi_data_grid_painter.dart';
 import 'render/semi_draw_grid_arg.dart';
 import 'render/semi_render_walk.dart';
@@ -142,8 +143,7 @@ class SemiDataGridProps {
   final SemiGroupDetails Function(String group)? getGroupDetails;
   final SemiGetRowThemeOverride? getRowThemeOverride;
 
-  final void Function(int col, SemiRectangle screenPosition)?
-  onHeaderMenuClick;
+  final void Function(int col, SemiRectangle screenPosition)? onHeaderMenuClick;
   final void Function(int col, SemiRectangle screenPosition)?
   onHeaderIndicatorClick;
 
@@ -1243,9 +1243,7 @@ class _SemiDataGridState extends State<SemiDataGrid>
                           container: true,
                           button: true,
                           label: c.title,
-                          selected: p.selection.columns.hasIndex(
-                            c.sourceIndex,
-                          ),
+                          selected: p.selection.columns.hasIndex(c.sourceIndex),
                           focused:
                               focused != null &&
                               focused.col == c.sourceIndex &&
@@ -1314,7 +1312,8 @@ class _SemiDataGridState extends State<SemiDataGrid>
         row < range.y + range.height;
     // No child: the surrounding [Positioned] gives this node the cell's rect,
     // which is what a screen reader uses for touch exploration.
-    final isFocused = focused != null && focused.col == col && focused.row == row;
+    final isFocused =
+        focused != null && focused.col == col && focused.row == row;
     return Semantics(
       container: true,
       button: true,
@@ -1617,7 +1616,8 @@ class _SemiDataGridState extends State<SemiDataGrid>
       // does not opt out of the marker.
       final mapped = _mappedColumnsOf(p);
       final isRowMarkerHeader = !p.firstColAccessible && location.col == 0;
-      final disabled = location.col < mapped.length &&
+      final disabled =
+          location.col < mapped.length &&
           mapped[location.col].extension?.headerRowMarkerDisabled == true;
       return isRowMarkerHeader || disabled ? null : SystemMouseCursors.click;
     }
@@ -1632,7 +1632,8 @@ class _SemiDataGridState extends State<SemiDataGrid>
       // `cell.cursor` wins over the affordance guesses (`:982`).
       if (cell.cursor != null) return cell.cursor;
       // `clickableInnerCellHovered` / `editableBoolHovered` (`:966-972`).
-      final clickable = cell.kind == SemiCellKind.newRow ||
+      final clickable =
+          cell.kind == SemiCellKind.newRow ||
           (cell.kind == SemiCellKind.marker &&
               (cell as SemiMarkerCell).markerKind != SemiMarkerKind.number);
       final editableBool = cell is SemiBooleanCell && cell.isEditable;
@@ -1700,7 +1701,8 @@ class _SemiDataGridState extends State<SemiDataGrid>
 
   /// The grid's theme: an explicit one wins, otherwise follow SemiTheme.
   SemiDataGridTheme get _resolvedTheme =>
-      widget.props.theme ?? SemiDataGridTheme.fromSemiTheme(SemiTheme.of(context));
+      widget.props.theme ??
+      SemiDataGridTheme.fromSemiTheme(SemiTheme.of(context));
 
   @override
   Widget build(BuildContext context) {
@@ -1708,7 +1710,10 @@ class _SemiDataGridState extends State<SemiDataGrid>
     final mapped = _mappedColumnsOf(p);
     _updateImageWindow(mapped);
 
-    final arg = SemiDrawGridArg(
+    SemiDrawGridArg buildArg({
+      double? shadowOpacityX,
+      double? shadowOpacityY,
+    }) => SemiDrawGridArg(
       width: p.width,
       height: p.height,
       headerHeight: p.headerHeight,
@@ -1753,6 +1758,8 @@ class _SemiDataGridState extends State<SemiDataGrid>
       drawCellCallback: p.drawCell,
       fixedShadowX: p.fixedShadowX,
       fixedShadowY: p.fixedShadowY,
+      shadowOpacityX: shadowOpacityX,
+      shadowOpacityY: shadowOpacityY,
       hyperWrapping: p.hyperWrapping,
       enqueue: p.enqueue ?? _enqueue,
       minimumCellWidth: p.minimumCellWidth,
@@ -1809,11 +1816,45 @@ class _SemiDataGridState extends State<SemiDataGrid>
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    CustomPaint(
-                      key: _paintKey,
-                      painter: SemiDataGridPainter(arg),
-                      isComplex: true,
-                      willChange: true,
+                    TweenAnimationBuilder<double>(
+                      // CSS only transitions the shadows when smooth scrolling
+                      // is off (`data-grid.tsx:1890,1903`).
+                      tween: Tween(
+                        end: semiStickyShadowOpacityX(
+                          freezeColumns: p.freezeColumns,
+                          cellXOffset: p.cellXOffset,
+                          translateX: p.translateX,
+                          fixedShadowX: p.fixedShadowX,
+                        ),
+                      ),
+                      duration: p.smoothScrollX
+                          ? Duration.zero
+                          : const Duration(milliseconds: 200),
+                      builder: (context, opacityX, _) =>
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(
+                              end: semiStickyShadowOpacityY(
+                                cellYOffset: p.cellYOffset,
+                                translateY: p.translateY,
+                                rowHeight: p.rowHeight(p.cellYOffset),
+                                fixedShadowY: p.fixedShadowY,
+                              ),
+                            ),
+                            duration: p.smoothScrollY
+                                ? Duration.zero
+                                : const Duration(milliseconds: 200),
+                            builder: (context, opacityY, _) => CustomPaint(
+                              key: _paintKey,
+                              painter: SemiDataGridPainter(
+                                buildArg(
+                                  shadowOpacityX: opacityX,
+                                  shadowOpacityY: opacityY,
+                                ),
+                              ),
+                              isComplex: true,
+                              willChange: true,
+                            ),
+                          ),
                     ),
                     _accessibilityTree(p),
                   ],

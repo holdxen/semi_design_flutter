@@ -2116,6 +2116,8 @@ void main() {
       bool drawFocusRing = true,
       SemiDrawFocusRingMode? drawFocusRingMode,
       bool trapFocus = false,
+      bool smoothScrollX = false,
+      bool smoothScrollY = false,
       Map<String, SemiSpriteFn>? headerIcons,
     }) {
       edits = [];
@@ -2207,6 +2209,8 @@ void main() {
             drawFocusRing: drawFocusRing,
             drawFocusRingMode: drawFocusRingMode,
             trapFocus: trapFocus,
+            smoothScrollX: smoothScrollX,
+            smoothScrollY: smoothScrollY,
             headerIcons: headerIcons,
             getCellsForSelectionFromContent: getCellsForSelectionFromContent,
             getCellsForSelectionWithSignal: cellsForSelectionWithSignal,
@@ -3170,12 +3174,14 @@ void main() {
 
         final rowFuture = controller.appendRow(1, openOverlay: false);
         await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 600));
         await rowFuture;
         expect(appended, 1);
         expect(renderedSelection(tester).current!.cell, const SemiItem(1, 3));
 
         final colFuture = controller.appendColumn(0, openOverlay: false);
         await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 600));
         await colFuture;
         expect(appended, 2);
         expect(renderedSelection(tester).current!.cell, const SemiItem(3, 0));
@@ -3323,6 +3329,56 @@ void main() {
         expect(scrolled.height, 2592);
       });
 
+      testWidgets('scrollTo supports pixel targets, padding and alignment', (
+        tester,
+      ) async {
+        final controller = SemiDataEditorController();
+        await tester.pumpWidget(
+          buildEditor(
+            controller: controller,
+            rows: 100,
+            columnCount: 6,
+            smoothScrollX: true,
+            smoothScrollY: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        controller.scrollTo(
+          2,
+          50,
+          hAlign: SemiScrollAlign.start,
+          vAlign: SemiScrollAlign.start,
+          paddingX: 10,
+          paddingY: 10,
+        );
+        await tester.pumpAndSettle();
+        var cell = controller.getBounds(2, 50)!;
+        // Padding puts the cell 10px inside the left edge/header.
+        expect(cell.x, closeTo(10, 0.6));
+        expect(cell.y, closeTo(42, 0.6));
+
+        controller.scrollTo(
+          2,
+          50,
+          hAlign: SemiScrollAlign.center,
+          vAlign: SemiScrollAlign.center,
+        );
+        await tester.pumpAndSettle();
+        cell = controller.getBounds(2, 50)!;
+        expect(cell.x, closeTo((400 - cell.width) / 2, 0.6));
+        expect(cell.y, closeTo((32 + 400) / 2 - cell.height / 2, 0.6));
+
+        controller.scrollTo(
+          const SemiScrollPosition.pixel(0),
+          const SemiScrollPosition.pixel(1000),
+        );
+        await tester.pumpAndSettle();
+        // Pixel target 1000 lies above the current view, so it aligns to the
+        // header top: scrollY = 1000 - 32 = 968.
+        expect(controller.getBounds(null, null)!.y, closeTo(-968, 0.6));
+      });
+
       testWidgets('remeasureColumns reports business column indices', (
         tester,
       ) async {
@@ -3392,6 +3448,7 @@ void main() {
 
           final appended = controller.appendRow(1, openOverlay: false);
           await tester.pumpAndSettle();
+          await tester.pump(const Duration(milliseconds: 600));
           await appended;
           return selectedCell(tester);
         }
@@ -3424,6 +3481,7 @@ void main() {
 
         final future = controller.appendColumn(0, openOverlay: false);
         await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 600));
         await future;
 
         expect(appended, 1);
@@ -9876,6 +9934,8 @@ void main() {
       Object? drawCellCallback,
       Object? fixedShadowX,
       Object? fixedShadowY,
+      Object? shadowOpacityX,
+      Object? shadowOpacityY,
       Object? hyperWrapping,
       Object? enqueue,
       Object? minimumCellWidth,
@@ -9943,6 +10003,8 @@ void main() {
             drawCellCallback as SemiDrawCellCallback? ?? base.drawCellCallback,
         fixedShadowX: fixedShadowX as bool? ?? base.fixedShadowX,
         fixedShadowY: fixedShadowY as bool? ?? base.fixedShadowY,
+        shadowOpacityX: shadowOpacityX as double? ?? base.shadowOpacityX,
+        shadowOpacityY: shadowOpacityY as double? ?? base.shadowOpacityY,
         hyperWrapping: hyperWrapping as bool? ?? base.hyperWrapping,
         enqueue: enqueue as void Function(SemiItem item)? ?? base.enqueue,
         minimumCellWidth: minimumCellWidth as double? ?? base.minimumCellWidth,
@@ -10054,6 +10116,10 @@ void main() {
       'drawCellCallback': (base) => copyArg(base, drawCellCallback: (_, _) {}),
       'fixedShadowX': (base) => copyArg(base, fixedShadowX: !base.fixedShadowX),
       'fixedShadowY': (base) => copyArg(base, fixedShadowY: !base.fixedShadowY),
+      'shadowOpacityX': (base) =>
+          copyArg(base, shadowOpacityX: (base.shadowOpacityX ?? 0) + 0.1),
+      'shadowOpacityY': (base) =>
+          copyArg(base, shadowOpacityY: (base.shadowOpacityY ?? 0) + 0.1),
       'hyperWrapping': (base) =>
           copyArg(base, hyperWrapping: !base.hyperWrapping),
       'enqueue': (base) => copyArg(base, enqueue: (_) {}),
@@ -10149,7 +10215,7 @@ void main() {
           reason: 'changing ${entry.key} must repaint',
         );
       }
-      expect(changes, hasLength(48));
+      expect(changes, hasLength(50));
     });
 
     test('the arg declares no field that _argEquals ignores', () {

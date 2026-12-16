@@ -14,12 +14,10 @@
 //
 // Reference: `ViewLines` (content) + `Margin`/`LineNumbersOverlay` (gutter).
 
-import 'package:flutter/gestures.dart' show PointerSignalEvent;
-import 'package:flutter/services.dart'
-    show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import 'lib_text_metrics.dart';
+import 'editor_gutter.dart';
 import 'editor_line_metrics.dart';
 import 'editor_decoration.dart';
 import 'editor_scroll_state.dart';
@@ -30,6 +28,9 @@ import 'syntax_highlighter.dart';
 import '../textbuffer/folding_model.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import '../textbuffer/selection.dart';
+import '../controller/editor_options.dart';
+import '../controller/monaco_editor_controller.dart';
 import 'text_model.dart';
 import 'view_model.dart';
 import '../textbuffer/document.dart';
@@ -193,19 +194,13 @@ class SemiCodeView extends StatefulWidget {
 }
 
 class _SemiCodeViewState extends State<SemiCodeView> {
-  late Document _document;
+  late MonacoEditorController _controller;
+  Document get _document => _controller.model;
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
 
   /// The caret, in model coordinates.
   late Position _caret;
-
-  /// The selection handed to the view on the first build only.
-  ///
-  /// A separate field from [_caret] precisely so that moving the caret does not re-seed the
-  /// view's selection. `null` after the first frame would also work, but keeping the initial
-  /// value makes a hot reload of the host page behave the same as a fresh mount.
-  Range? _seedSelection;
 
   /// The projection into view lines.
   ///
@@ -233,10 +228,36 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   void initState() {
     super.initState();
     _caret = widget.initialCaret ?? const Position(1, 1);
-    _seedSelection = Range(_caret.lineNumber, _caret.column,
-        _caret.lineNumber, _caret.column);
     _syncBracketColorizer();
-    _rebuildDocument();
+    _createController();
+    _measureMetrics();
+    _clampCaret();
+    _syncControllerSelectionCollapsed();
+    _rebuildViewModel();
+  }
+
+  /// Maps the viewer's historical widget fields onto the shared options type.
+  MonacoEditorOptions _editorOptions() => MonacoEditorOptions(
+        readOnly: true,
+        fontSize: widget.fontSize,
+        lineHeight: widget.lineHeight ?? 0,
+        fontFamily: widget.fontFamily,
+        wordWrap: widget.wrapColumn > 0
+            ? MonacoWordWrap.wordWrapColumn
+            : MonacoWordWrap.off,
+        wordWrapColumn: widget.wrapColumn > 0 ? widget.wrapColumn : 80,
+        scrollBeyondLastLine: widget.scrollBeyondLastLine,
+        lineNumbers: widget.showLineNumbers,
+        showIndentGuides: widget.showIndentGuides,
+        showCurrentLine: widget.showCurrentLine,
+        showScrollbars: widget.showScrollbars,
+        bracketPairColorization: widget.bracketPairColorization,
+      );
+
+  void _syncControllerSelectionCollapsed() {
+    _controller.setSelections(<Selection>[
+      Selection.collapsed(_caret),
+    ]);
   }
 
   @override
@@ -249,19 +270,22 @@ class _SemiCodeViewState extends State<SemiCodeView> {
         oldWidget.fontFamily != widget.fontFamily;
 
     if (textChanged) {
-      // Dispose order matters: the view model listens to the document.
-      _viewModel.dispose();
-      _document.dispose();
-      _rebuildDocument();
+      // Edit the existing document instead of rebuilding it: decorations,
+      // folding ranges, the ViewModel cache and undo history all survive. The
+      // viewer still invalidates the highlighter wholesale (as it did before)
+      // so cross-line TextMate state cannot go stale.
+      // The caret came from the old document's coordinates. Capture it before
+      // applying the text: the controller's selection event may overwrite
+      // `_caret` via `_onCaretMoved` while the edit is applied.
+      final Position previousCaret = _caret;
+      _controller.value = widget.text;
       // The document changed wholesale, so no cached line state is trustworthy.
       widget.highlighter?.invalidateAll();
       _bracketColorizer?.invalidateAll();
-      // The view was seeded from the *old* document's coordinates. Re-seed it from the
-      // clamped caret so a shrunken document does not leave the caret on a line that no
-      // longer exists — the document-size check in `_clampCaret` is not enough on its own,
-      // because the view keeps its own copy of the selection.
-      _seedSelection = Range(_caret.lineNumber, _caret.column,
-          _caret.lineNumber, _caret.column);
+      // Clamp the old caret against the new document and collapse the
+      // selection, matching the viewer's previous re-seeding behaviour.
+      _caret = _clampPosition(previousCaret);
+      _syncControllerSelectionCollapsed();
     } else if (styleChanged) {
       _measureMetrics();
     }
@@ -270,10 +294,14 @@ class _SemiCodeViewState extends State<SemiCodeView> {
         widget.initialCaret != null) {
       _caret = widget.initialCaret!;
       _clampCaret();
-      // An externally moved caret *does* re-seed: the host asked for it.
-      _seedSelection = Range(_caret.lineNumber, _caret.column,
-          _caret.lineNumber, _caret.column);
+      // An externally moved caret does re-seed: the host asked for it.
+      _syncControllerSelectionCollapsed();
     }
+
+    if (oldWidget.languageId != widget.languageId) {
+      _controller.languageId = widget.languageId;
+    }
+    _controller.options = _editorOptions();
 
     final bool projectionChanged = !_sameFolds(oldWidget.folds, widget.folds) ||
         oldWidget.wrapColumn != widget.wrapColumn ||
@@ -297,7 +325,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   @override
   void dispose() {
     _viewModel.dispose();
-    _document.dispose();
+    _controller.dispose();
     _ownedScroll?.dispose();
     super.dispose();
   }
@@ -311,11 +339,12 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     return true;
   }
 
-  void _rebuildDocument() {
-    _document = Document.create(widget.text);
-    _measureMetrics();
-    _rebuildViewModel();
-    _clampCaret();
+  void _createController() {
+    _controller = MonacoEditorController(
+      text: widget.text,
+      languageId: widget.languageId,
+      options: _editorOptions(),
+    );
   }
 
   /// Keeps the caret inside the document after the text changed.
@@ -323,11 +352,15 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   /// A caret left at a line that no longer exists would be drawn off-screen and would
   /// report a position the model rejects, so it is clamped rather than trusted.
   void _clampCaret() {
+    _caret = _clampPosition(_caret);
+  }
+
+  Position _clampPosition(Position position) {
     final int lineCount = _document.getLineCount();
-    final int line = _caret.lineNumber.clamp(1, lineCount);
+    final int line = position.lineNumber.clamp(1, lineCount);
     final int column =
-        _caret.column.clamp(1, _document.getLineMaxColumn(line));
-    _caret = Position(line, column);
+        position.column.clamp(1, _document.getLineMaxColumn(line));
+    return Position(line, column);
   }
 
   /// (Re)creates the view model for the current document.
@@ -474,7 +507,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (widget.showLineNumbers)
-            _LineNumberGutter(
+            EditorLineNumberGutter(
               document: _document,
               metrics: _metrics,
               scroll: _scroll,
@@ -486,6 +519,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
           Expanded(
             child: MonacoEditorView(
               document: _document,
+              controller: _controller,
               metrics: _metrics,
               textStyle: _textStyle,
               colors: widget.theme.colors,
@@ -497,6 +531,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               // Read-only: taking focus would register the platform text-input
               // client and offer a keyboard for a document nobody can edit.
               focusable: true,
+              keyboardEnabled: widget.showCaret,
               mouseStyle: widget.mouseStyle,
               highlighter: widget.highlighter,
               bracketColorizer: _bracketColorizer,
@@ -507,10 +542,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               // The viewer has no text input, so the caret must be drawn without
               // focus; blinking without focus would read as "this editor is active".
               showCaretWhenUnfocused: widget.showCaret,
-              // The seed is only consulted on the first build (and when the host passes a
-              // new `initialCaret`); the view owns the selection afterwards. Passing the
-              // live caret here every frame would overwrite a drag on the next rebuild.
-              selection: widget.showCaret ? _seedSelection : null,
+              // Selection lives in the controller; the view mirrors it and
+              // publishes user changes back through `_controller`.
               onCaretMoved: widget.showCaret ? _onCaretMoved : null,
               onSelectionChanged: widget.onSelectionChanged,
             ),
@@ -519,124 +552,6 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       ),
     );
   }
-}
-
-/// The line-number gutter.
-///
-/// Kept as its own widget because it scrolls with the content but is not part of
-/// it: it repaints when the scroll offset changes and nothing else.
-class _LineNumberGutter extends StatelessWidget {
-  const _LineNumberGutter({
-    required this.document,
-    required this.metrics,
-    required this.scroll,
-    required this.width,
-    required this.padding,
-    required this.colors,
-    required this.textStyle,
-  });
-
-  final Document document;
-  final EditorLineMetrics metrics;
-  final EditorScrollState scroll;
-  final double width;
-  final double padding;
-  final EditorLayerColors colors;
-  final TextStyle textStyle;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: ColoredBox(
-        color: colors.background,
-        // The gutter accepts the wheel too. It sits to the left of the text and is a natural
-        // place to scroll from, but it is a separate widget from `MonacoEditorView`, so
-        // without this a wheel over the line numbers did nothing at all. Registration goes
-        // through the resolver so the wheel scrolls the editor rather than the page it is
-        // embedded in.
-        child: Listener(
-          onPointerSignal: (PointerSignalEvent event) {
-            final Set<LogicalKeyboardKey> pressed =
-                HardwareKeyboard.instance.logicalKeysPressed;
-            final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
-                pressed.contains(LogicalKeyboardKey.shiftRight);
-            registerWheelScroll(event, scroll, shiftPressed: shift);
-          },
-          child: ListenableBuilder(
-            // 行号区是 `MonacoEditorView` 的兄弟节点，滚动的 `setState` 只重建 view 自身，
-            // 不会带着 gutter 一起重建 —— 所以这里必须自己监听 `scroll`，否则行号会一直
-            // 停在首屏（滚动时文字走了，行号却不动）。
-            listenable: scroll,
-            builder: (BuildContext context, Widget? child) {
-              return CustomPaint(
-                key: const ValueKey<String>('editor-line-number-gutter'),
-                painter: _GutterPainter(
-                  document: document,
-                  metrics: metrics,
-                  scrollTop: scroll.scrollTop,
-                  padding: padding,
-                  color: colors.foreground.withValues(alpha: 0.55),
-                  textStyle: textStyle.copyWith(
-                      color: colors.foreground.withValues(alpha: 0.55)),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GutterPainter extends CustomPainter {
-  _GutterPainter({
-    required this.document,
-    required this.metrics,
-    required this.scrollTop,
-    required this.padding,
-    required this.color,
-    required this.textStyle,
-  });
-
-  final Document document;
-  final EditorLineMetrics metrics;
-  final double scrollTop;
-  final double padding;
-  final Color color;
-  final TextStyle textStyle;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ({int startLineNumber, int endLineNumber}) range =
-        metrics.visibleRowRange(
-      scrollTop: scrollTop,
-      viewportHeight: size.height,
-      totalLines: document.getLineCount(),
-    );
-
-    for (int line = range.startLineNumber; line <= range.endLineNumber; line++) {
-      final String label = '$line';
-      final TextPainter painter = TextPainter(
-        text: TextSpan(text: label, style: textStyle),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-
-      final double top = metrics.rowTop(line) - scrollTop +
-          (metrics.lineHeight - painter.height) / 2;
-      // Right-align: Monaco's line numbers sit against the content edge.
-      painter.paint(canvas, Offset(size.width - padding - painter.width, top));
-      painter.dispose();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GutterPainter old) =>
-      old.scrollTop != scrollTop ||
-      old.document.getVersionId() != document.getVersionId() ||
-      old.metrics.lineHeight != metrics.lineHeight ||
-      old.color != color;
 }
 
 /// A code-view palette.
