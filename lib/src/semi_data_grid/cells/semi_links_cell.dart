@@ -50,8 +50,8 @@ class SemiLinksCellData {
 /// `LinksCell` (`links-cell.tsx:27`).
 class SemiLinksCell extends SemiCustomCell<SemiLinksCellData> {
   const SemiLinksCell({
-    required SemiLinksCellData data,
-    bool readonly = false,
+    required super.data,
+    super.readonly,
     super.allowOverlay,
     super.lastUpdated,
     super.style,
@@ -60,7 +60,7 @@ class SemiLinksCell extends SemiCustomCell<SemiLinksCellData> {
     super.contentAlign,
     super.cursor,
     super.activationBehaviorOverride,
-  }) : super(data: data, copyData: '', readonly: readonly);
+  }) : super(copyData: '');
 
   @override
   SemiLinksCell withSpan(SemiSpan span) => SemiLinksCell(
