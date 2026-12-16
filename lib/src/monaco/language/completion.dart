@@ -76,9 +76,15 @@ abstract interface class CompletionProvider {
   );
 }
 
+/// Optional capability for a [CompletionProvider] that wants suggestions on
+/// specific characters (for example `.` for member access).
+abstract interface class CompletionTriggerCharacterProvider {
+  Set<String> get triggerCharacters;
+}
+
 class CompletionService {
   CompletionService([LanguageFeatureRegistry<CompletionProvider>? registry])
-      : registry = registry ?? LanguageFeatureRegistry<CompletionProvider>();
+    : registry = registry ?? LanguageFeatureRegistry<CompletionProvider>();
 
   final LanguageFeatureRegistry<CompletionProvider> registry;
 
@@ -91,8 +97,9 @@ class CompletionService {
         token ?? (CancellationTokenSource()..token).token;
     final List<CompletionItem> items = <CompletionItem>[];
     bool incomplete = false;
-    for (final CompletionProvider provider
-        in registry.providersFor(controller.languageId)) {
+    for (final CompletionProvider provider in registry.providersFor(
+      controller.languageId,
+    )) {
       if (effectiveToken.isCancelled) break;
       try {
         final CompletionList? result = await provider.provideCompletionItems(

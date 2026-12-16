@@ -28,6 +28,9 @@ enum EditorCursorStyle {
 
 /// 1:1: `EditorOption.cursorBlinking`.
 enum EditorCursorBlinking {
+  /// The caret is never painted.
+  hidden,
+
   blink,
 
   /// Fade instead of pop.

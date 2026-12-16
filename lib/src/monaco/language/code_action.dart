@@ -10,14 +10,26 @@ class CodeAction {
     required this.title,
     this.kind,
     this.edit = const <MonacoTextEdit>[],
+    this.disabled,
+    this.isPreferred = false,
+    this.command,
   });
 
   final String title;
   final String? kind;
 
   /// Text edits applied when the action is chosen. Command-only actions can be
-  /// modelled later with a command id.
+  /// modelled with [command].
   final List<MonacoTextEdit> edit;
+
+  /// When non-null the action is shown disabled with this reason.
+  final String? disabled;
+
+  /// Mirrors `CodeAction.isPreferred`; preferred actions sort first.
+  final bool isPreferred;
+
+  /// Command id to execute when chosen (in addition to any [edit]).
+  final String? command;
 }
 
 abstract interface class CodeActionProvider {
@@ -30,7 +42,7 @@ abstract interface class CodeActionProvider {
 
 class CodeActionService {
   CodeActionService([LanguageFeatureRegistry<CodeActionProvider>? registry])
-      : registry = registry ?? LanguageFeatureRegistry<CodeActionProvider>();
+    : registry = registry ?? LanguageFeatureRegistry<CodeActionProvider>();
 
   final LanguageFeatureRegistry<CodeActionProvider> registry;
 
@@ -42,12 +54,12 @@ class CodeActionService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<CodeAction> result = <CodeAction>[];
-    for (final CodeActionProvider provider
-        in registry.providersFor(controller.languageId)) {
+    for (final CodeActionProvider provider in registry.providersFor(
+      controller.languageId,
+    )) {
       if (effectiveToken.isCancelled) break;
       try {
-        final List<CodeAction>? actions =
-            await provider.provideCodeActions(
+        final List<CodeAction>? actions = await provider.provideCodeActions(
           controller.model,
           range,
           effectiveToken,

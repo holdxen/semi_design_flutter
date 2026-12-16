@@ -77,6 +77,7 @@ class EditorViewCursorsLayer extends EditorLayer {
   bool _isVisible(EditorLayerContext context) {
     final bool? override = overrideBlinkPhase;
     if (override != null) return override;
+    if (blinking == EditorCursorBlinking.hidden) return false;
     return blinking == EditorCursorBlinking.solid || _blinkPhase;
   }
 

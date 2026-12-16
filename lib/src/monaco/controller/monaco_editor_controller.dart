@@ -1040,6 +1040,7 @@ class _MonacoEditorController implements MonacoEditorController {
         move,
         extend: extend,
         viewportLines: viewportLines,
+        wordSeparators: _options.wordSeparators,
         positionMover: _positionMoverFor(move, viewportLines),
       );
       if (changed) {
@@ -1436,6 +1437,7 @@ class _MonacoEditorController implements MonacoEditorController {
           caret,
           move: CursorMove.wordLeft,
           wordStartFast: false,
+          wordSeparators: _options.wordSeparators,
         );
         final int targetOffset = _document.getOffsetAt(
           target.lineNumber,
@@ -1571,7 +1573,7 @@ class _MonacoEditorController implements MonacoEditorController {
   /// end of the next word, skipping leading whitespace.
   Position _nextWordEnd(Position position) {
     final WordCharacterClassifier classifier = getMapForWordSeparators(
-      usualWordSeparators,
+      _options.wordSeparators,
     );
     final int lineCount = _document.getLineCount();
     int line = position.lineNumber;
@@ -2018,6 +2020,7 @@ class _MonacoEditorController implements MonacoEditorController {
         final PositionRange? word = wordRangeAt(
           _document,
           selection.getPosition(),
+          wordSeparators: _options.wordSeparators,
         );
         if (word != null) {
           next = Selection(
@@ -2209,7 +2212,11 @@ class _MonacoEditorController implements MonacoEditorController {
     if (offsets.start != offsets.end) {
       return _document.getValue().substring(offsets.start, offsets.end);
     }
-    final PositionRange? word = wordRangeAt(_document, primary.getPosition());
+    final PositionRange? word = wordRangeAt(
+      _document,
+      primary.getPosition(),
+      wordSeparators: _options.wordSeparators,
+    );
     if (word == null) return null;
     final Selection wordSelection = Selection(
       word.start.lineNumber,
@@ -2494,6 +2501,7 @@ class _MonacoEditorController implements MonacoEditorController {
         final PositionRange? word = wordRangeAt(
           _document,
           selection.getPosition(),
+          wordSeparators: _options.wordSeparators,
         );
         if (word == null) {
           plans.add(

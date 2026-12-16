@@ -45,6 +45,7 @@ import 'package:semi_design_flutter/src/monaco/language/signature_help.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_overlay_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/folding_model.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
@@ -78,6 +79,82 @@ class _TestCompletionProvider implements CompletionProvider {
       ),
       CompletionItem(label: 'beta'),
     ],
+  );
+}
+
+class _TestLargeCompletionProvider implements CompletionProvider {
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => CompletionList(
+    items: <CompletionItem>[
+      for (int i = 0; i < 12; i++)
+        CompletionItem(
+          label: 'item${i.toString().padLeft(2, '0')}',
+          insertText: 'item${i.toString().padLeft(2, '0')}',
+          detail: 'detail $i',
+        ),
+    ],
+  );
+}
+
+class _TestRangeCompletionProvider implements CompletionProvider {
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    final int maxColumn = model.getLineMaxColumn(position.lineNumber);
+    return CompletionList(
+      items: <CompletionItem>[
+        CompletionItem(
+          label: 'aXY',
+          insertText: 'XY',
+          filterText: 'aa',
+          range: Range(
+            position.lineNumber,
+            position.column,
+            position.lineNumber,
+            maxColumn,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TestCommitCompletionProvider implements CompletionProvider {
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const CompletionList(
+    items: <CompletionItem>[
+      CompletionItem(
+        label: 'alpha',
+        insertText: 'alpha',
+        commitCharacters: <String>['.'],
+      ),
+    ],
+  );
+}
+
+class _TestTriggerCompletionProvider
+    implements CompletionProvider, CompletionTriggerCharacterProvider {
+  @override
+  Set<String> get triggerCharacters => const <String>{'.'};
+
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const CompletionList(
+    items: <CompletionItem>[CompletionItem(label: 'member')],
   );
 }
 
@@ -247,6 +324,71 @@ class _TestCodeActionProvider implements CodeActionProvider {
   ];
 }
 
+class _TestAdvancedCodeActionProvider implements CodeActionProvider {
+  @override
+  Future<List<CodeAction>?> provideCodeActions(
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) async => <CodeAction>[
+    const CodeAction(
+      title: 'Disabled action',
+      kind: 'quickfix',
+      disabled: '不可用',
+    ),
+    CodeAction(
+      title: 'Edit action',
+      kind: 'quickfix',
+      edit: <MonacoTextEdit>[
+        MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'bar'),
+      ],
+    ),
+    const CodeAction(
+      title: 'Preferred action',
+      kind: 'refactor',
+      isPreferred: true,
+      command: 'custom.codeAction',
+    ),
+  ];
+}
+
+class _TestEmptyCodeActionProvider implements CodeActionProvider {
+  @override
+  Future<List<CodeAction>?> provideCodeActions(
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) async => const <CodeAction>[];
+}
+
+class _TestRejectingRenameProvider
+    implements RenameProvider, RenamePrepareProvider {
+  @override
+  Future<List<MonacoTextEdit>?> provideRenameEdits(
+    Document model,
+    Position position,
+    String newName,
+    CancellationToken token,
+  ) async => const <MonacoTextEdit>[];
+
+  @override
+  Future<RenamePrepareResult?> prepareRename(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const RenamePrepareResult(rejectReason: '不可重命名');
+}
+
+class _TestNoEditRenameProvider implements RenameProvider {
+  @override
+  Future<List<MonacoTextEdit>?> provideRenameEdits(
+    Document model,
+    Position position,
+    String newName,
+    CancellationToken token,
+  ) async => const <MonacoTextEdit>[];
+}
+
 class _TestRenameProvider implements RenameProvider {
   @override
   Future<List<MonacoTextEdit>?> provideRenameEdits(
@@ -357,6 +499,20 @@ class _TestDocumentLinkProvider implements DocumentLinkProvider {
   ];
 }
 
+class _TestTooltipLinkProvider implements DocumentLinkProvider {
+  @override
+  Future<List<MonacoDocumentLink>?> provideDocumentLinks(
+    Document model,
+    CancellationToken token,
+  ) async => <MonacoDocumentLink>[
+    MonacoDocumentLink(
+      range: Range(1, 1, 1, 4),
+      target: 'https://example.com',
+      tooltip: 'Open example',
+    ),
+  ];
+}
+
 class _TestInlayHintProvider implements InlayHintProvider {
   @override
   Future<List<MonacoInlayHint>?> provideInlayHints(
@@ -396,6 +552,25 @@ class _TestCodeLensProvider implements CodeLensProvider {
       command: const MonacoCommand(id: 'refs', title: '1 reference'),
     ),
   ];
+}
+
+class _TestResolveCodeLensProvider
+    implements CodeLensProvider, CodeLensResolveProvider {
+  @override
+  Future<List<MonacoCodeLens>?> provideCodeLenses(
+    Document model,
+    CancellationToken token,
+  ) async => <MonacoCodeLens>[MonacoCodeLens(range: Range(1, 1, 1, 1))];
+
+  @override
+  Future<MonacoCodeLens?> resolveCodeLens(
+    Document model,
+    MonacoCodeLens lens,
+    CancellationToken token,
+  ) async => MonacoCodeLens(
+    range: lens.range,
+    command: const MonacoCommand(id: 'refs', title: '1 reference'),
+  );
 }
 
 class _TestSemanticTokensProvider implements SemanticTokensProvider {
@@ -777,6 +952,10 @@ void main() {
         'foo',
       );
       await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-find-replace')),
+        'bar',
+      );
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -824,7 +1003,7 @@ void main() {
       'baz',
     );
     await tester.pump();
-    await tester.tap(find.text('替换'));
+    await tester.tap(find.text('替换').last);
     await tester.pump();
     expect(controller.value, 'baz bar');
 
@@ -890,6 +1069,53 @@ void main() {
       expect(find.text('1/2'), findsOneWidget);
     },
   );
+
+  testWidgets('find-in-selection follows all selections as they change', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo x foo y foo',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection(1, 1, 1, 4),
+      Selection(1, 7, 1, 10),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(controller: controller, focusNode: focus),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-find-search')),
+      'foo',
+    );
+    await tester.pump();
+    expect(find.text('1/3'), findsOneWidget);
+    await tester.tap(find.text('选区'));
+    await tester.pump();
+    expect(find.text('1/2'), findsOneWidget);
+
+    controller.setSelections(<Selection>[Selection(1, 13, 1, 16)]);
+    await tester.pump();
+    expect(find.text('1/1'), findsOneWidget);
+  });
 
   testWidgets('Escape closes the find bar and Ctrl+F seeds from selection', (
     WidgetTester tester,
@@ -1601,6 +1827,10 @@ void main() {
       );
       expect(find.text('alpha'), findsOneWidget);
       expect(find.text('alpha doc'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('monaco-suggest-details')),
+        findsOneWidget,
+      );
       expect(find.text('beta'), findsNothing);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -1612,6 +1842,175 @@ void main() {
       );
     },
   );
+
+  testWidgets('suggest list scrolls beyond eight items and accepts the ninth', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestLargeCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          completionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'i', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.byType(ListView), findsWidgets);
+    for (int i = 0; i < 9; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    expect(
+      find.byKey(const ValueKey<String>('monaco-suggest-item-9')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.value, 'item09');
+  });
+
+  testWidgets('suggest accepts the provider range and commit characters', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'ab',
+    );
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestRangeCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          completionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'aab', caret: 2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-suggest')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.value, 'aaXY');
+  });
+
+  testWidgets('typing a commit character accepts the selected suggestion', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestCommitCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          completionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'a', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-suggest')),
+      findsOneWidget,
+    );
+    _input(tester, 'a.', caret: 2);
+    await tester.pump();
+    expect(controller.value, 'alpha.');
+    expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsNothing);
+  });
+
+  testWidgets('trigger characters and Enter policy control quick suggestions', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestTriggerCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          completionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, '.', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('member'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text('member'), findsNothing);
+
+    controller.options = controller.options.copyWith(
+      acceptSuggestionOnEnter: MonacoAcceptSuggestionOnEnter.off,
+    );
+    await tester.pump();
+    _input(tester, '.x', caret: 2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.value, '.x');
+    expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsNothing);
+  });
 
   testWidgets('signature help overlay appears after typing and closes on Esc', (
     WidgetTester tester,
@@ -2021,6 +2420,101 @@ void main() {
     );
   });
 
+  testWidgets(
+    'code action picker groups actions, shows disabled and runs commands',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo',
+      );
+      int commandCalls = 0;
+      controller.registerCommand('custom.codeAction', (Object? argument) {
+        commandCalls++;
+      });
+      final CodeActionService service = CodeActionService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _TestAdvancedCodeActionProvider(),
+      );
+      final FocusNode focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            focusNode: focus,
+            codeActionService: service,
+          ),
+        ),
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.period);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(find.text('Disabled action'), findsOneWidget);
+      expect(find.text('Edit action'), findsOneWidget);
+      expect(find.text('Preferred action'), findsOneWidget);
+      expect(find.text('quickfix'), findsOneWidget);
+      expect(find.text('refactor'), findsOneWidget);
+      expect(find.text('不可用'), findsOneWidget);
+      expect(find.text('★'), findsOneWidget);
+
+      await tester.tap(find.text('Disabled action'));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-action-picker')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Preferred action'));
+      await tester.pump();
+      expect(commandCalls, 1);
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-action-picker')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('code action picker shows an empty state', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
+    final CodeActionService service = CodeActionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestEmptyCodeActionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          codeActionService: service,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.period);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-code-action-empty')),
+      findsOneWidget,
+    );
+    expect(find.text('No code actions available'), findsOneWidget);
+  });
+
   testWidgets('F2 opens rename input and applies provider edits', (
     WidgetTester tester,
   ) async {
@@ -2066,6 +2560,119 @@ void main() {
     await tester.pump();
     expect(controller.value, 'bar');
     expect(renameField, findsNothing);
+  });
+
+  testWidgets('rename validates empty/same names and previews edits', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
+    final RenameService service = RenameService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestRenameProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(
+              controller: controller,
+              focusNode: focus,
+              renameService: service,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pump();
+    final Finder renameField = find.byKey(
+      const ValueKey<String>('monaco-rename-input'),
+    );
+    final TextField input = tester.widget<TextField>(renameField);
+    expect(input.controller!.text, 'foo');
+
+    await tester.enterText(renameField, 'foo');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('新名称与原名称相同'), findsOneWidget);
+    expect(renameField, findsOneWidget);
+
+    await tester.enterText(renameField, '');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('名称不能为空'), findsOneWidget);
+
+    await tester.enterText(renameField, 'bar');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      find.byKey(const ValueKey<String>('monaco-rename-preview')),
+      findsOneWidget,
+    );
+    expect(find.text('将修改 1 处'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(controller.value, 'bar');
+    expect(renameField, findsNothing);
+  });
+
+  testWidgets('rename shows provider rejectReason and fails without edits', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'foo',
+    );
+    final RenameService service = RenameService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestRejectingRenameProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(
+              controller: controller,
+              focusNode: focus,
+              renameService: service,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pump();
+    expect(find.text('不可重命名'), findsOneWidget);
+    final Finder renameField = find.byKey(
+      const ValueKey<String>('monaco-rename-input'),
+    );
+    expect(renameField, findsOneWidget);
+    await tester.enterText(renameField, 'bar');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('无法重命名'), findsOneWidget);
+    expect(renameField, findsOneWidget);
+    expect(controller.value, 'foo');
   });
 
   testWidgets('cross-model definition locations invoke onOpenLocation', (
@@ -2291,11 +2898,23 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    expect(
-      find.byKey(const ValueKey<String>('monaco-inlay-hint-0')),
-      findsOneWidget,
+    final EditorLineWidget row = tester
+        .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+        .firstWhere((EditorLineWidget row) => row.line.lineNumber == 1);
+    expect(row.line.text, 'var : int  x');
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
     );
-    expect(find.text(': int '), findsOneWidget);
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+    await tester.tapAt(
+      origin +
+          Offset(view.metrics.charWidth * 11.5, view.metrics.lineHeight / 2),
+    );
+    await tester.pump();
+    expect(
+      controller.primarySelection,
+      Selection.collapsed(const Position(1, 5)),
+    );
   });
 
   testWidgets('document colors render as colored underline decorations', (
@@ -2333,6 +2952,86 @@ void main() {
       ),
       isTrue,
     );
+    expect(
+      find.byKey(const ValueKey<String>('monaco-color-swatch-0')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('document link tooltips follow the hovered link', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdef',
+    );
+    final DocumentLinkService service = DocumentLinkService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestTooltipLinkProvider(),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(controller: controller, documentLinkService: service),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    final MonacoEditorView view = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+    final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(
+      pointer.hover(
+        origin +
+            Offset(view.metrics.charWidth * 1.5, view.metrics.lineHeight / 2),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-link-tooltip')),
+      findsOneWidget,
+    );
+    expect(find.text('Open example'), findsOneWidget);
+    await tester.sendEventToBinding(pointer.hover(const Offset(1, 1)));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-link-tooltip')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('gutter fold controls collapse and expand a region', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nb\nc\nd',
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          foldingRegions: const <FoldingRegion>[
+            FoldingRegion(startLine: 1, endLine: 3, isCollapsed: false),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(_rowCount(tester), 4);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('monaco-fold-toggle-1')),
+    );
+    await tester.pump();
+    expect(_rowCount(tester), 2);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('monaco-fold-toggle-1')),
+    );
+    await tester.pump();
+    expect(_rowCount(tester), 4);
   });
 
   testWidgets('code lenses are rendered and clickable', (
@@ -2366,6 +3065,48 @@ void main() {
     );
     expect(find.text('1 reference'), findsOneWidget);
 
+    await tester.tap(find.text('1 reference'));
+    await tester.pump();
+    expect(commands.single.id, 'refs');
+  });
+
+  testWidgets('code lenses resolve commands and do not cover the first row', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'main()',
+    );
+    final CodeLensService service = CodeLensService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestResolveCodeLensProvider(),
+    );
+    final List<MonacoCommand> commands = <MonacoCommand>[];
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          codeLensService: service,
+          onCodeLensCommand: commands.add,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    final Finder lens = find.byKey(
+      const ValueKey<String>('monaco-code-lens-0'),
+    );
+    expect(lens, findsOneWidget);
+    expect(find.text('1 reference'), findsOneWidget);
+    final Rect lensRect = tester.getRect(lens);
+    final Rect rowRect = tester.getRect(find.byType(EditorLineWidget).first);
+    expect(
+      lensRect.bottom,
+      lessThanOrEqualTo(rowRect.top + 0.5),
+      reason: 'code lens band must sit above the source row',
+    );
     await tester.tap(find.text('1 reference'));
     await tester.pump();
     expect(commands.single.id, 'refs');
@@ -3462,6 +4203,80 @@ void inputTests() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     expect(controller.options.zoomLevel, 1);
+  });
+
+  testWidgets('overlay controls expose button semantics and labels', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    final CompletionService completionService = CompletionService();
+    completionService.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 500,
+            height: 240,
+            child: SemiCodeEditor(
+              controller: controller,
+              focusNode: focus,
+              completionService: completionService,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-find-search')),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('关闭查找'), findsOneWidget);
+    expect(find.bySemanticsLabel('下一个匹配'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('关闭查找'));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-find-search')),
+      findsNothing,
+    );
+
+    final Offset topLeft = tester.getTopLeft(find.byType(MonacoEditorView));
+    await tester.tapAt(
+      topLeft + const Offset(10, 10),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(find.bySemanticsLabel('全选'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('全选'));
+    await tester.pump();
+    expect(controller.primarySelection, Selection(1, 1, 1, 4));
+
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'a', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.bySemanticsLabel('alpha word'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('inline completion replaces the provider range on accept', (

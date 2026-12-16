@@ -77,21 +77,21 @@
 | G-5.8 | P2 | A | 滚轮缺灵敏度/Alt 快滚/主方向判定；`scrollBy` 参数是空操作 | M6 | verified | wheel_scroll_test |
 | G-5.9 | P2 | A | Overview ruler 标记坐标基准错误 | M6 | verified | 按 view line 行偏移/scrollHeight 映射（semi_code_editor） |
 | G-5.10 | P2 | A | 布局约束后的滚动偏移不通知；内容宽度只增不减 | M6 | verified | semi_code_editor_test + editor_scroll_state |
-| G-6.1 | P1 | A | InlayHint 直接叠在原文上，不占字符宽度 | M7 | open | |
-| G-6.2 | P1 | A+B | CodeLens 覆盖源码行，未 resolve 的 lens 不显示 | M7 | open | |
-| G-6.3 | P1 | A | 查找栏布局与上游不同：替换区不能折叠、固定 460 宽、覆盖顶部代码 | M7 | open | |
-| G-6.4 | P1 | A | 查找/替换键盘与状态不完整 | M7 | open | |
-| G-6.5 | P1 | A | Suggest 列表固定最多 8 项且不能滚动 | M7 | open | |
-| G-6.6 | P1 | A | Suggest 接受忽略 `range`/`commitCharacters`/Enter 策略 | M7 | open | |
+| G-6.1 | P1 | A | InlayHint 直接叠在原文上，不占字符宽度 | M7 | verified | semi_code_editor_test（注入行文本/后续文本右移、内容宽度、光标与点击列映射） |
+| G-6.2 | P1 | A+B | CodeLens 覆盖源码行，未 resolve 的 lens 不显示 | M7 | verified | semi_code_editor_test（顶部 lens 条不遮挡源码、resolveCodeLens 后显示与点击） |
+| G-6.3 | P1 | A | 查找栏布局与上游不同：替换区不能折叠、固定 460 宽、覆盖顶部代码 | M7 | verified | semi_code_editor_test（419 宽、替换区折叠/展开、Ctrl+H、顶部让位） |
+| G-6.4 | P1 | A | 查找/替换键盘与状态不完整 | M7 | verified | semi_code_editor_test（Alt+Enter 全选、替换 Enter、Ctrl+Alt+Enter 全部替换、范围随所有选区、独立历史、无结果红色） |
+| G-6.5 | P1 | A | Suggest 列表固定最多 8 项且不能滚动 | M7 | verified | semi_code_editor_test（ListView 虚拟列表/第 9 项可选、上下翻转、宽度按内容、详情侧栏） |
+| G-6.6 | P1 | A | Suggest 接受忽略 `range`/`commitCharacters`/Enter 策略 | M7 | verified | semi_code_editor_test（range 接受、commit 字符、acceptSuggestionOnEnter、quickSuggestions/triggerCharacters） |
 | G-6.7 | P1 | A/B | F12/引用/文档符号 picker：无过滤、无空态、丢弃符号名 | M7 | verified | semi_code_editor_test（单结果直达、符号过滤/子符号/空态、工作区实时查询与名称/容器） |
-| G-6.8 | P1 | A/B | Code Action 与 Rename 缺命令执行、禁用/首选/空态、预填/校验 | M7 | open | |
+| G-6.8 | P1 | A/B | Code Action 与 Rename 缺命令执行、禁用/首选/空态、预填/校验 | M7 | verified | semi_code_editor_test（分组/禁用/首选/命令/空态；重命名预填/校验/rejectReason/预览） |
 | G-6.9 | P1 | A | 右键菜单固定 6–7 项，不移动光标，无快捷键/子菜单/边缘避让/键盘入口 | M7 | verified | semi_code_editor_test（光标移动/键位标签/动态项/边缘避让/Shift+F10+方向键+Enter） |
-| G-6.10 | P1 | B | 浮层交互控件不可键盘聚焦、无读屏语义、无焦点环 | M7 | open | |
+| G-6.10 | P1 | B | 浮层交互控件不可键盘聚焦、无读屏语义、无焦点环 | M7 | verified | semi_code_editor_test（查找/右键/补全语义、InkWell 焦点、输入框 focusBorder、picker 行语义） |
 | G-6.11 | P1 | A | Inline completion 忽略 `range/filterText`，ghost text 直接叠在后缀上 | M7 | verified | semi_code_editor_test（range 替换/覆盖后缀、filterText 校验） |
 | G-6.12 | P1 | A | EditableDiff：hunk 导航不滚动定位，采用按钮叠在代码第 1 列 | M7 | verified | editable_diff_editor_test；spacer 行仍为 §8 C 例外 |
 | G-6.13 | P2 | A | Hover 固定在下方且不可交互 | M7 | verified | semi_code_editor_test + hover_service_test |
 | G-6.14 | P2 | A/B | SignatureHelp 无手动触发键、无重载切换、不显示参数文档；`Ctrl+Shift+Space` 被补全逻辑吞掉 | M7 | verified | semi_code_editor_test |
-| G-6.15 | P2 | B | 折叠控件、括号匹配高亮、颜色装饰器和链接状态未完成 | M7 | open | |
+| G-6.15 | P2 | B | 折叠控件、括号匹配高亮、颜色装饰器和链接状态未完成 | M7 | verified | semi_code_editor_test（gutter 折叠切换、色块、链接 tooltip/悬停高亮；括号匹配已存在；取色器为 §8 C 例外） |
 | G-7.1 | P0 | A | 默认外观选项与上游不一致 | M1 | verified | reference_defaults_test |
 | G-7.2 | P1 | B | 26 个字段 vs 上游 180 个 option key，高影响力选项整族缺失 | M8 | open | |
 | G-7.3 | P1 | A | 值域校验、zoom 联动、tabSize 回退不一致 | M8 | open | |

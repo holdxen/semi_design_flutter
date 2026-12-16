@@ -10,6 +10,9 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 
+import 'options_registry.dart';
+import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
+
 /// Monaco's platform-dependent default font size (macOS 12, others 14).
 double _defaultFontSize() =>
     defaultTargetPlatform == TargetPlatform.macOS ? 12 : 14;
@@ -55,6 +58,171 @@ enum MonacoAutoIndent { none, keep, brackets, advanced, full }
 /// Mirrors `editor.renderWhitespace`.
 enum MonacoRenderWhitespace { none, boundary, selection, trailing, all }
 
+/// Mirrors `editor.acceptSuggestionOnEnter`.
+enum MonacoAcceptSuggestionOnEnter { on, smart, off }
+
+/// Mirrors `editor.multiCursorModifier`.
+enum MonacoMultiCursorModifier { altKey, ctrlCmd }
+
+/// Mirrors `editor.cursorStyle` (numeric values follow Monaco: 1..6).
+enum MonacoCursorStyle {
+  line(1),
+  block(2),
+  underline(3),
+  lineThin(4),
+  blockOutline(5),
+  underlineThin(6);
+
+  const MonacoCursorStyle(this.monacoValue);
+  final int monacoValue;
+}
+
+/// Mirrors `editor.cursorBlinking` (numeric values follow Monaco: 0..5).
+enum MonacoCursorBlinking {
+  hidden(0),
+  blink(1),
+  smooth(2),
+  phase(3),
+  expand(4),
+  solid(5);
+
+  const MonacoCursorBlinking(this.monacoValue);
+  final int monacoValue;
+}
+
+/// Mirrors `editor.showFoldingControls`.
+enum MonacoShowFoldingControls { mouseover, always, never }
+
+/// Mirrors `editor.renderLineHighlight` (four modes).
+enum MonacoRenderLineHighlight { none, gutter, line, all }
+
+/// Mirrors `editor.matchBrackets`.
+enum MonacoMatchBrackets { always, never, near }
+
+/// Mirrors `editor.find.seedSearchStringFromSelection`.
+enum MonacoSeedSearchStringFromSelection { never, singleSelection, always }
+
+/// Subset of `editor.find`.
+class MonacoFindOptions {
+  const MonacoFindOptions({
+    this.seedSearchStringFromSelection =
+        MonacoSeedSearchStringFromSelection.always,
+    this.findOnType = true,
+    this.loop = true,
+  });
+
+  final MonacoSeedSearchStringFromSelection seedSearchStringFromSelection;
+  final bool findOnType;
+  final bool loop;
+
+  MonacoFindOptions copyWith({
+    MonacoSeedSearchStringFromSelection? seedSearchStringFromSelection,
+    bool? findOnType,
+    bool? loop,
+  }) => MonacoFindOptions(
+    seedSearchStringFromSelection:
+        seedSearchStringFromSelection ?? this.seedSearchStringFromSelection,
+    findOnType: findOnType ?? this.findOnType,
+    loop: loop ?? this.loop,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoFindOptions &&
+      other.seedSearchStringFromSelection == seedSearchStringFromSelection &&
+      other.findOnType == findOnType &&
+      other.loop == loop;
+
+  @override
+  int get hashCode =>
+      Object.hash(seedSearchStringFromSelection, findOnType, loop);
+}
+
+/// Subset of `editor.inlayHints`.
+class MonacoInlayHintsOptions {
+  const MonacoInlayHintsOptions({this.enabled = true, this.padding = false});
+
+  final bool enabled;
+  final bool padding;
+
+  MonacoInlayHintsOptions copyWith({bool? enabled, bool? padding}) =>
+      MonacoInlayHintsOptions(
+        enabled: enabled ?? this.enabled,
+        padding: padding ?? this.padding,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoInlayHintsOptions &&
+      other.enabled == enabled &&
+      other.padding == padding;
+
+  @override
+  int get hashCode => Object.hash(enabled, padding);
+}
+
+/// Subset of `editor.parameterHints`.
+class MonacoParameterHintsOptions {
+  const MonacoParameterHintsOptions({this.enabled = true, this.cycle = true});
+
+  final bool enabled;
+  final bool cycle;
+
+  MonacoParameterHintsOptions copyWith({bool? enabled, bool? cycle}) =>
+      MonacoParameterHintsOptions(
+        enabled: enabled ?? this.enabled,
+        cycle: cycle ?? this.cycle,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoParameterHintsOptions &&
+      other.enabled == enabled &&
+      other.cycle == cycle;
+
+  @override
+  int get hashCode => Object.hash(enabled, cycle);
+}
+
+/// Subset of `editor.suggest`.
+class MonacoSuggestOptions {
+  const MonacoSuggestOptions({
+    this.showIcons = true,
+    this.showInlineDetails = true,
+    this.showStatusBar = false,
+    this.preview = false,
+  });
+
+  final bool showIcons;
+  final bool showInlineDetails;
+  final bool showStatusBar;
+  final bool preview;
+
+  MonacoSuggestOptions copyWith({
+    bool? showIcons,
+    bool? showInlineDetails,
+    bool? showStatusBar,
+    bool? preview,
+  }) => MonacoSuggestOptions(
+    showIcons: showIcons ?? this.showIcons,
+    showInlineDetails: showInlineDetails ?? this.showInlineDetails,
+    showStatusBar: showStatusBar ?? this.showStatusBar,
+    preview: preview ?? this.preview,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoSuggestOptions &&
+      other.showIcons == showIcons &&
+      other.showInlineDetails == showInlineDetails &&
+      other.showStatusBar == showStatusBar &&
+      other.preview == preview;
+
+  @override
+  int get hashCode =>
+      Object.hash(showIcons, showInlineDetails, showStatusBar, preview);
+}
+
 /// Immutable editor configuration.
 ///
 /// Defaults follow Monaco where a sensible single value exists. The existing
@@ -64,20 +232,25 @@ class MonacoEditorOptions {
   MonacoEditorOptions({
     this.readOnly = false,
     double? fontSize,
-    this.zoomLevel = 0,
-    this.lineHeight = 0,
-    this.paddingTop = 0,
-    this.paddingBottom = 0,
+    int zoomLevel = 0,
+    double lineHeight = 0,
+    double paddingTop = 0,
+    double paddingBottom = 0,
     Object? fontFamily = _unset,
-    this.letterSpacing = 0,
-    this.tabSize = 4,
+    double letterSpacing = 0,
+    int tabSize = 4,
     this.insertSpaces = true,
     this.wordWrap = MonacoWordWrap.off,
-    this.wordWrapColumn = 80,
+    int wordWrapColumn = 80,
     this.wrappingIndent = MonacoWrappingIndent.none,
     this.emptySelectionClipboard = true,
     this.multiCursorPaste = MonacoMultiCursorPaste.spread,
     this.columnSelection = false,
+    this.quickSuggestions = true,
+    this.quickSuggestionsDelay = 10,
+    this.suggestOnTriggerCharacters = true,
+    this.acceptSuggestionOnCommitCharacter = true,
+    this.acceptSuggestionOnEnter = MonacoAcceptSuggestionOnEnter.on,
     this.mouseWheelScrollSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
@@ -85,7 +258,9 @@ class MonacoEditorOptions {
     this.scrollBeyondLastColumn = 4,
     this.lineNumbers = true,
     this.showIndentGuides = true,
-    this.showCurrentLine = true,
+    bool? showCurrentLine,
+    MonacoRenderLineHighlight renderLineHighlight =
+        MonacoRenderLineHighlight.line,
     this.showScrollbars = true,
     this.bracketPairColorization = true,
     this.autoIndent = MonacoAutoIndent.advanced,
@@ -101,7 +276,43 @@ class MonacoEditorOptions {
     this.mouseWheelZoom = false,
     this.stickyScroll = true,
     this.overtype = false,
-  }) : fontSize = fontSize ?? _defaultFontSize(),
+    this.domReadOnly = false,
+    this.readOnlyMessage,
+    this.ariaLabel = 'Editor content',
+    this.ariaRequired = false,
+    this.accessibilitySupport = 0,
+    this.accessibilityPageSize = 500,
+    this.tabFocusMode = false,
+    this.wordSeparators = usualWordSeparators,
+    this.multiCursorModifier = MonacoMultiCursorModifier.altKey,
+    this.cursorStyle = MonacoCursorStyle.line,
+    this.cursorBlinking = MonacoCursorBlinking.blink,
+    this.cursorWidth = 0,
+    this.folding = true,
+    this.showFoldingControls = MonacoShowFoldingControls.mouseover,
+    this.foldingMaximumRegions = 5000,
+    this.matchBrackets = MonacoMatchBrackets.always,
+    this.find = const MonacoFindOptions(),
+    this.inlayHints = const MonacoInlayHintsOptions(),
+    this.parameterHints = const MonacoParameterHintsOptions(),
+    this.suggest = const MonacoSuggestOptions(),
+    this.codeLens = true,
+    this.colorDecorators = true,
+    this.links = true,
+    this.extraOptions = const <String, Object?>{},
+  }) : fontSize = (fontSize ?? _defaultFontSize()).clamp(6, 100).toDouble(),
+       zoomLevel = zoomLevel.clamp(-5, 20),
+       lineHeight = lineHeight.clamp(0, 150).toDouble(),
+       paddingTop = paddingTop < 0 ? 0 : paddingTop,
+       paddingBottom = paddingBottom < 0 ? 0 : paddingBottom,
+       letterSpacing = letterSpacing.clamp(-5, 20).toDouble(),
+       tabSize = tabSize < 1 ? 1 : tabSize,
+       wordWrapColumn = wordWrapColumn < 1 ? 1 : wordWrapColumn,
+       renderLineHighlight = showCurrentLine == null
+           ? renderLineHighlight
+           : (showCurrentLine
+                 ? MonacoRenderLineHighlight.line
+                 : MonacoRenderLineHighlight.none),
        fontFamily = identical(fontFamily, _unset)
            ? _defaultFontFamily()
            : fontFamily as String?;
@@ -160,6 +371,12 @@ class MonacoEditorOptions {
   /// `editor.columnSelection`.
   final bool columnSelection;
 
+  /// `editor.quickSuggestions`.
+  final bool quickSuggestions;
+
+  /// `editor.acceptSuggestionOnEnter`.
+  final MonacoAcceptSuggestionOnEnter acceptSuggestionOnEnter;
+
   /// `editor.mouseWheelScrollSensitivity`.
   final double mouseWheelScrollSensitivity;
 
@@ -181,8 +398,13 @@ class MonacoEditorOptions {
   /// Indentation guide rendering (M6 folds this into a nested guides option).
   final bool showIndentGuides;
 
-  /// Current-line highlight rendering.
-  final bool showCurrentLine;
+  /// `editor.renderLineHighlight` (four modes).
+  final MonacoRenderLineHighlight renderLineHighlight;
+
+  /// Legacy boolean view over [renderLineHighlight]; true for line/all.
+  bool get showCurrentLine =>
+      renderLineHighlight == MonacoRenderLineHighlight.line ||
+      renderLineHighlight == MonacoRenderLineHighlight.all;
 
   /// Overlay scrollbar rendering.
   final bool showScrollbars;
@@ -229,6 +451,88 @@ class MonacoEditorOptions {
   /// Overtype (insert vs overwrite) input mode (M6).
   final bool overtype;
 
+  /// `editor.quickSuggestionsDelay`.
+  final int quickSuggestionsDelay;
+
+  /// `editor.suggestOnTriggerCharacters`.
+  final bool suggestOnTriggerCharacters;
+
+  /// `editor.acceptSuggestionOnCommitCharacter`.
+  final bool acceptSuggestionOnCommitCharacter;
+
+  /// `editor.domReadOnly`; disconnects the platform input client without
+  /// changing command-level [readOnly].
+  final bool domReadOnly;
+
+  /// `editor.readOnlyMessage`; exposed as a semantics hint when read-only.
+  final String? readOnlyMessage;
+
+  /// `editor.ariaLabel`.
+  final String ariaLabel;
+
+  /// `editor.ariaRequired` (explicit exception; stored for option parity).
+  final bool ariaRequired;
+
+  /// `editor.accessibilitySupport` (stored for option parity).
+  final int accessibilitySupport;
+
+  /// `editor.accessibilityPageSize` (stored for option parity).
+  final int accessibilityPageSize;
+
+  /// `editor.tabFocusMode` (stored for option parity).
+  final bool tabFocusMode;
+
+  /// `editor.wordSeparators`.
+  final String wordSeparators;
+
+  /// `editor.multiCursorModifier`.
+  final MonacoMultiCursorModifier multiCursorModifier;
+
+  /// `editor.cursorStyle`.
+  final MonacoCursorStyle cursorStyle;
+
+  /// `editor.cursorBlinking`.
+  final MonacoCursorBlinking cursorBlinking;
+
+  /// `editor.cursorWidth`; 0 selects the 2px default.
+  final double cursorWidth;
+
+  /// `editor.folding`.
+  final bool folding;
+
+  /// `editor.showFoldingControls`.
+  final MonacoShowFoldingControls showFoldingControls;
+
+  /// `editor.foldingMaximumRegions`.
+  final int foldingMaximumRegions;
+
+  /// `editor.matchBrackets`.
+  final MonacoMatchBrackets matchBrackets;
+
+  /// `editor.find` subset.
+  final MonacoFindOptions find;
+
+  /// `editor.inlayHints` subset.
+  final MonacoInlayHintsOptions inlayHints;
+
+  /// `editor.parameterHints` subset.
+  final MonacoParameterHintsOptions parameterHints;
+
+  /// `editor.suggest` subset.
+  final MonacoSuggestOptions suggest;
+
+  /// `editor.codeLens`.
+  final bool codeLens;
+
+  /// `editor.colorDecorators`.
+  final bool colorDecorators;
+
+  /// `editor.links`.
+  final bool links;
+
+  /// Explicit-exception option overrides for keys not yet modelled as fields.
+  final Map<String, Object?> extraOptions;
+
   /// Returns a copy with the given fields replaced.
   MonacoEditorOptions copyWith({
     bool? readOnly,
@@ -247,6 +551,11 @@ class MonacoEditorOptions {
     bool? emptySelectionClipboard,
     MonacoMultiCursorPaste? multiCursorPaste,
     bool? columnSelection,
+    bool? quickSuggestions,
+    int? quickSuggestionsDelay,
+    bool? suggestOnTriggerCharacters,
+    bool? acceptSuggestionOnCommitCharacter,
+    MonacoAcceptSuggestionOnEnter? acceptSuggestionOnEnter,
     double? mouseWheelScrollSensitivity,
     double? fastScrollSensitivity,
     bool? scrollPredominantAxis,
@@ -255,6 +564,7 @@ class MonacoEditorOptions {
     bool? lineNumbers,
     bool? showIndentGuides,
     bool? showCurrentLine,
+    MonacoRenderLineHighlight? renderLineHighlight,
     bool? showScrollbars,
     bool? bracketPairColorization,
     MonacoAutoIndent? autoIndent,
@@ -270,6 +580,30 @@ class MonacoEditorOptions {
     bool? mouseWheelZoom,
     bool? stickyScroll,
     bool? overtype,
+    bool? domReadOnly,
+    Object? readOnlyMessage = _unset,
+    String? ariaLabel,
+    bool? ariaRequired,
+    int? accessibilitySupport,
+    int? accessibilityPageSize,
+    bool? tabFocusMode,
+    String? wordSeparators,
+    MonacoMultiCursorModifier? multiCursorModifier,
+    MonacoCursorStyle? cursorStyle,
+    MonacoCursorBlinking? cursorBlinking,
+    double? cursorWidth,
+    bool? folding,
+    MonacoShowFoldingControls? showFoldingControls,
+    int? foldingMaximumRegions,
+    MonacoMatchBrackets? matchBrackets,
+    MonacoFindOptions? find,
+    MonacoInlayHintsOptions? inlayHints,
+    MonacoParameterHintsOptions? parameterHints,
+    MonacoSuggestOptions? suggest,
+    bool? codeLens,
+    bool? colorDecorators,
+    bool? links,
+    Map<String, Object?>? extraOptions,
   }) {
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
@@ -291,6 +625,16 @@ class MonacoEditorOptions {
           emptySelectionClipboard ?? this.emptySelectionClipboard,
       multiCursorPaste: multiCursorPaste ?? this.multiCursorPaste,
       columnSelection: columnSelection ?? this.columnSelection,
+      quickSuggestions: quickSuggestions ?? this.quickSuggestions,
+      quickSuggestionsDelay:
+          quickSuggestionsDelay ?? this.quickSuggestionsDelay,
+      suggestOnTriggerCharacters:
+          suggestOnTriggerCharacters ?? this.suggestOnTriggerCharacters,
+      acceptSuggestionOnCommitCharacter:
+          acceptSuggestionOnCommitCharacter ??
+          this.acceptSuggestionOnCommitCharacter,
+      acceptSuggestionOnEnter:
+          acceptSuggestionOnEnter ?? this.acceptSuggestionOnEnter,
       mouseWheelScrollSensitivity:
           mouseWheelScrollSensitivity ?? this.mouseWheelScrollSensitivity,
       fastScrollSensitivity:
@@ -302,7 +646,13 @@ class MonacoEditorOptions {
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
       lineNumbers: lineNumbers ?? this.lineNumbers,
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
-      showCurrentLine: showCurrentLine ?? this.showCurrentLine,
+      renderLineHighlight:
+          renderLineHighlight ??
+          (showCurrentLine == null
+              ? this.renderLineHighlight
+              : (showCurrentLine
+                    ? MonacoRenderLineHighlight.line
+                    : MonacoRenderLineHighlight.none)),
       showScrollbars: showScrollbars ?? this.showScrollbars,
       bracketPairColorization:
           bracketPairColorization ?? this.bracketPairColorization,
@@ -321,7 +671,222 @@ class MonacoEditorOptions {
       mouseWheelZoom: mouseWheelZoom ?? this.mouseWheelZoom,
       stickyScroll: stickyScroll ?? this.stickyScroll,
       overtype: overtype ?? this.overtype,
+      domReadOnly: domReadOnly ?? this.domReadOnly,
+      readOnlyMessage: identical(readOnlyMessage, _unset)
+          ? this.readOnlyMessage
+          : readOnlyMessage as String?,
+      ariaLabel: ariaLabel ?? this.ariaLabel,
+      ariaRequired: ariaRequired ?? this.ariaRequired,
+      accessibilitySupport: accessibilitySupport ?? this.accessibilitySupport,
+      accessibilityPageSize:
+          accessibilityPageSize ?? this.accessibilityPageSize,
+      tabFocusMode: tabFocusMode ?? this.tabFocusMode,
+      wordSeparators: wordSeparators ?? this.wordSeparators,
+      multiCursorModifier: multiCursorModifier ?? this.multiCursorModifier,
+      cursorStyle: cursorStyle ?? this.cursorStyle,
+      cursorBlinking: cursorBlinking ?? this.cursorBlinking,
+      cursorWidth: cursorWidth ?? this.cursorWidth,
+      folding: folding ?? this.folding,
+      showFoldingControls: showFoldingControls ?? this.showFoldingControls,
+      foldingMaximumRegions:
+          foldingMaximumRegions ?? this.foldingMaximumRegions,
+      matchBrackets: matchBrackets ?? this.matchBrackets,
+      find: find ?? this.find,
+      inlayHints: inlayHints ?? this.inlayHints,
+      parameterHints: parameterHints ?? this.parameterHints,
+      suggest: suggest ?? this.suggest,
+      codeLens: codeLens ?? this.codeLens,
+      colorDecorators: colorDecorators ?? this.colorDecorators,
+      links: links ?? this.links,
+      extraOptions: extraOptions ?? this.extraOptions,
     );
+  }
+
+  /// The upstream-shaped value of an editor option key.
+  ///
+  /// Implemented keys are derived from the typed fields (so a mismatch with the
+  /// captured upstream default is a real bug); keys marked as explicit
+  /// exceptions return [extraOptions] when set, otherwise the captured default.
+  Object? optionValue(String key) {
+    Map<String, Object?> sub(String baseKey) => <String, Object?>{
+      ...(monacoOptionDefaults[baseKey]! as Map<String, Object?>),
+    };
+    switch (key) {
+      case 'readOnly':
+        return readOnly;
+      case 'domReadOnly':
+        return domReadOnly;
+      case 'readOnlyMessage':
+        return readOnlyMessage;
+      case 'ariaLabel':
+        return ariaLabel;
+      case 'ariaRequired':
+        return ariaRequired;
+      case 'accessibilitySupport':
+        return accessibilitySupport;
+      case 'accessibilityPageSize':
+        return accessibilityPageSize;
+      case 'tabFocusMode':
+        return tabFocusMode;
+      case 'fontSize':
+        return fontSize;
+      case 'lineHeight':
+        return lineHeight;
+      case 'fontFamily':
+        return fontFamily;
+      case 'letterSpacing':
+        return letterSpacing;
+      case 'padding':
+        return <String, Object?>{'top': paddingTop, 'bottom': paddingBottom};
+      case 'wordWrap':
+        return wordWrap.name;
+      case 'wordWrapColumn':
+        return wordWrapColumn;
+      case 'wrappingIndent':
+        return wrappingIndent.index;
+      case 'emptySelectionClipboard':
+        return emptySelectionClipboard;
+      case 'multiCursorPaste':
+        return multiCursorPaste.name;
+      case 'columnSelection':
+        return columnSelection;
+      case 'quickSuggestions':
+        return quickSuggestions
+            ? <String, Object?>{
+                'other': 'offWhenInlineCompletions',
+                'comments': 'off',
+                'strings': 'off',
+              }
+            : <String, Object?>{
+                'other': 'off',
+                'comments': 'off',
+                'strings': 'off',
+              };
+      case 'quickSuggestionsDelay':
+        return quickSuggestionsDelay;
+      case 'suggestOnTriggerCharacters':
+        return suggestOnTriggerCharacters;
+      case 'acceptSuggestionOnCommitCharacter':
+        return acceptSuggestionOnCommitCharacter;
+      case 'acceptSuggestionOnEnter':
+        return acceptSuggestionOnEnter.name;
+      case 'mouseWheelScrollSensitivity':
+        return mouseWheelScrollSensitivity;
+      case 'fastScrollSensitivity':
+        return fastScrollSensitivity;
+      case 'scrollPredominantAxis':
+        return scrollPredominantAxis;
+      case 'scrollBeyondLastLine':
+        return scrollBeyondLastLine;
+      case 'scrollBeyondLastColumn':
+        return scrollBeyondLastColumn;
+      case 'lineNumbers':
+        return <String, Object?>{
+          'renderType': lineNumbers ? 1 : 0,
+          'renderFn': null,
+        };
+      case 'bracketPairGuides':
+        return <String, Object?>{
+          ...sub('bracketPairGuides'),
+          'indentation': showIndentGuides,
+        };
+      case 'renderLineHighlight':
+        return renderLineHighlight.name;
+      case 'scrollbar':
+        return <String, Object?>{
+          ...sub('scrollbar'),
+          'vertical': showScrollbars ? 1 : 0,
+          'horizontal': showScrollbars ? 1 : 0,
+        };
+      case 'bracketPairColorization':
+        return <String, Object?>{
+          ...sub('bracketPairColorization'),
+          'enabled': bracketPairColorization,
+        };
+      case 'autoIndent':
+        return autoIndent.index;
+      case 'autoClosingBrackets':
+        return autoClosingBrackets.name;
+      case 'autoClosingQuotes':
+        return autoClosingQuotes.name;
+      case 'autoClosingOvertype':
+        return autoClosingOvertype.name;
+      case 'autoSurround':
+        return autoSurround.name;
+      case 'placeholder':
+        return placeholder;
+      case 'rulers':
+        return rulers;
+      case 'minimap':
+        return <String, Object?>{...sub('minimap'), 'enabled': minimap};
+      case 'glyphMargin':
+        return glyphMargin;
+      case 'renderWhitespace':
+        return renderWhitespace.name;
+      case 'mouseWheelZoom':
+        return mouseWheelZoom;
+      case 'stickyScroll':
+        return <String, Object?>{
+          ...sub('stickyScroll'),
+          'enabled': stickyScroll,
+        };
+      case 'wordSeparators':
+        return wordSeparators;
+      case 'multiCursorModifier':
+        return multiCursorModifier.name;
+      case 'cursorStyle':
+        return cursorStyle.monacoValue;
+      case 'cursorBlinking':
+        return cursorBlinking.monacoValue;
+      case 'cursorWidth':
+        return cursorWidth;
+      case 'folding':
+        return folding;
+      case 'showFoldingControls':
+        return showFoldingControls.name;
+      case 'foldingMaximumRegions':
+        return foldingMaximumRegions;
+      case 'matchBrackets':
+        return matchBrackets.name;
+      case 'find':
+        return <String, Object?>{
+          ...sub('find'),
+          'seedSearchStringFromSelection':
+              find.seedSearchStringFromSelection.name,
+          'findOnType': find.findOnType,
+          'loop': find.loop,
+        };
+      case 'inlayHints':
+        return <String, Object?>{
+          ...sub('inlayHints'),
+          'enabled': inlayHints.enabled ? 'on' : 'off',
+          'padding': inlayHints.padding,
+        };
+      case 'parameterHints':
+        return <String, Object?>{
+          ...sub('parameterHints'),
+          'enabled': parameterHints.enabled,
+          'cycle': parameterHints.cycle,
+        };
+      case 'suggest':
+        return <String, Object?>{
+          ...sub('suggest'),
+          'showIcons': suggest.showIcons,
+          'showInlineDetails': suggest.showInlineDetails,
+          'showStatusBar': suggest.showStatusBar,
+          'preview': suggest.preview,
+        };
+      case 'codeLens':
+        return codeLens;
+      case 'colorDecorators':
+        return colorDecorators;
+      case 'links':
+        return links;
+      default:
+        return extraOptions.containsKey(key)
+            ? extraOptions[key]
+            : monacoOptionDefaults[key];
+    }
   }
 
   @override
@@ -343,6 +908,8 @@ class MonacoEditorOptions {
         other.emptySelectionClipboard == emptySelectionClipboard &&
         other.multiCursorPaste == multiCursorPaste &&
         other.columnSelection == columnSelection &&
+        other.quickSuggestions == quickSuggestions &&
+        other.acceptSuggestionOnEnter == acceptSuggestionOnEnter &&
         other.mouseWheelScrollSensitivity == mouseWheelScrollSensitivity &&
         other.fastScrollSensitivity == fastScrollSensitivity &&
         other.scrollPredominantAxis == scrollPredominantAxis &&
@@ -350,7 +917,7 @@ class MonacoEditorOptions {
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&
         other.showIndentGuides == showIndentGuides &&
-        other.showCurrentLine == showCurrentLine &&
+        other.renderLineHighlight == renderLineHighlight &&
         other.showScrollbars == showScrollbars &&
         other.bracketPairColorization == bracketPairColorization &&
         other.autoIndent == autoIndent &&
@@ -365,7 +932,35 @@ class MonacoEditorOptions {
         other.renderWhitespace == renderWhitespace &&
         other.mouseWheelZoom == mouseWheelZoom &&
         other.stickyScroll == stickyScroll &&
-        other.overtype == overtype;
+        other.overtype == overtype &&
+        other.quickSuggestionsDelay == quickSuggestionsDelay &&
+        other.suggestOnTriggerCharacters == suggestOnTriggerCharacters &&
+        other.acceptSuggestionOnCommitCharacter ==
+            acceptSuggestionOnCommitCharacter &&
+        other.domReadOnly == domReadOnly &&
+        other.readOnlyMessage == readOnlyMessage &&
+        other.ariaLabel == ariaLabel &&
+        other.ariaRequired == ariaRequired &&
+        other.accessibilitySupport == accessibilitySupport &&
+        other.accessibilityPageSize == accessibilityPageSize &&
+        other.tabFocusMode == tabFocusMode &&
+        other.wordSeparators == wordSeparators &&
+        other.multiCursorModifier == multiCursorModifier &&
+        other.cursorStyle == cursorStyle &&
+        other.cursorBlinking == cursorBlinking &&
+        other.cursorWidth == cursorWidth &&
+        other.folding == folding &&
+        other.showFoldingControls == showFoldingControls &&
+        other.foldingMaximumRegions == foldingMaximumRegions &&
+        other.matchBrackets == matchBrackets &&
+        other.find == find &&
+        other.inlayHints == inlayHints &&
+        other.parameterHints == parameterHints &&
+        other.suggest == suggest &&
+        other.codeLens == codeLens &&
+        other.colorDecorators == colorDecorators &&
+        other.links == links &&
+        _sameObjectMap(other.extraOptions, extraOptions);
   }
 
   @override
@@ -396,6 +991,33 @@ class MonacoEditorOptions {
     mouseWheelZoom,
     stickyScroll,
     overtype,
+    quickSuggestionsDelay,
+    suggestOnTriggerCharacters,
+    acceptSuggestionOnCommitCharacter,
+    domReadOnly,
+    readOnlyMessage,
+    ariaLabel,
+    ariaRequired,
+    accessibilitySupport,
+    accessibilityPageSize,
+    tabFocusMode,
+    wordSeparators,
+    multiCursorModifier,
+    cursorStyle,
+    cursorBlinking,
+    cursorWidth,
+    folding,
+    showFoldingControls,
+    foldingMaximumRegions,
+    matchBrackets,
+    find,
+    inlayHints,
+    parameterHints,
+    suggest,
+    codeLens,
+    colorDecorators,
+    links,
+    Object.hashAll(extraOptions.entries.map((e) => '${e.key}:${e.value}')),
   ]);
 
   @override
@@ -424,6 +1046,15 @@ bool _sameIntList(List<int> a, List<int> b) {
   if (a.length != b.length) return false;
   for (int i = 0; i < a.length; i++) {
     if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+bool _sameObjectMap(Map<String, Object?> a, Map<String, Object?> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (final MapEntry<String, Object?> entry in a.entries) {
+    if (!b.containsKey(entry.key) || b[entry.key] != entry.value) return false;
   }
   return true;
 }

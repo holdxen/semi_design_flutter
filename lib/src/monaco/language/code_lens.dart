@@ -32,9 +32,19 @@ abstract interface class CodeLensProvider {
   );
 }
 
+/// Optional capability to resolve a lens whose command was not supplied by
+/// [CodeLensProvider.provideCodeLenses].
+abstract interface class CodeLensResolveProvider {
+  Future<MonacoCodeLens?> resolveCodeLens(
+    Document model,
+    MonacoCodeLens lens,
+    CancellationToken token,
+  );
+}
+
 class CodeLensService {
   CodeLensService([LanguageFeatureRegistry<CodeLensProvider>? registry])
-      : registry = registry ?? LanguageFeatureRegistry<CodeLensProvider>();
+    : registry = registry ?? LanguageFeatureRegistry<CodeLensProvider>();
 
   final LanguageFeatureRegistry<CodeLensProvider> registry;
 
@@ -45,12 +55,12 @@ class CodeLensService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<MonacoCodeLens> result = <MonacoCodeLens>[];
-    for (final CodeLensProvider provider
-        in registry.providersFor(controller.languageId)) {
+    for (final CodeLensProvider provider in registry.providersFor(
+      controller.languageId,
+    )) {
       if (effectiveToken.isCancelled) break;
       try {
-        final List<MonacoCodeLens>? lenses =
-            await provider.provideCodeLenses(
+        final List<MonacoCodeLens>? lenses = await provider.provideCodeLenses(
           controller.model,
           effectiveToken,
         );
@@ -62,5 +72,40 @@ class CodeLensService {
       }
     }
     return result;
+  }
+
+  Future<List<MonacoCodeLens>> resolveCodeLenses({
+    required MonacoEditorController controller,
+    required List<MonacoCodeLens> lenses,
+    CancellationToken? token,
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    final List<MonacoCodeLens> resolved = <MonacoCodeLens>[];
+    for (final MonacoCodeLens lens in lenses) {
+      if (effectiveToken.isCancelled) break;
+      if (lens.command != null) {
+        resolved.add(lens);
+        continue;
+      }
+      MonacoCodeLens? next;
+      for (final CodeLensProvider provider in registry.providersFor(
+        controller.languageId,
+      )) {
+        if (provider is! CodeLensResolveProvider) continue;
+        try {
+          next = await (provider as CodeLensResolveProvider).resolveCodeLens(
+            controller.model,
+            lens,
+            effectiveToken,
+          );
+          if (next != null) break;
+        } catch (_) {
+          continue;
+        }
+      }
+      if (next != null && next.command != null) resolved.add(next);
+    }
+    return resolved;
   }
 }

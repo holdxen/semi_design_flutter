@@ -81,6 +81,9 @@ abstract final class CaretAnimation {
     bool focused = true,
   }) {
     if (!focused) return const CaretFrame(opacity: 0);
+    if (blinking == EditorCursorBlinking.hidden) {
+      return const CaretFrame(opacity: 0);
+    }
     if (blinking == EditorCursorBlinking.solid) return const CaretFrame();
 
     // Monaco's animations run 20 half-cycles and then stop, leaving the caret in
@@ -120,6 +123,8 @@ abstract final class CaretAnimation {
         return CaretFrame(scaleY: _keyframeScale(eased, 0.2, 0.8));
       case EditorCursorBlinking.solid:
         return const CaretFrame();
+      case EditorCursorBlinking.hidden:
+        return const CaretFrame(opacity: 0);
     }
   }
 

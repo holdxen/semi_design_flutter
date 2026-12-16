@@ -23,6 +23,7 @@ import 'bracket_pair_colorizer.dart';
 import 'display_text.dart';
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
+import 'editor_inlay_hint.dart';
 import 'editor_lines_viewport.dart';
 import 'editor_row_source.dart';
 import 'editor_row_window.dart';
@@ -49,6 +50,7 @@ class EditorViewport extends StatefulWidget {
     this.tabSize = 4,
     this.selections = const <Range>[],
     this.transformSpans,
+    this.inlayHints = const <EditorInlayHint>[],
   });
 
   final Document document;
@@ -118,6 +120,9 @@ class EditorViewport extends StatefulWidget {
     List<SyntaxSpan> spans,
   )?
   transformSpans;
+
+  /// Model-positioned inlay hints injected into row text.
+  final List<EditorInlayHint> inlayHints;
 
   /// Current scroll position; only `dy` affects which rows exist.
   final Offset scrollOffset;
@@ -259,7 +264,8 @@ class _EditorViewportState extends State<EditorViewport> {
           final String raw = _rows.textOf(row);
           final int columns =
               visualColumnForRawIndex(raw, raw.length, widget.tabSize) +
-              _rows.indentOf(row);
+              _rows.indentOf(row) +
+              _hintColumnsForRow(row);
           if (columns > widestColumns) widestColumns = columns;
         }
         _reportContentWidth(widestColumns * widget.metrics.charWidth);
@@ -310,7 +316,7 @@ class _EditorViewportState extends State<EditorViewport> {
       modelStartColumn: startColumn,
       selections: _rowSelectionsFor(modelLine),
     );
-    final String text = indent > 0 ? '${' ' * indent}$display' : display;
+    String text = indent > 0 ? '${' ' * indent}$display' : display;
     List<SyntaxSpan> spans = shiftSpansForTabs(
       _rows.spansOf(row),
       rawText,
@@ -351,6 +357,19 @@ class _EditorViewportState extends State<EditorViewport> {
     if (widget.transformSpans != null) {
       spans = widget.transformSpans!(_rows.modelLineOf(row), text, spans);
     }
+    final List<EditorInlayHint> rowHints = _hintsForRow(row);
+    if (rowHints.isNotEmpty) {
+      final ({String text, List<SyntaxSpan> spans}) injected =
+          _injectInlayHints(
+            text: text,
+            spans: spans,
+            hints: rowHints,
+            indent: indent,
+            rawText: rawText,
+          );
+      text = injected.text;
+      spans = injected.spans;
+    }
     return EditorLineSlot(
       // Keyed by row, not by model line: a wrapped model line occupies several rows and
       // the keys must stay unique.
@@ -373,6 +392,134 @@ class _EditorViewportState extends State<EditorViewport> {
         ),
       ),
     );
+  }
+
+  List<EditorInlayHint> _hintsForRow(int row) {
+    if (widget.inlayHints.isEmpty) return const <EditorInlayHint>[];
+    if (_rows.startColumnOf(row) != 1) return const <EditorInlayHint>[];
+    final int modelLine = _rows.modelLineOf(row);
+    return <EditorInlayHint>[
+      for (final EditorInlayHint hint in widget.inlayHints)
+        if (hint.line == modelLine) hint,
+    ]..sort((EditorInlayHint a, EditorInlayHint b) {
+      final int c = a.column.compareTo(b.column);
+      return c != 0 ? c : 0;
+    });
+  }
+
+  int _hintColumnsForRow(int row) {
+    int columns = 0;
+    for (final EditorInlayHint hint in _hintsForRow(row)) {
+      columns += hint.displayText.length;
+    }
+    return columns;
+  }
+
+  ({String text, List<SyntaxSpan> spans}) _injectInlayHints({
+    required String text,
+    required List<SyntaxSpan> spans,
+    required List<EditorInlayHint> hints,
+    required int indent,
+    required String rawText,
+  }) {
+    final int baseColor = (widget.textStyle.color ?? const Color(0xFF000000))
+        .toARGB32();
+    final List<({int pos, EditorInlayHint hint, String display})> entries =
+        <({int pos, EditorInlayHint hint, String display})>[];
+    for (final EditorInlayHint hint in hints) {
+      final int rawIndex = (hint.column - 1).clamp(0, rawText.length);
+      final int visual =
+          indent + visualColumnForRawIndex(rawText, rawIndex, widget.tabSize);
+      entries.add((
+        pos: visual.clamp(0, text.length),
+        hint: hint,
+        display: hint.displayText,
+      ));
+    }
+    entries.sort((a, b) => a.pos.compareTo(b.pos));
+
+    int insertedAtOrBefore(int position) {
+      int sum = 0;
+      for (final entry in entries) {
+        if (entry.pos <= position) sum += entry.display.length;
+      }
+      return sum;
+    }
+
+    int insertedBefore(int position) {
+      int sum = 0;
+      for (final entry in entries) {
+        if (entry.pos < position) sum += entry.display.length;
+      }
+      return sum;
+    }
+
+    // Split original spans at hint positions so a hint never inherits the
+    // syntax colours of the text around it.
+    final List<SyntaxSpan> outSpans = <SyntaxSpan>[];
+    for (final SyntaxSpan span in spans) {
+      final int start = span.start.clamp(0, text.length);
+      final int end = span.end.clamp(start, text.length);
+      final List<int> cuts = <int>{
+        for (final entry in entries)
+          if (entry.pos > start && entry.pos < end) entry.pos,
+        end,
+      }.toList()..sort();
+      int segmentStart = start;
+      for (final int cut in cuts) {
+        if (cut > segmentStart) {
+          final int finalStart =
+              segmentStart + insertedAtOrBefore(segmentStart);
+          final int finalEnd = cut + insertedBefore(cut);
+          if (finalEnd > finalStart) {
+            outSpans.add(
+              SyntaxSpan(
+                start: finalStart,
+                end: finalEnd,
+                foreground: span.foreground,
+                background: span.background,
+                fontStyle: span.fontStyle,
+              ),
+            );
+          }
+        }
+        segmentStart = cut;
+      }
+    }
+
+    final StringBuffer buffer = StringBuffer();
+    int baseCursor = 0;
+    int outLength = 0;
+    int entryIndex = 0;
+    while (entryIndex < entries.length) {
+      final int pos = entries[entryIndex].pos;
+      final int copyEnd = pos.clamp(baseCursor, text.length);
+      if (copyEnd > baseCursor) {
+        buffer.write(text.substring(baseCursor, copyEnd));
+        outLength += copyEnd - baseCursor;
+      }
+      baseCursor = copyEnd;
+      while (entryIndex < entries.length && entries[entryIndex].pos == pos) {
+        final entry = entries[entryIndex];
+        final int start = outLength;
+        buffer.write(entry.display);
+        outLength += entry.display.length;
+        outSpans.add(
+          SyntaxSpan(
+            start: start,
+            end: outLength,
+            foreground: entry.hint.color?.toARGB32() ?? baseColor,
+            background: entry.hint.background?.toARGB32(),
+          ),
+        );
+        entryIndex++;
+      }
+    }
+    if (baseCursor < text.length) {
+      buffer.write(text.substring(baseCursor));
+    }
+    outSpans.sort((a, b) => a.start.compareTo(b.start));
+    return (text: buffer.toString(), spans: outSpans);
   }
 
   List<({int startColumn, int endColumn})> _rowSelectionsFor(int modelLine) {

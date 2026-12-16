@@ -43,6 +43,16 @@
 - **M7 下一步**：G-6.3/6.4 Find、G-6.5/6.6 Suggest、G-6.7 Picker、G-6.8 Code Action/Rename、G-6.10 可访问性、G-6.12 Diff hunk 导航、G-6.15 折叠/颜色/链接、G-6.1/6.2 Inlay/CodeLens。
 - **M7 进展（2026-12-16，round 2）**：G-6.7 Picker：F12/引用单结果直达、空态（未找到定义/引用）、列表滚动；文档符号扁平化含 container、实时筛选、空态与键盘导航；工作区符号改为输入框内实时结果列表（名称/容器/kind、方向键/Enter/Esc）。G-6.12 Diff：hunk 导航带动 scroll 定位、F7/Shift+F7 键盘导航、行内采用按钮移到行尾不再遮挡首字符；spacer 行仍为 §8 C 例外。`gaps.md` 现为 **65 verified / 0 in_progress / 13 open，M7 剩余 9**。
 - **M7 下一步**：G-6.3/6.4 Find、G-6.5/6.6 Suggest、G-6.8 Code Action/Rename、G-6.10 可访问性、G-6.15 折叠/颜色/链接、G-6.1/6.2 Inlay/CodeLens。
+- **M7 进展（2026-12-16，round 3）**：G-6.3 Find 布局：宽 419、替换区默认折叠/可展开、`Ctrl+H` 强制展开并聚焦替换框、查找可见时顶部让出 40/80px；G-6.4 Find 状态：`Alt+Enter` 全选匹配、替换 Enter、`Ctrl+Alt+Enter` 全部替换、无结果红色计数、查找/替换独立历史、查找范围跟随所有选区（`FindController` 支持多范围）并在选区变化时同步。`gaps.md` 现为 **67 verified / 0 in_progress / 11 open，M7 剩余 7**。
+- **M7 下一步**：G-6.5/6.6 Suggest、G-6.8 Code Action/Rename、G-6.10 可访问性、G-6.15 折叠/颜色/链接、G-6.1/6.2 Inlay/CodeLens。
+- **M7 进展（2026-12-16，round 4）**：G-6.5 Suggest：`ListView` 虚拟列表（最多 8 项高度、可滚动、方向键到任意项并滚动可见）、上下空间翻转、宽度按内容计算、详情独立侧栏；G-6.6：接受按 `item.range` 替换；`commitCharacters` 自动接受；新增 `acceptSuggestionOnEnter`（on/smart/off）、`quickSuggestions`、`CompletionTriggerCharacterProvider` 触发字符；自动触发仅在用户输入且为词字符/触发字符时进行。`gaps.md` 现为 **69 verified / 0 in_progress / 9 open，M7 剩余 5**。
+- **M7 下一步**：G-6.8 Code Action/Rename、G-6.10 可访问性、G-6.15 折叠/颜色/链接、G-6.1/6.2 Inlay/CodeLens。
+- **M7 进展（2026-12-16，round 5）**：G-6.8 Code Action：`disabled`/`isPreferred`/`command` 字段、按 kind 分组、首选星标、禁用原因、空态 “No code actions available”、命令执行；Rename：预填选区/词、`prepareRename` rejectReason（可选 `RenamePrepareProvider`）、空/同名校验、错误提示、编辑数量预览。G-6.15：gutter 折叠控件（`foldingRegions`，点击折叠/展开）、颜色色块、链接 hover tooltip 与悬停高亮；括号匹配高亮沿用既有实现。`gaps.md` 现为 **71 verified / 0 in_progress / 7 open，M7 剩余 3**。
+- **M7 下一步**：G-6.10 浮层可访问性、G-6.1 InlayHint 占位、G-6.2 CodeLens 占位/resolve。
+- **M7 进展（2026-12-16，round 6）**：G-6.10 可访问性：查找/右键/补全/picker/Code Action 交互项增加 `Semantics` 按钮/选中/禁用/标签（`excludeSemantics` 避免重复朗读），查找按钮与右键项改用 `InkWell` 获得焦点与焦点底色；查找/替换/重命名/工作区/转到行输入框增加 `focusedBorder`，符号筛选框增加焦点下划线；补全/picker 行沿用键盘导航与选中高亮。`gaps.md` 现为 **72 verified / 0 in_progress / 6 open，M7 剩余 2**。
+- **M7 下一步**：G-6.1 InlayHint 占位、G-6.2 CodeLens 占位/resolve。
+- **M7 完成（2026-12-16，round 7）**：G-6.1 InlayHint 改为注入真实行文本（`EditorInlayHint` → `EditorViewport` 插入 display text/span，后续文本右移、行宽计入内容宽度、光标/选区经 `columnOffset` 与指针映射补偿，支持主题色/背景与 padding）；G-6.2 CodeLens 增加 `CodeLensResolveProvider`/`resolveCodeLenses`（无 command 时 resolve，解析失败不显示），并以顶部 lens 条替代按行覆盖，避免遮挡源码。`gaps.md` 现为 **74 verified / 0 in_progress / 4 open，M7 全部 gap 关闭，剩余全部属于 M8**。
+- **M7 下一步**：进入 M8（选项与公开 API 完整度）。
 
 ## 已确认的决策（2026-12-16）
 
@@ -450,6 +460,8 @@ M0 ──> M1 ──┬──> M2 ──> M3 ──> M7 ──> M9
 - VS Code workbench 专属能力（扩展宿主、workbench 设置/命令面板、任务/调试等）——不属于 Monaco 编辑器范围。
 - 操作系统原生菜单/IME 候选窗/系统触控板手势的底层 UI（只对齐编辑器侧响应）。
 - 真实 macOS/Windows/Linux/Android/iOS/Web IME 设备矩阵尚未执行；多光标 IME composition 仍采用即时分发路径（单光标已暂存 preedit），待 M6/M9 真机验收。
+- 颜色装饰器只提供色块与自定义下划线，不提供上游取色器交互（`status.md` 已声明 C）；折叠区域由宿主通过 `foldingRegions` 提供，编辑器不内置缩进/括号折叠 provider。
+- CodeLens 以顶部可横向滚动的 lens 条展示，不实现按行 `CodeLensViewZone` 行高；InlayHint 注入只作用于模型行首段（折行续行不注入）。
 - 若不选 D3，则 peek view/低频选项的阶段性缺席；R3 完成前不得称为“已抹平”。
 
 任何新差异如果决定不修，必须在这里写原因、影响范围和用户可见后果，并在 `gaps.md` 标 `wontfix`；不允许只改文档状态。

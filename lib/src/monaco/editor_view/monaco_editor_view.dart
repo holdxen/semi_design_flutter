@@ -19,6 +19,8 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
@@ -36,8 +38,11 @@ import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
+import '../textbuffer/word_character_classifier.dart'
+    show usualWordSeparators;
 import '../controller/monaco_editor_controller.dart';
-import '../controller/editor_options.dart' show MonacoRenderWhitespace;
+import '../controller/editor_options.dart'
+    show MonacoMultiCursorModifier, MonacoRenderWhitespace;
 import '../commands/context_key_service.dart';
 import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
@@ -52,6 +57,7 @@ import 'editor_layer_stack.dart';
 import 'editor_layer_metrics_bridge.dart' show LayerGeometryFromScroll;
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
+import 'editor_inlay_hint.dart';
 import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
@@ -124,6 +130,8 @@ class MonacoEditorView extends StatefulWidget {
     this.onPreviewKeyEvent,
     this.onLinkActivated,
     this.transformSpans,
+    this.inlayHints = const <EditorInlayHint>[],
+    this.multiCursorModifier = MonacoMultiCursorModifier.altKey,
     this.extraKeybindings = const <KeybindingRule>[],
   });
 
@@ -301,6 +309,12 @@ class MonacoEditorView extends StatefulWidget {
   )?
   transformSpans;
 
+  /// Inlay hints injected into row text, in model coordinates.
+  final List<EditorInlayHint> inlayHints;
+
+  /// Modifier used for Alt/Ctrl+click multi-cursor actions.
+  final MonacoMultiCursorModifier multiCursorModifier;
+
   /// Host keybinding rules; merged with platform defaults (higher weight wins).
   final List<KeybindingRule> extraKeybindings;
 
@@ -340,6 +354,45 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     _rowRenderObjects[rowNumber] = renderObject;
   }
 
+  List<EditorInlayHint> _inlayHintsForLine(int modelLine) {
+    if (widget.inlayHints.isEmpty) return const <EditorInlayHint>[];
+    return <EditorInlayHint>[
+      for (final EditorInlayHint hint in widget.inlayHints)
+        if (hint.line == modelLine) hint,
+    ];
+  }
+
+  int _inlayWidthThrough(int modelLine, int column) {
+    int width = 0;
+    for (final EditorInlayHint hint in _inlayHintsForLine(modelLine)) {
+      if (hint.column <= column) width += hint.displayText.length;
+    }
+    return width;
+  }
+
+  /// The 1-based model column for a visual column in a row whose hints are
+  /// injected (first row of a model line only).
+  int _inlayModelColumnForDisplay({
+    required int modelLine,
+    required String raw,
+    required int indent,
+    required int displayColumn,
+  }) {
+    final List<EditorInlayHint> hints = _inlayHintsForLine(modelLine);
+    for (int column = 1; column <= raw.length + 1; column++) {
+      final int before =
+          indent +
+          visualColumnForRawIndex(
+            raw,
+            (column - 1).clamp(0, raw.length),
+            widget.tabSize,
+          );
+      final int through = before + _inlayWidthThrough(modelLine, column);
+      if (displayColumn <= through) return column;
+    }
+    return raw.length + 1;
+  }
+
   /// Exact glyph offset for a column.
   ///
   /// Rows are created and destroyed as the viewport scrolls, so a row that is not currently
@@ -350,23 +403,30 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final ViewModel? viewModel = widget.viewModel;
     String raw;
     int indent = 0;
+    int modelLine = lineNumber;
+    int startColumn = 1;
     if (viewModel != null) {
       final int line = lineNumber.clamp(1, viewModel.viewLineCount);
       final ViewLine viewLine = viewModel.getLine(line);
       raw = viewLine.content;
       indent = viewLine.indent;
+      modelLine = viewLine.modelLineNumber;
+      startColumn = viewLine.startColumn;
     } else {
       raw = widget.document.getLineContent(
         lineNumber.clamp(1, widget.document.getLineCount()),
       );
     }
-    final int visual =
+    int visual =
         visualColumnForRawIndex(
           raw,
           (column - 1).clamp(0, raw.length),
           widget.tabSize,
         ) +
         indent;
+    if (startColumn == 1) {
+      visual += _inlayWidthThrough(modelLine, startColumn + column - 1);
+    }
     if (row == null) return visual * widget.metrics.charWidth;
     return row.localOffsetOfColumn(visual + 1);
   }
@@ -970,6 +1030,24 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         pressed.contains(LogicalKeyboardKey.altRight);
   }
 
+  bool _multiCursorPressed() {
+    if (widget.multiCursorModifier == MonacoMultiCursorModifier.altKey) {
+      return _altPressed();
+    }
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool mac = defaultTargetPlatform == TargetPlatform.macOS;
+    if (mac) {
+      return pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight);
+    }
+    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+  }
+
+  String get _wordSeparators =>
+      widget.controller?.options.wordSeparators ?? usualWordSeparators;
+
   bool _shiftPressed() {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
@@ -1026,11 +1104,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   void _handleTapDown(Offset localPosition) {
     final DateTime now = DateTime.now();
     final Position? target = _modelPositionAt(localPosition);
-    final Set<LogicalKeyboardKey> pressedKeys =
-        HardwareKeyboard.instance.logicalKeysPressed;
-    final bool altPressed =
-        pressedKeys.contains(LogicalKeyboardKey.altLeft) ||
-        pressedKeys.contains(LogicalKeyboardKey.altRight);
+    final bool altPressed = _multiCursorPressed();
     final bool sameTarget = target != null && target == _lastClickTarget;
     final bool inTime = now.difference(_lastClickTime) <= _multiClickInterval;
 
@@ -1059,7 +1133,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         return;
       }
       if (_clickCount == 2) {
-        final PositionRange? range = wordRangeAt(widget.document, target);
+        final PositionRange? range = wordRangeAt(
+          widget.document,
+          target,
+          wordSeparators: _wordSeparators,
+        );
         if (range != null) {
           _replaceLastCursorWithRange(controller, range);
         }
@@ -1205,7 +1283,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   /// Double-click: select the word at [position].
   void _selectWordAt(Position position) {
-    final PositionRange? range = wordRangeAt(widget.document, position);
+    final PositionRange? range = wordRangeAt(
+      widget.document,
+      position,
+      wordSeparators: _wordSeparators,
+    );
     if (range == null) return;
     _applyRange(range);
   }
@@ -1248,9 +1330,22 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final double contentX = localPosition.dx + _scroll.scrollLeft;
     // `floor`, for the same reason as `_reportCaretAt`: character `i` spans
     // `[i * charWidth, (i + 1) * charWidth)` and column `i + 1` is the caret before it.
-    final int column =
+    int column =
         (contentX / widget.metrics.charWidth).floor().clamp(0, rowText.length) +
         1;
+    if (widget.inlayHints.isNotEmpty) {
+      final int modelLine = viewModel?.getLine(row).modelLineNumber ?? row;
+      final int startColumn = viewModel?.getLine(row).startColumn ?? 1;
+      if (startColumn == 1 && _inlayHintsForLine(modelLine).isNotEmpty) {
+        final int displayColumn = (contentX / widget.metrics.charWidth).floor();
+        column = _inlayModelColumnForDisplay(
+          modelLine: modelLine,
+          raw: rowText,
+          indent: viewModel?.getLine(row).indent ?? 0,
+          displayColumn: displayColumn,
+        );
+      }
+    }
 
     if (viewModel == null) return Position(row, column);
     return viewModel.viewToModelPosition(Position(row, column));
@@ -1298,19 +1393,38 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         viewModel != null && row >= 1 && row <= viewModel.viewLineCount
         ? viewModel.getLine(row).indent
         : 0;
+    final int modelLine =
+        viewModel != null && row >= 1 && row <= viewModel.viewLineCount
+        ? viewModel.getLine(row).modelLineNumber
+        : row;
+    final int startColumn =
+        viewModel != null && row >= 1 && row <= viewModel.viewLineCount
+        ? viewModel.getLine(row).startColumn
+        : 1;
+    final int hintTotal = startColumn == 1
+        ? _inlayWidthThrough(modelLine, rowText.length + 1)
+        : 0;
     final int maxDisplay =
         indent +
-        visualColumnForRawIndex(rowText, rowText.length, widget.tabSize);
+        visualColumnForRawIndex(rowText, rowText.length, widget.tabSize) +
+        hintTotal;
     final int displayColumn = (contentX / metrics.charWidth).floor().clamp(
       0,
       maxDisplay,
     );
-    final int rawIndex = rawIndexForVisualColumn(
-      rowText,
-      (displayColumn - indent).clamp(0, maxDisplay),
-      widget.tabSize,
-    );
-    final int column = rawIndex + 1;
+    final int column = hintTotal > 0
+        ? _inlayModelColumnForDisplay(
+            modelLine: modelLine,
+            raw: rowText,
+            indent: indent,
+            displayColumn: displayColumn,
+          )
+        : rawIndexForVisualColumn(
+                rowText,
+                (displayColumn - indent).clamp(0, maxDisplay),
+                widget.tabSize,
+              ) +
+              1;
 
     final Position modelPosition = viewModel == null
         ? Position(row, column)
@@ -1462,6 +1576,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
         _lastViewportHeight = height;
         _lastViewportWidth = width;
+        if (widget.inlayHints.isNotEmpty) _needsExactColumns = true;
 
         // In view space the row count differs from the model line count (folds remove
         // rows, wrapping adds them), and the scroll extent must follow the rows or the
@@ -1618,7 +1733,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             final Position? target = _modelPositionAt(event.localPosition);
             if (controller != null &&
                 target != null &&
-                !_altPressed() &&
+                !_multiCursorPressed() &&
                 !_shiftPressed()) {
               final Selection primary = controller.primarySelection;
               final bool nonEmpty =
@@ -1676,7 +1791,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 return;
               }
               if (widget.focusable) _focus.requestFocus();
-              if (widget.controller != null && _altPressed()) {
+              if (widget.controller != null && _multiCursorPressed()) {
                 final Position? start = _modelPositionAt(
                   _pressPosition ?? details.localPosition,
                 );
@@ -1837,6 +1952,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       tabSize: widget.tabSize,
                       selections: _selections,
                       transformSpans: widget.transformSpans,
+                      inlayHints: widget.inlayHints,
                     ),
                   ),
                   // Overlays that belong above the glyphs — the caret.

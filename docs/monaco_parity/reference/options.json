@@ -1,0 +1,1674 @@
+{
+  "source": "Monaco 0.57 standalone defaults + VS Code 1.148 option keys",
+  "count": 180,
+  "options": [
+    {
+      "key": "acceptSuggestionOnCommitCharacter",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "acceptSuggestionOnEnter",
+      "type": "string",
+      "default": "on",
+      "status": "implemented",
+      "enumValues": [
+        "on",
+        "smart",
+        "off"
+      ]
+    },
+    {
+      "key": "accessibilitySupport",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "enumValues": [
+        0,
+        1,
+        2
+      ],
+      "note": "屏幕阅读器优化模式未实现；仅存值。"
+    },
+    {
+      "key": "accessibilityPageSize",
+      "type": "integer",
+      "default": 500,
+      "status": "explicitException",
+      "min": 1,
+      "note": "读屏分页未实现；仅存值。"
+    },
+    {
+      "key": "allowOverflow",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "allowVariableLineHeights",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "allowVariableFonts",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "allowVariableFontsInAccessibilityMode",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "ariaLabel",
+      "type": "string",
+      "default": "Editor content",
+      "status": "implemented"
+    },
+    {
+      "key": "ariaRequired",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "语义 required 标记尚未接入；仅存值。"
+    },
+    {
+      "key": "screenReaderAnnounceInlineSuggestion",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "autoClosingBrackets",
+      "type": "string",
+      "default": "languageDefined",
+      "status": "implemented",
+      "enumValues": [
+        "languageDefined",
+        "always",
+        "never",
+        "beforeWhitespace"
+      ]
+    },
+    {
+      "key": "autoClosingComments",
+      "type": "string",
+      "default": "languageDefined",
+      "status": "explicitException",
+      "enumValues": [
+        "languageDefined",
+        "always",
+        "never"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "autoClosingDelete",
+      "type": "string",
+      "default": "auto",
+      "status": "explicitException",
+      "enumValues": [
+        "auto",
+        "always",
+        "never"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "autoClosingOvertype",
+      "type": "string",
+      "default": "auto",
+      "status": "implemented",
+      "enumValues": [
+        "auto",
+        "always",
+        "never"
+      ]
+    },
+    {
+      "key": "autoClosingQuotes",
+      "type": "string",
+      "default": "languageDefined",
+      "status": "implemented",
+      "enumValues": [
+        "languageDefined",
+        "always",
+        "never",
+        "beforeWhitespace"
+      ]
+    },
+    {
+      "key": "autoIndent",
+      "type": "integer",
+      "default": 3,
+      "status": "implemented",
+      "enumValues": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "key": "autoIndentOnPaste",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "autoIndentOnPasteWithinString",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "automaticLayout",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "autoSurround",
+      "type": "string",
+      "default": "languageDefined",
+      "status": "implemented",
+      "enumValues": [
+        "languageDefined",
+        "quotes",
+        "brackets",
+        "never"
+      ]
+    },
+    {
+      "key": "bracketPairColorization",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "independentColorPoolPerBracketType": false
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "bracketPairGuides",
+      "type": "object",
+      "default": {
+        "bracketPairs": false,
+        "bracketPairsHorizontal": "active",
+        "highlightActiveBracketPair": true,
+        "indentation": true,
+        "highlightActiveIndentation": true
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "stickyTabStops",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "codeLens",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "codeLensFontFamily",
+      "type": "string",
+      "default": "",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "codeLensFontSize",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "colorDecorators",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "colorDecoratorActivatedOn",
+      "type": "string",
+      "default": "clickAndHover",
+      "status": "explicitException",
+      "enumValues": [
+        "clickAndHover",
+        "click",
+        "hover"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "colorDecoratorsLimit",
+      "type": "integer",
+      "default": 500,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "columnSelection",
+      "type": "boolean",
+      "default": false,
+      "status": "implemented"
+    },
+    {
+      "key": "comments",
+      "type": "object",
+      "default": {
+        "insertSpace": true,
+        "ignoreEmptyLines": true
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "contextmenu",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "copyWithSyntaxHighlighting",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "cursorBlinking",
+      "type": "integer",
+      "default": 1,
+      "status": "implemented",
+      "enumValues": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "key": "cursorSmoothCaretAnimation",
+      "type": "string",
+      "default": "off",
+      "status": "explicitException",
+      "enumValues": [
+        "off",
+        "explicit",
+        "on"
+      ],
+      "note": "平滑光标动画未实现；仅存值。"
+    },
+    {
+      "key": "cursorStyle",
+      "type": "integer",
+      "default": 1,
+      "status": "implemented",
+      "enumValues": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "key": "overtypeCursorStyle",
+      "type": "integer",
+      "default": 2,
+      "status": "explicitException",
+      "enumValues": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "cursorSurroundingLines",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "note": "光标周围保留行未实现；仅存值。"
+    },
+    {
+      "key": "cursorSurroundingLinesStyle",
+      "type": "string",
+      "default": "default",
+      "status": "explicitException",
+      "enumValues": [
+        "default",
+        "all"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "cursorWidth",
+      "type": "integer",
+      "default": 0,
+      "status": "implemented",
+      "min": 0,
+      "max": 50
+    },
+    {
+      "key": "cursorHeight",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "note": "光标高度未接入渲染；仅存值。"
+    },
+    {
+      "key": "disableLayerHinting",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "disableMonospaceOptimizations",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "domReadOnly",
+      "type": "boolean",
+      "default": false,
+      "status": "implemented"
+    },
+    {
+      "key": "doubleClickSelectsBlock",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "dragAndDrop",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "emptySelectionClipboard",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "dropIntoEditor",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "showDropSelector": "afterDrop"
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "editContext",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "renderRichScreenReaderContent",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "stickyScroll",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "maxLineCount": 5,
+        "defaultModel": "outlineModel",
+        "scrollWithEditor": true
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "experimentalGpuAcceleration",
+      "type": "string",
+      "default": "off",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "experimentalWhitespaceRendering",
+      "type": "string",
+      "default": "svg",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "extraEditorClassName",
+      "type": "string",
+      "default": "",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "fastScrollSensitivity",
+      "type": "integer",
+      "default": 5,
+      "status": "implemented",
+      "min": 0
+    },
+    {
+      "key": "find",
+      "type": "object",
+      "default": {
+        "cursorMoveOnType": true,
+        "findOnType": true,
+        "seedSearchStringFromSelection": "always",
+        "autoFindInSelection": "never",
+        "globalFindClipboard": false,
+        "addExtraSpaceOnTop": true,
+        "loop": true,
+        "closeOnResult": false,
+        "history": "workspace",
+        "replaceHistory": "workspace"
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "fixedOverflowWidgets",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "folding",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "foldingStrategy",
+      "type": "string",
+      "default": "auto",
+      "status": "explicitException",
+      "enumValues": [
+        "auto",
+        "indentation"
+      ],
+      "note": "折叠区域仍由宿主提供；策略选项未生效。"
+    },
+    {
+      "key": "foldingHighlight",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "折叠高亮未实现；仅存值。"
+    },
+    {
+      "key": "foldingImportsByDefault",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "foldingMaximumRegions",
+      "type": "integer",
+      "default": 5000,
+      "status": "implemented",
+      "min": 0
+    },
+    {
+      "key": "unfoldOnClickAfterEndOfLine",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "fontFamily",
+      "type": "string",
+      "default": "Menlo, Monaco, 'Courier New', monospace",
+      "status": "implemented"
+    },
+    {
+      "key": "fontInfo",
+      "type": "object",
+      "default": {
+        "_bareFontInfoBrand": null,
+        "pixelRatio": 0,
+        "fontFamily": "",
+        "fontWeight": "",
+        "fontSize": 0,
+        "fontFeatureSettings": "",
+        "fontVariationSettings": "",
+        "lineHeight": 0,
+        "letterSpacing": 0,
+        "_editorStylingBrand": null,
+        "version": 2,
+        "isTrusted": false,
+        "isMonospace": false,
+        "typicalHalfwidthCharacterWidth": 0,
+        "typicalFullwidthCharacterWidth": 0,
+        "canUseHalfwidthRightwardsArrow": false,
+        "spaceWidth": 0,
+        "middotWidth": 0,
+        "wsmiddotWidth": 0,
+        "maxDigitWidth": 0
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "fontLigatures2",
+      "type": "string",
+      "default": "\"liga\" off, \"calt\" off",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "fontSize",
+      "type": "integer",
+      "default": 12,
+      "status": "implemented",
+      "min": 6,
+      "max": 100
+    },
+    {
+      "key": "fontWeight",
+      "type": "string",
+      "default": "normal",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "fontVariations",
+      "type": "string",
+      "default": "normal",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "formatOnPaste",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "formatOnType",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "fullwidthCharacterWidth",
+      "type": "string",
+      "default": "font",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "glyphMargin",
+      "type": "boolean",
+      "default": false,
+      "status": "implemented"
+    },
+    {
+      "key": "gotoLocation",
+      "type": "object",
+      "default": {
+        "multiple": "peek",
+        "multipleDefinitions": "peek",
+        "multipleTypeDefinitions": "peek",
+        "multipleDeclarations": "peek",
+        "multipleImplementations": "peek",
+        "multipleReferences": "peek",
+        "multipleTests": "peek",
+        "alternativeDefinitionCommand": "editor.action.goToReferences",
+        "alternativeTypeDefinitionCommand": "editor.action.goToReferences",
+        "alternativeDeclarationCommand": "editor.action.goToReferences",
+        "alternativeImplementationCommand": "",
+        "alternativeReferenceCommand": "",
+        "alternativeTestsCommand": ""
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "hideCursorInOverviewRuler",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "hover",
+      "type": "object",
+      "default": {
+        "enabled": "on",
+        "delay": 300,
+        "hidingDelay": 300,
+        "sticky": true,
+        "above": true,
+        "showLongLineWarning": true
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "inDiffEditor",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "inertialScroll",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "惯性滚动未实现；仅存值。"
+    },
+    {
+      "key": "letterSpacing",
+      "type": "integer",
+      "default": 0,
+      "status": "implemented",
+      "min": -5,
+      "max": 20
+    },
+    {
+      "key": "lightbulb",
+      "type": "object",
+      "default": {
+        "enabled": "onCode"
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "lineDecorationsWidth",
+      "type": "integer",
+      "default": 10,
+      "status": "explicitException",
+      "min": 0,
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "lineHeight",
+      "type": "integer",
+      "default": 0,
+      "status": "implemented",
+      "min": 0,
+      "max": 150
+    },
+    {
+      "key": "lineNumbers",
+      "type": "object",
+      "default": {
+        "renderType": 1,
+        "renderFn": null
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "lineNumbersMinChars",
+      "type": "integer",
+      "default": 5,
+      "status": "explicitException",
+      "min": 1,
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "linkedEditing",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "links",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "markdownImages",
+      "type": "object",
+      "default": {
+        "allowedOrigins": true
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "matchBrackets",
+      "type": "string",
+      "default": "always",
+      "status": "implemented",
+      "enumValues": [
+        "always",
+        "never",
+        "near"
+      ]
+    },
+    {
+      "key": "minimap",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "size": "proportional",
+        "side": "right",
+        "showSlider": "mouseover",
+        "autohide": "none",
+        "renderCharacters": true,
+        "maxColumn": 120,
+        "scale": 1,
+        "showRegionSectionHeaders": true,
+        "showMarkSectionHeaders": true,
+        "markSectionHeaderRegex": "\\bMARK:\\s*(?<separator>-?)\\s*(?<label>.*)$",
+        "sectionHeaderFontSize": 9,
+        "sectionHeaderLetterSpacing": 1
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "mouseStyle",
+      "type": "string",
+      "default": "text",
+      "status": "explicitException",
+      "enumValues": [
+        "text",
+        "default",
+        "copy",
+        "pointer"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "mouseWheelScrollSensitivity",
+      "type": "integer",
+      "default": 1,
+      "status": "implemented",
+      "min": 0
+    },
+    {
+      "key": "mouseWheelZoom",
+      "type": "boolean",
+      "default": false,
+      "status": "implemented"
+    },
+    {
+      "key": "multiCursorMergeOverlapping",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "multiCursorModifier",
+      "type": "string",
+      "default": "altKey",
+      "status": "implemented",
+      "enumValues": [
+        "altKey",
+        "ctrlCmd"
+      ],
+      "note": "已接入 Alt/Ctrl 点击多光标判断。"
+    },
+    {
+      "key": "mouseMiddleClickAction",
+      "type": "string",
+      "default": "default",
+      "status": "explicitException",
+      "enumValues": [
+        "default",
+        "paste"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "multiCursorPaste",
+      "type": "string",
+      "default": "spread",
+      "status": "implemented",
+      "enumValues": [
+        "spread",
+        "full"
+      ]
+    },
+    {
+      "key": "multiCursorLimit",
+      "type": "integer",
+      "default": 10000,
+      "status": "explicitException",
+      "min": 1,
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "occurrencesHighlight",
+      "type": "string",
+      "default": "singleFile",
+      "status": "explicitException",
+      "note": "occurrences 高亮未实现；仅存值。"
+    },
+    {
+      "key": "occurrencesHighlightDelay",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "occurrencesHighlightFromAllProviders",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "overtypeOnPaste",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "overviewRulerBorder",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "overviewRulerLanes",
+      "type": "integer",
+      "default": 2,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "padding",
+      "type": "object",
+      "default": {
+        "top": 0,
+        "bottom": 0
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "pasteAs",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "showPasteSelector": "afterPaste"
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "parameterHints",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "cycle": true
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "peekWidgetDefaultFocus",
+      "type": "string",
+      "default": "tree",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "placeholder",
+      "type": "string?",
+      "default": null,
+      "status": "implemented"
+    },
+    {
+      "key": "definitionLinkOpensInPeek",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "quickSuggestions",
+      "type": "object",
+      "default": {
+        "other": "offWhenInlineCompletions",
+        "comments": "off",
+        "strings": "off"
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "quickSuggestionsDelay",
+      "type": "integer",
+      "default": 10,
+      "status": "implemented",
+      "min": 0
+    },
+    {
+      "key": "readOnly",
+      "type": "boolean",
+      "default": false,
+      "status": "implemented"
+    },
+    {
+      "key": "readOnlyMessage",
+      "type": "string?",
+      "default": null,
+      "status": "implemented"
+    },
+    {
+      "key": "renameOnType",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "renderControlCharacters",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "renderFinalNewline",
+      "type": "string",
+      "default": "on",
+      "status": "explicitException",
+      "enumValues": [
+        "on",
+        "off",
+        "dimmed"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "renderLineHighlight",
+      "type": "string",
+      "default": "line",
+      "status": "implemented",
+      "enumValues": [
+        "none",
+        "gutter",
+        "line",
+        "all"
+      ]
+    },
+    {
+      "key": "renderLineHighlightOnlyWhenFocus",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "renderValidationDecorations",
+      "type": "string",
+      "default": "editable",
+      "status": "explicitException",
+      "enumValues": [
+        "editable",
+        "on",
+        "off"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "renderWhitespace",
+      "type": "string",
+      "default": "selection",
+      "status": "implemented",
+      "enumValues": [
+        "none",
+        "boundary",
+        "selection",
+        "trailing",
+        "all"
+      ]
+    },
+    {
+      "key": "revealHorizontalRightPadding",
+      "type": "integer",
+      "default": 15,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "roundedSelection",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "rulers",
+      "type": "array",
+      "default": [],
+      "status": "implemented"
+    },
+    {
+      "key": "scrollbar",
+      "type": "object",
+      "default": {
+        "vertical": 1,
+        "horizontal": 1,
+        "arrowSize": 11,
+        "useShadows": true,
+        "verticalHasArrows": false,
+        "horizontalHasArrows": false,
+        "horizontalScrollbarSize": 12,
+        "horizontalSliderSize": 12,
+        "verticalScrollbarSize": 14,
+        "verticalSliderSize": 14,
+        "handleMouseWheel": true,
+        "alwaysConsumeMouseWheel": true,
+        "scrollByPage": false,
+        "ignoreHorizontalScrollbarInContentHeight": false
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "scrollBeyondLastColumn",
+      "type": "integer",
+      "default": 4,
+      "status": "implemented",
+      "min": 0
+    },
+    {
+      "key": "scrollBeyondLastLine",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "scrollOnMiddleClick",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "scrollPredominantAxis",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "selectionClipboard",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "selectionHighlight",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "选区相同文本高亮未实现；仅存值。"
+    },
+    {
+      "key": "selectionHighlightMaxLength",
+      "type": "integer",
+      "default": 200,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "selectionHighlightMultiline",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "selectedTextMatchMode",
+      "type": "string",
+      "default": "findOptions",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "selectOnLineNumbers",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "showFoldingControls",
+      "type": "string",
+      "default": "mouseover",
+      "status": "implemented",
+      "enumValues": [
+        "always",
+        "never",
+        "mouseover"
+      ]
+    },
+    {
+      "key": "showUnused",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "showDeprecated",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "inlayHints",
+      "type": "object",
+      "default": {
+        "enabled": "on",
+        "fontSize": 0,
+        "fontFamily": "",
+        "padding": false,
+        "maximumLength": 43
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "snippetSuggestions",
+      "type": "string",
+      "default": "inline",
+      "status": "explicitException",
+      "enumValues": [
+        "top",
+        "bottom",
+        "inline",
+        "none"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "smartSelect",
+      "type": "object",
+      "default": {
+        "selectLeadingAndTrailingWhitespace": true,
+        "selectSubwords": true
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "smoothScrolling",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "平滑滚动未实现；仅存值。"
+    },
+    {
+      "key": "stopRenderingLineAfter",
+      "type": "integer",
+      "default": 10000,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "suggest",
+      "type": "object",
+      "default": {
+        "insertMode": "insert",
+        "filterGraceful": true,
+        "snippetsPreventQuickSuggestions": false,
+        "localityBonus": false,
+        "shareSuggestSelections": false,
+        "selectionMode": "always",
+        "showIcons": true,
+        "showStatusBar": false,
+        "preview": false,
+        "previewMode": "subwordSmart",
+        "showInlineDetails": true,
+        "showMethods": true,
+        "showFunctions": true,
+        "showConstructors": true,
+        "showDeprecated": true,
+        "matchOnWordStartOnly": true,
+        "showFields": true,
+        "showVariables": true,
+        "showClasses": true,
+        "showStructs": true,
+        "showInterfaces": true,
+        "showModules": true,
+        "showProperties": true,
+        "showEvents": true,
+        "showOperators": true,
+        "showUnits": true,
+        "showValues": true,
+        "showConstants": true,
+        "showEnums": true,
+        "showEnumMembers": true,
+        "showKeywords": true,
+        "showWords": true,
+        "showColors": true,
+        "showFiles": true,
+        "showReferences": true,
+        "showFolders": true,
+        "showTypeParameters": true,
+        "showSnippets": true,
+        "showUsers": true,
+        "showIssues": true
+      },
+      "status": "implemented"
+    },
+    {
+      "key": "inlineSuggest",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "mode": "subwordSmart",
+        "showToolbar": "onHover",
+        "suppressSuggestions": false,
+        "keepOnBlur": false,
+        "fontFamily": "default",
+        "syntaxHighlightingEnabled": true,
+        "minShowDelay": 0,
+        "suppressInSnippetMode": true,
+        "edits": {
+          "enabled": true,
+          "showCollapsed": false,
+          "renderSideBySide": "auto",
+          "allowCodeShifting": "always",
+          "showLongDistanceHint": true
+        },
+        "triggerCommandOnProviderChange": false,
+        "experimental": {
+          "suppressInlineSuggestions": "",
+          "showOnSuggestConflict": "never",
+          "emptyResponseInformation": true
+        }
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "inlineCompletionsAccessibilityVerbose",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "suggestFontSize",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "suggestLineHeight",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "suggestOnTriggerCharacters",
+      "type": "boolean",
+      "default": true,
+      "status": "implemented"
+    },
+    {
+      "key": "suggestSelection",
+      "type": "string",
+      "default": "first",
+      "status": "explicitException",
+      "enumValues": [
+        "first",
+        "recentlyUsed",
+        "recentlyUsedByPrefix"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "tabCompletion",
+      "type": "string",
+      "default": "off",
+      "status": "explicitException",
+      "enumValues": [
+        "off",
+        "on",
+        "onlySnippets"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "tabIndex",
+      "type": "integer",
+      "default": 0,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "trimWhitespaceOnDelete",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "删除时去尾空白未实现；仅存值。"
+    },
+    {
+      "key": "unicodeHighlight",
+      "type": "object",
+      "default": {
+        "nonBasicASCII": "inUntrustedWorkspace",
+        "invisibleCharacters": true,
+        "ambiguousCharacters": true,
+        "includeComments": "inUntrustedWorkspace",
+        "includeStrings": true,
+        "allowedCharacters": {},
+        "allowedLocales": {
+          "_os": true,
+          "_vscode": true
+        }
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "unusualLineTerminators",
+      "type": "string",
+      "default": "prompt",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "useShadowDOM",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "useTabStops",
+      "type": "boolean",
+      "default": true,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wordBreak",
+      "type": "string",
+      "default": "normal",
+      "status": "explicitException",
+      "enumValues": [
+        "normal",
+        "keepAll"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wordSegmenterLocales",
+      "type": "array",
+      "default": [],
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wordSeparators",
+      "type": "string",
+      "default": "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?",
+      "status": "implemented",
+      "note": "已接入光标词移动/词范围/deleteWordRight。"
+    },
+    {
+      "key": "wordWrap",
+      "type": "string",
+      "default": "off",
+      "status": "implemented",
+      "enumValues": [
+        "off",
+        "on",
+        "wordWrapColumn",
+        "bounded"
+      ]
+    },
+    {
+      "key": "wordWrapIndicator",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wordWrapBreakAfterCharacters",
+      "type": "string",
+      "default": " \t})]?|/&.,;¢°′″‰℃、。｡､￠，．：；？！％・･ゝゞヽヾーァィゥェォッャュョヮヵヶぁぃぅぇぉっゃゅょゎゕゖㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ々〻ｧｨｩｪｫｬｭｮｯｰ”〉》」』】〕）］｝｣",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wordWrapBreakBeforeCharacters",
+      "type": "string",
+      "default": "([{‘“〈《「『【〔（［｛｢£¥＄￡￥+＋",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wordWrapColumn",
+      "type": "integer",
+      "default": 80,
+      "status": "implemented",
+      "min": 1
+    },
+    {
+      "key": "wordWrapOverride1",
+      "type": "string",
+      "default": "inherit",
+      "status": "explicitException",
+      "enumValues": [
+        "inherit",
+        "off",
+        "on",
+        "wordWrapColumn",
+        "bounded"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wordWrapOverride2",
+      "type": "string",
+      "default": "inherit",
+      "status": "explicitException",
+      "enumValues": [
+        "inherit",
+        "off",
+        "on",
+        "wordWrapColumn",
+        "bounded"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wrapOnEscapedLineFeeds",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "effectiveCursorStyle",
+      "type": "integer",
+      "default": 1,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "editorClassName",
+      "type": "string",
+      "default": "",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "defaultColorDecorators",
+      "type": "string",
+      "default": "auto",
+      "status": "explicitException",
+      "enumValues": [
+        "auto",
+        "always",
+        "never"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "pixelRatio",
+      "type": "integer",
+      "default": 1,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "tabFocusMode",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "Tab 捕获模式未实现；仅存值。"
+    },
+    {
+      "key": "layoutInfo",
+      "type": "object",
+      "default": {
+        "width": 0,
+        "height": 0,
+        "glyphMarginLeft": 0,
+        "glyphMarginWidth": 0,
+        "glyphMarginDecorationLaneCount": 0,
+        "lineNumbersLeft": 0,
+        "lineNumbersWidth": 0,
+        "decorationsLeft": 0,
+        "decorationsWidth": 0,
+        "contentLeft": 0,
+        "contentWidth": 0,
+        "minimap": {
+          "renderMinimap": 0,
+          "minimapLeft": 0,
+          "minimapWidth": 0,
+          "minimapHeightIsEditorHeight": false,
+          "minimapIsSampling": false,
+          "minimapScale": 1,
+          "minimapLineHeight": 1,
+          "minimapCanvasInnerWidth": 0,
+          "minimapCanvasInnerHeight": 0,
+          "minimapCanvasOuterWidth": 0,
+          "minimapCanvasOuterHeight": 0
+        },
+        "viewportColumn": 0,
+        "isWordWrapMinified": false,
+        "isViewportWrapping": false,
+        "wrappingColumn": -1,
+        "verticalScrollbarWidth": 0,
+        "horizontalScrollbarHeight": 0,
+        "overviewRuler": {
+          "top": 0,
+          "width": 0,
+          "height": 0,
+          "right": 0
+        }
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wrappingInfo",
+      "type": "object",
+      "default": {
+        "isDominatedByLongLines": false,
+        "isWordWrapMinified": false,
+        "isViewportWrapping": false,
+        "wrappingColumn": -1
+      },
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "wrappingIndent",
+      "type": "integer",
+      "default": 0,
+      "status": "implemented",
+      "enumValues": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "key": "wrappingStrategy",
+      "type": "string",
+      "default": "simple",
+      "status": "explicitException",
+      "enumValues": [
+        "simple",
+        "advanced"
+      ],
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "effectiveEditContextEnabled",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "effectiveAllowVariableFonts",
+      "type": "boolean",
+      "default": false,
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    },
+    {
+      "key": "effectiveFullwidthCharacterWidth",
+      "type": "string",
+      "default": "font",
+      "status": "explicitException",
+      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"
+    }
+  ]
+}

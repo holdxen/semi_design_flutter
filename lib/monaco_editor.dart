@@ -8,6 +8,7 @@ export 'src/monaco/commands/keybinding.dart';
 export 'src/monaco/commands/default_keybindings.dart';
 export 'src/monaco/controller/clipboard.dart';
 export 'src/monaco/controller/editor_options.dart';
+export 'src/monaco/controller/options_registry.dart';
 export 'src/monaco/controller/monaco_editor_controller.dart';
 export 'src/monaco/find/find_controller.dart';
 export 'src/monaco/language/language_configuration.dart';
