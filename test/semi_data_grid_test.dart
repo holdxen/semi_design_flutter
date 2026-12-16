@@ -1214,6 +1214,62 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    test('dropdown renderer resolves labels and paste values', () {
+      const renderer = SemiDropdownCellRenderer();
+      const cell = SemiDropdownCell(
+        data: SemiDropdownCellData(
+          value: 'a',
+          allowedValues: [
+            'a',
+            SemiDropdownOption(value: 'b', label: 'Bee'),
+          ],
+        ),
+      );
+      expect(renderer.isMatch(cell), isTrue);
+      final valid =
+          renderer.onPaste('b', cell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiDropdownCellData>;
+      expect(valid.data.value, 'b');
+      final invalid =
+          renderer.onPaste('z', cell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiDropdownCellData>;
+      expect(invalid.data.value, 'a');
+    });
+
+    testWidgets('dropdown renderer paints', (tester) async {
+      await _rasterizeCell(
+        tester,
+        const SemiDropdownCellRenderer(),
+        const SemiDropdownCell(
+          data: SemiDropdownCellData(value: 'a', allowedValues: ['a', 'b']),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    test('article renderer matches and pastes markdown', () {
+      const renderer = SemiArticleCellRenderer();
+      const cell = SemiArticleCell(
+        data: SemiArticleCellData(markdown: '# Title'),
+      );
+      expect(renderer.isMatch(cell), isTrue);
+      final pasted =
+          renderer.onPaste('hello', cell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiArticleCellData>;
+      expect(pasted.data.markdown, 'hello');
+    });
+
+    testWidgets('article renderer paints its first line', (tester) async {
+      await _rasterizeCell(
+        tester,
+        const SemiArticleCellRenderer(),
+        const SemiArticleCell(
+          data: SemiArticleCellData(markdown: '# Title\nbody'),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   // -------------------------------------------------------------------------

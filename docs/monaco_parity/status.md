@@ -39,7 +39,7 @@
 | Provider 注册与请求调度（27 类注册接口） | `common/languages.ts`、`languageFeatureRegistry.ts` | 部分（`LanguageFeatureRegistry` + 取消令牌；feature services 未接） | M7 |
 | 诊断标记渲染 | `common/services/markerDecorationsService.ts` | 部分（MarkerService 标记以 underline 装饰和滚动条 overview 标记渲染；波浪线/hover 未做） | M7 |
 | Hover | `contrib/hover` | 部分（HoverService provider 优先级/异常隔离 + mouse hover 延迟浮层，纯文本；markdown/多 provider 合并/hover 范围未做） | M7 |
-| Completion / Suggest | `contrib/suggest` | 部分（CompletionService/CompletionItem/CompletionList + 多 provider 合并与异常隔离；suggest 浮层/过滤排序/提交未做） | M8 |
+| Completion / Suggest | `contrib/suggest` | 部分（CompletionService/CompletionItem/CompletionList + 多 provider 合并与异常隔离；suggest 列表（150ms 延迟、前缀过滤、sortText 排序、上下选择、Enter 提交）；详情/触发字符/图标未做） | M8 |
 | Snippet | `contrib/snippet` | 未开始 | M8 |
 | Signature help | `contrib/parameterHints` | 部分（SignatureHelpService/Provider 基础；UI 与参数高亮未做） | M8 |
 | 定义/引用/符号/重命名/格式化/Code Action | `contrib/gotoSymbol`、`contrib/rename`、`contrib/format`、`contrib/codeAction` | 未开始 | M9 |
@@ -164,6 +164,8 @@
 
 - [x] `CompletionService` / `CompletionProvider` / `CompletionItem` / `CompletionList`
 - [x] 多 provider 合并（优先级顺序）、incomplete 标记、异常隔离、取消令牌
-- [ ] suggest 浮层 UI、过滤/排序/提交、触发字符
+- [x] suggest 列表基础 UI（150ms 延迟、上下选择、Enter/Tab 接受、Esc、Ctrl/Cmd+Space）
+- [x] suggest 前缀过滤与 sortText 排序
+- [ ] suggest 详情/触发字符与图标
 - [ ] snippet 引擎与 snippet 插入
 - [ ] signature help

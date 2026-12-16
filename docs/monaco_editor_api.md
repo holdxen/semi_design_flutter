@@ -154,7 +154,7 @@ final class MonacoEditorChange {
 
 ## 2.6 语言平台基础（M7 增量）
 
-`SignatureHelpService` 提供按优先级选择 provider 的签名帮助查询（异常隔离、取消令牌），UI 待后续接入。`CompletionService` 提供 `provideCompletions(controller, position)`，合并所有匹配 provider 的结果（优先级顺序、失败 provider 跳过、`isIncomplete` 合并）。`HoverService` 提供 `provideHover(controller, position)`，provider 按优先级调用、首个非空结果返回；`SemiCodeEditor.hoverService` 在鼠标悬停 300ms 后显示浮层。
+`SignatureHelpService` 提供按优先级选择 provider 的签名帮助查询（异常隔离、取消令牌），UI 待后续接入。`CompletionService` 提供 `provideCompletions(controller, position)`，合并所有匹配 provider 的结果（优先级顺序、失败 provider 跳过、`isIncomplete` 合并）。`HoverService` 提供 `provideHover(controller, position)`，provider 按优先级调用、首个非空结果返回；`SemiCodeEditor.hoverService` 在鼠标悬停 300ms 后显示浮层；`completionService` 在输入后显示基础 suggest 列表。
 
 `LanguageFeatureRegistry<T>` 按语言选择器注册/注销 provider，并按优先级返回；`CancellationTokenSource` 提供取消令牌。`MarkerService` 以 model 为键、owner 为分区保存诊断标记并通知监听者；传入 `SemiCodeEditor.markers` 后，标记渲染为下划线装饰与滚动条 overview 标记。后续 feature service（hover/completion 等）将在其之上调度。
 

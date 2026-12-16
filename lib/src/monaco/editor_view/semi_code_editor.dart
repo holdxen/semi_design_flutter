@@ -14,9 +14,11 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
+import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../find/find_controller.dart';
+import '../language/completion.dart';
 import '../language/hover.dart';
 import '../language/marker_service.dart';
 import '../input/flutter_clipboard.dart';
@@ -65,6 +67,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.overlayWidgets = const <MonacoOverlayWidget>[],
     this.markers,
     this.hoverService,
+    this.completionService,
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -121,6 +124,9 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional hover service; results are shown in a small overlay (M7).
   final HoverService? hoverService;
 
+  /// Optional completion service; a basic suggest list is shown while typing (M8).
+  final CompletionService? completionService;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -159,6 +165,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Position? _hoverPosition;
   MonacoHover? _hover;
   int _hoverRequest = 0;
+  Timer? _suggestTimer;
+  CompletionList? _suggestList;
+  int _suggestIndex = 0;
+  bool _suggestVisible = false;
+  int _suggestRequest = 0;
+  bool _suppressSuggest = false;
   bool _gotoLineVisible = false;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
@@ -309,6 +321,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   @override
   void dispose() {
     _hoverTimer?.cancel();
+    _suggestTimer?.cancel();
     widget.markers?.removeListener(_onMarkersChanged);
     _inputBridge?.dispose();
     _findController?.dispose();
@@ -398,6 +411,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
       _lastPrimary = primary;
       if (primaryChanged) widget.onSelectionChanged?.call(primary);
       if (selectionsChanged) widget.onSelectionsChanged?.call(selections);
+    }
+    if (change.content && !_suppressSuggest) {
+      _scheduleSuggest();
+    } else if (change.selection && !change.content) {
+      _hideSuggest();
     }
     if (change.content ||
         change.options ||
@@ -997,8 +1015,251 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  void _scheduleSuggest() {
+    _suggestTimer?.cancel();
+    if (widget.completionService == null || _controller.readOnly) return;
+    _suggestTimer = Timer(const Duration(milliseconds: 150), () {
+      _requestSuggestions();
+    });
+  }
+
+  String _completionPrefix(Position caret) {
+    final String line = _controller.model.getLineContent(caret.lineNumber);
+    int index = (caret.column - 1).clamp(0, line.length);
+    final int end = index;
+    while (index > 0) {
+      final int c = line.codeUnitAt(index - 1);
+      final bool isWord = (c >= 0x30 && c <= 0x39) ||
+          (c >= 0x41 && c <= 0x5A) ||
+          (c >= 0x61 && c <= 0x7A) ||
+          c == 0x5F ||
+          c == 0x24;
+      if (!isWord) break;
+      index--;
+    }
+    return line.substring(index, end);
+  }
+
+  Future<void> _requestSuggestions() async {
+    final CompletionService? service = widget.completionService;
+    if (service == null || _controller.readOnly) return;
+    final int request = ++_suggestRequest;
+    final Position position = _controller.primarySelection.getPosition();
+    final CompletionList? result = await service.provideCompletions(
+      controller: _controller,
+      position: position,
+    );
+    if (!mounted || request != _suggestRequest) return;
+    if (result == null || result.items.isEmpty ||
+        _controller.primarySelection.getPosition() != position) {
+      _hideSuggest();
+      return;
+    }
+    final String prefix = _completionPrefix(position).toLowerCase();
+    final List<CompletionItem> filtered = <CompletionItem>[
+      for (final CompletionItem item in result.items)
+        if (prefix.isEmpty ||
+            (item.filterText ?? item.label).toLowerCase().startsWith(prefix))
+          item,
+    ];
+    if (filtered.isEmpty) {
+      _hideSuggest();
+      return;
+    }
+    filtered.sort((CompletionItem a, CompletionItem b) {
+      final String aKey = a.sortText ?? a.label;
+      final String bKey = b.sortText ?? b.label;
+      return aKey.compareTo(bKey);
+    });
+    setState(() {
+      _suggestList = CompletionList(items: filtered, isIncomplete: result.isIncomplete);
+      _suggestIndex = 0;
+      _suggestVisible = true;
+    });
+  }
+
+  void _hideSuggest() {
+    _suggestTimer?.cancel();
+    if (!_suggestVisible && _suggestList == null) return;
+    if (!mounted) return;
+    setState(() {
+      _suggestVisible = false;
+      _suggestList = null;
+      _suggestIndex = 0;
+    });
+  }
+
+  void _acceptSuggestion(CompletionItem item) {
+    final String insert = item.insertText ?? item.label;
+    final Position caret = _controller.primarySelection.getPosition();
+    PositionRange? word = wordRangeAt(_controller.model, caret);
+    if (word == null && caret.column > 1) {
+      // A caret at the end of a line sits past the final character; look at
+      // the character before it when computing the word being replaced.
+      word = wordRangeAt(
+        _controller.model,
+        Position(caret.lineNumber, caret.column - 1),
+      );
+    }
+    final int startOffset = word != null
+        ? _controller.model.getOffsetAt(
+            word.start.lineNumber,
+            word.start.column,
+          )
+        : _controller.model.getOffsetAt(caret.lineNumber, caret.column);
+    final int endOffset = word != null
+        ? _controller.model.getOffsetAt(
+            word.end.lineNumber,
+            word.end.column,
+          )
+        : startOffset;
+    final String value = _controller.value;
+    final String next = value.substring(0, startOffset) +
+        insert +
+        value.substring(endOffset);
+    final int caretOffset = startOffset + insert.length;
+    _suppressSuggest = true;
+    try {
+      _controller.applyTextInput(
+        next,
+        selectionAnchorOffset: caretOffset,
+        selectionExtentOffset: caretOffset,
+        closeUndoGroup: true,
+      );
+    } finally {
+      _suppressSuggest = false;
+    }
+    _hideSuggest();
+  }
+
+  KeyEventResult _handleSuggestKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool ctrl = pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+    final bool meta = pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+    if ((ctrl || meta) && event.logicalKey == LogicalKeyboardKey.space) {
+      _requestSuggestions();
+      return KeyEventResult.handled;
+    }
+    final CompletionList? list = _suggestList;
+    if (!_suggestVisible || list == null || list.items.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    final bool hasModifier = ctrl ||
+        meta ||
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight) ||
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown && !hasModifier) {
+      setState(() {
+        _suggestIndex = (_suggestIndex + 1) % list.items.length;
+      });
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp && !hasModifier) {
+      setState(() {
+        _suggestIndex =
+            (_suggestIndex - 1 + list.items.length) % list.items.length;
+      });
+      return KeyEventResult.handled;
+    }
+    if ((event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.tab) &&
+        !hasModifier) {
+      _acceptSuggestion(list.items[_suggestIndex]);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _suggestRequest++;
+      _hideSuggest();
+      return KeyEventResult.handled;
+    }
+    // Any other key invalidates the current list; the editor processes it and
+    // the next content change may request fresh suggestions.
+    _suggestRequest++;
+    _hideSuggest();
+    return KeyEventResult.ignored;
+  }
+
+  Widget _buildSuggestOverlay() {
+    final CompletionList? list = _suggestList;
+    if (!_suggestVisible || list == null || list.items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final Position caret = _controller.primarySelection.getPosition();
+    final int viewLine = _viewModel.modelToViewLine(caret.lineNumber, caret.column);
+    final double left = (caret.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    final double top =
+        _metrics.rowTop(viewLine) - _scroll.scrollTop + _metrics.lineHeight + 2;
+    final Color fg = widget.theme.colors.foreground;
+    final List<CompletionItem> items = list.items;
+    final int itemCount = items.length < 8 ? items.length : 8;
+    return Positioned(
+      left: left < 0 ? 0 : left,
+      top: top < 0 ? 0 : top,
+      child: Material(
+        color: widget.theme.colors.background,
+        elevation: 3,
+        child: Container(
+          key: const ValueKey<String>('monaco-suggest'),
+          width: 280,
+          decoration: BoxDecoration(
+            border: Border.all(color: fg.withValues(alpha: 0.2)),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (int i = 0; i < itemCount; i++)
+                GestureDetector(
+                  key: ValueKey<String>('monaco-suggest-item-$i'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _acceptSuggestion(items[i]),
+                  child: Container(
+                    color: i == _suggestIndex
+                        ? widget.theme.colors.selection
+                        : null,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            items[i].label,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: fg, fontSize: 12),
+                          ),
+                        ),
+                        if (items[i].detail != null)
+                          Text(
+                            items[i].detail!,
+                            style: TextStyle(
+                              color: fg.withValues(alpha: 0.55),
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onHoverPosition(Position? position) {
     _hoverTimer?.cancel();
+    _suggestTimer?.cancel();
     if (position == null) {
       if (_hover != null) {
         setState(() => _hover = null);
@@ -1267,6 +1528,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                             onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
                             onHoverPosition:
                                 widget.hoverService == null ? null : _onHoverPosition,
+                            onPreviewKeyEvent: widget.completionService == null
+                                ? null
+                                : _handleSuggestKeyEvent,
                           ),
                         );
                       },
@@ -1304,6 +1568,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   if (_hover != null)
                     Positioned.fill(
                       child: Stack(children: <Widget>[_buildHoverOverlay()]),
+                    ),
+                  if (_suggestVisible)
+                    Positioned.fill(
+                      child: Stack(children: <Widget>[_buildSuggestOverlay()]),
                     ),
                   if (options.rulers.isNotEmpty)
                     Positioned.fill(

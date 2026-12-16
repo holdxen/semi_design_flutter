@@ -122,7 +122,7 @@ renderer 未提供测量时列宽回退 150，与上游 `defaultSize` 一致（`
 
 ## 5. Glide `cells` 包与 `source` 包
 
-13 个 `cells` renderer 中已实现 9 个：`spinner`、`star`、`tree-view`、`user-profile`、`button`、`sparkline`、`range`、`tags`、`date-picker`；其余 4 个（`article`/`dropdown`/`links`/`multi-select`）与 5 个 `source` 适配器尚未实现。`dropdown`/`multi-select` 等仍只能用普通组件做浮层，不能在画布内按 Glide 契约测宽/命中/粘贴。
+13 个 `cells` renderer 中已实现 11 个：`spinner`、`star`、`tree-view`、`user-profile`、`button`、`sparkline`、`range`、`tags`、`date-picker`、`dropdown`、`article`；其余 2 个（`links`/`multi-select`）与 5 个 `source` 适配器尚未实现。`article` 的编辑器是简化版 Markdown 文本编辑加只读预览，尚未对齐上游 Toast UI WYSIWYG 工具栏；`multi-select` 等仍只能用普通组件做浮层。
 
 ## 6. 测试与验证
 

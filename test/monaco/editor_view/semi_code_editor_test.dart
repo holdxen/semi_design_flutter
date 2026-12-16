@@ -18,6 +18,7 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_scrollbar.dart
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_content_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
+import 'package:semi_design_flutter/src/monaco/language/completion.dart';
 import 'package:semi_design_flutter/src/monaco/language/hover.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
@@ -41,6 +42,19 @@ Widget _host(Widget child) => Directionality(
 
 int _rowCount(WidgetTester tester) =>
     tester.widgetList(find.byType(EditorLineWidget)).length;
+
+class _TestCompletionProvider implements CompletionProvider {
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async =>
+      const CompletionList(items: <CompletionItem>[
+        CompletionItem(label: 'alpha', detail: 'word'),
+        CompletionItem(label: 'beta'),
+      ]);
+}
 
 class _TestHoverProvider implements HoverProvider {
   @override
@@ -766,6 +780,40 @@ void main() {
           .any((EditorDecoration d) => d.kind == EditorDecorationKind.underline),
       isTrue,
     );
+  });
+
+  testWidgets('completion suggestions appear after typing and accept with Enter', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      completionService: service,
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 'a', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsOneWidget);
+    expect(find.text('alpha'), findsOneWidget);
+    expect(find.text('beta'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.value, 'alpha');
+    expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsNothing);
   });
 
   testWidgets('hover service shows an overlay after a mouse hover', (
