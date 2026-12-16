@@ -11,13 +11,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_glyph_margin.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scrollbar.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_content_widget.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
+import 'package:semi_design_flutter/src/monaco/language/hover.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
+import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_overlay_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 Widget _host(Widget child) => Directionality(
@@ -33,6 +41,13 @@ Widget _host(Widget child) => Directionality(
 
 int _rowCount(WidgetTester tester) =>
     tester.widgetList(find.byType(EditorLineWidget)).length;
+
+class _TestHoverProvider implements HoverProvider {
+  @override
+  Future<MonacoHover?> provideHover(Document model, Position position, CancellationToken token) async {
+    return const MonacoHover(contents: 'Tip');
+  }
+}
 
 void main() {
   testWidgets('renders rows and a gutter from the internal controller', (
@@ -716,6 +731,73 @@ void main() {
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 300));
     expect(controller.value, 'aXYb');
+  });
+
+  testWidgets('marker service markers render as underline decorations', (
+    WidgetTester tester,
+  ) async {
+    final MarkerService markers = MarkerService();
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc\ndef');
+    addTearDown(markers.dispose);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      markers: markers,
+    )));
+    await tester.pump();
+
+    markers.setMarkers(controller.model, 'lint', <MarkerData>[
+      MarkerData(
+        range: Range(1, 1, 1, 3),
+        severity: MarkerSeverity.error,
+        message: 'bad',
+      ),
+    ]);
+    await tester.pump();
+    final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+      find.byKey(const ValueKey<String>('editor-underlays')),
+    );
+    final EditorContentDecorationsLayer layer = stack.layers
+        .whereType<EditorContentDecorationsLayer>()
+        .single;
+    expect(
+      layer.decorations
+          .any((EditorDecoration d) => d.kind == EditorDecorationKind.underline),
+      isTrue,
+    );
+  });
+
+  testWidgets('hover service shows an overlay after a mouse hover', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'abc');
+    final HoverService hover = HoverService();
+    hover.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestHoverProvider(),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(
+          width: 500,
+          height: 240,
+          child: SemiCodeEditor(controller: controller, hoverService: hover),
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(
+      pointer.hover(tester.getCenter(find.byType(MonacoEditorView))),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(find.text('Tip'), findsOneWidget);
   });
 
   testWidgets('an external controller is not disposed with the widget', (

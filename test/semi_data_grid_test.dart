@@ -1003,6 +1003,217 @@ void main() {
       );
       expect(requested, isTrue);
     });
+
+    test('extra cell renderers match, measure and paste', () {
+      const starRenderer = SemiStarCellRenderer();
+      const starCell = SemiStarCell(data: SemiStarCellData(rating: 3));
+      expect(starRenderer.isMatch(starCell), isTrue);
+      final starred =
+          starRenderer.onPaste('4', starCell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiStarCellData>;
+      expect(starred.data.rating, 4);
+
+      const treeRenderer = SemiTreeViewCellRenderer();
+      const treeCell = SemiTreeViewCell(
+        data: SemiTreeViewCellData(
+          text: 'abc',
+          isOpen: false,
+          canOpen: true,
+          depth: 1,
+        ),
+      );
+      final theme = SemiDataGridTheme.light();
+      final metrics = SemiTextMetrics();
+      expect(
+        treeRenderer.measure(treeCell, theme, metrics),
+        metrics.width('abc', theme.baseTextStyle) +
+            theme.cellHorizontalPadding * 2 +
+            3 * 16,
+      );
+
+      const profileRenderer = SemiUserProfileCellRenderer();
+      const profileCell = SemiUserProfileCell(
+        data: SemiUserProfileCellData(
+          image: 'a.png',
+          initial: 'A',
+          tint: Color(0xFF3366FF),
+        ),
+      );
+      final pasted =
+          profileRenderer.onPaste(
+                'Alice',
+                profileCell,
+                const SemiPasteDetails(),
+              )!
+              as SemiCustomCell<SemiUserProfileCellData>;
+      expect(pasted.data.name, 'Alice');
+    });
+
+    testWidgets('extra cell renderers paint without throwing', (tester) async {
+      await _rasterizeCell(
+        tester,
+        const SemiStarCellRenderer(),
+        const SemiStarCell(data: SemiStarCellData(rating: 3)),
+      );
+      await _rasterizeCell(
+        tester,
+        const SemiTreeViewCellRenderer(),
+        const SemiTreeViewCell(
+          data: SemiTreeViewCellData(
+            text: 'abc',
+            isOpen: true,
+            canOpen: true,
+            depth: 1,
+          ),
+        ),
+      );
+      await _rasterizeCell(
+        tester,
+        const SemiUserProfileCellRenderer(),
+        const SemiUserProfileCell(
+          data: SemiUserProfileCellData(
+            image: 'a.png',
+            initial: 'A',
+            tint: Color(0xFF3366FF),
+            name: 'Alice',
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    test('button, sparkline and range renderers behave', () {
+      var clicked = false;
+      const buttonCellData = SemiButtonCellData(title: 'Go', onClick: null);
+      // A mutable callback is needed to observe the click.
+      final callbackCell = SemiButtonCell(
+        data: SemiButtonCellData(title: 'Go', onClick: () => clicked = true),
+      );
+      const buttonRenderer = SemiButtonCellRenderer();
+      expect(
+        buttonRenderer.isMatch(const SemiButtonCell(data: buttonCellData)),
+        isTrue,
+      );
+      buttonRenderer.onClick(
+        SemiCellEventArgs(
+          cell: callbackCell,
+          posX: 10,
+          posY: 10,
+          bounds: const SemiRectangle(x: 0, y: 0, width: 100, height: 34),
+          location: const SemiItem(0, 0),
+          theme: SemiDataGridTheme.light(),
+        ),
+      );
+      expect(clicked, isTrue);
+
+      const sparklineRenderer = SemiSparklineCellRenderer();
+      const sparklineCell = SemiSparklineCell(
+        data: SemiSparklineCellData(values: [1, 2, 3], yAxis: [0, 3]),
+      );
+      expect(sparklineRenderer.isMatch(sparklineCell), isTrue);
+
+      const rangeRenderer = SemiRangeCellRenderer();
+      const rangeCell = SemiRangeCell(
+        data: SemiRangeCellData(value: 50, min: 0, max: 100, step: 10),
+      );
+      final pasted =
+          rangeRenderer.onPaste('150', rangeCell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiRangeCellData>;
+      expect(pasted.data.value, 100);
+    });
+
+    testWidgets('button, sparkline and range renderers paint', (tester) async {
+      await _rasterizeCell(
+        tester,
+        const SemiButtonCellRenderer(),
+        const SemiButtonCell(data: SemiButtonCellData(title: 'Go')),
+      );
+      await _rasterizeCell(
+        tester,
+        const SemiSparklineCellRenderer(),
+        const SemiSparklineCell(
+          data: SemiSparklineCellData(values: [1, 2, 3], yAxis: [0, 3]),
+        ),
+      );
+      await _rasterizeCell(
+        tester,
+        const SemiRangeCellRenderer(),
+        const SemiRangeCell(
+          data: SemiRangeCellData(
+            value: 50,
+            min: 0,
+            max: 100,
+            step: 10,
+            label: '50%',
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    test('tags and date-picker renderers match and paste', () {
+      const tagsRenderer = SemiTagsCellRenderer();
+      const tagsCell = SemiTagsCell(
+        data: SemiTagsCellData(
+          tags: ['a'],
+          possibleTags: [
+            SemiTagOption(tag: 'a', color: Color(0xFF3366FF)),
+            SemiTagOption(tag: 'b', color: Color(0xFF33AA66)),
+          ],
+        ),
+      );
+      expect(tagsRenderer.isMatch(tagsCell), isTrue);
+      final pastedTags =
+          tagsRenderer.onPaste('b, c', tagsCell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiTagsCellData>;
+      expect(pastedTags.data.tags, ['b']);
+
+      const dateRenderer = SemiDatePickerCellRenderer();
+      const dateCell = SemiDatePickerCell(
+        data: SemiDatePickerCellData(
+          date: null,
+          displayDate: '2026-01-01',
+          format: SemiDatePickerFormat.date,
+        ),
+      );
+      expect(dateRenderer.isMatch(dateCell), isTrue);
+      final pastedDate =
+          dateRenderer.onPaste(
+                '2026-01-02',
+                dateCell,
+                const SemiPasteDetails(),
+              )!
+              as SemiCustomCell<SemiDatePickerCellData>;
+      expect(pastedDate.data.date, DateTime(2026, 1, 2));
+    });
+
+    testWidgets('tags and date-picker renderers paint', (tester) async {
+      await _rasterizeCell(
+        tester,
+        const SemiTagsCellRenderer(),
+        const SemiTagsCell(
+          data: SemiTagsCellData(
+            tags: ['a', 'b'],
+            possibleTags: [
+              SemiTagOption(tag: 'a', color: Color(0xFF3366FF)),
+              SemiTagOption(tag: 'b', color: Color(0xFF33AA66)),
+            ],
+          ),
+        ),
+      );
+      await _rasterizeCell(
+        tester,
+        const SemiDatePickerCellRenderer(),
+        const SemiDatePickerCell(
+          data: SemiDatePickerCellData(
+            date: null,
+            displayDate: '2026-01-01',
+            format: SemiDatePickerFormat.date,
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   // -------------------------------------------------------------------------

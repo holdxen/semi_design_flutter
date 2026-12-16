@@ -4,12 +4,20 @@
 // `glide-data-grid/packages/core/src`; the internal render pipeline stays
 // library-private so it can be reshaped without breaking callers.
 export 'cells/semi_boolean_cell.dart';
+export 'cells/semi_button_cell.dart';
 export 'cells/semi_cell_registry.dart';
 export 'cells/semi_cell_types.dart';
+export 'cells/semi_date_picker_cell.dart';
 export 'cells/semi_misc_cells.dart';
 export 'cells/semi_number_cell.dart';
+export 'cells/semi_range_cell.dart';
+export 'cells/semi_sparkline_cell.dart';
 export 'cells/semi_spinner_cell.dart';
+export 'cells/semi_star_cell.dart';
+export 'cells/semi_tags_cell.dart';
 export 'cells/semi_text_cell.dart';
+export 'cells/semi_tree_view_cell.dart';
+export 'cells/semi_user_profile_cell.dart';
 export 'common/semi_image_window_loader.dart';
 export 'common/semi_is_hotkey.dart';
 export 'common/semi_math.dart';

@@ -35,13 +35,13 @@
 | 领域 | 上游参考 | 当前状态 | 目标里程碑 |
 |---|---|---|---|
 | TextMate 分词与主题 | `textmate/`（vscode-textmate 移植） | 已支持 | 已有 |
-| 多模型/标记/配置/存储/通知服务 | `common/services` | 未开始 | M7 |
-| Provider 注册与请求调度（27 类注册接口） | `common/languages.ts`、`languageFeatureRegistry.ts` | 未开始 | M7 |
-| 诊断标记渲染 | `common/services/markerDecorationsService.ts` | 未开始 | M7 |
-| Hover | `contrib/hover` | 未开始 | M7 |
-| Completion / Suggest | `contrib/suggest` | 未开始 | M8 |
+| 多模型/标记/配置/存储/通知服务 | `common/services` | 部分（`MarkerService` owner-scoped 数据与通知；多模型/配置/存储/通知未做） | M7 |
+| Provider 注册与请求调度（27 类注册接口） | `common/languages.ts`、`languageFeatureRegistry.ts` | 部分（`LanguageFeatureRegistry` + 取消令牌；feature services 未接） | M7 |
+| 诊断标记渲染 | `common/services/markerDecorationsService.ts` | 部分（MarkerService 标记以 underline 装饰和滚动条 overview 标记渲染；波浪线/hover 未做） | M7 |
+| Hover | `contrib/hover` | 部分（HoverService provider 优先级/异常隔离 + mouse hover 延迟浮层，纯文本；markdown/多 provider 合并/hover 范围未做） | M7 |
+| Completion / Suggest | `contrib/suggest` | 部分（CompletionService/CompletionItem/CompletionList + 多 provider 合并与异常隔离；suggest 浮层/过滤排序/提交未做） | M8 |
 | Snippet | `contrib/snippet` | 未开始 | M8 |
-| Signature help | `contrib/parameterHints` | 未开始 | M8 |
+| Signature help | `contrib/parameterHints` | 部分（SignatureHelpService/Provider 基础；UI 与参数高亮未做） | M8 |
 | 定义/引用/符号/重命名/格式化/Code Action | `contrib/gotoSymbol`、`contrib/rename`、`contrib/format`、`contrib/codeAction` | 未开始 | M9 |
 | Semantic tokens、inlay hints、code lens、links、color、inline completions、linked editing、selection range | `contrib/semanticTokens`、`contrib/inlayHints` 等 | 未开始 | M10 |
 
@@ -148,3 +148,22 @@
 - [x] 拖放文本（DragTarget 接收 String 并插入当前选区）
 - [ ] 右键菜单完整项/自定义
 - [x] 可访问性基础（编辑区 Semantics value/textField/multiline/readOnly）
+
+## M7 进行中
+
+- [x] `LanguageFeatureRegistry`（按 languageId/正则选择、优先级、注册注销）
+- [x] `CancellationToken` / `CancellationTokenSource`
+- [x] `MarkerService`（按 model/owner 存储、替换、移除、严重级别过滤、变更通知）
+- [x] Hover feature service + 浮层（300ms 延迟，纯文本）
+- [ ] 其他 feature service（completion/diagnostics/…）
+- [x] 标记的 underline + 滚动条 overview 渲染
+- [ ] 波浪线样式与 hover 集成
+- [ ] 多模型/配置/存储/通知服务
+
+## M8 进行中
+
+- [x] `CompletionService` / `CompletionProvider` / `CompletionItem` / `CompletionList`
+- [x] 多 provider 合并（优先级顺序）、incomplete 标记、异常隔离、取消令牌
+- [ ] suggest 浮层 UI、过滤/排序/提交、触发字符
+- [ ] snippet 引擎与 snippet 插入
+- [ ] signature help

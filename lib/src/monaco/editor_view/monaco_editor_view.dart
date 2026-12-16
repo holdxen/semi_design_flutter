@@ -20,7 +20,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
-    show PointerScrollEvent, PointerSignalEvent, kSecondaryButton;
+    show PointerHoverEvent, PointerScrollEvent, PointerSignalEvent, kSecondaryButton;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -107,6 +107,8 @@ class MonacoEditorView extends StatefulWidget {
     this.rulerMarkers = const <EditorRulerMarker>[],
     this.showWhitespace = false,
     this.onZoomChange,
+    this.onHoverPosition,
+    this.onPreviewKeyEvent,
   });
 
   final Document document;
@@ -252,6 +254,13 @@ class MonacoEditorView extends StatefulWidget {
 
   /// Called with a signed zoom step when Ctrl/Cmd + wheel is used.
   final ValueChanged<double>? onZoomChange;
+
+  /// Reports the model position under a mouse hover, or null on exit.
+  final ValueChanged<Position?>? onHoverPosition;
+
+  /// Optional first-chance key handler (for host widgets like the suggest
+  /// popup). Returning handled prevents editor commands from running.
+  final KeyEventResult Function(KeyEvent event)? onPreviewKeyEvent;
 
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
@@ -607,6 +616,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    final KeyEventResult intercepted =
+        widget.onPreviewKeyEvent?.call(event) ?? KeyEventResult.ignored;
+    if (intercepted != KeyEventResult.ignored) return intercepted;
     final MonacoEditorController? controller = widget.controller;
     if (controller != null) {
       final EditorKeyChord? chord = chordForKeyboardEvent(event);
@@ -1306,6 +1318,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // `mouse-default` / `mouse-copy` class for the other two styles).
         final Widget pointed = MouseRegion(
           cursor: _cursorFor(widget.mouseStyle),
+          onHover: (PointerHoverEvent event) {
+            widget.onHoverPosition?.call(_modelPositionAt(event.localPosition));
+          },
+          onExit: (_) => widget.onHoverPosition?.call(null),
           child: content,
         );
 

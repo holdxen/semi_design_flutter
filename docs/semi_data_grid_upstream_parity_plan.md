@@ -15,7 +15,7 @@
 - **Phase 3：完成**。焦点环改为上游 `highlightRegions` 的 1px 混合色 `solid-outline`，补齐 `splitRectIntoRegions` / `hugRectToTarget` 与 5/3 虚线；冻结阴影改固定黑色并加入 200ms 透明度过渡（`smoothScrollX/Y` 时即时切换）；编辑浮层改 2px 圆角、上游三层阴影和 60ms 淡入。
 - **Phase 4：基本完成**。`trapFocus` 已从编辑器透传；`drawFocusRingMode: SemiDrawFocusRingMode.noEditor` 已实现并有测试；`getBounds(null, null)` 含表头与滚动偏移；`getMouseArgsForPosition` 改回原始坐标并另留 business 版本；追加行列改为一帧检查 + 50/150/350ms 退避（500ms 截止）；`emit` 的 copy/paste 经核对与上游一致；`scrollTo` 支持 cell/px 目标、padding、`hAlign/vAlign`、轴向与 `behavior: smooth` 动画（像素级对齐需 `smoothScrollX/Y: true`）；剪贴板新增可注入 `writeHtml` 平台钩子；粘贴不再强制依赖 `getCellsForSelection`；浮层支持 `isOutsideClick`；异步取数的 `SemiCancellationSignal` 已核对存在；`onCellFocused` 仅由无障碍焦点触发（已有语义动作测试）。待继续：`damage/updateCells` 局部刷新（Flutter 整层重画限制）。
 - **Phase 5**：未开始（系统滚动条、出站拖放、真机读屏验收均属平台/验收项）。
-- **Phase 6：部分完成**。自定义 renderer 的 `onPaste` 已保留 `lastUpdated/style/cursor/activationBehaviorOverride`；新增 `SemiRenderStateProvider` 与 `SemiDrawCellArgs.drawState/setDrawState`，支持按格持久化绘制状态；`drawPrep/deprep` 列内复用钩子已接；行分组新增 `SemiRowGroupingApi` 并支持裸整数组简写；`cells` 扩展包开始实现 `spinner`。待继续：其余 `cells` renderer 与 `source` 扩展包。
+- **Phase 6：部分完成**。自定义 renderer 的 `onPaste` 已保留 `lastUpdated/style/cursor/activationBehaviorOverride`；新增 `SemiRenderStateProvider` 与 `SemiDrawCellArgs.drawState/setDrawState`，支持按格持久化绘制状态；`drawPrep/deprep` 列内复用钩子已接；行分组新增 `SemiRowGroupingApi` 并支持裸整数组简写；`cells` 扩展包已实现 `spinner`、`star`、`tree-view`、`user-profile`、`button`、`sparkline`、`range`、`tags`、`date-picker`。待继续：其余 4 个 `cells` renderer 与 `source` 扩展包。
 
 ---
 

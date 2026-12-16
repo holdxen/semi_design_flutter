@@ -6,6 +6,8 @@
 //  * an external controller is never disposed by this widget;
 //  * focusNode / scrollState are created and disposed only when omitted;
 //  * the syntax highlighter is always owned by the caller.
+import 'dart:async';
+
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, TextField;
 import 'package:flutter/services.dart'
@@ -15,6 +17,8 @@ import 'package:flutter/widgets.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../find/find_controller.dart';
+import '../language/hover.dart';
+import '../language/marker_service.dart';
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
@@ -59,6 +63,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.glyphMarkers = const <EditorGlyphMarker>[],
     this.contentWidgets = const <MonacoContentWidget>[],
     this.overlayWidgets = const <MonacoOverlayWidget>[],
+    this.markers,
+    this.hoverService,
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -108,6 +114,13 @@ class SemiCodeEditor extends StatefulWidget {
   /// Host-supplied widgets fixed to the viewport (M6).
   final List<MonacoOverlayWidget> overlayWidgets;
 
+  /// Optional marker service; its markers are drawn as underlines and overview
+  /// marks for this editor's model (M7).
+  final MarkerService? markers;
+
+  /// Optional hover service; results are shown in a small overlay (M7).
+  final HoverService? hoverService;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -142,6 +155,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   final List<String> _findHistory = <String>[];
   int _findHistoryIndex = -1;
   Offset? _contextMenuPosition;
+  Timer? _hoverTimer;
+  Position? _hoverPosition;
+  MonacoHover? _hover;
+  int _hoverRequest = 0;
   bool _gotoLineVisible = false;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
@@ -179,6 +196,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _rebuildViewModel();
     _createInputBridge();
     _createFindController();
+    widget.markers?.addListener(_onMarkersChanged);
   }
 
   @override
@@ -253,6 +271,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     if (controllerChanged) {
       _createFindController();
     }
+    if (!identical(oldWidget.markers, widget.markers)) {
+      oldWidget.markers?.removeListener(_onMarkersChanged);
+      widget.markers?.addListener(_onMarkersChanged);
+      setState(() {});
+    }
+  }
+
+  void _onMarkersChanged() {
+    if (mounted) setState(() {});
   }
 
   void _createFindController() {
@@ -281,6 +308,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   @override
   void dispose() {
+    _hoverTimer?.cancel();
+    widget.markers?.removeListener(_onMarkersChanged);
     _inputBridge?.dispose();
     _findController?.dispose();
     _findSearchController.dispose();
@@ -393,6 +422,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         color: widget.theme.colors.selection.withValues(alpha: 0.5),
       ));
     }
+    final MarkerService? markerService = widget.markers;
+    if (markerService != null) {
+      for (final MarkerData marker
+          in markerService.markersFor(_controller.model)) {
+        decorations.add(EditorDecoration.underline(
+          range: marker.range,
+          color: _markerColor(marker.severity),
+        ));
+      }
+    }
     final FindController? find = _findController;
     if (_findVisible && find != null && find.matches.isNotEmpty) {
       final int current = find.currentIndex;
@@ -414,25 +453,47 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     return decorations;
   }
 
+  Color _markerColor(MarkerSeverity severity) {
+    switch (severity) {
+      case MarkerSeverity.error:
+        return const Color(0xFFE51400);
+      case MarkerSeverity.warning:
+        return const Color(0xFFBF8803);
+      case MarkerSeverity.info:
+        return const Color(0xFF1A85FF);
+      case MarkerSeverity.hint:
+        return const Color(0xFF6A9955);
+    }
+  }
+
   List<EditorRulerMarker> _rulerMarkers() {
-    final FindController? find = _findController;
-    if (!_findVisible || find == null || find.matches.isEmpty) {
-      return const <EditorRulerMarker>[];
-    }
+    final List<EditorRulerMarker> result = <EditorRulerMarker>[];
     final int lineCount = _controller.model.getLineCount();
-    if (lineCount <= 0) return const <EditorRulerMarker>[];
-    final int current = find.currentIndex;
-    final List<EditorRulerMarker> markers = <EditorRulerMarker>[];
-    for (int i = 0; i < find.matches.length && i < 1000; i++) {
-      final int line = find.matches[i].range.startLineNumber;
-      markers.add(EditorRulerMarker(
-        fraction: (line - 1) / lineCount,
-        color: i == current
-            ? const Color(0xCCFFB74D)
-            : const Color(0x88FFD54F),
-      ));
+    if (lineCount <= 0) return result;
+    final MarkerService? markerService = widget.markers;
+    if (markerService != null) {
+      for (final MarkerData marker
+          in markerService.markersFor(_controller.model)) {
+        result.add(EditorRulerMarker(
+          fraction: (marker.range.startLineNumber - 1) / lineCount,
+          color: _markerColor(marker.severity),
+        ));
+      }
     }
-    return markers;
+    final FindController? find = _findController;
+    if (_findVisible && find != null && find.matches.isNotEmpty) {
+      final int current = find.currentIndex;
+      for (int i = 0; i < find.matches.length && i < 1000; i++) {
+        final int line = find.matches[i].range.startLineNumber;
+        result.add(EditorRulerMarker(
+          fraction: (line - 1) / lineCount,
+          color: i == current
+              ? const Color(0xCCFFB74D)
+              : const Color(0x88FFD54F),
+        ));
+      }
+    }
+    return result;
   }
 
   void _onFindChanged() {
@@ -936,6 +997,76 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  void _onHoverPosition(Position? position) {
+    _hoverTimer?.cancel();
+    if (position == null) {
+      if (_hover != null) {
+        setState(() => _hover = null);
+      }
+      _hoverPosition = null;
+      return;
+    }
+    _hoverPosition = position;
+    _hoverTimer = Timer(const Duration(milliseconds: 300), () {
+      _requestHover(position);
+    });
+  }
+
+  Future<void> _requestHover(Position position) async {
+    final HoverService? service = widget.hoverService;
+    if (service == null) return;
+    final int request = ++_hoverRequest;
+    final MonacoHover? result = await service.provideHover(
+      controller: _controller,
+      position: position,
+    );
+    if (!mounted || request != _hoverRequest || _hoverPosition != position) {
+      return;
+    }
+    setState(() => _hover = result);
+  }
+
+  Widget _buildHoverOverlay() {
+    final MonacoHover? hover = _hover;
+    final Position? position = _hoverPosition;
+    if (hover == null || hover.contents.isEmpty || position == null) {
+      return const SizedBox.shrink();
+    }
+    final int viewLine = _viewModel.modelToViewLine(
+      position.lineNumber,
+      position.column,
+    );
+    final double left = (position.column - 1) * _metrics.charWidth -
+        _scroll.scrollLeft;
+    final double top = _metrics.rowTop(viewLine) -
+        _scroll.scrollTop +
+        _metrics.lineHeight +
+        2;
+    final Color fg = widget.theme.colors.foreground;
+    return Positioned(
+      left: left < 0 ? 0 : left,
+      top: top < 0 ? 0 : top,
+      child: IgnorePointer(
+        child: Material(
+          color: widget.theme.colors.background,
+          elevation: 3,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 320),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              hover.contents,
+              style: TextStyle(color: fg, fontSize: 12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildContentWidget(MonacoContentWidget widget) {
     final int viewLine = _viewModel.modelToViewLine(
       widget.position.lineNumber,
@@ -1134,6 +1265,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                       rulerMarkers: _rulerMarkers(),
                       showWhitespace: options.renderWhitespace,
                             onZoomChange: options.mouseWheelZoom ? _zoomBy : null,
+                            onHoverPosition:
+                                widget.hoverService == null ? null : _onHoverPosition,
                           ),
                         );
                       },
@@ -1167,6 +1300,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                           );
                         },
                       ),
+                    ),
+                  if (_hover != null)
+                    Positioned.fill(
+                      child: Stack(children: <Widget>[_buildHoverOverlay()]),
                     ),
                   if (options.rulers.isNotEmpty)
                     Positioned.fill(

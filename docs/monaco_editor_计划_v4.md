@@ -32,7 +32,10 @@
 > （`stickyScroll`，最多 3 层祖先行）、简化 content widget（`MonacoContentWidget`，锚定模型位置并随滚动）
 > 与 overlay widget（`MonacoOverlayWidget`，固定在视口角落）也已加入；可访问性基础（编辑区文本
 > `Semantics`）、Ctrl/Cmd+G goto line 弹层、overtype 模式与拖放文本（DragTarget + dropText 命令）也已补。
-> 仍待做：view zone/block decoration、真实平台 IME 手测、扩展词/光标命令。测试 **926 passed / 118 skipped**。
+> **M7 进行中 / M8 已开始**：`LanguageFeatureRegistry`、`MarkerService`（underline + overview）、hover 服务与
+> hover 浮层已落地；CompletionService 与 SignatureHelpService（provider 优先级/异常隔离/取消令牌）也已加入。
+> 仍待做：view zone/block decoration、真实平台 IME 手测、扩展词/光标命令、suggest/signature UI、snippet 等。
+> 测试 **938 passed / 118 skipped**。
 
 ---
 

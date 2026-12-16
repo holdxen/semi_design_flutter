@@ -1,0 +1,76 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
+import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
+
+void main() {
+  group('LanguageFeatureRegistry', () {
+    test('selects by language id and pattern with priority order', () {
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      final MonacoDisposable d1 = registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'exact',
+        priority: 1,
+      );
+      registry.register(
+        selector: LanguageSelector.pattern(RegExp(r'^dart')),
+        provider: 'pattern',
+        priority: 5,
+      );
+      expect(registry.providersFor('dart'), <String>['pattern', 'exact']);
+      expect(registry.providersFor('dart-extra'), <String>['pattern']);
+      expect(registry.providersFor('json'), isEmpty);
+      d1();
+      d1(); // idempotent
+      expect(registry.providersFor('dart'), <String>['pattern']);
+    });
+  });
+
+  group('CancellationToken', () {
+    test('cancellation propagates to the token', () {
+      final CancellationTokenSource source = CancellationTokenSource();
+      expect(source.token.isCancelled, isFalse);
+      source.cancel();
+      expect(source.token.isCancelled, isTrue);
+      expect(() => source.token.throwIfCancelled(), throwsStateError);
+    });
+  });
+
+  group('MarkerService', () {
+    test('replaces markers per owner and filters by severity', () {
+      final MarkerService service = MarkerService();
+      final Object modelA = Object();
+      final Object modelB = Object();
+      int notifications = 0;
+      service.addListener(() => notifications++);
+      final List<MarkerData> markers = <MarkerData>[
+        MarkerData(
+          range: Range(1, 1, 1, 2),
+          severity: MarkerSeverity.error,
+          message: 'first',
+        ),
+        MarkerData(
+          range: Range(2, 1, 2, 2),
+          severity: MarkerSeverity.warning,
+          message: 'second',
+        ),
+      ];
+      service.setMarkers(modelA, 'lint', markers);
+      expect(service.markersFor(modelA), hasLength(2));
+      expect(service.markersFor(modelA, severity: MarkerSeverity.error), hasLength(1));
+
+      service.setMarkers(modelA, 'lint', markers.sublist(0, 1));
+      expect(service.markersFor(modelA), hasLength(1));
+      expect(service.ownersFor(modelA), <String>['lint']);
+
+      service.setMarkers(modelB, 'lint', markers);
+      expect(service.markersFor(modelA), hasLength(1));
+      service.removeAll(modelA);
+      expect(service.markersFor(modelA), isEmpty);
+      expect(service.markersFor(modelB), hasLength(2));
+      expect(notifications, greaterThan(0));
+      service.dispose();
+    });
+  });
+}

@@ -32,7 +32,10 @@ class EditorContentDecorationsLayer extends EditorLayer {
 
     // Line highlights and spacers first; inline ranges sit on top of them.
     for (final EditorDecoration decoration in decorations) {
-      if (decoration.kind == EditorDecorationKind.inline) continue;
+      if (decoration.kind == EditorDecorationKind.inline ||
+          decoration.kind == EditorDecorationKind.underline) {
+        continue;
+      }
       for (
         int line = decoration.range.startLineNumber;
         line <= decoration.range.endLineNumber;
@@ -58,6 +61,36 @@ class EditorContentDecorationsLayer extends EditorLayer {
       if (decoration.kind != EditorDecorationKind.inline) continue;
       fill.color = decoration.color;
       _paintInline(context, decoration, fill, g);
+    }
+
+    for (final EditorDecoration decoration in decorations) {
+      if (decoration.kind != EditorDecorationKind.underline) continue;
+      _paintUnderline(context, decoration, g);
+    }
+  }
+
+  void _paintUnderline(
+    EditorLayerContext context,
+    EditorDecoration decoration,
+    EditorLayerGeometry g,
+  ) {
+    final Paint stroke = Paint()
+      ..color = decoration.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final int startLine = decoration.range.startLineNumber;
+    final int endLine = decoration.range.endLineNumber;
+    for (int line = startLine; line <= endLine; line++) {
+      if (!g.isLineVisible(line)) continue;
+      final int lineMax = context.document.getLineMaxColumn(line);
+      final int start = line == startLine ? decoration.range.startColumn : 1;
+      final int end = line == endLine ? decoration.range.endColumn : lineMax;
+      if (end <= start) continue;
+      final double left = g.columnLeft(start, lineNumber: line);
+      final double right = g.columnLeft(end, lineNumber: line);
+      if (right <= left) continue;
+      final double y = g.lineTop(line) + g.lineHeight - 1.5;
+      context.canvas.drawLine(Offset(left, y), Offset(right, y), stroke);
     }
   }
 

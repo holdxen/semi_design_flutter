@@ -26,6 +26,9 @@ enum EditorDecorationKind {
 
   /// A full-width strip filled with diagonal lines (Monaco's diagonal fill).
   spacer,
+
+  /// An underline along the bottom of a character range (diagnostics).
+  underline,
 }
 
 /// One decoration, expressed in the coordinates of the document being painted.
@@ -47,6 +50,10 @@ class EditorDecoration {
   /// A diagonal-filled whole-line strip.
   const EditorDecoration.spacer({required this.range, required this.color})
     : kind = EditorDecorationKind.spacer;
+
+  /// An underline along the bottom of the range (diagnostics).
+  const EditorDecoration.underline({required this.range, required this.color})
+    : kind = EditorDecorationKind.underline;
 
   /// 1-based range. For [EditorDecorationKind.line] and
   /// [EditorDecorationKind.spacer] only the line numbers are read; for

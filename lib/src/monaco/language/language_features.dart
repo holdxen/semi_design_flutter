@@ -1,0 +1,104 @@
+// Provider infrastructure shared by all language features (hover, completion,
+// diagnostics, formatting, …). This is the pure scheduling/registration core
+// modelled after Monaco's `LanguageFeatureRegistry` and `CancellationToken`.
+//
+// Providers are registered per language selector with a priority. Each feature
+// service (added in later milestones) owns one registry and decides how to
+// debounce/cancel requests; this file only owns selection and lifecycle.
+
+/// Disposes one registration. Calling it twice is harmless.
+typedef MonacoDisposable = void Function();
+
+/// Minimal cancellation token; providers may poll [isCancelled] while working.
+class CancellationToken {
+  CancellationToken._(this._source);
+
+  final CancellationTokenSource _source;
+
+  bool get isCancelled => _source._cancelled;
+
+  void throwIfCancelled() {
+    if (isCancelled) throw StateError('Operation cancelled');
+  }
+}
+
+class CancellationTokenSource {
+  bool _cancelled = false;
+  late final CancellationToken token = CancellationToken._(this);
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    _cancelled = true;
+  }
+
+  void dispose() {
+    _cancelled = true;
+  }
+}
+
+/// Selects the languages a provider applies to.
+class LanguageSelector {
+  const LanguageSelector.language(String this.languageId) : pattern = null;
+  const LanguageSelector.pattern(RegExp this.pattern) : languageId = null;
+
+  final String? languageId;
+  final RegExp? pattern;
+
+  bool matches(String id) {
+    if (languageId != null) return languageId == id;
+    return pattern?.hasMatch(id) ?? false;
+  }
+}
+
+class _RegisteredProvider<T> {
+  _RegisteredProvider(this.selector, this.provider, this.priority, this.order);
+
+  final LanguageSelector selector;
+  final T provider;
+  final int priority;
+  final int order;
+}
+
+/// A priority-ordered set of providers selected by language id.
+class LanguageFeatureRegistry<T> {
+  final List<_RegisteredProvider<T>> _entries = <_RegisteredProvider<T>>[];
+  int _nextOrder = 0;
+
+  /// Registers [provider] for [selector]. Higher [priority] wins/comes first.
+  MonacoDisposable register({
+    required LanguageSelector selector,
+    required T provider,
+    int priority = 0,
+  }) {
+    final _RegisteredProvider<T> entry =
+        _RegisteredProvider<T>(selector, provider, priority, _nextOrder++);
+    _entries.add(entry);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _entries.remove(entry);
+    };
+  }
+
+  /// All providers matching [languageId], highest priority first. Ties keep
+  /// registration order.
+  List<T> providersFor(String languageId) {
+    final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
+      for (final _RegisteredProvider<T> entry in _entries)
+        if (entry.selector.matches(languageId)) entry,
+    ];
+    matched.sort((_RegisteredProvider<T> a, _RegisteredProvider<T> b) {
+      final int priority = b.priority.compareTo(a.priority);
+      if (priority != 0) return priority;
+      return a.order.compareTo(b.order);
+    });
+    return <T>[for (final _RegisteredProvider<T> entry in matched) entry.provider];
+  }
+
+  bool hasProvidersFor(String languageId) =>
+      _entries.any((_RegisteredProvider<T> entry) => entry.selector.matches(languageId));
+
+  int get length => _entries.length;
+}
