@@ -5944,7 +5944,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                               multiCursorModifier:
                                                   options.multiCursorModifier,
                                               extraKeybindings:
-                                                  widget.extraKeybindings,
+                                                  <KeybindingRule>[
+                                                    ...widget.extraKeybindings,
+                                                    ..._monaco.keybindingRules,
+                                                  ],
                                               onPreviewKeyEvent:
                                                   _handlePreviewKeyEvent,
                                             ),

@@ -28,7 +28,7 @@ Widget _host(Widget child) => Directionality(
 
 Widget _view(
   Document document, {
-  required ValueChanged<Range?> onSelectionChanged,
+  required ValueChanged<Position> onCaretMoved,
   ViewModel? viewModel,
   List<EditorInlayHint> inlayHints = const <EditorInlayHint>[],
   TextStyle style = const TextStyle(fontSize: 24, fontFamily: 'Roboto'),
@@ -39,7 +39,7 @@ Widget _view(
     textStyle: style,
     colors: EditorLayerPalettes.light,
     selection: Range(1, 6, 1, 6),
-    onSelectionChanged: onSelectionChanged,
+    onCaretMoved: onCaretMoved,
     viewModel: viewModel,
     inlayHints: inlayHints,
   ),
@@ -51,10 +51,8 @@ void main() {
   ) async {
     final Document document = Document.create('iiiiWW');
     addTearDown(document.dispose);
-    final List<Range?> reports = <Range?>[];
-    await tester.pumpWidget(
-      _view(document, onSelectionChanged: reports.add),
-    );
+    final List<Position> reports = <Position>[];
+    await tester.pumpWidget(_view(document, onCaretMoved: reports.add));
 
     final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
       find.byType(EditorLineWidget).first,
@@ -64,10 +62,12 @@ void main() {
     final double tapX = firstGlyphAdvance * 0.75;
     expect(row.columnAtLocalOffset(tapX), 2);
 
-    final Offset origin = tester.getTopLeft(find.byType(EditorLineWidget).first);
+    final Offset origin = tester.getTopLeft(
+      find.byType(EditorLineWidget).first,
+    );
     await tester.tapAt(origin + Offset(tapX, _metrics.lineHeight / 2));
 
-    expect(reports.last, Range(1, 2, 1, 2));
+    expect(reports.last, const Position(1, 2));
   });
 
   testWidgets('CJK and emoji taps resolve to shaped caret boundaries', (
@@ -75,10 +75,8 @@ void main() {
   ) async {
     final Document document = Document.create('界🙂x');
     addTearDown(document.dispose);
-    final List<Range?> reports = <Range?>[];
-    await tester.pumpWidget(
-      _view(document, onSelectionChanged: reports.add),
-    );
+    final List<Position> reports = <Position>[];
+    await tester.pumpWidget(_view(document, onCaretMoved: reports.add));
 
     final RenderEditorLine row = tester.renderObject<RenderEditorLine>(
       find.byType(EditorLineWidget).first,
@@ -89,8 +87,10 @@ void main() {
     expect(afterEmoji, greaterThan(afterCjk));
 
     final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
-    await tester.tapAt(origin + Offset(afterCjk * 0.75, _metrics.lineHeight / 2));
-    expect(reports.last, Range(1, 2, 1, 2));
+    await tester.tapAt(
+      origin + Offset(afterCjk * 0.75, _metrics.lineHeight / 2),
+    );
+    expect(reports.last, const Position(1, 2));
   });
 
   testWidgets('shaped offsets preserve view-to-model and inlay mappings', (
@@ -104,26 +104,27 @@ void main() {
       model.dispose();
       document.dispose();
     });
-    final List<Range?> reports = <Range?>[];
+    final List<Position> reports = <Position>[];
     await tester.pumpWidget(
       _view(
         document,
         viewModel: viewModel,
-        onSelectionChanged: reports.add,
+        onCaretMoved: reports.add,
         style: const TextStyle(fontSize: 14, fontFamily: 'monospace'),
       ),
     );
-    final Offset origin = tester.getTopLeft(find.byType(EditorLineWidget).at(1));
-    await tester.tapAt(origin + const Offset(1, 16));
-    expect(reports.last, Range(1, 4, 1, 4));
+    expect(viewModel.viewLineCount, 2);
+    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+    await tester.tapAt(origin + const Offset(1, 48));
+    expect(reports.last, const Position(1, 4));
 
     final Document hintedDocument = Document.create('abc');
     addTearDown(hintedDocument.dispose);
-    final List<Range?> hintedReports = <Range?>[];
+    final List<Position> hintedReports = <Position>[];
     await tester.pumpWidget(
       _view(
         hintedDocument,
-        onSelectionChanged: hintedReports.add,
+        onCaretMoved: hintedReports.add,
         inlayHints: const <EditorInlayHint>[
           EditorInlayHint(line: 1, column: 2, label: 'hint'),
         ],
@@ -133,10 +134,12 @@ void main() {
       find.byType(EditorLineWidget).first,
     );
     final double insideHint = hintedRow.localOffsetOfColumn(4);
-    final Offset hintedOrigin = tester.getTopLeft(find.byType(EditorLineWidget).first);
+    final Offset hintedOrigin = tester.getTopLeft(
+      find.byType(EditorLineWidget).first,
+    );
     await tester.tapAt(
       hintedOrigin + Offset(insideHint, _metrics.lineHeight / 2),
     );
-    expect(hintedReports.last, Range(1, 2, 1, 2));
+    expect(hintedReports.last, const Position(1, 2));
   });
 }

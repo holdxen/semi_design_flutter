@@ -25,7 +25,7 @@
 | C10 | P2 | B | 431 色表实际消费很少；minimap 高亮未接 | WP1 | open |  |  |
 | C11 | P2 | B | 无高对比度自动检测；`setTheme` 未知 id 抛异常 | WP1 | in_progress | monaco_builtin_themes_test | Unknown ids now fall back to vs; platform high-contrast auto-detection remains |
 | C12 | P2 | A | Diff 编辑器主题是硬编码色 | WP1 | verified | diff_theme_test | DiffEditor resolves inserted/removed, gutter, unchanged-region, overview and border colors from active theme keys |
-| L1 | P1 | A | 点击/拖拽列映射仍按固定 charWidth | WP2 | open |  |  |
+| L1 | P1 | A | 点击/拖拽列映射仍按固定 charWidth | WP2 | verified | shaped_hit_test_test | Visible rows use RenderEditorLine shaped offsets; proportional/CJK/emoji, wrapped view positions and inlay hint mapping covered |
 | L2 | P1 | A | `wordWrap` 断点与宽度算法不一致 | WP2 | open |  |  |
 | L3 | P2 | A | 空白字符颜色与折行 trailing/填充符 | WP2 | open |  |  |
 | L4 | P2 | A/B | Gutter 宽度与 `lineNumbers` 模式 | WP2 | open |  |  |
@@ -85,7 +85,7 @@
 | M14 | P2 | A | 触控板捏合、滚轮归一化、120Hz 拖选滚动（需实机） | WP0 | open |  | low-confidence; needs runtime/device verification (WP0 checklist) |
 | U1 | P1 | A | Find 选项与交互缺口 | WP6 | open |  |  |
 | U2 | P1 | A+B | Suggest 过滤是前缀匹配，不是 fuzzy | WP6 | in_progress | fuzzy_match_test + semi_code_editor_test（suggest uses fuzzy subsequence matching） | Fuzzy subsequence and word-start behavior wired; upstream score ordering, match highlight and suggest.* filters remain |
-| U3 | P1 | A+B | Hover 内容与定位 | WP6 | open |  |  |
+| U3 | P1 | A+B | Hover 内容与定位 | WP6 | in_progress | monaco_markdown_blocks_test | Fenced code, headings, quotes, flat lists and visible-link URLs render; marker hover/range/default above placement and richer Markdown remain |
 | U4 | P1 | A | Rename UI 简化 | WP6 | open |  |  |
 | U5 | P1 | A+B | Quick Pick 过滤/尺寸 | WP6 | open |  |  |
 | U6 | P1 | A | 只读提示不可见 | WP6 | open |  |  |
@@ -99,7 +99,7 @@
 | U14 | P2 | B | 括号匹配 `near` 与 `always` 等价；overview ruler 无括号匹配标记 | WP6 | open |  |  |
 | U15 | P2 | A | `quickSuggestions` 类型/默认语义 | WP6 | open |  |  |
 | U16 | P2 | A | 浮层文案中英文混杂 | WP6 | open |  |  |
-| O1 | P1 | B | standalone facade 与 widget/controller 基本不连通 | WP7 | open |  |  |
+| O1 | P1 | B | standalone facade 与 widget/controller 基本不连通 | WP7 | in_progress | semi_code_editor_test（Monaco facade commands, keybindings, and markers reach widgets） | Global commands, dynamic keybindings, markers and model language propagate; facade model lifecycle and action disposal semantics remain |
 | O2 | P1 | B | Editor 命令式 API 与细粒度事件缺失 | WP7 | open |  |  |
 | O3 | P1 | B | Model/URI API 不完整 | WP7 | open |  |  |
 | O4 | P1 | A | `controller.value =` 与上游 `setValue` 语义不同 | WP7 | open |  |  |

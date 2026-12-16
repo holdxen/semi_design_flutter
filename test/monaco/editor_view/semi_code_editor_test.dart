@@ -44,6 +44,8 @@ import 'package:semi_design_flutter/src/monaco/language/rename.dart';
 import 'package:semi_design_flutter/src/monaco/language/workspace_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/semantic_tokens.dart';
 import 'package:semi_design_flutter/src/monaco/language/signature_help.dart';
+import 'package:semi_design_flutter/src/monaco/standalone/monaco.dart'
+    show Monaco;
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_overlay_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
@@ -3509,6 +3511,110 @@ void main() {
     expect(controller.selections, <Selection>[
       Selection.collapsed(const Position(1, 5)),
     ]);
+  });
+
+  testWidgets('Monaco facade commands, keybindings, and markers reach widgets', (
+    WidgetTester tester,
+  ) async {
+    final Monaco monaco = Monaco();
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'alpha',
+    );
+    final FocusNode focus = FocusNode();
+    int calls = 0;
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    addTearDown(monaco.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          focusNode: focus,
+          monaco: monaco,
+        ),
+      ),
+    );
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+
+    monaco.registerCommand('global.testCommand', (Object? _) => calls++);
+    expect(controller.executeCommand('global.testCommand'), isTrue);
+    expect(calls, 1);
+
+    final keybinding = monaco.addKeybindingRule(
+      const KeybindingRule(
+        EditorKeyChord(EditorKey.keyJ, ctrl: true),
+        'global.testCommand',
+      ),
+    );
+    await tester.pump();
+    final MonacoEditorView editorView = tester.widget<MonacoEditorView>(
+      find.byType(MonacoEditorView),
+    );
+    expect(
+      editorView.extraKeybindings.any(
+        (KeybindingRule rule) => rule.commandId == 'global.testCommand',
+      ),
+      isTrue,
+    );
+    expect(focus.hasFocus, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(calls, 2);
+    keybinding.dispose();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(calls, 2);
+
+    final model = monaco.createModel(id: 'global-marker', text: 'alpha');
+    // Attach the widget controller to the model/document whose diagnostics are
+    // published via the facade's global marker service.
+    final MonacoEditorController modelController = MonacoEditorController(
+      model: model.document,
+    );
+    addTearDown(modelController.dispose);
+    expect(modelController.languageId, 'plaintext');
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: modelController,
+          focusNode: focus,
+          monaco: monaco,
+        ),
+      ),
+    );
+    await tester.pump();
+    monaco.setModelLanguage(model, 'dart');
+    expect(modelController.languageId, 'dart');
+    monaco.setModelMarkers(model, 'test', <MarkerData>[
+      MarkerData(
+        range: Range(1, 1, 1, 2),
+        severity: MarkerSeverity.error,
+        message: 'problem',
+      ),
+    ]);
+    await tester.pump();
+    final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+      find.byKey(const ValueKey<String>('editor-underlays')),
+    );
+    final EditorContentDecorationsLayer layer = stack.layers
+        .whereType<EditorContentDecorationsLayer>()
+        .single;
+    expect(
+      layer.decorations.any(
+        (EditorDecoration decoration) =>
+            decoration.kind == EditorDecorationKind.underline &&
+            decoration.color ==
+                SemiCodeTheme.vs.colorOrNull('editorError.foreground'),
+      ),
+      isTrue,
+    );
   });
 
   testWidgets('Ctrl+K Ctrl+C adds a line comment', (WidgetTester tester) async {

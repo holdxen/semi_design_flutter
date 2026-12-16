@@ -439,12 +439,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// inlay text, so its shaped caret positions are the source of truth whenever
   /// that row is materialised. The fixed-cell fallback is retained for rows
   /// outside the virtualised window.
-  int _displayOffsetAt(int rowNumber, double contentX, String rowText) {
+  int _displayOffsetAt(int rowNumber, double contentX, int displayLength) {
     final RenderEditorLine? row = _rowRenderObjects[rowNumber];
     if (row != null) {
-      return (row.columnAtLocalOffset(contentX) - 1).clamp(0, rowText.length);
+      return (row.columnAtLocalOffset(contentX) - 1).clamp(0, displayLength);
     }
-    return (contentX / widget.metrics.charWidth).floor().clamp(0, rowText.length);
+    return (contentX / widget.metrics.charWidth).floor().clamp(
+      0,
+      displayLength,
+    );
   }
 
   /// Layers painted below the glyphs this frame.
@@ -461,12 +464,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   late final SelectionController _selection = SelectionController();
 
   /// Built-in keymap for the current platform; only the controller path uses it.
-  late final KeybindingResolver _keybindingResolver = KeybindingResolver(
-    <KeybindingRule>[
-      ...defaultMonacoKeybindings(os: currentMonacoOperatingSystem()),
-      ...widget.extraKeybindings,
-    ],
-  );
+  KeybindingResolver get _keybindingResolver =>
+      KeybindingResolver(<KeybindingRule>[
+        ...defaultMonacoKeybindings(os: currentMonacoOperatingSystem()),
+        ...widget.extraKeybindings,
+      ]);
 
   /// Viewport height from the last layout, for page moves.
   double _lastViewportHeight = 0;
@@ -1344,25 +1346,31 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final double contentX = localPosition.dx + _scroll.scrollLeft;
     // The rendered row includes indentation, tab expansion, and injected hints;
     // remove those display-only prefixes when mapping the shaped offset back.
-    final int displayColumn = _displayOffsetAt(row, contentX, rowText);
-    final int indent = viewModel?.getLine(row).indent ?? 0;
-    int column = rawIndexForVisualColumn(
+    final ViewLine? viewLine = viewModel?.getLine(row);
+    final int indent = viewLine?.indent ?? 0;
+    final int modelLine = viewLine?.modelLineNumber ?? row;
+    final int hintWidth = (viewLine?.startColumn ?? 1) == 1
+        ? _inlayWidthThrough(modelLine, rowText.length + 1)
+        : 0;
+    final int displayLength =
+        indent +
+        hintWidth +
+        visualColumnForRawIndex(rowText, rowText.length, widget.tabSize);
+    final int displayColumn = _displayOffsetAt(row, contentX, displayLength);
+    int column =
+        rawIndexForVisualColumn(
           rowText,
-          (displayColumn - indent).clamp(0, rowText.length),
+          (displayColumn - indent).clamp(0, displayLength),
           widget.tabSize,
         ) +
         1;
-    if (widget.inlayHints.isNotEmpty) {
-      final int modelLine = viewModel?.getLine(row).modelLineNumber ?? row;
-      final int startColumn = viewModel?.getLine(row).startColumn ?? 1;
-      if (startColumn == 1 && _inlayHintsForLine(modelLine).isNotEmpty) {
-        column = _inlayModelColumnForDisplay(
-          modelLine: modelLine,
-          raw: rowText,
-          indent: viewModel?.getLine(row).indent ?? 0,
-          displayColumn: displayColumn,
-        );
-      }
+    if (hintWidth != 0) {
+      column = _inlayModelColumnForDisplay(
+        modelLine: modelLine,
+        raw: rowText,
+        indent: indent,
+        displayColumn: displayColumn,
+      );
     }
 
     if (viewModel == null) return Position(row, column);
@@ -1384,61 +1392,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       return;
     }
 
-    final double contentY = localPosition.dy + _scroll.scrollTop;
-    final EditorLineMetrics metrics = widget.metrics;
-
-    final ViewModel? viewModel = widget.viewModel;
-    final int totalRows =
-        viewModel?.viewLineCount ?? widget.document.getLineCount();
-    if (totalRows <= 0) return;
-
-    final int row = metrics.rowAtContentY(contentY).clamp(1, totalRows);
-    final String rowText =
-        viewModel?.getLine(row).content ?? widget.document.getLineContent(row);
-
-    final double contentX = localPosition.dx + _scroll.scrollLeft;
-    final int indent =
-        viewModel != null && row >= 1 && row <= viewModel.viewLineCount
-        ? viewModel.getLine(row).indent
-        : 0;
-    final int modelLine =
-        viewModel != null && row >= 1 && row <= viewModel.viewLineCount
-        ? viewModel.getLine(row).modelLineNumber
-        : row;
-    final int startColumn =
-        viewModel != null && row >= 1 && row <= viewModel.viewLineCount
-        ? viewModel.getLine(row).startColumn
-        : 1;
-    final int hintTotal = startColumn == 1
-        ? _inlayWidthThrough(modelLine, rowText.length + 1)
-        : 0;
-    final int maxDisplay =
-        indent +
-        visualColumnForRawIndex(rowText, rowText.length, widget.tabSize) +
-        hintTotal;
-    final int displayColumn = _displayOffsetAt(row, contentX, rowText).clamp(
-      0,
-      maxDisplay,
-    );
-    final int column = hintTotal > 0
-        ? _inlayModelColumnForDisplay(
-            modelLine: modelLine,
-            raw: rowText,
-            indent: indent,
-            displayColumn: displayColumn,
-          )
-        : rawIndexForVisualColumn(
-                rowText,
-                (displayColumn - indent).clamp(0, maxDisplay),
-                widget.tabSize,
-              ) +
-              1;
-
-    final Position modelPosition = viewModel == null
-        ? Position(row, column)
-        // In view space the row is not the model line, and the column is relative to the
-        // wrap segment. `viewToModelPosition` performs both translations.
-        : viewModel.viewToModelPosition(Position(row, column));
+    final Position? modelPosition = _modelPositionAt(localPosition);
+    if (modelPosition == null) return;
 
     final bool moved = _selection.moveTo(modelPosition, extend: extend);
     // A caret that just arrived should be solid, not mid-fade — CSS restarts the animation
