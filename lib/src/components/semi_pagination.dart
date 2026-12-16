@@ -173,8 +173,7 @@ class _SemiPaginationState extends State<SemiPagination> {
 
   bool get _controlled => widget.currentPage != null;
 
-  int get _totalPages =>
-      _pageSize > 0 ? (widget.total / _pageSize).ceil() : 1;
+  int get _totalPages => _pageSize > 0 ? (widget.total / _pageSize).ceil() : 1;
 
   @override
   void initState() {
@@ -1094,11 +1093,6 @@ abstract final class _PaginationMetrics {
 
   /// popover/constants.ts `SPACING: 4`（Popover 与触发器的间距）。
   static const double popoverSpacing = 4;
-
-  /// zh_CN.ts:9 `pageSize: '每页条数：${pageSize}'` is resolved by
-  /// [SemiLocalizations.pageSize].
-  // ignore: unused_field
-  static String pageSizeLabel(int size) => '每页条数：$size';
 
   /// zh_CN.ts:11 `jumpTo: '跳至'` is resolved by [SemiLocalizations.jumpTo].
   // ignore: unused_field

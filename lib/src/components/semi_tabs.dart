@@ -2139,11 +2139,3 @@ class _TabsPaneMotionState extends State<_TabsPaneMotion>
     );
   }
 }
-
-/// Locale `Tabs.more` / `Tabs.close`（zh_CN: '更多' / '关闭'）。
-///
-/// Defaults are resolved from [SemiLocalizations] at build time.
-abstract final class _TabsStrings {
-  static const String more = '更多';
-  static const String close = '关闭';
-}

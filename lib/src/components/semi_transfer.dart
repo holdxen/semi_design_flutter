@@ -2135,16 +2135,6 @@ abstract final class _TransferMetrics {
   ///         selected: '已选个数：${total}',
   ///     },
   /// ```
-  static const String emptyLeft = '暂无数据';
-  static const String emptySearch = '无搜索结果';
-  static const String emptyRight = '暂无内容，可从左侧勾选';
-  static const String searchPlaceholder = '搜索';
-  static const String clearLabel = '清空';
-  static const String selectAllLabel = '全选';
-  static const String clearSelectAllLabel = '取消全选';
-  static const String totalTemplate = '总个数：\${total}';
-  static const String selectedTemplate = '已选个数：\${total}';
-
   /// `@include font-size-small` → `$font-size-small: 12px`
   /// （packages/semi-theme-default/scss/mixin.scss；transfer.scss:48/207/221）。
   static const double fontSizeSmall = 12;

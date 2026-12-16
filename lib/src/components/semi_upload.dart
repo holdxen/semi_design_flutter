@@ -2167,32 +2167,11 @@ abstract final class _UploadMetrics {
   // ignore: unused_field
   static const double progressCoefficient = 0.95;
 
-  /// zh_CN.ts:139 `mainText: '点击上传文件或拖拽文件到这里'`。
-  static const String localeMainText = '点击上传文件或拖拽文件到这里';
-
-  /// zh_CN.ts:140 `illegalTips: '不支持此类型文件'`。
-  static const String localeIllegalTips = '不支持此类型文件';
-
-  /// zh_CN.ts:141 `legalTips: '松手开始上传'`。
-  static const String localeLegalTips = '松手开始上传';
-
   /// zh_CN.ts:142 `retry: '重试'`。
   static const String localeRetry = '重试';
 
   /// zh_CN.ts:143 `replace: '替换文件'`。
   static const String localeReplace = '替换文件';
-
-  /// zh_CN.ts:144 `clear: '清空'`。
-  static const String localeClear = '清空';
-
-  /// zh_CN.ts:146 `selectedFiles: '已选择文件'`。
-  static const String localeSelectedFiles = '已选择文件';
-
-  /// zh_CN.ts:147 `illegalSize: '文件尺寸不合法'`。
-  static const String localeIllegalSize = '文件尺寸不合法';
-
-  /// zh_CN.ts:148 `fail: '上传失败'`。
-  static const String localeFail = '上传失败';
 
   /// `@include font-size-regular` / `small`。
   static const double fontSizeRegular = 14;

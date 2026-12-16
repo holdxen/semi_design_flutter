@@ -413,11 +413,7 @@ class _FieldStaff {
 
 /// ArrayField 注册桩（foundation.ts `ArrayFieldStaff`——updateKey 重挂载）。
 class _ArrayFieldStaff {
-  _ArrayFieldStaff({
-    required this.initValue,
-    this.updateKey = 0,
-    this.owner,
-  });
+  _ArrayFieldStaff({required this.initValue, this.updateKey = 0, this.owner});
 
   final Object? initValue;
   final int updateKey;
@@ -3439,9 +3435,6 @@ abstract final class _FormMetrics {
   /// ——Section 标题号）。
   static const double sectionTitleFontSize = 18;
 
-  /// zh_CN.ts:173 `optional: '（可选）'`（Form locale）。
-  static const String localeOptional = '（可选）';
-
   /// async-validator url 格式（缺省 type: url）。
   static final RegExp urlRegex = RegExp(
     r'^(?:https?|ftp)://[^\s/$.?#].[^\s]*$',
@@ -3455,26 +3448,6 @@ abstract final class _FormMetrics {
   );
 
   // -- async-validator 缺省文案（"%s is required" 式模板） ------------------
-
-  static String requiredMessage(String label) => '$label is required';
-  static String whitespaceMessage(String label) => '$label cannot be empty';
-  static String typeMessage(String label, String type) =>
-      '$label is not a valid $type';
-  static String lenMessage(String label, int len) =>
-      '$label must be exactly $len characters';
-  static String minMessage(String label, double min) =>
-      '$label must be at least $min characters';
-  static String maxMessage(String label, double max) =>
-      '$label cannot be longer than $max characters';
-  static String numberLenMessage(String label, int len) =>
-      '$label must equal $len';
-  static String numberMinMessage(String label, double min) =>
-      '$label cannot be less than $min';
-  static String numberMaxMessage(String label, double max) =>
-      '$label cannot be greater than $max';
-  static String enumMessage(String label, String values) =>
-      '$label must be one of $values';
-  static String patternMessage(String label) => '$label format is incorrect';
 
   // note-only 上游片段（生成器锚点逐字留档）：
   // constants.ts:15 `DEFAULT_TRIGGER: 'change'`。

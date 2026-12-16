@@ -3813,18 +3813,6 @@ class _SemiDataEditorState extends State<SemiDataEditor>
       (_markerOffset == 1 ? _rowMarkerWidth : 0) +
       _remAdjustment.overscrollX;
 
-  /// Width of the frozen prefix, read from the *sized* mangled columns so
-  /// auto-sized frozen columns and the row-marker column count, and clamped to
-  /// the column count (upstream never loops past `columns.length`).
-  double get _stickyWidth {
-    var total = 0.0;
-    final freeze = math.min(_mangledFreezeColumns, _mangledColumns.length);
-    for (var i = 0; i < freeze; i++) {
-      total += _mangledColumns[i].width ?? 0;
-    }
-    return total;
-  }
-
   /// Horizontal scroll extent: `scrollWidth - clientWidth`
   /// (`scrolling-data-grid.tsx:105-117`). The frozen columns are pinned but
   /// still part of the content, so subtracting them here would let the last

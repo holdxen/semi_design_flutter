@@ -246,25 +246,6 @@ abstract final class _DatePickerMetrics {
   /// `widthDatepickerDayMain` width).
   static const double dayMainHeight = 32;
 
-  /// zh-CN hardcodes (locale is deferred): weekday labels (`locale.weeks` of
-  /// packages/semi-ui/locale/source/zh_CN.ts) and the navigation month title
-  /// template `${year}年 ${month}` (locale `monthText`).
-  static const List<String> weekdayLabels = ['日', '一', '二', '三', '四', '五', '六'];
-
-  /// `locale.presets` of zh_CN.ts (`'快捷选择'`) — the left/right preset panel
-  /// header (see [SemiDatePicker.presetHeader]).
-
-  /// `locale.selectDate` of zh_CN.ts — the yam overlay back button.
-
-  /// `locale.selectTime` of zh_CN.ts (`'选择时间'`) — the dateTime time-panel
-  /// header (monthsGrid.tsx:474 `const placeholder = locale.selectTime`).
-
-  /// `aria-label`s of navigation.tsx:105/113/131/141.
-  static const String prevYearLabel = 'Previous year';
-  static const String prevMonthLabel = 'Previous month';
-  static const String nextMonthLabel = 'Next month';
-  static const String nextYearLabel = 'Next year';
-
   /// `aria-label={... "Choose date" : "Change date"}` (datePicker.tsx:722).
 
   /// `aria-label="Clear range input value"` (dateInput.tsx:211).
@@ -2283,8 +2264,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
                     onTap: widget.disabled ? null : _handleRangeInputClear,
                     child: Semantics(
                       button: true,
-                      label: SemiLocalizations.of(context)
-                          .clearRangeDate,
+                      label: SemiLocalizations.of(context).clearRangeDate,
                       child: SemiIcon(
                         SemiIcons.clear,
                         color: _clearHovered
@@ -2539,7 +2519,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
           : (_) => disabled!.disabledMinutes!,
       disabledSeconds: disabled?.disabledSeconds == null
           ? null
-          : (_, __) => disabled!.disabledSeconds!,
+          : (_, _) => disabled!.disabledSeconds!,
       onChanged: (value, _) {
         if (value is DateTime) _handleTimeChange(value, side);
       },
@@ -2554,7 +2534,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
     final panelType = side == _PanelSide.left ? 'left' : 'right';
     if (widget.type == SemiDatePickerType.dateTimeRange) {
       final dates = <DateTime>[
-        if (_rangeStart != null) _rangeStart!,
+        ?_rangeStart,
         if (_rangeStart != null && _rangeEnd != null) _rangeEnd!,
       ];
       return cb(dates, panelType);
@@ -3325,8 +3305,7 @@ class _SemiDatePickerState extends State<SemiDatePicker> {
             ),
             child: Text(
               // Upstream `locale.presets` (zh-CN `快捷选择`).
-              widget.presetHeader ??
-                  SemiLocalizations.of(context).datePresets,
+              widget.presetHeader ?? SemiLocalizations.of(context).datePresets,
               style: TextStyle(
                 fontSize: _DatePickerMetrics.fontSizeRegular,
                 fontWeight: FontWeight.w600,

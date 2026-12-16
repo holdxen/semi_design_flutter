@@ -1237,13 +1237,6 @@ abstract final class _UserGuideMetrics {
   /// 箭头校正）。
   static const double popoverArrowBoundingOffsetY = 6;
 
-  /// 上游 locale 缺省文案（zh_CN.ts:197-202 `UserGuide`——locale 无 Flutter
-  /// 对应，中文缺省直写；popconfirm 先例）。
-  static const String skipLabel = '跳过';
-  static const String nextLabel = '下一步';
-  static const String prevLabel = '上一步';
-  static const String finishLabel = '完成';
-
   // -- HARDCODES（另列）上游片段逐字留档（生成器 assertIn 锚点）--------------
   //
   // index.tsx:446 `rx={4}`（聚光灯洞口圆角——holeRadius）。
