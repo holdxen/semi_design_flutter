@@ -33,10 +33,10 @@
 > 与 overlay widget（`MonacoOverlayWidget`，固定在视口角落）也已加入；可访问性基础（编辑区文本
 > `Semantics`）、Ctrl/Cmd+G goto line 弹层、overtype 模式与拖放文本（DragTarget + dropText 命令）也已补。
 > **M7 进行中 / M8 已开始**：`LanguageFeatureRegistry`、`MarkerService`（underline + overview）、hover 服务与
-> hover 浮层已落地；CompletionService、SignatureHelpService 与 suggest 列表（150ms 延迟、前缀过滤/按
-> sortText 排序、上下选择、Enter/Tab 接受、Esc、Ctrl/Cmd+Space 触发）也已加入。
-> 仍待做：view zone/block decoration、真实平台 IME 手测、扩展词/光标命令、signature UI、snippet 等。
-> 测试 **939 passed / 118 skipped**。
+> hover 浮层已落地；CompletionService、SignatureHelpService、suggest 列表（过滤/排序/键盘/鼠标）与
+> signature help 浮层（用户输入后 100ms 查询、Esc 关闭，纯文本签名）也已加入。
+> 仍待做：view zone/block decoration、真实平台 IME 手测、扩展词/光标命令、snippet、suggest 详情/图标等。
+> 测试 **940 passed / 118 skipped**。
 
 ---
 

@@ -41,7 +41,7 @@
 | Hover | `contrib/hover` | 部分（HoverService provider 优先级/异常隔离 + mouse hover 延迟浮层，纯文本；markdown/多 provider 合并/hover 范围未做） | M7 |
 | Completion / Suggest | `contrib/suggest` | 部分（CompletionService/CompletionItem/CompletionList + 多 provider 合并与异常隔离；suggest 列表（150ms 延迟、前缀过滤、sortText 排序、上下选择、Enter 提交）；详情/触发字符/图标未做） | M8 |
 | Snippet | `contrib/snippet` | 未开始 | M8 |
-| Signature help | `contrib/parameterHints` | 部分（SignatureHelpService/Provider 基础；UI 与参数高亮未做） | M8 |
+| Signature help | `contrib/parameterHints` | 部分（SignatureHelpService/Provider + 基础浮层，Esc 关闭；参数高亮/重载切换未做） | M8 |
 | 定义/引用/符号/重命名/格式化/Code Action | `contrib/gotoSymbol`、`contrib/rename`、`contrib/format`、`contrib/codeAction` | 未开始 | M9 |
 | Semantic tokens、inlay hints、code lens、links、color、inline completions、linked editing、selection range | `contrib/semanticTokens`、`contrib/inlayHints` 等 | 未开始 | M10 |
 
@@ -168,4 +168,5 @@
 - [x] suggest 前缀过滤与 sortText 排序
 - [ ] suggest 详情/触发字符与图标
 - [ ] snippet 引擎与 snippet 插入
-- [ ] signature help
+- [x] signature help 基础浮层（输入后 100ms 查询、Esc 关闭）
+- [ ] signature help 参数高亮与重载切换
