@@ -1317,6 +1317,49 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    test('multi-select renderer matches, pastes and measures', () {
+      const renderer = SemiMultiSelectCellRenderer();
+      const cell = SemiMultiSelectCell(
+        data: SemiMultiSelectCellData(
+          values: ['a'],
+          options: [
+            'a',
+            SemiMultiSelectOption(value: 'b', label: 'Bee'),
+          ],
+        ),
+      );
+      expect(renderer.isMatch(cell), isTrue);
+      final pasted =
+          renderer.onPaste('b, a', cell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiMultiSelectCellData>;
+      expect(pasted.data.values, ['b', 'a']);
+      final filtered =
+          renderer.onPaste('b, nope', cell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiMultiSelectCellData>;
+      expect(filtered.data.values, ['b']);
+      final cleared =
+          renderer.onPaste('', cell, const SemiPasteDetails())!
+              as SemiCustomCell<SemiMultiSelectCellData>;
+      expect(cleared.data.values, isEmpty);
+    });
+
+    testWidgets('multi-select renderer paints', (tester) async {
+      await _rasterizeCell(
+        tester,
+        const SemiMultiSelectCellRenderer(),
+        const SemiMultiSelectCell(
+          data: SemiMultiSelectCellData(
+            values: ['a', 'b'],
+            options: [
+              'a',
+              SemiMultiSelectOption(value: 'b', label: 'Bee'),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -10354,6 +10397,36 @@ void main() {
   // -------------------------------------------------------------------------
   // Gallery configuration (`example/lib/pages/semi_data_grid.dart`)
   // -------------------------------------------------------------------------
+
+  group('source helpers', () {
+    test('SemiMovableColumns reorders columns and remaps content', () {
+      final columns = [
+        const SemiGridColumn(title: 'A', id: 'a', width: 100),
+        const SemiGridColumn(title: 'B', id: 'b', width: 100),
+        const SemiGridColumn(title: 'C', id: 'c', width: 100),
+      ];
+      int? movedFrom;
+      int? movedTo;
+      final movable = SemiMovableColumns(
+        columns: columns,
+        onColumnMoved: (from, to) {
+          movedFrom = from;
+          movedTo = to;
+        },
+        getCellContentOriginal: (cell, [_]) =>
+            SemiTextCell(data: 'c${cell.col}', displayData: 'c${cell.col}'),
+      );
+      expect(movable.columns.map((c) => c.title), ['A', 'B', 'C']);
+      movable.moveColumn(0, 2);
+      expect(movable.columns.map((c) => c.title), ['B', 'C', 'A']);
+      expect((movedFrom, movedTo), (0, 2));
+      // Display column 0 is now B, which maps to original column 1.
+      expect(
+        (movable.getCellContent(const SemiItem(0, 0)) as SemiTextCell).data,
+        'c1',
+      );
+    });
+  });
 
   group('gallery configuration', () {
     /// The demo page's exact shape: a frozen first column, three column

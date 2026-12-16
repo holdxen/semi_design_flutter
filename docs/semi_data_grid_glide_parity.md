@@ -122,7 +122,7 @@ renderer 未提供测量时列宽回退 150，与上游 `defaultSize` 一致（`
 
 ## 5. Glide `cells` 包与 `source` 包
 
-13 个 `cells` renderer 中已实现 12 个：`spinner`、`star`、`tree-view`、`user-profile`、`button`、`sparkline`、`range`、`tags`、`date-picker`、`dropdown`、`article`、`links`；仅剩 `multi-select` 与 5 个 `source` 适配器尚未实现。`article` 的编辑器是简化版 Markdown 文本编辑加只读预览，尚未对齐上游 Toast UI WYSIWYG 工具栏；`links` 编辑器保留标题/URL 增删改；`multi-select` 仍只能用普通组件做浮层。
+13 个 `cells` renderer 已全部实现：`spinner`、`star`、`tree-view`、`user-profile`、`button`、`sparkline`、`range`、`tags`、`date-picker`、`dropdown`、`article`、`links`、`multi-select`。仍存的编辑器差异：`article` 是简化版 Markdown 文本编辑加只读预览，尚未对齐上游 Toast UI WYSIWYG；`multi-select` 用复选框列表 + 自定义添加替代上游 react-select 下拉；`date-picker` 用 Flutter 日期/时间选择器替代原生 HTML input。`source` 5 个适配器中已实现 `useMovableColumns`（`SemiMovableColumns`），其余 4 个（async data source、collapsing groups、column sort、undo redo）尚未实现。
 
 ## 6. 测试与验证
 

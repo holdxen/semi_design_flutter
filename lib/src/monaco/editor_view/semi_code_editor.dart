@@ -22,6 +22,8 @@ import '../language/completion.dart';
 import '../language/hover.dart';
 import '../language/marker_service.dart';
 import '../language/signature_help.dart';
+import '../language/snippet.dart';
+import '../language/snippet_session.dart';
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
@@ -180,6 +182,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   SignatureHelp? _signatureHelp;
   Position? _signaturePosition;
   int _signatureRequest = 0;
+  SnippetSession? _snippetSession;
   bool _gotoLineVisible = false;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
@@ -332,6 +335,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _hoverTimer?.cancel();
     _suggestTimer?.cancel();
     _signatureTimer?.cancel();
+    _snippetSession?.dispose();
     widget.markers?.removeListener(_onMarkersChanged);
     _inputBridge?.dispose();
     _findController?.dispose();
@@ -1065,6 +1069,40 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     });
   }
 
+  InlineSpan _signatureLabelSpan(
+    SignatureInformation signature,
+    int activeParameter,
+    Color fg,
+  ) {
+    final String label = signature.label;
+    final List<ParameterInformation> parameters = signature.parameters;
+    if (parameters.isEmpty) return TextSpan(text: label);
+    final List<({int start, int end})> ranges = <({int start, int end})>[];
+    int cursor = 0;
+    for (final ParameterInformation parameter in parameters) {
+      final int index = label.indexOf(parameter.label, cursor);
+      if (index < 0) {
+        ranges.add((start: -1, end: -1));
+        continue;
+      }
+      ranges.add((start: index, end: index + parameter.label.length));
+      cursor = index + parameter.label.length;
+    }
+    if (activeParameter < 0 || activeParameter >= ranges.length) {
+      return TextSpan(text: label);
+    }
+    final ({int start, int end}) active = ranges[activeParameter];
+    if (active.start < 0) return TextSpan(text: label);
+    return TextSpan(children: <InlineSpan>[
+      if (active.start > 0) TextSpan(text: label.substring(0, active.start)),
+      TextSpan(
+        text: label.substring(active.start, active.end),
+        style: TextStyle(color: fg, fontWeight: FontWeight.bold),
+      ),
+      if (active.end < label.length) TextSpan(text: label.substring(active.end)),
+    ]);
+  }
+
   Widget _buildSignatureHelpOverlay() {
     final SignatureHelp? help = _signatureHelp;
     final Position? position = _signaturePosition;
@@ -1103,8 +1141,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  signature.label,
+                Text.rich(
+                  _signatureLabelSpan(signature, help.activeParameter, fg),
                   style: TextStyle(color: fg, fontSize: 12),
                 ),
                 if (signature.documentation != null &&
@@ -1128,6 +1166,39 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   }
 
   KeyEventResult _handlePreviewKeyEvent(KeyEvent event) {
+    final SnippetSession? snippet = _snippetSession;
+    if (snippet != null && snippet.isActive && event is KeyDownEvent) {
+      final Set<LogicalKeyboardKey> pressed =
+          HardwareKeyboard.instance.logicalKeysPressed;
+      final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+          pressed.contains(LogicalKeyboardKey.shiftRight);
+      final bool alt = pressed.contains(LogicalKeyboardKey.altLeft) ||
+          pressed.contains(LogicalKeyboardKey.altRight);
+      final bool ctrl = pressed.contains(LogicalKeyboardKey.controlLeft) ||
+          pressed.contains(LogicalKeyboardKey.controlRight);
+      final bool meta = pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight);
+      if (event.logicalKey == LogicalKeyboardKey.tab &&
+          !alt &&
+          !ctrl &&
+          !meta) {
+        if (shift) {
+          snippet.previous();
+        } else {
+          snippet.next();
+        }
+        if (!snippet.isActive) {
+          snippet.dispose();
+          _snippetSession = null;
+        }
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        snippet.dispose();
+        _snippetSession = null;
+        return KeyEventResult.handled;
+      }
+    }
     if (widget.completionService != null) {
       final KeyEventResult result = _handleSuggestKeyEvent(event);
       if (result != KeyEventResult.ignored) return result;
@@ -1144,7 +1215,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
 
   void _scheduleSuggest() {
     _suggestTimer?.cancel();
-    if (widget.completionService == null || _controller.readOnly) return;
+    if (widget.completionService == null ||
+        _controller.readOnly ||
+        (_snippetSession?.isActive ?? false)) {
+      return;
+    }
     _suggestTimer = Timer(const Duration(milliseconds: 150), () {
       _requestSuggestions();
     });
@@ -1240,6 +1315,29 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
             word.end.column,
           )
         : startOffset;
+    if (item.kind == CompletionItemKind.snippet) {
+      _hideSuggest();
+      _controller.setSelections(<Selection>[
+        Selection(
+          _controller.model.getPositionAt(startOffset).lineNumber,
+          _controller.model.getPositionAt(startOffset).column,
+          _controller.model.getPositionAt(endOffset).lineNumber,
+          _controller.model.getPositionAt(endOffset).column,
+        ),
+      ]);
+      _snippetSession?.dispose();
+      _snippetSession = SnippetSession(
+        controller: _controller,
+        snippet: SnippetParser.parse(insert),
+      );
+      _suppressSuggest = true;
+      try {
+        _snippetSession!.start();
+      } finally {
+        _suppressSuggest = false;
+      }
+      return;
+    }
     final String value = _controller.value;
     final String next = value.substring(0, startOffset) +
         insert +
@@ -1283,16 +1381,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         pressed.contains(LogicalKeyboardKey.altRight) ||
         pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
+    final int visibleCount =
+        list.items.length < 8 ? list.items.length : 8;
     if (event.logicalKey == LogicalKeyboardKey.arrowDown && !hasModifier) {
       setState(() {
-        _suggestIndex = (_suggestIndex + 1) % list.items.length;
+        _suggestIndex = (_suggestIndex + 1) % visibleCount;
       });
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowUp && !hasModifier) {
       setState(() {
-        _suggestIndex =
-            (_suggestIndex - 1 + list.items.length) % list.items.length;
+        _suggestIndex = (_suggestIndex - 1 + visibleCount) % visibleCount;
       });
       return KeyEventResult.handled;
     }
@@ -1312,6 +1411,57 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     _suggestRequest++;
     _hideSuggest();
     return KeyEventResult.ignored;
+  }
+
+  String _completionKindGlyph(CompletionItemKind kind) {
+    switch (kind) {
+      case CompletionItemKind.method:
+        return 'M';
+      case CompletionItemKind.function:
+        return 'ƒ';
+      case CompletionItemKind.constructor:
+        return 'C';
+      case CompletionItemKind.field:
+        return 'F';
+      case CompletionItemKind.variable:
+        return 'V';
+      case CompletionItemKind.class_:
+        return 'C';
+      case CompletionItemKind.interface:
+        return 'I';
+      case CompletionItemKind.module:
+        return 'P';
+      case CompletionItemKind.property:
+        return 'P';
+      case CompletionItemKind.value:
+        return 'V';
+      case CompletionItemKind.enum_:
+        return 'E';
+      case CompletionItemKind.keyword:
+        return 'K';
+      case CompletionItemKind.snippet:
+        return 'S';
+      case CompletionItemKind.file:
+        return 'F';
+      case CompletionItemKind.reference:
+        return 'R';
+      case CompletionItemKind.folder:
+        return 'D';
+      case CompletionItemKind.enumMember:
+        return 'E';
+      case CompletionItemKind.constant:
+        return 'C';
+      case CompletionItemKind.struct:
+        return 'S';
+      case CompletionItemKind.event:
+        return 'E';
+      case CompletionItemKind.operator:
+        return 'O';
+      case CompletionItemKind.typeParameter:
+        return 'T';
+      case CompletionItemKind.text:
+        return 'T';
+    }
   }
 
   Widget _buildSuggestOverlay() {
@@ -1358,6 +1508,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                     ),
                     child: Row(
                       children: <Widget>[
+                        SizedBox(
+                          width: 16,
+                          child: Text(
+                            _completionKindGlyph(items[i].kind),
+                            style: TextStyle(
+                              color: fg.withValues(alpha: 0.6),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                         Expanded(
                           child: Text(
                             items[i].label,
@@ -1374,6 +1535,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                             ),
                           ),
                       ],
+                    ),
+                  ),
+                ),
+              if (items[_suggestIndex].documentation != null &&
+                  items[_suggestIndex].documentation!.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: fg.withValues(alpha: 0.12)),
+                    ),
+                  ),
+                  child: Text(
+                    items[_suggestIndex].documentation!,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.7),
+                      fontSize: 11,
                     ),
                   ),
                 ),

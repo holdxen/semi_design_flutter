@@ -12,6 +12,8 @@ export 'src/monaco/language/language_configuration.dart';
 export 'src/monaco/language/language_features.dart';
 export 'src/monaco/language/completion.dart';
 export 'src/monaco/language/signature_help.dart';
+export 'src/monaco/language/snippet.dart';
+export 'src/monaco/language/snippet_session.dart';
 export 'src/monaco/language/hover.dart';
 export 'src/monaco/language/marker_service.dart';
 export 'src/monaco/editor_view/semi_code_view.dart';

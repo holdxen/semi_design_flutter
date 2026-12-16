@@ -52,7 +52,7 @@ class _TestCompletionProvider implements CompletionProvider {
     CancellationToken token,
   ) async =>
       const CompletionList(items: <CompletionItem>[
-        CompletionItem(label: 'alpha', detail: 'word'),
+        CompletionItem(label: 'alpha', detail: 'word', documentation: 'alpha doc'),
         CompletionItem(label: 'beta'),
       ]);
 }
@@ -65,7 +65,29 @@ class _TestSignatureProvider implements SignatureHelpProvider {
     CancellationToken token,
   ) async =>
       const SignatureHelp(signatures: <SignatureInformation>[
-        SignatureInformation(label: 'foo(int a, String b)'),
+        SignatureInformation(
+          label: 'foo(int a, String b)',
+          parameters: <ParameterInformation>[
+            ParameterInformation(label: 'int a'),
+            ParameterInformation(label: 'String b'),
+          ],
+        ),
+      ]);
+}
+
+class _TestSnippetCompletionProvider implements CompletionProvider {
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async =>
+      const CompletionList(items: <CompletionItem>[
+        CompletionItem(
+          label: 'snip',
+          insertText: r'${1:name} = ${2:value}$0',
+          kind: CompletionItemKind.snippet,
+        ),
       ]);
 }
 
@@ -821,6 +843,7 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey<String>('monaco-suggest')), findsOneWidget);
     expect(find.text('alpha'), findsOneWidget);
+    expect(find.text('alpha doc'), findsOneWidget);
     expect(find.text('beta'), findsNothing);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -861,6 +884,42 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey<String>('monaco-signature-help')),
         findsNothing);
+  });
+
+  testWidgets('accepting a snippet completion starts a navigable snippet session', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestSnippetCompletionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      completionService: service,
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+    _input(tester, 's', caret: 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('snip'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.value, 'name = value');
+    expect(controller.primarySelection, Selection(1, 1, 1, 5));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(controller.primarySelection, Selection(1, 8, 1, 13));
   });
 
   testWidgets('hover service shows an overlay after a mouse hover', (
