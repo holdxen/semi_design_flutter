@@ -35,10 +35,10 @@
 > **M7 进行中 / M8 已开始**：`LanguageFeatureRegistry`、`MarkerService`（underline + overview）、hover 服务与
 > hover 浮层已落地；CompletionService、SignatureHelpService、suggest 列表（含选中项文档详情）、signature help
 > 浮层、snippet parser 与 snippet 插入会话（tracked range 保持占位符、Tab/Shift+Tab 跳转、suggest 中 snippet
-> **M9 进行中**：`DocumentFormattingService` + `formatDocument`、Definition/Reference 服务、RenameService 与
-> CodeActionService 基础也已加入（provider 优先级/异常隔离/取消令牌）。仍待做：view zone/block decoration、
-> 真实平台 IME 手测、扩展词/光标命令、suggest 触发字符/完整图标、导航/重命名/Code Action UI、range formatting、
-> 占位符镜像/transform。测试 **956 passed / 118 skipped**。
+> **M9 进行中**：`DocumentFormattingService` + `formatDocument`、Definition/Reference/Rename/CodeAction 服务与
+> `DocumentSymbolService` 基础已加入；symbol picker 与 F12 definition picker（同模型内跳转）已接入。
+> 仍待做：view zone/block decoration、真实平台 IME 手测、扩展词/光标命令、suggest 触发字符/完整图标、
+> 引用/重命名/Code Action UI、跨模型 URI 跳转、range formatting、占位符镜像/transform。测试 **959 passed / 118 skipped**。
 
 ---
 

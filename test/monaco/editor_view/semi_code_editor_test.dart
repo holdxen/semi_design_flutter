@@ -19,9 +19,11 @@ import 'package:semi_design_flutter/src/monaco/editor_view/monaco_content_widget
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/language/completion.dart';
+import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/hover.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
+import 'package:semi_design_flutter/src/monaco/language/navigation.dart';
 import 'package:semi_design_flutter/src/monaco/language/signature_help.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_overlay_widget.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
@@ -89,6 +91,48 @@ class _TestSnippetCompletionProvider implements CompletionProvider {
           kind: CompletionItemKind.snippet,
         ),
       ]);
+}
+
+class _TestSymbolProvider implements DocumentSymbolProvider {
+  @override
+  Future<List<DocumentSymbol>?> provideDocumentSymbols(
+    Document model,
+    CancellationToken token,
+  ) async =>
+      <DocumentSymbol>[
+        DocumentSymbol(
+          name: 'main',
+          kind: 'function',
+          range: Range(2, 1, 2, 5),
+          selectionRange: Range(2, 1, 2, 5),
+        ),
+      ];
+}
+
+class _TestDefinitionProvider implements DefinitionProvider {
+  @override
+  Future<List<MonacoLocation>?> provideDefinition(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async =>
+      <MonacoLocation>[
+        MonacoLocation(range: Range(2, 1, 2, 4)),
+      ];
+}
+
+class _TestReferenceProvider implements ReferenceProvider {
+  @override
+  Future<List<MonacoLocation>?> provideReferences(
+    Document model,
+    Position position,
+    CancellationToken token, {
+    required bool includeDeclaration,
+  }) async =>
+      <MonacoLocation>[
+        MonacoLocation(range: Range(1, 1, 1, 4)),
+        MonacoLocation(range: Range(2, 1, 2, 4)),
+      ];
 }
 
 class _TestHoverProvider implements HoverProvider {
@@ -920,6 +964,114 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(controller.primarySelection, Selection(1, 8, 1, 13));
+  });
+
+  testWidgets('Ctrl+Shift+O opens the symbol picker and jumps to the symbol', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'foo\nmain()');
+    final DocumentSymbolService service = DocumentSymbolService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestSymbolProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      documentSymbolService: service,
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('monaco-symbol-picker')),
+        findsOneWidget);
+    expect(find.text('main'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.primarySelection, Selection(2, 1, 2, 5));
+    expect(find.byKey(const ValueKey<String>('monaco-symbol-picker')),
+        findsNothing);
+  });
+
+  testWidgets('F12 opens the definition picker and jumps to the location', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'foo\nbar');
+    final DefinitionService service = DefinitionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestDefinitionProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      definitionService: service,
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.primarySelection, Selection(2, 1, 2, 4));
+    expect(find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsNothing);
+  });
+
+  testWidgets('Shift+F12 opens the reference picker with a title', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'foo\nfoo');
+    final ReferenceService service = ReferenceService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _TestReferenceProvider(),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(SemiCodeEditor(
+      controller: controller,
+      focusNode: focus,
+      referenceService: service,
+    )));
+    await tester.pump();
+    focus.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsOneWidget);
+    expect(find.text('引用'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.primarySelection, Selection(1, 1, 1, 4));
   });
 
   testWidgets('hover service shows an overlay after a mouse hover', (

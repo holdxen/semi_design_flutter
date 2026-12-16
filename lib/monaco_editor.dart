@@ -19,6 +19,7 @@ export 'src/monaco/language/snippet.dart';
 export 'src/monaco/language/snippet_session.dart';
 export 'src/monaco/language/hover.dart';
 export 'src/monaco/language/navigation.dart';
+export 'src/monaco/language/document_symbol.dart';
 export 'src/monaco/language/marker_service.dart';
 export 'src/monaco/editor_view/semi_code_view.dart';
 export 'src/monaco/editor_view/semi_code_editor.dart';

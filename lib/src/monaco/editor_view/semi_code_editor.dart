@@ -19,8 +19,10 @@ import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../find/find_controller.dart';
 import '../language/completion.dart';
+import '../language/document_symbol.dart';
 import '../language/hover.dart';
 import '../language/marker_service.dart';
+import '../language/navigation.dart';
 import '../language/signature_help.dart';
 import '../language/snippet.dart';
 import '../language/snippet_session.dart';
@@ -72,6 +74,9 @@ class SemiCodeEditor extends StatefulWidget {
     this.hoverService,
     this.completionService,
     this.signatureHelpService,
+    this.documentSymbolService,
+    this.definitionService,
+    this.referenceService,
   }) : assert(
           controller == null || (text == null && options == null),
           'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -134,6 +139,15 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional signature-help service; a basic signature overlay is shown (M8).
   final SignatureHelpService? signatureHelpService;
 
+  /// Optional document-symbol service; Ctrl/Cmd+Shift+O opens a symbol picker (M9).
+  final DocumentSymbolService? documentSymbolService;
+
+  /// Optional definition service; F12 opens a definition picker (M9).
+  final DefinitionService? definitionService;
+
+  /// Optional reference service; Shift+F12 opens a reference picker (M9).
+  final ReferenceService? referenceService;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -183,6 +197,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
   Position? _signaturePosition;
   int _signatureRequest = 0;
   SnippetSession? _snippetSession;
+  bool _symbolPickerVisible = false;
+  List<DocumentSymbol> _symbols = const <DocumentSymbol>[];
+  int _symbolIndex = 0;
+  int _symbolRequest = 0;
+  bool _locationPickerVisible = false;
+  List<MonacoLocation> _locations = const <MonacoLocation>[];
+  int _locationIndex = 0;
+  int _locationRequest = 0;
+  String _locationPickerTitle = '定义';
   bool _gotoLineVisible = false;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
@@ -1031,6 +1054,254 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
     );
   }
 
+  Future<void> _openDefinitionPicker() async {
+    final DefinitionService? service = widget.definitionService;
+    if (service == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_locationRequest;
+    final List<MonacoLocation> locations = await service.findDefinitions(
+      controller: _controller,
+      position: _controller.primarySelection.getPosition(),
+    );
+    if (!mounted || request != _locationRequest) return;
+    if (locations.isEmpty) return;
+    setState(() {
+      _locations = locations;
+      _locationIndex = 0;
+      _locationPickerTitle = '定义';
+      _locationPickerVisible = true;
+    });
+  }
+
+  Future<void> _openReferencePicker() async {
+    final ReferenceService? service = widget.referenceService;
+    if (service == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_locationRequest;
+    final List<MonacoLocation> locations = await service.findReferences(
+      controller: _controller,
+      position: _controller.primarySelection.getPosition(),
+    );
+    if (!mounted || request != _locationRequest) return;
+    if (locations.isEmpty) return;
+    setState(() {
+      _locations = locations;
+      _locationIndex = 0;
+      _locationPickerTitle = '引用';
+      _locationPickerVisible = true;
+    });
+  }
+
+  void _hideLocationPicker() {
+    if (!_locationPickerVisible) return;
+    _locationRequest++;
+    if (!mounted) return;
+    setState(() => _locationPickerVisible = false);
+  }
+
+  void _acceptLocation(MonacoLocation location) {
+    // Locations with a different URI need a host-provided opener; this basic
+    // picker only navigates within the current model.
+    if (location.uri == null) {
+      final Range range = location.range;
+      _controller.setSelections(<Selection>[
+        Selection(
+          range.startLineNumber,
+          range.startColumn,
+          range.endLineNumber,
+          range.endColumn,
+        ),
+      ]);
+      final int viewLine = _viewModel.modelToViewLine(
+        range.startLineNumber,
+        range.startColumn,
+      );
+      _scroll.revealLineMinimal(viewLine, _metrics);
+    }
+    _hideLocationPicker();
+    _focus.requestFocus();
+  }
+
+  Widget _buildLocationPickerOverlay() {
+    if (!_locationPickerVisible || _locations.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final Color fg = widget.theme.colors.foreground;
+    final int count = _locations.length < 8 ? _locations.length : 8;
+    return Positioned(
+      top: 8,
+      left: 0,
+      right: 0,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Material(
+          color: widget.theme.colors.background,
+          elevation: 4,
+          child: Container(
+            key: const ValueKey<String>('monaco-location-picker'),
+            width: 340,
+            decoration: BoxDecoration(
+              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(10, 5, 10, 4),
+                  child: Text(
+                    _locationPickerTitle,
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.6),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                for (int i = 0; i < count; i++)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _acceptLocation(_locations[i]),
+                    child: Container(
+                      color: i == _locationIndex
+                          ? widget.theme.colors.selection
+                          : null,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Text(
+                        _locations[i].uri == null
+                            ? '第 ${_locations[i].range.startLineNumber} 行，'
+                                  '第 ${_locations[i].range.startColumn} 列'
+                            : '${_locations[i].uri}:${_locations[i].range.startLineNumber}',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: fg, fontSize: 12),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSymbolPicker() async {
+    final DocumentSymbolService? service = widget.documentSymbolService;
+    if (service == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_symbolRequest;
+    final List<DocumentSymbol> symbols =
+        await service.provideSymbols(controller: _controller);
+    if (!mounted || request != _symbolRequest) return;
+    if (symbols.isEmpty) return;
+    setState(() {
+      _symbols = symbols;
+      _symbolIndex = 0;
+      _symbolPickerVisible = true;
+    });
+  }
+
+  void _hideSymbolPicker() {
+    if (!_symbolPickerVisible) return;
+    _symbolRequest++;
+    if (!mounted) return;
+    setState(() => _symbolPickerVisible = false);
+  }
+
+  void _acceptSymbol(DocumentSymbol symbol) {
+    final Range range = symbol.selectionRange;
+    _controller.setSelections(<Selection>[
+      Selection(
+        range.startLineNumber,
+        range.startColumn,
+        range.endLineNumber,
+        range.endColumn,
+      ),
+    ]);
+    final int viewLine = _viewModel.modelToViewLine(
+      range.startLineNumber,
+      range.startColumn,
+    );
+    _scroll.revealLineMinimal(viewLine, _metrics);
+    _hideSymbolPicker();
+    _focus.requestFocus();
+  }
+
+  Widget _buildSymbolPickerOverlay() {
+    if (!_symbolPickerVisible || _symbols.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final Color fg = widget.theme.colors.foreground;
+    final int count = _symbols.length < 8 ? _symbols.length : 8;
+    return Positioned(
+      top: 8,
+      left: 0,
+      right: 0,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Material(
+          color: widget.theme.colors.background,
+          elevation: 4,
+          child: Container(
+            key: const ValueKey<String>('monaco-symbol-picker'),
+            width: 320,
+            decoration: BoxDecoration(
+              border: Border.all(color: fg.withValues(alpha: 0.2)),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (int i = 0; i < count; i++)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _acceptSymbol(_symbols[i]),
+                    child: Container(
+                      color: i == _symbolIndex
+                          ? widget.theme.colors.selection
+                          : null,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              _symbols[i].name,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: fg, fontSize: 12),
+                            ),
+                          ),
+                          if (_symbols[i].kind != null)
+                            Text(
+                              _symbols[i].kind!,
+                              style: TextStyle(
+                                color: fg.withValues(alpha: 0.55),
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _scheduleSignatureHelp() {
     _signatureTimer?.cancel();
     if (widget.signatureHelpService == null || _controller.readOnly) return;
@@ -1197,6 +1468,85 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
         snippet.dispose();
         _snippetSession = null;
         return KeyEventResult.handled;
+      }
+    }
+    if (event is KeyDownEvent) {
+      final Set<LogicalKeyboardKey> pressed =
+          HardwareKeyboard.instance.logicalKeysPressed;
+      final bool ctrl = pressed.contains(LogicalKeyboardKey.controlLeft) ||
+          pressed.contains(LogicalKeyboardKey.controlRight);
+      final bool meta = pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight);
+      final bool shift = pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+          pressed.contains(LogicalKeyboardKey.shiftRight);
+      if ((ctrl || meta) &&
+          shift &&
+          event.logicalKey == LogicalKeyboardKey.keyO &&
+          widget.documentSymbolService != null) {
+        _openSymbolPicker();
+        return KeyEventResult.handled;
+      }
+      if (_symbolPickerVisible) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
+          setState(() {
+            _symbolIndex = (_symbolIndex + 1) % _symbols.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp && !shift) {
+          setState(() {
+            _symbolIndex =
+                (_symbolIndex - 1 + _symbols.length) % _symbols.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.enter && !shift) {
+          _acceptSymbol(_symbols[_symbolIndex]);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _hideSymbolPicker();
+          return KeyEventResult.handled;
+        }
+      }
+      if (event.logicalKey == LogicalKeyboardKey.f12 &&
+          !ctrl &&
+          !meta &&
+          !shift &&
+          widget.definitionService != null) {
+        _openDefinitionPicker();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.f12 &&
+          shift &&
+          !ctrl &&
+          !meta &&
+          widget.referenceService != null) {
+        _openReferencePicker();
+        return KeyEventResult.handled;
+      }
+      if (_locationPickerVisible) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
+          setState(() {
+            _locationIndex = (_locationIndex + 1) % _locations.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp && !shift) {
+          setState(() {
+            _locationIndex =
+                (_locationIndex - 1 + _locations.length) % _locations.length;
+          });
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.enter && !shift) {
+          _acceptLocation(_locations[_locationIndex]);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _hideLocationPicker();
+          return KeyEventResult.handled;
+        }
       }
     }
     if (widget.completionService != null) {
@@ -1838,7 +2188,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                                 widget.hoverService == null ? null : _onHoverPosition,
                             onPreviewKeyEvent:
                                 widget.completionService == null &&
-                                        widget.signatureHelpService == null
+                                        widget.signatureHelpService == null &&
+                                        widget.documentSymbolService == null &&
+                                        widget.definitionService == null &&
+                                        widget.referenceService == null
                                     ? null
                                     : _handlePreviewKeyEvent,
                           ),
@@ -1886,6 +2239,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor> {
                   if (_signatureHelp != null)
                     Positioned.fill(
                       child: Stack(children: <Widget>[_buildSignatureHelpOverlay()]),
+                    ),
+                  if (_symbolPickerVisible)
+                    Positioned.fill(
+                      child: Stack(children: <Widget>[_buildSymbolPickerOverlay()]),
+                    ),
+                  if (_locationPickerVisible)
+                    Positioned.fill(
+                      child: Stack(children: <Widget>[_buildLocationPickerOverlay()]),
                     ),
                   if (options.rulers.isNotEmpty)
                     Positioned.fill(
