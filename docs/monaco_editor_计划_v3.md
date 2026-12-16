@@ -1,5 +1,7 @@
 # Monaco Editor for Flutter — 续写计划 v3
 
+> **已过时**：本文已被 `monaco_editor_计划_v4.md` 取代（v4 基于对 VS Code / Monaco 源码的逐模块对照，范围和排期更完整）。本文仅保留作历史记录。
+>
 > 本文取代 `code_editor_方案_v2.md` 的第 4 节路线。v2 的诊断（不搬 DOM、不做双轨、规模预算、先可用后完备）仍然有效；
 > 但 v2 写于 "只读查看器" 之前，现在已有 textbuffer / textmate / editor_view / diff 四块基础，
 > 需要按**实际代码**重新排期，而不是从 Phase 1 重跑。

@@ -1,0 +1,25 @@
+{
+  "vscode": {
+    "path": "~/Documents/Code/Html/vscode",
+    "head": "bfbf12b35b9",
+    "date": "2026-11-21"
+  },
+  "monaco": {
+    "path": "~/Documents/Code/Html/monaco-editor",
+    "head": "85549d055d7",
+    "date": "2026-11-13"
+  },
+  "editor": {
+    "non_test_files": 675,
+    "non_test_lines": 204306
+  },
+  "counts": {
+    "options": 180,
+    "command_ids": 126,
+    "registered_action_ids": 102,
+    "contrib_modules": 60,
+    "view_parts": 25,
+    "providers": 27,
+    "standalone_exports": 38
+  }
+}
