@@ -23,6 +23,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -710,7 +711,7 @@ class SemiModal extends StatefulWidget {
       motion: motion,
       afterClose: afterClose,
       onMask: () => state.handleMask(),
-      builder: () => state.build(),
+      builder: (dragOffset) => state.build(dragOffset),
     );
     state = _ConfirmState(
       type: type,
@@ -763,47 +764,65 @@ class SemiModal extends StatefulWidget {
     required bool motion,
     required VoidCallback? afterClose,
     required VoidCallback onMask,
-    required Widget Function() builder,
+    required Widget Function(ValueNotifier<Offset> dragOffset) builder,
   }) {
     final t = theme;
     if (region == null) {
       unawaited(() async {
-        await SmartDialog.show<void>(
-          tag: tag,
-          controller: controller,
-          // 遮罩点击只走 onMask（上游 maskClosable → onCancel），关闭权在
-          // 调用方/句柄——`clickMaskDismiss` 恒 false。mask: false → 透明蒙层。
-          clickMaskDismiss: false,
-          onMask: onMask,
-          maskColor: mask ? t.colorModalMaskBg : const Color(0x00000000),
-          // `margin: auto` / `align-items: flex-start` 居中语义由 alignment
-          // 表达；非 centered 距顶 marginY 80（spacingModalMarginY 在内容盒
-          // 上消费）。
-          alignment: centered ? Alignment.center : Alignment.topCenter,
-          useAnimation: motion,
-          animationTime: t.animationDurationModalShow,
-          closeAnimationTime: t.animationDurationModalHide,
-          // 蒙层独立 token（animation.scss mask-show/hide：90ms + 同曲线）。
-          maskAnimationTime: t.animationDurationModalMaskShow,
-          maskCloseAnimationTime: t.animationDurationModalMaskHide,
-          maskAnimationCurve: t.animationFunctionModalMaskShow,
-          // 内容 show/hide 按各自 keyframes 正向消费（hide 不是 show 的反放：
-          // CSS 隐藏以同一曲线从 opacity 1/scale 1 走到 0/0.7，反放会把曲线
-          // 方向也倒过来，表现为先几乎不动、最后突然消失）。
-          animationBuilder: motion
-              ? (controller, child, param) => _SemiModalMotion(
-                  controller: controller,
-                  showCurve: t.animationFunctionModalShow,
-                  hideCurve: t.animationFunctionModalHide,
-                  showScale: t.animationTransformScaleModalContentOpen.scaleX,
-                  showOpacity: t.animationOpacityModalContentOpen,
-                  hideScale: t.animationTransformScaleModalContentClose.scaleX,
-                  hideOpacity: t.animationOpacityModalContentClose,
-                  child: child,
-                )
-              : null,
-          builder: (_) => builder(),
-        );
+        // 拖拽位移挪到动画/缩放层之外：内容盒拖出原布局盒后，只有最外层的
+        // 命中测试不再按内容盒尺寸裁剪（`RenderTransform.hitTest` 自身不做
+        // 尺寸判断），按钮等才会跟着位移继续可点。
+        final dragOffset = ValueNotifier<Offset>(Offset.zero);
+        try {
+          await SmartDialog.show<void>(
+            tag: tag,
+            controller: controller,
+            // 遮罩点击只走 onMask（上游 maskClosable → onCancel），关闭权在
+            // 调用方/句柄——`clickMaskDismiss` 恒 false。mask: false → 透明蒙层。
+            clickMaskDismiss: false,
+            onMask: onMask,
+            maskColor: mask ? t.colorModalMaskBg : const Color(0x00000000),
+            // `margin: auto` / `align-items: flex-start` 居中语义由 alignment
+            // 表达；非 centered 距顶 marginY 80（spacingModalMarginY 在内容盒
+            // 上消费）。
+            alignment: centered ? Alignment.center : Alignment.topCenter,
+            useAnimation: motion,
+            animationTime: t.animationDurationModalShow,
+            closeAnimationTime: t.animationDurationModalHide,
+            // 蒙层独立 token（animation.scss mask-show/hide：90ms + 同曲线）。
+            maskAnimationTime: t.animationDurationModalMaskShow,
+            maskCloseAnimationTime: t.animationDurationModalMaskHide,
+            maskAnimationCurve: t.animationFunctionModalMaskShow,
+            // 内容 show/hide 按各自 keyframes 正向消费（hide 不是 show 的反放：
+            // CSS 隐藏以同一曲线从 opacity 1/scale 1 走到 0/0.7，反放会把曲线
+            // 方向也倒过来，表现为先几乎不动、最后突然消失）。
+            animationBuilder: motion
+                ? (controller, child, param) => _ModalDragTranslate(
+                    dragOffset: dragOffset,
+                    child: _SemiModalMotion(
+                      controller: controller,
+                      showCurve: t.animationFunctionModalShow,
+                      hideCurve: t.animationFunctionModalHide,
+                      showScale:
+                          t.animationTransformScaleModalContentOpen.scaleX,
+                      showOpacity: t.animationOpacityModalContentOpen,
+                      hideScale:
+                          t.animationTransformScaleModalContentClose.scaleX,
+                      hideOpacity: t.animationOpacityModalContentClose,
+                      child: child,
+                    ),
+                  )
+                : null,
+            builder: (_) => motion
+                ? builder(dragOffset)
+                : _ModalDragTranslate(
+                    dragOffset: dragOffset,
+                    child: builder(dragOffset),
+                  ),
+          );
+        } finally {
+          dragOffset.dispose();
+        }
         afterClose?.call();
       }());
       return _EngineHost(tag, controller);
@@ -896,7 +915,7 @@ class _RegionModalLayer extends StatefulWidget {
   final bool mask;
   final bool motion;
   final VoidCallback onMask;
-  final Widget Function() builder;
+  final Widget Function(ValueNotifier<Offset> dragOffset) builder;
 
   @override
   State<_RegionModalLayer> createState() => _RegionModalLayerState();
@@ -904,6 +923,14 @@ class _RegionModalLayer extends StatefulWidget {
 
 class _RegionModalLayerState extends State<_RegionModalLayer>
     with TickerProviderStateMixin {
+  /// 拖拽位移：内容盒的 header 手势写入，本层在动画/缩放外平移内容。
+  ///
+  /// 必须挂在缩放/不透明度的外层：`Transform.translate` 只改写自身的命中
+  /// 测试，祖先 RenderBox 仍按「未平移时」的尺寸决定是否继续向下命中；放在
+  /// 内容盒内部（Opacity / Transform.scale 之下）时，拖出原布局盒的部分就
+  /// 接不到指针事件。
+  final ValueNotifier<Offset> _dragOffset = ValueNotifier<Offset>(Offset.zero);
+
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: widget.theme.animationDurationModalShow,
@@ -929,6 +956,7 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
   void dispose() {
     _controller.dispose();
     _maskController.dispose();
+    _dragOffset.dispose();
     super.dispose();
   }
 
@@ -965,7 +993,7 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
   @override
   Widget build(BuildContext context) {
     final t = widget.theme;
-    Widget content = widget.builder();
+    Widget content = widget.builder(_dragOffset);
     if (widget.motion) {
       content = _SemiModalMotion(
         controller: _controller,
@@ -978,6 +1006,7 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
         child: content,
       );
     }
+    content = _ModalDragTranslate(dragOffset: _dragOffset, child: content);
     Widget mask = Positioned.fill(child: _buildMask());
     if (widget.motion) {
       mask = Positioned.fill(
@@ -1011,6 +1040,29 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 拖拽平移：监听位移并包一层 `Transform.translate`。
+///
+/// 必须放在内容盒的缩放/淡入动效之外、对齐层之内——`RenderTransform`
+/// 的命中测试不按自身尺寸裁剪，子树的命中会跟着平移走；若放在按内容盒
+/// 尺寸约束的祖先（Opacity / Transform.scale）之下，拖出原布局盒的部分
+/// 会因祖先 `size.contains` 失败而接不到指针事件（按钮点击/悬停全部失效）。
+class _ModalDragTranslate extends StatelessWidget {
+  const _ModalDragTranslate({required this.dragOffset, required this.child});
+
+  final ValueListenable<Offset> dragOffset;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Offset>(
+      valueListenable: dragOffset,
+      child: child,
+      builder: (context, offset, child) =>
+          Transform.translate(offset: offset, child: child),
     );
   }
 }
@@ -1156,7 +1208,7 @@ class _SemiModalState extends State<SemiModal> {
     super.dispose();
   }
 
-  Widget _buildContent() {
+  Widget _buildContent(ValueNotifier<Offset> dragOffset) {
     final content = _ModalContent(
       config: _ModalConfig.fromWidget(widget),
       onClose: () {
@@ -1166,6 +1218,7 @@ class _SemiModalState extends State<SemiModal> {
       onCancel: () => _notify(widget.onCancel, ok: false),
       confirmLoading: widget.confirmLoading ?? _okPending,
       cancelLoading: widget.cancelLoading ?? _cancelPending,
+      dragOffset: dragOffset,
     );
     final wrapped = widget.modalRender?.call(content) ?? content;
     return wrapped;
@@ -1232,7 +1285,7 @@ class _ConfirmState {
     await host.dismiss();
   }
 
-  Widget build() => _ModalContent(
+  Widget build(ValueNotifier<Offset> dragOffset) => _ModalContent(
     config: config,
     type: type,
     onClose: handleCancel,
@@ -1240,6 +1293,7 @@ class _ConfirmState {
     onCancel: handleCancel,
     confirmLoading: confirmPending,
     cancelLoading: cancelPending,
+    dragOffset: dragOffset,
   );
 }
 
@@ -1377,6 +1431,7 @@ class _ModalContent extends StatefulWidget {
     required this.onClose,
     required this.onOk,
     required this.onCancel,
+    required this.dragOffset,
     this.type,
     required this.confirmLoading,
     required this.cancelLoading,
@@ -1386,6 +1441,9 @@ class _ModalContent extends StatefulWidget {
   final VoidCallback onClose;
   final FutureOr<void> Function()? onOk;
   final FutureOr<void> Function()? onCancel;
+
+  /// 拖拽位移：头部手势写入，承载层在缩放动画外读取并平移内容盒。
+  final ValueNotifier<Offset> dragOffset;
   final SemiModalConfirmType? type;
   final bool confirmLoading;
   final bool cancelLoading;
@@ -1396,7 +1454,7 @@ class _ModalContent extends StatefulWidget {
 
 class _ModalContentState extends State<_ModalContent> {
   /// 拖拽位移（[SemiModal.draggable] 打开时 header 手势累加，
-  /// `Transform.translate` 应用）。
+  /// 由承载层经 [dragOffset] 在动画外做 `Transform.translate`）。
   ///
   /// 手势起点时缓存内容盒的「自然」（未平移）左上角与尺寸，之后用指针对
   /// 位置相对起点的总位移直接求值（绝对定位 + clamp），不再每帧
@@ -1407,6 +1465,14 @@ class _ModalContentState extends State<_ModalContent> {
   Offset? _dragStartOffset;
   Offset? _dragOriginTopLeft;
   Size? _dragBoxSize;
+
+  /// 写入位移：视觉平移由承载层监听 [dragOffset] 完成，
+  /// 本 State 只在手势计算里保留一份当前值。
+  void _updateDragOffset(Offset next) {
+    if (next == _dragOffset) return;
+    _dragOffset = next;
+    widget.dragOffset.value = next;
+  }
 
   // Upstream `ModalFoundation` wraps footer callbacks in a 100ms
   // `debounce(..., { leading: true, trailing: false })` and cancels the
@@ -1496,13 +1562,10 @@ class _ModalContentState extends State<_ModalContent> {
     final start = _dragStartOffset;
     final origin = _dragOriginTopLeft;
     final size = _dragBoxSize;
-    if (start == null ||
-        origin == null ||
-        size == null ||
-        !mounted) {
+    if (start == null || origin == null || size == null || !mounted) {
       final box = _boxKey.currentContext?.findRenderObject();
       if (start == null || box is! RenderBox || !box.hasSize) {
-        setState(() => _dragOffset += details.delta);
+        _updateDragOffset(_dragOffset + details.delta);
         return;
       }
       _dragOriginTopLeft = box.localToGlobal(Offset.zero) - _dragOffset;
@@ -1526,8 +1589,7 @@ class _ModalContentState extends State<_ModalContent> {
       top = top.clamp(minTop, maxTop).toDouble();
     }
     final next = Offset(left, top) - origin;
-    if (next == _dragOffset) return;
-    setState(() => _dragOffset = next);
+    _updateDragOffset(next);
   }
 
   @override
@@ -1773,12 +1835,7 @@ class _ModalContentState extends State<_ModalContent> {
       zRank: zRank,
       closeOnEsc: config.closeOnEsc == true,
       onEscape: onClose,
-      child: Semantics(
-        container: true,
-        child: _draggable
-            ? Transform.translate(offset: _dragOffset, child: placed)
-            : placed,
-      ),
+      child: Semantics(container: true, child: placed),
     );
   }
 
