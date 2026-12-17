@@ -304,6 +304,13 @@ const Set<String> filteredLocationSchemes = <String>{
   'vscodeChatCodeCompareBlock',
 };
 
+/// Upstream `ctxReferenceSearchVisible`
+/// (`contrib/gotoSymbol/browser/peek/referencesController.ts`): the references
+/// peek view is visible. The reference-navigation commands
+/// (`goToNextReference`, `goToPreviousReference`, `closeReferenceSearch`, …)
+/// are gated on it.
+const String referenceSearchVisibleContextKey = 'referenceSearchVisible';
+
 /// The scheme (`'file'`, `'untitled'`, …) of a uri string, or `null` when the
 /// value is not a uri (the port's locations may carry no uri).
 String? uriSchemeOf(String? uri) {

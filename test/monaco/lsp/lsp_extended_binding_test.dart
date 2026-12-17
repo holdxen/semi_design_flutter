@@ -180,7 +180,14 @@ void main() {
             token: liveToken(),
           );
       expect(symbols, hasLength(2));
-      expect(symbols[0].name, 'main');
+      // Upstream `getWorkspaceSymbols` de-duplicates with
+      // `groupBy(all, compareItems)`; `groupBy` sorts by the comparator
+      // (name, kind, uri, range, resolve, container) before grouping, so the
+      // result is name-ordered rather than provider-ordered.
+      expect(
+        symbols.map((WorkspaceSymbol symbol) => symbol.name).toSet(),
+        <String>{'main', 'Other'},
+      );
 
       // Unregister on shutdown: no provider remains for any new service.
       await fixture.client.shutdown();

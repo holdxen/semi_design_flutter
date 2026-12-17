@@ -227,6 +227,65 @@
       "upstreamCasesPorted": 18,
       "upstreamCasesSkipped": 11,
       "notes": "29 个上游 test 中 18 个移植：`_getInverseEditRanges`（私有 static）通过其唯一公开投影 `TextModel.applyEdits(..., computeUndoEdits: true)` 返回的 reverse operation range 断言，18 个 inverseEditOp 预期逐条照抄。11 个 `_toSingleEditOperation` 用例 skip：Dart 私有 helper 只在 1000+ 编辑的 `_reduceOperations` 路径调用，公开路径无法复现上游 1-9 个编辑的输入/输出对（README 缺口 12）。"
+    },
+    {
+      "upstreamFile": "common/core/range.test.ts",
+      "dartFile": "test/monaco/common/range_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/range.dart",
+        "lib/src/monaco/textbuffer/position.dart"
+      ],
+      "upstreamSuites": [
+        "Editor Core - Range"
+      ],
+      "upstreamCasesPorted": 9,
+      "upstreamCasesSkipped": 0,
+      "notes": "9 个上游 test 全部移植（empty/swap×2/no-swap×2/compareRangesUsingEnds/containsPosition/containsRange/areIntersecting）。Dart 禁止同名静态+实例成员，故按 lib 头注释映射：isEmpty()->isEmptyRange()、containsPosition()->containsPositionIn()、containsRange()->containsOther()；静态 compareRangesUsingEnds/areIntersecting 同名。"
+    },
+    {
+      "upstreamFile": "common/model/textModelSearch.test.ts",
+      "dartFile": "test/monaco/common/text_model_search_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/text_model_search.dart",
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/word_character_classifier.dart"
+      ],
+      "upstreamSuites": [
+        "TextModelSearch"
+      ],
+      "upstreamCasesPorted": 6,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 36,
+      "notes": "只取上游 42 例中未被 test/monaco/textbuffer/upstream_text_model_test.dart 认领的纯逻辑/字面预期用例：isMultilineRegexSource（2）、parseSearchRequest invalid、\\r can never be found、#74715 \\d* 空匹配、#100134 零长匹配跨代理对（2 例，LF+CRLF 双跑）。其余 36 例（Simple/Case-sensitive/Whole-words find、边界正则、multiline find、capturing matches、findNext/PreviousMatch、parseSearchRequest non-regex/regex 的正则/简单串字段断言）由 upstream_text_model_test.dart 的冻结上游运行时捕获覆盖，避免同一上游用例被两个 Dart 文件重复认领。"
+    },
+    {
+      "upstreamFile": "common/core/textLength.test.ts",
+      "dartFile": "test/monaco/common/text_length_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/document.dart",
+        "lib/src/monaco/textbuffer/position.dart",
+        "lib/src/monaco/diff/editor/diff_editor_api.dart"
+      ],
+      "upstreamSuites": [
+        "TextLength"
+      ],
+      "upstreamCasesPorted": 2,
+      "upstreamCasesSkipped": 0,
+      "notes": "本仓没有独立 TextLength 类（lib/ 里唯一的 TextLength 是 line_injected_text.dart 的局部变量 injectedTextLength）。上游 TextLength 的唯一直观测投影是文档末位置：TextLength.ofText(t) == TextLength.fromPosition(positionAt(t.length)) == (lineNumber-1, column-1)，lib 中消费该算术的是 diff_editor_api.dart 的 addToPosition/lengthBetweenPositions 内联实现。故 2 例经 Document.getPositionAt 断言，期望值写成上游 TextLength.toString() 字面量（\"0,0\" 等）。"
+    },
+    {
+      "upstreamFile": "common/languages/defaultDocumentColorsComputer.test.ts",
+      "dartFile": "test/monaco/common/default_document_colors_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/language/default_document_colors.dart",
+        "lib/src/monaco/language/color.dart"
+      ],
+      "upstreamSuites": [
+        "Default Document Colors Computer"
+      ],
+      "upstreamCasesPorted": 13,
+      "upstreamCasesSkipped": 0,
+      "notes": "13 个上游 test 全部移植。上游 TestDocumentModel 的三成员 duck-type（getValue/positionAt/findMatches）即 lib 的 DocumentColorComputerTarget，测试里按上游原样重建。上游 RGBA.red/green/blue 是 [0,1] 分数，lib MonacoColor 暴露 8-bit 通道，故用 channel(fraction)=(fraction*255).round() 换算（1→255、0→0），断言仍来自上游字面量；alpha 用 alphaFraction 直接比 1。"
     }
   ]
 }

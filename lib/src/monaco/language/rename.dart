@@ -39,6 +39,19 @@ import 'workspace_edit.dart';
 /// rename provider returns nothing.
 const String renameNoResultMessage = 'No result.';
 
+/// Upstream `CONTEXT_RENAME_INPUT_VISIBLE`
+/// (`contrib/rename/browser/renameWidget.ts`): the rename input widget is
+/// visible. The `acceptRenameInput` / `acceptRenameInputWithPreview` /
+/// `cancelRenameInput` / `focusNextRenameSuggestion` /
+/// `focusPreviousRenameSuggestion` commands and their keybindings are gated on
+/// it.
+const String renameInputVisibleContextKey = 'renameInputVisible';
+
+/// Upstream `CONTEXT_RENAME_INPUT_FOCUSED`
+/// (`contrib/rename/browser/renameWidget.ts`): the rename input widget has
+/// focus.
+const String renameInputFocusedContextKey = 'renameInputFocused';
+
 abstract interface class RenameProvider {
   Future<List<MonacoTextEdit>?> provideRenameEdits(
     Document model,

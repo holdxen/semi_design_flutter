@@ -68,10 +68,12 @@ import '../../editor_view/view_zones.dart';
 import '../../textbuffer/document.dart';
 import '../../textbuffer/range.dart';
 import '../../textbuffer/selection.dart' show Selection;
+import '../lines_diff_computer.dart' show MovedText;
 import '../range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import 'diff_breadcrumbs.dart';
 import 'diff_collapsed_band.dart';
 import 'diff_editor_view_zones.dart';
+import 'diff_moved_blocks.dart';
 import 'diff_revert_feature.dart';
 import 'diff_theme.dart';
 import 'diff_view_model.dart';
@@ -132,6 +134,7 @@ class DiffEditorPane extends StatefulWidget {
     this.onRevertHunk,
     this.onRevertSelection,
     this.onFocusChanged,
+    this.resolveActiveMovedMove,
   });
 
   /// The inner editor's controller — the source of truth for selections, edits
@@ -230,6 +233,20 @@ class DiffEditorPane extends StatefulWidget {
   /// pane's state so its `diffEditor.revert` command handler can apply it.
   final void Function(bool hasFocus)? onFocusChanged;
 
+  /// Resolves the move the cursor currently sits in
+  /// (`DiffEditorViewModel.activeMovedText` via `setActiveMovedTextFromCursor`).
+  ///
+  /// 1:1: `diffEditorDecorations.ts` adds the `currentMove` class to the block
+  /// decoration of `m === activeMovedText`, which `style.css` paints with
+  /// `diffEditor.moveActive.border` instead of `diffEditor.move.border`.
+  ///
+  /// A resolver rather than a value: upstream's `activeMovedText` is an
+  /// observable that changes on every cursor move, while the pane's own
+  /// `onCaretMoved` only rebuilds *this* widget — a value captured at the
+  /// parent's build would stay stale until the parent rebuilt for another
+  /// reason.
+  final MovedText? Function()? resolveActiveMovedMove;
+
   @override
   State<DiffEditorPane> createState() => _DiffEditorPaneState();
 }
@@ -319,6 +336,33 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
           hitPolicy: ViewZoneHitPolicy.nearestLine,
           kind: ViewZoneKind.diffCollapsed,
         ),
+      // `movedBlocksLinesFeature.ts`: one 18 px `PlaceholderViewZone` per side
+      // right before the moved range, hosting a `MovedBlockOverlayWidget` whose
+      // caption is `movedBlockText` (`Code moved to/from line a-b`, with
+      // `with changes` when the move also changed lines).
+      //
+      // The zone reserves the 18 px and its builder renders the caption; unlike
+      // the collapsed band it needs no pointer input (the port has no moved-block
+      // `Compare` action yet — `diffEditor.exitCompareMove` is still a declared
+      // gap), so the caption lives in the zone instead of a pane overlay.
+      for (final DiffMovedBlockZone zone in projection.movedBlockZones)
+        ViewZoneSpec(
+          id: zone.zoneId,
+          afterModelLine: zone.afterModelLine,
+          heightInPx: zone.heightPx,
+          // 1:1: `PlaceholderViewZone` sets `showInHiddenAreas = true`.
+          showInHiddenAreas: true,
+          // Upstream does not set `suppressMouseDown` for this zone; a click in
+          // the caption band behaves like a click on the nearest line.
+          hitPolicy: ViewZoneHitPolicy.nearestLine,
+          kind: ViewZoneKind.custom,
+          builder: (BuildContext context) => _DiffMovedBlockCaption(
+            key: ValueKey<String>('diff-moved-block-caption-${zone.zoneId}'),
+            text: zone.text,
+            textStyle: widget.textStyle,
+            foreground: widget.colors.foreground,
+          ),
+        ),
     ]);
   }
 
@@ -388,6 +432,86 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     breadcrumbsSource: widget.breadcrumbsSource,
     onBreadcrumbTap: widget.onBreadcrumbTap,
   );
+
+  /// The moved-block **block decorations** (`diffEditorDecorations.ts` moved
+  /// branch), painted as a pane overlay.
+  ///
+  /// Upstream attaches a `blockClassName: 'movedOriginal'/'movedModified'`
+  /// decoration to the moved model range; `BlockDecorations`
+  /// (`viewParts/blockDecorations/blockDecorations.ts`) then paints one absolute
+  /// rectangle per such decoration:
+  ///
+  /// ```ts
+  /// const [paddingTop, paddingRight, paddingBottom, paddingLeft] =
+  ///   decoration.options.blockPadding ?? [0, 0, 0, 0];
+  /// block.setLeft(this.contentLeft - paddingLeft);
+  /// block.setWidth(this.contentWidth + paddingLeft + paddingRight);
+  /// block.setTop(top - ctx.scrollTop - paddingTop);
+  /// block.setHeight(bottom - top + paddingTop + paddingBottom);
+  /// ```
+  ///
+  /// with `top = getVerticalOffsetForLineNumber(startLineNumber, true)` and
+  /// `bottom = getVerticalOffsetAfterLineNumber(endLineNumber, true)`. The
+  /// outline itself is the stylesheet rule
+  /// `border: 2px solid var(--vscode-diffEditor-move-border)` (and
+  /// `--vscode-diffEditor-moveActive-border` for `.currentMove`).
+  ///
+  /// The port has no block-decoration primitive in its decoration layer, so the
+  /// same rectangle is painted here with the pane's own `ViewLayout` (which is
+  /// the port's `getVerticalOffsetForLineNumber` / `AfterLineNumber`, view zones
+  /// included).
+  Widget _buildMovedBlockOutlines() {
+    final List<MovedBlockDecoration> blocks =
+        widget.projection.movedBlockDecorations;
+    if (blocks.isEmpty) return const SizedBox.shrink();
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ListenableBuilder(
+          listenable: Listenable.merge(<Listenable>[
+            _zoneController,
+            widget.scroll,
+          ]),
+          builder: (BuildContext context, Widget? child) {
+            return LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final ViewLayout layout = ViewLayout.compute(
+                  metrics: widget.metrics,
+                  viewModel: _viewModel,
+                  scrollTop: widget.scroll.scrollTop,
+                  viewportHeight: constraints.maxHeight,
+                  viewZoneController: _zoneController,
+                );
+                return CustomPaint(
+                  key: ValueKey<String>('diff-moved-block-outlines-$_side'),
+                  painter: _MovedBlockOutlinePainter(
+                    blocks: blocks,
+                    layout: layout,
+                    viewModel: _viewModel,
+                    scrollTop: widget.scroll.scrollTop,
+                    viewportWidth: constraints.maxWidth,
+                    // `contentLeft`: the split gutter (modified pane only), the
+                    // glyph margin lane and the line-number gutter all sit left
+                    // of the text.
+                    contentLeft: widget.gutterWidth +
+                        (widget.glyphMargin ? diffGlyphMarginWidth : 0) +
+                        (widget.showRevertGutterMenu
+                            ? diffGutterMenuWidth
+                            : 0),
+                    // `contentWidth = remainingWidth - minimapWidth`; the port
+                    // has no minimap and the vertical scrollbar is an overlay.
+                    contentWidth: constraints.maxWidth,
+                    activeMove: widget.resolveActiveMovedMove?.call(),
+                    borderColor: widget.theme.moveBorder,
+                    activeBorderColor: widget.theme.moveActiveBorder,
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   /// Model line under the pointer in the split gutter (0-based hover state).
   int? _hoveredModifiedLine;
@@ -858,6 +982,11 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
               ),
             ),
             Positioned.fill(child: _buildBands()),
+            // `diffEditorDecorations.ts` moved branch: the `movedOriginal` /
+            // `movedModified` block decorations, painted as the upstream
+            // `BlockDecorations` rectangle (below the bands so a collapsed band
+            // still wins the hit test, above the text so the outline is visible).
+            _buildMovedBlockOutlines(),
             if (widget.showScrollbars)
               Positioned.fill(
                 child: ClipRect(
@@ -1061,6 +1190,204 @@ class _DiffSpacerPlaceholder extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The `MovedBlockOverlayWidget` caption inside an 18 px moved-block zone.
+///
+/// 1:1: `movedBlocksLinesFeature.ts:297-330` builds
+///
+/// ```ts
+/// h('div.diff-moved-code-block', { style: { marginRight: '4px' } }, [
+///   h('div.text-content@textContent'),
+///   h('div.action-bar@actionBar'),
+/// ])
+/// ```
+///
+/// inside a `div.diff-hidden-lines-widget` root, applies
+/// `paddingRight: layoutInfo.verticalScrollbarWidth`, and pushes the caption
+/// `Action('', text, '', false)` into the action bar with `{ icon: false,
+/// label: true }` — i.e. the caption is a plain action-bar label.
+///
+/// Colours/layout come from `style.css`:
+///
+/// ```css
+/// .monaco-diff-editor .diff-moved-code-block {
+///   display: flex; justify-content: flex-end; margin-top: -4px;
+/// }
+/// .monaco-action-bar .action-label { font-size: 11px; padding: 3px; }
+/// ```
+///
+/// There is **no** background rule for `.diff-moved-code-block` (the ancestor
+/// `.diff-hidden-lines-widget` only sets `width: 100%`), so the caption paints no
+/// background and inherits `.monaco-editor`'s `color:
+/// var(--vscode-editor-foreground)` — the pane's `colors.foreground`. Neither
+/// `peekViewResult.*` nor `diffEditor.unchangedRegion*` participates.
+///
+/// Documented deviations (cosmetic only):
+///  * upstream's `margin-top: -4px` lifts the label out of the 18 px band; the
+///    port centres it vertically in the band instead, which lands the 11 px label
+///    in the same place without a negative offset (a negative offset inside a
+///    clipped zone would cut the glyphs).
+///  * `paddingRight` uses the pane's own vertical scrollbar width
+///    (`_DiffPaneScrollbars.thickness`, 10) rather than upstream's
+///    `layoutInfo.verticalScrollbarWidth` (the `editor.verticalScrollbarSize`
+///    default, 14): the port draws its diff scrollbars as a 10 px overlay, so
+///    padding by 10 is what actually clears them.
+class _DiffMovedBlockCaption extends StatelessWidget {
+  const _DiffMovedBlockCaption({
+    super.key,
+    required this.text,
+    required this.textStyle,
+    required this.foreground,
+  });
+
+  final String text;
+  final TextStyle textStyle;
+  final Color foreground;
+
+  /// `.monaco-action-bar .action-label { font-size: 11px; padding: 3px; }`.
+  static const double fontSize = 11;
+  static const double labelPadding = 3;
+
+  /// `style: { marginRight: '4px' }`.
+  static const double marginRight = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Padding(
+        // `applyStyle(this._nodes.root, { paddingRight: verticalScrollbarWidth })`.
+        padding: const EdgeInsets.only(right: _DiffPaneScrollbars.thickness),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            // `.monaco-action-bar .action-label { padding: 3px; }` plus the
+            // `.diff-moved-code-block { margin-right: 4px }` on the wrapper.
+            padding: const EdgeInsets.fromLTRB(
+              labelPadding,
+              labelPadding,
+              labelPadding + marginRight,
+              labelPadding,
+            ),
+            child: Text(
+              text,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: textStyle.copyWith(
+                fontSize: fontSize,
+                color: foreground,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints the moved-block block decorations (`movedOriginal` / `movedModified`).
+///
+/// 1:1: `viewParts/blockDecorations/blockDecorations.ts` `render`:
+///
+/// ```ts
+/// top = ctx.getVerticalOffsetForLineNumber(decoration.range.startLineNumber, true);
+/// bottom = decoration.range.isEmpty() && !decoration.options.blockDoesNotCollapse
+///   ? ctx.getVerticalOffsetForLineNumber(decoration.range.startLineNumber, false)
+///   : ctx.getVerticalOffsetAfterLineNumber(decoration.range.endLineNumber, true);
+/// const [paddingTop, paddingRight, paddingBottom, paddingLeft] = blockPadding;
+/// block.setLeft(this.contentLeft - paddingLeft);
+/// block.setWidth(this.contentWidth + paddingLeft + paddingRight);
+/// block.setTop(top - ctx.scrollTop - paddingTop);
+/// block.setHeight(bottom - top + paddingTop + paddingBottom);
+/// ```
+///
+/// plus `blockDecorations.css` (`.blockDecorations-block { position: absolute;
+/// box-sizing: border-box; }`) and the `style.css` moved rules
+/// (`border: 2px solid var(--vscode-diffEditor-move-border)` / `.currentMove` →
+/// `--vscode-diffEditor-moveActive-border`).
+///
+/// `box-sizing: border-box` means the 2px border is drawn *inside* the rectangle,
+/// which is what [Canvas.drawRect] with a `strokeWidth` of 2 and a half-pixel
+/// inset does.
+class _MovedBlockOutlinePainter extends CustomPainter {
+  _MovedBlockOutlinePainter({
+    required this.blocks,
+    required this.layout,
+    required this.viewModel,
+    required this.scrollTop,
+    required this.viewportWidth,
+    required this.contentLeft,
+    required this.contentWidth,
+    required this.activeMove,
+    required this.borderColor,
+    required this.activeBorderColor,
+  });
+
+  final List<MovedBlockDecoration> blocks;
+  final ViewLayout layout;
+  final ViewModel viewModel;
+  final double scrollTop;
+  final double viewportWidth;
+  final double contentLeft;
+  final double contentWidth;
+  final MovedText? activeMove;
+
+  /// `diffEditor.move.border` (`#8b8b8b9c`).
+  final Color borderColor;
+
+  /// `diffEditor.moveActive.border` (`#FFA500`), the `.currentMove` outline.
+  final Color activeBorderColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint stroke = Paint()..style = PaintingStyle.stroke;
+    for (final MovedBlockDecoration block in blocks) {
+      final LineRange range = block.range;
+      if (range.isEmpty) continue;
+      final int startView = viewModel.modelToViewLine(range.startLineNumber);
+      final int endView = viewModel.modelToViewLine(
+        range.endLineNumberExclusive - 1,
+      );
+      if (startView <= 0 || endView <= 0) continue;
+      // `BlockDecorations.render` geometry; the model line is mapped to its view
+      // line first because the port's `ViewLayout` is view-space.
+      final Rect? rect = block.rect(
+        lineTop: (int modelLine) =>
+            layout.lineTop(viewModel.modelToViewLine(modelLine)),
+        lineBottom: (int modelLine) => layout.lineBottomIncludingAdjacentZone(
+          viewModel.modelToViewLine(modelLine),
+        ),
+        scrollTop: scrollTop,
+        contentLeft: contentLeft,
+        contentWidth: contentWidth,
+      );
+      if (rect == null) continue;
+      final bool active = activeMove != null && block.move == activeMove;
+      stroke
+        ..color = movedBlockOutlineColor(
+          active: active,
+          moveBorder: borderColor,
+          moveActiveBorder: activeBorderColor,
+        )
+        ..strokeWidth = movedBlockBorderWidth;
+      // `box-sizing: border-box`: inset by half the stroke so the 2px border
+      // stays inside the rectangle.
+      canvas.drawRect(rect.deflate(movedBlockBorderWidth / 2), stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MovedBlockOutlinePainter oldDelegate) =>
+      oldDelegate.blocks != blocks ||
+      oldDelegate.layout != layout ||
+      oldDelegate.scrollTop != scrollTop ||
+      oldDelegate.viewportWidth != viewportWidth ||
+      oldDelegate.contentLeft != contentLeft ||
+      oldDelegate.contentWidth != contentWidth ||
+      oldDelegate.activeMove != activeMove ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.activeBorderColor != activeBorderColor;
 }
 
 class _DiagonalFillPainter extends CustomPainter {

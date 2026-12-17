@@ -98,6 +98,19 @@ class ColorPickerModel extends ChangeNotifier {
   String? _errorText;
   bool _syncingInput = false;
 
+  /// Fired whenever the picked color changes (`ColorPickerModel.onDidChangeColor`).
+  ///
+  /// `SemiCodeEditor` forwards it to the open `ColorPickerSession`
+  /// (`updateColorPresentations`: the labels follow the new color).
+  void Function(MonacoColor color)? onColorChanged;
+
+  /// Fired when a drag on the color body ends (`ColorPickerModel.onColorFlushed`).
+  ///
+  /// Upstream flushes on pointer up only (`colorPickerSaturationBox.ts` /
+  /// `colorPickerStrip.ts`: `POINTER_UP` -> `_onColorFlushed.fire()`), so the
+  /// hover picker writes the document once per gesture instead of per pixel.
+  void Function(MonacoColor color)? onColorFlushed;
+
   /// Original document text covered by [range]; used to guess the format.
   String get originalText => _originalText;
 
@@ -171,6 +184,7 @@ class ColorPickerModel extends ChangeNotifier {
   void resetToOriginal() {
     _color = originalColor;
     _setInputText(presentationLabel(_format));
+    onColorChanged?.call(_color);
     notifyListeners();
   }
 
@@ -179,7 +193,14 @@ class ColorPickerModel extends ChangeNotifier {
     if (color == _color) return;
     _color = color;
     _setInputText(presentationLabel(_format));
+    onColorChanged?.call(_color);
     notifyListeners();
+  }
+
+  /// `ColorPickerModel.flushColor`: announce the current color so the owner can
+  /// write it into the document (upstream fires `onColorFlushed` on pointer up).
+  void flushColor() {
+    onColorFlushed?.call(_color);
   }
 
   /// Current color as upstream `HSVA` components (used by the color body).
@@ -239,6 +260,7 @@ class ColorPickerModel extends ChangeNotifier {
     }
     _errorText = null;
     _color = parsed;
+    onColorChanged?.call(_color);
     notifyListeners();
   }
 
@@ -499,7 +521,12 @@ class ColorPickerOverlay extends StatelessWidget {
           child: GestureDetector(
             key: const ValueKey<String>('monaco-color-original'),
             behavior: HitTestBehavior.opaque,
-            onTap: model.resetToOriginal,
+            // `colorPickerHeader.ts`: `model.color = model.originalColor;
+            // model.flushColor()` — the original color is written immediately.
+            onTap: () {
+              model.resetToOriginal();
+              model.flushColor();
+            },
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: Container(
@@ -554,6 +581,7 @@ class ColorPickerOverlay extends StatelessWidget {
             borderColor: style.border,
             value: 1 - model.hsva.h / 360,
             onChange: (double position) => model.setHue(position * 360),
+            onFlush: model.flushColor,
           ),
           const SizedBox(width: 8),
           _ColorStrip(
@@ -569,6 +597,7 @@ class ColorPickerOverlay extends StatelessWidget {
             borderColor: style.border,
             value: model.hsva.a,
             onChange: model.setOpacity,
+            onFlush: model.flushColor,
           ),
         ],
       ),
@@ -706,6 +735,11 @@ class _SaturationBox extends StatelessWidget {
               _handle(details.localPosition, size),
           onPanUpdate: (DragUpdateDetails details) =>
               _handle(details.localPosition, size),
+          // Upstream flushes on pointer up only (`colorPickerSaturationBox.ts`:
+          // the `POINTER_UP` listener fires `_onColorFlushed`), so the hover
+          // picker writes the document once per gesture.
+          onTapUp: (TapUpDetails details) => model.flushColor(),
+          onPanEnd: (DragEndDetails details) => model.flushColor(),
           child: ClipRect(
             child: Stack(
               children: <Widget>[
@@ -777,6 +811,7 @@ class _ColorStrip extends StatelessWidget {
     required this.borderColor,
     required this.value,
     required this.onChange,
+    required this.onFlush,
   });
 
   final Gradient gradient;
@@ -787,6 +822,9 @@ class _ColorStrip extends StatelessWidget {
 
   /// Receives the new strip position in `[0, 1]` (1 = top).
   final void Function(double value) onChange;
+
+  /// `colorPickerStrip.ts` `onColorFlushed`: fired on pointer up.
+  final VoidCallback onFlush;
 
   void _handle(Offset local, Size size) {
     final double position = 1 - (local.dy / size.height).clamp(0.0, 1.0);
@@ -815,6 +853,9 @@ class _ColorStrip extends StatelessWidget {
               _handle(details.localPosition, size),
           onPanUpdate: (DragUpdateDetails details) =>
               _handle(details.localPosition, size),
+          // `colorPickerStrip.ts` fires `_onColorFlushed` on `POINTER_UP`.
+          onTapUp: (TapUpDetails details) => onFlush(),
+          onPanEnd: (DragEndDetails details) => onFlush(),
           child: Container(
             width: 25,
             decoration: BoxDecoration(

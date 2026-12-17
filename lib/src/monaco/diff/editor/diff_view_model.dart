@@ -248,12 +248,22 @@ class DiffModel {
     this.modifiedSource,
     this.rows,
     this.changes,
+    this.moves,
   );
 
   final List<String> originalSource;
   final List<String> modifiedSource;
   final List<DiffRow> rows;
   final List<DetailedLineRangeMapping> changes;
+
+  /// Moved text blocks (`DiffState.movedTexts` upstream), in original →
+  /// modified direction.
+  ///
+  /// Empty unless [compute] was called with `computeMoves: true`, which mirrors
+  /// `diffEditorOptions.ts`'s `showMoves` derived flag
+  /// (`experimental.showMoves && renderSideBySide`) flowing into
+  /// `diffEditorViewModel.ts`'s `computeMoves`.
+  final List<MovedText> moves;
 
   /// Runs the diff algorithm and aligns the two sides.
   ///
@@ -263,12 +273,17 @@ class DiffModel {
   /// `LegacyLinesDiffComputer`, `advanced` → `DefaultLinesDiffComputer`,
   /// `advanced-external` / `advanced-wasm` → the port's documented fallback to
   /// `DefaultLinesDiffComputer` (see `LinesDiffComputers`).
+  ///
+  /// [computeMoves] is upstream `diffEditorOptions.ts` `showMoves` (derived as
+  /// `experimental.showMoves && renderSideBySide`): it feeds the lines diff
+  /// computer's `computeMoves` option and fills [moves].
   factory DiffModel.compute({
     required List<String> originalLines,
     required List<String> modifiedLines,
     bool ignoreTrimWhitespace = true,
     int maxComputationTimeMs = 5000,
     DiffAlgorithm diffAlgorithm = DiffAlgorithm.advanced,
+    bool computeMoves = false,
   }) {
     final LinesDiff diff = LinesDiffComputers.resolve(diffAlgorithm)
         .computeDiff(
@@ -277,7 +292,7 @@ class DiffModel {
           ILinesDiffComputerOptions(
             ignoreTrimWhitespace: ignoreTrimWhitespace,
             maxComputationTimeMs: maxComputationTimeMs,
-            computeMoves: false,
+            computeMoves: computeMoves,
             extendToSubwords: false,
           ),
         );
@@ -341,7 +356,13 @@ class DiffModel {
       if (m != null) modified++;
     }
 
-    return DiffModel._(originalLines, modifiedLines, rows, diff.changes);
+    return DiffModel._(
+      originalLines,
+      modifiedLines,
+      rows,
+      diff.changes,
+      diff.moves,
+    );
   }
 
   /// The collapsible unchanged runs of [rows] for the current collapse

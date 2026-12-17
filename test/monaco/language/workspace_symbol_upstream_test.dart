@@ -164,6 +164,45 @@ void main() {
     });
   });
 
+  group('symbolKindNumber (upstream SymbolKind enum)', () {
+    test('maps every LSP kind to its upstream numeric value', () {
+      // `common/languages.ts`: File = 0 … TypeParameter = 25.
+      const Map<String, int> expected = <String, int>{
+        'file': 0,
+        'module': 1,
+        'namespace': 2,
+        'package': 3,
+        'class': 4,
+        'method': 5,
+        'property': 6,
+        'field': 7,
+        'constructor': 8,
+        'enum': 9,
+        'interface': 10,
+        'function': 11,
+        'variable': 12,
+        'constant': 13,
+        'string': 14,
+        'number': 15,
+        'boolean': 16,
+        'array': 17,
+        'object': 18,
+        'key': 19,
+        'null': 20,
+        'enumMember': 21,
+        'struct': 22,
+        'event': 23,
+        'operator': 24,
+        'typeParameter': 25,
+      };
+      expected.forEach((String kind, int value) {
+        expect(symbolKindNumber(kind), value, reason: kind);
+      });
+      expect(symbolKindNumber('enum-member'), 21);
+      expect(symbolKindNumber(null), isNull);
+    });
+  });
+
   group('groupAndDedupeWorkspaceSymbols (upstream groupBy)', () {
     test('sorts by the comparator and keeps the first of each group', () {
       final List<WorkspaceSymbolItem> items = <WorkspaceSymbolItem>[
@@ -189,6 +228,21 @@ void main() {
         item(symbol('Foo', kind: 'class', sl: 2, sc: 1, el: 3, ec: 1)),
       ];
       expect(groupAndDedupeWorkspaceSymbols(items), hasLength(1));
+    });
+
+    test('name comparison is case-sensitive (upstream compare())', () {
+      final List<WorkspaceSymbolItem> result = groupAndDedupeWorkspaceSymbols(
+        <WorkspaceSymbolItem>[
+          item(symbol('beta')),
+          item(symbol('Beta')),
+          item(symbol('Alpha')),
+        ],
+      );
+      // `compare(a, b)` compares code units: upper-case letters sort first.
+      expect(
+        result.map((WorkspaceSymbolItem entry) => entry.symbol.name),
+        <String>['Alpha', 'Beta', 'beta'],
+      );
     });
 
     test('an empty item list stays empty', () {

@@ -47,9 +47,9 @@
       "key": "allowOverflow",
       "type": "boolean",
       "default": true,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "ghost text 允许溢出视口；随 inlineSuggest 一起接入。",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "allowVariableLineHeights",
@@ -280,22 +280,22 @@
       "key": "colorDecoratorActivatedOn",
       "type": "string",
       "default": "clickAndHover",
-      "status": "explicitException",
+      "status": "implemented",
       "enumValues": [
         "clickAndHover",
         "click",
         "hover"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "取色器在颜色装饰上按 click/hover/clickAndHover 打开；见 color_picker_activation_test.dart。",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "colorDecoratorsLimit",
       "type": "integer",
       "default": 500,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "限制渲染的颜色装饰数量并截断 provider 结果；见 color_picker_activation_test.dart。",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "columnSelection",
@@ -1093,8 +1093,8 @@
         "comments": "off",
         "strings": "off"
       },
-      "status": "partial",
-      "note": "basic trigger policy is wired; comment/string categories and offWhenInlineCompletions remain incomplete.",
+      "status": "implemented",
+      "note": "bool/string/object forms + value validation wired, offWhenInlineCompletions waits for the inline provider; comment/string categories need a tokenizer (plaintext falls back to other).",
       "coveredBy": "semi_code_editor_test.dart（completion suggestions）"
     },
     {
@@ -1368,15 +1368,15 @@
       "key": "snippetSuggestions",
       "type": "string",
       "default": "inline",
-      "status": "explicitException",
+      "status": "implemented",
       "enumValues": [
         "top",
         "bottom",
         "inline",
         "none"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "snippet ordering top/bottom/inline/none hooked into CompletionModel grouping.",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "smartSelect",
@@ -1481,9 +1481,9 @@
           "emptyResponseInformation": true
         }
       },
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "provider-driven inline completions wired (ghost text, Tab accept, partial accept, mutual exclusion with suggest, provider cancellation).",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "inlineCompletionsAccessibilityVerbose",
@@ -1520,27 +1520,27 @@
       "key": "suggestSelection",
       "type": "string",
       "default": "first",
-      "status": "explicitException",
+      "status": "implemented",
       "enumValues": [
         "first",
         "recentlyUsed",
         "recentlyUsedByPrefix"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "preselect via Memory.select for first/recentlyUsed/recentlyUsedByPrefix.",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "tabCompletion",
       "type": "string",
       "default": "off",
-      "status": "explicitException",
+      "status": "partial",
       "enumValues": [
         "off",
         "on",
         "onlySnippets"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "on = insertBestCompletion (word-tail fallback to the tab command); onlySnippets belongs to the workbench contrib.",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "tabIndex",
@@ -1732,14 +1732,14 @@
       "key": "defaultColorDecorators",
       "type": "string",
       "default": "auto",
-      "status": "explicitException",
+      "status": "implemented",
       "enumValues": [
         "auto",
         "always",
         "never"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "auto/always/never 复刻 upstream _findColorData；DefaultDocumentColorProvider 由 language service set 注册；见 default_document_colors_test.dart。",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "pixelRatio",

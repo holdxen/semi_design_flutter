@@ -24,10 +24,13 @@
 //                                                   contrastBorder
 //
 // `diffEditor.move.border` (#8b8b8b9c) and `diffEditor.moveActive.border`
-// (#FFA500) are *not* resolved here: their only consumers are the moved-block
-// decorations and the moved-blocks connector overlay
-// (`MovedBlocksLinesFeature` / `diffEditorDecorations.ts`), which this port does
-// not render yet (audit D2-02). They become live when that feature is ported.
+// (#FFA500) are resolved as [SemiDiffTheme.moveBorder] /
+// [SemiDiffTheme.moveActiveBorder]; their consumers are the moved-blocks
+// connector overlay (`movedBlocksLinesFeature.ts` `.moved-blocks-lines
+// path` / `.arrow`) and the moved-block block decorations
+// (`diffEditorDecorations.ts` `.movedOriginal` / `.movedModified`, plus
+// `.currentMove` for the active move). No `diffEditorOverview.*` or
+// `diffEditor.unchangedRegion*` key participates in either feature.
 //
 // The line/text colours keep their alpha so the glyphs stay readable.
 
@@ -52,6 +55,8 @@ class SemiDiffTheme {
     required this.border,
     this.insertedTextBorder,
     this.removedTextBorder,
+    this.moveBorder = const Color(0x8B8B8B9C),
+    this.moveActiveBorder = const Color(0xFFFFA500),
   });
 
   /// `diffEditor.insertedLineBackground`.
@@ -106,6 +111,17 @@ class SemiDiffTheme {
   /// outline in high-contrast themes (`hcDark: #33ff2eff`, `hcLight: #374E06`).
   /// `null` here means "no outline".
   final Color? insertedTextBorder;
+
+  /// `diffEditor.move.border` (`editorColorRegistry` `diffEditorMoveBorder`,
+  /// default `#8b8b8b9c`): the moved-blocks connector line and arrow.
+  ///
+  /// 1:1: `movedBlocksLinesFeature.ts` draws the SVG path/arrow in this colour;
+  /// `.currentMove` switches to [moveActiveBorder].
+  final Color moveBorder;
+
+  /// `diffEditor.moveActive.border` (`#FFA500`): the connector of the move the
+  /// cursor is currently inside (`MovedBlocksLinesFeature` `.currentMove`).
+  final Color moveActiveBorder;
 
   /// `diffEditor.removedTextBorder`: outline around removed text and lines.
   ///
@@ -212,6 +228,8 @@ class SemiDiffTheme {
         'diffEditor.insertedTextBorder',
       ),
       removedTextBorder: _optionalColor(theme, 'diffEditor.removedTextBorder'),
+      moveBorder: c('diffEditor.move.border', base.moveBorder),
+      moveActiveBorder: c('diffEditor.moveActive.border', base.moveActiveBorder),
     );
   }
 

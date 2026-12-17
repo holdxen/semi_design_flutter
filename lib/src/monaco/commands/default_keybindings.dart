@@ -916,6 +916,87 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editor.action.goToReferences',
     'editorTextFocus && editorHasReferenceProvider',
   );
+
+  // References peek (`contrib/gotoSymbol/browser/peek/referencesController.ts`
+  // + `contrib/gotoSymbol/browser/symbolNavigation.ts`).
+  //
+  // Upstream chords (all folded onto the action/command precondition, as
+  // VS Code does for `EditorAction`/`EditorCommand`):
+  //   * goToNextReference      — F4, secondary F12
+  //     (`referenceSearchVisible || inPeekEditor`, weight
+  //     `EditorContrib - 10` = 90);
+  //   * goToPreviousReference  — Shift+F4, secondary Shift+F12 (same when and
+  //     weight);
+  //   * closeReferenceSearch   — Escape, secondary Shift+Escape
+  //     (`referenceSearchVisible && !config.editor.stablePeek`, weight
+  //     `WorkbenchContrib + 50` = 250);
+  //   * editor.gotoNextSymbolFromResult        — F12 (`hasSymbols`, weight
+  //     `EditorContrib` = 100);
+  //   * editor.gotoNextSymbolFromResult.cancel — Escape (`hasSymbols`, same
+  //     weight).
+  //
+  // The port keeps the same relative ordering with its 1000-based contrib
+  // weights: `EditorContrib` is 1100, so `EditorContrib - 10` is 1090 and the
+  // higher `WorkbenchContrib + 50` Escape rule sits above every other Escape
+  // rule in this file (the marker navigation rule uses 1150, the linked
+  // editing cancel 1200 and the inline message 1300).
+  //
+  // Upstream's `secondary` chords become separate rules with the same `when`
+  // and weight because [KeybindingRule] has no secondary list.
+  //
+  // `editor.action.referenceSearch.trigger` (Peek References) has **no**
+  // default keybinding upstream — it only lives in the
+  // `MenuId.EditorContextPeek` menu — and neither do the argument-only
+  // `editor.action.findReferences` / `goToLocations` / `peekLocations`
+  // commands, so no rule is added for them.
+  addWhen(
+    _c(EditorKey.f4),
+    'goToNextReference',
+    'referenceSearchVisible',
+    weight: 1090,
+  );
+  addWhen(
+    _c(EditorKey.f12),
+    'goToNextReference',
+    'referenceSearchVisible',
+    weight: 1090,
+  );
+  addWhen(
+    _c(EditorKey.f4, shift: true),
+    'goToPreviousReference',
+    'referenceSearchVisible',
+    weight: 1090,
+  );
+  addWhen(
+    _c(EditorKey.f12, shift: true),
+    'goToPreviousReference',
+    'referenceSearchVisible',
+    weight: 1090,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'closeReferenceSearch',
+    'referenceSearchVisible',
+    weight: 1400,
+  );
+  addWhen(
+    _c(EditorKey.escape, shift: true),
+    'closeReferenceSearch',
+    'referenceSearchVisible',
+    weight: 1400,
+  );
+  addWhen(
+    _c(EditorKey.f12),
+    'editor.gotoNextSymbolFromResult',
+    'hasSymbols',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'editor.gotoNextSymbolFromResult.cancel',
+    'hasSymbols',
+    weight: 1100,
+  );
   addWhen(
     _c(EditorKey.f2),
     'editor.action.rename',

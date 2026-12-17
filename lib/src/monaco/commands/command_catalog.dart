@@ -156,6 +156,59 @@ abstract final class MonacoViewCommands {
   static const String peekDefinition = 'editor.action.peekDefinition';
   static const String goToReferences = 'editor.action.goToReferences';
   static const String peekReferences = 'editor.action.referenceSearch.trigger';
+
+  // --- references peek / generic goto-symbol command family ---------------
+  //
+  // Upstream sources (VS Code `bfbf12b35b9`):
+  //   * `contrib/gotoSymbol/browser/goToCommands.ts`:
+  //       - `editor.action.referenceSearch.trigger` (PeekReferencesAction,
+  //         already [peekReferences] above; no default keybinding, only the
+  //         `MenuId.EditorContextPeek` menu item);
+  //       - `editor.action.findReferences`, `editor.action.goToLocations`,
+  //         `editor.action.peekLocations` — `CommandsRegistry` commands that
+  //         take (uri, position, locations, multiple, …) arguments;
+  //   * `contrib/gotoSymbol/browser/peek/referencesController.ts`:
+  //       - `closeReferenceSearch` (+ alias `closeReferenceSearchEditor`),
+  //       - `goToNextReference` / `goToPreviousReference`;
+  //   * `contrib/gotoSymbol/browser/symbolNavigation.ts`:
+  //       - `editor.gotoNextSymbolFromResult`,
+  //       - `editor.gotoNextSymbolFromResult.cancel`.
+  //
+  // These ids are deliberately **not** part of [allIds]: `allIds` is the set
+  // `SemiCodeEditor` registers on its controller, and these commands need the
+  // host to provide the references-peek session (a `ReferencesModel`, the peek
+  // widget's navigation state and the location-opening callback). Registering
+  // them from the widget would install no-op handlers. The host registers them
+  // through `MonacoEditorController.registerCommand` and drives
+  // `ReferencePeekController` (`editor_view/reference_peek_widget.dart`).
+  static const String findReferences = 'editor.action.findReferences';
+  static const String goToLocations = 'editor.action.goToLocations';
+  static const String peekLocations = 'editor.action.peekLocations';
+  static const String closeReferenceSearch = 'closeReferenceSearch';
+  static const String goToNextReference = 'goToNextReference';
+  static const String goToPreviousReference = 'goToPreviousReference';
+  static const String gotoNextSymbolFromResult =
+      'editor.gotoNextSymbolFromResult';
+  static const String gotoNextSymbolFromResultCancel =
+      'editor.gotoNextSymbolFromResult.cancel';
+
+  /// The references-peek command family (see the field docs above).
+  ///
+  /// Kept separate from [allIds] because the host owns their handlers; they
+  /// still have quick-command metadata in `MonacoCommandCatalog.builtIn` and
+  /// default keybindings in `default_keybindings.dart`.
+  static const List<String> referencePeekIds = <String>[
+    peekReferences,
+    findReferences,
+    goToLocations,
+    peekLocations,
+    closeReferenceSearch,
+    goToNextReference,
+    goToPreviousReference,
+    gotoNextSymbolFromResult,
+    gotoNextSymbolFromResultCancel,
+  ];
+
   static const String showContextMenu = 'editor.action.showContextMenu';
   static const String rename = 'editor.action.rename';
   static const String gotoLine = 'editor.action.gotoLine';
@@ -2218,6 +2271,108 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Peek',
         '查看引用',
         '预览引用',
+      ],
+    ),
+    // `contrib/gotoSymbol/browser/goToCommands.ts` generic location commands.
+    // `editor.action.goToLocations` and `editor.action.peekLocations` are
+    // `CommandsRegistry` commands (not editor actions), so they have no title,
+    // no precondition and no keybinding upstream; the palette still lists them
+    // but they need a (uri, position, locations, multiple) argument, so they
+    // stay hidden from quick access like the other argument-only commands.
+    _d(
+      MonacoViewCommands.goToLocations,
+      '跳转到位置',
+      _nav,
+      aliases: <String>['Go to Locations', 'Go to Location', '跳转位置'],
+      showInQuickAccess: false,
+    ),
+    _d(
+      MonacoViewCommands.peekLocations,
+      '查看位置',
+      _nav,
+      aliases: <String>['Peek Locations', 'Peek Location', '查看位置'],
+      showInQuickAccess: false,
+    ),
+    // `editor.action.findReferences` — the `CommandsRegistry` variant of the
+    // references search that takes an explicit (uri, position) argument.
+    _d(
+      MonacoViewCommands.findReferences,
+      '查找引用',
+      _nav,
+      aliases: <String>[
+        'Find References',
+        'Find All References',
+        '查找引用',
+        '查找所有引用',
+      ],
+      showInQuickAccess: false,
+    ),
+    // `contrib/gotoSymbol/browser/peek/referencesController.ts`:
+    //   * closeReferenceSearch — Escape / Shift+Escape while the references
+    //     peek is visible (precondition `referenceSearchVisible`, see
+    //     `language/navigation.dart`'s
+    //     `referenceSearchVisibleContextKey`);
+    //   * goToNextReference / goToPreviousReference — F4 / Shift+F4 while the
+    //     peek is visible (upstream `referenceSearchVisible || inPeekEditor`;
+    //     the port has no embedded peek editor, so the visible key is enough).
+    _d(
+      MonacoViewCommands.closeReferenceSearch,
+      '关闭引用搜索',
+      _nav,
+      when: 'referenceSearchVisible',
+      aliases: <String>[
+        'Close Reference Search',
+        'Close Peek References',
+        '关闭引用搜索',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.goToNextReference,
+      '转到下一个引用',
+      _nav,
+      when: 'referenceSearchVisible',
+      aliases: <String>[
+        'Go to Next Reference',
+        'Next Reference',
+        '下一个引用',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.goToPreviousReference,
+      '转到上一个引用',
+      _nav,
+      when: 'referenceSearchVisible',
+      aliases: <String>[
+        'Go to Previous Reference',
+        'Previous Reference',
+        '上一个引用',
+      ],
+    ),
+    // `contrib/gotoSymbol/browser/symbolNavigation.ts`:
+    //   * editor.gotoNextSymbolFromResult — F12 while `hasSymbols`
+    //     (`SymbolNavigationAction` "goto" results awaiting keyboard
+    //     confirmation);
+    //   * editor.gotoNextSymbolFromResult.cancel — Escape while `hasSymbols`.
+    _d(
+      MonacoViewCommands.gotoNextSymbolFromResult,
+      '跳转到下一个符号结果',
+      _nav,
+      when: 'hasSymbols',
+      aliases: <String>[
+        'Go to Next Symbol From Result',
+        'Next Symbol From Result',
+        '下一个符号结果',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.gotoNextSymbolFromResultCancel,
+      '取消符号结果导航',
+      _nav,
+      when: 'hasSymbols',
+      aliases: <String>[
+        'Cancel Go to Next Symbol From Result',
+        'Cancel Symbol Navigation',
+        '取消符号结果导航',
       ],
     ),
     // `contrib/contextmenu/browser/contextmenu.ts` — no precondition upstream.

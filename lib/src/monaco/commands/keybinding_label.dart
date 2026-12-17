@@ -174,6 +174,8 @@ String _keyLabel(EditorKey key) {
       return 'F2';
     case EditorKey.f3:
       return 'F3';
+    case EditorKey.f4:
+      return 'F4';
     case EditorKey.f7:
       return 'F7';
     case EditorKey.f8:

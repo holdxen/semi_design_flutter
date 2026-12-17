@@ -31,6 +31,7 @@ import '../language/folding_range.dart';
 import '../language/formatting.dart';
 import '../language/hover.dart';
 import '../language/inlay_hint.dart';
+import '../language/language_features.dart' show MonacoDisposable;
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
@@ -50,6 +51,12 @@ import '../lsp/features/lsp_language_feature_binding.dart';
 /// with code that predates the runtime. [markerService] is the single
 /// `MarkerService` that JSON diagnostics (`builtin:json` / `builtin:jsonc`) and
 /// LSP diagnostics (`lsp:<clientId>`) write to.
+///
+/// The set also installs the built-in default document color provider, like
+/// upstream `DefaultDocumentColorProviderFeature`
+/// (`colorProvider.register('*', new DefaultDocumentColorProvider(...))`, wired
+/// by `colorPickerContribution.ts`). The registration is released by
+/// [dispose].
 class MonacoLanguageServiceSet {
   MonacoLanguageServiceSet({
     MarkerService? markerService,
@@ -104,7 +111,30 @@ class MonacoLanguageServiceSet {
            rangeSemanticTokens ?? DocumentRangeSemanticTokensService(),
        documentColors = documentColors ?? DocumentColorService(),
        linkedEditing = linkedEditing ?? LinkedEditingRangeService(),
-       workspaceSymbols = workspaceSymbols ?? WorkspaceSymbolService();
+       workspaceSymbols = workspaceSymbols ?? WorkspaceSymbolService() {
+    _defaultDocumentColorRegistration = this.documentColors
+        .registerDefaultDocumentColorProvider();
+  }
+
+  MonacoDisposable? _defaultDocumentColorRegistration;
+  bool _disposed = false;
+
+  /// Whether [dispose] has run.
+  bool get isDisposed => _disposed;
+
+  /// Releases the registrations this set installed itself.
+  ///
+  /// Only the built-in default document color provider is owned by the set
+  /// (upstream `DefaultDocumentColorProviderFeature` is registered by the
+  /// colorPicker contribution, once per editor, not by a language mode); every
+  /// other provider is registered by a language mode or an LSP binding that
+  /// disposes its own registrations. Calling it twice is harmless.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _defaultDocumentColorRegistration?.call();
+    _defaultDocumentColorRegistration = null;
+  }
 
   /// Diagnostics sink shared by built-in JSON and every attached LSP client.
   final MarkerService markerService;

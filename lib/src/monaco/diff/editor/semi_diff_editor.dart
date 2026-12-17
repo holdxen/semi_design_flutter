@@ -110,6 +110,8 @@ import 'diff_editor_options.dart';
 import 'diff_editor_model_state.dart';
 import 'diff_editor_pane.dart' hide diffSignColumnWidth;
 import 'diff_editor_view_zones.dart';
+import 'diff_moved_blocks.dart';
+import 'diff_moved_blocks_overlay.dart';
 import 'diff_revert.dart'
     show
         DiffRevertEdit,
@@ -121,6 +123,7 @@ import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
 import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';
+import '../lines_diff_computer.dart' show MovedText;
 import 'diff_view_model.dart';
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
@@ -158,6 +161,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.showOverviewRuler = true,
     this.renderOverviewRuler,
     this.showEmptyDecorations = true,
+    this.showMoves = false,
     this.renderSideBySide = true,
     this.renderSideBySideInlineBreakpoint = 900,
     this.useInlineViewWhenSpaceIsLimited = true,
@@ -256,6 +260,15 @@ class SemiDiffEditor extends StatefulWidget {
   /// when it is off. The port paints the existing 2px `anchor` bar for the empty
   /// range (see `DiffModel._addInline` for the geometry deviation).
   final bool showEmptyDecorations;
+
+  /// 1:1: `diffEditor.experimental.showMoves` (default `false`).
+  ///
+  /// Upstream derives `showMoves = experimental.showMoves && renderSideBySide`
+  /// (`diffEditorOptions.ts`) and feeds it to the diff computation
+  /// (`diffEditorViewModel.ts` `computeMoves`); `movedBlocksLinesFeature.ts`
+  /// then draws one connector per `MovedText`. When off, the diff computer does
+  /// not even look for moves.
+  final bool showMoves;
 
   /// 1:1: `diffEditor.renderSideBySide` (default `true`).
   ///
@@ -567,6 +580,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// Whether the modified pane has focus (`modifiedEditor.hasTextFocus()`, the
   /// precondition of `revertFocusedRangeMappings()`).
   bool _modifiedPaneFocused = false;
+
+  /// Whether the original pane has focus.
+  ///
+  /// `setActiveMovedTextFromCursor` tracks the **last changed** editor
+  /// (`lastChangedEditor`), which starts as `'modified'`; a side is therefore
+  /// only authoritative once it actually reported focus.
+  bool _originalPaneFocused = false;
 
   /// Symbol-derived breadcrumbs loaded from [SemiDiffEditor.symbolProvider] /
   /// [SemiDiffEditor.symbolService], or from the global
@@ -1203,6 +1223,14 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
       diffAlgorithm: widget.diffAlgorithm,
+      // `diffEditorOptions.ts` derives `showMoves = experimental.showMoves &&
+      // renderSideBySide` and `diffEditorViewModel.ts` forwards it as
+      // `computeMoves`. Upstream computes the diff in a worker when the models
+      // change, so a width-driven layout switch does not re-run the computer;
+      // the port therefore computes moves whenever the option is on (a cheap
+      // extra pass) and only *renders* them in the side-by-side layout, which
+      // keeps the data available across a resize without recomputing the diff.
+      computeMoves: widget.showMoves,
     );
     _changeIndex = -1;
     _viewerVisible = false;
@@ -1256,6 +1284,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
       compactMode: widget.compactMode,
+      movedBlocks: _movedBlockPlaceholders(),
     );
     _originalProjection = projections.original;
     _modifiedProjection = projections.modified;
@@ -2028,6 +2057,83 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     );
   }
 
+  /// Upstream `MovedBlocksLinesFeature` geometry for the current frame.
+  ///
+  /// Line tops are derived from the same fixed line height the panes use
+  /// (`EditorLineMetrics.lineHeight`) and the shared scroll offset, which is the
+  /// port's equivalent of `editor.getTopForLineNumber(line, true)` +
+  /// `editor.getScrollTop()`.
+  MovedBlocksGeometry? _movedBlocksGeometry() {
+    if (!widget.showMoves || !_layout.renderSideBySide) return null;
+    final List<MovedText> moves = _model.moves;
+    if (moves.isEmpty) return null;
+    final double lineHeight = _metrics.lineHeight;
+    double top(int line) => (line - 1) * lineHeight;
+    return MovedBlocksGeometry.compute(
+      moves: moves,
+      originalLineTop: top,
+      modifiedLineTop: top,
+      originalScrollTop: _scroll.scrollTop,
+      modifiedScrollTop: _scroll.scrollTop,
+      // `infoOrig.verticalScrollbarWidth` / `infoMod.contentLeft`: the port's
+      // pane gutter is the line-number gutter plus the 16px glyph lane, and the
+      // vertical scrollbar is the editor view's 14px default.
+      originalVerticalScrollbarWidth: 14,
+      modifiedContentLeft: _gutterWidth() + diffGlyphMarginWidth,
+      rectWidth: _gutterWidth() + diffGlyphMarginWidth,
+    );
+  }
+
+  /// `setActiveMovedTextFromCursor` (`movedBlocksLinesFeature.ts:215-245`):
+  /// the move whose range on the last focused side contains the cursor line.
+  ///
+  /// 1:1: upstream keeps `let lastChangedEditor: 'original' | 'modified' =
+  /// 'modified'` — the **modified** side is the default until one of the two
+  /// editors reports focus — and then looks the cursor line up in that side's
+  /// `lineRangeMapping`. The port starts with [_modifiedPaneFocused] `false`, so
+  /// the default has to be spelled out here instead of deriving the side from
+  /// the focus flag alone.
+  MovedText? _activeMovedText() {
+    if (!widget.showMoves) return null;
+    final List<MovedText> moves = _model.moves;
+    if (moves.isEmpty) return null;
+    final bool isOriginal = _originalPaneFocused && !_modifiedPaneFocused;
+    final MonacoEditorController controller =
+        isOriginal ? _originalController! : _modifiedController!;
+    return activeMovedTextAt(
+      moves: moves,
+      lineNumber: controller.primarySelection.getPosition().lineNumber,
+      isOriginal: isOriginal,
+    );
+  }
+
+  /// 1:1: `applyViewZones` for the moved-block placeholders: an 18px zone right
+  /// before each moved range on both sides.
+  ///
+  /// Gate: upstream derives `showMoves = experimental.showMoves &&
+  /// renderSideBySide`, but the projections are built from the diff model before
+  /// the width (and therefore the effective layout) is known — the first build
+  /// has no measured width at all. The port therefore builds the placeholders
+  /// whenever the option is on (exactly like [DiffModel]'s `computeMoves`) and
+  /// lets the layout gate them: only `_buildSideBySide` instantiates
+  /// `DiffEditorPane`, which is the only consumer of the projections, so an
+  /// inline layout never materialises a moved-block zone.
+  List<MovedBlockPlaceholder> _movedBlockPlaceholders() {
+    if (!widget.showMoves) {
+      return const <MovedBlockPlaceholder>[];
+    }
+    return <MovedBlockPlaceholder>[
+      for (final MovedText move in _model.moves)
+        MovedBlockPlaceholder(
+          move: move,
+          originalAfterModelLine:
+              move.lineRangeMapping.original.startLineNumber - 1,
+          modifiedAfterModelLine:
+              move.lineRangeMapping.modified.startLineNumber - 1,
+        ),
+    ];
+  }
+
   Widget _buildSideBySide(
     SemiDiffTheme diffTheme,
     double gutterWidth,
@@ -2082,6 +2188,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             !widget.renderGutterMenu;
         final bool showRevertGutterMenu =
             widget.renderGutterMenu && modifiedWritable;
+        // `setActiveMovedTextFromCursor` (`movedBlocksLinesFeature.ts:215-245`):
+        // the move the last focused pane's cursor sits in. Both the connector
+        // overlay (`.currentMove` path/arrow) and the block decorations
+        // (`movedOriginal.currentMove` / `movedModified.currentMove`) read it.
+        final MovedText? activeMovedMove = _activeMovedText();
         Widget pane({required bool isOriginal}) => DiffEditorPane(
           controller: isOriginal ? originalController : modifiedController,
           document:
@@ -2129,25 +2240,48 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           onRevertHunk: isOriginal ? null : _revertHunk,
           onRevertSelection: isOriginal ? null : _revertRangeMappings,
           onFocusChanged: isOriginal
-              ? null
+              ? (bool hasFocus) => _originalPaneFocused = hasFocus
               : (bool hasFocus) => _modifiedPaneFocused = hasFocus,
+          resolveActiveMovedMove: () => _activeMovedText(),
         );
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        final MovedBlocksGeometry? movedGeometry = _movedBlocksGeometry();
+        return Stack(
           children: <Widget>[
-            SizedBox(width: sashLeft, child: pane(isOriginal: true)),
-            _buildSash(diffTheme, contentWidth, sashLeft),
-            SizedBox(width: modifiedWidth, child: pane(isOriginal: false)),
-            if (rulerWidth > 0)
-              SizedBox(
-                width: rulerWidth,
-                child: DiffOverviewRuler(
-                  rows: rows.rows,
-                  metrics: _metrics,
-                  scroll: _scroll,
-                  theme: diffTheme,
-                  background: widget.theme.colors.background,
-                  foreground: widget.theme.colors.foreground,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                SizedBox(width: sashLeft, child: pane(isOriginal: true)),
+                _buildSash(diffTheme, contentWidth, sashLeft),
+                SizedBox(width: modifiedWidth, child: pane(isOriginal: false)),
+                if (rulerWidth > 0)
+                  SizedBox(
+                    width: rulerWidth,
+                    child: DiffOverviewRuler(
+                      rows: rows.rows,
+                      metrics: _metrics,
+                      scroll: _scroll,
+                      theme: diffTheme,
+                      background: widget.theme.colors.background,
+                      foreground: widget.theme.colors.foreground,
+                    ),
+                  ),
+              ],
+            ),
+            // `MovedBlocksLinesFeature`: the connector SVG sits right after the
+            // original pane's scrollbar and spans the gap to the modified
+            // pane's content, so it is positioned at `sashLeft - 14` and sized
+            // to the computed width.
+            if (movedGeometry != null)
+              Positioned(
+                left: sashLeft - 14,
+                top: 0,
+                bottom: 0,
+                width: movedGeometry.width,
+                child: DiffMovedBlocksLines(
+                  geometry: movedGeometry,
+                  borderColor: diffTheme.moveBorder,
+                  activeBorderColor: diffTheme.moveActiveBorder,
+                  activeMove: activeMovedMove,
                 ),
               ),
           ],

@@ -34,13 +34,19 @@
 //     (`new PlaceholderViewZone(d, compactControl ? 40 : 24)`);
 //   * **model decorations** — `diffEditorDecorations.ts` decorates the mappings'
 //     model ranges directly (`m.lineRangeMapping.original/modified`,
-//     `m.lineRangeMapping.innerChanges`), never display rows.
+//     `m.lineRangeMapping.innerChanges`), never display rows;
+//   * **moved-block data** (`features/movedBlocksLinesFeature.ts` +
+//     `diffEditorDecorations.ts` moved branch) — one 18 px
+//     `PlaceholderViewZone(startLineNumber - 1, 18)` per side per `MovedText`
+//     carrying the `MovedBlockOverlayWidget` caption, plus one
+//     `blockClassName: 'movedOriginal'/'movedModified'` block decoration per side
+//     (see [DiffMovedBlockZone] and [MovedBlockDecoration]).
 //
 // This file is the port's equivalent: it turns a [DiffModel] plus the collapse /
 // reveal state into the per-pane data an editor-backed `DiffEditorPane` needs:
-// spacer zones, hidden ranges, band zones, model-space decorations and the margin
-// sign lines. It is pure data (no widgets), so it can be tested without a
-// `WidgetTester`.
+// spacer zones, hidden ranges, band zones, moved-block zones/decorations,
+// model-space decorations and the margin sign lines. It is pure data (no
+// widgets), so it can be tested without a `WidgetTester`.
 //
 // Units note: upstream works in pixels (`modifiedHeightInPx`); the port's panes use
 // one fixed [lineHeight] for every row (`allowVariableLineHeights: false` upstream
@@ -53,6 +59,7 @@ import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../line_range.dart';
 import '../range_mapping.dart';
+import 'diff_moved_blocks.dart';
 import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';
 import 'diff_view_model.dart';
@@ -122,6 +129,68 @@ class DiffBandZone {
       'DiffBandZone(after: $afterModelLine, height: $heightPx, band: $band)';
 }
 
+/// One moved-block placeholder zone plus the caption it renders.
+///
+/// 1:1: `movedBlocksLinesFeature.ts` adds one
+/// `new PlaceholderViewZone(constObservable(startLineNumber - 1), 18)` per side
+/// and hosts a `MovedBlockOverlayWidget` (`ViewZoneOverlayWidget`) inside it:
+///
+/// ```ts
+/// const movedBlockViewZones = derived(reader => d.movedTexts.map(move => ({
+///   move,
+///   original: new PlaceholderViewZone(constObservable(move.lineRangeMapping.original.startLineNumber - 1), 18),
+///   modified: new PlaceholderViewZone(constObservable(move.lineRangeMapping.modified.startLineNumber - 1), 18),
+/// })));
+/// ```
+///
+/// The port's `ViewZoneKind` lives in `editor_view/view_zones.dart` (outside this
+/// task's write scope), so the zone is declared as [ViewZoneKind.custom] with the
+/// stable id prefix [diffMovedBlockZoneIdPrefix] and this record as its payload;
+/// `DiffEditorPane` builds the caption from it. Behaviour is identical: an 18 px
+/// zone anchored after `startLineNumber - 1`, `showInHiddenAreas: true`
+/// (`PlaceholderViewZone` sets it), no mouse capture (upstream's
+/// `suppressMouseDown` is not set for this zone).
+class DiffMovedBlockZone {
+  const DiffMovedBlockZone({
+    required this.index,
+    required this.afterModelLine,
+    required this.placeholder,
+    required this.isOriginal,
+  });
+
+  /// Index of this placeholder in the projection's `movedBlocks` list.
+  final int index;
+
+  /// `startLineNumber - 1` on this side (`0` = before line 1).
+  final int afterModelLine;
+
+  /// The moved block whose overlay text the zone renders.
+  final MovedBlockPlaceholder placeholder;
+
+  /// Which inner editor hosts the zone (`MovedBlockOverlayWidget`'s `_kind`).
+  final bool isOriginal;
+
+  /// `new PlaceholderViewZone(..., 18)`.
+  double get heightPx => movedBlockZoneHeight;
+
+  /// The `MovedBlockOverlayWidget` caption for this side
+  /// (`'Code moved to line a-b'` / `'Code moved from line a-b'`, with
+  /// `'with changes'` when `move.changes.isNotEmpty`).
+  String get text => placeholder.textFor(isOriginal: isOriginal);
+
+  /// Stable zone id, e.g. `diff-moved-block-original-0`.
+  String get zoneId => '$diffMovedBlockZoneIdPrefix${isOriginal ? 'original' : 'modified'}-$index';
+
+  @override
+  String toString() =>
+      'DiffMovedBlockZone($zoneId, after: $afterModelLine, height: $heightPx, '
+      'original: $isOriginal, text: $text)';
+}
+
+/// Id prefix of the moved-block placeholder zones; `DiffEditorPane` matches it
+/// to render the overlay caption (see [DiffMovedBlockZone]).
+const String diffMovedBlockZoneIdPrefix = 'diff-moved-block-';
+
 /// Everything one side-by-side pane needs from the diff model.
 ///
 /// All ranges and decorations are in **model coordinates**, matching upstream:
@@ -134,6 +203,9 @@ class DiffEditorProjection {
     required this.hiddenRanges,
     required this.decorations,
     required this.signLines,
+    this.movedBlocks = const <MovedBlockPlaceholder>[],
+    this.movedBlockZones = const <DiffMovedBlockZone>[],
+    this.movedBlockDecorations = const <MovedBlockDecoration>[],
   });
 
   /// Alignment zones (`diagonal-fill` escape space) for the shorter side.
@@ -153,11 +225,34 @@ class DiffEditorProjection {
   /// `linesDecorationsClassName: 'add-sign'` / `'delete-sign'`).
   final Set<int> signLines;
 
+  /// `movedBlocksLinesFeature.ts` `applyViewZones` placeholders: an 18px zone
+  /// right before each moved range on this side.
+  final List<MovedBlockPlaceholder> movedBlocks;
+
+  /// The moved-block placeholder zones of this side, ready for the pane's zone
+  /// builder (`MovedBlockOverlayWidget` caption included).
+  ///
+  /// 1:1: `movedBlocksLinesFeature.ts` adds one `PlaceholderViewZone` per side
+  /// and hosts a `MovedBlockOverlayWidget` inside each; empty when `showMoves`
+  /// is off (the widget then passes no placeholders at all).
+  final List<DiffMovedBlockZone> movedBlockZones;
+
+  /// `diffEditorDecorations.ts` moved-branch block decorations for this side.
+  ///
+  /// Upstream pushes one `blockClassName: 'movedOriginal'/'movedModified'`
+  /// decoration per `diff.movedTexts` entry (plus `currentMove` for the active
+  /// move); the port paints the same 2px outline as a pane overlay because the
+  /// port's decoration layer has no block-decoration primitive. Empty when
+  /// `showMoves` is off.
+  final List<MovedBlockDecoration> movedBlockDecorations;
+
   @override
   String toString() =>
       'DiffEditorProjection(spacers: ${spacers.length}, '
       'bands: ${bands.length}, hidden: ${hiddenRanges.length}, '
-      'decorations: ${decorations.length}, signs: ${signLines.length})';
+      'decorations: ${decorations.length}, signs: ${signLines.length}, '
+      'moved: ${movedBlockZones.length}, '
+      'movedBlocks: ${movedBlockDecorations.length})';
 }
 
 /// Builds the side-by-side projections for both panes.
@@ -177,6 +272,7 @@ buildDiffEditorSideProjections({
   bool persistentCollapseControl = false,
   bool compactMode = false,
   bool showEmptyDecorations = true,
+  List<MovedBlockPlaceholder> movedBlocks = const <MovedBlockPlaceholder>[],
 }) {
   final List<DiffSpacerZone> originalSpacers = <DiffSpacerZone>[];
   final List<DiffSpacerZone> modifiedSpacers = <DiffSpacerZone>[];
@@ -410,6 +506,25 @@ buildDiffEditorSideProjections({
       hiddenRanges: hiddenOriginal,
       decorations: originalDecorations,
       signLines: originalSigns,
+      movedBlocks: <MovedBlockPlaceholder>[
+        for (final MovedBlockPlaceholder placeholder in movedBlocks)
+          placeholder,
+      ],
+      movedBlockZones: <DiffMovedBlockZone>[
+        for (int index = 0; index < movedBlocks.length; index++)
+          DiffMovedBlockZone(
+            index: index,
+            afterModelLine: movedBlocks[index].afterModelLineFor(
+              isOriginal: true,
+            ),
+            placeholder: movedBlocks[index],
+            isOriginal: true,
+          ),
+      ],
+      movedBlockDecorations: <MovedBlockDecoration>[
+        for (final MovedBlockPlaceholder placeholder in movedBlocks)
+          MovedBlockDecoration(move: placeholder.move, isOriginal: true),
+      ],
     ),
     modified: DiffEditorProjection(
       spacers: modifiedSpacers,
@@ -417,6 +532,22 @@ buildDiffEditorSideProjections({
       hiddenRanges: hiddenModified,
       decorations: modifiedDecorations,
       signLines: modifiedSigns,
+      movedBlocks: movedBlocks,
+      movedBlockZones: <DiffMovedBlockZone>[
+        for (int index = 0; index < movedBlocks.length; index++)
+          DiffMovedBlockZone(
+            index: index,
+            afterModelLine: movedBlocks[index].afterModelLineFor(
+              isOriginal: false,
+            ),
+            placeholder: movedBlocks[index],
+            isOriginal: false,
+          ),
+      ],
+      movedBlockDecorations: <MovedBlockDecoration>[
+        for (final MovedBlockPlaceholder placeholder in movedBlocks)
+          MovedBlockDecoration(move: placeholder.move, isOriginal: false),
+      ],
     ),
   );
 }

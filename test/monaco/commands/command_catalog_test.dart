@@ -116,6 +116,13 @@ void main() {
         'editor.action.insertSnippet',
         'editor.action.applyTextEdits',
         'editor.action.dropText',
+        // `contrib/gotoSymbol/browser/goToCommands.ts`: these are
+        // `CommandsRegistry` commands that take structured arguments
+        // (`uri`, `position`, `locations`, `multiple`), so a palette entry
+        // cannot run them. Upstream has no palette menu item for them either.
+        MonacoViewCommands.goToLocations,
+        MonacoViewCommands.peekLocations,
+        MonacoViewCommands.findReferences,
       });
     });
   });

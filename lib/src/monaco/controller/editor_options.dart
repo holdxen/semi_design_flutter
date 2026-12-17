@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 
 import 'options_registry.dart';
+import '../language/color.dart' show MonacoDefaultColorDecorators;
 import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
 
 /// Monaco's platform-dependent default font size (macOS 12, others 14).
@@ -713,6 +714,7 @@ class MonacoEditorOptions {
     this.colorDecoratorActivatedOn =
         MonacoColorDecoratorActivatedOn.clickAndHover,
     int? colorDecoratorsLimit,
+    this.defaultColorDecorators = MonacoDefaultColorDecorators.auto,
     this.links = true,
     this.detectIndentation = true,
     this.trimAutoWhitespace = true,
@@ -984,6 +986,13 @@ class MonacoEditorOptions {
   /// (upstream default 500, range `1..1000000`).
   final int colorDecoratorsLimit;
 
+  /// `editor.defaultColorDecorators` (`auto` / `always` / `never`).
+  ///
+  /// Upstream `EditorOption.defaultColorDecorators`: controls whether the
+  /// built-in [DefaultDocumentColorProvider] participates in
+  /// `getColors`/`_findColorData` (see `DocumentColorService.provideColors`).
+  final MonacoDefaultColorDecorators defaultColorDecorators;
+
   /// `editor.links`.
   final bool links;
 
@@ -1080,6 +1089,7 @@ class MonacoEditorOptions {
     bool? colorDecorators,
     MonacoColorDecoratorActivatedOn? colorDecoratorActivatedOn,
     int? colorDecoratorsLimit,
+    MonacoDefaultColorDecorators? defaultColorDecorators,
     bool? links,
     bool? detectIndentation,
     bool? trimAutoWhitespace,
@@ -1191,6 +1201,8 @@ class MonacoEditorOptions {
       colorDecoratorActivatedOn:
           colorDecoratorActivatedOn ?? this.colorDecoratorActivatedOn,
       colorDecoratorsLimit: colorDecoratorsLimit ?? this.colorDecoratorsLimit,
+      defaultColorDecorators:
+          defaultColorDecorators ?? this.defaultColorDecorators,
       links: links ?? this.links,
       detectIndentation: detectIndentation ?? this.detectIndentation,
       trimAutoWhitespace: trimAutoWhitespace ?? this.trimAutoWhitespace,
@@ -1395,6 +1407,10 @@ class MonacoEditorOptions {
         return colorDecoratorActivatedOn.key;
       case 'colorDecoratorsLimit':
         return colorDecoratorsLimit;
+      case 'defaultColorDecorators':
+        // Upstream option values are the strings `'auto' | 'always' | 'never'`;
+        // the enum member names match them.
+        return defaultColorDecorators.name;
       case 'links':
         return links;
       default:
@@ -1482,6 +1498,7 @@ class MonacoEditorOptions {
         other.colorDecorators == colorDecorators &&
         other.colorDecoratorActivatedOn == colorDecoratorActivatedOn &&
         other.colorDecoratorsLimit == colorDecoratorsLimit &&
+        other.defaultColorDecorators == defaultColorDecorators &&
         other.links == links &&
         other.detectIndentation == detectIndentation &&
         other.trimAutoWhitespace == trimAutoWhitespace &&
@@ -1554,6 +1571,7 @@ class MonacoEditorOptions {
     colorDecorators,
     colorDecoratorActivatedOn,
     colorDecoratorsLimit,
+    defaultColorDecorators,
     links,
     detectIndentation,
     trimAutoWhitespace,

@@ -70,6 +70,7 @@ EditorKey? editorKeyFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.f1) return EditorKey.f1;
   if (key == LogicalKeyboardKey.f2) return EditorKey.f2;
   if (key == LogicalKeyboardKey.f3) return EditorKey.f3;
+  if (key == LogicalKeyboardKey.f4) return EditorKey.f4;
   if (key == LogicalKeyboardKey.f7) return EditorKey.f7;
   if (key == LogicalKeyboardKey.f8) return EditorKey.f8;
   if (key == LogicalKeyboardKey.f10) return EditorKey.f10;

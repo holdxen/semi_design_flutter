@@ -29,6 +29,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_moved_blocks.dart';
+import 'package:semi_design_flutter/src/monaco/diff/lines_diff_computer.dart';
+import 'package:semi_design_flutter/src/monaco/diff/range_mapping.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_unchanged_runs.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_view_model.dart';
@@ -300,6 +303,65 @@ void main() {
       );
       expect(projections.original.bands.single.band.compact, isTrue);
       expect(projections.original.hiddenRanges, hasLength(1));
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // `movedBlocksLinesFeature.ts` placeholders + `diffEditorDecorations.ts` moved
+  // branch. The full upstream derivations live in
+  // `diff_moved_blocks_test.dart`; here only the projection wiring is checked.
+  // ---------------------------------------------------------------------------
+
+  group('moved blocks (movedBlocksLinesFeature.ts / diffEditorDecorations.ts)', () {
+    test('a moved block yields one zone + one decoration per side', () {
+      final MovedText move = MovedText(
+        LineRangeMapping(LineRange(3, 6), LineRange(20, 23)),
+        const <DetailedLineRangeMapping>[],
+      );
+      final projections = buildDiffEditorSideProjections(
+        model: _model(<String>['a', 'b', 'c'], <String>['a', 'b', 'c']),
+        theme: _theme,
+        lineHeight: _lineHeight,
+        movedBlocks: <MovedBlockPlaceholder>[
+          MovedBlockPlaceholder(
+            move: move,
+            originalAfterModelLine: 2,
+            modifiedAfterModelLine: 19,
+          ),
+        ],
+      );
+      // `new PlaceholderViewZone(startLineNumber - 1, 18)` per side.
+      final DiffMovedBlockZone originalZone =
+          projections.original.movedBlockZones.single;
+      final DiffMovedBlockZone modifiedZone =
+          projections.modified.movedBlockZones.single;
+      expect(originalZone.afterModelLine, 2);
+      expect(modifiedZone.afterModelLine, 19);
+      expect(originalZone.heightPx, 18);
+      expect(modifiedZone.heightPx, 18);
+      expect(originalZone.text, 'Code moved to line 20-22');
+      expect(modifiedZone.text, 'Code moved from line 3-5');
+      // `blockClassName: 'movedOriginal'/'movedModified'`.
+      expect(
+        projections.original.movedBlockDecorations.single.range.startLineNumber,
+        3,
+      );
+      expect(
+        projections.modified.movedBlockDecorations.single.range.startLineNumber,
+        20,
+      );
+    });
+
+    test('no placeholders -> no moved zones or decorations', () {
+      final projections = buildDiffEditorSideProjections(
+        model: _model(<String>['a'], <String>['b']),
+        theme: _theme,
+        lineHeight: _lineHeight,
+      );
+      expect(projections.original.movedBlockZones, isEmpty);
+      expect(projections.modified.movedBlockZones, isEmpty);
+      expect(projections.original.movedBlockDecorations, isEmpty);
+      expect(projections.modified.movedBlockDecorations, isEmpty);
     });
   });
 }

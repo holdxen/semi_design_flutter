@@ -1,0 +1,922 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18",
+  "generatedBy": "lsp-support-map",
+  "auditEntry": "MON-SUP-02",
+  "upstreamRepo": "monaco-editor",
+  "upstreamCommit": "85549d05",
+  "upstreamVersion": "0.57.0",
+  "upstreamPackage": "@vscode/monaco-lsp-client",
+  "upstreamPackageVersion": "0.1.0",
+  "upstreamRoot": "monaco-lsp-client/",
+  "upstreamFileCount": 44,
+  "upstreamCheckoutDefault": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor",
+  "localRoot": "lib/src/monaco/lsp/",
+  "localTestRoot": "test/monaco/lsp/",
+  "statusVocabulary": {
+    "implemented": "Dart 侧存在覆盖上游该模块核心行为的实现，且有对应测试。",
+    "partial": "存在可识别实现，但已确认至少缺少一个上游行为、API 或分支。",
+    "missing": "未找到对应的 Dart 实现。",
+    "not-applicable": "上游模块在 Dart 侧无对应物且不需要（如构建期 TS 代码生成）。"
+  },
+  "entries": [
+    {
+      "id": "LSP-01",
+      "upstreamModule": "LspClient",
+      "upstreamPath": "monaco-lsp-client/src/adapters/LspClient.ts",
+      "upstreamSymbols": [
+        "MonacoLspClient",
+        "MonacoLspClientOptions"
+      ],
+      "upstreamLines": 104,
+      "localFiles": [
+        "lib/src/monaco/lsp/lsp_client.dart"
+      ],
+      "localSymbols": [
+        "LspClient",
+        "LspClientOptions",
+        "LspClientState",
+        "LspRestartPolicy",
+        "LspShowMessage"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_client_test.dart",
+        "test/monaco/lsp/lsp_client_stdio_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/lsp_client.dart:129 class LspClient",
+        "lib/src/monaco/lsp/lsp_client.dart:43 class LspClientOptions",
+        "lib/src/monaco/lsp/lsp_client.dart:80 enum LspClientState",
+        "lib/src/monaco/lsp/lsp_client.dart:83 class LspRestartPolicy"
+      ],
+      "notes": "上游 MonacoLspClient 构造即 initialize 并把 22 个 feature 挂到 LspConnection；Dart 侧 LspClient 覆盖 initialize/initialized/shutdown/exit 生命周期、状态机、重连策略与 server→client 默认请求，且额外提供 restart 退避策略（上游无）。上游 createFeatures() 的 22 个 feature 在 Dart 侧由 LspLanguageFeatures 集中构造。"
+    },
+    {
+      "id": "LSP-02",
+      "upstreamModule": "LspConnection",
+      "upstreamPath": "monaco-lsp-client/src/adapters/LspConnection.ts",
+      "upstreamSymbols": [
+        "LspConnection"
+      ],
+      "upstreamLines": 15,
+      "localFiles": [
+        "lib/src/monaco/lsp/lsp_client.dart",
+        "lib/src/monaco/lsp/json_rpc/json_rpc_connection.dart"
+      ],
+      "localSymbols": [
+        "LspClient",
+        "JsonRpcConnection"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_client_test.dart",
+        "test/monaco/lsp/json_rpc_connection_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/lsp/lsp_client.dart:129 class LspClient（持有 connection/capabilities/registry/synchronizer）",
+        "lib/src/monaco/lsp/json_rpc/json_rpc_connection.dart:39 class JsonRpcConnection"
+      ],
+      "notes": "上游 LspConnection 只是 5 个依赖的聚合结构体（server/bridge/capabilities/connection/commands），Dart 侧没有同名聚合类型，其职责分散在 LspClient 的字段与 JsonRpcConnection 上。行为等价，但 API 形状不同；若需要逐符号等价需新增 LspConnection 聚合类型。"
+    },
+    {
+      "id": "LSP-03",
+      "upstreamModule": "TextDocumentSynchronizer",
+      "upstreamPath": "monaco-lsp-client/src/adapters/TextDocumentSynchronizer.ts",
+      "upstreamSymbols": [
+        "TextDocumentSynchronizer"
+      ],
+      "upstreamLines": 182,
+      "localFiles": [
+        "lib/src/monaco/lsp/document_sync/text_document_synchronizer.dart",
+        "lib/src/monaco/lsp/text_document_registry.dart"
+      ],
+      "localSymbols": [
+        "TextDocumentSynchronizer",
+        "TextDocumentRegistry",
+        "TextDocumentEntry"
+      ],
+      "tests": [
+        "test/monaco/lsp/text_document_synchronizer_test.dart",
+        "test/monaco/lsp/text_document_registry_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/document_sync/text_document_synchronizer.dart:25 class TextDocumentSynchronizer",
+        "lib/src/monaco/lsp/text_document_registry.dart:57 class TextDocumentRegistry",
+        "lib/src/monaco/lsp/text_document_registry.dart:33 class TextDocumentEntry"
+      ],
+      "notes": "didOpen/didChange(incremental+full)/didClose、textDocumentSync 协商（数字 0/1/2 或 options）、语言切换 didClose→didOpen、重连后按当前版本重放 didOpen。上游 didSave 也未实现，两侧一致。"
+    },
+    {
+      "id": "LSP-04",
+      "upstreamModule": "LspCapabilitiesRegistry",
+      "upstreamPath": "monaco-lsp-client/src/adapters/LspCapabilitiesRegistry.ts",
+      "upstreamSymbols": [
+        "LspCapabilitiesRegistry",
+        "ILspCapabilitiesRegistry"
+      ],
+      "upstreamLines": 254,
+      "localFiles": [
+        "lib/src/monaco/lsp/lsp_capabilities.dart"
+      ],
+      "localSymbols": [
+        "LspServerCapabilities",
+        "LspTextDocumentSync",
+        "LspTextDocumentSyncKind"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_capabilities_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/lsp/lsp_capabilities.dart:91 class LspServerCapabilities",
+        "lib/src/monaco/lsp/lsp_capabilities.dart:14 class LspTextDocumentSync",
+        "lib/src/monaco/lsp/lsp_capabilities.dart:145 'dynamicRegistration': false",
+        "lib/src/monaco/lsp/lsp_client.dart:682 'client/registerCapability' 仅记录日志后回 null"
+      ],
+      "notes": "Dart 侧只做静态 capabilities（initialize 参数 + server capabilities 解析），不支持上游 registerCapabilityHandler/addStaticClientCapabilities 的动态注册分发；所有 dynamicRegistration 硬编码 false，client/registerCapability 被忽略。这是与上游最大的行为差距。"
+    },
+    {
+      "id": "LSP-05",
+      "upstreamModule": "LspCommandPolicy",
+      "upstreamPath": "monaco-lsp-client/src/adapters/LspCommandPolicy.ts",
+      "upstreamSymbols": [
+        "LspCommandPolicy",
+        "defaultAllowedLocalCommands",
+        "isCommandUri"
+      ],
+      "upstreamLines": 87,
+      "localFiles": [
+        "lib/src/monaco/lsp/lsp_command_policy.dart"
+      ],
+      "localSymbols": [
+        "LspCommandPolicy",
+        "LspCommandKind",
+        "LspResolvedCommand"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_command_policy_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/lsp_command_policy.dart:48 class LspCommandPolicy",
+        "lib/src/monaco/lsp/lsp_command_policy.dart:19 enum LspCommandKind",
+        "lib/src/monaco/lsp/lsp_command_policy.dart:70 读取 executeCommandProvider.commands"
+      ],
+      "notes": "服务器命令回送 workspace/executeCommand、本地命令需显式白名单，语义与上游一致。"
+    },
+    {
+      "id": "LSP-06",
+      "upstreamModule": "LspCommands",
+      "upstreamPath": "monaco-lsp-client/src/adapters/LspCommands.ts",
+      "upstreamSymbols": [
+        "LspCommands"
+      ],
+      "upstreamLines": 74,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart",
+        "lib/src/monaco/lsp/lsp_command_policy.dart"
+      ],
+      "localSymbols": [
+        "LspLanguageFeatures.executeCommand",
+        "LspCommandExecution"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_features_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:30 'executeCommand      workspace/executeCommand (basic LspCommandPolicy)'",
+        "lib/src/monaco/lsp/features/lsp_language_types.dart:610 class LspCommandExecution",
+        "lib/src/monaco/lsp/features/lsp_language_types.dart:66 executeCommand('executeCommandProvider', 'workspace/executeCommand')"
+      ],
+      "notes": "上游 LspCommands 会通过 monaco.editor.registerCommand 注册 _monacoLspClient.executeServerCommand.<n> 并把 completion/codeLens/codeAction 的 command 改写成安全命令 id。Dart 侧没有编辑器命令注册机制，改为把命令交回宿主（LspCommandExecution 报告是否已发请求），不重写 command id。"
+    },
+    {
+      "id": "LSP-07",
+      "upstreamModule": "ITextModelBridge",
+      "upstreamPath": "monaco-lsp-client/src/adapters/ITextModelBridge.ts",
+      "upstreamSymbols": [
+        "ITextModelBridge",
+        "assertTargetTextModel"
+      ],
+      "upstreamLines": 40,
+      "localFiles": [
+        "lib/src/monaco/lsp/document_sync/text_document_synchronizer.dart",
+        "lib/src/monaco/lsp/text_document_registry.dart"
+      ],
+      "localSymbols": [
+        "TextDocumentSynchronizer",
+        "TextDocumentRegistry"
+      ],
+      "tests": [
+        "test/monaco/lsp/text_document_synchronizer_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/lsp/document_sync/text_document_synchronizer.dart:25 class TextDocumentSynchronizer",
+        "lib/src/monaco/lsp/text_document_registry.dart:57 class TextDocumentRegistry"
+      ],
+      "notes": "上游以 ITextModel 为目标抽象（getLanguageId/getVersionId/getValue/applyEdits）并带 assertTargetTextModel 断言；Dart 侧直接绑定本仓 Document + TextDocumentRegistry，没有独立的模型桥接口。"
+    },
+    {
+      "id": "LSP-08",
+      "upstreamModule": "utils (Disposable/DisposableStore)",
+      "upstreamPath": "monaco-lsp-client/src/utils.ts",
+      "upstreamSymbols": [
+        "IDisposable",
+        "Disposable",
+        "DisposableStore"
+      ],
+      "upstreamLines": 75,
+      "localFiles": [
+        "lib/src/monaco/lsp/lsp_disposable.dart"
+      ],
+      "localSymbols": [
+        "LspDisposable"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_binding_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/lsp/lsp_disposable.dart:2 typedef LspDisposable = void Function();"
+      ],
+      "notes": "Dart 侧只有 typedef LspDisposable = void Function()，没有 DisposableStore 的批量注册/逆序释放容器；需要聚合释放的地方（LspLanguageFeatureBinding）自己维护列表。"
+    },
+    {
+      "id": "LSP-09",
+      "upstreamModule": "types (generated LSP types)",
+      "upstreamPath": "monaco-lsp-client/src/types.ts",
+      "upstreamSymbols": [
+        "SemanticTokenTypes",
+        "DocumentDiagnosticReportKind",
+        "ErrorCodes",
+        "LSPErrorCodes",
+        "SymbolKind",
+        "InlayHintKind",
+        "MessageType"
+      ],
+      "upstreamLines": 7514,
+      "localFiles": [
+        "lib/src/monaco/lsp/lsp_capabilities.dart",
+        "lib/src/monaco/lsp/lsp_converters.dart",
+        "lib/src/monaco/lsp/features/lsp_language_types.dart",
+        "lib/src/monaco/lsp/diagnostics/lsp_diagnostics.dart"
+      ],
+      "localSymbols": [
+        "LspDiagnosticSeverity",
+        "LspLanguageFeature",
+        "LspCompletionItem",
+        "LspCodeAction",
+        "LspCodeLens",
+        "LspInlayHint",
+        "LspSemanticTokensResult",
+        "LspDocumentLink",
+        "LspDocumentDiagnosticReportKind"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_converters_test.dart",
+        "test/monaco/lsp/lsp_language_converters_test.dart",
+        "test/monaco/lsp/lsp_extended_converters_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_types.dart:29 enum LspLanguageFeature",
+        "lib/src/monaco/lsp/diagnostics/lsp_diagnostics.dart:19 enum LspDiagnosticSeverity",
+        "lib/src/monaco/lsp/features/lsp_language_types.dart:539 enum LspDocumentDiagnosticReportKind"
+      ],
+      "notes": "上游 types.ts 是 7514 行代码生成的完整 LSP 协议类型（含全部 enum 与 request/notification 参数类型）；Dart 侧是手写子集，只覆盖实际用到的请求/结果与少量 enum（语义 token 类型走字符串，未生成 SemanticTokenTypes 全表）。"
+    },
+    {
+      "id": "LSP-10",
+      "upstreamModule": "index (package entry / transports)",
+      "upstreamPath": "monaco-lsp-client/src/index.ts",
+      "upstreamSymbols": [
+        "MonacoLspClient",
+        "WebSocketTransport",
+        "createTransportToWorker",
+        "createTransportToIFrame"
+      ],
+      "upstreamLines": 6,
+      "localFiles": [
+        "lib/src/monaco/lsp/lsp.dart",
+        "lib/src/monaco/lsp/protocol.dart",
+        "lib/src/monaco/lsp/transport/lsp_transport.dart",
+        "lib/src/monaco/lsp/transport/in_memory_lsp_transport.dart",
+        "lib/src/monaco/lsp/transport/stdio_lsp_transport.dart"
+      ],
+      "localSymbols": [
+        "LspTransport",
+        "InMemoryLspTransport",
+        "InMemoryTransportPair",
+        "StdioLspTransport"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_client_stdio_test.dart",
+        "test/monaco/lsp/lsp_language_features_stdio_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/lsp/lsp.dart 完整 barrel（11 个 export）",
+        "lib/src/monaco/lsp/protocol.dart 纯协议 barrel（12 个 export）",
+        "lib/src/monaco/lsp/transport/stdio_lsp_transport.dart:16 class StdioLspTransport",
+        "lib/src/monaco/lsp/transport/in_memory_lsp_transport.dart:29 class InMemoryLspTransport",
+        "lib/src/monaco/lsp/transport/lsp_transport.dart:5 '... and later WebSocket/web workers.'"
+      ],
+      "notes": "入口分层是 Dart 侧的优势（protocol.dart 零 Flutter 传递依赖，可跑 plain Dart VM）。缺口：上游导出的 WebSocketTransport / createTransportToWorker / createTransportToIFrame 在 Dart 侧完全没有对应实现（只有 TODO 注释）；Dart 侧独有 stdio 与 in-memory 传输。"
+    },
+    {
+      "id": "LSP-11",
+      "upstreamModule": "generator (build-time codegen)",
+      "upstreamPath": "monaco-lsp-client/generator/index.ts",
+      "upstreamSymbols": [
+        "LineWriter"
+      ],
+      "upstreamLines": 0,
+      "localFiles": [],
+      "localSymbols": [],
+      "tests": [],
+      "status": "not-applicable",
+      "evidence": [
+        "monaco-lsp-client/generator/index.ts 是构建期 TS 代码生成器（从 LSP metaModel 生成 src/types.ts）"
+      ],
+      "notes": "构建期工具，不是运行时行为。Dart 侧没有等价的 LSP 类型生成器；若将来要补齐 types.ts 全量类型，应新增 Dart codegen 而不是移植此 TS 脚本。"
+    },
+    {
+      "id": "LSP-F01",
+      "upstreamModule": "LspCompletionFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspCompletionFeature.ts",
+      "upstreamSymbols": [
+        "LspCompletionFeature"
+      ],
+      "upstreamLines": 201,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspCompletionProvider",
+        "LspCompletionItem",
+        "LspCompletionResult"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart",
+        "test/monaco/lsp/lsp_language_converters_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:738 class LspCompletionProvider"
+      ],
+      "notes": "空/null/畸形/服务器错误结果映射、triggerKind、resolve（LSP-F23 汇总）。"
+    },
+    {
+      "id": "LSP-F02",
+      "upstreamModule": "LspHoverFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspHoverFeature.ts",
+      "upstreamSymbols": [
+        "LspHoverFeature"
+      ],
+      "upstreamLines": 79,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspHoverProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:815 class LspHoverProvider"
+      ],
+      "notes": "MarkedString 数组与 null hover 均覆盖。"
+    },
+    {
+      "id": "LSP-F03",
+      "upstreamModule": "LspDefinitionFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspDefinitionFeature.ts",
+      "upstreamSymbols": [
+        "LspDefinitionFeature"
+      ],
+      "upstreamLines": 60,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspDefinitionProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:857 class LspDefinitionProvider"
+      ],
+      "notes": "null/空/畸形结果覆盖。"
+    },
+    {
+      "id": "LSP-F04",
+      "upstreamModule": "LspDeclarationFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspDeclarationFeature.ts",
+      "upstreamSymbols": [
+        "LspDeclarationFeature"
+      ],
+      "upstreamLines": 60,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspDeclarationProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:877 class LspDeclarationProvider"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LSP-F05",
+      "upstreamModule": "LspTypeDefinitionFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspTypeDefinitionFeature.ts",
+      "upstreamSymbols": [
+        "LspTypeDefinitionFeature"
+      ],
+      "upstreamLines": 60,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspTypeDefinitionProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:917 class LspTypeDefinitionProvider"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LSP-F06",
+      "upstreamModule": "LspImplementationFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspImplementationFeature.ts",
+      "upstreamSymbols": [
+        "LspImplementationFeature"
+      ],
+      "upstreamLines": 60,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspImplementationProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:897 class LspImplementationProvider"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LSP-F07",
+      "upstreamModule": "LspReferencesFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspReferencesFeature.ts",
+      "upstreamSymbols": [
+        "LspReferencesFeature"
+      ],
+      "upstreamLines": 64,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspReferencesProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:937 class LspReferencesProvider"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LSP-F08",
+      "upstreamModule": "LspDocumentHighlightFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspDocumentHighlightFeature.ts",
+      "upstreamSymbols": [
+        "LspDocumentHighlightFeature"
+      ],
+      "upstreamLines": 58,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspDocumentHighlightProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1323 class LspDocumentHighlightProvider"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LSP-F09",
+      "upstreamModule": "LspDocumentSymbolFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspDocumentSymbolFeature.ts",
+      "upstreamSymbols": [
+        "LspDocumentSymbolFeature"
+      ],
+      "upstreamLines": 101,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspDocumentSymbolProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1053 class LspDocumentSymbolProvider"
+      ],
+      "notes": "层级符号含 children 覆盖。"
+    },
+    {
+      "id": "LSP-F10",
+      "upstreamModule": "LspRenameFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspRenameFeature.ts",
+      "upstreamSymbols": [
+        "LspRenameFeature"
+      ],
+      "upstreamLines": 142,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspRenameProvider",
+        "LspWorkspaceEdit",
+        "LspWorkspaceTextEdit"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:974 class LspRenameProvider"
+      ],
+      "notes": "prepareRename 的 defaultBehavior/拒绝映射、本地编辑与完整 workspace edit 均覆盖。"
+    },
+    {
+      "id": "LSP-F11",
+      "upstreamModule": "LspCodeActionFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspCodeActionFeature.ts",
+      "upstreamSymbols": [
+        "LspCodeActionFeature"
+      ],
+      "upstreamLines": 172,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspCodeActionProvider",
+        "LspCodeAction"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart",
+        "test/monaco/lsp/lsp_resolve_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1218 class LspCodeActionProvider"
+      ],
+      "notes": "range + context 发送、action/command 投影、resolve 覆盖。"
+    },
+    {
+      "id": "LSP-F12",
+      "upstreamModule": "LspCodeLensFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspCodeLensFeature.ts",
+      "upstreamSymbols": [
+        "LspCodeLensFeature"
+      ],
+      "upstreamLines": 95,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_extended_providers.dart"
+      ],
+      "localSymbols": [
+        "LspCodeLensProvider",
+        "LspCodeLens"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_extended_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_extended_providers.dart:35 class LspCodeLensProvider implements CodeLensProvider, CodeLensResolveProvider"
+      ],
+      "notes": "provide/resolve、range/command/data、capability gating 与 resolve gating 覆盖。"
+    },
+    {
+      "id": "LSP-F13",
+      "upstreamModule": "LspDocumentLinkFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspDocumentLinkFeature.ts",
+      "upstreamSymbols": [
+        "LspDocumentLinkFeature"
+      ],
+      "upstreamLines": 74,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspDocumentLinkProvider",
+        "LspDocumentLink"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart",
+        "test/monaco/lsp/lsp_extended_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1384 class LspDocumentLinkProvider"
+      ],
+      "notes": "target/tooltip 映射、空结果、detailed link 保留 data 并回送 resolve。"
+    },
+    {
+      "id": "LSP-F14",
+      "upstreamModule": "LspFormattingFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspFormattingFeature.ts",
+      "upstreamSymbols": [
+        "LspFormattingFeature"
+      ],
+      "upstreamLines": 60,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspFormattingProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1110 class LspFormattingProvider"
+      ],
+      "notes": "tabSize/insertSpaces 选项发送覆盖。"
+    },
+    {
+      "id": "LSP-F15",
+      "upstreamModule": "LspRangeFormattingFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspRangeFormattingFeature.ts",
+      "upstreamSymbols": [
+        "LspRangeFormattingFeature"
+      ],
+      "upstreamLines": 62,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspRangeFormattingProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1138 class LspRangeFormattingProvider"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LSP-F16",
+      "upstreamModule": "LspOnTypeFormattingFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspOnTypeFormattingFeature.ts",
+      "upstreamSymbols": [
+        "LspOnTypeFormattingFeature"
+      ],
+      "upstreamLines": 71,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspOnTypeFormattingProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1172 class LspOnTypeFormattingProvider"
+      ],
+      "notes": "使用 capability trigger characters 覆盖。"
+    },
+    {
+      "id": "LSP-F17",
+      "upstreamModule": "LspFoldingRangeFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspFoldingRangeFeature.ts",
+      "upstreamSymbols": [
+        "LspFoldingRangeFeature"
+      ],
+      "upstreamLines": 63,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspFoldingRangeProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1078 class LspFoldingRangeProvider"
+      ],
+      "notes": "0-based → 1-based 行号换算与 kind 映射覆盖。"
+    },
+    {
+      "id": "LSP-F18",
+      "upstreamModule": "LspSelectionRangeFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspSelectionRangeFeature.ts",
+      "upstreamSymbols": [
+        "LspSelectionRangeFeature"
+      ],
+      "upstreamLines": 71,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspSelectionRangeProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1349 class LspSelectionRangeProvider"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LSP-F19",
+      "upstreamModule": "LspInlayHintsFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspInlayHintsFeature.ts",
+      "upstreamSymbols": [
+        "LspInlayHintsFeature"
+      ],
+      "upstreamLines": 209,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_extended_providers.dart"
+      ],
+      "localSymbols": [
+        "LspInlayHintProvider",
+        "LspInlayHint"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_extended_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_extended_providers.dart:151 class LspInlayHintProvider"
+      ],
+      "notes": "capability gating、空/null 与 resolve gating 覆盖。"
+    },
+    {
+      "id": "LSP-F20",
+      "upstreamModule": "LspSemanticTokensFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspSemanticTokensFeature.ts",
+      "upstreamSymbols": [
+        "LspSemanticTokensFeature"
+      ],
+      "upstreamLines": 130,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_extended_providers.dart"
+      ],
+      "localSymbols": [
+        "LspSemanticTokensProvider",
+        "LspSemanticTokensResult",
+        "LspSemanticTokensEdit"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_extended_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_extended_providers.dart:260 class LspSemanticTokensProvider"
+      ],
+      "notes": "full → delta → range 与坐标编码覆盖；capability gating（no full/no delta/no range）覆盖。Dart 侧额外做 resultId 缓存。"
+    },
+    {
+      "id": "LSP-F21",
+      "upstreamModule": "LspSignatureHelpFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspSignatureHelpFeature.ts",
+      "upstreamSymbols": [
+        "LspSignatureHelpFeature"
+      ],
+      "upstreamLines": 98,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart"
+      ],
+      "localSymbols": [
+        "LspSignatureHelpProvider"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_providers_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_features.dart:1301 class LspSignatureHelpProvider"
+      ],
+      "notes": "triggerKind 选项、空与 null 结果覆盖。"
+    },
+    {
+      "id": "LSP-F22",
+      "upstreamModule": "LspDiagnosticsFeature",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/LspDiagnosticsFeature.ts",
+      "upstreamSymbols": [
+        "LspDiagnosticsFeature"
+      ],
+      "upstreamLines": 207,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_diagnostics_feature.dart",
+        "lib/src/monaco/lsp/diagnostics/lsp_diagnostics.dart",
+        "lib/src/monaco/lsp/diagnostics/lsp_diagnostics_binding.dart"
+      ],
+      "localSymbols": [
+        "LspDiagnosticsFeature",
+        "LspDiagnostic",
+        "LspDocumentDiagnostics",
+        "LspDiagnosticsBinding"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_diagnostics_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_diagnostics_feature.dart:15 class LspDiagnosticsFeature",
+        "lib/src/monaco/lsp/diagnostics/lsp_diagnostics_binding.dart:19 class LspDiagnosticsBinding"
+      ],
+      "notes": "publishDiagnostics 解析（单条坏诊断跳过、整体坏 payload 不误清 marker）、写入 MarkerService（owner lsp:<clientId>）、版本过期丢弃。Dart 侧额外实现 pull diagnostics（textDocument/diagnostic）。"
+    },
+    {
+      "id": "LSP-F23",
+      "upstreamModule": "languageFeatures/common.ts",
+      "upstreamPath": "monaco-lsp-client/src/adapters/languageFeatures/common.ts",
+      "upstreamSymbols": [
+        "common helpers"
+      ],
+      "upstreamLines": 396,
+      "localFiles": [
+        "lib/src/monaco/lsp/features/lsp_language_converters.dart",
+        "lib/src/monaco/lsp/features/lsp_language_types.dart",
+        "lib/src/monaco/lsp/lsp_converters.dart"
+      ],
+      "localSymbols": [
+        "LspPosition",
+        "LspRange",
+        "LspFeatureException",
+        "LspLanguageFeature"
+      ],
+      "tests": [
+        "test/monaco/lsp/lsp_language_converters_test.dart",
+        "test/monaco/lsp/lsp_extended_converters_test.dart",
+        "test/monaco/lsp/lsp_converters_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/lsp/features/lsp_language_converters.dart (1974 行纯转换函数)",
+        "lib/src/monaco/lsp/lsp_converters.dart:18 class LspPosition",
+        "lib/src/monaco/lsp/features/lsp_language_types.dart:29 enum LspLanguageFeature"
+      ],
+      "notes": "上游 common.ts 是 feature 共用的 capability 检查/位置换算/resolve 助手；Dart 侧拆成纯转换函数 + 适配类型 + 每 provider 的 capability gating（requireServerCapability）。resolve 由 lsp_resolve_providers_test.dart 覆盖。"
+    }
+  ],
+  "stats": {
+    "total": 34,
+    "byStatus": {
+      "implemented": 26,
+      "partial": 7,
+      "missing": 0,
+      "not-applicable": 1
+    },
+    "localTopLevelFiles": 11,
+    "localSubdirFiles": 15,
+    "localTestFiles": 22,
+    "localTestCount": 263,
+    "upstreamLanguageFeatureModules": 22,
+    "coreModuleCount": 11,
+    "languageFeatureModuleCount": 23
+  },
+  "upstreamPathBase": "checkout root (monaco-editor)"
+}

@@ -61,6 +61,7 @@ enum EditorKey {
   f1,
   f2,
   f3,
+  f4,
   f7,
   f8,
   f10,

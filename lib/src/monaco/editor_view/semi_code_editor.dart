@@ -77,6 +77,7 @@ import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
 import '../language/rename.dart';
+import '../language/new_symbol_name.dart';
 import '../language/workspace_symbol.dart';
 import '../language/semantic_tokens.dart';
 import '../language/signature_help.dart';
@@ -97,6 +98,7 @@ import '../textbuffer/strings.dart' show escapeRegExpCharacters;
 import 'bracket_pair_colorizer.dart';
 import 'bracket_matcher.dart';
 import 'color_picker.dart';
+import 'color_picker_session.dart';
 import 'display_text.dart';
 import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
@@ -387,6 +389,45 @@ class SemiCodeEditorHandle extends ChangeNotifier {
   }
 }
 
+/// Command ids of the rename input widget's commands
+/// (`contrib/rename/browser/rename.ts`, commit bfbf12b35b9).
+///
+/// They live here because the widget owns the rename input: upstream registers
+/// them as editor commands bound to `RenameController`, and this widget is the
+/// port's controller. The ids are only meaningful while this widget's rename
+/// input is open, exactly like upstream's `CONTEXT_RENAME_INPUT_VISIBLE`
+/// precondition.
+abstract final class MonacoRenameCommands {
+  /// `acceptRenameInput`: Enter, precondition `renameInputVisible`.
+  static const String acceptRenameInput = 'acceptRenameInput';
+
+  /// `acceptRenameInputWithPreview`: Ctrl/Cmd+Enter, precondition
+  /// `renameInputVisible && config.editor.rename.enablePreview`.
+  static const String acceptRenameInputWithPreview =
+      'acceptRenameInputWithPreview';
+
+  /// `cancelRenameInput`: Escape (secondary Shift+Escape), precondition
+  /// `renameInputVisible`.
+  static const String cancelRenameInput = 'cancelRenameInput';
+
+  /// `focusNextRenameSuggestion`: Down arrow, precondition
+  /// `renameInputVisible`.
+  static const String focusNextRenameSuggestion = 'focusNextRenameSuggestion';
+
+  /// `focusPreviousRenameSuggestion`: Up arrow, precondition
+  /// `renameInputVisible`.
+  static const String focusPreviousRenameSuggestion =
+      'focusPreviousRenameSuggestion';
+
+  static const List<String> allIds = <String>[
+    acceptRenameInput,
+    acceptRenameInputWithPreview,
+    cancelRenameInput,
+    focusNextRenameSuggestion,
+    focusPreviousRenameSuggestion,
+  ];
+}
+
 class SemiCodeEditor extends StatefulWidget {
   const SemiCodeEditor({
     super.key,
@@ -427,6 +468,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.referenceService,
     this.codeActionService,
     this.renameService,
+    this.newSymbolNameService,
     this.onOpenLocation,
     this.workspaceSymbolService,
     this.inlineCompletionService,
@@ -612,6 +654,10 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Optional rename service; F2 opens a rename input (M9).
   final RenameService? renameService;
+
+  /// Optional new-symbol-name service; the rename input lists its suggestions
+  /// (`renameWidget.ts` `RenameCandidateListView`).
+  final NewSymbolNameService? newSymbolNameService;
 
   /// Called for a definition/reference location that carries another URI; the
   /// host is responsible for opening it (M9).
@@ -909,6 +955,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Position? _renamePosition;
   Timer? _renamePreviewTimer;
   int _renamePreviewRequest = 0;
+  /// Range resolved by `resolveRenameLocation` (upstream `loc.range`): the
+  /// range the new-symbol-name providers are asked about.
+  Range? _renameRange;
+  /// `RenameWidget._candidates` + the rendered list
+  /// (`RenameCandidateListView`).
+  NewSymbolNameCandidateList? _renameCandidates;
+  List<NewSymbolName> _renameSuggestions = const <NewSymbolName>[];
+  /// Focused suggestion index; -1 means the input field owns the name
+  /// (upstream `focusedCandidate === undefined`).
+  int _renameSuggestionIndex = -1;
+  CancellationTokenSource? _renameCandidateToken;
   bool _workspaceQueryVisible = false;
   final TextEditingController _workspaceQueryController =
       TextEditingController();
@@ -941,6 +998,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   int _colorRequest = 0;
   MonacoDisposable? _colorRegistrySubscription;
   ColorPickerModel? _colorPickerModel;
+  /// Last seen color-decorator options, used to detect the configuration
+  /// changes `ColorDetector` reacts to.
+  bool _lastColorDecorators = true;
+  int _lastColorDecoratorsLimit = 500;
+  MonacoDefaultColorDecorators _lastDefaultColorDecorators =
+      MonacoDefaultColorDecorators.auto;
+  /// Open editing session behind [_colorPickerModel] (`ColorPickerSession`).
+  ///
+  /// Owns the provider presentations and the document edits: the hover picker
+  /// writes on every flush, the standalone picker only on apply/cancel.
+  ColorPickerSession? _colorPickerSession;
+  /// True while the picker's own edit is being applied
+  /// (`editorUpdatedByColorPicker` upstream): the model-content listener must
+  /// not treat that change as an external one and hide the picker.
+  bool _colorPickerEditingModel = false;
   final FocusNode _colorPickerFocus = FocusNode(
     debugLabel: 'monaco-color-picker',
   );
@@ -1391,6 +1463,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Set<String> ids = <String>{
       ...MonacoViewCommands.allIds,
       ...MonacoQuickAccessCommands.uiActionIds,
+      ...MonacoRenameCommands.allIds,
     };
     for (final String id in ids) {
       _registerViewCommand(
@@ -1438,6 +1511,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _runViewCommand(String id, Object? argument) {
     if (_runEditorUiAction(id)) return true;
     switch (id) {
+      // `contrib/rename/browser/rename.ts` editor commands. Their upstream
+      // preconditions are `renameInputVisible` (and
+      // `config.editor.rename.enablePreview` for the preview variant); a
+      // command whose input is not open does nothing and reports false so a
+      // keybinding falls through, like an unsatisfied precondition.
+      case MonacoRenameCommands.acceptRenameInput:
+        if (!_renameVisible) return false;
+        _acceptRenameInput();
+        return true;
+      case MonacoRenameCommands.acceptRenameInputWithPreview:
+        if (!_renameVisible || !_renamePreviewEnabled) return false;
+        _acceptRenameInput(wantsPreview: true);
+        return true;
+      case MonacoRenameCommands.cancelRenameInput:
+        if (!_renameVisible) return false;
+        _cancelRenameInput();
+        return true;
+      case MonacoRenameCommands.focusNextRenameSuggestion:
+        if (!_renameVisible) return false;
+        _focusNextRenameSuggestion();
+        return true;
+      case MonacoRenameCommands.focusPreviousRenameSuggestion:
+        if (!_renameVisible) return false;
+        _focusPreviousRenameSuggestion();
+        return true;
       case MonacoQuickAccessCommands.quickCommand:
         _openQuickCommand();
         return true;
@@ -2398,6 +2496,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _syncMergedZones();
     _mergedViewZones.addListener(_onViewZonesChanged);
     _lastCodeLensEnabled = _options.codeLens;
+    _lastColorDecorators = _options.colorDecorators;
+    _lastColorDecoratorsLimit = _options.colorDecoratorsLimit;
+    _lastDefaultColorDecorators = _options.defaultColorDecorators;
     _subscribeCodeLensProviderChanges();
     _subscribeDocumentLinkProviderChanges();
     _scheduleLightbulb();
@@ -2405,10 +2506,27 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _createFindController();
     _markerService.addListener(_onMarkersChanged);
     _renameFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
-      if (event is KeyDownEvent &&
-          event.logicalKey == LogicalKeyboardKey.escape) {
-        _closeRename();
-        return KeyEventResult.handled;
+      if (event is! KeyDownEvent) return KeyEventResult.ignored;
+      // The rename input's keys are the upstream commands
+      // (`contrib/rename/browser/rename.ts` keybindings); the field handles them
+      // itself so they work whether or not the host's keybinding resolver sees
+      // the editor as focused.
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.escape:
+          _cancelRenameInput();
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowDown:
+          _focusNextRenameSuggestion();
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowUp:
+          _focusPreviousRenameSuggestion();
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.enter:
+        case LogicalKeyboardKey.numpadEnter:
+          final bool preview = HardwareKeyboard.instance.isControlPressed ||
+              HardwareKeyboard.instance.isMetaPressed;
+          _acceptRenameInput(wantsPreview: preview);
+          return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
     };
@@ -3139,6 +3257,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _colorPickerFocus.dispose();
     _colorPickerModel?.dispose();
     _colorPickerModel = null;
+    _colorPickerSession?.dispose();
+    _colorPickerSession = null;
     widget.viewZoneController?.removeListener(_syncMergedZones);
     _codeLensZones.removeListener(_syncMergedZones);
     _mergedViewZones.removeListener(_onViewZonesChanged);
@@ -3629,9 +3749,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       }
     }
     if (change.content && _colorPickerModel != null) {
-      // Upstream hides the color picker hover when the model changes outside
-      // the picker. Apply closes the picker before issuing its edit.
-      _closeColorPicker(restoreFocus: false);
+      if (_colorPickerEditingModel) {
+        // `editorUpdatedByColorPicker`: the hover picker's own live edit.
+        _colorPickerEditingModel = false;
+      } else {
+        // Upstream hides the color picker hover when the model changes outside
+        // the picker. Apply closes the picker before issuing its edit.
+        _closeColorPicker(restoreFocus: false);
+      }
     } else if (change.options &&
         _colorPickerModel != null &&
         !_options.colorDecorators) {
@@ -3697,6 +3822,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           _applyProviderFoldingRanges(_lastProviderFoldingRanges);
         }
       }
+      // `ColorDetector`'s `onDidChangeConfiguration` handler: a change of
+      // `editor.colorDecorators`, `editor.colorDecoratorsLimit` or
+      // `editor.defaultColorDecorators` re-runs `updateColors` (and removes
+      // every decoration when the feature was switched off).
+      final bool colorDecoratorsChanged =
+          _lastColorDecorators != _options.colorDecorators ||
+          _lastColorDecoratorsLimit != _options.colorDecoratorsLimit ||
+          _lastDefaultColorDecorators != _options.defaultColorDecorators;
+      _lastColorDecorators = _options.colorDecorators;
+      _lastColorDecoratorsLimit = _options.colorDecoratorsLimit;
+      _lastDefaultColorDecorators = _options.defaultColorDecorators;
+      if (colorDecoratorsChanged) _scheduleDocumentColors();
     }
     if (change.content && change.userInitiated) {
       widget.onChanged?.call(_controller.value);
@@ -5393,17 +5530,29 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       }
     }
     _renamePreviewTimer?.cancel();
+    // `RenameWidget.getInput`: the widget remembers the current name and resets
+    // its candidate bookkeeping for the new session (`_candidates.clear()`),
+    // then asks the providers once automatically when they exist.
+    final Range renameRange = prepared?.range ?? selection.getRange();
     setState(() {
       _renameVisible = true;
       _renameError = error;
       _renamePreview = null;
       _renameOriginalName = prefill;
       _renamePosition = position;
+      _renameRange = renameRange;
+      _renameCandidates = NewSymbolNameCandidateList(currentName: prefill);
+      _renameSuggestions = const <NewSymbolName>[];
+      _renameSuggestionIndex = -1;
       _renameController.value = TextEditingValue(
         text: prefill,
         selection: TextSelection(baseOffset: 0, extentOffset: prefill.length),
       );
     });
+    // `getInput` -> `_requestRenameCandidates(currentName, false)`: the initial
+    // batch is the automatic trigger, so only providers that opted into
+    // `NewSymbolNameTriggerKind.automatic` are asked.
+    _requestRenameCandidates();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _renameFocus.requestFocus();
@@ -5416,10 +5565,129 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _closeRename() => _closeRenameInternal(restoreFocus: true);
 
+  /// `RenameWidget._requestRenameCandidates`.
+  ///
+  /// [manual] selects the trigger kind: the sparkle button (and the widget's
+  /// keybinding) ask with [NewSymbolNameTriggerKind.invoke], the initial batch
+  /// with [NewSymbolNameTriggerKind.automatic] (only providers that opted in).
+  Future<void> _requestRenameCandidates({bool manual = false}) async {
+    final NewSymbolNameService? service = widget.newSymbolNameService;
+    final Range? range = _renameRange;
+    if (service == null || range == null || !_renameVisible) return;
+    _renameCandidateToken?.cancel();
+    final CancellationTokenSource token = CancellationTokenSource();
+    _renameCandidateToken = token;
+    final List<NewSymbolName> names = await service.provideNewSymbolNames(
+      controller: _controller,
+      range: range,
+      triggerKind: manual
+          ? NewSymbolNameTriggerKind.invoke
+          : NewSymbolNameTriggerKind.automatic,
+      token: token.token,
+    );
+    if (!mounted ||
+        !_renameVisible ||
+        token.isCancelled ||
+        !identical(_renameCandidateToken, token)) {
+      return;
+    }
+    // `_updateRenameCandidates`: deduplicate, drop blank/current names and the
+    // ones already offered, then show whatever is left (`< 1` -> no update).
+    final NewSymbolNameCandidateList? candidates = _renameCandidates;
+    if (candidates == null) return;
+    final List<NewSymbolName> valid = candidates.update(
+      providerResults: names,
+      currentInput: _renameController.text,
+    );
+    if (valid.isEmpty) return;
+    setState(() {
+      _renameSuggestions = <NewSymbolName>[
+        ..._renameSuggestions,
+        ...valid,
+      ];
+    });
+  }
+
+  /// `RenameCandidateListView.focusNext`.
+  void _focusNextRenameSuggestion() {
+    if (_renameSuggestions.isEmpty) return;
+    if (_renameSuggestionIndex < _renameSuggestions.length - 1) {
+      _setRenameSuggestionIndex(_renameSuggestionIndex + 1);
+    } else {
+      // Last candidate -> clear the focus and restore the current name.
+      _setRenameSuggestionIndex(-1);
+    }
+  }
+
+  /// `RenameCandidateListView.focusPrevious`.
+  void _focusPreviousRenameSuggestion() {
+    if (_renameSuggestions.isEmpty) return;
+    if (_renameSuggestionIndex > 0) {
+      _setRenameSuggestionIndex(_renameSuggestionIndex - 1);
+    } else if (_renameSuggestionIndex == 0) {
+      _setRenameSuggestionIndex(-1);
+    } else {
+      _setRenameSuggestionIndex(_renameSuggestions.length - 1);
+    }
+  }
+
+  /// Applies a candidate selection: the list's `onFocusChange` copies the name
+  /// into the input, and no candidate focus means the current name.
+  void _setRenameSuggestionIndex(int index) {
+    final String name = index >= 0 && index < _renameSuggestions.length
+        ? _renameSuggestions[index].newSymbolName
+        : _renameOriginalName;
+    setState(() {
+      _renameSuggestionIndex = index;
+      _renameController.value = TextEditingValue(
+        text: name,
+        selection: TextSelection(baseOffset: 0, extentOffset: name.length),
+      );
+    });
+  }
+
+  /// `acceptRenameInput(wantsPreview)`.
+  ///
+  /// Upstream takes the focused suggestion when there is one, otherwise the
+  /// input's text, and cancels when the name is unchanged or blank.
+  void _acceptRenameInput({bool wantsPreview = false}) {
+    if (!_renameVisible) return;
+    final String newName = _renameSuggestionIndex >= 0 &&
+            _renameSuggestionIndex < _renameSuggestions.length
+        ? _renameSuggestions[_renameSuggestionIndex].newSymbolName
+        : _renameController.text;
+    if (newName == _renameOriginalName || newName.trim().isEmpty) {
+      _closeRename();
+      return;
+    }
+    unawaited(_submitRename(newName, wantsPreview: wantsPreview));
+  }
+
+  /// `cancelRenameInput`.
+  void _cancelRenameInput() => _closeRename();
+
+  /// `editor.rename.enablePreview` (`rename.ts` registers the configuration with
+  /// default `true`); it is the precondition of
+  /// `acceptRenameInputWithPreview`.
+  bool get _renamePreviewEnabled => true;
+
+  /// `supportPreview` in `rename.ts`:
+  /// `bulkEditService.hasPreviewHandler() && config.editor.rename.enablePreview`.
+  ///
+  /// The port applies rename edits through `editor.action.applyTextEdits` and
+  /// has no bulk-edit preview handler, so `hasPreviewHandler()` is false and
+  /// `wantsPreview` never reaches the apply step — the preview command behaves
+  /// like the plain accept, exactly as upstream does without a preview handler.
+  bool get _renamePreviewSupported => false;
+
   void _closeRenameInternal({required bool restoreFocus}) {
     _renamePreviewTimer?.cancel();
     _renamePreviewRequest++;
     _renameRequest++;
+    // `RenameWidget` session cleanup: cancel the pending candidate request and
+    // clear the list (`_renameCandidateListView.clearCandidates()`).
+    _renameCandidateToken?.cancel();
+    _renameCandidateToken = null;
     if (!_renameVisible) return;
     setState(() {
       _renameVisible = false;
@@ -5427,6 +5695,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _renamePreview = null;
       _renameOriginalName = '';
       _renamePosition = null;
+      _renameRange = null;
+      _renameCandidates = null;
+      _renameSuggestions = const <NewSymbolName>[];
+      _renameSuggestionIndex = -1;
     });
     _renameFocus.unfocus();
     if (restoreFocus) _focus.requestFocus();
@@ -5434,6 +5706,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _scheduleRenamePreview(String value) {
     _renamePreviewTimer?.cancel();
+    // `RenameWidget`'s `onDidInputChange`: editing the input while a candidate
+    // was focused marks the name as user-edited and clears the candidate focus
+    // (`_renameCandidateListView.clearFocus()`).
+    if (_renameSuggestionIndex >= 0) {
+      setState(() => _renameSuggestionIndex = -1);
+    }
     final String name = value.trim();
     if (name.isEmpty || name == _renameOriginalName) {
       setState(() => _renamePreview = null);
@@ -5463,13 +5741,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
-  Future<void> _submitRename(String newName) async {
+  Future<void> _submitRename(String newName, {bool wantsPreview = false}) async {
     final RenameService? service = widget.renameService;
     final String name = newName.trim();
     if (service == null) {
       _closeRename();
       return;
     }
+    // `wantsPreview` only reaches `bulkEditService.apply({showPreview: true})`,
+    // which needs a preview handler; without one it has no effect upstream
+    // either (`supportPreview` gates it in `RenameWidget.getInput`).
+    final bool showPreview = wantsPreview && _renamePreviewSupported;
+    assert(
+      !showPreview || _renamePreviewEnabled,
+      'acceptRenameInputWithPreview requires editor.rename.enablePreview',
+    );
     if (name.isEmpty) {
       setState(() => _renameError = '名称不能为空');
       return;
@@ -5493,6 +5779,70 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     _controller.executeCommand('editor.action.applyTextEdits', edits);
     _closeRename();
+  }
+
+  /// `RenameCandidateListView`: the rename suggestions under the input.
+  ///
+  /// Upstream renders them in a virtualized list with at most
+  /// `MAX_N_CANDIDATES = 7` rows visible (`_pickListHeight`); the focused row
+  /// is the one `focusNextRenameSuggestion` / `focusPreviousRenameSuggestion`
+  /// move through, and clicking a row accepts it
+  /// (`onSelectionChange` -> `acceptInput(false)`).
+  Widget _buildRenameCandidates(Color fg) {
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    const int maxVisibleCandidates = 7;
+    final int visible = _renameSuggestions.length > maxVisibleCandidates
+        ? maxVisibleCandidates
+        : _renameSuggestions.length;
+    return Container(
+      key: const ValueKey<String>('monaco-rename-candidates'),
+      margin: const EdgeInsets.only(top: 4),
+      decoration: BoxDecoration(
+        border: Border.all(color: _widgetBorder),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (int i = 0; i < visible; i++)
+            Semantics(
+              button: true,
+              selected: i == _renameSuggestionIndex,
+              child: GestureDetector(
+                key: ValueKey<String>('monaco-rename-candidate-$i'),
+                behavior: HitTestBehavior.opaque,
+                // `onSelectionChange` -> `acceptInput(false)` (no preview).
+                onTap: () {
+                  _setRenameSuggestionIndex(i);
+                  _acceptRenameInput();
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  color: i == _renameSuggestionIndex
+                      ? focusColor.withValues(alpha: 0.25)
+                      : null,
+                  child: Text(
+                    _renameSuggestions[i].newSymbolName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: i == _renameSuggestionIndex ? fg : fg.withValues(alpha: 0.8),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildRenameBar() {
@@ -5561,6 +5911,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                   ),
                 ],
               ),
+              if (_renameSuggestions.isNotEmpty) _buildRenameCandidates(fg),
               if (_renameError != null)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -5709,6 +6060,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // `editor.action.hideColorPicker` / `insertColorWithStandaloneColorPicker`.
       'standaloneColorPickerVisible': _colorPickerModel != null,
       'standaloneColorPickerFocused': _colorPickerFocus.hasFocus,
+      // `contrib/rename/browser/renameWidget.ts` `CONTEXT_RENAME_INPUT_VISIBLE`
+      // / `CONTEXT_RENAME_INPUT_FOCUSED`: the preconditions of
+      // `acceptRenameInput`, `acceptRenameInputWithPreview`,
+      // `cancelRenameInput`, `focusNextRenameSuggestion` and
+      // `focusPreviousRenameSuggestion`.
+      renameInputVisibleContextKey: _renameVisible,
+      renameInputFocusedContextKey: _renameVisible && _renameFocus.hasFocus,
     });
     return context;
   }
@@ -10259,6 +10617,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final int version = _controller.model.getVersionId();
     final List<MonacoColorInformation> colors = await service.provideColors(
       controller: _controller,
+      defaultColorDecorators: _options.defaultColorDecorators,
     );
     if (!mounted || request != _colorRequest) return;
     if (_controller.model.getVersionId() != version) return;
@@ -10287,7 +10646,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _openColorPickerAtPosition(Position position) {
     for (final MonacoColorInformation info in _documentColors) {
       if (_positionInRange(info.range, position)) {
-        return _openColorPickerForRange(info.range, info.color);
+        return _openColorPickerForRange(
+          info.range,
+          info.color,
+          provider: info.provider,
+        );
       }
     }
     return false;
@@ -10300,6 +10663,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // (`editor.action.showOrFocusStandaloneColorPicker`); the picker surface
     // is the same hover picker upstream uses for both entry points.
     bool standalone = false,
+    // Provider that reported the color; upstream `createColorHover(model,
+    // colorInfo, provider)` asks that provider for the presentations
+    // (`IColorData.provider`). Null falls back to the default presenter.
+    DocumentColorProvider? provider,
   }) {
     if (!mounted) return false;
     final Document doc = _controller.model;
@@ -10319,12 +10686,53 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _hideHover();
     _closeContextMenu();
     _colorPickerModel?.dispose();
+    _colorPickerSession?.dispose();
     final ColorPickerModel model = ColorPickerModel(
       color: color,
       range: range,
       originalText: originalText,
     );
-    setState(() => _colorPickerModel = model);
+    // The hover picker edits the document on every flush
+    // (`hoverColorPickerParticipant.ts` `onColorFlushed` -> `updateEditorModel`);
+    // the standalone picker only records the color and edits once through
+    // `insertColor` (`StandaloneColorPickerRenderedParts`).
+    final ColorPickerSession session = ColorPickerSession(
+      controller: _controller,
+      range: range,
+      originalColor: color,
+      originalText: originalText,
+      provider: provider,
+      documentColorService: widget.documentColorService,
+      live: !standalone,
+    );
+    // `onDidChangeColor` refreshes the presentation labels; `onColorFlushed`
+    // writes the selected presentation into the document. Both handlers are
+    // async (the provider is asked for presentations), so they are chained to
+    // keep the order the events were fired in.
+    Future<void> pending = Future<void>.value();
+    model.onColorChanged = (MonacoColor next) {
+      pending = pending.then((_) => session.setColor(next));
+    };
+    model.onColorFlushed = (MonacoColor next) {
+      if (!session.live) return;
+      pending = pending.then((_) async {
+        await session.setColor(next);
+        // The picker itself is writing: the model-content listener must not
+        // treat that as an external change and hide the picker (upstream
+        // `editorUpdatedByColorPicker`).
+        _colorPickerEditingModel = true;
+        try {
+          await session.flushColor();
+        } finally {
+          _colorPickerEditingModel = false;
+        }
+      });
+    };
+    unawaited(session.open());
+    setState(() {
+      _colorPickerModel = model;
+      _colorPickerSession = session;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !identical(_colorPickerModel, model)) return;
       _colorPickerFocus.requestFocus();
@@ -10339,7 +10747,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _handleColorSwatchTap(int index) {
     if (index < 0 || index >= _documentColors.length) return;
     final MonacoColorInformation info = _documentColors[index];
-    _openColorPickerForRange(info.range, info.color);
+    _openColorPickerForRange(info.range, info.color, provider: info.provider);
   }
 
   /// Opens or focuses the standalone color picker
@@ -10364,13 +10772,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       selection.endColumn,
     );
     MonacoColor color = const MonacoColor(0xFF000000);
+    DocumentColorProvider? provider;
     for (final MonacoColorInformation info in _documentColors) {
       if (_rangeContainsRange(info.range, range)) {
         range = info.range;
         color = info.color;
+        provider = info.provider;
       }
     }
-    _openColorPickerForRange(range, color, standalone: true);
+    _openColorPickerForRange(
+      range,
+      color,
+      standalone: true,
+      provider: provider,
+    );
   }
 
   /// Whether [outer] fully contains [inner] (`Range.containsRange`).
@@ -10389,8 +10804,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _closeColorPicker({bool restoreFocus = true}) {
     final ColorPickerModel? model = _colorPickerModel;
     if (model == null) return;
-    setState(() => _colorPickerModel = null);
+    final ColorPickerSession? session = _colorPickerSession;
+    setState(() {
+      _colorPickerModel = null;
+      _colorPickerSession = null;
+    });
     _colorPickerFocus.unfocus();
+    // Cancel/Escape/outside click/focus loss close without editing
+    // (`color_picker.dart` overlay contract): live hover edits are restored to
+    // the original text. Apply and insert close the picker through
+    // [_applyColorPicker], which writes the presentation instead.
+    if (session != null) {
+      _colorPickerEditingModel = true;
+      unawaited(session.cancel());
+      session.dispose();
+    }
     model.dispose();
     if (restoreFocus && mounted) _focus.requestFocus();
   }
@@ -10399,17 +10827,50 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final ColorPickerModel? model = _colorPickerModel;
     if (model == null) return;
     if (_controller.readOnly) return;
-    final ({MonacoColor color, String text})? value = model.applyValue;
-    if (value == null) return;
-    final Range range = model.range;
-    final String text = value.text;
-    // Close first so the edit's content change is not treated as an external
-    // change that would close the picker; upstream pushUndoStop is covered by
-    // the user-initiated `applyTextEdits` command.
-    _closeColorPicker();
-    _controller.executeCommand('editor.action.applyTextEdits', <MonacoTextEdit>[
-      MonacoTextEdit(range: range, newText: text),
-    ]);
+    final ColorPickerSession? session = _colorPickerSession;
+    if (session == null) return;
+    // A typed value that is not one of the provider's presentations still has
+    // to be written verbatim (the overlay lets the user type any valid color).
+    final ({MonacoColor color, String text})? typed = model.applyValue;
+    if (typed == null) return;
+    final ColorPickerSession closing = session;
+    // `updateEditorModel` writes the *selected presentation*, so map the text
+    // about to be applied onto the session's presentations first (upstream's
+    // picker has no text field: the presentation is chosen by clicking the
+    // header or a row). A value that is not one of the provider's
+    // presentations keeps the overlay's documented contract and is written
+    // verbatim over the tracked range.
+    final int presentationIndex = closing.presentations.indexWhere(
+      (MonacoColorPresentation candidate) => candidate.label == typed.text,
+    );
+    setState(() {
+      _colorPickerModel = null;
+      _colorPickerSession = null;
+    });
+    _colorPickerFocus.unfocus();
+    // The picker's own edit must not be seen as an external document change.
+    _colorPickerEditingModel = true;
+    unawaited(() async {
+      if (presentationIndex >= 0) {
+        // `updateEditorModel` through the provider's selected presentation:
+        // the hover picker writes on the selection's flush, the standalone
+        // picker records the color and writes once through [apply].
+        await closing.setColor(typed.color);
+        await closing.selectPresentation(presentationIndex);
+        if (!closing.live) await closing.apply();
+      } else {
+        // Free-form text: write it over the tracked range.
+        closing.controller.executeCommand(
+          'editor.action.applyTextEdits',
+          <MonacoTextEdit>[
+            MonacoTextEdit(range: closing.range, newText: typed.text),
+          ],
+        );
+      }
+      closing.dispose();
+    }());
+    model.dispose();
+    if (mounted) _focus.requestFocus();
   }
 
   Widget _buildColorPickerOverlay() {
