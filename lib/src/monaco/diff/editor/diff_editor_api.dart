@@ -20,7 +20,7 @@
 //     `DetailedLineRangeMapping` list the diff algorithm produced;
 //   * view states are plain serializable value objects (`Position` /
 //     `Selection` are the port's own core types).
-import '../diff_computer.dart' show IChange, ICharChange, ILineChange;
+import '../diff_computer.dart' show ICharChange, ILineChange;
 import '../line_range.dart';
 import '../lines_diff_computer.dart' show LinesDiff, MovedText;
 import '../range_mapping.dart';

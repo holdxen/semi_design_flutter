@@ -1338,6 +1338,20 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       aliases: <String>['Outdent'],
     ),
     _d(
+      'editor.action.reindentlines',
+      '重新缩进全文',
+      _lines,
+      when: _writable,
+      aliases: <String>['Reindent Lines'],
+    ),
+    _d(
+      'editor.action.reindentselectedlines',
+      '重新缩进所选行',
+      _lines,
+      when: _writable,
+      aliases: <String>['Reindent Selected Lines'],
+    ),
+    _d(
       'editor.action.deleteLines',
       '删除行',
       _lines,

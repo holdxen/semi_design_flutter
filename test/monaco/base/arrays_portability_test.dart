@@ -50,10 +50,10 @@ void main() {
         'Digit0': base.CharCode.digit0,
         'Digit9': base.CharCode.digit9,
         'Semicolon': base.CharCode.semicolon,
-        'UpperA': base.CharCode.upperA,
-        'UpperZ': base.CharCode.upperZ,
-        'LowerA': base.CharCode.lowerA,
-        'LowerZ': base.CharCode.lowerZ,
+        'A': base.CharCode.upperA,
+        'Z': base.CharCode.upperZ,
+        'a': base.CharCode.lowerA,
+        'z': base.CharCode.lowerZ,
       };
       for (final MapEntry<String, int> entry in expected.entries) {
         expect(
@@ -137,10 +137,10 @@ void main() {
     test('equalsList agrees with upstream arrays.equals', () {
       for (final dynamic raw in arrays['equals'] as List<dynamic>) {
         final Map<String, dynamic> c = raw as Map<String, dynamic>;
-        final List<int>? one = (c['one'] as List<dynamic>?)?.cast<int>();
-        final List<int>? other = (c['other'] as List<dynamic>?)?.cast<int>();
+        final List<dynamic>? one = c['one'] as List<dynamic>?;
+        final List<dynamic>? other = c['other'] as List<dynamic>?;
         expect(
-          base.equalsList<int>(one, other),
+          base.equalsList<dynamic>(one, other),
           c['expected'] as bool,
           reason: 'equals(${c['one']}, ${c['other']})',
         );
@@ -168,8 +168,17 @@ void main() {
 
       final Map<String, dynamic> numberComparator =
           arrays['numberComparator'] as Map<String, dynamic>;
-      expect(base.numberComparator(1, 3), numberComparator['negative']);
-      expect(base.numberComparator(3, 1), numberComparator['positive']);
+      // `Comparator` only promises the sign: Upstream returns the raw difference
+      // (`1 - 3 === -2`) while Dart's `num.compareTo` normalises to -1/0/1.
+      int signOf(int value) => value < 0 ? -1 : (value > 0 ? 1 : 0);
+      expect(
+        signOf(base.numberComparator(1, 3)),
+        signOf(numberComparator['negative'] as int),
+      );
+      expect(
+        signOf(base.numberComparator(3, 1)),
+        signOf(numberComparator['positive'] as int),
+      );
       expect(base.numberComparator(2, 2), numberComparator['zero']);
     });
 

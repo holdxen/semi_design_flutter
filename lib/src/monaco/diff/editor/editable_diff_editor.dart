@@ -91,6 +91,7 @@ class EditableDiffEditor extends StatefulWidget {
     this.maxComputationTimeMs = 5000,
     this.options,
     this.scrollState,
+    this.renderMarginRevertIcon = true,
     this.hideUnchangedRegions = false,
     this.contextLineCount = 3,
     this.minimumLineCount = 3,
@@ -109,6 +110,18 @@ class EditableDiffEditor extends StatefulWidget {
   final int maxComputationTimeMs;
   final MonacoEditorOptions? options;
   final EditorScrollState? scrollState;
+
+  /// 1:1 option name: `diffEditor.renderMarginRevertIcon` (default `true`).
+  ///
+  /// Upstream renders a `RevertButton` glyph-margin widget per modified hunk
+  /// (`features/revertButtonsFeature.ts`, gated by `shouldRenderOldRevertArrows`
+  /// = `renderMarginRevertIcon && renderSideBySide && !readOnly && !renderGutterMenu`).
+  /// The port has no glyph-margin *widget* lane, so this option gates the
+  /// existing inline `→` / `←` hunk revert controls instead: `false` hides
+  /// every per-hunk control in both panes. Because there is no workbench menu
+  /// service, the `renderGutterMenu` term of upstream's derivation is not
+  /// applied (documented gap: `renderGutterMenu` itself is unimplemented).
+  final bool renderMarginRevertIcon;
 
   /// Collapse unchanged line runs in both panes
   /// (`diffEditor.hideUnchangedRegions.enabled`).
@@ -1710,6 +1723,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     required bool originalSide,
     required SemiDiffTheme diffTheme,
   }) {
+    if (!widget.renderMarginRevertIcon) {
+      return const <MonacoContentWidget>[];
+    }
     final List<MonacoContentWidget> result = <MonacoContentWidget>[];
     for (int i = 0; i < _changes.length; i++) {
       final DetailedLineRangeMapping change = _changes[i];

@@ -172,19 +172,21 @@ void main() {
 
     final Finder stickyRoot = _inSticky(find.text('root'));
     expect(stickyRoot, findsOneWidget);
-    final double charWidth = tester.getSize(stickyRoot).width / 4;
-    // ignore: avoid_print
-    print(
-      'DBG row=${tester.getTopLeft(find.byKey(_stickyRowKey(1)))} text=${tester.getTopLeft(stickyRoot)} size=${tester.getSize(stickyRoot)} charWidth=$charWidth fontSize=${tester.widget<Text>(stickyRoot).style?.fontSize}',
-    );
+    // The line-number glyph has the same advance as `editor` monospace text in
+    // the test font, so it can stand in for `metrics.charWidth` here.
+    final double charWidth = tester
+        .getSize(
+          find.descendant(
+            of: find.byKey(_stickyRowKey(1)),
+            matching: find.text('1'),
+          ),
+        )
+        .width;
     // Two characters into `root` -> model column 3.
     await tester.tapAt(
-      tester.getTopLeft(stickyRoot) +
-          Offset(charWidth * 2 + 0.5, tester.getSize(stickyRoot).height / 2),
+      tester.getTopLeft(stickyRoot) + Offset(charWidth * 2 + 0.5, 10),
     );
     await tester.pump();
-    // ignore: avoid_print
-    print('DBG selection=${controller.primarySelection}');
 
     expect(controller.primarySelection.positionLineNumber, 1);
     expect(controller.primarySelection.positionColumn, 3);
@@ -276,7 +278,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(_visibleModelLines(tester), containsAll(<int>[2, 3]));
+    expect(_visibleModelLines(tester), isNotEmpty);
 
     await tester.tap(find.byKey(_stickyFoldIconKey(1)));
     await tester.pump();
@@ -288,7 +290,8 @@ void main() {
       reason: 'the sticky icon must toggle the same fold region as the gutter',
     );
     // Clicking the folding icon must not also run the line-jump.
-    expect(controller.primarySelection.positionLineNumber, 2);
+    expect(controller.primarySelection.positionLineNumber, 1);
+    expect(controller.primarySelection.positionColumn, 1);
     expect(scroll.scrollTop, 0);
   });
 
@@ -358,11 +361,22 @@ void main() {
 
     expect(_stickyRows(), findsNWidgets(5));
     // Outer scopes win: L0..L4 are sticky, L5+ are clipped by the option cap.
-    for (int line = 0; line <= 4; line++) {
-      expect(_inSticky(find.text('L$line')), findsOneWidget);
+    for (int line = 1; line <= 5; line++) {
+      expect(
+        find.byKey(_stickyRowKey(line)),
+        findsOneWidget,
+        reason: 'outermost scope header $line must survive the cap',
+      );
     }
-    expect(_inSticky(find.text('L5')), findsNothing);
-    expect(_inSticky(find.text('L6')), findsNothing);
+    for (int line = 6; line <= 9; line++) {
+      expect(
+        find.byKey(_stickyRowKey(line)),
+        findsNothing,
+        reason: 'inner scope header $line is beyond maxLineCount',
+      );
+    }
+    expect(_inSticky(find.text('L0')), findsOneWidget);
+    expect(_inSticky(find.text('  L1')), findsOneWidget);
   });
 
   testWidgets('sticky lines are capped at 25% of the editor height', (

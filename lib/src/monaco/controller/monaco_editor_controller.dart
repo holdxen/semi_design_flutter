@@ -28,6 +28,8 @@ import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/rename.dart';
 import '../language/snippet_session.dart';
+import '../language/tokenization/tokenization_registry.dart';
+import '../language/tokenization/tokenization_types.dart';
 import '../editor_view/bracket_matcher.dart';
 import '../editor_view/monaco_builtin_themes.dart' show MonacoThemes;
 import '../editor_view/view_model.dart';
@@ -55,7 +57,9 @@ import 'cursor_movement.dart';
 import 'editor_options.dart';
 import 'editor_zoom.dart';
 import 'in_place_replace.dart';
+import 'inspect_tokens.dart' show InspectTokenTypes, inspectTokenTypeForScope;
 import 'read_only_message.dart';
+import 'reindent_operations.dart';
 import 'insert_final_new_line.dart';
 import 'line_selection.dart' as line_selection;
 import 'lines_operations_tracking.dart';
@@ -221,6 +225,18 @@ abstract interface class MonacoEditorController {
 
   /// Effective language configuration for [languageId], if any (M3).
   LanguageConfiguration? get languageConfiguration;
+
+  /// Tokenization registry used by token-aware commands.
+  ///
+  /// Upstream `editor.action.reindentlines` reads
+  /// `ITextModel.tokenization` to strip brackets inside string/regex/comment
+  /// tokens and to leave lines that start inside a string untouched
+  /// (issue #209859). A headless controller has no tokenizer, so this is
+  /// optional; without it every character is treated as `Other`, which is
+  /// upstream's `nullTokenize` fallback. Views that own a
+  /// `LanguageTokenizationRegistry` attach it here.
+  LanguageTokenizationRegistry? get tokenizationRegistry;
+  set tokenizationRegistry(LanguageTokenizationRegistry? value);
 
   MonacoEditorOptions get options;
   set options(MonacoEditorOptions value);
@@ -779,6 +795,7 @@ class _MonacoEditorController implements MonacoEditorController {
   late CursorCollection _cursors;
   final MonacoClipboard? _clipboard;
   final LanguageConfigurationRegistry _languageConfigurations;
+  LanguageTokenizationRegistry? _tokenizationRegistry;
   final DocumentFormattingService? _formattingService;
   final DocumentRangeFormattingService? _rangeFormattingService;
   RenameService? _renameService;
@@ -900,6 +917,14 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   LanguageConfiguration? get languageConfiguration =>
       _languageConfigurations.get(_languageId);
+
+  @override
+  LanguageTokenizationRegistry? get tokenizationRegistry => _tokenizationRegistry;
+
+  @override
+  set tokenizationRegistry(LanguageTokenizationRegistry? value) {
+    _tokenizationRegistry = value;
+  }
 
   @override
   set languageId(String value) {
@@ -3018,6 +3043,19 @@ class _MonacoEditorController implements MonacoEditorController {
     _register(
       'outdent',
       (Object? _) => _changeLineIndent(indent: false),
+      allowReadOnly: false,
+    );
+    // `contrib/indentation`: `ReindentLinesAction` reindents the whole
+    // document, `ReindentSelectedLinesAction` the selected lines plus the line
+    // above the selection (unless the selection starts on line 1).
+    _register(
+      'editor.action.reindentlines',
+      (Object? _) => _reindentLines(),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.reindentselectedlines',
+      (Object? _) => _reindentSelectedLines(),
       allowReadOnly: false,
     );
     _register(
@@ -8299,6 +8337,172 @@ class _MonacoEditorController implements MonacoEditorController {
         indentationEndByLine: indentationEndByLine,
       );
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // `editor.action.reindentlines` / `editor.action.reindentselectedlines`
+  // (`contrib/indentation/browser/indentation.ts`)
+  // ---------------------------------------------------------------------------
+
+  /// `ReindentLinesAction`: reindent every line of the document.
+  ///
+  /// `getReindentEditOperations(model, service, 1, model.getLineCount())` never
+  /// rewrites line 1 (its indentation is the base for the walk); with an empty
+  /// edit list nothing happens and no undo stop is pushed.
+  void _reindentLines() {
+    final List<ReindentEdit> edits = _reindentEditsFor(1, _document.getLineCount());
+    if (edits.isEmpty) return;
+    _applyReindentEdits(edits);
+  }
+
+  /// `ReindentSelectedLinesAction`: reindent the lines each selection covers,
+  /// starting one line above so the walk has a base indentation. A selection
+  /// that starts on line 1 (and covers more than that line) starts at line 1.
+  void _reindentSelectedLines() {
+    final List<ReindentEdit> edits = <ReindentEdit>[];
+    for (final Selection selection in _cursors.selections) {
+      int startLineNumber = selection.startLineNumber;
+      int endLineNumber = selection.endLineNumber;
+
+      if (startLineNumber != endLineNumber && selection.endColumn == 1) {
+        endLineNumber--;
+      }
+
+      if (startLineNumber == 1) {
+        if (startLineNumber == endLineNumber) continue;
+      } else {
+        startLineNumber--;
+      }
+
+      edits.addAll(_reindentEditsFor(startLineNumber, endLineNumber));
+    }
+    if (edits.isEmpty) return;
+    _applyReindentEdits(edits);
+  }
+
+  /// `getReindentEditOperations(model, languageConfigurationService, start, end)`
+  /// for the current language.
+  List<ReindentEdit> _reindentEditsFor(int startLineNumber, int endLineNumber) {
+    final LanguageConfiguration? configuration = languageConfiguration;
+    final IndentationRules? indentationRules = configuration?.indentationRules;
+    if (indentationRules == null) return const <ReindentEdit>[];
+    return getReindentEditOperations(
+      _document,
+      indentationRules: indentationRules,
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+      brackets: bracketsOf(configuration),
+      lineTokens: _reindentLineTokensProvider(),
+      startLineNumber: startLineNumber,
+      endLineNumber: endLineNumber,
+    );
+  }
+
+  /// `ITextModel.tokenization` for reindent: per-line standard token types from
+  /// the attached [tokenizationRegistry] (`ProcessedIndentRulesSupport` and
+  /// `doesLineStartWithString`). Null when the language has no tokenizer, which
+  /// behaves like upstream's `nullTokenize` fallback (everything `Other`).
+  ReindentLineTokensProvider? _reindentLineTokensProvider() {
+    final LanguageTokenizationRegistry? registry = tokenizationRegistry;
+    if (registry == null || !registry.isRegistered(_languageId)) return null;
+    TokenizedDocument? tokenized;
+    return (int lineNumber) {
+      tokenized ??= registry.tokenize(
+        _document.getValue(),
+        languageId: _languageId,
+      );
+      final TokenizedDocument? document = tokenized;
+      if (document == null) return null;
+      if (lineNumber < 1 || lineNumber > document.lines.length) return null;
+      final TokenizedLine line = document.lines[lineNumber - 1];
+      return <ReindentLineToken>[
+        for (final TokenizedToken token in line.tokens)
+          ReindentLineToken(token.startIndex, _reindentTokenType(token)),
+      ];
+    };
+  }
+
+  /// `StandardTokenType` for a Dart token, derived from its scope like the
+  /// token inspector does (`inspectTokenTypeForScope`).
+  int _reindentTokenType(TokenizedToken token) {
+    switch (inspectTokenTypeForScope(token.type, token.scope)) {
+      case InspectTokenTypes.comment:
+        return ReindentTokenType.comment;
+      case InspectTokenTypes.string:
+        return ReindentTokenType.string;
+      case InspectTokenTypes.regex:
+        return ReindentTokenType.regex;
+    }
+    return ReindentTokenType.other;
+  }
+
+  /// `editor.pushUndoStop(); editor.executeEdits(this.id, edits);
+  /// editor.pushUndoStop();` — the edits keep the cursors mapped through them.
+  void _applyReindentEdits(List<ReindentEdit> edits) {
+    final List<Selection> before = _cursors.selections;
+    final String oldValue = _document.getValue();
+    final List<ValidAnnotatedEditOperation> operations =
+        <ValidAnnotatedEditOperation>[];
+    final List<DocumentContentChange> changes = <DocumentContentChange>[];
+    for (final ReindentEdit edit in edits) {
+      final Range range = Range(
+        edit.lineNumber,
+        edit.startColumn,
+        edit.lineNumber,
+        edit.endColumn,
+      );
+      final int startOffset = _document.getOffsetAt(
+        edit.lineNumber,
+        edit.startColumn,
+      );
+      final int endOffset = _document.getOffsetAt(
+        edit.lineNumber,
+        edit.endColumn,
+      );
+      operations.add(
+        ValidAnnotatedEditOperation(
+          null,
+          range,
+          edit.text.isEmpty ? null : edit.text,
+          false,
+          false,
+          false,
+        ),
+      );
+      changes.add(
+        DocumentContentChange(
+          range: range,
+          rangeOffset: startOffset,
+          rangeLength: endOffset - startOffset,
+          text: edit.text,
+        ),
+      );
+    }
+    final bool previousUserCommandActive = _userCommandActive;
+    _userCommandActive = true;
+    _document.pushStackElement();
+    _editGroupType = null;
+    _suspendModelSync = true;
+    try {
+      _document.pushEditOperations(before, operations, (
+        List<IValidEditOperation> inverse,
+      ) {
+        _cursors.setSelections(
+          _mapSelectionsThroughChanges(before, oldValue, changes),
+        );
+        return _cursors.selections;
+      });
+      _document.pushStackElement();
+      _editGroupType = null;
+    } finally {
+      _suspendModelSync = false;
+      _userCommandActive = previousUserCommandActive;
+    }
+    final bool selectionChanged = !Selection.selectionsArrEqual(
+      before,
+      _cursors.selections,
+    );
+    _emit(content: true, selection: selectionChanged, userInitiated: true);
   }
 
   bool _applyUserEditPlansMappingSelections(

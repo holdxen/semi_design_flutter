@@ -228,15 +228,14 @@ final RegExp _wordCaseRegExp = RegExp(
 
 /// Port of upstream `Transform`: a `regex/format/options` replacement.
 class SnippetTransform {
-  SnippetTransform._({
+  SnippetTransform._(
+    this._regexp,
+    this._parts, {
     required this.pattern,
     required this.options,
     required this.ignoreCase,
     required this.global,
-    required RegExp regexp,
-    required List<Object> parts,
-  })  : _regexp = regexp,
-        _parts = parts;
+  });
 
   /// The regexp source as written in the snippet.
   final String pattern;
@@ -554,6 +553,7 @@ abstract class _Marker {
     }
   }
 
+  @override
   String toString() =>
       _children.map((_Marker child) => child.toString()).join();
 
@@ -565,7 +565,7 @@ abstract class _Marker {
   _Marker clone();
 }
 
-void walkMarkers(List<_Marker> markers, bool Function(_Marker marker) visitor) {
+void _walkMarkers(List<_Marker> markers, bool Function(_Marker marker) visitor) {
   final List<_Marker> stack = <_Marker>[...markers];
   while (stack.isNotEmpty) {
     final _Marker marker = stack.removeAt(0);
@@ -726,7 +726,7 @@ class _SnippetTree extends _Marker {
   }
 
   void walk(bool Function(_Marker marker) visitor) =>
-      walkMarkers(_children, visitor);
+      _walkMarkers(_children, visitor);
 
   /// Port of upstream `TextmateSnippet.offset`: the text offset of [marker], or
   /// -1 when it is not part of this tree.
@@ -747,7 +747,7 @@ class _SnippetTree extends _Marker {
   /// Port of upstream `TextmateSnippet.fullLen`.
   int fullLen(_Marker marker) {
     int ret = 0;
-    walkMarkers(<_Marker>[marker], (_Marker candidate) {
+    _walkMarkers(<_Marker>[marker], (_Marker candidate) {
       ret += candidate.len;
       return true;
     });
@@ -1402,12 +1402,12 @@ SnippetTransform? _buildTransform(
       unicode: unicode,
     );
     return SnippetTransform._(
+      regexp,
+      parts,
       pattern: pattern,
       options: options,
       ignoreCase: ignoreCase,
       global: global,
-      regexp: regexp,
-      parts: parts,
     );
   } on FormatException {
     return null;

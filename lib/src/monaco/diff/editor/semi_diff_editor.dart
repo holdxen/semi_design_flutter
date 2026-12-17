@@ -597,6 +597,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       }
     }
 
+    if (oldWidget.splitViewDefaultRatio != widget.splitViewDefaultRatio ||
+        oldWidget.enableSplitViewResizing !=
+            widget.enableSplitViewResizing) {
+      _sashRatio = null;
+    }
+
     if (textChanged || algorithmChanged) {
       if (styleChanged) _measure();
       _rebuild();
@@ -1381,12 +1387,24 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     if (render == null || original == null || modified == null) {
       return const SizedBox.shrink();
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Expanded(
-          child: DiffPane(
-            document: original,
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double contentWidth = math.max(
+          0,
+          constraints.maxWidth - rulerWidth,
+        );
+        final double sashLeft = _sashLeftFor(contentWidth);
+        final double modifiedWidth = math.max(
+          0,
+          contentWidth - sashLeft - _sashWidth,
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(
+              width: sashLeft,
+              child: DiffPane(
+                document: original,
             metrics: _metrics,
             textStyle: _textStyle,
             colors: widget.theme.colors,
@@ -1418,10 +1436,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             highlighter: widget.originalHighlighter,
           ),
         ),
-        Container(width: 1, color: diffTheme.border),
-        Expanded(
-          child: DiffPane(
-            document: modified,
+            _buildSash(diffTheme, contentWidth, sashLeft),
+            SizedBox(
+              width: modifiedWidth,
+              child: DiffPane(
+                document: modified,
             metrics: _metrics,
             textStyle: _textStyle,
             colors: widget.theme.colors,
@@ -1465,7 +1484,71 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
               foreground: widget.theme.colors.foreground,
             ),
           ),
-      ],
+          ],
+        );
+      },
+    );
+  }
+
+  /// Port of `SashLayout._computeSashLeft` (`diffEditorSash.ts`):
+  /// the default ratio drives the midpoint, a dragged ratio overrides it, and
+  /// each pane keeps at least `MINIMUM_EDITOR_WIDTH` (100) unless the whole
+  /// diff is narrower than two minimum panes.
+  double _sashLeftFor(double contentWidth) {
+    final double defaultRatio = widget.splitViewDefaultRatio;
+    final double midPoint = (defaultRatio * contentWidth).floorToDouble();
+    if (contentWidth <= 200) return midPoint;
+    final double desiredRatio = _sashRatio ?? defaultRatio;
+    final double sashLeft = widget.enableSplitViewResizing
+        ? (desiredRatio * contentWidth).floorToDouble()
+        : midPoint;
+    const double minimumEditorWidth = 100;
+    if (sashLeft < minimumEditorWidth) return minimumEditorWidth;
+    if (sashLeft > contentWidth - minimumEditorWidth) {
+      return contentWidth - minimumEditorWidth;
+    }
+    return sashLeft;
+  }
+
+  static const double _sashWidth = 6;
+
+  /// The draggable sash between the panes (`DiffEditorSash`).
+  ///
+  /// Dragging stores the ratio (`_sashRatio`, `SashLayout.sashLeft`'s setter);
+  /// double-tapping resets it to `splitViewDefaultRatio`
+  /// (`SashLayout.resetSash`). With `enableSplitViewResizing: false` upstream
+  /// pins the split at the default ratio, so the sash is inert.
+  Widget _buildSash(
+    SemiDiffTheme diffTheme,
+    double contentWidth,
+    double sashLeft,
+  ) {
+    final Widget line = Container(width: 1, color: diffTheme.border);
+    if (!widget.enableSplitViewResizing) {
+      return SizedBox(
+        key: const ValueKey<String>('diff-sash'),
+        width: _sashWidth,
+        child: Center(child: line),
+      );
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        key: const ValueKey<String>('diff-sash'),
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (DragUpdateDetails details) {
+          if (contentWidth <= 200) return;
+          final double next = (sashLeft + details.delta.dx).clamp(
+            100.0,
+            contentWidth - 100.0,
+          );
+          setState(() => _sashRatio = next / contentWidth);
+        },
+        onDoubleTap: () {
+          if (_sashRatio != null) setState(() => _sashRatio = null);
+        },
+        child: SizedBox(width: _sashWidth, child: Center(child: line)),
+      ),
     );
   }
 

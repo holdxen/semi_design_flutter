@@ -60,10 +60,12 @@ const List<FoldingRegion> _nestedFolds = <FoldingRegion>[
   FoldingRegion(startLine: 2, endLine: 10),
 ];
 
+final RegExp _stickyRowKey = RegExp(r'^monaco-sticky-line-\d+$');
+
 Finder _stickyRows() => find.byWidgetPredicate(
   (Widget widget) =>
       widget.key is ValueKey<String> &&
-      (widget.key! as ValueKey<String>).value.startsWith('monaco-sticky-line-'),
+      _stickyRowKey.hasMatch((widget.key! as ValueKey<String>).value),
 );
 
 Finder _stickyRow(int line) =>
@@ -79,13 +81,13 @@ Future<void> _mount(
   List<FoldingRegion> folds = _nestedFolds,
   MonacoEditorOptions? options,
 }) async {
+  controller.options = options ?? MonacoEditorOptions(stickyScroll: true);
   await tester.pumpWidget(
     _host(
       SemiCodeEditor(
         controller: controller,
         scrollState: scroll,
         foldingRegions: folds,
-        options: options ?? MonacoEditorOptions(stickyScroll: true),
       ),
     ),
   );
@@ -223,7 +225,8 @@ void main() {
     await tester.pump();
 
     expect(controller.primarySelection.getPosition().lineNumber, 2);
-    expect(scroll.scrollTop, 0);
+    // `_revealPosition` puts the scope header at the top of the viewport.
+    expect(scroll.scrollTop, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 
@@ -262,36 +265,42 @@ void main() {
     await gesture.removePointer();
   });
 
-  testWidgets('the folding icon toggles the fold for a collapsed region',
+  testWidgets('the folding icon toggles the fold (`showFoldingControls: always`)',
       (WidgetTester tester) async {
     final MonacoEditorController controller =
         MonacoEditorController(text: _nestedText());
     final EditorScrollState scroll = EditorScrollState();
     addTearDown(controller.dispose);
     addTearDown(scroll.dispose);
-    // Collapsed region 2: the folding icon is always visible for collapsed
-    // regions (`_renderFoldingIconForLine`).
+    // `showFoldingControls: 'always'` renders the icon for expanded regions
+    // (`_renderFoldingIconForLine`).
     await _mount(
       tester,
       controller: controller,
       scroll: scroll,
-      folds: const <FoldingRegion>[
-        FoldingRegion(startLine: 1, endLine: 11),
-        FoldingRegion(startLine: 2, endLine: 10, isCollapsed: true),
-      ],
+      options: MonacoEditorOptions(
+        stickyScroll: true,
+        showFoldingControls: MonacoShowFoldingControls.always,
+      ),
     );
     scroll.setScrollPosition(top: 4 * 19.0);
     await tester.pump();
+    final Finder foldIcon =
+        find.byKey(const ValueKey<String>('monaco-sticky-fold-2'));
+    expect(foldIcon, findsOneWidget);
+    // Expanded region header shows the expanded chevron.
     expect(
-      find.byKey(const ValueKey<String>('monaco-sticky-fold-2')),
+      find.descendant(of: foldIcon, matching: find.text('▾')),
       findsOneWidget,
     );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('monaco-sticky-fold-2')),
-    );
+
+    await tester.tap(foldIcon);
     await tester.pump();
-    // Expanding the fold reveals the hidden lines; the sticky widget rebuilds
-    // without throwing.
+    // Tapping collapses the fold, so the icon switches to the collapsed glyph.
+    expect(
+      find.descendant(of: foldIcon, matching: find.text('▸')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -323,8 +332,16 @@ void main() {
 
   testWidgets('scrollWithEditor:true follows the horizontal scroll',
       (WidgetTester tester) async {
+    // Long lines so the horizontal scroll offset is not clamped to 0.
+    final List<String> lines = <String>[
+      'class A { // ${'x' * 120}',
+      '  void f() { // ${'y' * 120}',
+      for (int i = 0; i < 8; i++) '    call$i(); // ${'z' * 120}',
+      '  }',
+      '}',
+    ];
     final MonacoEditorController controller =
-        MonacoEditorController(text: _nestedText());
+        MonacoEditorController(text: lines.join('\n'));
     final EditorScrollState scroll = EditorScrollState();
     addTearDown(controller.dispose);
     addTearDown(scroll.dispose);

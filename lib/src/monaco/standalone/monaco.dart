@@ -37,7 +37,6 @@ import '../diff/editor/diff_editor_api.dart'
         DiffComputationResult,
         revealFirstDiffCommandId,
         toLineChanges;
-import '../diff/lines_diff_computer.dart' show LinesDiff;
 import '../diff/line_range.dart' show LineRange;
 import '../editor_view/monaco_builtin_themes.dart'
     show MonacoTheme, MonacoThemes;
