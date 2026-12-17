@@ -9,6 +9,10 @@
 //   diffEditor.diagonalFill            #cccccc33 (dark) / #22222233 (light)
 //   diffEditor.unchangedRegionBackground            sideBar.background
 //   diffEditor.unchangedRegionForeground            foreground
+//   diffEditor.insertedTextBorder                   null in vs/vs-dark; hcDark
+//                                                   #33ff2eff, hcLight #374E06
+//   diffEditor.removedTextBorder                    null in vs/vs-dark; hcDark
+//                                                   #FF008F, hcLight #AD0707
 //   diffEditorOverview.insertedForeground           null; falls back to
 //                                                   insertedTextBackground * 2 alpha
 //   diffEditorOverview.removedForeground            null; falls back to
@@ -37,6 +41,8 @@ class SemiDiffTheme {
     required this.overviewInserted,
     required this.overviewRemoved,
     required this.border,
+    this.insertedTextBorder,
+    this.removedTextBorder,
   });
 
   /// `diffEditor.insertedLineBackground`.
@@ -75,6 +81,19 @@ class SemiDiffTheme {
   /// Divider between the two panes (`diffEditor.border` is null in the default
   /// themes; a subtle line separates the panes better on light backgrounds).
   final Color border;
+
+  /// `diffEditor.insertedTextBorder`: outline around inserted text and lines.
+  ///
+  /// Upstream registers it as `null` in `vs` / `vs-dark` and only paints an
+  /// outline in high-contrast themes (`hcDark: #33ff2eff`, `hcLight: #374E06`).
+  /// `null` here means "no outline".
+  final Color? insertedTextBorder;
+
+  /// `diffEditor.removedTextBorder`: outline around removed text and lines.
+  ///
+  /// Upstream registers it as `null` in `vs` / `vs-dark` and only paints an
+  /// outline in high-contrast themes (`hcDark: #FF008F`, `hcLight: #AD0707`).
+  final Color? removedTextBorder;
 
   /// 1:1: the light `vs` diff palette.
   static const SemiDiffTheme light = SemiDiffTheme(
@@ -160,6 +179,18 @@ class SemiDiffTheme {
         doubledAlpha(removedText),
       ),
       border: c('diffEditor.border', base.border),
+      // Upstream's registered defaults are `null` for the two non-HC bases and
+      // concrete colours for `hc-black` / `hc-light`. The built-in HC palettes
+      // carry the keys in `themeColors`; every other theme falls back to
+      // "no outline" so ordinary light/dark diffs stay borderless.
+      insertedTextBorder: _optionalColor(theme, 'diffEditor.insertedTextBorder'),
+      removedTextBorder: _optionalColor(theme, 'diffEditor.removedTextBorder'),
     );
+  }
+
+  /// Resolves a colour that upstream registers as `null` by default.
+  static Color? _optionalColor(SemiCodeTheme theme, String key) {
+    final int? value = theme.themeColors[key];
+    return value == null ? null : Color(value);
   }
 }

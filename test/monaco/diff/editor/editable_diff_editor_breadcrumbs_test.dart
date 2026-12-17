@@ -153,7 +153,7 @@ void main() {
     expect(rows, contains('same18'));
     // The band label is rendered even without breadcrumbs; only the trail is
     // omitted (upstream: the collapsed overlay always shows "N hidden lines").
-    expect(find.text('14 unchanged lines'), findsNWidgets(2));
+    expect(find.text('14 hidden lines'), findsNWidgets(2));
     expect(_breadcrumbKeys(), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -192,7 +192,7 @@ void main() {
     expect(provider.lastDocument, same(modifiedModel));
 
     // Hidden modified range [5, 19) => 14 hidden lines, on both panes.
-    expect(find.text('14 unchanged lines'), findsNWidgets(2));
+    expect(find.text('14 hidden lines'), findsNWidgets(2));
     expect(find.text('class A'), findsNWidgets(2));
     expect(find.text('method B'), findsNWidgets(2));
     expect(find.text('inner'), findsNothing);
@@ -247,7 +247,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('14 unchanged lines'), findsNWidgets(2));
+      expect(find.text('14 hidden lines'), findsNWidgets(2));
       expect(find.text('deepFeature'), findsNWidgets(2));
       expect(
         source.queries.every((LineRange range) => range == LineRange(5, 19)),
@@ -269,7 +269,7 @@ void main() {
       // region is shared, so the original pane does not unfold independently.
       expect(editableDiffFoldRanges(tester, 0), <String>['4-9']);
       expect(editableDiffFoldRanges(tester, 1), <String>['4-9']);
-      expect(find.text('5 unchanged lines'), findsNWidgets(2));
+      expect(find.text('5 hidden lines'), findsNWidgets(2));
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
       expect(editors[0].revealLine, 10);
       expect(editors[1].revealLine, 10);
@@ -343,7 +343,7 @@ void main() {
       await tester.pump();
       expect(scroll.scrollTop, 0);
       // Hidden rows are model lines 5..36 (32 rows) => `[5, 37)`.
-      expect(find.text('32 unchanged lines'), findsNWidgets(2));
+      expect(find.text('32 hidden lines'), findsNWidgets(2));
       expect(editableDiffFoldRanges(tester, 0), <String>['4-36']);
       final double bandTopBefore =
           editableDiffLayoutAt(tester, 0).resolvedZones.single.top -
@@ -362,7 +362,7 @@ void main() {
       // Revealing from the bottom to line 20 leaves rows 4..18 hidden (model
       // lines 5..19, 15 rows) and inserts the revealed rows *below* the band,
       // so the band itself stays anchored at the same screen offset.
-      expect(find.text('15 unchanged lines'), findsNWidgets(2));
+      expect(find.text('15 hidden lines'), findsNWidgets(2));
       expect(editableDiffFoldRanges(tester, 0), <String>['4-19']);
       expect(editableDiffFoldRanges(tester, 1), <String>['4-19']);
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
@@ -424,7 +424,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('14 unchanged lines'), findsNWidgets(2));
+    expect(find.text('14 hidden lines'), findsNWidgets(2));
     expect(find.text('class A'), findsNWidgets(2));
     expect(find.text('method B'), findsNWidgets(2));
     expect(find.text('inner'), findsNothing);
@@ -457,7 +457,7 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(editableDiffVisibleRowTexts(tester), isNot(contains('same4')));
-        expect(find.text('14 unchanged lines'), findsNWidgets(2));
+        expect(find.text('14 hidden lines'), findsNWidgets(2));
         expect(find.text('class A'), findsNothing);
         expect(_breadcrumbKeys(), findsNothing);
         expect(tester.takeException(), isNull);
@@ -518,7 +518,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(SemiDiffEditor), findsOneWidget);
-    expect(find.text('22 unchanged lines'), findsNWidgets(2));
+    expect(find.text('22 hidden lines'), findsNWidgets(2));
     expect(find.text('method bar'), findsNWidgets(2));
     expect(find.text('method qux'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
@@ -657,7 +657,7 @@ void main() {
         source.queries.every((LineRange range) => range == LineRange(7, 11)),
         isTrue,
       );
-      expect(find.text('4 unchanged lines'), findsNWidgets(2));
+      expect(find.text('4 hidden lines'), findsNWidgets(2));
       expect(find.text('ModifiedOnly'), findsNWidgets(2));
       expect(find.text('OriginalOnly'), findsNothing);
       expect(
@@ -724,7 +724,7 @@ void main() {
       // 5..7 and the modified fold hides lines 7..9.
       expect(editableDiffFoldRanges(tester, 0), <String>['4-7']);
       expect(editableDiffFoldRanges(tester, 1), <String>['6-9']);
-      expect(find.text('3 unchanged lines'), findsNWidgets(2));
+      expect(find.text('3 hidden lines'), findsNWidgets(2));
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
       // The original pane scrolls to the mapped original line (`u7` = line 8);
       // the modified pane scrolls to the breadcrumb's modified line (10).
@@ -786,7 +786,7 @@ void main() {
         source.queries.every((LineRange range) => range == LineRange(5, 9)),
         isTrue,
       );
-      expect(find.text('4 unchanged lines'), findsNWidgets(2));
+      expect(find.text('4 hidden lines'), findsNWidgets(2));
       expect(find.text('Shifted'), findsNWidgets(2));
       // Original run key line is `u1` = line 4; modified run key line = line 2.
       expect(
@@ -854,7 +854,7 @@ void main() {
 
       // The band and its label stay; only the trail is empty. The query proves
       // the filtering happens against the hidden modified range [5, 19).
-      expect(find.text('14 unchanged lines'), findsNWidgets(2));
+      expect(find.text('14 hidden lines'), findsNWidgets(2));
       expect(_breadcrumbKeys(), findsNothing);
       expect(find.text('startsInContext'), findsNothing);
       expect(find.text('startsAtFoldHead'), findsNothing);
@@ -924,7 +924,7 @@ void main() {
       // Run 2 hides rows 19..24: original lines 18..23, modified lines 20..25.
       expect(editableDiffFoldRanges(tester, 0), <String>['4-10', '17-23']);
       expect(editableDiffFoldRanges(tester, 1), <String>['6-12', '19-25']);
-      expect(find.text('6 unchanged lines'), findsNWidgets(4));
+      expect(find.text('6 hidden lines'), findsNWidgets(4));
       // Each pane queries every run's modified hidden range; only those two
       // ranges are ever queried (a band rebuild may repeat a query).
       expect(source.queries.toSet(), <LineRange>{

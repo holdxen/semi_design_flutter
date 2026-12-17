@@ -187,7 +187,7 @@ void main() {
     expect(visibleRows, isNot(contains('same4')));
     expect(visibleRows, isNot(contains('same17')));
     expect(visibleRows, contains('same18'));
-    expect(find.text('14 unchanged lines'), findsNWidgets(2));
+    expect(find.text('14 hidden lines'), findsNWidgets(2));
   });
 
   testWidgets('toolbar toggle shows and hides unchanged regions', (
@@ -227,7 +227,7 @@ void main() {
         row.line.text,
     ];
     expect(visibleRows(), contains('same4'));
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(find.textContaining('hidden lines'), findsNothing);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('editable-diff-toggle-unchanged')),
@@ -235,7 +235,7 @@ void main() {
     await tester.pump();
     expect(visibleRows(), isNot(contains('same4')));
     expect(visibleRows(), isNot(contains('same5')));
-    expect(find.text('14 unchanged lines'), findsNWidgets(2));
+    expect(find.text('14 hidden lines'), findsNWidgets(2));
 
     await tester.tap(
       find.byKey(const ValueKey<String>('editable-diff-toggle-unchanged')),
@@ -243,7 +243,7 @@ void main() {
     await tester.pump();
     expect(visibleRows(), contains('same4'));
     expect(visibleRows(), contains('same5'));
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(find.textContaining('hidden lines'), findsNothing);
   });
 
   testWidgets('aligned preview shows SemiDiffEditor and can return to edit', (

@@ -425,9 +425,11 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     }
     final SemiDiffTheme diffTheme =
         widget.diffTheme ?? SemiDiffTheme.of(widget.theme);
+    final List<String> originalLines = _lines(original);
+    final List<String> modifiedLines = _lines(modified);
     final DiffModel diff = DiffModel.compute(
-      originalLines: _lines(original),
-      modifiedLines: _lines(modified),
+      originalLines: originalLines,
+      modifiedLines: modifiedLines,
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
     );
@@ -438,6 +440,31 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     }
     final List<EditorDecoration> originalDecorations = <EditorDecoration>[];
     final List<EditorDecoration> modifiedDecorations = <EditorDecoration>[];
+
+    void addLineBorder(
+      List<String> sourceLines,
+      int modelLine,
+      Color? borderColor,
+      List<EditorDecoration> out,
+    ) {
+      if (borderColor == null) return;
+      // Upstream `.line-insert` / `.line-delete` carry the HC
+      // `diffEditor.*TextBorder` outline; `EditorDecoration.line` has no
+      // border, so use the transparent-fill `bracketMatch` primitive (1px
+      // outline) over the line's text, like the read-only diff model.
+      final int endColumn = math.max(
+        2,
+        sourceLines[modelLine - 1].length + 1,
+      );
+      out.add(
+        EditorDecoration.bracketMatch(
+          range: Range(modelLine, 1, modelLine, endColumn),
+          color: transparentDiffDecoration,
+          borderColor: borderColor,
+        ),
+      );
+    }
+
     for (final DiffRow row in diff.rows) {
       if (row.originalLine != null &&
           (row.kind == DiffRowKind.deleted ||
@@ -448,6 +475,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
             color: diffTheme.removedLine,
           ),
         );
+        addLineBorder(
+          originalLines,
+          row.originalLine!,
+          diffTheme.removedTextBorder,
+          originalDecorations,
+        );
       }
       if (row.modifiedLine != null &&
           (row.kind == DiffRowKind.inserted ||
@@ -457,6 +490,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
             range: Range(row.modifiedLine!, 1, row.modifiedLine!, 1),
             color: diffTheme.insertedLine,
           ),
+        );
+        addLineBorder(
+          modifiedLines,
+          row.modifiedLine!,
+          diffTheme.insertedTextBorder,
+          modifiedDecorations,
         );
       }
     }
@@ -816,7 +855,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                 children: <Widget>[
                   Flexible(
                     child: Text(
-                      '${region.remainingHiddenCount} unchanged lines',
+                      '${region.remainingHiddenCount} hidden lines',
                       style: labelStyle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

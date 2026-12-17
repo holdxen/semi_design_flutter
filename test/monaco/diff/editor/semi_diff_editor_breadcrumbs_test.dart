@@ -91,7 +91,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('22 unchanged lines'), findsNWidgets(2));
+    expect(find.text('22 hidden lines'), findsNWidgets(2));
     expect(find.textContaining('method'), findsNothing);
     expect(
       find.byWidgetPredicate(
@@ -178,7 +178,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('22 unchanged lines'), findsNWidgets(2));
+    expect(find.text('22 hidden lines'), findsNWidgets(2));
     await tester.tap(
       find.byKey(const ValueKey<String>('diff-breadcrumb-modified-1-0')),
     );
@@ -188,8 +188,8 @@ void main() {
     // the first hidden line is 5, so 21 of the 22 hidden rows become visible and
     // only line 5 stays hidden. The band stays (1 unchanged line) instead of
     // unfolding the whole run.
-    expect(find.text('22 unchanged lines'), findsNothing);
-    expect(find.text('1 unchanged lines'), findsNWidgets(2));
+    expect(find.text('22 hidden lines'), findsNothing);
+    expect(find.text('1 hidden lines'), findsNWidgets(2));
     expect(find.text('method bar'), findsNothing);
     final List<MonacoEditorView> views = tester
         .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
@@ -234,7 +234,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('4 unchanged lines'), findsNWidgets(2));
+    expect(find.text('4 hidden lines'), findsNWidgets(2));
     expect(find.text('InModified'), findsNWidgets(2));
     expect(find.text('OriginalOnly'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -272,7 +272,7 @@ void main() {
     await tester.pump();
     expect(scroll.scrollTop, 0);
     // Hidden rows: lines 5..116 -> 112 hidden lines.
-    expect(find.text('112 unchanged lines'), findsNWidgets(2));
+    expect(find.text('112 hidden lines'), findsNWidgets(2));
 
     await tester.tap(
       find.byKey(const ValueKey<String>('diff-breadcrumb-modified-1-0')),
@@ -283,8 +283,8 @@ void main() {
 
     // Hidden window is [5, 117) (112 rows). `deepFeature` starts at line 100:
     // rows 100..116 (17 rows) are revealed, rows 5..99 (95 rows) stay hidden.
-    expect(find.text('112 unchanged lines'), findsNothing);
-    expect(find.text('95 unchanged lines'), findsNWidgets(2));
+    expect(find.text('112 hidden lines'), findsNothing);
+    expect(find.text('95 hidden lines'), findsNWidgets(2));
     final List<MonacoEditorView> views = tester
         .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
         .toList();
@@ -325,7 +325,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('18 unchanged lines'), findsNWidgets(2));
+      expect(find.text('18 hidden lines'), findsNWidgets(2));
       expect(find.text('Shifted'), findsNWidgets(2));
 
       await tester.tap(
@@ -337,7 +337,7 @@ void main() {
       // Revealing from the bottom leaves rows 6..8 hidden (3 rows), so the
       // original fold is lines 7..9 ([6, 9)) and the modified fold is lines
       // 5..7 ([4, 7)).
-      expect(find.text('3 unchanged lines'), findsNWidgets(2));
+      expect(find.text('3 hidden lines'), findsNWidgets(2));
       final List<MonacoEditorView> views = tester
           .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
           .toList();
@@ -421,7 +421,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump();
-      expect(find.text('22 unchanged lines'), findsNWidgets(2));
+      expect(find.text('22 hidden lines'), findsNWidgets(2));
       expect(find.text('method bar'), findsNothing);
       expect(tester.takeException(), isNull);
     }
@@ -459,7 +459,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('22 unchanged lines'), findsOneWidget);
+    expect(find.text('22 hidden lines'), findsOneWidget);
     expect(find.text('method bar'), findsOneWidget);
     expect(find.text('method qux'), findsOneWidget);
     expect(
@@ -560,7 +560,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('22 unchanged lines'), findsNWidgets(2));
+      expect(find.text('22 hidden lines'), findsNWidgets(2));
       expect(find.text('method bar'), findsNWidgets(2));
       expect(find.text('method deep'), findsNWidgets(2));
 
@@ -570,7 +570,7 @@ void main() {
         find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
       );
       await tester.pump();
-      expect(find.text('17 unchanged lines'), findsNWidgets(2));
+      expect(find.text('17 hidden lines'), findsNWidgets(2));
       expect(find.text('method bar'), findsNothing);
       expect(find.text('method deep'), findsNWidgets(2));
       expect(

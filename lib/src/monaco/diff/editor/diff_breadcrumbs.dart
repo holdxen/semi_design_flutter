@@ -9,7 +9,7 @@
 // unchanged region asks its (modified) outline for the symbols that *start*
 // inside the hidden range but continue past it. Those symbols are what a reader
 // loses sight of when the region collapses, so they are shown as breadcrumb
-// items on the "N unchanged lines" band.
+// items on the "N hidden lines" band.
 //
 // The computation is synchronous and deterministic: callers load the document
 // symbols (through [DocumentSymbolProvider] / [DocumentSymbolService]) and

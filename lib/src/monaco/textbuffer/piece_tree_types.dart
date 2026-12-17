@@ -90,6 +90,17 @@ abstract final class DefaultEndOfLine {
   static const int crlf = 2;
 }
 
+/// 1:1: `export enum EndOfLineSequence`.
+///
+/// Unlike [DefaultEndOfLine] (a creation-option default, LF=1/CRLF=2), the
+/// EOL sequence is the model's *current* EOL: LF=0/CRLF=1. The two enums are
+/// kept separate because Upstream keeps them separate; the edit stack stores
+/// `EndOfLineSequence` values.
+abstract final class EndOfLineSequence {
+  static const int lf = 0;
+  static const int crlf = 1;
+}
+
 /// 1:1: `export enum EndOfLinePreference`.
 abstract final class EndOfLinePreference {
   static const int textDefined = 0;

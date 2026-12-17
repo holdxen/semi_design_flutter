@@ -122,7 +122,7 @@ void main() {
 
       // Both panes render the same 32-row hidden window as one `diffCollapsed`
       // view zone anchored after line 4 (`showInHiddenAreas`, `capture`).
-      expect(find.text('32 unchanged lines'), findsNWidgets(2));
+      expect(find.text('32 hidden lines'), findsNWidgets(2));
       expect(
         find.byKey(
           const ValueKey<String>('editable-diff-unchanged-band-original-2'),
@@ -169,7 +169,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('12 unchanged lines'), findsNWidgets(2));
+      expect(find.text('12 hidden lines'), findsNWidgets(2));
       List<String> rows = editableDiffVisibleRowTexts(tester);
       expect(rows, contains('same23'));
       expect(rows, isNot(contains('same24')));
@@ -200,7 +200,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.textContaining('hidden lines'), findsNothing);
       expect(find.byType(SemiCodeEditor), findsNWidgets(2));
       expect(editableDiffFoldRanges(tester, 0), isEmpty);
       expect(editableDiffFoldRanges(tester, 1), isEmpty);
@@ -248,8 +248,8 @@ void main() {
       );
       await tester.pump();
       final double lh = editableDiffLayoutAt(tester, 0).defaultLineHeight;
-      expect(find.text('88 unchanged lines'), findsNWidgets(2));
-      expect(find.text('17 unchanged lines'), findsNWidgets(2));
+      expect(find.text('88 hidden lines'), findsNWidgets(2));
+      expect(find.text('17 hidden lines'), findsNWidgets(2));
       expect(editableDiffFoldRanges(tester, 0), <String>['8-96', '103-120']);
       expect(editableDiffFoldRanges(tester, 1), <String>['8-96', '103-120']);
       expect(scroll.scrollTop, 0);
@@ -322,11 +322,11 @@ void main() {
     await tapInDiffBand(
       tester,
       viewport: 0,
-      finder: find.text('32 unchanged lines').first,
+      finder: find.text('32 hidden lines').first,
     );
     await tester.pump();
     expect(original.primarySelection.getPosition(), const Position(2, 1));
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(find.textContaining('hidden lines'), findsNothing);
     expect(editableDiffFoldRanges(tester, 0), isEmpty);
     expect(editableDiffFoldRanges(tester, 1), isEmpty);
     expect(editableDiffVisibleRowTexts(tester), contains('same4'));
@@ -397,7 +397,7 @@ void main() {
             .toList(),
         <String>['4-21'],
       );
-      expect(find.text('17 unchanged lines'), findsNWidgets(2));
+      expect(find.text('17 hidden lines'), findsNWidgets(2));
 
       // Change at the start: upstream hides from line 1, but a fold anchors on
       // a visible head line, so the first hidden row is trimmed on both panes.
@@ -417,7 +417,7 @@ void main() {
         <String>['1-17'],
       );
       // 16 rows are hidden (lines 2..17); line 1 and context lines 18..20 stay.
-      expect(find.text('16 unchanged lines'), findsNWidgets(2));
+      expect(find.text('16 hidden lines'), findsNWidgets(2));
       expect(editableDiffVisibleRowTexts(tester), contains('same1'));
       expect(editableDiffVisibleRowTexts(tester), isNot(contains('same2')));
       expect(editableDiffVisibleRowTexts(tester), contains('same18'));
@@ -434,7 +434,7 @@ void main() {
         'z2',
       ].join('\n');
       expect(await pump(ten, tenModified), isEmpty);
-      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.textContaining('hidden lines'), findsNothing);
       final List<FoldingRegion> twoRows = await pump(
         ten,
         tenModified,
@@ -446,7 +446,7 @@ void main() {
             .toList(),
         <String>['4-6'],
       );
-      expect(find.text('2 unchanged lines'), findsNWidgets(2));
+      expect(find.text('2 hidden lines'), findsNWidgets(2));
 
       // contextLineCount 0 on a 22-line doc with changes at both ends: the
       // hidden middle grows to lines 2..21 (20 rows), fold `1-21`.
@@ -471,7 +471,7 @@ void main() {
             .toList(),
         <String>['1-21'],
       );
-      expect(find.text('20 unchanged lines'), findsNWidgets(2));
+      expect(find.text('20 hidden lines'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );
@@ -509,7 +509,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('112 unchanged lines'), findsNWidgets(2));
+      expect(find.text('112 hidden lines'), findsNWidgets(2));
       expect(find.text('deepFeature'), findsNWidgets(2));
       expect(find.text('inner'), findsNothing);
       expect(source.queries, isNotEmpty);
@@ -530,7 +530,7 @@ void main() {
 
       // Reveal from the bottom up to line 100: 17 rows become visible below the
       // band, leaving lines 5..99 (95 rows) hidden on both panes.
-      expect(find.text('95 unchanged lines'), findsNWidgets(2));
+      expect(find.text('95 hidden lines'), findsNWidgets(2));
       expect(editableDiffFoldRanges(tester, 0), <String>['4-99']);
       expect(editableDiffFoldRanges(tester, 1), <String>['4-99']);
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
@@ -623,7 +623,7 @@ void main() {
       expect(originalBand.spec.afterModelLine, 6);
       expect(modifiedBand.spec.afterModelLine, 4);
       expect(originalBand.top, modifiedBand.top);
-      expect(find.text('18 unchanged lines'), findsNWidgets(2));
+      expect(find.text('18 hidden lines'), findsNWidgets(2));
       expect(find.text('Shifted'), findsNWidgets(2));
       // Run key lines: original `u1` = line 4, modified `u1` = line 2.
       expect(
@@ -786,7 +786,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.textContaining('hidden lines'), findsNothing);
       // The toggle is view-only, so it works on either (read-write) controller.
       expect(modified.readOnly, isFalse);
       expect(
@@ -794,7 +794,7 @@ void main() {
         isTrue,
       );
       await tester.pump();
-      expect(find.text('32 unchanged lines'), findsNWidgets(2));
+      expect(find.text('32 hidden lines'), findsNWidgets(2));
 
       // showAllUnchangedRegions unfolds every run without turning the option off.
       expect(
@@ -802,7 +802,7 @@ void main() {
         isTrue,
       );
       await tester.pump();
-      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.textContaining('hidden lines'), findsNothing);
       expect(editableDiffFoldRanges(tester, 0), isEmpty);
       expect(editableDiffFoldRanges(tester, 1), isEmpty);
       expect(editableDiffVisibleRowTexts(tester), contains('same4'));
@@ -813,7 +813,7 @@ void main() {
         isTrue,
       );
       await tester.pump();
-      expect(find.text('32 unchanged lines'), findsNWidgets(2));
+      expect(find.text('32 hidden lines'), findsNWidgets(2));
 
       // A top reveal followed by collapseAll resets the partial reveal too.
       await tapInDiffBand(
@@ -824,13 +824,13 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('12 unchanged lines'), findsNWidgets(2));
+      expect(find.text('12 hidden lines'), findsNWidgets(2));
       expect(
         modified.executeCommand('diffEditor.collapseAllUnchangedRegions'),
         isTrue,
       );
       await tester.pump();
-      expect(find.text('32 unchanged lines'), findsNWidgets(2));
+      expect(find.text('32 hidden lines'), findsNWidgets(2));
       expect(editableDiffFoldRanges(tester, 0), <String>['4-36']);
       expect(tester.takeException(), isNull);
     },
@@ -864,7 +864,7 @@ void main() {
     );
     await tester.pump();
     final double lh = editableDiffLayoutAt(tester, 0).defaultLineHeight;
-    expect(find.text('32 unchanged lines'), findsNWidgets(2));
+    expect(find.text('32 hidden lines'), findsNWidgets(2));
 
     // First top step reveals 5 rows: hidden rows 9..35 => lines 10..36.
     await tapInDiffBand(
@@ -875,7 +875,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('27 unchanged lines'), findsNWidgets(2));
+    expect(find.text('27 hidden lines'), findsNWidgets(2));
     expect(editableDiffFoldRanges(tester, 0), <String>['9-36']);
     expect(editableDiffFoldRanges(tester, 1), <String>['9-36']);
     List<String> rows = editableDiffVisibleRowTexts(tester);
@@ -891,7 +891,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('22 unchanged lines'), findsNWidgets(2));
+    expect(find.text('22 hidden lines'), findsNWidgets(2));
     expect(editableDiffFoldRanges(tester, 0), <String>['14-36']);
     expect(editableDiffFoldRanges(tester, 1), <String>['14-36']);
 
@@ -906,7 +906,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('17 unchanged lines'), findsNWidgets(2));
+    expect(find.text('17 hidden lines'), findsNWidgets(2));
     expect(editableDiffFoldRanges(tester, 0), <String>['14-31']);
     expect(scroll.scrollTop, closeTo(5 * lh, 0.01));
     rows = editableDiffVisibleRowTexts(tester);
@@ -969,7 +969,7 @@ void main() {
       const Color(0xFF010203),
     );
     final Text label = tester.widget<Text>(
-      find.text('32 unchanged lines').first,
+      find.text('32 hidden lines').first,
     );
     expect(label.style?.color, const Color(0xFF040506));
     // The pane divider and the hunk bar border share the same diff palette.

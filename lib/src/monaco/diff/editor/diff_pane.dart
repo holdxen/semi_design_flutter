@@ -297,7 +297,7 @@ class _DiffPaneState extends State<DiffPane> {
       right: 0,
       top: top,
       height: widget.metrics.lineHeight,
-      // The band is a click target ("N unchanged lines" + chevron): hovering
+      // The band is a click target ("N hidden lines" + chevron): hovering
       // it shows the pointing-hand cursor instead of the text cursor the
       // editor surface sets for the rest of the pane.
       child: MouseRegion(
@@ -334,7 +334,7 @@ class _DiffPaneState extends State<DiffPane> {
                         // more items than fit.
                         Flexible(
                           child: Text(
-                            '${band.hiddenLineCount} unchanged lines',
+                            '${band.hiddenLineCount} hidden lines',
                             style: labelStyle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

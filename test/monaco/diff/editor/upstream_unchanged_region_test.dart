@@ -176,8 +176,8 @@ void main() {
       await tester.pump();
 
       // One band per pane per region, with the upstream hidden counts.
-      expect(find.text('46 unchanged lines'), findsNWidgets(2));
-      expect(find.text('38 unchanged lines'), findsNWidgets(2));
+      expect(find.text('46 hidden lines'), findsNWidgets(2));
+      expect(find.text('38 hidden lines'), findsNWidgets(2));
       final List<MonacoEditorView> views = tester
           .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
           .toList();
@@ -208,7 +208,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.textContaining('hidden lines'), findsNothing);
       final List<MonacoEditorView> views = tester
           .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
           .toList();

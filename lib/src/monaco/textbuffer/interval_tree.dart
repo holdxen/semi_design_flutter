@@ -81,29 +81,87 @@ abstract final class TrackedRangeStickiness {
   static const int growsOnlyWhenTypingAfter = 3;
 }
 
-/// The decoration-options fields the tree reads.
+/// Decoration options carrier shared by the interval tree and the model layer.
 ///
-/// 1:1: `ModelDecorationOptions`, narrowed to the four members `setOptions`
-/// touches so the tree does not depend on the whole options class.
+/// 1:1: `ModelDecorationOptions` (`src/vs/editor/common/model/textModel.ts`),
+/// kept as a lightweight immutable carrier so the tree does not depend on the
+/// whole options class. `setOptions` reads the members that affect metadata
+/// (`className`, `glyphMarginClassName`, `stickiness`, `collapseOnReplaceEdit`,
+/// `affectsFont`); the model layer additionally reads `overviewRuler`,
+/// `minimap`, `lineNumberClassName`, `after`/`before`, `lineHeight`, etc.
+///
+/// Dart differences: the `overviewRuler` and `minimap` members are typed
+/// `Object?` to keep the tree layer free of option subclasses; the model
+/// recognises `ModelDecorationOverviewRulerOptions` /
+/// `ModelDecorationMinimapOptions` (and treats any other non-null value as
+/// "present", which the tree-routing tests rely on).
 class DecorationOptionsLike {
   const DecorationOptionsLike({
+    this.description = '',
     this.className,
     this.glyphMarginClassName,
     this.stickiness = TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges,
     this.collapseOnReplaceEdit = false,
     this.affectsFont = false,
     this.overviewRuler,
+    this.minimap,
+    this.lineNumberClassName,
+    this.isWholeLine = false,
+    this.showIfCollapsed = false,
+    this.zIndex = 0,
+    this.hoverMessage,
+    this.hoverMessageCopyContent,
+    this.after,
+    this.before,
+    this.lineHeight,
   });
+
+  /// 1:1: `description` — debug label for the decoration.
+  final String description;
 
   final String? className;
   final String? glyphMarginClassName;
   final int stickiness;
   final bool collapseOnReplaceEdit;
-  final bool? affectsFont;
+  final bool affectsFont;
 
   /// Non-null when the decoration shows in the overview ruler (which routes it
   /// to the second interval tree).
   final Object? overviewRuler;
+
+  /// Non-null when the decoration should be rendered in the minimap.
+  final Object? minimap;
+
+  /// 1:1: `lineNumberClassName` — routes line-number visual updates.
+  final String? lineNumberClassName;
+
+  /// 1:1: `isWholeLine` — spans the entire line for rendering.
+  final bool isWholeLine;
+
+  /// 1:1: `showIfCollapsed` — injected text is kept even on collapsed ranges.
+  final bool showIfCollapsed;
+
+  /// 1:1: `zIndex` — decoration stacking order.
+  final int zIndex;
+
+  /// 1:1: `hoverMessage` (opaque payload: the port does not model markdown).
+  final Object? hoverMessage;
+
+  /// 1:1: `hoverMessageCopyContent`.
+  final String? hoverMessageCopyContent;
+
+  /// 1:1: `after` injected text options (opaque; `hasInjectedText` routes the
+  /// node to the injected-text tree).
+  final Object? after;
+
+  /// 1:1: `before` injected text options.
+  final Object? before;
+
+  /// 1:1: `lineHeight` — multiplier for custom line heights.
+  final double? lineHeight;
+
+  /// Whether this decoration contributes injected text.
+  bool get hasInjectedText => after != null || before != null;
 }
 
 /// 1:1: `export class IntervalNode`.
@@ -188,7 +246,7 @@ class IntervalNode {
     _setNodeIsInGlyphMargin(this, options.glyphMarginClassName != null);
     _setNodeStickiness(this, options.stickiness);
     _setCollapseOnReplaceEdit(this, options.collapseOnReplaceEdit);
-    _setNodeAffectsFont(this, options.affectsFont ?? false);
+    _setNodeAffectsFont(this, options.affectsFont);
   }
 
   /// 1:1: `setCachedOffsets(absoluteStart, absoluteEnd, cachedVersionId)`.

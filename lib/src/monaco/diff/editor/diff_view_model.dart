@@ -23,6 +23,13 @@ import '../diff.dart';
 import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';
 
+/// Fully transparent fill used by the HC text-border outline decorations.
+///
+/// `EditorDecoration.bracketMatch` paints a fill plus a 1px outline; the diff
+/// model already paints the text/line fill with `insertedText` / `removedText`,
+/// so the outline pass uses this transparent fill to avoid double-alpha.
+const Color transparentDiffDecoration = Color(0x00000000);
+
 /// What a row represents.
 enum DiffRowKind {
   unchanged,
@@ -364,6 +371,13 @@ class DiffModel {
               color: theme.removedLine,
             ),
           );
+          _addLineBorders(
+            originalSource,
+            originalToDisplay,
+            change.original,
+            theme.removedTextBorder,
+            originalDecorations,
+          );
         }
       }
       if (change.modified.length > 0) {
@@ -378,6 +392,13 @@ class DiffModel {
               color: theme.insertedLine,
             ),
           );
+          _addLineBorders(
+            modifiedSource,
+            modifiedToDisplay,
+            change.modified,
+            theme.insertedTextBorder,
+            modifiedDecorations,
+          );
         }
       }
 
@@ -388,6 +409,7 @@ class DiffModel {
           originalSource,
           originalToDisplay,
           theme.removedText,
+          theme.removedTextBorder,
           originalDecorations,
         );
         _addInline(
@@ -395,6 +417,7 @@ class DiffModel {
           modifiedSource,
           modifiedToDisplay,
           theme.insertedText,
+          theme.insertedTextBorder,
           modifiedDecorations,
         );
       }
@@ -491,6 +514,13 @@ class DiffModel {
               color: theme.removedLine,
             ),
           );
+          _addLineBorders(
+            originalSource,
+            originalToDisplay,
+            change.original,
+            theme.removedTextBorder,
+            decorations,
+          );
         }
       }
       if (change.modified.length > 0) {
@@ -505,6 +535,13 @@ class DiffModel {
               color: theme.insertedLine,
             ),
           );
+          _addLineBorders(
+            modifiedSource,
+            modifiedToDisplay,
+            change.modified,
+            theme.insertedTextBorder,
+            decorations,
+          );
         }
       }
       for (final RangeMapping mapping
@@ -514,6 +551,7 @@ class DiffModel {
           originalSource,
           originalToDisplay,
           theme.removedText,
+          theme.removedTextBorder,
           decorations,
         );
         _addInline(
@@ -521,6 +559,7 @@ class DiffModel {
           modifiedSource,
           modifiedToDisplay,
           theme.insertedText,
+          theme.insertedTextBorder,
           decorations,
         );
       }
@@ -540,6 +579,7 @@ class DiffModel {
     List<String> source,
     Map<int, int> lineToDisplay,
     Color color,
+    Color? borderColor,
     List<EditorDecoration> out,
   ) {
     final int startLine = range.startLineNumber;
@@ -564,6 +604,53 @@ class DiffModel {
         EditorDecoration.inline(
           range: Range(displayLine, start, displayLine, end),
           color: color,
+        ),
+      );
+      if (borderColor != null) {
+        // Upstream `.char-insert` / `.char-delete` carry
+        // `border: 1px solid diffEditor.*TextBorder` in addition to the text
+        // background (HC themes paint that outline). `EditorDecoration.inline`
+        // has no outline, so the diff model emits a transparent-fill
+        // `bracketMatch` (the existing fill + 1px outline primitive) over the
+        // same range. See [SemiDiffTheme.insertedTextBorder].
+        out.add(
+          EditorDecoration.bracketMatch(
+            range: Range(displayLine, start, displayLine, end),
+            color: transparentDiffDecoration,
+            borderColor: borderColor,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Upstream `.line-insert` / `.line-delete` get
+  /// `border: 1px solid diffEditor.*TextBorder` in HC themes. The diff model
+  /// outlines the line's text (the content decoration layer cannot draw a
+  /// full-width outline); `null` [borderColor] emits nothing.
+  void _addLineBorders(
+    List<String> source,
+    Map<int, int> lineToDisplay,
+    LineRange range,
+    Color? borderColor,
+    List<EditorDecoration> out,
+  ) {
+    if (borderColor == null) return;
+    for (
+      int modelLine = range.startLineNumber;
+      modelLine < range.endLineNumberExclusive;
+      modelLine++
+    ) {
+      final int? displayLine = lineToDisplay[modelLine];
+      if (displayLine == null) continue;
+      // A whole-line range's end column is exclusive; an empty line has
+      // `lineMaxColumn == 1`, so use 2 to keep a visible 1-character outline.
+      final int endColumn = math.max(2, source[modelLine - 1].length + 1);
+      out.add(
+        EditorDecoration.bracketMatch(
+          range: Range(displayLine, 1, displayLine, endColumn),
+          color: transparentDiffDecoration,
+          borderColor: borderColor,
         ),
       );
     }

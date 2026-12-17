@@ -2885,13 +2885,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (target != null && !_positionInSelections(target)) {
       _controller.setSelections(<Selection>[Selection.collapsed(target)]);
     }
+    // Upstream `ContextMenuController._onContextMenu`: when the
+    // `editor.contextmenu` option is off the menu is suppressed, but the
+    // cursor still moves to the click position and the editor keeps focus.
+    if (!_contextMenuEnabled) return;
     setState(() {
       _contextMenuPosition = position;
       _contextMenuIndex = 0;
     });
   }
 
+  /// Mirrors `EditorOption.contextmenu` (default true). The option is stored
+  /// through the generic `extraOptions` map until it gets a typed field.
+  bool get _contextMenuEnabled => _options.optionValue('contextmenu') != false;
+
   void _openContextMenuAtCaret() {
+    if (!_contextMenuEnabled) return;
     final Position caret = _controller.primarySelection.getPosition();
     final Position viewPosition = _viewModel.modelToViewPosition(caret);
     final double left =
@@ -2915,6 +2924,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   List<({String label, String? shortcut, bool enabled, VoidCallback onTap})>
   _contextMenuItems() {
     final bool readOnly = _controller.readOnly;
+    final String languageId = _controller.languageId;
+    final bool hasDefinitionProvider =
+        widget.definitionService?.registry.hasProvidersFor(languageId) ??
+        false;
+    final bool hasRenameProvider =
+        widget.renameService != null && _controller.hasRenameProvider;
+    final bool hasCodeActionProvider =
+        widget.codeActionService?.registry.hasProvidersFor(languageId) ??
+        false;
+    final bool hasFormatting =
+        _controller.isCommandRegistered('editor.action.formatDocument');
+    // Upstream `ContextMenuController._getMenuActions` reads `MenuId.EditorContext`
+    // and drops items whose `when` clause fails. The relevant predicates are:
+    // `hasDefinitionProvider`, `writable && hasRenameProvider`,
+    // `writable && hasCodeActionsProvider`, `writable && hasDocumentFormattingProvider`
+    // and `writable` for Change All Occurrences. Items are appended in the
+    // same relative order; the port's Undo/Redo entries stay at the top.
     return <
       ({String label, String? shortcut, bool enabled, VoidCallback onTap})
     >[
@@ -2957,20 +2983,53 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         enabled: true,
         onTap: () => _controller.executeCommand('editor.action.selectAll'),
       ),
-      if (widget.definitionService != null)
+      if (hasDefinitionProvider)
         (
           label: '转到定义',
           shortcut: 'F12',
           enabled: true,
           onTap: () => unawaited(_openDefinitionPicker()),
         ),
-      if (widget.renameService != null && _controller.hasRenameProvider)
+      if (hasRenameProvider)
         (
           label: '重命名符号',
           shortcut: 'F2',
           enabled: !readOnly,
           onTap: _openRename,
         ),
+      if (!readOnly && hasFormatting)
+        (
+          label: _commandTitle('editor.action.formatDocument', '格式化文档'),
+          shortcut: 'Shift+Alt+F',
+          enabled: true,
+          onTap: () =>
+              _controller.executeCommand('editor.action.formatDocument'),
+        ),
+      if (!readOnly && hasCodeActionProvider)
+        (
+          label: '源代码操作…',
+          shortcut: 'Ctrl+.',
+          enabled: true,
+          onTap: () => unawaited(_openCodeActionPicker()),
+        ),
+      if (!readOnly && _controller.isCommandRegistered('editor.action.selectHighlights'))
+        (
+          label: '更改所有匹配项',
+          shortcut: 'Ctrl+F2',
+          enabled: true,
+          onTap: () => _controller.executeCommand(
+            'editor.action.selectHighlights',
+          ),
+        ),
+      (
+        label: _commandTitle(
+          MonacoQuickAccessCommands.quickCommand,
+          '显示并运行命令',
+        ),
+        shortcut: 'F1',
+        enabled: true,
+        onTap: _openQuickCommand,
+      ),
     ];
   }
 
@@ -5419,8 +5478,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       final bool menuShift =
           menuPressed.contains(LogicalKeyboardKey.shiftLeft) ||
           menuPressed.contains(LogicalKeyboardKey.shiftRight);
-      if ((event.logicalKey == LogicalKeyboardKey.f10 && menuShift) ||
-          event.logicalKey == LogicalKeyboardKey.contextMenu) {
+      if (_contextMenuEnabled &&
+          ((event.logicalKey == LogicalKeyboardKey.f10 && menuShift) ||
+              event.logicalKey == LogicalKeyboardKey.contextMenu)) {
         _openContextMenuAtCaret();
         return KeyEventResult.handled;
       }
@@ -7456,6 +7516,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _onScrollForHover() {
     if (_hover != null) _hideHover();
+    // Upstream `ContextMenuController` hides the context view on
+    // `onMouseWheel` (unless the wheel event originates inside the menu).
+    if (_contextMenuPosition != null) _closeContextMenu();
   }
 
   /// `CursorUndoRedoController` records/restores the viewport scroll offset
@@ -9778,13 +9841,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                 _buildFloatingMenu(),
                                 if (_contextMenuPosition != null)
                                   Positioned.fill(
-                                    child: GestureDetector(
-                                      key: const ValueKey<String>(
-                                        'monaco-context-menu-barrier',
+                                    child: Listener(
+                                      // Upstream hides the context view when
+                                      // the mouse wheel scrolls the editor
+                                      // (`ContextMenuController` onMouseWheel).
+                                      onPointerSignal: (PointerSignalEvent _) {
+                                        if (_contextMenuPosition != null) {
+                                          _closeContextMenu();
+                                        }
+                                      },
+                                      child: GestureDetector(
+                                        key: const ValueKey<String>(
+                                          'monaco-context-menu-barrier',
+                                        ),
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: _closeContextMenu,
+                                        onSecondaryTap: _closeContextMenu,
                                       ),
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: _closeContextMenu,
-                                      onSecondaryTap: _closeContextMenu,
                                     ),
                                   ),
                                 if (_quickAccessVisible)

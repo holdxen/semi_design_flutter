@@ -122,7 +122,7 @@ class SemiDiffEditor extends StatefulWidget {
   /// Optional breadcrumb source for collapsed unchanged regions.
   ///
   /// When `null`, [symbolProvider] / [symbolService] are consulted; when those
-  /// are also `null`, the bands show their "N unchanged lines" label only.
+  /// are also `null`, the bands show their "N hidden lines" label only.
   final DiffEditorBreadcrumbsSource? breadcrumbsSource;
 
   /// Optional document-symbol provider for the modified document. The provider

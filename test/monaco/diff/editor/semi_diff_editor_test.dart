@@ -114,7 +114,7 @@ void main() {
 
     // Monaco adds the unchanged-region widget to *each* editor at the same
     // vertical position; it is not one band spanning both views.
-    final Finder labels = find.text('16 unchanged lines');
+    final Finder labels = find.text('16 hidden lines');
     expect(labels, findsNWidgets(2));
 
     final Finder originalChevron = find.byKey(
@@ -160,7 +160,7 @@ void main() {
     await tester.tap(labels.first);
     await tester.pump();
 
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(find.textContaining('hidden lines'), findsNothing);
     final List<MonacoEditorView> views = tester
         .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
         .toList();
@@ -410,7 +410,7 @@ void main() {
           .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
           .toList();
       // 1 change + 3 context + band + 3 context + 1 change.
-      expect(find.text('34 unchanged lines'), findsNWidgets(2));
+      expect(find.text('34 hidden lines'), findsNWidgets(2));
       expect(views()[0].document.getLineCount(), 9);
       expect(views()[1].document.getLineCount(), 9);
 
@@ -420,8 +420,8 @@ void main() {
         find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
       );
       await tester.pump();
-      expect(find.text('34 unchanged lines'), findsNothing);
-      expect(find.text('14 unchanged lines'), findsNWidgets(2));
+      expect(find.text('34 hidden lines'), findsNothing);
+      expect(find.text('14 hidden lines'), findsNWidgets(2));
       expect(views()[0].document.getLineCount(), 29);
       expect(views()[1].document.getLineCount(), 29);
       expect(
@@ -450,7 +450,7 @@ void main() {
         find.byKey(const ValueKey<String>('diff-reveal-below-original-1')),
       );
       await tester.pump();
-      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.textContaining('hidden lines'), findsNothing);
       expect(views()[0].document.getLineCount(), 42);
       expect(views()[1].document.getLineCount(), 42);
       // `_runWithLowerScrollAnchor`: revealing below keeps content below the
@@ -487,27 +487,27 @@ void main() {
         find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
       );
       await tester.pump();
-      expect(find.text('29 unchanged lines'), findsNWidgets(2));
+      expect(find.text('29 hidden lines'), findsNWidgets(2));
       expect(views()[0].document.getLineCount(), 14);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
       );
       await tester.pump();
-      expect(find.text('24 unchanged lines'), findsNWidgets(2));
+      expect(find.text('24 hidden lines'), findsNWidgets(2));
       expect(views()[0].document.getLineCount(), 19);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('diff-reveal-below-original-1')),
       );
       await tester.pump();
-      expect(find.text('19 unchanged lines'), findsNWidgets(2));
+      expect(find.text('19 hidden lines'), findsNWidgets(2));
       expect(views()[0].document.getLineCount(), 24);
 
       // The centre of the band keeps the existing unfold-everything behavior.
-      await tester.tap(find.text('19 unchanged lines').first);
+      await tester.tap(find.text('19 hidden lines').first);
       await tester.pump();
-      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.textContaining('hidden lines'), findsNothing);
       expect(views()[0].document.getLineCount(), 42);
       expect(views()[1].document.getLineCount(), 42);
       expect(tester.takeException(), isNull);
@@ -536,21 +536,21 @@ void main() {
     MonacoEditorView view() =>
         tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
     // 2 change rows + 3 context + band + 3 context + 2 change rows.
-    expect(find.text('34 unchanged lines'), findsOneWidget);
+    expect(find.text('34 hidden lines'), findsOneWidget);
     expect(view().document.getLineCount(), 11);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('diff-reveal-above-unified-2')),
     );
     await tester.pump();
-    expect(find.text('14 unchanged lines'), findsOneWidget);
+    expect(find.text('14 hidden lines'), findsOneWidget);
     expect(view().document.getLineCount(), 31);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('diff-reveal-below-unified-2')),
     );
     await tester.pump();
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(find.textContaining('hidden lines'), findsNothing);
     expect(view().document.getLineCount(), 44);
     expect(tester.takeException(), isNull);
   });
@@ -591,7 +591,7 @@ void main() {
       }
 
       Color labelColor() => tester
-          .widget<Text>(find.text('16 unchanged lines').first)
+          .widget<Text>(find.text('16 hidden lines').first)
           .style!
           .color!;
 
