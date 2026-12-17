@@ -3110,6 +3110,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       ({String label, String? shortcut, bool enabled, VoidCallback onTap})
     >
     items = _contextMenuItems();
+    // A tall menu (many providers + formatting + source actions) must stay
+    // inside the editor viewport; upstream's context view scrolls when it
+    // cannot fit, so the port scrolls the item column instead of clipping the
+    // trailing actions.
+    final double menuMaxHeight = math.max(56, _scroll.viewportHeight - 8);
     return Material(
       color: _menuBackground,
       elevation: 4,
@@ -3120,18 +3125,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           border: Border.all(color: _menuBorder),
           borderRadius: BorderRadius.circular(4),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            for (int i = 0; i < items.length; i++) ...<Widget>[
-              if (i == 2 || i == 5)
-                Container(
-                  height: 1,
-                  color: _theme.colors.foreground.withValues(alpha: 0.12),
-                ),
-              _contextMenuItem(items[i], i),
-            ],
-          ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: menuMaxHeight),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (int i = 0; i < items.length; i++) ...<Widget>[
+                  if (i == 2 || i == 5)
+                    Container(
+                      height: 1,
+                      color: _theme.colors.foreground.withValues(alpha: 0.12),
+                    ),
+                  _contextMenuItem(items[i], i),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -3140,9 +3150,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Widget _positionedContextMenu() {
     final Offset? position = _contextMenuPosition;
     if (position == null) return const SizedBox.shrink();
-    final double menuHeight = _contextMenuItems().length * 28.0 + 10;
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
+    final double menuHeight = math.min(
+      _contextMenuItems().length * 28.0 + 10,
+      math.max(56, viewportHeight - 8),
+    );
     final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
     final double top = position.dy.clamp(
       0,

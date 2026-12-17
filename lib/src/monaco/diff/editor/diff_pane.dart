@@ -342,12 +342,12 @@ class _DiffPaneState extends State<DiffPane> {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          // Single tap unfolds (or collapses the persistent control); double
-          // click is the upstream `diff.hiddenLines.expandAll` binding ("Double
-          // click to unfold"). Flutter's tap recognizer waits for the
-          // double-tap timeout when both callbacks are set.
+          // Single tap unfolds (or collapses the persistent control). The
+          // label separately binds double click (upstream
+          // `diff.hiddenLines.expandAll`: "Double click to unfold"); keeping
+          // it on the label means the top/bottom strips and breadcrumbs stay
+          // immediate (no double-tap arena hold on them).
           onTap: activate,
-          onDoubleTap: activate,
           child: Container(
             key: ValueKey<String>('diff-unchanged-band-$side'),
             decoration: BoxDecoration(
@@ -376,13 +376,17 @@ class _DiffPaneState extends State<DiffPane> {
                         // row, and the trail scrolls horizontally when it has
                         // more items than fit.
                         Flexible(
-                          child: Text(
-                            persistent
-                                ? 'Collapse unchanged lines'
-                                : '${band.hiddenLineCount} hidden lines',
-                            style: labelStyle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onDoubleTap: activate,
+                            child: Text(
+                              persistent
+                                  ? 'Collapse unchanged lines'
+                                  : '${band.hiddenLineCount} hidden lines',
+                              style: labelStyle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),

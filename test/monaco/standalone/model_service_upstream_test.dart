@@ -115,23 +115,26 @@ void main() {
       expect(disposed, hasLength(1));
     });
 
-    test('direct model.dispose() removes it, like upstream ITextModel.dispose', () {
-      final MonacoModelService service = MonacoModelService();
-      addTearDown(service.dispose);
-      final MonacoModel model = service.createModel(
-        id: 'file:///direct.txt',
-        text: 'direct',
-      );
-      final List<MonacoModel> disposed = <MonacoModel>[];
-      service.addWillDisposeListener(disposed.add);
+    test(
+      'direct model.dispose() removes it, like upstream ITextModel.dispose',
+      () {
+        final MonacoModelService service = MonacoModelService();
+        addTearDown(service.dispose);
+        final MonacoModel model = service.createModel(
+          id: 'file:///direct.txt',
+          text: 'direct',
+        );
+        final List<MonacoModel> disposed = <MonacoModel>[];
+        service.addWillDisposeListener(disposed.add);
 
-      model.dispose();
+        model.dispose();
 
-      expect(disposed, <MonacoModel>[model]);
-      expect(service.getModel('file:///direct.txt'), isNull);
-      expect(service.models, isEmpty);
-      expect(model.isDisposed, isTrue);
-    });
+        expect(disposed, <MonacoModel>[model]);
+        expect(service.getModel('file:///direct.txt'), isNull);
+        expect(service.models, isEmpty);
+        expect(model.isDisposed, isTrue);
+      },
+    );
 
     test('a model can be recreated after disposal under the same URI', () {
       final MonacoModelService service = MonacoModelService();
@@ -221,36 +224,39 @@ void main() {
   });
 
   group('MonacoModelService language binding', () {
-    test('setModelLanguage is a no-op for the same id and notifies on change', () {
-      final MonacoModelService service = MonacoModelService();
-      addTearDown(service.dispose);
-      final List<(MonacoModel, String)> changes = <(MonacoModel, String)>[];
-      service.addLanguageListener(
-        (MonacoModel model, String languageId) =>
-            changes.add((model, languageId)),
-      );
-      final MonacoModel model = service.createModel(
-        id: 'file:///lang.txt',
-        languageId: 'plaintext',
-      );
+    test(
+      'setModelLanguage is a no-op for the same id and notifies on change',
+      () {
+        final MonacoModelService service = MonacoModelService();
+        addTearDown(service.dispose);
+        final List<(MonacoModel, String)> changes = <(MonacoModel, String)>[];
+        service.addLanguageListener(
+          (MonacoModel model, String languageId) =>
+              changes.add((model, languageId)),
+        );
+        final MonacoModel model = service.createModel(
+          id: 'file:///lang.txt',
+          languageId: 'plaintext',
+        );
 
-      service.setModelLanguage(model, 'plaintext');
-      expect(changes, isEmpty);
-      expect(model.languageId, 'plaintext');
+        service.setModelLanguage(model, 'plaintext');
+        expect(changes, isEmpty);
+        expect(model.languageId, 'plaintext');
 
-      service.setModelLanguage(model, 'dart');
-      expect(model.languageId, 'dart');
-      expect(changes, <(MonacoModel, String)>[(model, 'dart')]);
+        service.setModelLanguage(model, 'dart');
+        expect(model.languageId, 'dart');
+        expect(changes, <(MonacoModel, String)>[(model, 'dart')]);
 
-      service.setModelLanguage(model, 'dart');
-      expect(changes, hasLength(1));
+        service.setModelLanguage(model, 'dart');
+        expect(changes, hasLength(1));
 
-      // Writing the model's language directly is upstream ITextModel.setLanguage
-      // and must notify the service as well.
-      model.languageId = 'javascript';
-      expect(model.languageId, 'javascript');
-      expect(changes.last, (model, 'javascript'));
-    });
+        // Writing the model's language directly is upstream ITextModel.setLanguage
+        // and must notify the service as well.
+        model.languageId = 'javascript';
+        expect(model.languageId, 'javascript');
+        expect(changes.last, (model, 'javascript'));
+      },
+    );
 
     test('language changes after the model is disposed do not notify', () {
       final MonacoModelService service = MonacoModelService();

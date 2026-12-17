@@ -90,10 +90,6 @@ typedef MonacoCodeEditorOpener = bool Function(
   Range? selection,
 );
 
-typedef _ModelDisposeCallback = void Function(MonacoModel model);
-typedef _ModelLanguageCallback =
-    void Function(MonacoModel model, String oldLanguageId, String newLanguageId);
-
 /// One model owned by [MonacoModelService].
 ///
 /// Mirrors the lifecycle of an upstream `ITextModel`:
@@ -111,8 +107,13 @@ class MonacoModel {
     required this.document,
     required String languageId,
     bool ownsDocument = false,
-    _ModelDisposeCallback? onDispose,
-    _ModelLanguageCallback? onLanguageChanged,
+    void Function(MonacoModel model)? onDispose,
+    void Function(
+      MonacoModel model,
+      String oldLanguageId,
+      String newLanguageId,
+    )?
+    onLanguageChanged,
   }) : _ownsDocument = ownsDocument,
        _onDispose = onDispose,
        _onLanguageChanged = onLanguageChanged,
@@ -121,8 +122,13 @@ class MonacoModel {
   final String id;
   final Document document;
   final bool _ownsDocument;
-  final _ModelDisposeCallback? _onDispose;
-  final _ModelLanguageCallback? _onLanguageChanged;
+  final void Function(MonacoModel model)? _onDispose;
+  final void Function(
+    MonacoModel model,
+    String oldLanguageId,
+    String newLanguageId,
+  )?
+  _onLanguageChanged;
   String _languageId;
   bool _disposed = false;
 
@@ -143,7 +149,7 @@ class MonacoModel {
 
   void dispose() {
     if (_disposed) return;
-    final _ModelDisposeCallback? onDispose = _onDispose;
+    final void Function(MonacoModel model)? onDispose = _onDispose;
     if (onDispose != null) {
       // Route through the owning service so the model is removed from the
       // service and `onWillDisposeModel` fires exactly once.
@@ -439,8 +445,7 @@ class MonacoEditorAPI {
 
   /// Model/marker events, matching the upstream `monaco.editor` namespace.
   MonacoEvent<MonacoModel> get onDidCreateModel => _monaco.onDidCreateModel;
-  MonacoEvent<MonacoModel> get onWillDisposeModel =>
-      _monaco.onWillDisposeModel;
+  MonacoEvent<MonacoModel> get onWillDisposeModel => _monaco.onWillDisposeModel;
   MonacoEvent<(MonacoModel, String)> get onDidChangeModelLanguage =>
       _monaco.onDidChangeModelLanguage;
   MonacoEvent<MonacoModel?> get onDidChangeMarkers =>
@@ -791,7 +796,13 @@ class Monaco {
   /// its markers. The marker change event still identifies the disposed model
   /// while the cleanup runs.
   void disposeModel(MonacoModel model) {
-    models.removeModel(model.id);
+    if (identical(models.getModel(model.id), model)) {
+      models.removeModel(model.id);
+    } else if (!model.isDisposed) {
+      // A stale or foreign model: never destroy a different model that
+      // happens to own the same URI now.
+      model.dispose();
+    }
     final MonacoModel? previous = _disposingModel;
     _disposingModel = model;
     try {

@@ -62,7 +62,7 @@ Widget _host(Widget child) => Directionality(
     data: const MediaQueryData(),
     child: Align(
       alignment: Alignment.topLeft,
-      child: SizedBox(width: 900, height: 700, child: child),
+      child: SizedBox(width: 1000, height: 700, child: child),
     ),
   ),
 );

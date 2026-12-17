@@ -42,6 +42,7 @@ import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
 import '../../textbuffer/document.dart';
+import '../range_mapping.dart' show DetailedLineRangeMapping;
 import 'diff_accessible_viewer.dart';
 import 'diff_breadcrumbs.dart';
 import 'diff_overview_ruler.dart';

@@ -39,11 +39,54 @@ Future<void> useTallDiffSurface(WidgetTester tester) async {
 }
 
 /// Taps a widget inside a `diffCollapsed` band at its painted position.
+///
+/// The band label binds double tap (upstream "Double click to unfold"), so a
+/// single tap on it only resolves when Flutter's double-tap timeout expires;
+/// the helper waits that out. Strips and breadcrumbs win the arena immediately
+/// and are unaffected by the extra pump.
 Future<void> tapInDiffBand(
   WidgetTester tester, {
   required int viewport,
   required Finder finder,
 }) async {
+  await _tapAtBandTarget(tester, viewport: viewport, finder: finder);
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
+}
+
+/// Double taps a widget inside a `diffCollapsed` band at its painted position
+/// (two taps 50 ms apart, above `kDoubleTapMinTime`, so `onDoubleTap` fires).
+Future<void> doubleTapInDiffBand(
+  WidgetTester tester, {
+  required int viewport,
+  required Finder finder,
+}) async {
+  final Offset target = _diffBandTarget(tester, viewport: viewport, finder: finder);
+  await tester.tapAt(target);
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.tapAt(target);
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump();
+}
+
+Future<void> _tapAtBandTarget(
+  WidgetTester tester, {
+  required int viewport,
+  required Finder finder,
+}) async {
+  final Offset target = _diffBandTarget(
+    tester,
+    viewport: viewport,
+    finder: finder,
+  );
+  await tester.tapAt(target);
+}
+
+Offset _diffBandTarget(
+  WidgetTester tester, {
+  required int viewport,
+  required Finder finder,
+}) {
   final Finder slotFinder = find.ancestor(
     of: finder,
     matching: find.byType(EditorViewZoneSlot),
@@ -60,11 +103,8 @@ Future<void> tapInDiffBand(
   );
   final Rect targetRect = tester.getRect(finder);
   final double localY = targetRect.center.dy - viewportRect.top;
-  await tester.tapAt(
-    Offset(
-      targetRect.center.dx,
-      viewportRect.top + slot.offsetY - layout.scrollTop + localY,
-    ),
+  return Offset(
+    targetRect.center.dx,
+    viewportRect.top + slot.offsetY - layout.scrollTop + localY,
   );
-  await tester.pump();
 }

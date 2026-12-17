@@ -11,13 +11,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Fixed 500x240 host used by the feature suites.
 Widget featureHost(Widget child, {double width = 500, double height = 240}) =>
-    Directionality(
-      textDirection: TextDirection.ltr,
-      child: MediaQuery(
-        data: const MediaQueryData(),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(width: width, height: height, child: child),
+    MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: width, height: height, child: child),
+          ),
         ),
       ),
     );

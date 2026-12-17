@@ -60,10 +60,22 @@ void main() {
     });
 
     test('MarkerSeverity.compare is b - a (error sorts first)', () {
-      expect(MarkerSeverity.compare(MarkerSeverity.error, MarkerSeverity.warning), -4);
-      expect(MarkerSeverity.compare(MarkerSeverity.warning, MarkerSeverity.error), 4);
-      expect(MarkerSeverity.compare(MarkerSeverity.error, MarkerSeverity.hint), -7);
-      expect(MarkerSeverity.compare(MarkerSeverity.info, MarkerSeverity.info), 0);
+      expect(
+        MarkerSeverity.compare(MarkerSeverity.error, MarkerSeverity.warning),
+        -4,
+      );
+      expect(
+        MarkerSeverity.compare(MarkerSeverity.warning, MarkerSeverity.error),
+        4,
+      );
+      expect(
+        MarkerSeverity.compare(MarkerSeverity.error, MarkerSeverity.hint),
+        -7,
+      );
+      expect(
+        MarkerSeverity.compare(MarkerSeverity.info, MarkerSeverity.info),
+        0,
+      );
 
       final List<MarkerSeverity> severities = <MarkerSeverity>[
         MarkerSeverity.hint,
@@ -117,7 +129,10 @@ void main() {
       );
       expect(
         service.read(
-          severities: <MarkerSeverity>{MarkerSeverity.error, MarkerSeverity.warning},
+          severities: <MarkerSeverity>{
+            MarkerSeverity.error,
+            MarkerSeverity.warning,
+          },
         ),
         hasLength(2),
       );
@@ -211,17 +226,21 @@ void main() {
         //   changeAll: afterFirstClear {resources: 1, owners: 1,
         //              markers: ['second@shared']} (owner 'first' is cleared
         //              on every resource)
-        expect(<String, String>{
-          'afterFirstClear': afterFirstClear,
-          'afterOwnerClear': afterOwnerClear,
-          'afterFinalClear': snapshot(),
-        }, <String, String>{
-          'afterFirstClear': method == 'changeOne'
-              ? 'sharedOwners=first,second otherOwners= markers=first@shared,second@shared'
-              : 'sharedOwners=second otherOwners= markers=second@shared',
-          'afterOwnerClear': 'sharedOwners=second otherOwners= markers=second@shared',
-          'afterFinalClear': 'sharedOwners= otherOwners= markers=',
-        });
+        expect(
+          <String, String>{
+            'afterFirstClear': afterFirstClear,
+            'afterOwnerClear': afterOwnerClear,
+            'afterFinalClear': snapshot(),
+          },
+          <String, String>{
+            'afterFirstClear': method == 'changeOne'
+                ? 'sharedOwners=first,second otherOwners= markers=first@shared,second@shared'
+                : 'sharedOwners=second otherOwners= markers=second@shared',
+            'afterOwnerClear':
+                'sharedOwners=second otherOwners= markers=second@shared',
+            'afterFinalClear': 'sharedOwners= otherOwners= markers=',
+          },
+        );
       });
     }
 
@@ -296,6 +315,22 @@ void main() {
       service.setMarkers(uri, 'far', <MarkerData>[markerData(message: 'null')]);
       expect(service.read(owner: 'far'), hasLength(1));
       expect(service.read(owner: 'far').single.message, 'null');
+    });
+
+    test('MapMap#remove returns bad values, #13548', () {
+      final MarkerService service = MarkerService();
+      addTearDown(service.dispose);
+      final Uri first = Uri.parse('some:uri/1');
+      final Uri second = Uri.parse('some:uri/2');
+
+      service.setMarkers(first, 'o', <MarkerData>[markerData()]);
+      // Removing an owner/resource pair that does not exist must not throw or
+      // disturb the other resource.
+      service.setMarkers(second, 'o', const <MarkerData>[]);
+
+      expect(service.read(resource: first), hasLength(1));
+      expect(service.read(resource: second), isEmpty);
+      expect(service.read(owner: 'o'), hasLength(1));
     });
 
     test('Error code of zero in markers get removed, #31275', () {
@@ -413,19 +448,22 @@ void main() {
   });
 
   group('MarkerService — _toMarker sanitisation (markerService.ts)', () {
-    test('drops markers without a message but still notifies for non-empty input', () {
-      final MarkerService service = MarkerService();
-      addTearDown(service.dispose);
-      final Uri resource = Uri.parse('file:///sanitize');
-      int notifications = 0;
-      service.addListener(() => notifications++);
+    test(
+      'drops markers without a message but still notifies for non-empty input',
+      () {
+        final MarkerService service = MarkerService();
+        addTearDown(service.dispose);
+        final Uri resource = Uri.parse('file:///sanitize');
+        int notifications = 0;
+        service.addListener(() => notifications++);
 
-      service.setMarkers(resource, 'owner', <MarkerData>[
-        markerData(message: ''),
-      ]);
-      expect(service.read(), isEmpty);
-      expect(notifications, 1);
-    });
+        service.setMarkers(resource, 'owner', <MarkerData>[
+          markerData(message: ''),
+        ]);
+        expect(service.read(), isEmpty);
+        expect(notifications, 1);
+      },
+    );
 
     test('clamps start line/column to 1 and end to start', () {
       final MarkerService service = MarkerService();
@@ -449,37 +487,43 @@ void main() {
       expect(markers[2].range, Range(1, 1, 3, 2));
     });
 
-    test('sanitisation keeps marker fields and preserves valid marker identity', () {
-      final MarkerService service = MarkerService();
-      addTearDown(service.dispose);
-      final Uri resource = Uri.parse('file:///sanitize');
+    test(
+      'sanitisation keeps marker fields and preserves valid marker identity',
+      () {
+        final MarkerService service = MarkerService();
+        addTearDown(service.dispose);
+        final Uri resource = Uri.parse('file:///sanitize');
 
-      final MarkerData valid = markerData(
-        message: 'valid',
-        tags: <MarkerTag>{MarkerTag.deprecated},
-      );
-      service.setMarkers(resource, 'owner', <MarkerData>[valid]);
-      expect(identical(service.read(resource: resource).single, valid), isTrue);
+        final MarkerData valid = markerData(
+          message: 'valid',
+          tags: <MarkerTag>{MarkerTag.deprecated},
+        );
+        service.setMarkers(resource, 'owner', <MarkerData>[valid]);
+        expect(
+          identical(service.read(resource: resource).single, valid),
+          isTrue,
+        );
 
-      service.setMarkers(resource, 'owner', <MarkerData>[
-        markerData(
-          message: 'clamped',
-          startLine: 0,
-          startColumn: 0,
-          endLine: 0,
-          endColumn: 0,
-          tags: <MarkerTag>{MarkerTag.unnecessary},
-          modelVersionId: 9,
-          origin: 'o',
-        ),
-      ]);
-      final MarkerData clamped = service.read(resource: resource).single;
-      expect(clamped.message, 'clamped');
-      expect(clamped.range, Range(1, 1, 1, 1));
-      expect(clamped.tags, <MarkerTag>{MarkerTag.unnecessary});
-      expect(clamped.modelVersionId, 9);
-      expect(clamped.origin, 'o');
-    });
+        service.setMarkers(resource, 'owner', <MarkerData>[
+          markerData(
+            message: 'clamped',
+            startLine: 0,
+            startColumn: 0,
+            endLine: 0,
+            endColumn: 0,
+            tags: <MarkerTag>{MarkerTag.unnecessary},
+            modelVersionId: 9,
+            origin: 'o',
+          ),
+        ]);
+        final MarkerData clamped = service.read(resource: resource).single;
+        expect(clamped.message, 'clamped');
+        expect(clamped.range, Range(1, 1, 1, 1));
+        expect(clamped.tags, <MarkerTag>{MarkerTag.unnecessary});
+        expect(clamped.modelVersionId, 9);
+        expect(clamped.origin, 'o');
+      },
+    );
   });
 
   group('MarkerService — marker identity', () {
@@ -496,11 +540,17 @@ void main() {
       service.setMarkers(resource, 'owner2', <MarkerData>[second]);
 
       expect(
-        identical(service.read(resource: resource, owner: 'owner1').single, first),
+        identical(
+          service.read(resource: resource, owner: 'owner1').single,
+          first,
+        ),
         isTrue,
       );
       expect(
-        identical(service.read(resource: resource, owner: 'owner2').single, second),
+        identical(
+          service.read(resource: resource, owner: 'owner2').single,
+          second,
+        ),
         isTrue,
       );
 
@@ -513,7 +563,10 @@ void main() {
         'first-replaced',
       );
       expect(
-        identical(service.read(resource: resource, owner: 'owner2').single, second),
+        identical(
+          service.read(resource: resource, owner: 'owner2').single,
+          second,
+        ),
         isTrue,
       );
     });

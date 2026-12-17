@@ -28,11 +28,8 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 MarkerData marker(
   String message, {
   MarkerSeverity severity = MarkerSeverity.error,
-}) => MarkerData(
-  range: Range(1, 1, 1, 2),
-  severity: severity,
-  message: message,
-);
+}) =>
+    MarkerData(range: Range(1, 1, 1, 2), severity: severity, message: message);
 
 void main() {
   group('MarkerService change notifications', () {
@@ -207,10 +204,11 @@ void main() {
       service.setMarkers(r2, 'a', <MarkerData>[marker('a2')]);
       service.setMarkers(r1, 'a', <MarkerData>[marker('a1')]);
 
-      expect(
-        service.read().map((MarkerData m) => m.message).toList(),
-        <String>['b1', 'a2', 'a1'],
-      );
+      expect(service.read().map((MarkerData m) => m.message).toList(), <String>[
+        'b1',
+        'a2',
+        'a1',
+      ]);
       // Owner-only read uses that owner's resource insertion order.
       expect(
         service.read(owner: 'a').map((MarkerData m) => m.message).toList(),
@@ -283,10 +281,7 @@ void main() {
       );
       expect(
         service
-            .read(
-              severities: <MarkerSeverity>{MarkerSeverity.error},
-              take: 2,
-            )
+            .read(severities: <MarkerSeverity>{MarkerSeverity.error}, take: 2)
             .map((MarkerData m) => m.message),
         <String>['e', 'e2'],
       );
@@ -312,10 +307,7 @@ void main() {
       );
       expect(service.ownersFor(equalCopy), <String>['o1']);
       expect(
-        service
-            .read(owner: 'o1')
-            .map((MarkerData m) => m.message)
-            .toList(),
+        service.read(owner: 'o1').map((MarkerData m) => m.message).toList(),
         <String>['same', 'other'],
       );
 

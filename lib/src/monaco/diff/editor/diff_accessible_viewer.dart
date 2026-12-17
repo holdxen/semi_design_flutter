@@ -44,13 +44,6 @@ enum DiffAccessibleElementKind { header, unchanged, deleted, added }
 
 /// One row of an accessible diff viewer group.
 class DiffAccessibleElement {
-  const DiffAccessibleElement._({
-    required this.kind,
-    this.originalLineNumber,
-    this.modifiedLineNumber,
-    this.changeIndex,
-  });
-
   const DiffAccessibleElement.header()
     : kind = DiffAccessibleElementKind.header,
       originalLineNumber = null,
@@ -58,28 +51,22 @@ class DiffAccessibleElement {
       changeIndex = null;
 
   const DiffAccessibleElement.unchanged({
-    required int originalLineNumber,
-    required int modifiedLineNumber,
+    required this.originalLineNumber,
+    required this.modifiedLineNumber,
   }) : kind = DiffAccessibleElementKind.unchanged,
-       this.originalLineNumber = originalLineNumber,
-       this.modifiedLineNumber = modifiedLineNumber,
        changeIndex = null;
 
   const DiffAccessibleElement.deleted({
-    required int originalLineNumber,
-    required int changeIndex,
+    required this.originalLineNumber,
+    required this.changeIndex,
   }) : kind = DiffAccessibleElementKind.deleted,
-       this.originalLineNumber = originalLineNumber,
-       modifiedLineNumber = null,
-       this.changeIndex = changeIndex;
+       modifiedLineNumber = null;
 
   const DiffAccessibleElement.added({
-    required int modifiedLineNumber,
-    required int changeIndex,
+    required this.modifiedLineNumber,
+    required this.changeIndex,
   }) : kind = DiffAccessibleElementKind.added,
-       originalLineNumber = null,
-       this.modifiedLineNumber = modifiedLineNumber,
-       this.changeIndex = changeIndex;
+       originalLineNumber = null;
 
   final DiffAccessibleElementKind kind;
   final int? originalLineNumber;

@@ -36,6 +36,7 @@ const VSCODE =
   path.join(process.env.HOME ?? '', 'Documents/Code/Html/vscode');
 const MODEL_TEST_FILE = path.join(VSCODE, 'src/vs/editor/test/common/model/textModel.test.ts');
 const SEARCH_TEST_FILE = path.join(VSCODE, 'src/vs/editor/test/common/model/textModelSearch.test.ts');
+const DECORATIONS_TEST_FILE = path.join(VSCODE, 'src/vs/editor/test/common/model/modelDecorations.test.ts');
 
 // --- sinon shim (see header) -------------------------------------------------
 const shimPath = path.join(os.tmpdir(), `dsh-upstream-sinon-shim-${process.pid}.mjs`);
@@ -73,7 +74,7 @@ const { Position } = await import(
 const { Range } = await import(
   path.join(VSCODE, 'src/vs/editor/common/core/range.ts')
 );
-const { EndOfLinePreference } = await import(
+const { EndOfLinePreference, EndOfLineSequence, TrackedRangeStickiness } = await import(
   path.join(VSCODE, 'src/vs/editor/common/model.ts')
 );
 const { USUAL_WORD_SEPARATORS } = await import(
@@ -1271,6 +1272,1129 @@ function findNextPrevCases(): unknown {
       expectedNext: findMatchToJson(next),
       expectedPrevious: findMatchToJson(prev),
     };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// EOL changes, alternative version, and undo/redo interplay
+// ---------------------------------------------------------------------------
+
+function compareRangeArr(a: number[], b: number[]): number {
+  for (let i = 0; i < 4; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+function strcmp(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+const EOL_LF = EndOfLineSequence.LF;
+const EOL_CRLF = EndOfLineSequence.CRLF;
+
+function contentEventToJson(e: any): unknown {
+  return {
+    changes: e.changes.map((c: any) => ({
+      range: rangeArr(c.range),
+      rangeOffset: c.rangeOffset,
+      rangeLength: c.rangeLength,
+      text: c.text,
+    })),
+    eol: e.eol,
+    versionId: e.versionId,
+    isUndoing: e.isUndoing,
+    isRedoing: e.isRedoing,
+    isFlush: e.isFlush,
+    isEolChange: e.isEolChange,
+  };
+}
+
+function stateOf(m: any): unknown {
+  return {
+    eol: m.getEOL(),
+    endOfLineSequence: m.getEndOfLineSequence(),
+    versionId: m.getVersionId(),
+    alternativeVersionId: m.getAlternativeVersionId(),
+    value: m.getValue(),
+    lines: m.getLinesContent(),
+    canUndo: m.canUndo(),
+    canRedo: m.canRedo(),
+  };
+}
+
+function eolSwitchCases(): unknown[] {
+  const scenarios: {
+    name: string;
+    text: string;
+    steps: { label: string; eol: number }[];
+  }[] = [
+    {
+      name: 'setEOL switches LF to CRLF and emits an isEolChange event',
+      text: 'abc\ndef',
+      steps: [
+        { label: 'setEOL(CRLF)', eol: EOL_CRLF },
+        { label: 'setEOL(CRLF) again', eol: EOL_CRLF },
+        { label: 'setEOL(LF)', eol: EOL_LF },
+      ],
+    },
+    {
+      name: 'setEOL switches CRLF to LF',
+      text: 'a\r\nb\r\nc',
+      steps: [
+        { label: 'setEOL(LF)', eol: EOL_LF },
+        { label: 'setEOL(LF) again', eol: EOL_LF },
+      ],
+    },
+    {
+      name: 'setEOL on a single-line document',
+      text: 'abc',
+      steps: [{ label: 'setEOL(CRLF)', eol: EOL_CRLF }],
+    },
+    {
+      name: 'setEOL normalizes mixed EOLs to LF',
+      text: 'a\r\nb\nc',
+      steps: [{ label: 'setEOL(LF)', eol: EOL_LF }],
+    },
+  ];
+
+  return scenarios.map(({ name, text, steps }) => {
+    const m = model(text);
+    const events: any[] = [];
+    m.onDidChangeContent((e: any) => events.push(e));
+    const initial = stateOf(m);
+    const recorded: unknown[] = [];
+    for (const step of steps) {
+      events.length = 0;
+      m.setEOL(step.eol);
+      recorded.push({
+        label: step.label,
+        state: stateOf(m),
+        events: events.map(contentEventToJson),
+      });
+    }
+    m.dispose();
+    return { name, text, initial, steps: recorded };
+  });
+}
+
+function eolDecorationCases(): unknown {
+  const LINE1 = 'My First Line';
+  const LINE2 = '\t\tMy Second Line';
+  const LINE3 = '    Third Line';
+  const LINE4 = '';
+  const LINE5 = '1';
+  const text =
+    LINE1 + '\r\n' + LINE2 + '\n' + LINE3 + '\n' + LINE4 + '\r\n' + LINE5;
+
+  const m = model(text);
+  const specs: any[] = [];
+  for (let i = 0; i < 9; i++) {
+    specs.push({
+      range: new Range(1, 2 + i, 4, 1),
+      options: { description: 'test', className: 'myType' + (i + 1) },
+    });
+  }
+  const ids = m.deltaDecorations([], specs);
+  m.applyEdits([{ range: new Range(1, 1, 1, 1), text: 'x' }]);
+  const afterFirstEdit = ids.map((id: string) => ({
+    className: m.getDecorationOptions(id)!.className,
+    range: rangeArr(m.getDecorationRange(id)!),
+  }));
+  m.setEOL(EOL_CRLF);
+  m.applyEdits([{ range: new Range(1, 1, 1, 1), text: 'x' }]);
+  const afterEolAndSecondEdit = ids.map((id: string) => ({
+    className: m.getDecorationOptions(id)!.className,
+    range: rangeArr(m.getDecorationRange(id)!),
+  }));
+  const sorted = m
+    .getAllDecorations()
+    .map((d: any) => ({
+      range: rangeArr(d.range),
+      className: d.options.className,
+    }))
+    .sort(
+      (a: any, b: any) =>
+        compareRangeArr(a.range, b.range) ||
+        strcmp(String(a.className), String(b.className))
+    );
+  m.dispose();
+  return {
+    name: 'decorations are updated when changing EOL (modelDecorations.test.ts)',
+    text,
+    afterFirstEdit,
+    afterEolAndSecondEdit,
+    allSorted: sorted,
+  };
+}
+
+function eolUndoRedoCases(): unknown[] {
+  const cases: unknown[] = [];
+
+  // 1. edit + pushEOL + edit fold into one group; a later edit is its own
+  // group; undo/redo walks both, restoring the group EOL.
+  {
+    const m = model('abc\ndef');
+    const events: any[] = [];
+    m.onDidChangeContent((e: any) => events.push(e));
+    const steps: any[] = [{ label: 'initial', state: stateOf(m), events: [] }];
+    const record = (label: string) => {
+      steps.push({
+        label,
+        state: stateOf(m),
+        events: events.map(contentEventToJson),
+      });
+      events.length = 0;
+    };
+    m.pushEditOperations(
+      null,
+      [{ range: new Range(1, 1, 1, 2), text: 'X' }],
+      null
+    );
+    record('pushEditOperations insert X at 1:1');
+    m.pushEOL(EOL_CRLF);
+    record('pushEOL(CRLF)');
+    m.pushEditOperations(
+      null,
+      [{ range: new Range(2, 1, 2, 2), text: 'Y' }],
+      null
+    );
+    record('pushEditOperations replace d with Y at 2:1');
+    m.pushStackElement();
+    record('pushStackElement closes group A');
+    m.pushEditOperations(
+      null,
+      [{ range: new Range(1, 1, 1, 1), text: 'Z' }],
+      null
+    );
+    record('pushEditOperations insert Z at 1:1');
+    m.pushStackElement();
+    record('pushStackElement closes group B');
+    m.undo();
+    record('undo group B');
+    m.undo();
+    record('undo group A');
+    m.redo();
+    record('redo group A');
+    m.redo();
+    record('redo group B');
+    m.dispose();
+    cases.push({ name: 'pushEOL groups with undo/redo', steps });
+  }
+
+  // 2. pushEOL alone is its own undo group.
+  {
+    const m = model('a\nb');
+    const events: any[] = [];
+    m.onDidChangeContent((e: any) => events.push(e));
+    const steps: any[] = [];
+    const record = (label: string) => {
+      steps.push({
+        label,
+        state: stateOf(m),
+        events: events.map(contentEventToJson),
+      });
+      events.length = 0;
+    };
+    m.pushEditOperations(
+      null,
+      [{ range: new Range(1, 1, 1, 2), text: 'X' }],
+      null
+    );
+    record('edit insert X at 1:1');
+    m.pushStackElement();
+    record('pushStackElement');
+    m.pushEOL(EOL_CRLF);
+    record('pushEOL(CRLF)');
+    m.undo();
+    record('undo');
+    m.redo();
+    record('redo');
+    m.dispose();
+    cases.push({ name: 'pushEOL alone is its own undo group', steps });
+  }
+
+  // 3. direct setEOL is not on the undo stack; undoing the previous edit
+  // restores that element's beforeEOL.
+  {
+    const m = model('a\nb');
+    const events: any[] = [];
+    m.onDidChangeContent((e: any) => events.push(e));
+    const steps: any[] = [];
+    const record = (label: string) => {
+      steps.push({
+        label,
+        state: stateOf(m),
+        events: events.map(contentEventToJson),
+      });
+      events.length = 0;
+    };
+    m.pushEditOperations(
+      null,
+      [{ range: new Range(1, 1, 1, 2), text: 'X' }],
+      null
+    );
+    record('edit insert X at 1:1');
+    m.pushStackElement();
+    record('pushStackElement');
+    m.setEOL(EOL_CRLF);
+    record('setEOL(CRLF) direct');
+    m.undo();
+    record('undo edit (restores stack EOL)');
+    m.redo();
+    record('redo edit');
+    m.dispose();
+    cases.push({ name: 'direct setEOL is not on the undo stack', steps });
+  }
+
+  // 4. direct setEOL before an edit: the edit captures the new EOL, so undo
+  // leaves the EOL alone.
+  {
+    const m = model('a\nb');
+    const events: any[] = [];
+    m.onDidChangeContent((e: any) => events.push(e));
+    const steps: any[] = [];
+    const record = (label: string) => {
+      steps.push({
+        label,
+        state: stateOf(m),
+        events: events.map(contentEventToJson),
+      });
+      events.length = 0;
+    };
+    m.setEOL(EOL_CRLF);
+    record('setEOL(CRLF) direct');
+    m.pushEditOperations(
+      null,
+      [{ range: new Range(1, 1, 1, 2), text: 'X' }],
+      null
+    );
+    record('edit insert X at 1:1');
+    m.pushStackElement();
+    record('pushStackElement');
+    m.undo();
+    record('undo edit');
+    m.redo();
+    record('redo edit');
+    m.dispose();
+    cases.push({
+      name: 'direct setEOL before an edit is captured as the element EOL',
+      steps,
+    });
+  }
+
+  return cases;
+}
+
+function alternativeVersionCases(): unknown {
+  const m = model('abc');
+  const steps: unknown[] = [];
+  const record = (label: string) =>
+    steps.push({
+      label,
+      versionId: m.getVersionId(),
+      alternativeVersionId: m.getAlternativeVersionId(),
+      value: m.getValue(),
+      eol: m.getEOL(),
+      canUndo: m.canUndo(),
+      canRedo: m.canRedo(),
+    });
+
+  record('initial');
+  m.pushEditOperations(
+    null,
+    [{ range: new Range(1, 1, 1, 1), text: 'A' }],
+    null
+  );
+  record('edit A');
+  m.pushStackElement();
+  m.pushEditOperations(
+    null,
+    [{ range: new Range(1, 1, 1, 1), text: 'B' }],
+    null
+  );
+  record('edit B');
+  m.pushStackElement();
+  m.undo();
+  record('undo B');
+  m.undo();
+  record('undo A');
+  m.redo();
+  record('redo A');
+  m.redo();
+  record('redo B');
+  m.pushEditOperations(
+    null,
+    [{ range: new Range(1, 1, 1, 1), text: 'C' }],
+    null
+  );
+  record('edit C after redo');
+  m.pushStackElement();
+  m.undo();
+  record('undo C');
+  m.pushEditOperations(
+    null,
+    [{ range: new Range(1, 1, 1, 1), text: 'D' }],
+    null
+  );
+  record('edit D after undo (clears redo)');
+  m.pushStackElement();
+  m.setEOL(EOL_CRLF);
+  record('setEOL(CRLF)');
+  m.setValue('zzz\nyyy');
+  record('setValue');
+  m.dispose();
+  return { steps };
+}
+
+// ---------------------------------------------------------------------------
+// Model options, detectIndentation, getFormattingOptions
+// ---------------------------------------------------------------------------
+
+function optionToJson(o: any): unknown {
+  return {
+    tabSize: o.tabSize,
+    indentSize: o.indentSize,
+    originalIndentSize: o.originalIndentSize,
+    insertSpaces: o.insertSpaces,
+    defaultEOL: o.defaultEOL,
+    trimAutoWhitespace: o.trimAutoWhitespace,
+  };
+}
+
+function optionChangeToJson(e: any): unknown {
+  if (!e) return null;
+  return {
+    tabSize: e.tabSize,
+    indentSize: e.indentSize,
+    insertSpaces: e.insertSpaces,
+    trimAutoWhitespace: e.trimAutoWhitespace,
+  };
+}
+
+const NORMALIZE_INPUTS = ['\t', '    ', '  ', ' a', '\ta', '    a', ' \t    a'];
+
+function normalizeOutputs(m: any): unknown[] {
+  return NORMALIZE_INPUTS.map((input) => ({
+    input,
+    expected: m.normalizeIndentation(input),
+  }));
+}
+
+function optionCreationCases(): unknown[] {
+  const scenarios: {
+    name: string;
+    text: string;
+    options: Record<string, unknown>;
+  }[] = [
+    { name: 'defaults', text: 'some text', options: {} },
+    {
+      name: 'tabSize 2 with indentSize tabSize',
+      text: 'some text',
+      options: { tabSize: 2, indentSize: 'tabSize' },
+    },
+    {
+      name: 'tabSize 2 keeps numeric indentSize 4',
+      text: 'some text',
+      options: { tabSize: 2 },
+    },
+    { name: 'indentSize 3', text: 'some text', options: { indentSize: 3 } },
+    {
+      name: 'insertSpaces false',
+      text: 'some text',
+      options: { insertSpaces: false },
+    },
+    {
+      name: 'trimAutoWhitespace false',
+      text: 'some text',
+      options: { trimAutoWhitespace: false },
+    },
+    {
+      name: 'tabSize 1 and indentSize tabSize',
+      text: 'some text',
+      options: { tabSize: 1, indentSize: 'tabSize' },
+    },
+    {
+      name: 'tabSize 0 clamps to 1 (indentSize tabSize follows)',
+      text: 'some text',
+      options: { tabSize: 0, indentSize: 'tabSize' },
+    },
+    {
+      name: 'indentSize 0 clamps to 1',
+      text: 'some text',
+      options: { indentSize: 0 },
+    },
+    {
+      name: 'detectIndentation on 2-space text',
+      text: 'a\n  b\n  c',
+      options: { detectIndentation: true },
+    },
+    {
+      name: 'detectIndentation on tab-indented text',
+      text: 'a\n\tb\n\tc',
+      options: { detectIndentation: true },
+    },
+    {
+      name: 'defaultEOL CRLF',
+      text: 'some text',
+      options: { defaultEOL: 2 },
+    },
+  ];
+  return scenarios.map(({ name, text, options }) => {
+    const m = model(text, options);
+    const out = {
+      name,
+      text,
+      options,
+      resolved: optionToJson(m.getOptions()),
+      formatting: m.getFormattingOptions(),
+      normalize: normalizeOutputs(m),
+    };
+    m.dispose();
+    return out;
+  });
+}
+
+function optionUpdateCases(): unknown[] {
+  const scenarios: {
+    name: string;
+    options: Record<string, unknown>;
+    updates: Record<string, unknown>[];
+  }[] = [
+    {
+      name: 'tabSize update follows indentSize tabSize',
+      options: { tabSize: 2, indentSize: 'tabSize' },
+      updates: [{ tabSize: 4 }, { tabSize: 4 }],
+    },
+    {
+      name: 'indentSize update',
+      options: {},
+      updates: [{ indentSize: 2 }, { indentSize: 2 }],
+    },
+    {
+      name: 'insertSpaces and tabSize update in one call',
+      options: {},
+      updates: [{ insertSpaces: false, tabSize: 2 }],
+    },
+    { name: 'empty update is a no-op', options: {}, updates: [{}] },
+    {
+      name: 'same values are a no-op',
+      options: { insertSpaces: false },
+      updates: [{ insertSpaces: false }],
+    },
+    {
+      name: 'trimAutoWhitespace update',
+      options: {},
+      updates: [{ trimAutoWhitespace: false }],
+    },
+    {
+      name: 'indentSize update leaves tabSize tracking',
+      options: { tabSize: 2, indentSize: 'tabSize' },
+      updates: [{ indentSize: 3 }, { tabSize: 5 }],
+    },
+    {
+      name: 'tabSize update when indentSize is numeric',
+      options: { tabSize: 2, indentSize: 3 },
+      updates: [{ tabSize: 5 }],
+    },
+    {
+      name: 'indentSize: tabSize re-enables tracking',
+      options: { tabSize: 2, indentSize: 3 },
+      updates: [{ indentSize: 'tabSize' }, { tabSize: 6 }],
+    },
+    {
+      name: 'update then normalizeIndentation uses new options',
+      options: {},
+      updates: [
+        { indentSize: 2, insertSpaces: true },
+        { insertSpaces: false, tabSize: 4, indentSize: 4 },
+      ],
+    },
+  ];
+
+  return scenarios.map(({ name, options, updates }) => {
+    const m = model('', options);
+    const events: any[] = [];
+    m.onDidChangeOptions((e: any) => events.push(e));
+    const initial = {
+      resolved: optionToJson(m.getOptions()),
+      formatting: m.getFormattingOptions(),
+    };
+    const steps: unknown[] = [];
+    for (const update of updates) {
+      events.length = 0;
+      m.updateOptions(update as any);
+      steps.push({
+        update,
+        resolved: optionToJson(m.getOptions()),
+        formatting: m.getFormattingOptions(),
+        events: events.map(optionChangeToJson),
+        normalize: normalizeOutputs(m),
+      });
+    }
+    m.dispose();
+    return { name, options, initial, steps };
+  });
+}
+
+function detectIndentationMethodCases(): unknown[] {
+  const scenarios: {
+    name: string;
+    text: string;
+    options: Record<string, unknown>;
+    calls: { insertSpaces: boolean; tabSize: number }[];
+  }[] = [
+    {
+      name: 'detects 2-space indentation',
+      text: 'a\n  b\n  c',
+      options: {},
+      calls: [{ insertSpaces: true, tabSize: 4 }],
+    },
+    {
+      name: 'detects tabs',
+      text: 'a\n\tb\n\tc',
+      options: {},
+      calls: [
+        { insertSpaces: true, tabSize: 4 },
+        { insertSpaces: false, tabSize: 4 },
+      ],
+    },
+    {
+      name: 'no clues uses the passed defaults',
+      text: 'a\nb\nc',
+      options: {},
+      calls: [{ insertSpaces: false, tabSize: 3 }],
+    },
+    {
+      name: 'calling again with the same resolved options is a no-op',
+      text: 'a\n  b\n  c',
+      options: {},
+      calls: [
+        { insertSpaces: true, tabSize: 4 },
+        { insertSpaces: true, tabSize: 4 },
+      ],
+    },
+    {
+      name: 'overrides a numeric indentSize',
+      text: 'a\n    b\n    c',
+      options: { indentSize: 2 },
+      calls: [{ insertSpaces: true, tabSize: 4 }],
+    },
+  ];
+  return scenarios.map(({ name, text, options, calls }) => {
+    const m = model(text, options);
+    const events: any[] = [];
+    m.onDidChangeOptions((e: any) => events.push(e));
+    const initial = {
+      resolved: optionToJson(m.getOptions()),
+      formatting: m.getFormattingOptions(),
+    };
+    const steps: unknown[] = [];
+    for (const call of calls) {
+      events.length = 0;
+      m.detectIndentation(call.insertSpaces, call.tabSize);
+      steps.push({
+        call,
+        resolved: optionToJson(m.getOptions()),
+        formatting: m.getFormattingOptions(),
+        events: events.map(optionChangeToJson),
+      });
+    }
+    m.dispose();
+    return { name, text, options, initial, steps };
+  });
+}
+
+function guessIndentationCases(): unknown[] {
+  const scenarios: { name: string; lines: string[] }[] = [
+    { name: 'no clues', lines: ['x', 'x', 'x', 'x', 'x', 'x', 'x'] },
+    {
+      name: 'no spaces, 1xTAB',
+      lines: ['\tx', 'x', 'x', 'x', 'x', 'x', 'x'],
+    },
+    {
+      name: '1x2',
+      lines: ['  x', 'x', 'x', 'x', 'x', 'x', 'x'],
+    },
+    {
+      name: '7xTAB',
+      lines: ['\tx', '\tx', '\tx', '\tx', '\tx', '\tx', '\tx'],
+    },
+    {
+      name: '4x2, 4xTAB',
+      lines: ['\tx', '  x', '\tx', '  x', '\tx', '  x', '\tx', '  x'],
+    },
+    {
+      name: '4x1, 4xTAB',
+      lines: ['\tx', ' x', '\tx', ' x', '\tx', ' x', '\tx', ' x'],
+    },
+    {
+      name: '4x2, 5xTAB',
+      lines: ['\tx', '\tx', '  x', '\tx', '  x', '\tx', '  x', '\tx', '  x'],
+    },
+    {
+      name: '1x2, 5xTAB',
+      lines: ['\tx', '\tx', 'x', '\tx', 'x', '\tx', 'x', '\tx', '  x'],
+    },
+    {
+      name: '1x4, 5xTAB',
+      lines: ['\tx', '\tx', 'x', '\tx', 'x', '\tx', 'x', '\tx', '    x'],
+    },
+    {
+      name: '1x2, 1x4, 5xTAB',
+      lines: ['\tx', '\tx', 'x', '\tx', 'x', '\tx', '  x', '\tx', '    x'],
+    },
+    {
+      name: '7x1 - 1 space is never guessed as an indentation',
+      lines: ['x', ' x', ' x', ' x', ' x', ' x', ' x', ' x'],
+    },
+    {
+      name: '1x10, 6x1',
+      lines: ['x', '          x', ' x', ' x', ' x', ' x', ' x', ' x'],
+    },
+    {
+      name: "whitespace lines don't count",
+      lines: [
+        '',
+        '  ',
+        '    ',
+        '      ',
+        '        ',
+        '          ',
+        '            ',
+        '              ',
+      ],
+    },
+    {
+      name: '6x3, 3x4',
+      lines: [
+        'x',
+        '   x',
+        '   x',
+        '    x',
+        'x',
+        '   x',
+        '   x',
+        '    x',
+        'x',
+        '   x',
+        '   x',
+        '    x',
+      ],
+    },
+    {
+      name: '6x5, 3x4',
+      lines: [
+        'x',
+        '     x',
+        '     x',
+        '    x',
+        'x',
+        '     x',
+        '     x',
+        '    x',
+        'x',
+        '     x',
+        '     x',
+        '    x',
+      ],
+    },
+    {
+      name: '6x7, 1x5, 2x4',
+      lines: [
+        'x',
+        '       x',
+        '       x',
+        '     x',
+        'x',
+        '       x',
+        '       x',
+        '    x',
+        'x',
+        '       x',
+        '       x',
+        '    x',
+      ],
+    },
+    {
+      name: '8x2',
+      lines: ['x', '  x', '  x', '  x', '  x', 'x', '  x', '  x', '  x', '  x'],
+    },
+    {
+      name: '8x2 (second)',
+      lines: [
+        'x',
+        '  x',
+        '  x',
+        'x',
+        '  x',
+        '  x',
+        'x',
+        '  x',
+        '  x',
+        'x',
+        '  x',
+        '  x',
+      ],
+    },
+    {
+      name: '4x2, 4x4',
+      lines: [
+        'x',
+        '  x',
+        '    x',
+        'x',
+        '  x',
+        '    x',
+        'x',
+        '  x',
+        '    x',
+        'x',
+        '  x',
+        '    x',
+      ],
+    },
+    {
+      name: '6x2, 3x4',
+      lines: [
+        'x',
+        '  x',
+        '  x',
+        '    x',
+        'x',
+        '  x',
+        '  x',
+        '    x',
+        'x',
+        '  x',
+        '  x',
+        '    x',
+      ],
+    },
+    {
+      name: '4x2, 4x4 (second)',
+      lines: [
+        'x',
+        '  x',
+        '  x',
+        '    x',
+        '    x',
+        'x',
+        '  x',
+        '  x',
+        '    x',
+        '    x',
+      ],
+    },
+    {
+      name: '2x2, 4x4',
+      lines: ['x', '  x', '    x', '    x', 'x', '  x', '    x', '    x'],
+    },
+    {
+      name: '8x4',
+      lines: [
+        'x',
+        '    x',
+        '    x',
+        'x',
+        '    x',
+        '    x',
+        'x',
+        '    x',
+        '    x',
+        'x',
+        '    x',
+        '    x',
+      ],
+    },
+    {
+      name: '2x2, 4x4, 2x6',
+      lines: [
+        'x',
+        '  x',
+        '    x',
+        '    x',
+        '      x',
+        'x',
+        '  x',
+        '    x',
+        '    x',
+        '      x',
+      ],
+    },
+    {
+      name: '1x2, 2x4, 2x6, 1x8',
+      lines: [
+        'x',
+        '  x',
+        '    x',
+        '    x',
+        '      x',
+        '      x',
+        '        x',
+      ],
+    },
+    {
+      name: '6x4, 2x5, 2x8',
+      lines: [
+        'x',
+        '    x',
+        '    x',
+        '    x',
+        '     x',
+        '        x',
+        'x',
+        '    x',
+        '    x',
+        '    x',
+        '     x',
+        '        x',
+      ],
+    },
+    {
+      name: '3x4, 1x5, 2x8',
+      lines: [
+        'x',
+        '    x',
+        '    x',
+        '    x',
+        '     x',
+        '        x',
+        '        x',
+      ],
+    },
+    {
+      name: '6x4, 2x5, 4x8',
+      lines: [
+        'x',
+        'x',
+        '    x',
+        '    x',
+        '     x',
+        '        x',
+        '        x',
+        'x',
+        'x',
+        '    x',
+        '    x',
+        '     x',
+        '        x',
+        '        x',
+      ],
+    },
+    {
+      name: '5x1, 2x0, 1x3, 2x4',
+      lines: [
+        'x',
+        ' x',
+        ' x',
+        ' x',
+        ' x',
+        ' x',
+        'x',
+        '   x',
+        '    x',
+        '    x',
+      ],
+    },
+    {
+      name: 'mixed whitespace 1',
+      lines: ['\t x', ' \t x', '\tx'],
+    },
+    {
+      name: 'mixed whitespace 2',
+      lines: ['\tx', '\t    x'],
+    },
+    {
+      name: 'issue #44991: wrong indentation size auto-detection',
+      lines: [
+        'a = 10             # 0 space indent',
+        'b = 5              # 0 space indent',
+        'if a > 10:         # 0 space indent',
+        '    a += 1         # 4 space indent      delta 4 spaces',
+        '    if b > 5:      # 4 space indent',
+        '        b += 1     # 8 space indent      delta 4 spaces',
+        '        b += 1     # 8 space indent',
+        '        b += 1     # 8 space indent',
+        '# comment line 1   # 0 space indent      delta 8 spaces',
+        '# comment line 2   # 0 space indent',
+        '# comment line 3   # 0 space indent',
+        '        b += 1     # 8 space indent      delta 8 spaces',
+        '        b += 1     # 8 space indent',
+        '        b += 1     # 8 space indent',
+      ],
+    },
+    {
+      name: 'issue #55818: broken indentation detection',
+      lines: [
+        '',
+        '/* REQUIRE */',
+        '',
+        "const foo = require ( 'foo' ),",
+        "      bar = require ( 'bar' );",
+        '',
+        '/* MY FN */',
+        '',
+        'function myFn () {',
+        '',
+        '  const asd = 1,',
+        '        dsa = 2;',
+        '',
+        '  return bar ( foo ( asd ) );',
+        '',
+        '}',
+        '',
+        '/* EXPORT */',
+        '',
+        'module.exports = myFn;',
+        '',
+      ],
+    },
+    {
+      name: 'issue #70832: broken indentation detection',
+      lines: [
+        'x',
+        'x',
+        'x',
+        'x',
+        '\tx',
+        '\t\tx',
+        '    x',
+        '\t\tx',
+        '\tx',
+        '\t\tx',
+        '\tx',
+        '\tx',
+        '\tx',
+        '\tx',
+        'x',
+      ],
+    },
+    {
+      name: 'issue #62143: broken indentation detection (1)',
+      lines: ['x', 'x', '  x', '  x'],
+    },
+    {
+      name: 'issue #62143: broken indentation detection (2)',
+      lines: ['x', '  - item2', '  - item3'],
+    },
+    {
+      name: 'issue #62143: broken indentation detection (3)',
+      lines: ['x x', '  x', '  x'],
+    },
+    {
+      name: 'issue #62143: broken indentation detection (4)',
+      lines: ['x x', '  x', '  x', '    x'],
+    },
+    {
+      name: 'issue #62143: broken indentation detection (5)',
+      lines: ['<!--test1.md -->', '- item1', '  - item2', '    - item3'],
+    },
+    {
+      name: 'issue #84217: broken indentation detection (1)',
+      lines: ['def main():', "    print('hello')"],
+    },
+    {
+      name: 'issue #84217: broken indentation detection (2)',
+      lines: [
+        'def main():',
+        "    with open('foo') as fp:",
+        '        print(fp.read())',
+      ],
+    },
+    {
+      name: 'issue #65668: YAML file indented with 2 spaces',
+      lines: [
+        'version: 2',
+        '',
+        'jobs:',
+        '  build:',
+        '    docker:',
+        '      - circleci/golang:1.11',
+        '',
+        '  environment:',
+        '    TEST_RESULTS: /tmp/test-results',
+        '',
+        '  steps:',
+        '    - checkout',
+        '    - run: mkdir -p $TEST_RESULTS',
+        '',
+        '    - restore_cache:',
+        '        keys:',
+        '          - v1-pkg-cache',
+        '',
+        '    - run:',
+        '        name: dep ensure',
+        '        command: dep ensure -v',
+        '',
+        '    - run:',
+        '        name: Run unit tests',
+        '        command: |',
+        '          trap "go-junit-report <${TEST_RESULTS}/go-test.out > ${TEST_RESULTS}/go-test-report.xml" EXIT',
+        '          go test -v ./... | tee ${TEST_RESULTS}/go-test.out',
+        '',
+        '    - run:',
+        '        name: Build',
+        '        command: go build -v',
+        '',
+        '    - save_cache:',
+        '        key: v1-pkg-cache',
+        '        paths:',
+        '          - "/go/pkg"',
+        '',
+        '    - store_artifacts:',
+        '        path: /tmp/test-results',
+        '        destination: raw-test-output',
+        '',
+        '    - store_test_results:',
+        '        path: /tmp/test-results',
+      ],
+    },
+    {
+      name: 'issue #249040: 4-space indent should win over 2-space when predominant',
+      lines: [
+        'function foo() {',
+        '    let a = 1;',
+        '    let b = 2;',
+        '    if (true) {',
+        '        console.log(a);',
+        '        console.log(b);',
+        '    }',
+        '    const obj = {',
+        '      x: 1,',
+        '      y: 2',
+        '    };',
+        '    return obj;',
+        '}',
+      ],
+    },
+  ];
+
+  const defaults = [
+    { insertSpaces: true, tabSize: 13370 },
+    { insertSpaces: false, tabSize: 13371 },
+  ];
+
+  return scenarios.map(({ name, lines }) => {
+    const results = defaults.map((d) => {
+      const m = model(lines.join('\n'), {
+        detectIndentation: true,
+        tabSize: d.tabSize,
+        insertSpaces: d.insertSpaces,
+      });
+      const o = m.getOptions();
+      const result = {
+        defaults: d,
+        insertSpaces: o.insertSpaces,
+        tabSize: o.tabSize,
+        indentSize: o.indentSize,
+        originalIndentSize: o.originalIndentSize,
+      };
+      m.dispose();
+      return result;
+    });
+    return { name, text: lines.join('\n'), results };
   });
 }
 

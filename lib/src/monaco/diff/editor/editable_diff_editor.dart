@@ -259,6 +259,10 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       _resetCollapseState();
       _applyViewZones();
     }
+    if (oldWidget.persistentCollapseControl !=
+        widget.persistentCollapseControl) {
+      _applyViewZones();
+    }
     final bool collapseOptionsChanged =
         oldWidget.contextLineCount != widget.contextLineCount ||
         oldWidget.minimumLineCount != widget.minimumLineCount;
@@ -898,15 +902,28 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       fontSize: 11,
     );
     final DiffEditorBreadcrumbsSource? source = _breadcrumbs;
-    final List<DiffBreadcrumbItem> items = source == null
+    final bool persistent = region.fullyRevealed;
+    final List<DiffBreadcrumbItem> items = persistent || source == null
         ? const <DiffBreadcrumbItem>[]
         : source.getBreadcrumbItems(region.modifiedHiddenRange);
     final double stripHeight = math.max(4, _lineHeight() / 3);
 
+    void activate() {
+      if (persistent) {
+        _collapseRegion(id);
+      } else {
+        _expandRegion(id);
+      }
+    }
+
     return GestureDetector(
       key: ValueKey<String>('editable-diff-unchanged-band-$side-$keyLine'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => _expandRegion(id),
+      // Single tap unfolds the whole run (or collapses the persistent
+      // control). Double click is bound on the label only, mirroring
+      // upstream's "Double click to unfold" label binding while keeping the
+      // top/bottom strips and breadcrumbs immediate.
+      onTap: activate,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
@@ -931,11 +948,17 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   Flexible(
-                    child: Text(
-                      '${region.remainingHiddenCount} hidden lines',
-                      style: labelStyle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap: activate,
+                      child: Text(
+                        persistent
+                            ? 'Collapse unchanged lines'
+                            : '${region.remainingHiddenCount} hidden lines',
+                        style: labelStyle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                   if (items.isNotEmpty) ...<Widget>[
@@ -983,7 +1006,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           // the top and bottom of the band (`diff.hiddenLines.top` / `.bottom`):
           // clicking them reveals only the top/bottom of the run. The centre
           // unfolds the whole run.
-          if (widget.revealLineCount > 0)
+          if (!persistent && widget.revealLineCount > 0)
             Positioned(
               top: 0,
               left: 0,
@@ -996,7 +1019,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                 above: true,
               ),
             ),
-          if (widget.revealLineCount > 0)
+          if (!persistent && widget.revealLineCount > 0)
             Positioned(
               bottom: 0,
               left: 0,
@@ -1030,6 +1053,18 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         ),
         behavior: HitTestBehavior.opaque,
         onTap: () => _revealMore(region.id, above: above),
+        onVerticalDragStart: (_) => _dragLineAccum = 0,
+        onVerticalDragUpdate: (DragUpdateDetails details) {
+          _dragLineAccum += details.delta.dy;
+          final double lineHeight = _lineHeight();
+          if (lineHeight <= 0) return;
+          final int lines = (_dragLineAccum / lineHeight).truncate();
+          if (lines == 0) return;
+          _dragLineAccum -= lines * lineHeight;
+          _revealByLines(region.id, above: above, deltaLines: lines);
+        },
+        onVerticalDragEnd: (_) => _dragLineAccum = 0,
+        onVerticalDragCancel: () => _dragLineAccum = 0,
         child: const SizedBox.expand(),
       ),
     );
@@ -1567,6 +1602,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                     contextLineCount: widget.contextLineCount,
                     minimumLineCount: widget.minimumLineCount,
                     revealLineCount: widget.revealLineCount,
+                    persistentCollapseControl:
+                        widget.persistentCollapseControl,
                     ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
                     maxComputationTimeMs: widget.maxComputationTimeMs,
                     scrollState: _scroll,
@@ -1634,6 +1671,7 @@ class _EditableUnchangedRegion {
     required this.revealedBottom,
     required this.keyOriginalLine,
     required this.keyModifiedLine,
+    this.fullyRevealed = false,
   });
 
   final DiffUnchangedRun run;
@@ -1650,6 +1688,11 @@ class _EditableUnchangedRegion {
 
   final int revealedTop;
   final int revealedBottom;
+
+  /// Persistent "Collapse unchanged lines" control for a fully revealed run
+  /// (upstream compact disclosure control). When true both hidden ranges are
+  /// empty and anchored at the first previously-hidden line.
+  final bool fullyRevealed;
 
   /// First unchanged line of the whole run (including context) on each side.
   ///

@@ -106,37 +106,40 @@ void main() {
       expect(created, isEmpty);
     });
 
-    test('direct model.dispose() removes it and fires onWillDisposeModel once', () {
-      final Monaco monaco = Monaco();
-      addTearDown(monaco.dispose);
-      final MonacoModel model = monaco.createModel(
-        id: 'file:///life.txt',
-        text: 'life',
-      );
-      final List<MonacoModel> disposed = <MonacoModel>[];
-      final List<MonacoModel?> getModelDuringEvent = <MonacoModel?>[];
-      monaco.onWillDisposeModel.listen((MonacoModel m) {
-        disposed.add(m);
-        getModelDuringEvent.add(monaco.getModel(m.id));
-      });
+    test(
+      'direct model.dispose() removes it and fires onWillDisposeModel once',
+      () {
+        final Monaco monaco = Monaco();
+        addTearDown(monaco.dispose);
+        final MonacoModel model = monaco.createModel(
+          id: 'file:///life.txt',
+          text: 'life',
+        );
+        final List<MonacoModel> disposed = <MonacoModel>[];
+        final List<MonacoModel?> getModelDuringEvent = <MonacoModel?>[];
+        monaco.onWillDisposeModel.listen((MonacoModel m) {
+          disposed.add(m);
+          getModelDuringEvent.add(monaco.getModel(m.id));
+        });
 
-      model.dispose();
+        model.dispose();
 
-      expect(disposed, <MonacoModel>[model]);
-      expect(getModelDuringEvent, <MonacoModel?>[null]);
-      expect(monaco.getModel('file:///life.txt'), isNull);
-      expect(monaco.getModels(), isEmpty);
-      expect(model.isDisposed, isTrue);
+        expect(disposed, <MonacoModel>[model]);
+        expect(getModelDuringEvent, <MonacoModel?>[null]);
+        expect(monaco.getModel('file:///life.txt'), isNull);
+        expect(monaco.getModels(), isEmpty);
+        expect(model.isDisposed, isTrue);
 
-      // Disposing again does not fire again; the URI can be reused.
-      model.dispose();
-      expect(disposed, hasLength(1));
-      final MonacoModel recreated = monaco.createModel(
-        id: 'file:///life.txt',
-        text: 'recreated',
-      );
-      expect(monaco.getModel('file:///life.txt'), same(recreated));
-    });
+        // Disposing again does not fire again; the URI can be reused.
+        model.dispose();
+        expect(disposed, hasLength(1));
+        final MonacoModel recreated = monaco.createModel(
+          id: 'file:///life.txt',
+          text: 'recreated',
+        );
+        expect(monaco.getModel('file:///life.txt'), same(recreated));
+      },
+    );
 
     test('disposeModel disposes the model, fires onWillDisposeModel and is idempotent', () {
       final Monaco monaco = Monaco();
@@ -158,83 +161,117 @@ void main() {
       expect(disposed, hasLength(1));
     });
 
-    test('Monaco.dispose() disposes remaining models and fires disposal events', () {
-      final Monaco monaco = Monaco();
-      final MonacoModel a = monaco.createModel(id: 'file:///a.txt');
-      final MonacoModel b = monaco.createModel(id: 'file:///b.txt');
-      final List<MonacoModel> disposed = <MonacoModel>[];
-      monaco.onWillDisposeModel.listen(disposed.add);
+    test(
+      'disposeModel on a stale reference leaves the replacement model alive',
+      () {
+        final Monaco monaco = Monaco();
+        addTearDown(monaco.dispose);
+        final MonacoModel stale = monaco.createModel(
+          id: 'file:///reused.txt',
+          text: 'old',
+        );
+        stale.dispose();
+        final MonacoModel replacement = monaco.createModel(
+          id: 'file:///reused.txt',
+          text: 'new',
+        );
+        final List<MonacoModel> disposed = <MonacoModel>[];
+        monaco.onWillDisposeModel.listen(disposed.add);
 
-      monaco.dispose();
+        monaco.disposeModel(stale);
 
-      expect(disposed.map((MonacoModel m) => m.id), <String>[
-        'file:///a.txt',
-        'file:///b.txt',
-      ]);
-      expect(a.isDisposed, isTrue);
-      expect(b.isDisposed, isTrue);
-      expect(monaco.getModels(), isEmpty);
-    });
+        expect(disposed, isEmpty);
+        expect(monaco.getModel('file:///reused.txt'), same(replacement));
+        expect(replacement.isDisposed, isFalse);
+      },
+    );
+
+    test(
+      'Monaco.dispose() disposes remaining models and fires disposal events',
+      () {
+        final Monaco monaco = Monaco();
+        final MonacoModel a = monaco.createModel(id: 'file:///a.txt');
+        final MonacoModel b = monaco.createModel(id: 'file:///b.txt');
+        final List<MonacoModel> disposed = <MonacoModel>[];
+        monaco.onWillDisposeModel.listen(disposed.add);
+
+        monaco.dispose();
+
+        expect(disposed.map((MonacoModel m) => m.id), <String>[
+          'file:///a.txt',
+          'file:///b.txt',
+        ]);
+        expect(a.isDisposed, isTrue);
+        expect(b.isDisposed, isTrue);
+        expect(monaco.getModels(), isEmpty);
+      },
+    );
   });
 
   group('standalone language binding', () {
-    test('model language changes propagate to editors created for the model', () {
-      final Monaco monaco = Monaco();
-      addTearDown(monaco.dispose);
-      final List<(MonacoModel, String)> languageEvents =
-          <(MonacoModel, String)>[];
-      final MonacoSubscription subscription = monaco.onDidChangeModelLanguage
-          .listen(languageEvents.add);
+    test(
+      'model language changes propagate to editors created for the model',
+      () {
+        final Monaco monaco = Monaco();
+        addTearDown(monaco.dispose);
+        final List<(MonacoModel, String)> languageEvents =
+            <(MonacoModel, String)>[];
+        final MonacoSubscription subscription = monaco.onDidChangeModelLanguage
+            .listen(languageEvents.add);
 
-      final MonacoModel model = monaco.createModel(
-        id: 'file:///a.dart',
-        text: 'void main() {}',
-        languageId: 'dart',
-      );
-      final MonacoEditorController controller = monaco.createEditor(
-        model: model.document,
-      );
-      // Upstream editor creation with an existing model keeps its language.
-      expect(controller.languageId, 'dart');
+        final MonacoModel model = monaco.createModel(
+          id: 'file:///a.dart',
+          text: 'void main() {}',
+          languageId: 'dart',
+        );
+        final MonacoEditorController controller = monaco.createEditor(
+          model: model.document,
+        );
+        // Upstream editor creation with an existing model keeps its language.
+        expect(controller.languageId, 'dart');
 
-      monaco.setModelLanguage(model, 'dart');
-      expect(languageEvents, isEmpty);
+        monaco.setModelLanguage(model, 'dart');
+        expect(languageEvents, isEmpty);
 
-      monaco.setModelLanguage(model, 'javascript');
-      expect(model.languageId, 'javascript');
-      expect(controller.languageId, 'javascript');
-      expect(languageEvents, <(MonacoModel, String)>[(model, 'javascript')]);
+        monaco.setModelLanguage(model, 'javascript');
+        expect(model.languageId, 'javascript');
+        expect(controller.languageId, 'javascript');
+        expect(languageEvents, <(MonacoModel, String)>[(model, 'javascript')]);
 
-      // Direct ITextModel.setLanguage-like assignment also propagates.
-      model.languageId = 'typescript';
-      expect(controller.languageId, 'typescript');
-      expect(languageEvents.last, (model, 'typescript'));
+        // Direct ITextModel.setLanguage-like assignment also propagates.
+        model.languageId = 'typescript';
+        expect(controller.languageId, 'typescript');
+        expect(languageEvents.last, (model, 'typescript'));
 
-      subscription.dispose();
-      monaco.setModelLanguage(model, 'json');
-      expect(languageEvents, hasLength(2));
-      expect(controller.languageId, 'json');
-    });
+        subscription.dispose();
+        monaco.setModelLanguage(model, 'json');
+        expect(languageEvents, hasLength(2));
+        expect(controller.languageId, 'json');
+      },
+    );
 
-    test('attachEditor follows model language changes (widget-owned controllers)', () {
-      final Monaco monaco = Monaco();
-      addTearDown(monaco.dispose);
-      final MonacoModel model = monaco.createModel(
-        id: 'file:///attached.ts',
-        text: 'x',
-        languageId: 'typescript',
-      );
-      final MonacoEditorController controller = MonacoEditorController(
-        model: model.document,
-      );
-      addTearDown(controller.dispose);
-      expect(controller.languageId, 'plaintext');
-      monaco.attachEditor(controller);
-      expect(controller.languageId, 'typescript');
+    test(
+      'attachEditor follows model language changes (widget-owned controllers)',
+      () {
+        final Monaco monaco = Monaco();
+        addTearDown(monaco.dispose);
+        final MonacoModel model = monaco.createModel(
+          id: 'file:///attached.ts',
+          text: 'x',
+          languageId: 'typescript',
+        );
+        final MonacoEditorController controller = MonacoEditorController(
+          model: model.document,
+        );
+        addTearDown(controller.dispose);
+        expect(controller.languageId, 'plaintext');
+        monaco.attachEditor(controller);
+        expect(controller.languageId, 'typescript');
 
-      monaco.setModelLanguage(model, 'javascript');
-      expect(controller.languageId, 'javascript');
-    });
+        monaco.setModelLanguage(model, 'javascript');
+        expect(controller.languageId, 'javascript');
+      },
+    );
 
     test('MonacoEditorAPI exposes model/marker functions and events', () {
       final Monaco monaco = Monaco();
@@ -259,9 +296,8 @@ void main() {
       expect(editor.languageId, 'dart');
 
       final List<(MonacoModel, String)> languages = <(MonacoModel, String)>[];
-      final MonacoSubscription languageSub = api.onDidChangeModelLanguage.listen(
-        languages.add,
-      );
+      final MonacoSubscription languageSub = api.onDidChangeModelLanguage
+          .listen(languages.add);
       api.setModelLanguage(model, 'javascript');
       expect(editor.languageId, 'javascript');
       expect(languages, <(MonacoModel, String)>[(model, 'javascript')]);
@@ -290,107 +326,107 @@ void main() {
   });
 
   group('standalone marker API', () {
-    test('set/get markers with owner, severity, tags, range and take filters', () {
-      final Monaco monaco = Monaco();
-      addTearDown(monaco.dispose);
-      final MonacoModel a = monaco.createModel(id: 'file:///a.dart');
-      final MonacoModel b = monaco.createModel(id: 'file:///b.dart');
+    test(
+      'set/get markers with owner, severity, tags, range and take filters',
+      () {
+        final Monaco monaco = Monaco();
+        addTearDown(monaco.dispose);
+        final MonacoModel a = monaco.createModel(id: 'file:///a.dart');
+        final MonacoModel b = monaco.createModel(id: 'file:///b.dart');
 
-      monaco.setModelMarkers(a, 'o1', <MarkerData>[
-        marker(
+        monaco.setModelMarkers(a, 'o1', <MarkerData>[
+          marker(
+            'e',
+            severity: MarkerSeverity.error,
+            startLine: 2,
+            startColumn: 3,
+            endLine: 2,
+            endColumn: 5,
+            source: 'me',
+            code: '0',
+            tags: <MarkerTag>{MarkerTag.unnecessary, MarkerTag.deprecated},
+            modelVersionId: 42,
+          ),
+          marker(
+            'w',
+            severity: MarkerSeverity.warning,
+            startLine: 0,
+            startColumn: 0,
+            endLine: 0,
+            endColumn: 0,
+          ),
+          // Empty message is dropped by upstream `_toMarker`, but the non-empty
+          // input still counts as a change.
+          marker(''),
+        ]);
+        monaco.setModelMarkers(a, 'o2', <MarkerData>[
+          marker('hint', severity: MarkerSeverity.hint),
+        ]);
+        monaco.setModelMarkers(b, 'o1', <MarkerData>[
+          marker('b', severity: MarkerSeverity.error),
+        ]);
+
+        // Owner insertion order for resource a: o1 then o2.
+        final List<MarkerData> allA = monaco.getModelMarkers(a);
+        expect(allA.map((MarkerData m) => m.message).toList(), <String>[
           'e',
-          severity: MarkerSeverity.error,
-          startLine: 2,
-          startColumn: 3,
-          endLine: 2,
-          endColumn: 5,
-          source: 'me',
-          code: '0',
-          tags: <MarkerTag>{MarkerTag.unnecessary, MarkerTag.deprecated},
-          modelVersionId: 42,
-        ),
-        marker(
           'w',
-          severity: MarkerSeverity.warning,
-          startLine: 0,
-          startColumn: 0,
-          endLine: 0,
-          endColumn: 0,
-        ),
-        // Empty message is dropped by upstream `_toMarker`, but the non-empty
-        // input still counts as a change.
-        marker(''),
-      ]);
-      monaco.setModelMarkers(a, 'o2', <MarkerData>[
-        marker('hint', severity: MarkerSeverity.hint),
-      ]);
-      monaco.setModelMarkers(b, 'o1', <MarkerData>[
-        marker('b', severity: MarkerSeverity.error),
-      ]);
-
-      // Owner insertion order for resource a: o1 then o2.
-      final List<MarkerData> allA = monaco.getModelMarkers(a);
-      expect(
-        allA.map((MarkerData m) => m.message).toList(),
-        <String>['e', 'w', 'hint'],
-      );
-      expect(
-        monaco
+          'hint',
+        ]);
+        expect(
+          monaco
+              .getModelMarkers(a, owner: 'o1')
+              .map((MarkerData m) => m.message),
+          <String>['e', 'w'],
+        );
+        final MarkerData e = monaco
             .getModelMarkers(a, owner: 'o1')
-            .map((MarkerData m) => m.message),
-        <String>['e', 'w'],
-      );
-      final MarkerData e = monaco
-          .getModelMarkers(a, owner: 'o1')
-          .firstWhere((MarkerData m) => m.message == 'e');
-      expect(e.range, Range(2, 3, 2, 5));
-      expect(e.source, 'me');
-      expect(e.code, '0');
-      expect(e.tags, <MarkerTag>{
-        MarkerTag.unnecessary,
-        MarkerTag.deprecated,
-      });
-      expect(e.modelVersionId, 42);
+            .firstWhere((MarkerData m) => m.message == 'e');
+        expect(e.range, Range(2, 3, 2, 5));
+        expect(e.source, 'me');
+        expect(e.code, '0');
+        expect(e.tags, <MarkerTag>{
+          MarkerTag.unnecessary,
+          MarkerTag.deprecated,
+        });
+        expect(e.modelVersionId, 42);
 
-      // Upstream `_toMarker` range clamp for the second marker.
-      final MarkerData w = monaco
-          .getModelMarkers(a, owner: 'o1')
-          .firstWhere((MarkerData m) => m.message == 'w');
-      expect(w.range, Range(1, 1, 1, 1));
+        // Upstream `_toMarker` range clamp for the second marker.
+        final MarkerData w = monaco
+            .getModelMarkers(a, owner: 'o1')
+            .firstWhere((MarkerData m) => m.message == 'w');
+        expect(w.range, Range(1, 1, 1, 1));
 
-      expect(
-        monaco
-            .getModelMarkers(a, severity: MarkerSeverity.error)
-            .map((MarkerData m) => m.message),
-        <String>['e'],
-      );
-      expect(
-        monaco
-            .getModelMarkers(
-              a,
-              severities: <MarkerSeverity>{
-                MarkerSeverity.error,
-                MarkerSeverity.warning,
-              },
-            )
-            .map((MarkerData m) => m.message),
-        <String>['e', 'w'],
-      );
-      expect(
-        monaco
-            .getModelMarkers(a, take: 1)
-            .map((MarkerData m) => m.message),
-        <String>['e'],
-      );
+        expect(
+          monaco
+              .getModelMarkers(a, severity: MarkerSeverity.error)
+              .map((MarkerData m) => m.message),
+          <String>['e'],
+        );
+        expect(
+          monaco
+              .getModelMarkers(
+                a,
+                severities: <MarkerSeverity>{
+                  MarkerSeverity.error,
+                  MarkerSeverity.warning,
+                },
+              )
+              .map((MarkerData m) => m.message),
+          <String>['e', 'w'],
+        );
+        expect(
+          monaco.getModelMarkers(a, take: 1).map((MarkerData m) => m.message),
+          <String>['e'],
+        );
 
-      // Other resources keep their own markers.
-      expect(
-        monaco
-            .getModelMarkers(b)
-            .map((MarkerData m) => m.message),
-        <String>['b'],
-      );
-    });
+        // Other resources keep their own markers.
+        expect(
+          monaco.getModelMarkers(b).map((MarkerData m) => m.message),
+          <String>['b'],
+        );
+      },
+    );
 
     test('removeAllMarkers scopes by owner and model like upstream', () {
       final Monaco monaco = Monaco();
@@ -438,10 +474,7 @@ void main() {
       expect(events, <MonacoModel?>[a]);
 
       // Replacing one owner's markers is one event, not one per owner/listener.
-      monaco.setModelMarkers(a, 'o1', <MarkerData>[
-        marker('a'),
-        marker('a2'),
-      ]);
+      monaco.setModelMarkers(a, 'o1', <MarkerData>[marker('a'), marker('a2')]);
       expect(events, <MonacoModel?>[a, a]);
 
       monaco.setModelMarkers(a, 'o2', <MarkerData>[marker('hint')]);

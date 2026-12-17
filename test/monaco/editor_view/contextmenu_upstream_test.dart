@@ -105,6 +105,7 @@ Future<MonacoEditorController> _pump(
   DocumentFormattingService? formattingService,
   FocusNode? focus,
   ValueChanged<String>? onOpenLink,
+  double height = 240,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(
     text: text,
@@ -124,6 +125,7 @@ Future<MonacoEditorController> _pump(
         codeActionService: codeActionService,
         onOpenLink: onOpenLink,
       ),
+      height: height,
     ),
   );
   await tester.pump();
@@ -209,6 +211,7 @@ void main() {
       final CodeActionService codeActions = CodeActionService();
       final MonacoEditorController controller = await _pump(
         tester,
+        height: 420,
         formattingService: formatting,
         definitionService: definition,
         renameService: rename,
@@ -249,7 +252,7 @@ void main() {
       // Format Document runs the controller command and closes the menu.
       await tester.tap(find.text('格式化文档'));
       await tester.pump();
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
       expect(controller.value, 'formatted');
       expect(find.byKey(_menuKey), findsNothing);
     },
@@ -263,7 +266,7 @@ void main() {
         selector: const LanguageSelector.language('plaintext'),
         provider: _CodeActionProvider(),
       );
-      await _pump(tester, codeActionService: codeActions);
+      await _pump(tester, height: 420, codeActionService: codeActions);
       await _openWithKeyboard(tester);
       await tester.tap(find.text('源代码操作…'));
       await tester.pump();
