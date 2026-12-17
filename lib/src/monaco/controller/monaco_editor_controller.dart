@@ -2785,6 +2785,21 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => _jumpToBracket(),
       allowReadOnly: true,
     );
+    // `contrib/bracketMatching/browser/bracketMatching.ts`: Select to Bracket
+    // accepts `{ selectBrackets: boolean }` (default true) and Remove Brackets
+    // edits the model, so it carries the writable precondition.
+    _register(
+      'editor.action.selectToBracket',
+      (Object? argument) => _selectToBracket(
+        selectBrackets: _selectBracketsArgument(argument),
+      ),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.removeBrackets',
+      (Object? _) => _removeBrackets(),
+      allowReadOnly: false,
+    );
     _register(
       'editor.action.insertNewline',
       (Object? _) => _insertNewline(),
@@ -4307,37 +4322,172 @@ class _MonacoEditorController implements MonacoEditorController {
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
+  /// `BracketMatchingController.jumpToBracket` (`bracketMatching.ts`):
+      /// match the bracket next to the cursor; with no match fall back to the
+      /// enclosing brackets and then to the next bracket in the text.
   void _jumpToBracket() {
     final List<Selection> before = _cursors.selections;
     final List<Selection> next = <Selection>[];
     bool changed = false;
     for (final Selection selection in before) {
       final Position caret = selection.getPosition();
-      final ({Position open, Position close})? match = findMatchingBrackets(
-        _document,
-        caret,
-      );
-      if (match == null) {
-        next.add(selection);
-        continue;
-      }
       final int caretOffset = _document.getOffsetAt(
         caret.lineNumber,
         caret.column,
       );
-      final int openOffset = _document.getOffsetAt(
-        match.open.lineNumber,
-        match.open.column,
+      final ({Position open, Position close})? match = findMatchingBrackets(
+        _document,
+        caret,
       );
-      final Position target = caretOffset == openOffset
-          ? match.close
-          : match.open;
+      Position? target;
+      if (match != null) {
+        final int openOffset = _document.getOffsetAt(
+          match.open.lineNumber,
+          match.open.column,
+        );
+        final int closeOffset = _document.getOffsetAt(
+          match.close.lineNumber,
+          match.close.column,
+        );
+        // Upstream: `brackets[0].containsPosition(position) &&
+        // !brackets[1].containsPosition(position)` -> close, else close
+        // contains -> open. A bracket range is one character, and
+        // `containsPosition` includes its end position.
+        final bool inOpen =
+            caretOffset >= openOffset && caretOffset <= openOffset + 1;
+        final bool inClose =
+            caretOffset >= closeOffset && caretOffset <= closeOffset + 1;
+        if (inOpen && !inClose) {
+          target = match.close;
+        } else if (inClose) {
+          target = match.open;
+        }
+      }
+      target ??= findEnclosingBrackets(_document, caret)?.close;
+      target ??= findNextBracket(_document, caret);
+      if (target == null ||
+          (target.lineNumber == caret.lineNumber &&
+              target.column == caret.column)) {
+        next.add(selection);
+        continue;
+      }
       next.add(Selection.collapsed(target));
       changed = true;
     }
     if (!changed) return;
     _cursors.setSelections(next);
     _emit(selection: true, userInitiated: true);
+  }
+
+  /// Reads the `selectBrackets` argument of Select to Bracket
+    /// (upstream metadata: `{ args: [{ selectBrackets: boolean }] }`).
+  bool _selectBracketsArgument(Object? argument) {
+    if (argument is bool) return argument;
+    if (argument is Map) {
+      final Object? value = argument['selectBrackets'];
+      if (value is bool) return value;
+    }
+    return true;
+  }
+
+  /// `BracketMatchingController.selectToBracket` (`bracketMatching.ts`).
+    ///
+    /// Selects the pair of brackets around the cursor (or the enclosing /
+    /// next pair when the cursor is not next to one). With `selectBrackets`
+    /// false the selection covers only the text inside the brackets; when the
+    /// cursor sits on the closing bracket the selection is reversed, matching
+    /// upstream.
+  void _selectToBracket({bool selectBrackets = true}) {
+    final List<Selection> before = _cursors.selections;
+    final List<Selection> next = <Selection>[];
+    bool changed = false;
+    for (final Selection selection in before) {
+      final Position caret = selection.getPosition();
+      final int caretOffset = _document.getOffsetAt(
+        caret.lineNumber,
+        caret.column,
+      );
+      ({Position open, Position close})? pair =
+          findMatchingBrackets(_document, caret);
+      if (pair == null) {
+        pair = findEnclosingBrackets(_document, caret);
+        if (pair == null) {
+          final Position? nextBracket = findNextBracket(_document, caret);
+          if (nextBracket != null) {
+            pair = findMatchingBrackets(_document, nextBracket);
+          }
+        }
+      }
+      if (pair == null) {
+        next.add(selection);
+        continue;
+      }
+      final int openOffset = _document.getOffsetAt(
+        pair.open.lineNumber,
+        pair.open.column,
+      );
+      final int closeOffset = _document.getOffsetAt(
+        pair.close.lineNumber,
+        pair.close.column,
+      );
+      // `open.getEndPosition()` / `close.getEndPosition()` are the offsets
+      // after the bracket characters.
+      Position selectFrom = _document.getPositionAt(
+        selectBrackets ? openOffset : openOffset + 1,
+      );
+      Position selectTo = _document.getPositionAt(
+        selectBrackets ? closeOffset + 1 : closeOffset,
+      );
+      final bool onClose =
+          caretOffset >= closeOffset && caretOffset <= closeOffset + 1;
+      if (onClose) {
+        final Position tmp = selectFrom;
+        selectFrom = selectTo;
+        selectTo = tmp;
+      }
+      next.add(
+        Selection(
+          selectFrom.lineNumber,
+          selectFrom.column,
+          selectTo.lineNumber,
+          selectTo.column,
+        ),
+      );
+      changed = true;
+    }
+    if (!changed) return;
+    _cursors.setSelections(next);
+    _emit(selection: true, userInitiated: true);
+  }
+
+  /// `BracketMatchingController.removeBrackets` (`bracketMatching.ts`):
+    /// deletes the matched (or enclosing) bracket pair for every cursor in its
+    /// own undo step.
+  void _removeBrackets() {
+    final List<MonacoTextEdit> edits = <MonacoTextEdit>[];
+    final Set<String> seen = <String>{};
+    for (final Selection selection in _cursors.selections) {
+      final Position position = selection.getPosition();
+      final ({Position open, Position close})? pair =
+          findMatchingBrackets(_document, position) ??
+              findEnclosingBrackets(_document, position);
+      if (pair == null) continue;
+      for (final Position bracket in <Position>[pair.open, pair.close]) {
+        final Range range = Range(
+          bracket.lineNumber,
+          bracket.column,
+          bracket.lineNumber,
+          bracket.column + 1,
+        );
+        final String key = '${range.startLineNumber}:${range.startColumn}';
+        if (!seen.add(key)) continue;
+        edits.add(MonacoTextEdit(range: range, newText: ''));
+      }
+    }
+    if (edits.isEmpty) return;
+    pushUndoStop();
+    _applyMonacoTextEdits(edits);
+    pushUndoStop();
   }
 
   String _leadingWhitespace(String content) {

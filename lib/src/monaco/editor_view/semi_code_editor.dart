@@ -3442,12 +3442,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ),
       );
     }
-    final ({Position open, Position close})? bracket = findMatchingBrackets(
+    // `matchBrackets`: `near` (default `always` is resolved below) only
+    // highlights when the cursor sits next to a bracket, while `always` also
+    // highlights the enclosing pair (upstream `BracketMatchingController`).
+    final ({Position open, Position close})? bracket =
+        matchingBracketsForHighlight(
       _controller.model,
       _controller.primarySelection.getPosition(),
+      _options.matchBrackets,
     );
-    if (bracket != null &&
-        _options.matchBrackets != MonacoMatchBrackets.never) {
+    if (bracket != null) {
       final Color matchBackground = _theme.color(
         'editorBracketMatch.background',
         fallback: const Color(0x1A006400),

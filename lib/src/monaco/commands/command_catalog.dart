@@ -590,6 +590,23 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       aliases: <String>['Go to Bracket', 'Jump to Bracket', 'Matching Bracket'],
     ),
     _d(
+      'editor.action.selectToBracket',
+      '选择到括号',
+      _selection,
+      aliases: <String>[
+        'Select to Bracket',
+        'Select Inside Bracket',
+        'Select Bracket',
+      ],
+    ),
+    _d(
+      'editor.action.removeBrackets',
+      '移除括号',
+      _edit,
+      when: '!editorReadonly',
+      aliases: <String>['Remove Brackets', 'Delete Brackets'],
+    ),
+    _d(
       'editor.action.wordHighlight.next',
       '跳到下一个符号高亮',
       _nav,

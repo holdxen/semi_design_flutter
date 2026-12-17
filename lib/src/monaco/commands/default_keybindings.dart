@@ -242,6 +242,11 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editorTextFocus',
   );
   addWhen(
+    ctrlCmd(EditorKey.backspace, alt: true),
+    'editor.action.removeBrackets',
+    'editorTextFocus && !editorReadonly',
+  );
+  addWhen(
     ctrlCmd(EditorKey.enter),
     'editor.action.insertLineAfter',
     'editorTextFocus && !editorReadonly',
