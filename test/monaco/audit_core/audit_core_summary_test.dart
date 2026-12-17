@@ -66,10 +66,15 @@ void main() {
           (summary['core19'] as Map<String, dynamic>)['stats']
               as Map<String, dynamic>;
       expect(mirrored, core19['stats']);
-      final Map<String, dynamic> byStatus =
-          intCountMirror((summary['core19'] as Map<String, dynamic>)['items_by_status']);
-      expect(byStatus, intCountMap(
-          (core19['stats'] as Map<String, dynamic>)['by_status'], 'by_status'));
+      final Map<String, dynamic> itemsById =
+          (summary['core19'] as Map<String, dynamic>)['items_by_status']
+              as Map<String, dynamic>;
+      final Map<String, dynamic> expected = <String, dynamic>{
+        for (final Map<String, dynamic> item
+            in mapList(core19['items'], 'core19.items'))
+          item['id'] as String: item['status'] as String,
+      };
+      expect(itemsById, expected);
     });
 
     test('CORE-21 统计镜像一致', () {
@@ -121,11 +126,12 @@ void main() {
       expect(c19['status_recommended'], 'PARTIAL');
       expect((c19['status_basis'] as String).trim(), isNotEmpty);
       expect(mapList(c19['differences_add'], 'differences_add'), isNotEmpty);
-      expect(mapList(c19['open_issues_recommended'], 'open_issues'), isNotEmpty);
-      expect(mapList(c19['evidence_add'], 'evidence_add'), isNotEmpty);
+      expect(stringList(c19['open_issues_recommended'], 'open_issues'), isNotEmpty);
+      expect(stringList(c19['evidence_add'], 'evidence_add'), isNotEmpty);
       final Map<String, dynamic> c21 = rec['MON-CORE-21'] as Map<String, dynamic>;
       expect(c21['status_recommended'], contains('UNVERIFIED'));
       expect(mapList(c21['differences_update'], 'differences_update'), isNotEmpty);
+      expect(stringList(c21['open_issues_recommended'], 'open_issues'), isNotEmpty);
     });
 
     test('manifest 内部不一致点已记录（485 vs 267）', () {
@@ -164,7 +170,3 @@ void main() {
     });
   });
 }
-
-/// Converts a JSON object of string->number into string->int.
-Map<String, int> intCountMirror(Object? value) =>
-    intCountMap(value, 'summary.items_by_status');

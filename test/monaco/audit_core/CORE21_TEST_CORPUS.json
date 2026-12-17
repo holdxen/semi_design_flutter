@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-17T09:19:39.749761+00:00",
+  "generated_at": "2026-12-17T09:24:39.766613+00:00",
   "audit_id": "MON-CORE-21",
   "manifest_name": "Upstream editor test corpus not mapped to a feature",
   "manifest_status_at_audit": "UNVERIFIED",
@@ -15,7 +15,8 @@
     "对每个文件读 import/内容判定可移植性桶：DIRECT（纯逻辑/数据，可直译） / NEEDS_HARNESS（DOM/fs/worker harness） / N_A（快照、GPU、上游测试基础设施）",
     "用 manifest 反向索引判断“是否被任一其它条目 source 引用”= 是否映射到 feature/core 条目（结果 0）",
     "提取 Dart 测试中引用的上游 test 路径（如 `test/common/model/textModel.test.ts`）与同名 snake_case 命中，作为既有对照测试证据",
-    "按目录聚合统计并给出候选 manifest 条目（该目录上游实现文件的 owner 集合）"
+    "按目录聚合统计并给出候选 manifest 条目（该目录上游实现文件的 owner 集合）",
+    "上游 test 目录名与当前实现目录不一致（仓库重整）时按 `upstream_layout_normalization` 归一：common/modes→common/languages、common/controller→common/cursor、browser/viewModel→common/viewModel、browser/commands→common/commands、common/view→common/viewModel、model/bracketPairColorizer→model/bracketPairsTextModelPart、model/linesTextBuffer→model/pieceTreeTextBuffer。"
   ],
   "stats": {
     "total_files": 485,
@@ -38,6 +39,7 @@
       "DIRECT": 309
     },
     "test_case_count_total": 1815,
+    "suite_count_total": 216,
     "files_with_dart_counterpart": 23,
     "files_with_indexed_impl_dir": 345,
     "files_with_unindexed_impl_dir": 140
@@ -556,6 +558,20 @@
       ]
     }
   ],
+  "upstream_layout_normalization": {
+    "common/controller": "src/vs/editor/common/cursor",
+    "common/modes": "src/vs/editor/common/languages",
+    "common/modes/supports": "src/vs/editor/common/languages/supports",
+    "common/view": "src/vs/editor/common/viewModel",
+    "common/viewLayout/__snapshots__": "src/vs/editor/common/viewLayout",
+    "common/model/linesTextBuffer": "src/vs/editor/common/model/pieceTreeTextBuffer",
+    "common/model/bracketPairColorizer": "src/vs/editor/common/model/bracketPairsTextModelPart",
+    "browser/commands": "src/vs/editor/common/commands",
+    "browser/viewModel": "src/vs/editor/common/viewModel",
+    "browser/diff": "src/vs/editor/browser/widget/diffEditor",
+    "browser": "src/vs/editor/browser",
+    "common": "src/vs/editor/common"
+  },
   "files": [
     {
       "path": "src/vs/editor/test/browser/commands/shiftCommand.test.ts",

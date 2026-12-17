@@ -57,7 +57,10 @@
 
 485 文件 = 113 `.test.ts` + 22 helper/工具 `.ts` + 114 `__snapshots__`（58 html + 56 snap）+ 235 `node/diffing/fixtures` 语料 + 1 `node/diffing/README.md`。
 
-可移植性桶：**DIRECT 309 / NEEDS_HARNESS 34 / N_A 142**。
+可移植性桶：**DIRECT 309 / NEEDS_HARNESS 34 / N_A 142**；上游 test/suite 声明数合计 **216** / **1815**（正则近似计数，逐文件清单位于 JSON `suites`/`test_case_count`）。
+
+目录名与当前实现目录不一致时已按当前实现归一（仓库重整）：
+`common/modes→common/languages`、`common/controller→common/cursor`、`browser/viewModel→common/viewModel`、`browser/commands→common/commands`、`common/view→common/viewModel`、`model/bracketPairColorizer→model/bracketPairsTextModelPart`、`model/linesTextBuffer→model/pieceTreeTextBuffer`。
 
 - DIRECT（可直接移植）：common 纯逻辑 72 个测试 + node 差分算法 2 个 + 235 个语料文件。
 - NEEDS_HARNESS：browser/DOM 33 个 + `fixtures.test.ts` 1 个（需 Flutter widget/fs harness）。

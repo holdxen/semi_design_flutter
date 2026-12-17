@@ -175,9 +175,10 @@ void main() {
         expect(files, hasLength(intValue(item['upstream_file_count'], 'count')));
         int lines = 0;
         for (final Map<String, dynamic> file in files) {
-          final String path = file['path'] as String;
+          final String relPath = file['path'] as String;
+          final String path = '$kVscodeRoot/$relPath';
           expect(File(path).existsSync(), isTrue, reason: '缺少上游文件 $path');
-          final int expected = intValue(file['lines'], '$path.lines');
+          final int expected = intValue(file['lines'], '$relPath.lines');
           expect(lineCount(path), expected, reason: '上游行数漂移: $path');
           lines += expected;
         }

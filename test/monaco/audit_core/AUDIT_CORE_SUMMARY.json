@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-17T09:19:39.754159+00:00",
+  "generated_at": "2026-12-17T09:24:39.770876+00:00",
   "scope": "WP0-K：MON-CORE-19 / MON-CORE-21 审计证据（只读 lib/，写范围仅 test/monaco/audit_core/）",
   "baselines": {
     "vscode": {
@@ -110,6 +110,7 @@
         "DIRECT": 309
       },
       "test_case_count_total": 1815,
+      "suite_count_total": 216,
       "files_with_dart_counterpart": 23,
       "files_with_indexed_impl_dir": 345,
       "files_with_unindexed_impl_dir": 140

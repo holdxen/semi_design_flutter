@@ -88,6 +88,7 @@ import 'diff_editor_model_state.dart';
 import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
 import 'diff_theme.dart';
+import 'diff_unchanged_runs.dart';
 import 'diff_view_model.dart';
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
@@ -574,10 +575,153 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _attachLayout(widget.layoutController ?? DiffEditorLayoutController());
     _measure();
     _rebuild();
+    _attachModelStateHandle(widget.modelStateHandle);
     diffBreadcrumbsSourceFactoryListenable.addListener(
       _onBreadcrumbsFactoryChanged,
     );
     _resolveBreadcrumbs();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unchanged-region view state (`IDiffEditorViewState.modelState`)
+  // ---------------------------------------------------------------------------
+
+  /// Publishes the widget's collapse/reveal state to the facade's handle.
+  ///
+  /// 1:1: `DiffEditorViewModel.serializeState()` — the hidden modified range of
+  /// every unchanged region (`UnchangedRegion.getHiddenModifiedRange`).
+  DiffEditorModelState? _serializeModelState() {
+    if (!widget.hideUnchangedRegions) {
+      // Upstream `_unchangedRegions` is undefined while the feature is off, so
+      // `collapsedRegions` is undefined too.
+      return const DiffEditorModelState();
+    }
+    final List<DiffCollapsedBand> bands =
+        _sideRender?.collapsedBands ?? const <DiffCollapsedBand>[];
+    return DiffEditorModelState.fromHiddenModifiedRanges(<LineRange>[
+      for (final DiffCollapsedBand band in bands)
+        // A fully revealed run has no hidden lines left, so upstream has no
+        // region for it (and does not serialize one).
+        if (!band.fullyRevealed && band.hiddenLineCount > 0)
+          if (band.hiddenModifiedRange != null) band.hiddenModifiedRange!,
+    ]);
+  }
+
+  /// 1:1: `DiffEditorViewModel.restoreSerializedState(state)`.
+  ///
+  /// For every unchanged region, the first serialized range that intersects its
+  /// `modifiedUnchangedRange` becomes its hidden modified range
+  /// (`UnchangedRegion.setHiddenModifiedRange`), which this port expresses as
+  /// the equivalent top/bottom reveal window.
+  void _restoreModelState(DiffEditorModelState? state) {
+    if (!mounted || !widget.hideUnchangedRegions) return;
+    final List<LineRange> ranges =
+        state?.collapsedLineRanges ?? const <LineRange>[];
+    setState(() {
+      _expanded.clear();
+      _revealed.clear();
+      for (final bool unified in <bool>[false, true]) {
+        for (final DiffHiddenRun hidden in _model.hiddenRuns(
+          contextLineCount: widget.contextLineCount,
+          minimumLineCount: widget.minimumLineCount,
+          unified: unified,
+        )) {
+          _applySerializedHiddenRange(hidden, ranges);
+        }
+      }
+      _applyRender();
+    });
+  }
+
+  void _applySerializedHiddenRange(
+    DiffHiddenRun hidden,
+    List<LineRange> ranges,
+  ) {
+    final LineRange? region = hidden.modifiedUnchangedRange;
+    final LineRange? hiddenRange = hidden.hiddenModifiedRange;
+    if (region == null || hiddenRange == null || hiddenRange.isEmpty) return;
+    LineRange? match;
+    for (final LineRange range in ranges) {
+      if (region.intersect(range) != null) {
+        match = range;
+        break;
+      }
+    }
+    if (match == null) return;
+    // `UnchangedRegion.setHiddenModifiedRange`: the requested range becomes the
+    // hidden window, clamped to the region's own hidden range.
+    final int top = math.max(
+      0,
+      match.startLineNumber - hiddenRange.startLineNumber,
+    );
+    final int bottom = math.max(
+      0,
+      hiddenRange.endLineNumberExclusive - match.endLineNumberExclusive,
+    );
+    if (top + bottom >= hiddenRange.length) {
+      // An empty hidden range means the region is fully revealed.
+      _expanded.add(hidden.run.id);
+      _revealed.remove(hidden.run.id);
+    } else {
+      _revealed[hidden.run.id] = DiffCollapseReveal(top: top, bottom: bottom);
+    }
+  }
+
+  /// `DiffEditorWidget.collapseAllUnchangedRegions()`: every unchanged run
+  /// collapses to its band (the widget's default state).
+  void _collapseAllUnchangedRegions() {
+    if (!mounted || !widget.hideUnchangedRegions) return;
+    setState(() {
+      _expanded.clear();
+      _revealed.clear();
+      _applyRender();
+    });
+  }
+
+  /// `DiffEditorWidget.showAllUnchangedRegions()`: every unchanged run is
+  /// revealed in full.
+  void _showAllUnchangedRegions() {
+    if (!mounted || !widget.hideUnchangedRegions) return;
+    setState(() {
+      _revealed.clear();
+      for (final bool unified in <bool>[false, true]) {
+        final List<DiffUnchangedRun> runs = unified
+            ? _model.unifiedUnchangedRuns(
+                contextLineCount: widget.contextLineCount,
+                minimumLineCount: widget.minimumLineCount,
+              )
+            : _model.unchangedRuns(
+                contextLineCount: widget.contextLineCount,
+                minimumLineCount: widget.minimumLineCount,
+              );
+        for (final DiffUnchangedRun run in runs) {
+          _expanded.add(run.id);
+        }
+      }
+      _applyRender();
+    });
+  }
+
+  /// The handle this widget registered with (if any), so [dispose] /
+  /// `didUpdateWidget` detach only their own registration.
+  DiffEditorModelStateHandle? _attachedModelStateHandle;
+
+  void _attachModelStateHandle(DiffEditorModelStateHandle? handle) {
+    _detachModelStateHandle();
+    if (handle == null) return;
+    handle.attach(
+      serialize: _serializeModelState,
+      restore: _restoreModelState,
+      collapseAllUnchangedRegions: _collapseAllUnchangedRegions,
+      showAllUnchangedRegions: _showAllUnchangedRegions,
+    );
+    _attachedModelStateHandle = handle;
+  }
+
+  void _detachModelStateHandle() {
+    final DiffEditorModelStateHandle? handle = _attachedModelStateHandle;
+    _attachedModelStateHandle = null;
+    handle?.detach();
   }
 
   @override
@@ -589,7 +733,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         oldWidget.modifiedText != widget.modifiedText;
     final bool algorithmChanged =
         oldWidget.ignoreTrimWhitespace != widget.ignoreTrimWhitespace ||
-        oldWidget.maxComputationTimeMs != widget.maxComputationTimeMs;
+        oldWidget.maxComputationTimeMs != widget.maxComputationTimeMs ||
+        oldWidget.diffAlgorithm != widget.diffAlgorithm;
+    // `diffEditor.experimental.showEmptyDecorations` only changes the emitted
+    // decorations, so it re-renders without recomputing the diff.
+    final bool decorationsChanged =
+        oldWidget.showEmptyDecorations != widget.showEmptyDecorations;
     final bool styleChanged =
         oldWidget.fontSize != widget.fontSize ||
         oldWidget.lineHeight != widget.lineHeight ||
@@ -644,6 +793,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       );
     }
 
+    if (!identical(oldWidget.modelStateHandle, widget.modelStateHandle)) {
+      _attachModelStateHandle(widget.modelStateHandle);
+    }
+
     if (oldWidget.onlyShowAccessibleDiffViewer !=
         widget.onlyShowAccessibleDiffViewer) {
       if (widget.onlyShowAccessibleDiffViewer) {
@@ -665,12 +818,14 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _rebuild();
     } else if (styleChanged ||
         themeChanged ||
+        decorationsChanged ||
         collapseChanged ||
         modeChanged ||
         hideOriginalLineNumbersChanged) {
       if (styleChanged || themeChanged) _measure();
       if (collapseChanged || modeChanged) _clearCollapseState();
       if (themeChanged ||
+          decorationsChanged ||
           collapseChanged ||
           modeChanged ||
           hideOriginalLineNumbersChanged) {
@@ -687,6 +842,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     GestureBinding.instance.pointerRouter.removeGlobalRoute(
       _onGlobalPointerEvent,
     );
+    _detachModelStateHandle();
     _detachLayout();
     _focusNode.dispose();
     _originalDocument?.dispose();

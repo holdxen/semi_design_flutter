@@ -221,7 +221,7 @@ class DiffEditorModelState {
 /// `this._diffModel.get()?.serializeState()` is `undefined` without a diff model
 /// too) and `restoreViewState` ignores `modelState`.
 class DiffEditorModelStateHandle {
-  DiffEditorModelState Function()? _serialize;
+  DiffEditorModelState? Function()? _serialize;
   void Function(DiffEditorModelState? state)? _restore;
   void Function()? _collapseAll;
   void Function()? _showAll;
@@ -231,7 +231,7 @@ class DiffEditorModelStateHandle {
 
   /// Called by the widget when it mounts.
   void attach({
-    required DiffEditorModelState Function() serialize,
+    required DiffEditorModelState? Function() serialize,
     required void Function(DiffEditorModelState? state) restore,
     required void Function() collapseAllUnchangedRegions,
     required void Function() showAllUnchangedRegions,

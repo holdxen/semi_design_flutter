@@ -20,7 +20,6 @@ import 'dart:ui' show Color;
 import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../diff.dart';
-import '../lines_diff_computers.dart' show LinesDiffComputers;
 import 'diff_editor_options.dart' show DiffAlgorithm;
 import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';

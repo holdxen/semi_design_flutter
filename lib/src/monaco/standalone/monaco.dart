@@ -23,8 +23,7 @@ import '../commands/context_key_service.dart' show ContextKeyService;
 import '../controller/clipboard.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
-import '../diff/diff.dart'
-    show DefaultLinesDiffComputer, ILinesDiffComputerOptions, LinesDiff;
+import '../diff/diff.dart' show ILinesDiffComputerOptions, LinesDiff;
 import '../diff/diff_computer.dart' show ILineChange;
 import '../diff/editor/diff_editor_options.dart'
     show

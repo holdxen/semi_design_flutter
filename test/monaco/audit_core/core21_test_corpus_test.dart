@@ -58,7 +58,9 @@ void main() {
         expect(_allowedPortability, contains(file['portability']), reason: '$path portability');
         expect((file['portability_reason'] as String).trim(), isNotEmpty,
             reason: '$path 缺少可移植性理由');
-        expect(intValue(file['lines'], '$path.lines'), greaterThan(0));
+        // 上游有 3 个空语料文件（deletion/2.tst、invalid-ranges/1.tst、
+        // trivial/1.txt），行数 0 是预期输入，不是缺数据。
+        expect(intValue(file['lines'], '$path.lines'), greaterThanOrEqualTo(0));
         expect(file['impl_dir'], startsWith('src/vs/editor/'));
       }
     });
