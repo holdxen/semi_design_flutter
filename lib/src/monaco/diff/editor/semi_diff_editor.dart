@@ -51,8 +51,7 @@
 // `accessibilityVerbose` appends the navigation hint to the semantic label
 // (`diffEditor.accessibilityVerbose`).
 //
-// `diffWordWrap` is applied to the inner editors by `Monaco.createDiffEditor`
-// (and so wraps in `EditableDiffEditor`, whose panes are `SemiCodeEditor`s);
+// `diffWordWrap` is applied to the inner editors by `Monaco.createDiffEditor`;
 // this read-only renderer draws fixed rows through `DiffPane` without a wrap
 // projection, so it does not visually wrap long lines yet.
 //

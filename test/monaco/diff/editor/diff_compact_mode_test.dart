@@ -46,13 +46,6 @@ Widget _host(Widget child, {double width = 800, double height = 400}) =>
       ),
     );
 
-Widget _editableHost(Widget child, {double height = 900}) => MaterialApp(
-  home: Align(
-    alignment: Alignment.topLeft,
-    child: SizedBox(width: 900, height: height, child: child),
-  ),
-);
-
 DiffGutterPainter _gutter(WidgetTester tester, String side) {
   final CustomPaint paint = tester.widget<CustomPaint>(
     find.byKey(ValueKey<String>('diff-gutter-$side')),
@@ -746,84 +739,6 @@ void main() {
         await tester.pump();
         expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
         expect(node.hasFocus, isTrue);
-        handle.dispose();
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets(
-      'EditableDiff: focusable toggle, aria-expanded and retained focus',
-      (WidgetTester tester) async {
-        final SemanticsHandle handle = tester.ensureSemantics();
-        final MonacoEditorController original = MonacoEditorController(
-          text: _original40().join('\n'),
-        );
-        final MonacoEditorController modified = MonacoEditorController(
-          text: _modified40().join('\n'),
-        );
-        addTearDown(original.dispose);
-        addTearDown(modified.dispose);
-
-        await tester.pumpWidget(
-          _editableHost(
-            EditableDiffEditor(
-              originalController: original,
-              modifiedController: modified,
-              hideUnchangedRegions: true,
-              persistentCollapseControl: true,
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(find.text('32 hidden lines'), findsNWidgets(2));
-
-        final SemanticsData collapsed = _semanticsOf(
-          tester,
-          find.text('32 hidden lines').first,
-        );
-        expect(collapsed.label, 'Show 32 hidden lines');
-        expect(collapsed.flagsCollection.isButton, isTrue);
-        expect(collapsed.flagsCollection.isExpanded, Tristate.isFalse);
-
-        final Focus disclosure = tester.widget<Focus>(
-          find.byKey(
-            const ValueKey<String>(
-              'editable-diff-unchanged-disclosure-original',
-            ),
-          ),
-        );
-        final FocusNode node = disclosure.focusNode!;
-        node.requestFocus();
-        await tester.pump();
-        expect(node.hasFocus, isTrue);
-
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await tester.pump();
-        await tester.pump();
-        expect(find.textContaining('hidden lines'), findsNothing);
-        expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
-        expect(node.hasFocus, isTrue);
-        expect(tester.binding.focusManager.primaryFocus, same(node));
-        expect(
-          _semanticsOf(
-            tester,
-            find.text('Collapse unchanged lines').first,
-          ).flagsCollection.isExpanded,
-          Tristate.isTrue,
-        );
-
-        await tester.sendKeyEvent(LogicalKeyboardKey.space);
-        await tester.pump();
-        await tester.pump();
-        expect(find.text('32 hidden lines'), findsNWidgets(2));
-        expect(node.hasFocus, isTrue);
-        expect(
-          _semanticsOf(
-            tester,
-            find.text('32 hidden lines').first,
-          ).flagsCollection.isExpanded,
-          Tristate.isFalse,
-        );
         handle.dispose();
         expect(tester.takeException(), isNull);
       },

@@ -72,7 +72,7 @@ enum ViewZoneKind {
   /// A CodeLens row placed before its model line (`MON-F-07`).
   codeLens,
 
-  /// An EditableDiff spacer that keeps two panes aligned (`MON-F-13`).
+  /// A diff spacer that keeps two panes aligned (`MON-F-13`).
   diffSpacer,
 
   /// A diff "N unchanged lines" collapsed band (`MON-F-13`).

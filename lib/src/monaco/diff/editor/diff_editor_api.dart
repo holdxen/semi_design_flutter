@@ -221,6 +221,6 @@ class DiffComputationResult {
 ///
 /// Upstream `revealFirstDiff` is a widget method (`diffEditorWidget.ts`
 /// `_goTo(diffs[0])`) with no command id; the Flutter port's viewport lives in
-/// `EditableDiffEditor`, so the widget registers this command to center the
-/// first change while the facade sets the modified cursor.
+/// the diff widget, so a widget can register this command to center the first
+/// change while the facade sets the modified cursor.
 const String revealFirstDiffCommandId = 'diffEditor.revealFirstDiff';

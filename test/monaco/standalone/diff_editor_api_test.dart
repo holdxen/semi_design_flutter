@@ -865,48 +865,7 @@ void main() {
     });
   });
 
-  group('mounted view integration (handles + EditableDiffEditor)', () {
-    testWidgets('revealFirstDiff centers the first change through handles', (
-      WidgetTester tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(900, 400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final EditorScrollState scroll = EditorScrollState();
-      addTearDown(scroll.dispose);
-      final List<String> originalLines = <String>[
-        for (int i = 1; i <= 100; i++) 'line $i',
-      ];
-      final List<String> modifiedLines = List<String>.of(originalLines)
-        ..[59] = 'line 60 changed';
-      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
-        originalText: originalLines.join('\n'),
-        modifiedText: modifiedLines.join('\n'),
-        scrollState: scroll,
-      );
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: SizedBox(
-            width: 900,
-            height: 400,
-            child: EditableDiffEditor(
-              originalController: d.diff.originalController,
-              modifiedController: d.diff.modifiedController,
-              scrollState: d.diff.scrollState,
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(scroll.scrollTop, 0);
-      d.diff.revealFirstDiff();
-      await tester.pump();
-      await tester.pump();
-      // ~line 60 at 400 px viewport is centred: the shared scroll moved.
-      expect(scroll.scrollTop, greaterThan(0));
-      expect(d.diff.modifiedController.selections.single.positionLineNumber, 60);
-    });
-
+  group('mounted view integration (handles)', () {
     testWidgets('attached handles save/restore scroll + selections', (
       WidgetTester tester,
     ) async {

@@ -307,9 +307,8 @@ void setBreadcrumbsSourceFactory(DiffBreadcrumbsSourceFactory? factory) {
 /// [DocumentSymbolProvider].
 ///
 /// The provider receives the modified document passed to the factory, exactly
-/// like [SemiDiffEditor.symbolProvider] / [EditableDiffEditor.symbolProvider]
-/// do; the returned source is `null` when the provider fails or returns
-/// `null`.
+/// like [SemiDiffEditor.symbolProvider] does; the returned source is `null`
+/// when the provider fails or returns `null`.
 DiffBreadcrumbsSourceFactory diffBreadcrumbsSourceFactoryForProvider(
   DocumentSymbolProvider provider,
 ) {

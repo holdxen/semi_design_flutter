@@ -6,5 +6,4 @@ export 'diff_pane.dart' show DiffPane, DiffGutterPainter;
 export 'diff_breadcrumbs.dart';
 export 'diff_theme.dart';
 export 'diff_view_model.dart';
-export 'editable_diff_editor.dart';
 export 'semi_diff_editor.dart';

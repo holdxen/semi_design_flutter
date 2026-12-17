@@ -17,7 +17,7 @@
 | `SemiCodeEditor` | 已支持 | 可编辑代码编辑器：输入桥/IME preedit、剪贴板、撤销重做、多光标/列选、自动闭合/缩进、查找替换、折叠（宿主 `foldingRegions`/`collapsedRegions`）、建议/签名/hover/定义/引用/符号/Code Action/Rename、CodeLens/InlayHint/颜色/链接、minimap/sticky scroll/rulers、右键菜单、查找栏/转到行。 |
 | `SemiCodeView` | 已支持 | 只读查看器；内部使用只读 controller 与共享渲染管线；支持 `zoomLevel`/`mouseWheelZoom`、折叠、wrap 等。构造参数不含 minimap/glyphMargin/renderWhitespace（无 minimap，见复核 O5）。 |
 | `SemiDiffEditor` | 已支持 | 只读并排/内联 diff，含 spacer 对齐、折叠未变更区、hunk 概览。 |
-| `EditableDiffEditor` | 部分 | 双 controller、实时 diff、变更行着色、hunk 导航（滚动定位）、采用左/右侧、全部采用、隐藏未变更区（折叠）、对齐预览、F7/Shift+F7。编辑态 spacer 行仍为 §8 C 类例外。 |
+| ~~`EditableDiffEditor`~~ | 已移除 | 上游没有独立的 editable diff 组件：`DiffEditorWidget` 通过 `readOnly` / `originalEditable` 控制可编辑性。移植侧只保留只读 `SemiDiffEditor`。 |
 
 受控/非受控约定：
 

@@ -5,7 +5,6 @@ import 'package:example/pages/code_editor.dart';
 import 'package:example/pages/code_editor_language.dart';
 import 'package:example/pages/code_view.dart';
 import 'package:example/pages/diff_editor.dart';
-import 'package:example/pages/editable_diff.dart';
 import 'package:example/pages/syntax_highlighting.dart';
 import 'package:example/pages/avatar.dart';
 import 'package:example/pages/badge.dart';
@@ -168,12 +167,6 @@ const List<DemoGroup> demoGroups = [
       'DiffEditor 差异对比',
       'doc-collapsible.svg',
       DiffEditorPage(),
-    ),
-    DemoSpec(
-      'editableDiff',
-      'EditableDiffEditor 可编辑差异',
-      'doc-collapsible.svg',
-      EditableDiffPage(),
     ),
   ]),
   DemoGroup('输入类', [

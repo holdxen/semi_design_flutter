@@ -28,7 +28,7 @@
 ## 已知例外（随发布说明保留）
 
 - 122 个选项为显式例外（存值/`extraOptions`，见 `options_matrix.md`）。
-- 颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、EditableDiff 编辑态 spacer、触摸长按/选区手柄、LSP adapter 未实现。
+- 颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、可编辑 diff（组件已移除）、触摸长按/选区手柄、LSP adapter 未实现。
 - 默认键位仅核心子集，未与 379 条快照做全量 diff。
 - `createWebWorker` / `colorizeElement` 显式抛 `UnsupportedError`。
 

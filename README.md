@@ -47,8 +47,8 @@ const like = 'sample';
 
 - `SemiCodeEditor`：可编辑代码编辑器（输入桥/IME、撤销重做、多光标/列选、查找替换、注释/缩进、自动闭合、折叠、minimap、sticky scroll、rulers、右键菜单、goto line、rename、code action、snippet、hover/suggest/signature、CodeLens/InlayHint/颜色/链接等）。
 - `SemiCodeView`：只读代码查看器，与编辑器共享模型/渲染管线。
-- `SemiDiffEditor`：只读并排/内联 diff；`EditableDiffEditor`：双 controller 可编辑 diff（hunk 导航/采用/隐藏未变更/对齐预览；编辑态 spacer 仍为已知例外）。
-- 示例页：example 的 `codeEditor`、`codeEditorLanguage`、`diffEditor`、`editableDiff`。
+- `SemiDiffEditor`：只读并排/内联 diff（可编辑 diff 组件已移除，原因见 CHANGELOG）。
+- 示例页：example 的 `codeEditor`、`codeEditorLanguage`、`diffEditor`。
 - 语言平台：`LanguageFeatureRegistry`、hover、completion/suggest、signature help、snippet、definition/reference、symbol picker、rename、formatDocument/formatSelection、code action、marker、semantic tokens、inlay hints、inline completion、links、document color、code lens 等 provider/service。
 - 选项：`MonacoEditorOptions` 对 180 个上游 editor option key 建注册表（当前 registry 实测 187 个 spec：47 implemented / 15 partial / 125 explicitException，其中含 7 个模型/派生 key；见 `docs/monaco_parity/options_matrix.md`），支持值域校验、`optionValue` 上游形态映射与 `extraOptions`。`implemented` 不等于行为等价，详见审计。
 - 公开 API：`Monaco` standalone facade 以 Dart 方法提供 standalone API 的一部分（模型/编辑器/diff/命令/键位/主题/markers/tokenize/colorize/openers/事件）。API 形状兼容不是验收目标（用户 2026-12-16 确认），但功能等价尚未验证。

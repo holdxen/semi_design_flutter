@@ -265,6 +265,9 @@ class DiffEditorOptions {
   final bool renderSideBySide;
 
   /// `diffEditor.renderMarginRevertIcon` (default `true`).
+  ///
+  /// The port's read-only `SemiDiffEditor` renders no per-hunk revert
+  /// affordances, so this option is currently inert (documented gap).
   final bool renderMarginRevertIcon;
 
   /// `diffEditor.renderGutterMenu` (default `true`).

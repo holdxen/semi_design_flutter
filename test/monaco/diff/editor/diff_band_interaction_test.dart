@@ -11,15 +11,12 @@
 //     after full reveal (upstream `variant: 'compact'` disclosure toggle) and
 //     tapping it folds the run again.
 //
-// The read-only `SemiDiffEditor` and `EditableDiffEditor` bands share the same
-// semantics; both are covered here.
+// The read-only `SemiDiffEditor` bands are covered here.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-
-import 'editable_diff_test_helpers.dart';
 
 Widget _diffHost(Widget child, {double width = 800, double height = 400}) =>
     Directionality(
@@ -32,13 +29,6 @@ Widget _diffHost(Widget child, {double width = 800, double height = 400}) =>
         ),
       ),
     );
-
-Widget _editableHost(Widget child, {double height = 900}) => MaterialApp(
-  home: Align(
-    alignment: Alignment.topLeft,
-    child: SizedBox(width: 900, height: height, child: child),
-  ),
-);
 
 Finder _keyPrefix(String prefix) => find.byWidgetPredicate(
   (Widget widget) =>
@@ -307,204 +297,6 @@ void main() {
       expect(find.text('32 hidden lines'), findsNWidgets(2));
       expect(find.text('Collapse unchanged lines'), findsNothing);
       expect(_rowCount(tester, 0), 9);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('EditableDiff: double-clicking the band label unfolds the run', (
-    WidgetTester tester,
-  ) async {
-    await useTallDiffSurface(tester);
-    final MonacoEditorController original = MonacoEditorController(
-      text: _original40().join('\n'),
-    );
-    final MonacoEditorController modified = MonacoEditorController(
-      text: _modified40().join('\n'),
-    );
-    addTearDown(original.dispose);
-    addTearDown(modified.dispose);
-
-    await tester.pumpWidget(
-      _editableHost(
-        EditableDiffEditor(
-          originalController: original,
-          modifiedController: modified,
-          hideUnchangedRegions: true,
-        ),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('32 hidden lines'), findsNWidgets(2));
-    expect(editableDiffFoldRanges(tester, 0), <String>['4-36']);
-
-    await doubleTapInDiffBand(
-      tester,
-      viewport: 0,
-      finder: find.text('32 hidden lines').first,
-    );
-
-    expect(find.textContaining('hidden lines'), findsNothing);
-    expect(editableDiffFoldRanges(tester, 0), isEmpty);
-    expect(editableDiffFoldRanges(tester, 1), isEmpty);
-    expect(editableDiffVisibleRowTexts(tester), contains('same4'));
-    expect(editableDiffVisibleRowTexts(tester), contains('same35'));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-    'EditableDiff: dragging the top strip reveals lines continuously on both panes',
-    (WidgetTester tester) async {
-      await useTallDiffSurface(tester);
-      final MonacoEditorController original = MonacoEditorController(
-        text: _original40().join('\n'),
-      );
-      final MonacoEditorController modified = MonacoEditorController(
-        text: _modified40().join('\n'),
-      );
-      addTearDown(original.dispose);
-      addTearDown(modified.dispose);
-
-      await tester.pumpWidget(
-        _editableHost(
-          EditableDiffEditor(
-            originalController: original,
-            modifiedController: modified,
-            hideUnchangedRegions: true,
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('32 hidden lines'), findsNWidgets(2));
-      expect(editableDiffFoldRanges(tester, 0), <String>['4-36']);
-
-      await dragInDiffBand(
-        tester,
-        viewport: 0,
-        finder: _keyPrefix('editable-diff-reveal-above-original-'),
-        offset: const Offset(0, 80),
-      );
-      await tester.pump();
-
-      final int hidden = _hiddenCount(tester);
-      final int revealed = 32 - hidden;
-      expect(revealed, inInclusiveRange(2, 5));
-      // Both panes stay folded on the same rows: fold start moves down by the
-      // revealed rows (`4 + revealed`), the end stays at line 36.
-      expect(editableDiffFoldRanges(tester, 0), <String>['${4 + revealed}-36']);
-      expect(editableDiffFoldRanges(tester, 1), <String>['${4 + revealed}-36']);
-      expect(editableDiffVisibleRowTexts(tester), contains('same$revealed'));
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'EditableDiff: persistentCollapseControl keeps a Collapse control and folds back',
-    (WidgetTester tester) async {
-      await useTallDiffSurface(tester);
-      final MonacoEditorController original = MonacoEditorController(
-        text: _original40().join('\n'),
-      );
-      final MonacoEditorController modified = MonacoEditorController(
-        text: _modified40().join('\n'),
-      );
-      addTearDown(original.dispose);
-      addTearDown(modified.dispose);
-
-      await tester.pumpWidget(
-        _editableHost(
-          EditableDiffEditor(
-            originalController: original,
-            modifiedController: modified,
-            hideUnchangedRegions: true,
-            persistentCollapseControl: true,
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('32 hidden lines'), findsNWidgets(2));
-      expect(find.text('Collapse unchanged lines'), findsNothing);
-
-      // `diffEditor.showAllUnchangedRegions` unfolds every run; the persistent
-      // disclosure control stays in place of the band.
-      expect(
-        original.executeCommand('diffEditor.showAllUnchangedRegions'),
-        isTrue,
-      );
-      await tester.pump();
-      await tester.pump();
-      expect(find.textContaining('hidden lines'), findsNothing);
-      expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
-      expect(editableDiffFoldRanges(tester, 0), isEmpty);
-      expect(editableDiffVisibleRowTexts(tester), contains('same4'));
-      expect(editableDiffVisibleRowTexts(tester), contains('same35'));
-
-      // Tapping the control folds the run again.
-      await tapInDiffBand(
-        tester,
-        viewport: 0,
-        finder: find.text('Collapse unchanged lines').first,
-      );
-      expect(find.text('32 hidden lines'), findsNWidgets(2));
-      expect(find.text('Collapse unchanged lines'), findsNothing);
-      expect(editableDiffFoldRanges(tester, 0), <String>['4-36']);
-      expect(editableDiffFoldRanges(tester, 1), <String>['4-36']);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'EditableDiff: dragging the bottom strip reveals from the bottom and anchors the scroll',
-    (WidgetTester tester) async {
-      await useTallDiffSurface(tester);
-      final MonacoEditorController original = MonacoEditorController(
-        text: _longOriginal().join('\n'),
-      );
-      final MonacoEditorController modified = MonacoEditorController(
-        text: _longModified().join('\n'),
-      );
-      addTearDown(original.dispose);
-      addTearDown(modified.dispose);
-      final EditorScrollState scroll = EditorScrollState();
-      addTearDown(scroll.dispose);
-
-      await tester.pumpWidget(
-        _editableHost(
-          EditableDiffEditor(
-            originalController: original,
-            modifiedController: modified,
-            hideUnchangedRegions: true,
-            scrollState: scroll,
-          ),
-          height: 200,
-        ),
-      );
-      await tester.pump();
-      expect(_hiddenCount(tester), 112);
-
-      final List<ViewLayout> before = <ViewLayout>[
-        editableDiffLayoutAt(tester, 0),
-        editableDiffLayoutAt(tester, 1),
-      ];
-      expect(before[0].scrollTop, 0);
-
-      await dragInDiffBand(
-        tester,
-        viewport: 0,
-        finder: find.byKey(
-          const ValueKey<String>('editable-diff-reveal-below-original-2'),
-        ),
-        offset: const Offset(0, -80),
-      );
-      await tester.pump();
-
-      final int hidden = _hiddenCount(tester);
-      final int revealed = 112 - hidden;
-      expect(revealed, inInclusiveRange(2, 5));
-      // The lower scroll anchor moved the shared offset down with the inserted
-      // rows, so the content below the region stays steady.
-      expect(scroll.scrollTop, greaterThan(0));
-      expect(editableDiffFoldRanges(tester, 0), hasLength(1));
-      expect(editableDiffFoldRanges(tester, 1), hasLength(1));
       expect(tester.takeException(), isNull);
     },
   );

@@ -10,10 +10,10 @@
 // Deliberately NOT covered here:
 //   * `MonacoEditorView` host wiring (injection, hit policy, layers, reveal) —
 //     covered by `monaco_editor_view_zones_test.dart` (WP3-D);
-//   * `SemiCodeEditor` / `SemiCodeView` / diff hosts — covered by
-//     `semi_code_editor_view_zones_test.dart` and `editable_diff_editor_test.dart`
-//     (WP3-E: CodeLens per-line zones, EditableDiff spacer zones, host
-//     `LineHeightsManager` / `ViewZoneController` parameters);
+//   * `SemiCodeEditor` / `SemiCodeView` hosts — covered by
+//     `semi_code_editor_view_zones_test.dart` (WP3-E: CodeLens per-line zones,
+//     diff spacer zones, host `LineHeightsManager` / `ViewZoneController`
+//     parameters);
 //   * inlay-hint wrapping continuation and section headers (still on the old
 //     paths).
 import 'package:flutter/widgets.dart';

@@ -67,14 +67,14 @@ controller.options = options;
 
 ## 4. Diff 迁移
 
-- `EditableDiffEditor` 仍接受两个外部 controller；hunk 导航会滚动定位；行内采用/回退按钮位于行尾（不再遮挡源码首列）。
+- `EditableDiffEditor` 已移除（上游无此组件）；上游的可编辑 diff 是 `DiffEditorWidget` + `readOnly: false` / `originalEditable: true`，移植侧目前只提供只读 `SemiDiffEditor`。
 - `hideUnchangedRegions` 仍通过折叠简化实现；编辑态 spacer 行、块内联控件尚未实现（§8 C 类）。
 - 如宿主自己绘制行内按钮，请勿假设按钮与源码首列重叠。
 
 ## 5. 公开 API / standalone facade
 
 - 38 导出的 Dart 映射见 `docs/monaco_editor_api.md` §7；事件返回 `MonacoSubscription`，`Monaco.dispose()` 清理全部资源。
-- `createDiffEditor` 返回 `MonacoDiffEditor`（持有 original/modified model 与两个 controller），Widget 层可直接把两个 controller 传给 `EditableDiffEditor`/`SemiDiffEditor`。
+- `createDiffEditor` 返回 `MonacoDiffEditor`（持有 original/modified model 与两个 controller）；Widget 层用 `SemiDiffEditor(originalText: ..., modifiedText: ...)` 渲染同一份文本（可编辑 diff 组件已移除）。
 - `tokenize` 是轻量词法 token（keyword/identifier/number/string/delimiter/text），不是 TextMate scope；需要 TextMate 精确 token 请用 `SyntaxHighlighter`。
 - `createWebWorker`、`colorizeElement` 显式不支持；`remeasureFonts` 为空操作（Widget 重建时自行度量）。
 

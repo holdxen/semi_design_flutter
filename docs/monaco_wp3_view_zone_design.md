@@ -180,12 +180,12 @@ ViewLayout.compute({
 - 折叠：lens 行是折叠头则正常显示；整行被隐藏且 `showInHiddenAreas=false` 时 zone 高 0。多行 range 按起始行归组
   （上游合并 range 后取 `startLineNumber`），是否跨行需产品确认；`codeLens` 关闭/服务为空时清空 zones；首版全量建。
 
-### 5.2 EditableDiff spacer 与折叠带（`MON-F-13`）
+### 5.2 Diff spacer 与折叠带（`MON-F-13`）
 - `DiffRender` 增加 `List<ViewZoneSpec>`（或 `DiffViewZones` 纯数据，由 pane 转 spec），对齐
   `diffEditorViewZones.ts:255–320`：`afterModelLine` 锚定、`heightInPx` 取对侧行数 × 行高、`showInHiddenAreas: true`、
   `suppressMouseDown`（→ `capture`）、`minWidthInPx` 由 deleted code 宽度给出；折行导致的对侧多行在不折行侧补
   `(count - 1) * lineHeight`。
-- 迁移顺序：先让 **spacer** 走 view zone（`heightInLines` 或 `heightInPx`），两栏共享行高基准；`EditableDiffEditor` 复用该
+- 迁移顺序：先让 **spacer** 走 view zone（`heightInLines` 或 `heightInPx`），两栏共享行高基准；`SemiDiffEditor` 复用该
   `DiffRender`，删除 display document 空行技巧；`diff_pane.dart` 的 `DiffCollapsedBand` 绘制改读 `ViewLayout` 的 zone
   top/height（删除 `band.displayRowIndex * lineHeight`）。
 - 折叠带（hideUnchangedRegions）若要彻底去掉 display 行，需“隐藏区 + zone”组合；首版保留 display 行物化（风险小），待
@@ -237,7 +237,7 @@ ViewLayout.compute({
   slot + 命中策略 + contentHeight/contentWidth；快路径回归测试。
 - **P4 特性迁移（风险从低到高）**：1) CodeLens → zone（渲染/点击/折叠/滚动钳制）；2) Sticky scroll + section headers/minimap
   （复用 `ViewLayout`，不改内容高度）；3) InlayHint 注入 `ViewModel`/折行 + 行内命中（改折行断点，需最充分回归）；
-  4) EditableDiff spacer → zone、`DiffPane` 折叠带改用 `ViewLayout`；折叠带 display 行留到 P5。
+  4) diff spacer → zone、`DiffPane` 折叠带改用 `ViewLayout`；折叠带 display 行留到 P5。
 - **P5 清理**：移除旧固定高度入口、`EditorLineMetrics.rowTop/rowAtContentY` 调用点、CodeLens 顶栏、display document spacer
   物化；更新 `MONACO_GAP_CLOSURE_PLAN.md`/审计状态与 golden。每阶段先加/固化测试再改调用点，旧路径保留到对应新测试通过。
 
@@ -268,7 +268,7 @@ ViewLayout.compute({
    `editor_view.dart` 导出 `EditorLineMetrics`/`ViewLayout`/`view_model` 等，新增参数保持可选、不删除已有方法。
 6. **开放问题（需 lead/产品确认）**：`MON-F-51 sectionHeaders` 是仅 minimap 还是要“编辑器内固定 section header”（上游只有前者）；
    CodeLens 多行 range 归行与同行多组 lens 合并策略；自定义行高进 `EditorDecoration` 公共 API 还是独立 `lineHeightDecorations`（本文建议
-   独立）；EditableDiff 折叠带是在 WP3 内彻底改 hidden areas + zone，还是沿用 display 行物化到 WP5。
+   独立）；diff 折叠带是在 WP3 内彻底改 hidden areas + zone，还是沿用 display 行物化到 WP5。
 7. **未验证声明**：现状结论来自静态阅读，未运行测试或对照上游 golden；`afterColumn` 边界、affinity 默认值、折叠区 zone 的
    精确行为以 `viewZones.ts`/`codelensWidget.ts` 阅读为准，落地时须用测试锁定。
 
@@ -285,7 +285,7 @@ ViewLayout.compute({
 | 装饰行高 | `line_heights.dart`（`EditorLineHeightDecoration`/`LineHeightsManager`/snapshot）；`SemiCodeEditor.lineHeightDecorations`/`lineHeights`；minimap、glyph margin、层、选区、光标接入 | `line_heights_test.dart`(17)、`layer_line_height_zone_test.dart`、`cursors_line_height_zone_test.dart`、`glyph_margin_zone_test.dart`、`minimap_line_height_zone_test.dart` |
 | view zone 模型与布局/命中 | `view_zones.dart`（`ViewZoneSpec`、`beforeLine`/`afterLine`、`ViewZoneController`、hidden/`showInHiddenAreas`、px/lines、hit policy）；`view_layout.dart` 解析与前缀和；`EditorViewport`/`MonacoEditorView` 渲染与 hit test | `view_zones_test.dart`(40)、`view_zones_widget_test.dart`(5 `testWidgets`)、`semi_code_editor_view_zones_test.dart`(6 `testWidgets`) |
 | CodeLens 按行 view zone | `semi_code_editor.dart`：`_codeLensZones` + `_buildCodeLensZone` + `_codeLensLayoutInfo`（上游 `max(1.3, lineHeight/fontSize)` 与 `codeLensFontSize` 公式）；顶部 band 已移除 | `code_lens_widget_test.dart`(18 `testWidgets`) |
-| EditableDiff spacer | `editable_diff_editor.dart`：按 `_rows` 对齐数据生成 `_spacerZones`/`_bandZones`（`ViewZoneKind.diffSpacer`/`diffCollapsed`），编辑态不再靠 display document 空行；隐藏未变更仍走 `_collapsedRegions` 折叠投影 | `diff/editor/editable_diff_*`（含 partial reveal/breadcrumbs） |
+| Diff spacer | `diff_view_model.dart`（`DiffModel.compute` 生成两侧行 + spacer 行）与 `diff_pane.dart`（按 display row 绘制、斜线填充与折叠带）；隐藏未变更仍走折叠投影 | `diff/editor/semi_diff_editor_test.dart`、`diff_band_interaction_test.dart` |
 | section headers | `section_headers.dart` + `editor_minimap.dart`（按上游 1.148 仅服务于 minimap） | `section_headers_test.dart`(28) |
 
 ### 9.2 仍未落地或与上游有差距（不计入 WP3 完成度）

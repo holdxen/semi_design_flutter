@@ -301,10 +301,10 @@ class MonacoModelService {
 
 /// A created diff editor pair, mirroring upstream `IDiffEditor`.
 ///
-/// In this Flutter port the widget side is `EditableDiffEditor` /
-/// `SemiDiffEditor`; the facade owns the two controllers/models, the
-/// diff-editor options and the width-based layout state. The options it
-/// applies to the inner controllers follow upstream `DiffEditorEditors`:
+/// In this Flutter port the widget side is `SemiDiffEditor`; the facade owns
+/// the two controllers/models, the diff-editor options and the width-based
+/// layout state. The options it applies to the inner controllers follow
+/// upstream `DiffEditorEditors`:
 ///
 ///   * original `readOnly = !originalEditable`; modified `readOnly` follows
 ///     the editor options (`diffEditor.originalEditable`, `editor.readOnly`);
@@ -321,7 +321,7 @@ class MonacoModelService {
 /// [layoutController] (pass `diff.layoutController` to `SemiDiffEditor` to
 /// share the state with the widget). `goToDiff` and the accessible diff viewer
 /// methods execute the upstream command ids on the modified controller, which
-/// `EditableDiffEditor` registers while mounted.
+/// a hosting widget registers while mounted.
 
 /// 1:1 with upstream `IDiffEditorViewState` (`editorCommon.ts`): each inner
 /// editor's serializable view state plus the diff model's serialized state.
@@ -341,7 +341,7 @@ class DiffEditorViewState {
 
   /// The serialized unchanged-region state (`DiffEditorViewModel.serializeState`).
   ///
-  /// The port's collapse/reveal state lives in the `EditableDiffEditor` widget,
+  /// The port's collapse/reveal state lives in the `SemiDiffEditor` widget,
   /// which does not publish a serializer yet, so this stays `null` (documented
   /// gap, same field upstream).
   final Object? modelState;
@@ -398,7 +398,7 @@ class MonacoDiffEditor extends ChangeNotifier {
 
   /// Shared vertical/horizontal scroll state of both panes.
   ///
-  /// Pass it to the hosting `SemiDiffEditor` / `EditableDiffEditor`
+  /// Pass it to the hosting `SemiDiffEditor`
   /// (`scrollState:`), otherwise the widget owns a private one and
   /// [saveViewState] can only report selection state.
   late final EditorScrollState scrollState;
@@ -479,8 +479,8 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// Upstream `IDiffEditor.goToDiff('next' | 'previous')`.
   ///
   /// Dispatches `workbench.action.compareEditor.nextChange` /
-  /// `previousChange` on the modified controller (registered by
-  /// `EditableDiffEditor`). Returns whether a handler ran.
+  /// `previousChange` on the modified controller (registered by the hosting
+  /// widget). Returns whether a handler ran.
   bool goToDiff({required bool next}) => modifiedController.executeCommand(
     next
         ? 'workbench.action.compareEditor.nextChange'
@@ -569,7 +569,7 @@ class MonacoDiffEditor extends ChangeNotifier {
   ///   * with [modifiedHandle] attached, reveals the change range centered
   ///     through the handle (which owns the shared scroll offset);
   ///   * otherwise dispatches the port-internal [revealFirstDiffCommandId]
-  ///     command, which a mounted `EditableDiffEditor` handles.
+  ///     command, which a mounted widget can handle.
   void revealFirstDiff() {
     if (_disposed) return;
     final LinesDiff diff = _computeLinesDiff();

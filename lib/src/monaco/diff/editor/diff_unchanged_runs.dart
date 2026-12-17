@@ -10,7 +10,7 @@
 //     `minimumLineCount` rows;
 //   * the whole document is never collapsed (identical files keep every line).
 //
-// `SemiDiffEditor` consumes these runs to build its display rows; `EditableDiff`
+// `SemiDiffEditor` consumes these runs to build its display rows;
 // consumes the same runs to derive paired `FoldingRegion`s per pane, so both
 // widgets hide exactly the same lines for the same inputs.
 //

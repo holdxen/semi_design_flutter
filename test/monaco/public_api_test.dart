@@ -49,7 +49,6 @@ void main() {
       isA<FoldingRegion>(),
     );
     expect(SyntaxHighlighter, isNotNull);
-    expect(EditableDiffEditor, isNotNull);
     expect(SemiDiffEditor, isNotNull);
   });
 }
