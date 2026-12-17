@@ -108,7 +108,9 @@ abstract final class MonacoViewCommands {
   // `contrib/stickyScroll`.
   static const String quickOutline = 'editor.action.quickOutline';
   static const String revealDefinition = 'editor.action.revealDefinition';
+  static const String peekDefinition = 'editor.action.peekDefinition';
   static const String goToReferences = 'editor.action.goToReferences';
+  static const String peekReferences = 'editor.action.referenceSearch.trigger';
   static const String showContextMenu = 'editor.action.showContextMenu';
   static const String rename = 'editor.action.rename';
   static const String gotoLine = 'editor.action.gotoLine';
@@ -116,6 +118,22 @@ abstract final class MonacoViewCommands {
   static const String triggerSuggest = 'editor.action.triggerSuggest';
   static const String toggleStickyScroll =
       'editor.action.toggleStickyScroll';
+
+  // `contrib/find/browser/findModel.ts` (FindCommandIds).
+  static const String find = 'actions.find';
+  static const String findWithSelection = 'actions.findWithSelection';
+  static const String startFindReplace = 'editor.action.startFindReplaceAction';
+  static const String nextMatchFind = 'editor.action.nextMatchFindAction';
+  static const String previousMatchFind =
+      'editor.action.previousMatchFindAction';
+  static const String replaceOne = 'editor.action.replaceOne';
+  static const String replaceAll = 'editor.action.replaceAll';
+  static const String selectAllMatches = 'editor.action.selectAllMatches';
+  static const String closeFindWidget = 'closeFindWidget';
+  static const String toggleFindCaseSensitive = 'toggleFindCaseSensitive';
+  static const String toggleFindWholeWord = 'toggleFindWholeWord';
+  static const String toggleFindRegex = 'toggleFindRegex';
+  static const String toggleFindInSelection = 'toggleFindInSelection';
 
   static const List<String> allIds = <String>[
     fold,
@@ -131,13 +149,28 @@ abstract final class MonacoViewCommands {
     gotoNextFold,
     quickOutline,
     revealDefinition,
+    peekDefinition,
     goToReferences,
+    peekReferences,
     showContextMenu,
     rename,
     gotoLine,
     showHover,
     triggerSuggest,
     toggleStickyScroll,
+    find,
+    findWithSelection,
+    startFindReplace,
+    nextMatchFind,
+    previousMatchFind,
+    replaceOne,
+    replaceAll,
+    selectAllMatches,
+    closeFindWidget,
+    toggleFindCaseSensitive,
+    toggleFindWholeWord,
+    toggleFindRegex,
+    toggleFindInSelection,
   ];
 }
 
@@ -319,6 +352,7 @@ const String _quickAccess = '命令面板';
 const String _appearance = '外观';
 const String _developer = '开发';
 const String _fold = '折叠';
+const String _find = '查找';
 
 /// Commands that mutate the document require `!editorReadonly`. Read-only safe
 /// commands (movement, selection, copy, cursor undo, ...) leave `when` null.
@@ -1562,6 +1596,20 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         '定义',
       ],
     ),
+    // `contrib/gotoSymbol/browser/goToCommands.ts` PeekDefinitionAction. The
+    // Dart port uses the definition picker as its peek surface.
+    _d(
+      MonacoViewCommands.peekDefinition,
+      '查看定义',
+      _nav,
+      when: 'editorHasDefinitionProvider',
+      aliases: <String>[
+        'Peek Definition',
+        'Peek',
+        '查看定义',
+        '预览定义',
+      ],
+    ),
     _d(
       MonacoViewCommands.goToReferences,
       '转到引用',
@@ -1573,6 +1621,20 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'References',
         '转到引用',
         '引用',
+      ],
+    ),
+    // `contrib/gotoSymbol/browser/goToCommands.ts` PeekReferencesAction
+    // (`editor.action.referenceSearch.trigger`).
+    _d(
+      MonacoViewCommands.peekReferences,
+      '查看引用',
+      _nav,
+      when: 'editorHasReferenceProvider',
+      aliases: <String>[
+        'Peek References',
+        'Peek',
+        '查看引用',
+        '预览引用',
       ],
     ),
     // `contrib/contextmenu/browser/contextmenu.ts` — no precondition upstream.
@@ -1647,6 +1709,98 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Sticky Scroll',
         '粘性滚动',
       ],
+    ),
+    // Find/replace (`contrib/find/browser/findModel.ts` FindCommandIds).
+    // The find bar and its actions live in the view; the commands are
+    // registered while the editor is mounted so hosts and keybindings can
+    // trigger them.
+    _d(
+      MonacoViewCommands.find,
+      '查找',
+      _find,
+      aliases: <String>['Find', 'Find in File', '查找', '搜索'],
+    ),
+    _d(
+      MonacoViewCommands.findWithSelection,
+      '在选区中查找',
+      _find,
+      aliases: <String>['Find with Selection', 'Find in Selection', '选区查找'],
+    ),
+    _d(
+      MonacoViewCommands.startFindReplace,
+      '查找和替换',
+      _find,
+      aliases: <String>['Replace', 'Find and Replace', '替换', '查找替换'],
+    ),
+    _d(
+      MonacoViewCommands.nextMatchFind,
+      '查找下一个',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Find Next', 'Next Match', '下一个匹配'],
+    ),
+    _d(
+      MonacoViewCommands.previousMatchFind,
+      '查找上一个',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Find Previous', 'Previous Match', '上一个匹配'],
+    ),
+    _d(
+      MonacoViewCommands.replaceOne,
+      '替换当前匹配',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Replace', 'Replace One', '替换当前'],
+    ),
+    _d(
+      MonacoViewCommands.replaceAll,
+      '全部替换',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Replace All', '全部替换'],
+    ),
+    _d(
+      MonacoViewCommands.selectAllMatches,
+      '选择所有匹配项',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Select All Matches', 'Select All Occurrences', '全选匹配'],
+    ),
+    _d(
+      MonacoViewCommands.closeFindWidget,
+      '关闭查找',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Close Find Widget', '关闭查找', '关闭搜索'],
+    ),
+    _d(
+      MonacoViewCommands.toggleFindCaseSensitive,
+      '切换查找区分大小写',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Toggle Find Case Sensitive', '区分大小写'],
+    ),
+    _d(
+      MonacoViewCommands.toggleFindWholeWord,
+      '切换查找全词匹配',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Toggle Find Whole Word', '全词匹配'],
+    ),
+    _d(
+      MonacoViewCommands.toggleFindRegex,
+      '切换查找正则表达式',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Toggle Find Regex', 'Use Regular Expression', '正则'],
+    ),
+    _d(
+      MonacoViewCommands.toggleFindInSelection,
+      '切换在选区中查找',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Toggle Find in Selection', '在选区中查找'],
     ),
 
     // --- Quick access UI actions ----------------------------------------

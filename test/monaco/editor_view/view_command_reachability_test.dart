@@ -103,6 +103,29 @@ class _DefinitionProvider implements DefinitionProvider {
   ];
 }
 
+class _SingleDefinitionProvider implements DefinitionProvider {
+  @override
+  Future<List<MonacoLocation>?> provideDefinition(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => <MonacoLocation>[
+    MonacoLocation(range: Range(2, 1, 2, 4)),
+  ];
+}
+
+class _SingleReferenceProvider implements ReferenceProvider {
+  @override
+  Future<List<MonacoLocation>?> provideReferences(
+    Document model,
+    Position position,
+    CancellationToken token, {
+    required bool includeDeclaration,
+  }) async => <MonacoLocation>[
+    MonacoLocation(range: Range(3, 1, 3, 4)),
+  ];
+}
+
 class _ReferenceProvider implements ReferenceProvider {
   @override
   Future<List<MonacoLocation>?> provideReferences(
@@ -500,6 +523,24 @@ void main() {
       return service;
     }
 
+    DefinitionService singleDefinitionService() {
+      final DefinitionService service = DefinitionService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _SingleDefinitionProvider(),
+      );
+      return service;
+    }
+
+    ReferenceService singleReferenceService() {
+      final ReferenceService service = ReferenceService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _SingleReferenceProvider(),
+      );
+      return service;
+    }
+
     RenameService renameService() {
       final RenameService service = RenameService();
       service.registry.register(
@@ -579,6 +620,58 @@ void main() {
       expect(find.text('引用'), findsOneWidget);
     });
 
+    testWidgets('peek commands keep the picker open for a single location', (
+      WidgetTester tester,
+    ) async {
+      await mount(tester, definitions: singleDefinitionService());
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 1)),
+      ]);
+      await tester.pump();
+      // Go to definition (no peek) jumps directly for one location.
+      expect(controller.executeCommand('editor.action.revealDefinition'), isTrue);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsNothing,
+      );
+      expect(controller.primarySelection, Selection(2, 1, 2, 4));
+
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 1)),
+      ]);
+      await tester.pump();
+      expect(controller.executeCommand('editor.action.peekDefinition'), isTrue);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('peek references command forces the reference picker', (
+      WidgetTester tester,
+    ) async {
+      await mount(tester, references: singleReferenceService());
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 1)),
+      ]);
+      await tester.pump();
+      expect(
+        controller.executeCommand('editor.action.referenceSearch.trigger'),
+        isTrue,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsOneWidget,
+      );
+      expect(find.text('引用'), findsOneWidget);
+    });
+
     testWidgets('editor.action.showContextMenu opens the context menu', (
       WidgetTester tester,
     ) async {
@@ -621,6 +714,127 @@ void main() {
         find.byKey(const ValueKey<String>('monaco-goto-line')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('find commands open/close the find widget and run searches', (
+      WidgetTester tester,
+    ) async {
+      await mount(tester, text: 'foo bar foo');
+      final Finder search = find.byKey(
+        const ValueKey<String>('monaco-find-search'),
+      );
+      final Finder replace = find.byKey(
+        const ValueKey<String>('monaco-find-replace'),
+      );
+      expect(controller.executeCommand('actions.find'), isTrue);
+      await tester.pump();
+      expect(search, findsOneWidget);
+      expect(replace, findsNothing);
+
+      await tester.enterText(search, 'foo');
+      await tester.pump();
+      expect(controller.primarySelection, Selection(1, 1, 1, 4));
+      expect(find.text('1/2'), findsOneWidget);
+
+      // Next/previous matches move the primary selection.
+      expect(
+        controller.executeCommand('editor.action.nextMatchFindAction'),
+        isTrue,
+      );
+      await tester.pump();
+      expect(controller.primarySelection, Selection(1, 9, 1, 12));
+      expect(
+        controller.executeCommand('editor.action.previousMatchFindAction'),
+        isTrue,
+      );
+      await tester.pump();
+      expect(controller.primarySelection, Selection(1, 1, 1, 4));
+
+      // Select all matches creates one selection per occurrence.
+      expect(
+        controller.executeCommand('editor.action.selectAllMatches'),
+        isTrue,
+      );
+      await tester.pump();
+      expect(controller.selections, hasLength(2));
+
+      // Find-and-replace variant opens the replace field too; replacing all
+      // rewrites every match.
+      expect(
+        controller.executeCommand('editor.action.startFindReplaceAction'),
+        isTrue,
+      );
+      await tester.pump();
+      expect(replace, findsOneWidget);
+      await tester.enterText(replace, 'baz');
+      await tester.pump();
+      expect(controller.executeCommand('editor.action.replaceAll'), isTrue);
+      await tester.pump();
+      expect(controller.value, 'baz bar baz');
+
+      expect(controller.executeCommand('closeFindWidget'), isTrue);
+      await tester.pump();
+      expect(search, findsNothing);
+      expect(replace, findsNothing);
+    });
+
+    testWidgets('find options commands toggle case, whole word and regex', (
+      WidgetTester tester,
+    ) async {
+      await mount(tester, text: 'Foo foo foobar foo');
+      expect(controller.executeCommand('actions.find'), isTrue);
+      await tester.pump();
+      final Finder search = find.byKey(
+        const ValueKey<String>('monaco-find-search'),
+      );
+
+      // Case-insensitive by default: "foo" matches Foo, foo, foobar and foo.
+      await tester.enterText(search, 'foo');
+      await tester.pump();
+      expect(find.text('1/4'), findsOneWidget);
+      expect(
+        controller.executeCommand('toggleFindCaseSensitive'),
+        isTrue,
+      );
+      await tester.pump();
+      expect(find.text('1/3'), findsOneWidget);
+
+      // Whole word removes "foobar".
+      expect(controller.executeCommand('toggleFindWholeWord'), isTrue);
+      await tester.pump();
+      expect(find.text('1/2'), findsOneWidget);
+      expect(controller.executeCommand('toggleFindWholeWord'), isTrue);
+      await tester.pump();
+      expect(find.text('1/3'), findsOneWidget);
+
+      // Regex: literal "f.o" has no match, "f.o" as a pattern matches "foo".
+      await tester.enterText(search, 'f.o');
+      await tester.pump();
+      expect(find.text('无结果'), findsOneWidget);
+      expect(controller.executeCommand('toggleFindRegex'), isTrue);
+      await tester.pump();
+      expect(find.text('1/3'), findsOneWidget);
+    });
+
+    testWidgets('actions.findWithSelection seeds the search from the '
+        'selection', (WidgetTester tester) async {
+      await mount(tester, text: 'alpha beta alpha');
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 6)]);
+      await tester.pump();
+      expect(
+        controller.executeCommand('actions.findWithSelection'),
+        isTrue,
+      );
+      await tester.pump();
+      final Finder search = find.byKey(
+        const ValueKey<String>('monaco-find-search'),
+      );
+      expect(search, findsOneWidget);
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        'alpha',
+      );
+      expect(find.text('1/2'), findsOneWidget);
     });
 
     testWidgets('editor.action.showHover shows hover contents', (

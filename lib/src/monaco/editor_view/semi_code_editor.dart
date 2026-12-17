@@ -1326,6 +1326,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoQuickAccessCommands.refactor:
       case MonacoQuickAccessCommands.sourceAction:
       case MonacoQuickAccessCommands.organizeImports:
+      case MonacoViewCommands.replaceOne:
+      case MonacoViewCommands.replaceAll:
         return false;
       default:
         return true;
@@ -1381,8 +1383,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoViewCommands.revealDefinition:
         unawaited(_openDefinitionPicker());
         return true;
+      case MonacoViewCommands.peekDefinition:
+        unawaited(_openDefinitionPicker(forcePicker: true));
+        return true;
       case MonacoViewCommands.goToReferences:
         unawaited(_openReferencePicker());
+        return true;
+      case MonacoViewCommands.peekReferences:
+        unawaited(_openReferencePicker(forcePicker: true));
         return true;
       case MonacoViewCommands.showContextMenu:
         _openContextMenuAtCaret();
@@ -1403,6 +1411,45 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _controller.options = _options.copyWith(
           stickyScroll: !_options.stickyScroll,
         );
+        return true;
+      case MonacoViewCommands.find:
+        _openFind();
+        return true;
+      case MonacoViewCommands.findWithSelection:
+        _openFind(forceSelectionSeed: true);
+        return true;
+      case MonacoViewCommands.startFindReplace:
+        _openFind(focusReplace: true);
+        return true;
+      case MonacoViewCommands.nextMatchFind:
+        _findNext();
+        return true;
+      case MonacoViewCommands.previousMatchFind:
+        _findPrevious();
+        return true;
+      case MonacoViewCommands.replaceOne:
+        _replaceCurrent();
+        return true;
+      case MonacoViewCommands.replaceAll:
+        _replaceAll();
+        return true;
+      case MonacoViewCommands.selectAllMatches:
+        _selectAllMatches();
+        return true;
+      case MonacoViewCommands.closeFindWidget:
+        _closeFind();
+        return true;
+      case MonacoViewCommands.toggleFindCaseSensitive:
+        _toggleFindOption(matchCase: true);
+        return true;
+      case MonacoViewCommands.toggleFindWholeWord:
+        _toggleFindOption(wholeWord: true);
+        return true;
+      case MonacoViewCommands.toggleFindRegex:
+        _toggleFindOption(regex: true);
+        return true;
+      case MonacoViewCommands.toggleFindInSelection:
+        _toggleFindInSelection();
         return true;
       default:
         return false;
@@ -3795,7 +3842,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _findController?.setSearchScopes(ranges);
   }
 
-  void _openFind({bool focusReplace = false}) {
+  void _openFind({
+    bool focusReplace = false,
+    bool forceSelectionSeed = false,
+  }) {
     final bool wasVisible = _findVisible;
     String seed = '';
     final Selection selection = _controller.primarySelection;
@@ -3813,14 +3863,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
     final MonacoSeedSearchStringFromSelection seedMode =
         _options.find.seedSearchStringFromSelection;
-    if (seedMode != MonacoSeedSearchStringFromSelection.never &&
+    if ((forceSelectionSeed ||
+            seedMode != MonacoSeedSearchStringFromSelection.never) &&
         start != end &&
-        (seedMode == MonacoSeedSearchStringFromSelection.always ||
+        (forceSelectionSeed ||
+            seedMode == MonacoSeedSearchStringFromSelection.always ||
             _controller.selections.length == 1)) {
       final String selected = _controller.value.substring(start, end);
       if (!selected.contains('\n')) seed = selected;
     }
     if (seed.isEmpty &&
+        !forceSelectionSeed &&
         seedMode == MonacoSeedSearchStringFromSelection.always &&
         start == end) {
       final Position caret = selection.getPosition();
@@ -3905,6 +3958,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _findController?.setSearchScopes(null);
     _findFocus.unfocus();
     _focus.requestFocus();
+  }
+
+  /// Toggles one find option (`toggleFindCaseSensitive` / `WholeWord` /
+  /// `Regex`) and re-runs the current search, matching the find widget's
+  /// option buttons.
+  void _toggleFindOption({
+    bool matchCase = false,
+    bool wholeWord = false,
+    bool regex = false,
+  }) {
+    setState(() {
+      if (matchCase) _findMatchCase = !_findMatchCase;
+      if (wholeWord) _findWholeWord = !_findWholeWord;
+      if (regex) _findRegex = !_findRegex;
+    });
+    _applyFindOptions(selectFirst: true);
   }
 
   void _applyFindOptions({required bool selectFirst}) {
@@ -4829,6 +4898,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // `contrib/parameterHints/browser/provideSignatureHelp.ts` `Context`.
       'parameterHintsVisible': hintsVisible,
       'parameterHintsMultipleSignatures': multipleSignatures,
+      // `contrib/find/browser/findController.ts` uses `findWidgetVisible` as a
+      // precondition for the find-next/replace/close/toggle commands.
+      'findWidgetVisible': _findVisible,
     });
     return context;
   }
