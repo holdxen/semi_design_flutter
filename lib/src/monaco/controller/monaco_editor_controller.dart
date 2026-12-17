@@ -82,9 +82,12 @@ final class MonacoEditorChange {
   final bool language;
 
   /// Editor decorations changed without a content/selection change: the
-  /// selection anchor was set, moved or cancelled, or the word highlighter
-  /// finished (or cleared) an occurrence query. Views repaint on this flag;
-  /// it is the Dart equivalent of Monaco's `onDidChangeDecorations`.
+  /// selection anchor was set, moved or cancelled, the word highlighter
+  /// finished (or cleared) an occurrence query, linked editing updated its
+  /// ranges, or the model's decoration tree changed through
+  /// `Document.deltaDecorations`/`changeDecorations`. Views repaint on this
+  /// flag; it is the Dart equivalent of Monaco's `onDidChangeModelDecorations`
+  /// / `onDidChangeDecorations`.
   final bool decorations;
 
   /// Marker navigation state changed without a content/selection change: the
@@ -704,11 +707,14 @@ class _MonacoEditorController implements MonacoEditorController {
     _cursors = CursorCollection(_document);
     _lastCursorSelection = _cursors.selections;
     _lastKnownValue = _document.getValue();
+    _lastKnownVersionId = _document.getVersionId();
+    _pendingDecorationChange = false;
     _mightContainUnusualLineTerminators = containsUnusualLineTerminators(
       _lastKnownValue,
     );
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
+    _document.addDecorationListener(_handleModelDecorationsChanged);
     _defaultDocumentHighlightService = DocumentHighlightService();
     _documentHighlightService =
         documentHighlightService ?? _defaultDocumentHighlightService;
@@ -812,6 +818,16 @@ class _MonacoEditorController implements MonacoEditorController {
   /// a half-finished state between buffer mutation and cursor restore.
   bool _suspendModelSync = false;
   bool _userCommandActive = false;
+  /// Model decoration changes observed while a content edit is in flight.
+  /// They are folded into the content notification instead of producing a
+  /// second event, mirroring upstream where `onDidChangeModelContent` and
+  /// `onDidChangeModelDecorations` fire for the same edit as separate events
+  /// but the Dart port publishes one aggregated [MonacoEditorChange].
+  bool _pendingDecorationChange = false;
+  /// Document version last observed by the content listener; lets
+  /// [_handleModelDecorationsChanged] distinguish a content edit (deferred)
+  /// from a pure decoration change (emitted immediately).
+  int _lastKnownVersionId = 0;
   final MonacoMessageController _messageController = MonacoMessageController();
   final List<void Function()> _attemptReadOnlyEditListeners =
       <void Function()>[];
@@ -956,6 +972,7 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     final Document old = _document;
     final bool disposeOld = _ownsDocument;
+    _document.removeDecorationListener(_handleModelDecorationsChanged);
     // End sessions whose state/decorations belong to the old model
     // (`onDidChangeModel` resets the anchor context key and stops the other
     // model-bound contributions).
@@ -979,11 +996,13 @@ class _MonacoEditorController implements MonacoEditorController {
     _cursors = CursorCollection(_document);
     _lastCursorSelection = _cursors.selections;
     _lastKnownValue = _document.getValue();
+    _lastKnownVersionId = _document.getVersionId();
     _mightContainUnusualLineTerminators = containsUnusualLineTerminators(
       _lastKnownValue,
     );
     _viewModel = null;
     _document.addContentListener(_documentListener);
+    _document.addDecorationListener(_handleModelDecorationsChanged);
     _detectIndentation();
     _emit(
       content: true,
@@ -2291,9 +2310,27 @@ class _MonacoEditorController implements MonacoEditorController {
   // Document events
   // ---------------------------------------------------------------------------
 
+  /// Model decoration tree changed (`onDidChangeModelDecorations`): forward a
+  /// `decorations` change so views and hosts observe annotations added through
+  /// `Document.deltaDecorations`/`changeDecorations` without polling.
+  void _handleModelDecorationsChanged() {
+    if (_disposed) return;
+    // A content edit shifts tracked decoration ranges; the document notifies
+    // decoration listeners before the content listener. Defer to the content
+    // notification so one edit produces one aggregated change event.
+    if (_document.getVersionId() != _lastKnownVersionId) {
+      _pendingDecorationChange = true;
+      return;
+    }
+    _emit(decorations: true);
+  }
+
   void _handleDocumentChanged(DocumentContentChangedEvent event) {
     final String oldValue = _lastKnownValue;
     _lastKnownValue = _document.getValue();
+    _lastKnownVersionId = _document.getVersionId();
+    final bool decorationsChanged = _pendingDecorationChange;
+    _pendingDecorationChange = false;
     // The transient `valueSetReplacement` highlight is not a tracked
     // decoration in this port. Clear it on any content change so an edit made
     // during the 350 ms window cannot leave a stale range behind; the
@@ -2350,6 +2387,7 @@ class _MonacoEditorController implements MonacoEditorController {
     _emit(
       content: true,
       selection: selectionChanged,
+      decorations: decorationsChanged,
       userInitiated: _userCommandActive,
     );
   }
@@ -9073,6 +9111,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (_disposed) return;
     MonacoTabFocus.instance.removeListener(_handleGlobalTabFocusChanged);
     _pendingUnusualLineTerminatorsPrompt = null;
+    _document.removeDecorationListener(_handleModelDecorationsChanged);
     _wordHighlighter.dispose();
     _linkedEditing.dispose();
     _markerNavigation.dispose();

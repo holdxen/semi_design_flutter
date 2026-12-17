@@ -204,11 +204,15 @@ void main() {
     });
 
     test('does not shadow the plain F2 rename binding', () {
-      // Plain F2 is handled by SemiCodeEditor's rename path; the resolver does
-      // not have a plain F2 rule for it, and the linked-editing rule requires
-      // Shift+CtrlCmd.
+      // Plain F2 resolves to upstream `editor.action.rename` (gated by
+      // `editorHasRenameProvider`); the linked-editing rule requires
+      // Shift+CtrlCmd and must not capture plain F2 or Cmd+F2.
       expect(
         mac.resolve(chord(EditorKey.f2), context()),
+        'editor.action.rename',
+      );
+      expect(
+        mac.resolve(chord(EditorKey.f2), context(hasRenameProvider: false)),
         isNull,
       );
       expect(

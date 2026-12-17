@@ -18,12 +18,22 @@
 // upstream's fallback.
 //
 // AST granularity follows the parser: selectors are split into compound and
-// component nodes, values into terms / function / arguments nodes, media
-// preludes into query / feature / declaration nodes. This matches upstream
-// selection chains for the common constructs asserted in
-// `test/monaco/languages/css/css_selection_ranges_test.dart`; expression-level
-// details upstream models differently (binary expressions, SCSS/LESS nodes,
-// `SupportsCondition` wrappers) are documented deviations.
+// component nodes, values into terms / function / arguments nodes, media and
+// supports preludes into query / feature / declaration nodes. This matches
+// upstream selection chains for the captured fixtures in
+// `test/monaco/languages/css/reference/upstream_css_reference.json` (rules,
+// selectors, declarations, multi-term values, functions/arguments, media and
+// supports preludes, keyframes, CRLF and emoji offsets), and was spot-checked
+// against upstream for `calc()`, `@supports ... or ...`, `@page :first`,
+// `:not(...)` and `:nth-child(...)`.
+//
+// Documented deviations:
+//   * operator/expression nodes inside function and pseudo arguments are not
+//     modeled (e.g. the `-` in `calc(100% - 10px)` or the `+`/`1` in
+//     `:nth-child(2n + 1)`); the arguments node and its identifier/number
+//     terms are exposed instead;
+//   * SCSS/LESS-only nodes (variables, mixins, maps, nested properties) and
+//     upstream `SupportsCondition` wrapper nodes are not modeled.
 //
 // Pure Dart: `CssParseResult`, `Position`, `Range`; no Flutter/controller.
 

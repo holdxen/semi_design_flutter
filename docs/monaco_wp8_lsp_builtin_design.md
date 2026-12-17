@@ -1,6 +1,6 @@
 # WP8-A：内置语言 + LSP/worker 移植架构设计
 
-> 版本：v1（2026-12-17）
+> 版本：v1.1（2026-12-17；v1 设计 + 附录 A 实施对齐补记）
 > 上游基线：Monaco Editor `0.57.0` @ `85549d055d7`（`src/languages`、`monaco-lsp-client`）；VS Code @ `bfbf12b35b9`
 > 相关：[`MONACO_GAP_CLOSURE_PLAN.md`](../MONACO_GAP_CLOSURE_PLAN.md) §12、[`docs/monaco_behavior_harness.md`](monaco_behavior_harness.md)、[`docs/monaco_parity/providers.md`](monaco_parity/providers.md)
 > **本文件是设计，不是完成声明。本轮未实现任何代码、测试或资源；不修改审计文件、manifest 与其他文件。**
@@ -86,7 +86,7 @@ UI/编辑层     SemiCodeEditor / MonacoEditorController / Document
   - `tokenization_support.dart`：`abstract interface class TokenizationSupport { Object get initialState; TokenizeLineResult tokenizeLine(String line, Object? state); }`；`TokenizedToken { start, end, type }`。
   - `registry/tokenization_registry.dart`：按 languageId 注册；`tokenize(text, languageId)` 供 `Monaco.tokenize` 使用；`colorize` 消费 token 类型 + 主题映射。
   - `json/json_tokenization.dart`：逐行移植 `features/json/tokenization.ts`（`JSONState`、`parents` 栈、注释支持），token 类型字符串与原实现一致（`string.key.json` 等）。
-  - `monarch/monarch_tokenizer.dart` + `monarch_language.dart`（`IMonarchLanguage` 的 Dart 形态：`tokenPostfix`、`defaultToken`、`tokenizer` 状态表、`start`、`include`、`next/prev`、`bracket`/`case` 规则）；`monarch_builtin_definitions.dart` 移植 `definitions/{css,html,typescript}/*.ts`（共约 934 行）；javascript 不在本轮范围（上游 `definitions/javascript/` 可留待后续）。
+  - `monarch/monarch_tokenizer.dart` + `monarch_language.dart`（`IMonarchLanguage` 的 Dart 形态：`tokenPostfix`、`defaultToken`、`tokenizer` 状态表、`start`、`include`、`next/prev`、`bracket`/`case` 规则）；`monarch_builtin_definitions.dart` 移植 `definitions/{css,html,typescript}/*.ts`（共约 934 行）；javascript 不在本轮 4 语言验收范围（上游 `definitions/javascript/` 可留待后续）。**实施更正**：HTML 的 `<script>` 规则以 `nextEmbedded: 'text/javascript'` 内嵌 JS（`definitions/html/html.ts`），因此 `javascript` tokenizer 是 HTML tokenization 的必要依赖，已随 HTML tokenizer 一并实现；见附录 A.2。
   - `token_theme.dart`：`Map<String, String>` 将 Monaco token 类型映射到现有 TextMate scope（如 `string.key.json → string.quoted.double.json`）以复用主题；映射表须以测试固定，避免颜色漂移。
 - 高亮渲染：给 `SyntaxHighlighter` 增加 `LineTokenizer` 抽象（`tokenizeLine` 返回 `(tokens, endState)`），`TextMateLineTokenizer` 包装现有 `Grammar`；新增 `BuiltinLineTokenizer` 包装 `TokenizationSupport`。保留行缓存、失效与“首状态未变即停”逻辑不变；`SemiCodeEditor` 的 `highlighter` 仍由调用方持有，按 languageId 构造。
 - 备选与回退：若 Monarch 解释器在 P3 发现 JS RegExp 语义（lookbehind/回溯引用/unicode property）或 `next/prev` 状态复杂度过高，可将 3 个定义改用 VS Code 扩展自带 tmLanguage 并接入 TextMate 引擎，token 类型差异作为**书面例外**记录，但 JSON 仍走专用 tokenizer。优先级：正确 token 区间与类型 > 颜色。
@@ -223,3 +223,50 @@ UI/编辑层     SemiCodeEditor / MonacoEditorController / Document
 ## 12. 本轮边界
 
 本文件只产出架构设计；**未实现** §3–§9 的任何文件、接口、测试或资源，未运行实现验证，未修改 `lib/`、`test/`、审计文件或 `PORTING_MONACO_MANIFEST.json`。后续实施须按 §10 分阶段提交，并以 §9 的 Upstream 参考测试作为 `VERIFIED` 证据。
+
+## 附录 A：实施后对齐（v1.1 补记，2026-12-17）
+
+> 本附录只把 v1 设计与**之后**的实施结果对齐，供后续维护与审计阅读；它不是 WP8-A 的交付声明。§12“本轮未实现”对 WP8-A（设计任务）仍然成立。实施由 WP8-B 起的独立任务完成，证据以 `MONACO_GAP_CLOSURE_PLAN.md` §0.4、各目录 `README.md` 与 `test/monaco/` 为准。
+
+### A.1 落地位置与 §3/§4 的差异
+
+| v1 设计位置 | 实际落地 | 说明 |
+|---|---|---|
+| `language/lsp/` | `lib/src/monaco/lsp/` | 分帧、JSON-RPC、传输、能力、同步、诊断、命令策略、feature 桥均在此；`lsp.dart`（依赖 `Document`）与 `protocol.dart`（纯协议）双 barrel，`stdio` 传输独立 import。 |
+| `language/builtin/<lang>/` | `lib/src/monaco/languages/{json,css}/` | JSON、CSS 语言核心与 provider bindings 已落；HTML 语义服务、TS 语义服务未落（见 A.4）。 |
+| `language/tokenization/` + `language/builtin/*` 语法 | `lib/src/monaco/language/tokenization/`（接口/registry）+ `lib/src/monaco/languages/*_tokenizer.dart` | 见 A.2。 |
+| `language/runtime/` | `lib/src/monaco/runtime/` | `MonacoLanguageRuntime`/`MonacoLanguageServiceSet`/`MonacoLspServerConfig` 等；`runtime/runtime.dart` 尚未在 `lib/monaco_editor.dart` barrel 导出（接线时补 export）。 |
+| `worker/`、`IsolateLspTransport` | 未实现 | 无 `lib/src/monaco/worker/`；`createWebWorker` 仍抛 `UnsupportedError`（`lib/src/monaco/standalone/monaco.dart:1229`）；`languages/json/json_executor.dart` 预留异步/未来 isolate 执行器接缝。 |
+
+### A.2 Tokenization：实际为“按语言手写 tokenizer”，未落 Monarch 解释器
+
+- 实现：`lib/src/monaco/languages/{json,plaintext,script,css,html}_tokenizer.dart` + `builtin_tokenizers.dart`；注册语言为 `json/jsonc/plaintext/typescript/javascript/css/html`；`Monaco.tokenize`/`colorize` 已接入该 registry。
+- 证据：`test/monaco/behavior/reference/tokenization.json` 的 15 个真实 Monaco 0.57 场景全部通过，`test/monaco/behavior/known_gaps.json` 为空；`test/monaco/languages/*_tokenizer_test.dart` 与 `monaco_tokenization_api_test.dart` 覆盖跨行状态、内嵌、CRLF 等。
+- 理由：逐语言手写可把“与 Monarch 的近似点”写在文件头（如 `script_tokenizer.dart`、`html_tokenizer.dart` 的 Deliberate approximations），并以参考场景约束；比先写通用 Monarch 解释器更快达到可验证切片。**§4.2 的 Monarch 计划未按原样实施**，本补记作废该实现路线，保留其“JSON 专用 tokenizer + 真实 tokenizer、不回退冒充”的原则。
+- HTML 内嵌：`html_tokenizer.dart` 对 `<script>`/`<style>` 委托给 JS/CSS/JSON tokenizer（与上游 `nextEmbedded: 'text/javascript'|'text/css'` 对应），故 `javascript` tokenizer 必须与 HTML 同步交付；§4.2 原文“javascript 不在本轮范围”仅指 D2 四语言验收主体，不适用于内嵌依赖。
+- 未注册语言仍回退旧正则，但显式标记 `MonacoToken.isFallback`/`MonacoTokenizationSource.fallbackRegex`；不冒充语言 tokenizer。token→主题颜色仍走现有 token 类型映射，未移植 Monarch `TokenTheme`；颜色漂移风险维持 §11。
+
+### A.3 LSP：核心与桥接超出 v1 的最小切片
+
+- 已交付（详见 `test/monaco/lsp/README.md`）：`Content-Length` 分帧（默认 64 MiB 上限、非法帧抛 `LspProtocolError`）；JSON-RPC（并发 id、错误、`$/cancelRequest`、默认 10s 超时、initialize 15s / shutdown 2s、迟到响应丢弃）；`InMemoryTransportPair` 与 `StdioLspTransport`；`LspClient` 状态机（`stopped/starting/running/restarting/stopping/failed`、`generation`、`shutdown/exit`、清 marker）；`LspRestartPolicy`（默认 `[0.5, 1, 2, 4, 8]s`、最多 5 次，重连后重放 didOpen）；`TextDocumentRegistry` + `TextDocumentSynchronizer`（incremental/full、批内多变更按 offset 降序、语言切换 close+open、URI 原样保留、查找大小写不敏感）；push 诊断与 pull 诊断解析（`LspDiagnosticsBinding` 写 `MarkerService`，owner `lsp:<clientId>`，版本过期/未知 URI 丢弃）；server→client 默认处理（`workspace/configuration`、`workspace/applyEdit` 默认拒绝、`client/registerCapability`、`window/showMessage`、`window/logMessage`、`$/progress`）；`LspCommandPolicy`；provider 桥覆盖 completion/hover/definition 族/references/rename/documentSymbol/folding/formatting/rangeFormatting/codeAction/signatureHelp/documentHighlight/selectionRange/documentLinks/onTypeFormatting，以及 WP8-G 的 codeLens、inlayHint、semanticTokens、documentColor、linkedEditing、文档/补全/CodeAction resolve、workspace/symbol、workspace/executeCommand、pull 诊断。
+- 与上游/ v1 的差异：`monaco-lsp-client` 本身无 shutdown/取消/重连，本实现补齐并测试（“上游未实现，本端补齐”）；`workspace/applyEdit` 尚未接多文件应用；pull 诊断未接自动调度；动态注册分发、WebSocket/Web 传输、controller/UI 自动接线未完成。UI 侧（semantic tokens 真正着色、documentHighlight/folding 渲染、color picker、多文件 rename/applyEdit、命令执行）仍是 D2 收口前依赖项。
+- 运行时装配：`lib/src/monaco/runtime/` 提供 `MonacoLanguageRuntime`/`MonacoLanguageServiceSet`/`attachTo`，用 `MonacoLspServerConfig(id, createTransport, languageIds, rootUri, initializationOptions, restartPolicy, ...)` 声明任意 LSP server；fakes 在 `test/monaco/runtime/runtime_{json,lsp}_test.dart`。尚未内置任何真实 server 配置（含 TS）。
+
+### A.4 内置语言状态（相对 D2 的剩余缺口）
+
+| 语言 | 已落地 | 未落地（D2 剩余） |
+|---|---|---|
+| JSON/JSONC | `languages/json/`：scanner/parser/校验/格式化/补全/hover/symbols/folding/selection/colors/schema 等；`json_language_mode.dart`/`json_executor.dart`/provider bindings；runtime 接 controller、诊断 debounce、marker（`builtin:json`/`builtin:jsonc`）；`test/monaco/languages/json/` 与 `test/monaco/runtime/runtime_json_test.dart` | 异步/isolate executor、`$ref`/远程 schema 深度、与 controller/UI 的完整默认装配；见 JSON 目录 README。 |
+| CSS | `languages/css/`：scanner/parser/校验/格式化/symbols/folding/selection/colors/selection ranges + provider bindings/诊断 debounce；69 条测试（其中 28 条读 `vscode-css-languageservice@6.2.14` 真实采集 reference） | 定义/引用/重命名/文档高亮/code action 等 CSS worker 方法未全覆盖；`scss`/`less` 未接；未接 UI/controller。 |
+| HTML | `html_tokenizer.dart`（含内嵌 JS/CSS/JSON） | `vscode-html-languageservice` 语义服务（补全/hover/诊断/链接/符号/折叠/选择/重命名/格式化）与 data 表；`handlebars`/`razor` 未接。 |
+| TypeScript/JavaScript | `script_tokenizer.dart` + 语言元数据/配置 | 语义 provider（补全/诊断/定义/引用/重命名/格式化/code action/签名/inlay hint 等）；外部 `tsserver`/`typescript-language-server` 的默认 `MonacoLspServerConfig` 未提供；`extraLibs`/compilerOptions/`onlyVisible` 等 TS worker 专有语义未映射（见 §4.5）。 |
+| Worker/平台 | `MonacoLanguageRuntime` 的 in-process 路径；LSP supervisor | `lib/src/monaco/worker/`（`LanguageWorker`/`LanguageWorkerManager`/isolate 影子文档/`withSyncedResources` 等价）、`createWebWorker`、`colorizeElement`、`remeasureFonts` 的 Flutter 等价；`Monaco.tokenize` 同步但尚未承诺大批量性能基线。 |
+
+> 结论：截至该快照，D2 尚未全部收口——已完成“注册/配置/真实 tokenization/JSON+CSS 核心 provider/LSP 客户端与 provider 桥”，未完成 HTML/TS 语义默认 provider、worker/isolate 与平台 API 等价、以及 LSP↔UI 自动接线。审计状态（`MON-CORE-17`、`MON-SUP-02` 等）以 `PORTING_MONACO_MANIFEST.json` 为准，本补记不修改任何状态。
+
+### A.5 对后续实现的约束（从落地教训反推）
+
+1. 任何新增 tokenizer 必须同时更新 `builtin_tokenizers.dart` 注册与 `test/monaco/behavior/` 的参考场景，禁止只以当前实现当预期。
+2. 新增 LSP feature 须同时补：capability 门控、转换单测、fake server 端到端、取消/错误/空结果/版本竞态；`stdio` 相关 import 不得进入 `lsp.dart` barrel，以保持纯协议层可独立测试。
+3. 内置语言语义服务应保持纯 Dart、无 Flutter import，并通过 provider bindings + `MarkerService` 单点接入，以便后续 isolate worker 直接替换执行器（`JsonLanguageExecutor` 已有先例）。
+4. UI 侧接线（`SemiCodeEditor`/`Monaco` facade 默认服务、folding/highlight/color/semantic token 渲染、多文件 edit）必须单独验收，不能以服务层/provider 测试替代。
