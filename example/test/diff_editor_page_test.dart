@@ -40,6 +40,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // 默认 800×600 窗口（macOS xib 的 contentRect）下编辑区约 750px，小于
+  // `diffEditor.renderSideBySideInlineBreakpoint` 的默认 900。示例关掉了
+  // `useInlineViewWhenSpaceIsLimited`，所以 “Side by side” 开关在窄窗口下也
+  // 决定布局；否则宽度回退会把布局钉在 inline，看起来像“点了没反应”。
+  testWidgets('the Side by side toggle wins at the default 800x600 window', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const SemiApp(home: DiffEditorPage()));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    // The demo page is the app's `home`, so the 240px navigation is not part of
+    // this tree: the editor is ~750px, still below the 900 breakpoint.
+    expect(find.byType(DiffPane), findsNWidgets(2));
+
+    await tester.tap(find.text('Side by side'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(DiffPane), findsOneWidget);
+
+    await tester.tap(find.text('Side by side'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(DiffPane), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the diff editor follows the window height', (
     WidgetTester tester,
   ) async {

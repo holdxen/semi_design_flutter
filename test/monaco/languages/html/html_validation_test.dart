@@ -15,11 +15,14 @@ import 'package:semi_design_flutter/src/monaco/languages/html/html.dart';
 
 import 'html_test_support.dart';
 
-/// Convenience: diagnostics as `(code, 1-based range)` records.
-List<(String, List<int>)> shape(List<HtmlDiagnostic> diagnostics) {
-  return <(String, List<int>)>[
+/// Convenience: diagnostics as compact `code startLine:startColumn-endLine:endColumn`
+/// strings (1-based, like the reference coordinates).
+List<String> shape(List<HtmlDiagnostic> diagnostics) {
+  return <String>[
     for (final HtmlDiagnostic diagnostic in diagnostics)
-      (diagnostic.code, rangeList(diagnostic.range)),
+      '${diagnostic.code} '
+      '${diagnostic.range.startLineNumber}:${diagnostic.range.startColumn}'
+      '-${diagnostic.range.endLineNumber}:${diagnostic.range.endColumn}',
   ];
 }
 
@@ -70,8 +73,8 @@ void main() {
   group('HTML validation reports structure errors', () {
     test('missing end tag at EOF', () {
       final List<HtmlDiagnostic> diagnostics = service.validate('<div>');
-      expect(shape(diagnostics), <(String, List<int>)>[
-        ('html-missing-end-tag', <int>[1, 1, 1, 5]),
+      expect(shape(diagnostics), <String>[
+        'html-missing-end-tag 1:1-1:5',
       ]);
       expect(diagnostics.single.message, "Missing end tag for '<div>'.");
       expect(diagnostics.single.severity, HtmlDiagnosticSeverity.error);
@@ -80,9 +83,9 @@ void main() {
     test('nested missing end tags report each open element', () {
       expect(
         shape(service.validate('<div><span>x')),
-        <(String, List<int>)>[
-          ('html-missing-end-tag', <int>[1, 1, 1, 5]),
-          ('html-missing-end-tag', <int>[1, 6, 1, 11]),
+        <String>[
+          'html-missing-end-tag 1:1-1:5',
+          'html-missing-end-tag 1:6-1:11',
         ],
       );
     });
@@ -93,9 +96,9 @@ void main() {
       );
       expect(
         shape(diagnostics),
-        <(String, List<int>)>[
-          ('html-unclosed-start-tag', <int>[1, 1, 1, 5]),
-          ('html-closing-bracket-missing', <int>[1, 6, 1, 6]),
+        <String>[
+          'html-unclosed-start-tag 1:1-1:5',
+          'html-closing-bracket-missing 1:6-1:6',
         ],
       );
       expect(
@@ -116,9 +119,9 @@ void main() {
       );
       expect(
         shape(diagnostics),
-        <(String, List<int>)>[
-          ('html-mismatched-end-tag', <int>[1, 13, 1, 18]),
-          ('html-unexpected-end-tag', <int>[1, 21, 1, 25]),
+        <String>[
+          'html-mismatched-end-tag 1:13-1:18',
+          'html-unexpected-end-tag 1:21-1:25',
         ],
       );
       expect(
@@ -134,8 +137,8 @@ void main() {
     test('stray end tag with nothing open', () {
       expect(
         shape(service.validate('<div>x</div></div>')),
-        <(String, List<int>)>[
-          ('html-unexpected-end-tag', <int>[1, 15, 1, 18]),
+        <String>[
+          'html-unexpected-end-tag 1:15-1:18',
         ],
       );
     });
@@ -143,8 +146,8 @@ void main() {
     test('unclosed start tag at EOF', () {
       expect(
         shape(service.validate('<div')),
-        <(String, List<int>)>[
-          ('html-unclosed-start-tag', <int>[1, 1, 1, 5]),
+        <String>[
+          'html-unclosed-start-tag 1:1-1:5',
         ],
       );
     });
@@ -156,8 +159,8 @@ void main() {
       // records this. Validation follows the data provider, like the parser.
       expect(
         shape(service.validate('<keygen>')),
-        <(String, List<int>)>[
-          ('html-missing-end-tag', <int>[1, 1, 1, 8]),
+        <String>[
+          'html-missing-end-tag 1:1-1:8',
         ],
       );
       expect(service.validate('<keygen>').single.message,
@@ -167,14 +170,18 @@ void main() {
     test('scanner errors are reported with their upstream codes', () {
       expect(
         shape(service.validate('</ div>')),
-        <(String, List<int>)>[
-          ('html-tag-name-must-follow-bracket', <int>[1, 3, 1, 4]),
+        <String>[
+          'html-tag-name-must-follow-bracket 1:3-1:4',
+          // No `EndTag` token exists for `</ div>` (the scanner reports the
+          // whitespace error and reads no name), so the structural rule sees a
+          // nameless unmatched end tag.
+          'html-unexpected-end-tag 1:3-1:6',
         ],
       );
       expect(
         shape(service.validate('</div x>')),
-        <(String, List<int>)>[
-          ('html-closing-bracket-expected', <int>[1, 7, 1, 8]),
+        <String>[
+          'html-closing-bracket-expected 1:7-1:8',
         ],
       );
     });

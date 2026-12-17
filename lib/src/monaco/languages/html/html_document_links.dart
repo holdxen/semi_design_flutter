@@ -39,7 +39,6 @@ import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'html_data.dart';
 import 'html_document_context.dart';
-import 'html_parser.dart';
 import 'html_scanner.dart';
 import 'html_text_document.dart';
 import 'html_uri.dart';
@@ -317,9 +316,3 @@ class HtmlDocumentLinks {
     }
   }
 }
-
-/// Finds the node containing [offset] in [document] (helper mirroring
-/// upstream `htmlDocument.findNodeAt`, used by tests and by future hover/
-/// highlight work).
-HtmlNode htmlNodeAt(HtmlDocument document, int offset) =>
-    document.findNodeAt(offset);

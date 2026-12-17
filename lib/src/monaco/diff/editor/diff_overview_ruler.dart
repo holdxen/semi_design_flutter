@@ -38,6 +38,16 @@ class DiffOverviewRuler extends StatelessWidget {
   /// inserted markers on the right half (upstream at `right = 0`); with
   /// `freeSpace = ENTIRE_DIFF_OVERVIEW_WIDTH - 2 * ONE_OVERVIEW_WIDTH = 0` the
   /// two halves are exactly [oneOverviewWidth] wide.
+  ///
+  /// Two upstream consumers of this width are not applicable to the port's row
+  /// renderer (documented deviation):
+  ///   * `diffEditorEditors.ts` adds it to the modified editor's
+  ///     `revealHorizontalRightPadding` — the port has no horizontal reveal
+  ///     padding option;
+  ///   * `diffEditorEditors.ts` reports
+  ///     `original.getContentWidth() + modified.getContentWidth() +
+  ///     ENTIRE_DIFF_OVERVIEW_WIDTH` from `onDidContentSizeChange` — the port
+  ///     reports content size from the scroll model instead.
   static const double entireDiffOverviewWidth = oneOverviewWidth * 2;
 
   final List<DiffRow> rows;

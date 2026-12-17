@@ -16,9 +16,11 @@
 //     (82) from the default `webCustomData` provider.
 //   * Named CSS colors (148) from `languageFacts/colors.js`.
 //
-// Only the names are kept (no descriptions/browser support), matching what this
-// CSS core slice needs for diagnostics (unknown property / unknown at-rule) and
-// document colors (named colors). Completion/hover data is out of scope.
+// Only the names are kept here (no descriptions/browser support), matching what
+// validation needs (unknown property / unknown at-rule) and document colors
+// (named colors). Completion/hover documentation needs the full provider data,
+// generated separately into css_completion_data.dart by
+// generate_css_completion_data.mjs.
 
 /// Standard + vendor CSS property names known to the default upstream data
 /// provider. Lowercase; lookup is case-insensitive upstream.

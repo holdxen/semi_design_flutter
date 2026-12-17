@@ -13,6 +13,13 @@
 //   css_folding.dart             folding ranges (blocks/comments/regions)
 //   css_selection_ranges.dart    selection-range chains
 //   css_colors.dart              document colors + presentations
+//   css_completion.dart          completion (properties/values/at-rules/
+//                                pseudo selectors) + item defaults
+//   css_completion_data.dart     generated data-provider entries (docs, value
+//                                enums, browser support, language facts)
+//   css_entry_description.dart   upstream markdown/plaintext documentation
+//   css_hover.dart               hover (property/at-rule docs, selector markup)
+//   css_selector_printing.dart   selector element skeleton + specificity
 //   css_data.dart                generated property/at-rule/color names
 //   css_text_document.dart       offset <-> position helpers
 //   css_language_service.dart    facade over the above (text in, values out)
@@ -21,9 +28,9 @@
 //   css_bindings.dart            explicit integration import
 //
 // This barrel is pure Dart (no `package:flutter`, no controller, no
-// `Document`): the parser, formatter, symbols, folding, selection, colors and
-// validation operate on plain `String` text and 1-based `Range`/`Position`
-// values. `css_provider_bindings.dart` is the integration seam that adapts
+// `Document`): the parser, formatter, symbols, folding, selection, colors,
+// completion, hover and validation operate on plain `String` text and 1-based
+// `Range`/`Position` values. `css_provider_bindings.dart` is the integration seam that adapts
 // results to the existing provider types; import `css_bindings.dart`
 // explicitly so the pure core stays isolate-safe without Flutter/Document.
 //
@@ -35,21 +42,26 @@
 // `test/monaco/languages/css/reference/upstream_css_reference.json`
 // (regenerate with `test/monaco/languages/css/tools/capture_upstream.mjs`).
 //
-// Not in this slice: completion, hover, definitions/references/highlights,
-// rename, code actions, document links, on-type formatting, SCSS/LESS,
-// tokenization (existing `css_tokenizer.dart`), a real worker/isolate
-// transport, controller/UI wiring, and the unimplemented lint rules listed in
-// `css_diagnostics.dart`.
+// Not in this slice: definitions/references/highlights, rename, code actions,
+// document links, on-type formatting, custom-property variable completion,
+// SCSS/LESS, tokenization (existing `css_tokenizer.dart`), a real
+// worker/isolate transport, controller/UI wiring, and the unimplemented lint
+// rules listed in `css_diagnostics.dart`.
 
 export 'css_colors.dart';
+export 'css_completion.dart';
+export 'css_completion_data.dart';
 export 'css_data.dart';
 export 'css_diagnostics.dart';
 export 'css_document_symbols.dart';
 export 'css_folding.dart';
+export 'css_entry_description.dart';
 export 'css_formatter.dart';
+export 'css_hover.dart';
 export 'css_language_metadata.dart';
 export 'css_language_service.dart';
 export 'css_parser.dart';
 export 'css_scanner.dart';
 export 'css_selection_ranges.dart';
+export 'css_selector_printing.dart';
 export 'css_text_document.dart';

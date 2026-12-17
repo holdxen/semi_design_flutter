@@ -190,3 +190,109 @@ List<int> singleLineRangeOf(String text, String needle, {int occurrence = 0}) {
   }
   return <int>[1, index + 1, 1, index + needle.length + 1];
 }
+
+/// Completion cases from the upstream reference (`completion.cases`).
+List<Map<String, dynamic>> referenceCompletionCases() {
+  final Map<String, dynamic> completion =
+      loadUpstreamCssReference()['completion'] as Map<String, dynamic>;
+  return (completion['cases'] as List<dynamic>).cast<Map<String, dynamic>>();
+}
+
+/// Documentation samples from the upstream reference
+/// (`completion.documentationSamples`).
+List<Map<String, dynamic>> referenceCompletionDocumentationSamples() {
+  final Map<String, dynamic> completion =
+      loadUpstreamCssReference()['completion'] as Map<String, dynamic>;
+  return (completion['documentationSamples'] as List<dynamic>)
+      .cast<Map<String, dynamic>>();
+}
+
+/// Hover cases from the upstream reference (`hover`).
+List<Map<String, dynamic>> referenceHoverCases() {
+  return (loadUpstreamCssReference()['hover'] as List<dynamic>)
+      .cast<Map<String, dynamic>>();
+}
+
+/// Serializes a [CssCompletionItem] to the upstream reference JSON shape.
+Map<String, dynamic> completionItemToJson(CssCompletionItem item) {
+  final Map<String, dynamic> out = <String, dynamic>{
+    'label': item.label,
+    'kind': item.kind.lspValue,
+    'textEdit': <String, dynamic>{
+      'range': rangeList(item.textEdit.range),
+      'newText': item.textEdit.newText,
+    },
+  };
+  if (item.insertTextFormat != null) {
+    out['insertTextFormat'] = item.insertTextFormat!.lspValue;
+  }
+  if (item.sortText != null) out['sortText'] = item.sortText;
+  if (item.detail != null) out['detail'] = item.detail;
+  if (item.command != null) {
+    out['command'] = <String, dynamic>{
+      'title': item.command!.title,
+      'command': item.command!.command,
+    };
+  }
+  if (item.tags != null) {
+    out['tags'] = <String>[
+      for (final CssCompletionItemTag tag in item.tags!)
+        tag == CssCompletionItemTag.deprecated ? 'deprecated' : tag.name,
+    ];
+  }
+  final CssCompletionDocumentation? documentation = item.documentation;
+  if (documentation != null) {
+    out['documentation'] = documentation.isMarkdown
+        ? <String, dynamic>{
+            'kind': 'markdown',
+            'value': documentation.value,
+          }
+        : documentation.value;
+  }
+  return out;
+}
+
+/// Serializes a [CssCompletionList] to the upstream reference JSON shape.
+Map<String, dynamic> completionListToJson(CssCompletionList list) {
+  return <String, dynamic>{
+    'isIncomplete': list.isIncomplete,
+    'itemDefaults': <String, dynamic>{
+      'editRange': rangeList(list.itemDefaults.editRange),
+    },
+    'items': <Map<String, dynamic>>[
+      for (final CssCompletionItem item in list.items)
+        completionItemToJson(item),
+    ],
+  };
+}
+
+Object? completionDocumentationToJson(CssCompletionDocumentation? documentation) {
+  if (documentation == null) return null;
+  return documentation.isMarkdown
+      ? <String, dynamic>{'kind': 'markdown', 'value': documentation.value}
+      : documentation.value;
+}
+
+/// Serializes a [CssHover] to the upstream reference JSON shape.
+Object? hoverToJson(CssHover? hover) {
+  if (hover == null) return null;
+  Object contents;
+  switch (hover.kind) {
+    case CssHoverContentsKind.markdown:
+      contents = <String, dynamic>{'kind': 'markdown', 'value': hover.markdown};
+    case CssHoverContentsKind.markedStrings:
+      contents = <Object>[
+        for (final CssHoverMarkedString markedString in hover.markedStrings)
+          markedString.language == null
+              ? markedString.value
+              : <String, dynamic>{
+                  'language': markedString.language,
+                  'value': markedString.value,
+                },
+      ];
+  }
+  return <String, dynamic>{
+    'contents': contents,
+    'range': hover.range == null ? null : rangeList(hover.range!),
+  };
+}

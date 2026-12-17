@@ -59,8 +59,6 @@
 // Pure Dart: `CssParseResult`, `Range`, `Position`; no Flutter, no controller,
 // no `Document`.
 
-import 'dart:collection';
-
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_completion_data.dart';
@@ -274,7 +272,7 @@ class _CssCompletionRun {
   static String _currentWord(String text, int wordOffset) {
     int i = wordOffset - 1;
     while (i >= 0 &&
-        _wordStopCharacters.indexOf(text.substring(i, i + 1)) == -1) {
+        !_wordStopCharacters.contains(text.substring(i, i + 1))) {
       i--;
     }
     return text.substring(i + 1, wordOffset);
@@ -1042,7 +1040,7 @@ class _CssCompletionRun {
     CssDeclaration declaration,
     String propertyName,
   ) {
-    final LinkedHashSet<String> entries = LinkedHashSet<String>();
+    final Set<String> entries = <String>{};
     void visit(CssNode node) {
       if (node is CssDeclaration &&
           !identical(node, declaration) &&
@@ -1072,7 +1070,7 @@ class _CssCompletionRun {
   /// Upstream `ColorValueCollector`: hex colors and rgb/rgba/hsl/hsla/hwb
   /// function calls before/after the request offset.
   List<String> _collectColorValues() {
-    final LinkedHashSet<String> entries = LinkedHashSet<String>();
+    final Set<String> entries = <String>{};
     parsed.stylesheet.walk((CssNode node) {
       String? text;
       if (node is CssTerm && node.kind == CssTermKind.hash) {
@@ -1092,7 +1090,7 @@ class _CssCompletionRun {
   /// Upstream `styleSheet.accept` collecting `SimpleSelector`s starting with
   /// `.` (the walk does not descend into selector compounds twice).
   List<String> _collectClassSelectors() {
-    final LinkedHashSet<String> selectors = LinkedHashSet<String>();
+    final Set<String> selectors = <String>{};
     void visit(CssNode node) {
       if (node is CssSelector) {
         for (final CssNode child in node.children) {

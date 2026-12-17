@@ -4,7 +4,8 @@
 // This is the integration seam for a later worker/UI task: the CSS logic stays
 // text-in/value-out in `css_language_service.dart` (zero Flutter / controller
 // imports and isolate-safe), while this file adapts its results to
-// `DocumentSymbolProvider`, `SymbolInformationProvider`, `FoldingRangeProvider`,
+// `CompletionProvider`, `HoverProvider`, `DocumentSymbolProvider`,
+// `SymbolInformationProvider`, `FoldingRangeProvider`,
 // `DocumentFormattingProvider`, `DocumentRangeFormattingProvider`,
 // `SelectionRangeProvider`, `DocumentColorProvider` and `MarkerService`.
 //
@@ -31,14 +32,26 @@
 //   * the upstream CSS worker calls flat `findDocumentSymbols`; the default
 //     [CssDocumentSymbolProvider] returns the hierarchical
 //     `findDocumentSymbols2` tree (task requirement), and
-//     [CssSymbolInformationProvider] preserves the flat worker shape.
+//     [CssSymbolInformationProvider] preserves the flat worker shape;
+//   * the existing `CompletionItem` has no snippet/insert-text-format field,
+//     so [CssCompletionProvider] renders upstream snippet text as plain text by
+//     default (`$0`/`${1:name}` markers stripped; pass `snippets: true` to keep
+//     the upstream `newText` verbatim). It also cannot express upstream's
+//     markdown-vs-string documentation distinction, so documentation is passed
+//     as its string value;
+//   * the existing `MonacoHover` carries a single string, so
+//     [CssHoverProvider] renders selector hovers with
+//     [CssHover.toMarkdownString] (html marked strings become fenced `html`
+//     code blocks, matching Monaco's hover rendering).
 
 import 'dart:async';
 
 import '../../language/color.dart';
+import '../../language/completion.dart';
 import '../../language/document_symbol.dart';
 import '../../language/folding_range.dart';
 import '../../language/formatting.dart';
+import '../../language/hover.dart';
 import '../../language/language_features.dart';
 import '../../language/marker_service.dart';
 import '../../language/selection_range.dart';
@@ -46,10 +59,12 @@ import '../../textbuffer/document.dart';
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_colors.dart';
+import 'css_completion.dart';
 import 'css_diagnostics.dart';
 import 'css_document_symbols.dart';
 import 'css_folding.dart';
 import 'css_formatter.dart';
+import 'css_hover.dart';
 import 'css_language_service.dart';
 import 'css_selection_ranges.dart';
 
@@ -127,6 +142,92 @@ List<SelectionRange> cssToSelectionRanges(CssSelectionRange range) {
   ];
 }
 
+/// Adapts [CssCompletionItemKind] to this package's [CompletionItemKind].
+///
+/// The existing enum has no `unit` (LSP 11) or `color` (LSP 16) member, so
+/// those map to [CompletionItemKind.value] (a documented adapter limitation).
+CompletionItemKind cssToCompletionItemKind(CssCompletionItemKind kind) {
+  switch (kind) {
+    case CssCompletionItemKind.text:
+      return CompletionItemKind.text;
+    case CssCompletionItemKind.method:
+      return CompletionItemKind.method;
+    case CssCompletionItemKind.function:
+      return CompletionItemKind.function;
+    case CssCompletionItemKind.constructor:
+      return CompletionItemKind.constructor;
+    case CssCompletionItemKind.field:
+      return CompletionItemKind.field;
+    case CssCompletionItemKind.variable:
+      return CompletionItemKind.variable;
+    case CssCompletionItemKind.classDefinition:
+      return CompletionItemKind.class_;
+    case CssCompletionItemKind.interface:
+      return CompletionItemKind.interface;
+    case CssCompletionItemKind.module:
+      return CompletionItemKind.module;
+    case CssCompletionItemKind.property:
+      return CompletionItemKind.property;
+    case CssCompletionItemKind.unit:
+    case CssCompletionItemKind.color:
+    case CssCompletionItemKind.value:
+      return CompletionItemKind.value;
+    case CssCompletionItemKind.enumValue:
+      return CompletionItemKind.enum_;
+    case CssCompletionItemKind.keyword:
+      return CompletionItemKind.keyword;
+    case CssCompletionItemKind.snippet:
+      return CompletionItemKind.snippet;
+    case CssCompletionItemKind.file:
+      return CompletionItemKind.file;
+    case CssCompletionItemKind.reference:
+      return CompletionItemKind.reference;
+    case CssCompletionItemKind.folder:
+      return CompletionItemKind.folder;
+    case CssCompletionItemKind.enumMember:
+      return CompletionItemKind.enumMember;
+    case CssCompletionItemKind.constant:
+      return CompletionItemKind.constant;
+    case CssCompletionItemKind.struct:
+      return CompletionItemKind.struct;
+    case CssCompletionItemKind.event:
+      return CompletionItemKind.event;
+    case CssCompletionItemKind.operator:
+      return CompletionItemKind.operator;
+    case CssCompletionItemKind.typeParameter:
+      return CompletionItemKind.typeParameter;
+  }
+}
+
+/// Strips upstream snippet placeholders (`$0`, `$1`, `${1:name}`) into plain
+/// text for the existing [CompletionItem] interface (which has no
+/// insert-text-format field).
+String cssPlainInsertText(String snippet) {
+  String text = snippet.replaceAllMapped(
+    RegExp(r'\$\{\d+:([^}]*)\}'),
+    (Match match) => match.group(1)!,
+  );
+  text = text.replaceAll(RegExp(r'\$\d+'), '');
+  text = text.replaceAll(r'$0', '');
+  return text;
+}
+
+/// Adapts a `CssCompletionItem` to the existing [CompletionItem] shape.
+CompletionItem cssToCompletionItem(
+  CssCompletionItem item, {
+  bool snippets = false,
+}) {
+  return CompletionItem(
+    label: item.label,
+    insertText: snippets ? item.textEdit.newText : cssPlainInsertText(item.textEdit.newText),
+    detail: item.detail,
+    documentation: item.documentation?.value,
+    kind: cssToCompletionItemKind(item.kind),
+    sortText: item.sortText,
+    range: item.textEdit.range,
+  );
+}
+
 /// Adapts `CssColor` (0..1 channels) to [MonacoColor] (8-bit ARGB).
 MonacoColor cssToMonacoColor(CssColor color) {
   return MonacoColor.fromRgba(
@@ -159,6 +260,82 @@ List<MarkerData> cssDiagnosticsToMarkers(List<CssDiagnostic> diagnostics) {
 // ---------------------------------------------------------------------------
 // Providers.
 // ---------------------------------------------------------------------------
+
+/// [CompletionProvider] backed by [CssLanguageService].
+///
+/// Upstream `CSSWorker.doComplete` semantics (property/value/at-rule/pseudo
+/// proposals, item defaults, `isIncomplete`); every adapter call is
+/// version-guarded like the other CSS providers.
+class CssCompletionProvider implements CompletionProvider {
+  CssCompletionProvider(this.service, {this.options, this.snippets = false});
+
+  final CssLanguageService service;
+
+  /// Completion document settings; defaults to `service.completionOptions`.
+  final CssCompletionOptions? options;
+
+  /// Keep upstream snippet `newText` verbatim instead of stripping markers.
+  final bool snippets;
+
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final CssCompletionList list = service.completion(
+      model.getValue(),
+      position,
+      options: options,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    return CompletionList(
+      items: <CompletionItem>[
+        for (final CssCompletionItem item in list.items)
+          cssToCompletionItem(item, snippets: snippets),
+      ],
+      isIncomplete: list.isIncomplete,
+    );
+  }
+}
+
+/// [HoverProvider] backed by [CssLanguageService].
+class CssHoverProvider implements HoverProvider {
+  CssHoverProvider(this.service);
+
+  final CssLanguageService service;
+
+  @override
+  Future<MonacoHover?> provideHover(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final CssHover? hover = service.hover(model.getValue(), position);
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    if (hover == null) return null;
+    return MonacoHover(
+      contents: hover.toMarkdownString(),
+      range: hover.range,
+    );
+  }
+}
 
 /// [DocumentSymbolProvider] backed by [CssLanguageService] (hierarchical
 /// `findDocumentSymbols2` shape).

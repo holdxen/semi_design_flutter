@@ -28,8 +28,6 @@
 //
 // Pure Dart: `dart:core` `Uri` only; no Flutter, no controller, no `Document`.
 
-import 'html_uri.dart';
-
 /// Upstream `DocumentContext` (only the member the HTML link service uses).
 abstract class HtmlDocumentContext {
   /// Resolves [reference] against [base]; `null` mirrors upstream `undefined`.
@@ -157,16 +155,5 @@ class HtmlWorkspaceDocumentContext implements HtmlDocumentContext {
       }
     }
     return buffer.toString();
-  }
-}
-
-/// Reference helper mirroring upstream `URI.parse(value)` validation for callers
-/// that need to know whether a target string parses (used by link tests).
-bool htmlUriParses(String value) {
-  try {
-    HtmlUri.parse(value);
-    return true;
-  } catch (_) {
-    return false;
   }
 }

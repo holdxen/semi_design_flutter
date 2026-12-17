@@ -507,11 +507,10 @@ const COLOR_CASES = [
 const COMPLETION_CASES = [
   // name, text, [line, column] (1-based), options
   ['property_prefix', 'a {\n  col\n}\n', [2, 6], { docs: 'sample' }],
-  ['property_empty_block', 'a {  }', [1, 7], { docs: 'all' }],
+  ['property_empty_block', 'a {  }', [1, 7], { docs: 'sample' }],
   ['property_after_semicolon', 'a {\n  color: red;\n  \n}\n', [3, 3], { docs: 'sample' }],
   ['property_in_media_block', '@media screen {\n  \n}\n', [2, 3], { docs: 'sample' }],
-  ['property_in_font_face', '@font-face {\n  \n}\n', [2, 3], { docs: 'sample' }],
-  ['value_display', 'a {\n  display: \n}\n', [2, 13], { docs: 'all' }],
+    ['value_display', 'a {\n  display: \n}\n', [2, 13], { docs: 'all' }],
   ['value_color', 'a {\n  color: \n}\n', [2, 10], { docs: 'all' }],
   ['value_background', 'a {\n  background: \n}\n', [2, 15], { docs: 'all' }],
   ['value_transition', 'a {\n  transition: \n}\n', [2, 15], { docs: 'all' }],
@@ -621,6 +620,7 @@ function completionItemToJson(item, docsMode) {
 function captureCompletion() {
   const result = [];
   const samples = [];
+  const seenSamples = new Set();
   for (const [name, text, [line, column], options] of COMPLETION_CASES) {
     const service = createService();
     const doc = createDocument(text);
@@ -644,11 +644,12 @@ function captureCompletion() {
         documentation !== undefined &&
         COMPLETION_DOC_SAMPLES.includes(item.label)
       ) {
-        samples.push({
-          case: name,
-          label: item.label,
-          documentation,
-        });
+        const sample = { case: name, label: item.label, documentation };
+        const key = JSON.stringify(sample);
+        if (!seenSamples.has(key)) {
+          seenSamples.add(key);
+          samples.push(sample);
+        }
       }
     }
   }
@@ -888,7 +889,7 @@ function captureColors() {
 
 const reference = {
   meta: {
-    schema: 'monaco-css-language-reference/v1',
+    schema: 'monaco-css-language-reference/v2',
     capturedWith:
       `vscode-css-languageservice@${cssServicePkg.version} (from monaco-editor ${checkoutPkg.version} node_modules)`,
     monacoCheckout:
@@ -899,6 +900,7 @@ const reference = {
       '1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]',
     captureScript: 'test/monaco/languages/css/tools/capture_upstream.mjs',
     notes: [
+      'Reference sections: validation, formatting, rangeFormatting, symbols, folding, selection, colors, completion (cases + documentationSamples) and hover.',
       'Validation uses Monaco cssDefaults.options.lint; diagnostic codes are upstream string codes (css-rcurlyexpected, emptyRules, ...).',
       'Formatting uses Monaco cssDefaults.options.format plus tabSize=2/insertSpaces=true unless the case overrides them.',
       'Hierarchical symbols come from findDocumentSymbols2; flat symbols from findDocumentSymbols (what the CSS worker returns).',

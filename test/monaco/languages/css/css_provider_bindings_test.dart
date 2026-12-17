@@ -10,9 +10,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/color.dart';
+import 'package:semi_design_flutter/src/monaco/language/completion.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/language/formatting.dart';
+import 'package:semi_design_flutter/src/monaco/language/hover.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
 import 'package:semi_design_flutter/src/monaco/language/selection_range.dart';
@@ -423,6 +425,139 @@ void main() {
       final Document model = Document.create('a { color: #fff; }');
       final CancellationTokenSource source = CancellationTokenSource()..cancel();
       expect(await provider.provideDocumentColors(model, source.token), isNull);
+    });
+  });
+
+
+  group('CompletionProvider', () {
+    test('provides CompletionList through CompletionService', () async {
+      final CompletionService completion = CompletionService();
+      completion.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssCompletionProvider(service),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a {\n  color: \n}\n',
+        languageId: 'css',
+      );
+      final CompletionList? list = await completion.provideCompletions(
+        controller: controller,
+        position: const Position(2, 10),
+      );
+      expect(list, isNotNull);
+      expect(list!.isIncomplete, isTrue);
+      expect(
+        list.items.map((CompletionItem item) => item.label),
+        contains('aliceblue'),
+      );
+      // The existing `CompletionItemKind` has no `color` member; the adapter
+      // maps CSS color items to `value` (documented limitation).
+      expect(
+        list.items.firstWhere((CompletionItem item) => item.label == 'aliceblue')
+            .kind,
+        CompletionItemKind.value,
+      );
+      controller.dispose();
+    });
+
+    test('maps item kinds, ranges and plain-text insert text', () {
+      final CssCompletionList list = service.completion(
+        'a {  }',
+        const Position(1, 7),
+      );
+      final CompletionItem mapped = cssToCompletionItem(list.items.first);
+      expect(mapped.label, 'additive-symbols');
+      expect(mapped.kind, CompletionItemKind.property);
+      expect(mapped.range, Range(1, 7, 1, 7));
+      // Snippet markers are stripped by default: `additive-symbols: $0;`
+      // becomes `additive-symbols: ;`.
+      expect(mapped.insertText, 'additive-symbols: ;');
+      expect(mapped.documentation, contains('@counter'));
+      expect(mapped.sortText, startsWith('d_'));
+      expect(
+        cssToCompletionItem(list.items.first, snippets: true)
+            .insertText,
+        r'additive-symbols: $0;',
+      );
+    });
+
+    test('respects cancellation and version changes', () async {
+      final CssCompletionProvider provider = CssCompletionProvider(service);
+      final Document model = Document.create('a { color: red; }');
+      final CancellationTokenSource source = CancellationTokenSource()
+        ..cancel();
+      expect(await provider.provideCompletionItems(
+        model,
+        const Position(1, 5),
+        source.token,
+      ), isNull);
+
+      final Document model2 = Document.create('a { color: red; }');
+      expect(
+        await provider.provideCompletionItems(
+          model2,
+          const Position(1, 5),
+          token,
+        ),
+        isNotNull,
+      );
+    });
+  });
+
+  group('HoverProvider', () {
+    test('provides MonacoHover through HoverService', () async {
+      final HoverService hovers = HoverService();
+      hovers.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssHoverProvider(service),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a {\n  color: red;\n}\n',
+        languageId: 'css',
+      );
+      final MonacoHover? hover = await hovers.provideHover(
+        controller: controller,
+        position: const Position(2, 3),
+      );
+      expect(hover, isNotNull);
+      expect(hover!.contents, contains('Sets the color of an element'));
+      expect(hover.range, Range(2, 3, 2, 13));
+      controller.dispose();
+    });
+
+    test('selector hover is rendered as fenced html + specificity', () async {
+      final Document model = Document.create('.foo {}\n');
+      final MonacoHover? hover = await CssHoverProvider(service).provideHover(
+        model,
+        const Position(1, 3),
+        token,
+      );
+      expect(hover, isNotNull);
+      expect(hover!.contents, contains('```html'));
+      expect(hover.contents, contains('<element class="foo">'));
+      expect(hover.contents, contains('(0, 1, 0)'));
+    });
+
+    test('returns null without hover and respects cancellation', () async {
+      final Document model = Document.create('a {\n  \n}\n');
+      expect(
+        await CssHoverProvider(service).provideHover(
+          model,
+          const Position(2, 3),
+          token,
+        ),
+        isNull,
+      );
+      final CancellationTokenSource source = CancellationTokenSource()
+        ..cancel();
+      expect(
+        await CssHoverProvider(service).provideHover(
+          Document.create('a { color: red; }'),
+          const Position(1, 5),
+          source.token,
+        ),
+        isNull,
+      );
     });
   });
 

@@ -23,20 +23,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_model_state.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_pane.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart'
     show clearFontMeasurementCache;
-
-Widget _host(Widget child) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: MediaQuery(
-    data: const MediaQueryData(),
-    child: Align(
-      alignment: Alignment.topLeft,
-      child: SizedBox(width: 1000, height: 400, child: child),
-    ),
-  ),
-);
 
 /// 40 lines with a single change on the last line: exactly one collapsible
 /// unchanged run (lines 1..39 keep 3 context lines at the change and hide the

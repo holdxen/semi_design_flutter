@@ -165,84 +165,148 @@ _Element? _buildSelectorElement(
   _SelectorElementBuilder builder,
 ) {
   _Element? firstElement;
+  final bool hasAmpersand = _selectorContainsAmpersand(parsed, selector);
+  if (!hasAmpersand) {
+    final CssRuleSet? parentRuleSet = _parentRuleSet(selector);
+    if (parentRuleSet != null) {
+      _adoptParentRoot(parsed, parentRuleSet, builder);
+    }
+    for (final CssNode part in selector.children) {
+      firstElement = _processPart(parsed, part, builder, firstElement);
+    }
+    return firstElement;
+  }
+  bool sawAmpersand = false;
   for (final CssNode part in selector.children) {
     if (part.type == CssNodeType.combinator) {
       builder.previousCombinator = _nodeText(parsed, part);
       continue;
     }
     if (_isAmpersandCompound(parsed, part)) {
-      final _Element? expanded = _expandParentSelector(parsed, selector);
-      if (expanded == null) return null;
-      // Apply the remaining parts of an `&.foo` / `&:hover` compound to the
-      // expanded parent element.
-      _applyCompoundParts(parsed, part, expanded, skipAmpersand: true);
-      builder.attach(parsed, expanded);
-      firstElement ??= expanded;
+      if (sawAmpersand) continue;
+      sawAmpersand = true;
+      final CssRuleSet? parentRuleSet = _parentRuleSet(selector);
+      if (parentRuleSet == null) return null;
+      _adoptParentRoot(parsed, parentRuleSet, builder);
+      if (builder.current != null) {
+        _applyCompoundParts(parsed, part, builder.current!, skipAmpersand: true);
+        firstElement ??= builder.current;
+      }
       continue;
     }
-    final _Element element = _elementForCompound(parsed, part);
-    builder.attach(parsed, element);
-    firstElement ??= element;
+    firstElement = _processPart(parsed, part, builder, firstElement);
   }
   return firstElement;
 }
 
-_Element? _expandParentSelector(CssParseResult parsed, CssSelector selector) {
-  final CssRuleSet? parentRuleSet = _parentRuleSet(selector);
-  if (parentRuleSet == null) return null;
-  final List<CssSelector> selectors = parentRuleSet.selectorList?.selectors ??
-      const <CssSelector>[];
-  if (selectors.isEmpty) return null;
+_Element? _processPart(
+  CssParseResult parsed,
+  CssNode part,
+  _SelectorElementBuilder builder,
+  _Element? firstElement,
+) {
+  if (part.type == CssNodeType.combinator) {
+    builder.previousCombinator = _nodeText(parsed, part);
+    return firstElement;
+  }
+  final _Element element = _elementForCompound(parsed, part);
+  builder.attach(parsed, element);
+  return firstElement ?? element;
+}
+
+/// Builds the enclosing rule's selector element root (recursively, so nested
+/// parent chains expand like upstream `SelectorElementBuilder`), together with
+/// the element the chain continues from (the last built compound).
+class _ParentSelection {
+  const _ParentSelection(this.root, this.current);
+
+  final _RootElement root;
+  final _Element? current;
+}
+
+_ParentSelection _buildParentRoot(
+  CssParseResult parsed,
+  CssRuleSet parentRuleSet,
+) {
   final _RootElement parentRoot = _RootElement();
   final _SelectorElementBuilder parentBuilder = _SelectorElementBuilder(
     parentRoot,
   );
-  final CssSelector parentSelector = selectors.first;
-  _buildSelectorElement(parsed, parentSelector, parentBuilder);
-  if (parentRoot.children.isEmpty) return null;
-  // The last top-level element of the parent selector is the one the nested
-  // selector continues from.
-  return parentRoot.children.last;
+  final List<CssSelector> selectors =
+      parentRuleSet.selectorList?.selectors ?? const <CssSelector>[];
+  if (selectors.isNotEmpty) {
+    _buildSelectorElement(parsed, selectors.first, parentBuilder);
+  }
+  return _ParentSelection(parentRoot, parentBuilder.current);
+}
+
+/// Adopts the parent selector chain into [builder], attaching it to the
+/// current element (descendant/child/sibling depending on the pending
+/// combinator) or as a fresh root when nothing has been built yet. The builder
+/// continues from the deepest element of the parent chain.
+void _adoptParentRoot(
+  CssParseResult parsed,
+  CssRuleSet parentRuleSet,
+  _SelectorElementBuilder builder,
+) {
+  final _ParentSelection parent = _buildParentRoot(parsed, parentRuleSet);
+  for (final _Element child in parent.root.children) {
+    builder.attach(parsed, child);
+  }
+  if (parent.current != null) builder.current = parent.current;
+}
+
+bool _selectorContainsAmpersand(CssParseResult parsed, CssSelector selector) {
+  for (final CssNode part in selector.children) {
+    if (_isAmpersandCompound(parsed, part)) return true;
+  }
+  return false;
 }
 
 CssRuleSet? _parentRuleSet(CssSelector selector) {
   CssNode? current = selector.parent;
-  while (current != null) {
-    if (current is CssRuleSet) {
-      final CssNode? parent = current.parent;
-      if (parent is CssDeclarations) {
-        CssNode? outer = parent.parent;
-        while (outer != null && outer is! CssRuleSet) {
-          outer = outer.parent;
-        }
-        if (outer is CssRuleSet) return outer;
-      }
-      return null;
-    }
+  while (current != null && current is! CssRuleSet) {
     current = current.parent;
   }
-  return null;
-}
-
-void _applyCompoundParts(
-  CssParseResult parsed,
-  CssNode compound,
-  _Element element, {
-  bool skipAmpersand = false,
-}) {
-  if (compound.type != CssNodeType.compoundSelector) return;
-  for (final CssNode part in compound.children) {
-    if (skipAmpersand && part.type == CssNodeType.tagSelector) {
-      continue;
-    }
-    _applyPart(parsed, part, element);
+  final CssNode? parent = current?.parent;
+  if (parent is CssDeclarations) {
+    final CssNode? enclosing = parent.parent;
+    if (enclosing is CssRuleSet) return enclosing;
   }
+  return null;
 }
 
 _Element _elementForCompound(CssParseResult parsed, CssNode compound) {
   final _Element element = _Element(null);
   _applyCompoundParts(parsed, compound, element);
   return element;
+}
+
+/// Applies [node] to [element]: a compound selector contributes all of its
+/// parts, a standalone selector part contributes itself.
+void _applyCompoundParts(
+  CssParseResult parsed,
+  CssNode node,
+  _Element element, {
+  bool skipAmpersand = false,
+}) {
+  if (node.type != CssNodeType.compoundSelector) {
+    if (skipAmpersand &&
+        node.type == CssNodeType.tagSelector &&
+        _nodeText(parsed, node) == '&') {
+      return;
+    }
+    _applyPart(parsed, node, element);
+    return;
+  }
+  for (final CssNode part in node.children) {
+    if (skipAmpersand &&
+        part.type == CssNodeType.tagSelector &&
+        _nodeText(parsed, part) == '&') {
+      continue;
+    }
+    _applyPart(parsed, part, element);
+  }
 }
 
 void _applyPart(CssParseResult parsed, CssNode part, _Element element) {
@@ -275,37 +339,37 @@ void _applyAttributeSelector(
   final List<CssNode> children = attribute.children;
   if (children.isEmpty) return;
   final String name = _unescape(_nodeText(parsed, children.first));
-  String? value;
-  if (children.length >= 2) {
-    final String operatorText = children.length >= 3
-        ? _nodeText(parsed, children[1])
-        : '';
-    final String rawValue = children.length >= 3
-        ? _nodeText(parsed, children.last)
-        : (operatorText.isNotEmpty && !_isAttributeOperator(operatorText)
-            ? operatorText
-            : '');
-    final String unquoted = _removeQuotes(_unescape(rawValue));
-    switch (_unescape(operatorText)) {
-      case '|=':
-        value = '$unquoted-\u2026';
-      case '^=':
-        value = '$unquoted\u2026';
-      case r'$=':
-        value = '\u2026$unquoted';
-      case '~=':
-        value = ' \u2026 $unquoted \u2026 ';
-      case '*=':
-        value = '\u2026$unquoted\u2026';
-      default:
-        value = unquoted;
-    }
+  if (children.length == 1) {
+    element.addAttribute(name, '');
+    return;
   }
-  element.addAttribute(name, value ?? '');
+  final CssNode valueNode = children.last;
+  final int operatorStart = children.first.end;
+  final int operatorEnd = valueNode.start;
+  final String operatorText = operatorStart < operatorEnd
+      ? parsed.text.substring(operatorStart, operatorEnd).trim()
+      : '';
+  final String rawValue = _nodeText(parsed, valueNode);
+  final String unquoted = _removeQuotes(_unescape(rawValue));
+  final String value = _attributeValueForOperator(operatorText, unquoted);
+  element.addAttribute(name, value);
 }
 
-bool _isAttributeOperator(String text) {
-  return const <String>{'=', '~=', '|=', '^=', r'$=', '*='}.contains(text);
+String _attributeValueForOperator(String operator, String unquoted) {
+  switch (_unescape(operator)) {
+    case '|=':
+      return '$unquoted-\u2026';
+    case '^=':
+      return '$unquoted\u2026';
+    case r'$=':
+      return '\u2026$unquoted';
+    case '~=':
+      return ' \u2026 $unquoted \u2026 ';
+    case '*=':
+      return '\u2026$unquoted\u2026';
+    default:
+      return unquoted;
+  }
 }
 
 String _removeQuotes(String value) {
@@ -375,7 +439,8 @@ String _specificityMarkedString(CssParseResult parsed, CssSelector selector) {
 
 _Specificity _scoreNode(CssParseResult parsed, CssNode node) {
   final _Specificity specificity = _Specificity();
-  if (node.type == CssNodeType.compoundSelector) {
+  if (node.type == CssNodeType.compoundSelector ||
+      node.type == CssNodeType.selector) {
     for (final CssNode part in node.children) {
       _addSpecificity(specificity, _scoreNode(parsed, part));
     }

@@ -154,6 +154,16 @@ class _DiffEditorPageState extends State<DiffEditorPage> {
                   theme: _dark ? SemiCodeTheme.vsDark : SemiCodeTheme.vs,
                   hideUnchangedRegions: _collapse,
                   renderSideBySide: _sideBySide,
+                  // 本示例的开关必须“说了算”。Monaco 的
+                  // `diffEditor.useInlineViewWhenSpaceIsLimited` 默认是 on：当
+                  // `renderSideBySide` 为 on、且编辑器宽度 <=
+                  // `diffEditor.renderSideBySideInlineBreakpoint`（默认 900）时，
+                  // 宽度回退会强制 inline（`DiffEditorOptions.couldShowInlineViewBecauseOfSize`
+                  // → `renderSideBySide`），于是点击 “Side by side” 只改了选项、
+                  // 看不到任何变化。示例窗口默认 800×600、且带 240px 导航，编辑区
+                  // 宽度小于 900，正好命中该回退；关掉回退（Monaco 为手动切换预留的
+                  // 开关）后开关即可在任意宽度生效。
+                  useInlineViewWhenSpaceIsLimited: false,
                   showOverviewRuler: true,
                 ),
               ),

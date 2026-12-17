@@ -4,6 +4,8 @@
 // `vscode-css-languageservice` (`src/languages/features/css/cssWorker.ts`):
 //
 //   validation          -> validate / validateMarkers
+//   completion          -> completion
+//   hover               -> hover
 //   formatting          -> format
 //   range formatting    -> formatRange
 //   document symbols    -> documentSymbols (hierarchical) / symbolInformations
@@ -12,11 +14,10 @@
 //   document colors     -> documentColors
 //   color presentations -> colorPresentations
 //
-// Not in this slice: completion, hover, definitions/references/highlights,
-// rename, code actions, links, on-type formatting, language data
-// descriptions, worker/isolate transport, diagnostics debounce binding (the
-// provider binding exposes a synchronous publisher; a caller can debounce
-// around it). Tokenization already lives in
+// Not in this slice: definitions/references/highlights, rename, code actions,
+// links, on-type formatting, worker/isolate transport, diagnostics debounce
+// binding (the provider binding exposes a synchronous publisher; a caller can
+// debounce around it). Tokenization already lives in
 // `lib/src/monaco/languages/css_tokenizer.dart`.
 //
 // The service takes plain `String` text and returns pure-Dart value objects
@@ -34,10 +35,12 @@ import '../../language/marker_service.dart';
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_colors.dart';
+import 'css_completion.dart';
 import 'css_diagnostics.dart';
 import 'css_document_symbols.dart';
 import 'css_folding.dart';
 import 'css_formatter.dart';
+import 'css_hover.dart';
 import 'css_language_metadata.dart';
 import 'css_parser.dart';
 import 'css_selection_ranges.dart';
@@ -48,6 +51,7 @@ class CssLanguageService {
     this.languageId = 'css',
     this.diagnosticsOptions = const CssDiagnosticsOptions(),
     this.formattingOptions = const CssFormattingOptions(),
+    this.completionOptions = const CssCompletionOptions(),
   });
 
   /// Language id used as diagnostic source (`css`).
@@ -59,6 +63,10 @@ class CssLanguageService {
 
   /// Default formatting options.
   final CssFormattingOptions formattingOptions;
+
+  /// Default completion document settings (upstream
+  /// `triggerPropertyValueCompletion` / `completePropertyWithSemicolon`).
+  final CssCompletionOptions completionOptions;
 
   /// Registration metadata for [languageId]; unknown ids fall back to `css`.
   CssLanguageDefinition get language =>
@@ -133,6 +141,39 @@ class CssLanguageService {
   // -------------------------------------------------------------------------
   // Language features.
   // -------------------------------------------------------------------------
+
+  /// Completion at [position] (upstream `CSSWorker.doComplete`).
+  ///
+  /// Returns property/value/at-rule/pseudo-class/pseudo-element proposals and
+  /// `itemDefaults.editRange` from `css_completion.dart`; documentation is
+  /// markdown from the upstream data provider. See that file for the ported
+  /// surface and the documented deviations (custom-property variables, SCSS
+  /// terms, completion participants, `@supports` conditions).
+  CssCompletionList completion(
+    String text,
+    Position position, {
+    CssParseResult? parsed,
+    CssCompletionOptions? options,
+  }) {
+    return CssCompletion(options: options ?? completionOptions).complete(
+      parsed ?? parse(text),
+      position,
+    );
+  }
+
+  /// Hover at [position] (upstream `CSSWorker.doHover`).
+  ///
+  /// Markdown documentation for declaration properties and `UnknownAtRule`
+  /// at-rules; selector hovers return upstream marked strings (HTML skeleton +
+  /// specificity) which [CssHover.toMarkdownString] renders as one markdown
+  /// string. See `css_hover.dart` for the documented deviations.
+  CssHover? hover(
+    String text,
+    Position position, {
+    CssParseResult? parsed,
+  }) {
+    return const CssHoverComputer().compute(parsed ?? parse(text), position);
+  }
 
   /// Hierarchical document symbols (`findDocumentSymbols2` upstream).
   List<CssDocumentSymbol> documentSymbols(String text, {CssParseResult? parsed}) {
