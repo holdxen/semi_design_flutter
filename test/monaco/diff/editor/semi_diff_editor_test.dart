@@ -1,11 +1,6 @@
-import 'package:flutter/services.dart' show SystemMouseCursors;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_overview_ruler.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart'
-    show SemiCodeTheme;
 
 Widget _host(Widget child, {double height = 400}) => Directionality(
   textDirection: TextDirection.ltr,

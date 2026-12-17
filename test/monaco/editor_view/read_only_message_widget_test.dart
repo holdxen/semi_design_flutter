@@ -12,13 +12,13 @@
 // `test/monaco/controller/read_only_message_test.dart`; this file covers the
 // view: triggers, overlay rendering/position, clearing, focus and Semantics.
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/controller/read_only_message.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
 
 Widget _host(Widget child, {double width = 520, double height = 240}) =>
     Directionality(
@@ -101,8 +101,7 @@ void main() {
 
   testWidgets('editor.readOnlyMessage overrides the default; an empty string '
       'falls back to the default', (WidgetTester tester) async {
-    final ({MonacoEditorController controller, FocusNode focus}) custom =
-        await _pumpEditor(tester, readOnlyMessage: 'Read only editor');
+    await _pumpEditor(tester, readOnlyMessage: 'Read only editor');
     await _press(tester, LogicalKeyboardKey.keyA, character: 'a');
     expect(find.text('Read only editor'), findsOneWidget);
     expect(find.text(kReadOnlyEditorDefaultMessage), findsNothing);
@@ -119,8 +118,7 @@ void main() {
     WidgetTester tester,
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
-    final ({MonacoEditorController controller, FocusNode focus}) editor =
-        await _pumpEditor(tester, readOnlyMessage: 'Read only editor');
+    await _pumpEditor(tester, readOnlyMessage: 'Read only editor');
 
     await _press(tester, LogicalKeyboardKey.keyA, character: 'a');
 
@@ -163,6 +161,51 @@ void main() {
     editor.focus.unfocus();
     await tester.pump();
     expect(_message, findsNothing);
+    expect(editor.controller.messageController.isVisible, isFalse);
+  });
+
+  testWidgets('moving the mouse outside the anchor band closes the message', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk');
+    editor.controller.messageController.showMessage(
+      'Read only',
+      const Position(1, 1),
+    );
+    await tester.pump();
+    expect(find.text('Read only'), findsOneWidget);
+    // The overlay is informational: it must not swallow editor pointer events.
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey<String>('monaco-message-overlay')),
+        matching: find.byType(IgnorePointer),
+      ),
+      findsOneWidget,
+    );
+
+    final Rect viewport = tester.getRect(
+      find.byType(EditorLinesViewport).first,
+    );
+    double yForLine(int line) => viewport.top + (line - 1) * 20 + 10;
+
+    final TestGesture gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    addTearDown(gesture.removePointer);
+    await gesture.addPointer(location: Offset(viewport.left + 20, yForLine(5)));
+    // First move fixes the band: anchor line 1 - 3 .. first move line 6 + 3.
+    await gesture.moveTo(Offset(viewport.left + 20, yForLine(6)));
+    await tester.pump();
+    expect(find.text('Read only'), findsOneWidget);
+    // Still inside the band (line 9 <= 6 + 3).
+    await gesture.moveTo(Offset(viewport.left + 20, yForLine(9)));
+    await tester.pump();
+    expect(find.text('Read only'), findsOneWidget);
+    // Outside the band -> upstream closes the message on mouse move.
+    await gesture.moveTo(Offset(viewport.left + 20, yForLine(10)));
+    await tester.pump();
+    expect(find.text('Read only'), findsNothing);
     expect(editor.controller.messageController.isVisible, isFalse);
   });
 

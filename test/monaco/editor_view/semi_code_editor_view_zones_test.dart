@@ -291,17 +291,19 @@ void main() {
       <String>['viewZone:codeLens:1', 'viewZone:codeLens:3'],
     );
     expect(zoneSlots[0].offsetY, 0);
-    expect(zoneSlots[0].height, 22);
+    // Upstream `_getLayoutInfo` with fontSize 14 / lineHeight 20: lens
+    // fontSize 12, line-height factor 20/14 -> codeLensHeight 17.
+    expect(zoneSlots[0].height, 17);
     // Line 1 is pushed down by its lens row; line 3 sits directly below the
-    // second lens row (row 1 at 22, row 2 at 42, row 3 at 62, zone at 62..84).
+    // second lens row (row 1 at 17, row 2 at 37, row 3 at 57, zone at 57..74).
     final List<EditorLineSlot> rows = _lineSlots(tester);
     expect(rows.map((EditorLineSlot s) => s.offsetY).toList(), <double>[
-      22,
-      42,
-      84,
-      104,
+      17,
+      37,
+      74,
+      94,
     ]);
-    expect(zoneSlots[1].offsetY, 62);
+    expect(zoneSlots[1].offsetY, 57);
     expect(zoneSlots[1].offsetY + zoneSlots[1].height, rows[2].offsetY);
     expect(
       find.byKey(const ValueKey<String>('monaco-code-lens-band-1')),
@@ -443,13 +445,13 @@ void main() {
       find.byKey(const ValueKey<String>('monaco-code-lens-0')),
       findsOneWidget,
     );
-    // Row 1: 0, row 2: LH, host zone: [2LH, 3LH), CodeLens zone: [3LH, 3LH+22).
+    // Row 1: 0, row 2: LH, host zone: [2LH, 3LH), CodeLens zone: [3LH, 3LH+17).
     final List<EditorLineSlot> rows = _lineSlots(tester);
     expect(rows.map((EditorLineSlot s) => s.offsetY).toList(), <double>[
       0,
       _lineHeight,
-      3 * _lineHeight + 22,
-      4 * _lineHeight + 22,
+      3 * _lineHeight + 17,
+      4 * _lineHeight + 17,
     ]);
 
     final EditorViewZoneSlot lensSlot = tester

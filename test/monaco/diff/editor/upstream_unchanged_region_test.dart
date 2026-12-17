@@ -20,11 +20,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_view_model.dart';
-import 'package:semi_design_flutter/src/monaco/diff/line_range.dart';
 
 List<String> _lines(int count) => <String>[
   for (int i = 1; i <= count; i++) 'line $i',

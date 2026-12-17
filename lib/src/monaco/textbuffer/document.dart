@@ -464,11 +464,6 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
         ));
       }
 
-      SemiLogger.d('applyUndoRedo isUndoing=$isUndoing ops=${operations.length} '
-          'changes=${changes.length}');
-      for (final op in operations) {
-        SemiLogger.d('  op range=${op.range} text=${op.text}');
-      }
       // Undo/redo must not create a new history entry.
       final ApplyEditsResult result =
           _buffer.applyEdits(operations, false, false);

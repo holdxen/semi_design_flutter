@@ -13,11 +13,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
 
 const double _lineHeight = 20;
-// `SemiCodeEditor`'s CodeLens zone height (the `editorCodeLens` row).
-const double _lensHeight = 22;
+// Upstream `_getLayoutInfo` with `fontSize: 14, lineHeight: 20`:
+// fontSize = (14 * 0.9) | 0 = 12; factor = max(1.3, 20 / 14) ~= 1.4286;
+// codeLensHeight = (12 * 1.4286) | 0 = 17.
+const double _lensHeight = 17;
 
 Widget _host(Widget child, {double width = 520, double height = 240}) =>
     Directionality(
@@ -473,6 +474,59 @@ void main() {
     await tester.pump();
     expect(find.text('Fresh lens'), findsOneWidget);
     expect(find.text('Stale lens'), findsNothing);
+  });
+
+  testWidgets('lens row height/font follow the editor metrics '
+      '(upstream _getLayoutInfo)', (WidgetTester tester) async {
+    final MonacoEditorController controller = _controller('a');
+    addTearDown(controller.dispose);
+    final CodeLensService service = CodeLensService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _StaticProvider(<MonacoCodeLens>[
+        _lens(1, id: 'refs', title: '1 reference'),
+      ]),
+    );
+
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, codeLensService: service)),
+    );
+    await _settleCodeLenses(tester);
+    expect(_zoneSlot(tester, 1).height, 17);
+    TextStyle lensStyle = tester.widget<Text>(find.text('1 reference')).style!;
+    expect(lensStyle.fontSize, 12);
+    expect(
+      lensStyle.height! * lensStyle.fontSize!,
+      moreOrLessEquals(17, epsilon: 0.01),
+    );
+
+    // lineHeight 30 with fontSize 14: factor = max(1.3, 30/14) -> 30px;
+    // codeLensHeight = (12 * 30 / 14) | 0 = 25.
+    controller.options = controller.options.copyWith(lineHeight: 30);
+    await tester.pump();
+    expect(_zoneSlot(tester, 1).height, 25);
+    lensStyle = tester.widget<Text>(find.text('1 reference')).style!;
+    expect(lensStyle.fontSize, 12);
+    expect(
+      lensStyle.height! * lensStyle.fontSize!,
+      moreOrLessEquals(25, epsilon: 0.01),
+    );
+
+    // fontSize 20, lineHeight 30: lens fontSize = 18, factor = 1.5 -> 27.
+    controller.options = controller.options.copyWith(
+      fontSize: 20,
+      lineHeight: 30,
+    );
+    await tester.pump();
+    expect(_zoneSlot(tester, 1).height, 27);
+    lensStyle = tester.widget<Text>(find.text('1 reference')).style!;
+    expect(lensStyle.fontSize, 18);
+    expect(
+      lensStyle.height! * lensStyle.fontSize!,
+      moreOrLessEquals(27, epsilon: 0.01),
+    );
+    // A metric change resizes the zone without re-querying providers.
+    expect(find.text('1 reference'), findsOneWidget);
   });
 
   testWidgets('adding and removing a provider refreshes the lens rows', (

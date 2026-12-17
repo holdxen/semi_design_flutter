@@ -20,10 +20,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart'
-    show SemiCodeTheme;
 
 Widget _host(Widget child, {double width = 520, double height = 240}) =>
     Directionality(

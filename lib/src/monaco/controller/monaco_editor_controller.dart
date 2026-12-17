@@ -7296,7 +7296,10 @@ class _MonacoEditorController implements MonacoEditorController {
       if (common > 0) {
         final int commonEnd = start + common;
         if (mapped < commonEnd) return mapped;
-        if (mapped == commonEnd && (deleted > inserted || !isStart)) {
+        // When the replacement shrinks, a marker at the new end stays there.
+        // When it grows (or is equal), the end marker falls through to
+        // `mapped == end` and sticks to the end of the inserted text.
+        if (mapped == commonEnd && deleted > inserted) {
           return mapped;
         }
       }

@@ -542,6 +542,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   CancellationTokenSource? _lensToken;
   MonacoDisposable? _codeLensRegistrySubscription;
   bool _lastCodeLensEnabled = true;
+  // `MessageController` bounds for the mouse-move dismissal: the anchor line
+  // is learned when the message is shown, the first move fixes the bottom.
+  ({int startLine, int endLine})? _messageMouseBounds;
   Timer? _semanticTimer;
   List<SemanticToken> _semanticTokens = const <SemanticToken>[];
   int _semanticRequest = 0;
@@ -594,7 +597,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   static const double _lineNumberPadding = 26;
   static const int _lineNumbersMinChars = 5;
   static const double _minGutterWidth = 40;
-  static const double _codeLensZoneHeight = 22;
   static const String _codeLensZoneIdPrefix = 'codeLens:';
 
   /// Custom row heights in use: the host's manager or one owned by this editor
@@ -956,14 +958,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       (oldWidget.controller ?? _ownedController)?.removeListener(
         _onControllerChanged,
       );
-      (oldWidget.controller ??
-              _ownedController)
-          ?.messageController
+      (oldWidget.controller ?? _ownedController)?.messageController
           .removeListener(_onMessageChanged);
+      (oldWidget.controller ?? _ownedController)?.messageController
+          .closeMessage();
       (oldWidget.controller ?? _ownedController)?.attachViewModel(null);
-      (oldWidget.controller ??
-              _ownedController)
-          ?.attachCursorHistoryScroll();
+      (oldWidget.controller ?? _ownedController)?.attachCursorHistoryScroll();
       previousController?.stopWordHighlighting();
       // Linked editing is a view contribution upstream too: switching the
       // controller ends the previous editor's session.
@@ -1004,6 +1004,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _attachCursorHistoryScroll();
       // A different model/language may have different CodeLens providers;
       // upstream `_onModelChange` re-queries the lenses for the new model.
+      _lastCodeLensEnabled = _options.codeLens;
+      _clearCodeLenses();
       _subscribeCodeLensProviderChanges();
       _scheduleCodeLenses();
     }
@@ -1102,6 +1104,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _syncBracketColorizer();
       _applyWrap();
       _createInputBridge();
+      // Lens row height/font follow the resolved editor metrics upstream
+      // (`_updateLensStyle` on fontInfo/codeLensFont* changes).
+      if (_options.codeLens) _syncCodeLensZones();
       if (previous.codeLens != _options.codeLens) {
         _lastCodeLensEnabled = _options.codeLens;
         _scheduleCodeLenses();
@@ -1121,6 +1126,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
+      if (_options.codeLens) _syncCodeLensZones();
     }
     if (controllerChanged ||
         !identical(oldWidget.focusNode, widget.focusNode)) {
@@ -1561,7 +1567,34 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// `MessageController.showMessage` / `closeMessage` notify listeners; the
   /// view rebuilds the inline message overlay from the controller state.
   void _onMessageChanged() {
+    if (!_controller.messageController.isVisible) {
+      _messageMouseBounds = null;
+    }
     if (mounted) setState(() {});
+  }
+
+  /// `MessageController` closes the message when the mouse moves outside a
+  /// band around the anchor: the first move fixes the bounds as
+  /// `[anchor.line - 3, firstMove.line + 3]`, later moves outside close it.
+  void _onMessagePointerMove(PointerEvent event) {
+    final MonacoMessageController messages = _controller.messageController;
+    if (!messages.isVisible) return;
+    final Position? position = _modelPositionAtLocal(event.localPosition);
+    if (position == null) return;
+    final Position anchor = messages.position ?? position;
+    final ({int startLine, int endLine})? bounds = _messageMouseBounds;
+    if (bounds == null) {
+      _messageMouseBounds = (
+        startLine: anchor.lineNumber - 3,
+        endLine: position.lineNumber + 3,
+      );
+      return;
+    }
+    if (position.lineNumber < bounds.startLine ||
+        position.lineNumber > bounds.endLine) {
+      _messageMouseBounds = null;
+      messages.closeMessage();
+    }
   }
 
   void _onFocusChanged() {
@@ -1678,6 +1711,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _lastCodeLensEnabled = _options.codeLens;
         _scheduleCodeLenses();
       }
+      // `_updateLensStyle`: font/line-height changes resize the lens zone.
+      if (_options.codeLens) _syncCodeLensZones();
     }
     if (change.content && change.userInitiated) {
       widget.onChanged?.call(_controller.value);
@@ -1745,6 +1780,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (change.language) {
       // Upstream `onDidChangeModelLanguage` -> `_onModelChange`, which
       // re-queries the providers selected for the new language id.
+      _clearCodeLenses();
       _scheduleCodeLenses();
     }
     if (change.content || change.language || change.options) {
@@ -5809,7 +5845,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // Cut/paste (`editor.action.clipboardCutAction` / paste). Upstream binds
     // paste/cut without a `writable` precondition and rejects the edit in the
     // cursor layer, which raises the message; match that on the key layer.
-    if (chord && !alt && (key == LogicalKeyboardKey.keyV || key == LogicalKeyboardKey.keyX)) {
+    if (chord &&
+        !alt &&
+        (key == LogicalKeyboardKey.keyV || key == LogicalKeyboardKey.keyX)) {
       _controller.reportReadOnlyEditAttempt();
       return KeyEventResult.handled;
     }
@@ -6083,7 +6121,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   ///
   /// 1:1 with upstream `CodeLensViewZone`/`CodeLensContentWidget`: a lens group
   /// starting on line `L` is a zone anchored before `L` (`afterLineNumber =
-  /// L - 1`, end-of-line column, large ordinal), `editorCodeLens` height 22 and
+  /// L - 1`, end-of-line column, large ordinal), the `_getLayoutInfo` height and
   /// `suppressMouseDown` (`ViewZoneHitPolicy.capture`). The zone reserves the
   /// row space (so lines below move down instead of being covered) and its
   /// builder draws the lens links for that line at column 1.
@@ -6097,6 +6135,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final List<ViewZoneSpec> zones = <ViewZoneSpec>[];
     if (_options.codeLens && widget.codeLensService != null) {
       final int lineCount = math.max(1, _controller.model.getLineCount());
+      final ({double fontSize, double height}) lensLayout =
+          _codeLensLayoutInfo();
       final Map<int, List<({int index, MonacoCodeLens lens})>> byLine =
           <int, List<({int index, MonacoCodeLens lens})>>{};
       for (int i = 0; i < _codeLenses.length; i++) {
@@ -6118,16 +6158,42 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           ViewZoneSpec.beforeLine(
             line,
             id: '$_codeLensZoneIdPrefix$line',
-            heightInPx: _codeLensZoneHeight,
+            heightInPx: lensLayout.height,
             kind: ViewZoneKind.codeLens,
             hitPolicy: ViewZoneHitPolicy.capture,
             builder: (BuildContext context) =>
-                _buildCodeLensZone(line, entries),
+                _buildCodeLensZone(line, entries, lensLayout),
           ),
         );
       }
     }
     _codeLensZones.setZones(zones);
+  }
+
+  /// Upstream `CodeLensContribution._getLayoutInfo`:
+  ///
+  /// ```ts
+  /// const lineHeightFactor = Math.max(1.3, lineHeight / fontSize);
+  /// let fontSize = codeLensFontSize;
+  /// if (!fontSize || fontSize < 5) { fontSize = (fontSize * .9) | 0; }
+  /// return { fontSize, codeLensHeight: (fontSize * lineHeightFactor) | 0 };
+  /// ```
+  ///
+  /// `editor.codeLensFontSize` / `editor.codeLensFontFamily` are documented
+  /// explicit exceptions (stored only), so the default `0` path applies: 90%
+  /// of `editor.fontSize`, floored, times the resolved line-height factor.
+  /// `_metrics.lineHeight` is the resolved `editor.lineHeight` (including
+  /// `0` -> golden ratio and zoom), matching `getOption(EditorOption.lineHeight)`.
+  ({double fontSize, double height}) _codeLensLayoutInfo() {
+    final double editorFontSize = _options.fontSize;
+    final double lineHeight = _metrics.lineHeight;
+    final double lineHeightFactor = math.max(1.3, lineHeight / editorFontSize);
+    final double fontSize = (editorFontSize * 0.9).floorToDouble();
+    final double height = math.max(
+      1.0,
+      (fontSize * lineHeightFactor).floorToDouble(),
+    );
+    return (fontSize: fontSize, height: height);
   }
 
   /// Builder for the zone above model [line]: one horizontal row of lens
@@ -6136,6 +6202,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Widget _buildCodeLensZone(
     int line,
     List<({int index, MonacoCodeLens lens})> entries,
+    ({double fontSize, double height}) lensLayout,
   ) {
     final Color fg = _theme.colors.foreground;
     final Color focusColor = _theme.color(
@@ -6147,7 +6214,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       elevation: 0,
       child: Container(
         key: ValueKey<String>('monaco-code-lens-band-$line'),
-        height: _codeLensZoneHeight,
+        height: lensLayout.height,
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: fg.withValues(alpha: 0.08))),
         ),
@@ -6176,7 +6243,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                               'editorCodeLens.foreground',
                               fallback: fg.withValues(alpha: 0.7),
                             ),
-                            fontSize: 11,
+                            fontFamily: _textStyle.fontFamily,
+                            fontFamilyFallback: _textStyle.fontFamilyFallback,
+                            fontSize: lensLayout.fontSize,
+                            height: lensLayout.height / lensLayout.fontSize,
                             decoration: TextDecoration.underline,
                           ),
                         ),
@@ -9077,8 +9147,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final bool fitsAbove = rowTop - gap - arrowHeight - labelHeight >= 0;
     final bool placeBelow =
         !fitsAbove &&
-        rowTop + rowHeight + gap + arrowHeight + labelHeight <=
-            viewportHeight;
+        rowTop + rowHeight + gap + arrowHeight + labelHeight <= viewportHeight;
     final double top = placeBelow
         ? rowTop + rowHeight + gap
         : math.max(0.0, rowTop - gap - arrowHeight - labelHeight);
@@ -9096,10 +9165,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
     final Color border = _theme.color(
       'inputValidation.infoBorder',
-      fallback: _theme.color(
-        'focusBorder',
-        fallback: const Color(0xFF007ACC),
-      ),
+      fallback: _theme.color('focusBorder', fallback: const Color(0xFF007ACC)),
     );
     final Widget panel = Container(
       key: const ValueKey<String>('monaco-message-overlay'),
@@ -9139,15 +9205,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         container: true,
         liveRegion: true,
         label: text,
-        child: ExcludeSemantics(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (placeBelow) arrow,
-              panel,
-              if (!placeBelow) arrow,
-            ],
+        child: IgnorePointer(
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (placeBelow) arrow,
+                panel,
+                if (!placeBelow) arrow,
+              ],
+            ),
           ),
         ),
       ),
@@ -9250,144 +9318,152 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                             child: Stack(
                               children: <Widget>[
                                 Positioned.fill(
-                                  child: DragTarget<String>(
-                                    onWillAcceptWithDetails:
-                                        (DragTargetDetails<String> details) {
-                                          if (details.data.isEmpty) {
-                                            return false;
-                                          }
-                                          if (options.readOnly) {
-                                            // A drop on a read-only editor is
-                                            // an edit attempt; upstream rejects
-                                            // the edit in the cursor layer and
-                                            // raises the read-only message.
-                                            _controller
-                                                .reportReadOnlyEditAttempt();
-                                            return false;
-                                          }
-                                          return true;
-                                        },
-                                    onAcceptWithDetails:
-                                        (DragTargetDetails<String> details) {
-                                          _controller.executeCommand(
-                                            'editor.action.dropText',
-                                            details.data,
-                                          );
-                                        },
-                                    builder:
-                                        (
-                                          BuildContext context,
-                                          List<String?> candidateData,
-                                          List<dynamic> rejectedData,
-                                        ) {
-                                          return Semantics(
-                                            key: const ValueKey<String>(
-                                              'monaco-editor-semantics',
-                                            ),
-                                            container: true,
-                                            textField: true,
-                                            multiline: true,
-                                            readOnly:
-                                                options.readOnly ||
-                                                options.domReadOnly,
-                                            value: _controller.value,
-                                            child: MonacoEditorView(
-                                              document: document,
-                                              controller: _controller,
-                                              metrics: _metrics,
-                                              textStyle: _textStyle,
-                                              colors: _theme.colors,
-                                              scrollState: _scroll,
-                                              showCurrentLine:
-                                                  options.renderLineHighlight ==
-                                                      MonacoRenderLineHighlight
-                                                          .line ||
-                                                  options.renderLineHighlight ==
-                                                      MonacoRenderLineHighlight
-                                                          .all,
-                                              cursorStyle: _editorCursorStyle(
-                                                options.cursorStyle,
+                                  child: Listener(
+                                    behavior: HitTestBehavior.translucent,
+                                    onPointerMove: _onMessagePointerMove,
+                                    onPointerHover: _onMessagePointerMove,
+                                    child: DragTarget<String>(
+                                      onWillAcceptWithDetails:
+                                          (DragTargetDetails<String> details) {
+                                            if (details.data.isEmpty) {
+                                              return false;
+                                            }
+                                            if (options.readOnly) {
+                                              // A drop on a read-only editor is
+                                              // an edit attempt; upstream rejects
+                                              // the edit in the cursor layer and
+                                              // raises the read-only message.
+                                              _controller
+                                                  .reportReadOnlyEditAttempt();
+                                              return false;
+                                            }
+                                            return true;
+                                          },
+                                      onAcceptWithDetails:
+                                          (DragTargetDetails<String> details) {
+                                            _controller.executeCommand(
+                                              'editor.action.dropText',
+                                              details.data,
+                                            );
+                                          },
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            List<String?> candidateData,
+                                            List<dynamic> rejectedData,
+                                          ) {
+                                            return Semantics(
+                                              key: const ValueKey<String>(
+                                                'monaco-editor-semantics',
                                               ),
-                                              cursorBlinking:
-                                                  _editorCursorBlinking(
-                                                    options.cursorBlinking,
-                                                  ),
-                                              cursorWidth:
-                                                  options.cursorWidth == 0
-                                                  ? 2
-                                                  : options.cursorWidth,
-                                              showIndentGuides:
-                                                  options.showIndentGuides,
-                                              tabSize: _controller.tabSize,
-                                              showScrollbars:
-                                                  options.showScrollbars,
-                                              scrollBeyondLastLine:
-                                                  options.scrollBeyondLastLine,
-                                              scrollBeyondLastColumn: options
-                                                  .scrollBeyondLastColumn,
-                                              mouseWheelScrollSensitivity: options
-                                                  .mouseWheelScrollSensitivity,
-                                              fastScrollSensitivity:
-                                                  options.fastScrollSensitivity,
-                                              scrollPredominantAxis:
-                                                  options.scrollPredominantAxis,
-                                              focusable: true,
-                                              focusNode: _focus,
-                                              autofocus: widget.autofocus,
-                                              // The editable editor subscribes to controller events itself;
-                                              // the view must not double-report selections to the host.
-                                              highlighter: widget.highlighter,
-                                              bracketColorizer:
-                                                  _bracketColorizer,
-                                              bracketColorPalette:
-                                                  _theme.bracketPalette,
-                                              viewModel: _viewModel,
-                                              lineHeights: _lineHeights,
-                                              viewZoneController:
-                                                  _mergedViewZones,
-                                              decorations: _decorations(),
-                                              showCaretWhenUnfocused: false,
-                                              onContextMenu: _showContextMenu,
-                                              rulerMarkers: _rulerMarkers(),
-                                              renderWhitespace:
-                                                  options.renderWhitespace,
-                                              whitespaceColor: _theme.color(
-                                                'editorWhitespace.foreground',
-                                                fallback: const Color(
-                                                  0x33333333,
+                                              container: true,
+                                              textField: true,
+                                              multiline: true,
+                                              readOnly:
+                                                  options.readOnly ||
+                                                  options.domReadOnly,
+                                              value: _controller.value,
+                                              child: MonacoEditorView(
+                                                document: document,
+                                                controller: _controller,
+                                                metrics: _metrics,
+                                                textStyle: _textStyle,
+                                                colors: _theme.colors,
+                                                scrollState: _scroll,
+                                                showCurrentLine:
+                                                    options.renderLineHighlight ==
+                                                        MonacoRenderLineHighlight
+                                                            .line ||
+                                                    options.renderLineHighlight ==
+                                                        MonacoRenderLineHighlight
+                                                            .all,
+                                                cursorStyle: _editorCursorStyle(
+                                                  options.cursorStyle,
                                                 ),
+                                                cursorBlinking:
+                                                    _editorCursorBlinking(
+                                                      options.cursorBlinking,
+                                                    ),
+                                                cursorWidth:
+                                                    options.cursorWidth == 0
+                                                    ? 2
+                                                    : options.cursorWidth,
+                                                showIndentGuides:
+                                                    options.showIndentGuides,
+                                                tabSize: _controller.tabSize,
+                                                showScrollbars:
+                                                    options.showScrollbars,
+                                                scrollBeyondLastLine: options
+                                                    .scrollBeyondLastLine,
+                                                scrollBeyondLastColumn: options
+                                                    .scrollBeyondLastColumn,
+                                                mouseWheelScrollSensitivity: options
+                                                    .mouseWheelScrollSensitivity,
+                                                fastScrollSensitivity: options
+                                                    .fastScrollSensitivity,
+                                                scrollPredominantAxis: options
+                                                    .scrollPredominantAxis,
+                                                focusable: true,
+                                                focusNode: _focus,
+                                                autofocus: widget.autofocus,
+                                                // The editable editor subscribes to controller events itself;
+                                                // the view must not double-report selections to the host.
+                                                highlighter: widget.highlighter,
+                                                bracketColorizer:
+                                                    _bracketColorizer,
+                                                bracketColorPalette:
+                                                    _theme.bracketPalette,
+                                                viewModel: _viewModel,
+                                                lineHeights: _lineHeights,
+                                                viewZoneController:
+                                                    _mergedViewZones,
+                                                decorations: _decorations(),
+                                                showCaretWhenUnfocused: false,
+                                                onContextMenu: _showContextMenu,
+                                                rulerMarkers: _rulerMarkers(),
+                                                renderWhitespace:
+                                                    options.renderWhitespace,
+                                                whitespaceColor: _theme.color(
+                                                  'editorWhitespace.foreground',
+                                                  fallback: const Color(
+                                                    0x33333333,
+                                                  ),
+                                                ),
+                                                onZoomChange:
+                                                    options.mouseWheelZoom
+                                                    ? _zoomBy
+                                                    : null,
+                                                onHoverPosition:
+                                                    _onHoverPosition,
+                                                onLinkActivated:
+                                                    widget.documentLinkService ==
+                                                            null &&
+                                                        widget.definitionService ==
+                                                            null
+                                                    ? null
+                                                    : _handleLinkActivated,
+                                                transformSpans:
+                                                    widget.semanticTokensService ==
+                                                        null
+                                                    ? null
+                                                    : _transformSpans,
+                                                inlayHints: _editorInlayHints(),
+                                                multiCursorModifier:
+                                                    options.multiCursorModifier,
+                                                extraKeybindings:
+                                                    <KeybindingRule>[
+                                                      ...widget
+                                                          .extraKeybindings,
+                                                      ..._monaco
+                                                          .keybindingRules,
+                                                    ],
+                                                onPreviewKeyEvent:
+                                                    _handlePreviewKeyEvent,
+                                                onMoveFocus: _moveFocus,
                                               ),
-                                              onZoomChange:
-                                                  options.mouseWheelZoom
-                                                  ? _zoomBy
-                                                  : null,
-                                              onHoverPosition: _onHoverPosition,
-                                              onLinkActivated:
-                                                  widget.documentLinkService ==
-                                                          null &&
-                                                      widget.definitionService ==
-                                                          null
-                                                  ? null
-                                                  : _handleLinkActivated,
-                                              transformSpans:
-                                                  widget.semanticTokensService ==
-                                                      null
-                                                  ? null
-                                                  : _transformSpans,
-                                              inlayHints: _editorInlayHints(),
-                                              multiCursorModifier:
-                                                  options.multiCursorModifier,
-                                              extraKeybindings:
-                                                  <KeybindingRule>[
-                                                    ...widget.extraKeybindings,
-                                                    ..._monaco.keybindingRules,
-                                                  ],
-                                              onPreviewKeyEvent:
-                                                  _handlePreviewKeyEvent,
-                                              onMoveFocus: _moveFocus,
-                                            ),
-                                          );
-                                        },
+                                            );
+                                          },
+                                    ),
                                   ),
                                 ),
                                 if (widget.contentWidgets.isNotEmpty)
@@ -9623,9 +9699,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                             'editor.placeholder.foreground',
                                             fallback: _theme.color(
                                               'editorGhostText.foreground',
-                                              fallback: _theme
-                                                  .colors
-                                                  .foreground
+                                              fallback: _theme.colors.foreground
                                                   .withValues(alpha: 0.4),
                                             ),
                                           ),
