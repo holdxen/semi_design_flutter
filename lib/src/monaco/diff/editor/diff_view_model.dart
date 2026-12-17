@@ -21,7 +21,6 @@ import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../diff.dart';
 import 'diff_theme.dart';
-import 'diff_unchanged_runs.dart';
 
 /// What a row represents.
 enum DiffRowKind {
@@ -579,14 +578,45 @@ class DiffModel {
     int context,
     int minimum,
   ) {
-    return <_UnchangedRun>[
-      for (final DiffUnchangedRun run in computeDiffUnchangedRuns(
-        rows,
-        contextLineCount: context,
-        minimumLineCount: minimum,
-      ))
-        _UnchangedRun(run.startRow, run.hiddenStartRow, run.hiddenEndRowExclusive),
-    ];
+    final List<_UnchangedRun> result = <_UnchangedRun>[];
+    int i = 0;
+    while (i < rows.length) {
+      if (rows[i].kind != DiffRowKind.unchanged) {
+        i++;
+        continue;
+      }
+      int j = i;
+      while (j < rows.length && rows[j].kind == DiffRowKind.unchanged) {
+        j++;
+      }
+      final bool atStart = i == 0;
+      final bool atEnd = j == rows.length;
+
+      // A document with no changes at all: never collapse everything.
+      if (atStart && atEnd) {
+        i = j;
+        continue;
+      }
+
+      final int hiddenStart;
+      final int hiddenEnd;
+      if (atStart) {
+        hiddenStart = i;
+        hiddenEnd = j - context;
+      } else if (atEnd) {
+        hiddenStart = i + context;
+        hiddenEnd = j;
+      } else {
+        hiddenStart = i + context;
+        hiddenEnd = j - context;
+      }
+
+      if (hiddenEnd - hiddenStart >= minimum) {
+        result.add(_UnchangedRun(i, hiddenStart, hiddenEnd));
+      }
+      i = j;
+    }
+    return result;
   }
 
   /// Builds a band, recording the source line ranges it hides.

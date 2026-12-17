@@ -892,6 +892,13 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       aliases: <String>['Toggle Block Comment', 'Block Comment'],
     ),
     _d(
+      'leaveEditorMessage',
+      '关闭编辑器消息',
+      _edit,
+      when: 'messageVisible',
+      aliases: <String>['Close Message', 'Leave Editor Message'],
+    ),
+    _d(
       'editor.action.duplicateSelection',
       '复制选区',
       _edit,

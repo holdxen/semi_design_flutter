@@ -159,7 +159,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tapping a breadcrumb expands the hidden region', (
+  testWidgets('tapping a breadcrumb reveals the hidden line from the bottom', (
     WidgetTester tester,
   ) async {
     final _FakeSymbolProvider provider = _FakeSymbolProvider(
@@ -184,14 +184,22 @@ void main() {
     );
     await tester.pump();
 
+    // Upstream `showModifiedLine(..., FromBottom)`: the symbol starts at line 6,
+    // the first hidden line is 5, so 21 of the 22 hidden rows become visible and
+    // only line 5 stays hidden. The band stays (1 unchanged line) instead of
+    // unfolding the whole run.
     expect(find.text('22 unchanged lines'), findsNothing);
+    expect(find.text('1 unchanged lines'), findsNWidgets(2));
     expect(find.text('method bar'), findsNothing);
     final List<MonacoEditorView> views = tester
         .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
         .toList();
+    // 30 rows: 4 context rows, the band, then 25 rows (line 6..30).
     expect(views[0].document.getLineCount(), 30);
     expect(views[1].document.getLineCount(), 30);
+    expect(views[1].document.getLineContent(5), '');
     expect(views[1].document.getLineContent(6), 'same 6');
+    expect(views[0].document.getLineContent(6), 'same 6');
     expect(tester.takeException(), isNull);
   });
 
@@ -232,7 +240,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tapping a deep breadcrumb expands and reveals its hidden line', (
+  testWidgets(
+    'tapping a deep breadcrumb reveals just enough rows and shows the line',
+    (
     WidgetTester tester,
   ) async {
     final List<String> unchanged = <String>[
@@ -268,14 +278,78 @@ void main() {
       find.byKey(const ValueKey<String>('diff-breadcrumb-modified-1-0')),
     );
     await tester.pump();
-    // Post-frame reveal runs after the expanded layout is measured.
     await tester.pump();
     await tester.pump();
 
+    // Hidden window is [5, 117) (112 rows). `deepFeature` starts at line 100:
+    // rows 100..116 (17 rows) are revealed, rows 5..99 (95 rows) stay hidden.
     expect(find.text('112 unchanged lines'), findsNothing);
-    expect(scroll.scrollTop, greaterThan(0));
+    expect(find.text('95 unchanged lines'), findsNWidgets(2));
+    final List<MonacoEditorView> views = tester
+        .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+        .toList();
+    // 4 context rows + band + rows 99..119 => target line 100 is row 6.
+    expect(views[0].document.getLineCount(), 26);
+    expect(views[1].document.getLineCount(), 26);
+    expect(views[0].document.getLineContent(6), 'same 100');
+    expect(views[1].document.getLineContent(6), 'same 100');
+    // The revealed line sits right below the band, already inside the viewport,
+    // so no scroll is needed (upstream only changes the hidden areas here).
+    expect(scroll.scrollTop, 0);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'tapping an original-pane breadcrumb maps the modified line to original',
+    (WidgetTester tester) async {
+      // Deleting two lines before the run shifts the modified hidden range:
+      // rows 6..23 are original lines 7..24 and modified lines 5..22.
+      final List<String> unchanged = <String>[
+        for (int i = 1; i <= 24; i++) 'u$i',
+      ];
+      final DocumentSymbolBreadcrumbsSource source =
+          DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+            // Starts inside the modified hidden range [5, 23) at line 8 and
+            // ends past it.
+            _symbol('Shifted', startLine: 8, endLine: 26, kind: 'class'),
+          ]);
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _text(<String>['a', 'D1', 'D2', ...unchanged, 'z']),
+            modifiedText: _text(<String>['a2', ...unchanged, 'z2']),
+            hideUnchangedRegions: true,
+            breadcrumbsSource: source,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('18 unchanged lines'), findsNWidgets(2));
+      expect(find.text('Shifted'), findsNWidgets(2));
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-breadcrumb-original-3-0')),
+      );
+      await tester.pump();
+
+      // Modified line 8 is u7: row 9 in the aligned rows, original line 10.
+      // Revealing from the bottom leaves rows 6..8 hidden (3 rows), so the
+      // original fold is lines 7..9 ([6, 9)) and the modified fold is lines
+      // 5..7 ([4, 7)).
+      expect(find.text('3 unchanged lines'), findsNWidgets(2));
+      final List<MonacoEditorView> views = tester
+          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+          .toList();
+      // 6 rows before the band + band + rows 9..27.
+      expect(views[0].document.getLineCount(), 26);
+      expect(views[1].document.getLineCount(), 26);
+      // Display line 8 is u7 on both panes (original line 10, modified line 8).
+      expect(views[0].document.getLineContent(8), 'u7');
+      expect(views[1].document.getLineContent(8), 'u7');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a directly supplied source works without a provider', (
     WidgetTester tester,

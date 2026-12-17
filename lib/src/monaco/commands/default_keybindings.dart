@@ -664,6 +664,16 @@ List<KeybindingRule> defaultMonacoKeybindings({
     weight: 1150,
   );
 
+  // `contrib/message/browser/messageController.ts`: Escape closes the inline
+  // message (`leaveEditorMessage`) while it is visible. Upstream weight is
+  // `EditorContrib + 30`, above the marker navigation / anchor cancel rules.
+  addWhen(
+    _c(EditorKey.escape),
+    'leaveEditorMessage',
+    'editorTextFocus && messageVisible',
+    weight: 1300,
+  );
+
   // Escape first removes secondary cursors (higher priority) and then
   // collapses the remaining selection, matching Monaco's core commands.
   addWhen(

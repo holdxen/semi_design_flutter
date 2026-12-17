@@ -4,6 +4,13 @@ import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart'
     show SemiCodeTheme;
 
+SemiCodeTheme _theme(Map<String, int> colors) =>
+    SemiCodeTheme.fromThemeColors(<String, int>{
+      'editor.background': 0xFFFFFFFF,
+      'editor.foreground': 0xFF000000,
+      ...colors,
+    });
+
 void main() {
   test('diff theme resolves Monaco diff color ids from the active theme', () {
     final SemiCodeTheme editorTheme = SemiCodeTheme.fromThemeColors(
@@ -38,5 +45,60 @@ void main() {
     expect(resolved.gutterRemoved, const Color(0x33432109));
     expect(resolved.overviewInserted, const Color(0xFF123456));
     expect(resolved.overviewRemoved, const Color(0xFF654321));
+  });
+
+  test('built-in palettes match the upstream vs / vs-dark defaults', () {
+    // `editorColors.ts`: diffEditor.unchangedRegionForeground resolves to
+    // `foreground` (#616161 light, #cccccc dark); overview keys are null and
+    // fall back to the text colours with doubled alpha.
+    expect(SemiDiffTheme.light.unchangedRegionForeground, const Color(0xFF616161));
+    expect(SemiDiffTheme.dark.unchangedRegionForeground, const Color(0xFFCCCCCC));
+    expect(SemiDiffTheme.light.unchangedRegionBackground, const Color(0xFFF3F3F3));
+    expect(SemiDiffTheme.dark.unchangedRegionBackground, const Color(0xFF252526));
+    expect(SemiDiffTheme.light.overviewInserted, const Color(0x809CCC2C));
+    expect(SemiDiffTheme.light.overviewRemoved, const Color(0x66FF0000));
+    expect(SemiDiffTheme.dark.overviewInserted, const Color(0x669CCC2C));
+    expect(SemiDiffTheme.dark.overviewRemoved, const Color(0x66FF0000));
+  });
+
+  test('a theme without diff keys falls back to the light/dark defaults', () {
+    final SemiDiffTheme light = SemiDiffTheme.of(_theme(const <String, int>{}));
+    expect(light.unchangedRegionForeground, const Color(0xFF616161));
+    expect(light.unchangedRegionBackground, const Color(0xFFF3F3F3));
+    expect(light.overviewInserted, const Color(0x809CCC2C));
+    expect(light.overviewRemoved, const Color(0x66FF0000));
+
+    final SemiDiffTheme dark = SemiDiffTheme.of(
+      _theme(<String, int>{'editor.background': 0xFF1E1E1E}),
+    );
+    expect(dark.unchangedRegionForeground, const Color(0xFFCCCCCC));
+    expect(dark.unchangedRegionBackground, const Color(0xFF252526));
+    expect(dark.overviewInserted, const Color(0x669CCC2C));
+    expect(dark.overviewRemoved, const Color(0x66FF0000));
+  });
+
+  test('overview and unchanged-region fallbacks derive from resolved colors', () {
+    // A theme that customises the text background but not the overview keys:
+    // upstream derives the overview colour from the resolved text background
+    // with `transparent(2)` (alpha * 2). `sideBar.background` feeds the
+    // unchanged-region band background when the diff key is absent.
+    final SemiDiffTheme resolved = SemiDiffTheme.of(
+      _theme(<String, int>{
+        'diffEditor.insertedTextBackground': 0x4000FF00,
+        'diffEditor.removedTextBackground': 0x200000FF,
+        'sideBar.background': 0xFFABCDEF,
+      }),
+    );
+    expect(resolved.insertedText, const Color(0x4000FF00));
+    expect(resolved.removedText, const Color(0x200000FF));
+    expect(resolved.overviewInserted, const Color(0x8000FF00));
+    expect(resolved.overviewRemoved, const Color(0x400000FF));
+    expect(resolved.unchangedRegionBackground, const Color(0xFFABCDEF));
+
+    // Doubling saturates at fully opaque.
+    final SemiDiffTheme opaque = SemiDiffTheme.of(
+      _theme(<String, int>{'diffEditor.insertedTextBackground': 0xFF00FF00}),
+    );
+    expect(opaque.overviewInserted, const Color(0xFF00FF00));
   });
 }

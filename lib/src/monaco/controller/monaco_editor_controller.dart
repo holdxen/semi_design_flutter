@@ -48,6 +48,7 @@ import 'cursor_collection.dart';
 import 'cursor_movement.dart';
 import 'editor_options.dart';
 import 'in_place_replace.dart';
+import 'read_only_message.dart';
 import 'insert_final_new_line.dart';
 import 'line_selection.dart' as line_selection;
 import 'linked_editing.dart';
@@ -180,6 +181,24 @@ abstract interface class MonacoEditorController {
   set options(MonacoEditorOptions value);
 
   bool get readOnly;
+
+  // --- Inline message / read-only message (`contrib/message`,
+  // `contrib/readOnlyMessage`) -------------------------------------------
+
+  /// Inline message state rendered by the editor view. Upstream:
+  /// `MessageController` driven by `ReadOnlyMessageController`.
+  MonacoMessageController get messageController;
+
+  /// `ICodeEditor.onDidAttemptReadOnlyEdit`: fires when an editing action or
+  /// text input is attempted on a read-only model.
+  void addAttemptReadOnlyEditListener(void Function() listener);
+  void removeAttemptReadOnlyEditListener(void Function() listener);
+
+  /// Reports a read-only edit attempt coming from the view's input layer.
+  /// No-op on a writable model. Exposed so a view can report printable key
+  /// presses, which never reach [applyTextInput] on a read-only editor (the
+  /// text input connection is closed).
+  void reportReadOnlyEditAttempt();
 
   /// Effective indentation width (detected from the document when
   /// `detectIndentation` is enabled).
@@ -738,6 +757,9 @@ class _MonacoEditorController implements MonacoEditorController {
   /// a half-finished state between buffer mutation and cursor restore.
   bool _suspendModelSync = false;
   bool _userCommandActive = false;
+  final MonacoMessageController _messageController = MonacoMessageController();
+  final List<void Function()> _attemptReadOnlyEditListeners =
+      <void Function()>[];
   SnippetSession? _snippetSession;
   String? _activeCommandId;
   String? _editGroupType;
@@ -832,6 +854,42 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   bool get readOnly => _options.readOnly;
+
+  @override
+  MonacoMessageController get messageController => _messageController;
+
+  @override
+  void addAttemptReadOnlyEditListener(void Function() listener) {
+    _attemptReadOnlyEditListeners.add(listener);
+  }
+
+  @override
+  void removeAttemptReadOnlyEditListener(void Function() listener) {
+    _attemptReadOnlyEditListeners.remove(listener);
+  }
+
+  @override
+  void reportReadOnlyEditAttempt() => _notifyAttemptReadOnlyEdit();
+
+  /// `ReadOnlyMessageController._onDidAttemptReadOnlyEdit`: shows
+  /// `editor.readOnlyMessage`, or the upstream default, at the primary cursor.
+  /// Then fires `onDidAttemptReadOnlyEdit` listeners.
+  void _notifyAttemptReadOnlyEdit() {
+    if (!_options.readOnly || _disposed) return;
+    final String? configured = _options.readOnlyMessage;
+    final String message =
+        configured != null && configured.isNotEmpty
+            ? configured
+            : kReadOnlyEditorDefaultMessage;
+    _messageController.showMessage(
+      message,
+      _cursors.primarySelection.getPosition(),
+    );
+    for (final void Function() listener
+        in List<void Function()>.of(_attemptReadOnlyEditListeners)) {
+      listener();
+    }
+  }
 
   @override
   int get tabSize => _detectedTabSize ?? _options.tabSize;
@@ -1331,6 +1389,7 @@ class _MonacoEditorController implements MonacoEditorController {
       'hasRenameProvider': hasRenameProvider,
       'LinkedEditingInputVisible': linkedEditingInputVisible,
       'markersNavigationVisible': markersNavigationVisible,
+      'messageVisible': _messageController.isVisible,
     });
   }
 
@@ -1785,7 +1844,12 @@ class _MonacoEditorController implements MonacoEditorController {
   }) {
     _checkNotDisposed();
     final String oldValue = _document.getValue();
-    if (readOnly && newText != oldValue) return false;
+    if (readOnly && newText != oldValue) {
+      // Upstream `ViewModelImpl._executeCursorEdit` fires ReadOnlyEditAttempt
+      // from `type`/`paste`/`executeEdits` on a read-only model.
+      _notifyAttemptReadOnlyEdit();
+      return false;
+    }
     final bool textChanged = newText != oldValue;
     final List<Selection> before = _cursors.selections;
     List<Selection>? after;
@@ -2766,6 +2830,13 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register('cursorUndo', (Object? _) => _cursorUndo(), allowReadOnly: true);
     _register('cursorRedo', (Object? _) => _cursorRedo(), allowReadOnly: true);
+    // `contrib/message/browser/messageController.ts`: `leaveEditorMessage`
+    // closes the inline message; Escape is bound while `messageVisible`.
+    _register(
+      'leaveEditorMessage',
+      (Object? _) => _messageController.closeMessage(),
+      allowReadOnly: true,
+    );
     if (_formattingService != null) {
       _register(
         'editor.action.formatDocument',
@@ -7538,7 +7609,14 @@ class _MonacoEditorController implements MonacoEditorController {
     _checkNotDisposed();
     final _CommandEntry? entry = _commands[id];
     if (entry == null) return false;
-    if (readOnly && !entry.allowReadOnly) return false;
+    if (readOnly && !entry.allowReadOnly) {
+      // Upstream editing actions carry the `writable` precondition, which
+      // suppresses them; editing attempts that do reach the cursor layer fire
+      // `onDidAttemptReadOnlyEdit`. Firing here covers the command path on a
+      // read-only model so the readOnlyMessage overlay appears.
+      _notifyAttemptReadOnlyEdit();
+      return false;
+    }
     _userCommandActive = true;
     final String? previousCommand = _activeCommandId;
     _activeCommandId = id;
@@ -7586,6 +7664,11 @@ class _MonacoEditorController implements MonacoEditorController {
     bool inspectTokens = false,
     bool userInitiated = false,
   }) {
+    // `MessageController` closes on cursor position change and model change.
+    if (_messageController.isVisible &&
+        (content || selection || options || language)) {
+      _messageController.closeMessage();
+    }
     if (!content &&
         !selection &&
         !options &&
@@ -7672,6 +7755,8 @@ class _MonacoEditorController implements MonacoEditorController {
     _listeners.clear();
     _commands.clear();
     _customMetadata.clear();
+    _attemptReadOnlyEditListeners.clear();
+    _messageController.dispose();
     _document.removeContentListener(_documentListener);
     if (_ownsDocument) _document.dispose();
   }

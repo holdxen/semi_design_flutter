@@ -7,6 +7,15 @@
 //   diffEditor.insertedLineBackground  rgba(155, 185, 85, .2)
 //   diffEditor.removedLineBackground   rgba(255, 0, 0, .2)
 //   diffEditor.diagonalFill            #cccccc33 (dark) / #22222233 (light)
+//   diffEditor.unchangedRegionBackground            sideBar.background
+//   diffEditor.unchangedRegionForeground            foreground
+//   diffEditorOverview.insertedForeground           null; falls back to
+//                                                   insertedTextBackground * 2 alpha
+//   diffEditorOverview.removedForeground            null; falls back to
+//                                                   removedTextBackground * 2 alpha
+//   diffEditorGutter.*                              null; falls back to the line colour
+//   diffEditor.border                               null in vs/vs-dark; hc themes use
+//                                                   contrastBorder
 //
 // The line/text colours keep their alpha so the glyphs stay readable.
 
@@ -77,9 +86,11 @@ class SemiDiffTheme {
     gutterInserted: Color(0x339BB955),
     gutterRemoved: Color(0x33FF0000),
     unchangedRegionBackground: Color(0xFFF3F3F3),
-    unchangedRegionForeground: Color(0xFF333333),
-    overviewInserted: Color(0xFF4CAF50),
-    overviewRemoved: Color(0xFFF44336),
+    unchangedRegionForeground: Color(0xFF616161),
+    // Upstream falls back to `diffEditor.insertedTextBackground` /
+    // `removedTextBackground` with `transparent(2)` (alpha * 2).
+    overviewInserted: Color(0x809CCC2C),
+    overviewRemoved: Color(0x66FF0000),
     border: Color(0xFFE0E0E0),
   );
 
@@ -94,8 +105,8 @@ class SemiDiffTheme {
     gutterRemoved: Color(0x33FF0000),
     unchangedRegionBackground: Color(0xFF252526),
     unchangedRegionForeground: Color(0xFFCCCCCC),
-    overviewInserted: Color(0xFF6A9955),
-    overviewRemoved: Color(0xFFF48771),
+    overviewInserted: Color(0x669CCC2C),
+    overviewRemoved: Color(0x66FF0000),
     border: Color(0xFF2A2A2A),
   );
 
@@ -105,11 +116,24 @@ class SemiDiffTheme {
     final SemiDiffTheme base =
         theme.colors.background.computeLuminance() < 0.5 ? dark : light;
     Color c(String key, Color fallback) => theme.color(key, fallback: fallback);
+    final Color insertedText = c(
+      'diffEditor.insertedTextBackground',
+      base.insertedText,
+    );
+    final Color removedText = c(
+      'diffEditor.removedTextBackground',
+      base.removedText,
+    );
+    // `Color.transparent(factor)` in upstream multiplies alpha by `factor`; the
+    // overview ruler falls back to the text background colour doubled.
+    Color doubledAlpha(Color color) => color.withValues(
+      alpha: (color.a * 2).clamp(0.0, 1.0).toDouble(),
+    );
     return SemiDiffTheme(
       insertedLine: c('diffEditor.insertedLineBackground', base.insertedLine),
       removedLine: c('diffEditor.removedLineBackground', base.removedLine),
-      insertedText: c('diffEditor.insertedTextBackground', base.insertedText),
-      removedText: c('diffEditor.removedTextBackground', base.removedText),
+      insertedText: insertedText,
+      removedText: removedText,
       diagonalFill: c('diffEditor.diagonalFill', base.diagonalFill),
       gutterInserted: c(
         'diffEditorGutter.insertedLineBackground',
@@ -121,7 +145,7 @@ class SemiDiffTheme {
       ),
       unchangedRegionBackground: c(
         'diffEditor.unchangedRegionBackground',
-        base.unchangedRegionBackground,
+        c('sideBar.background', base.unchangedRegionBackground),
       ),
       unchangedRegionForeground: c(
         'diffEditor.unchangedRegionForeground',
@@ -129,11 +153,11 @@ class SemiDiffTheme {
       ),
       overviewInserted: c(
         'diffEditorOverview.insertedForeground',
-        base.overviewInserted,
+        doubledAlpha(insertedText),
       ),
       overviewRemoved: c(
         'diffEditorOverview.removedForeground',
-        base.overviewRemoved,
+        doubledAlpha(removedText),
       ),
       border: c('diffEditor.border', base.border),
     );

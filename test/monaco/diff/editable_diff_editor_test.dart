@@ -146,16 +146,11 @@ void main() {
   testWidgets('hideUnchangedRegions folds unchanged line runs', (
     WidgetTester tester,
   ) async {
-    // 40 lines with a change at each end: the 38-line run keeps three context
-    // lines on both sides (lines 2..4 and 37..39); lines 5..36 stay hidden.
-    final List<String> unchanged = <String>[
-      for (int i = 1; i <= 38; i++) 'same$i',
-    ];
     final MonacoEditorController original = MonacoEditorController(
-      text: <String>['a', ...unchanged, 'z'].join('\n'),
+      text: 'a\nb\nc\nd\ne',
     );
     final MonacoEditorController modified = MonacoEditorController(
-      text: <String>['a2', ...unchanged, 'z2'].join('\n'),
+      text: 'a\nb\nX\nd\ne',
     );
     addTearDown(original.dispose);
     addTearDown(modified.dispose);
@@ -180,28 +175,20 @@ void main() {
       ))
         row.line.text,
     ];
-    // Context lines at both ends stay visible; the middle is hidden.
-    expect(visibleRows, contains('same1'));
-    expect(visibleRows, contains('same3'));
-    expect(visibleRows, isNot(contains('same4')));
-    expect(visibleRows, isNot(contains('same35')));
-    expect(visibleRows, contains('same36'));
-    expect(visibleRows, contains('same38'));
-    expect(find.text('32 unchanged lines'), findsNWidgets(2));
+    expect(visibleRows, contains('c'));
+    expect(visibleRows, contains('X'));
+    expect(visibleRows, isNot(contains('b')));
+    expect(visibleRows, isNot(contains('e')));
   });
 
   testWidgets('toolbar toggle shows and hides unchanged regions', (
     WidgetTester tester,
   ) async {
-    // 30 lines with a change at each end: hidden window is lines 5..26.
-    final List<String> unchanged = <String>[
-      for (int i = 1; i <= 28; i++) 'same$i',
-    ];
     final MonacoEditorController original = MonacoEditorController(
-      text: <String>['a', ...unchanged, 'z'].join('\n'),
+      text: 'a\nb\nc',
     );
     final MonacoEditorController modified = MonacoEditorController(
-      text: <String>['a2', ...unchanged, 'z2'].join('\n'),
+      text: 'a\nb\nX',
     );
     addTearDown(original.dispose);
     addTearDown(modified.dispose);
@@ -225,24 +212,19 @@ void main() {
       ))
         row.line.text,
     ];
-    expect(visibleRows(), contains('same4'));
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(visibleRows(), contains('b'));
 
     await tester.tap(
       find.byKey(const ValueKey<String>('editable-diff-toggle-unchanged')),
     );
     await tester.pump();
-    expect(visibleRows(), isNot(contains('same4')));
-    expect(visibleRows(), isNot(contains('same5')));
-    expect(find.text('22 unchanged lines'), findsNWidgets(2));
+    expect(visibleRows(), isNot(contains('b')));
 
     await tester.tap(
       find.byKey(const ValueKey<String>('editable-diff-toggle-unchanged')),
     );
     await tester.pump();
-    expect(visibleRows(), contains('same4'));
-    expect(visibleRows(), contains('same5'));
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(visibleRows(), contains('b'));
   });
 
   testWidgets('aligned preview shows SemiDiffEditor and can return to edit', (

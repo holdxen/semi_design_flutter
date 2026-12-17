@@ -469,41 +469,67 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         });
   }
 
-  /// 1:1-ish with `_revealModifiedHiddenLine`: expand the region that hides the
-  /// symbol and scroll its start line into view.
+  /// 1:1 with upstream breadcrumb reveal: clicking a breadcrumb calls
+  /// `ensureModifiedLineIsVisible(line, RevealPreference.FromBottom)`, which
+  /// runs `UnchangedRegion.showModifiedLine` and therefore reveals just enough
+  /// hidden rows from the bottom of the region to show the target line.
   ///
-  /// The simplified collapse model only supports "expand the whole run" (no
-  /// partial reveal of the top or bottom of a hidden region), so clicking a
-  /// breadcrumb unfolds the run. The modified line is used for row lookup on
-  /// both panes because the breadcrumbs always come from the modified outline.
-  void _revealBreadcrumb(DiffCollapsedBand band, DiffBreadcrumbItem item) {
+  /// The breadcrumb item is in modified coordinates (the outline is always the
+  /// modified one). `k` is the item's offset inside the *currently hidden*
+  /// modified range; rows `k..hiddenCount-1` become visible, the rows before
+  /// `k` stay collapsed and the band stays visible until the whole window is
+  /// consumed. The original pane maps the same row offset to its paired
+  /// original range, so both panes keep the same hidden row count.
+  void _revealBreadcrumb(
+    DiffCollapsedBand band,
+    DiffBreadcrumbItem item, {
+    required bool originalPane,
+  }) {
+    final LineRange? modifiedHidden = band.hiddenModifiedRange;
+    if (modifiedHidden == null || band.hiddenLineCount <= 0) return;
+    final int hiddenCount = band.hiddenLineCount;
+    final int k = (item.startLineNumber - modifiedHidden.startLineNumber).clamp(
+      0,
+      hiddenCount - 1,
+    );
+    final int baseCount =
+        band.revealedTop + hiddenCount + band.revealedBottom;
+    final int top = band.revealedTop;
+    final int bottom = band.revealedBottom + (hiddenCount - k);
     setState(() {
-      _expanded.add(band.expandId);
-      _revealed.remove(band.expandId);
+      if (top + bottom >= baseCount) {
+        _expanded.add(band.expandId);
+        _revealed.remove(band.expandId);
+      } else {
+        _revealed[band.expandId] = DiffCollapseReveal(
+          top: top,
+          bottom: bottom,
+        );
+      }
       _applyRender();
     });
+    final LineRange? originalHidden = band.hiddenOriginalRange;
+    final int targetOriginalLine =
+        originalHidden != null && originalHidden.length == modifiedHidden.length
+        ? originalHidden.startLineNumber + k
+        : modifiedHidden.startLineNumber + k;
     final List<DiffRow> rows = widget.renderSideBySide
         ? (_sideRender?.rows ?? const <DiffRow>[])
         : (_unifiedRender?.rows ?? const <DiffRow>[]);
     int targetRow = -1;
     for (int i = 0; i < rows.length; i++) {
-      if (rows[i].modifiedLine == item.startLineNumber) {
+      final bool matches = originalPane && widget.renderSideBySide
+          ? rows[i].originalLine == targetOriginalLine
+          : rows[i].modifiedLine == item.startLineNumber;
+      if (matches) {
         targetRow = i;
         break;
       }
     }
-    if (targetRow < 0) {
-      for (int i = 0; i < rows.length; i++) {
-        if (rows[i].originalLine == item.startLineNumber) {
-          targetRow = i;
-          break;
-        }
-      }
-    }
     if (targetRow < 0) return;
     final int displayLine = targetRow + 1;
-    // Reveal after layout so scroll metrics reflect the expanded content
-    // height; otherwise the clamp uses the pre-expansion maximum.
+    // Reveal after layout so scroll metrics reflect the new content height;
+    // otherwise the clamp uses the pre-reveal maximum.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _scroll.revealLineMinimal(displayLine, _metrics);
@@ -545,7 +571,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               onRevealBelow: (DiffCollapsedBand band) =>
                   _revealMore(band, above: false),
               breadcrumbsSource: _breadcrumbs,
-              onBreadcrumbTap: _revealBreadcrumb,
+              onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+                  _revealBreadcrumb(band, item, originalPane: true),
               isOriginal: true,
               theme: diffTheme,
               showLineNumbers: widget.showLineNumbers,
@@ -573,7 +600,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               onRevealBelow: (DiffCollapsedBand band) =>
                   _revealMore(band, above: false),
               breadcrumbsSource: _breadcrumbs,
-              onBreadcrumbTap: _revealBreadcrumb,
+              onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+                  _revealBreadcrumb(band, item, originalPane: false),
               isOriginal: false,
               theme: diffTheme,
               showLineNumbers: widget.showLineNumbers,
@@ -623,7 +651,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               onRevealBelow: (DiffCollapsedBand band) =>
                   _revealMore(band, above: false),
               breadcrumbsSource: _breadcrumbs,
-              onBreadcrumbTap: _revealBreadcrumb,
+              onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+                  _revealBreadcrumb(band, item, originalPane: false),
               isOriginal: true,
               unified: true,
               sideLabel: 'unified',
