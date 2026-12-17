@@ -19,6 +19,8 @@
 | `SemiDiffEditor` | 已支持 | 只读并排/内联 diff，含 spacer 对齐、折叠未变更区、hunk 概览。 |
 | ~~`EditableDiffEditor`~~ | 已移除 | 上游没有独立的 editable diff 组件：`DiffEditorWidget` 通过 `readOnly` / `originalEditable` 控制可编辑性。移植侧只保留只读 `SemiDiffEditor`。 |
 
+> **Diff editor 维护约定（2026-12-17，维护者决定）**：上游没有 `EditableDiffEditor`，可编辑性只是 `DiffEditorWidget` 的 `readOnly` / `originalEditable` 选项；该组件已移除。后续 diff editor 只更新维护 `SemiDiffEditor`，不再新增独立 diff widget；除非上游确有其他独立组件（目前为 `EmbeddedDiffEditorWidget` 与 `MultiDiffEditorWidget`）并被移植。若将来需要 editable diff，应作为 `SemiDiffEditor` 的选项实现。
+
 受控/非受控约定：
 
 - 传 `controller` 时由外部拥有，Widget 不 dispose；`text` 与 `controller` 互斥（assert）。

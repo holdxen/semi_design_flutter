@@ -46,7 +46,7 @@
 | CodeLens | 已支持（有例外） | resolveCodeLens；顶部 lens 条展示，未实现按行 view zone |
 | 文档颜色/链接 | 部分 | 色块+下划线、链接 tooltip/悬停高亮；取色器为 §8 例外 |
 | InlineCompletion | 部分 | range/filterText/部分接受；只取第一项、无多候选循环、ghost text 不参与折行/行高（U10）；IME 组合输入未单独覆盖 |
-| Diff | 部分 | 只读 SemiDiffEditor 完整；可编辑 diff 组件已移除（上游无对应组件，上游用 `readOnly`/`originalEditable` 选项） |
+| Diff | 部分 | 只读 SemiDiffEditor 完整；可编辑 diff 组件已按维护者决定移除（上游无对应组件，上游用 `readOnly`/`originalEditable` 选项）；此后只维护 SemiDiffEditor |
 | 折叠/括号 | 部分 | gutter 折叠控件、宿主 `foldingRegions`；无内置折叠 provider；括号匹配高亮/彩虹着色 |
 | 选项体系 | 部分 | 180 上游 key：43 implemented、15 partial、122 exceptions；另 7 模型/派生 key：4 implemented、3 exceptions；窄化实现与剩余差距在 `options_matrix.md` 标注（复核 O5） |
 | 公开 API / standalone | 部分 | barrel、controller、widgets、语言服务、38 导出 facade、API smoke；facade 与 widget/controller 连通性、Editor/Model 命令式 API 缺口（O1–O3）；`createWebWorker`/`colorizeElement` 显式 UnsupportedError |

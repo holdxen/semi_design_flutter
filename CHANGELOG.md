@@ -2,7 +2,8 @@
 
 ### Monaco editor module
 
-- 移除 `EditableDiffEditor` 及其导出、example `editableDiff` 页与相关测试。上游只有 `DiffEditorWidget`（可编辑性由 `readOnly` / `originalEditable` 选项控制），不存在独立的 editable diff 组件；该名字是移植侧自造的。
+- 按维护者决定移除 `EditableDiffEditor` 及其导出、example `editableDiff` 页与相关测试。上游只有 `DiffEditorWidget`（可编辑性由 `readOnly` / `originalEditable` 选项控制），不存在独立的 editable diff 组件；该名字是移植侧自造的。
+- 维护约定：diff editor 以后只更新维护 `SemiDiffEditor`，不再新增独立 diff widget；只有上游确实存在其他独立组件（`EmbeddedDiffEditorWidget` / `MultiDiffEditorWidget`）时才按上游名字新增。将来若需要 editable diff，作为 `SemiDiffEditor` 的 `readOnly` / `originalEditable` 选项实现。
 - 影响：`MonacoDiffEditor.goToDiff` / `accessibleDiffViewerNext` 依赖宿主 widget 注册对应命令，内置实现随组件一起移除；`revealFirstDiff` 需通过 `modifiedHandle` 定位；`renderMarginRevertIcon` 选项目前无消费方（inert）。
 
 ## 0.1.0 — 2026-12-16

@@ -67,7 +67,7 @@ controller.options = options;
 
 ## 4. Diff 迁移
 
-- `EditableDiffEditor` 已移除（上游无此组件）；上游的可编辑 diff 是 `DiffEditorWidget` + `readOnly: false` / `originalEditable: true`，移植侧目前只提供只读 `SemiDiffEditor`。
+- `EditableDiffEditor` 已按维护者决定移除（上游无此组件）；上游的可编辑 diff 是 `DiffEditorWidget` + `readOnly: false` / `originalEditable: true`，移植侧目前只提供只读 `SemiDiffEditor`。维护约定：以后只更新维护 `SemiDiffEditor`；只有上游确有其他独立 diff 组件（`EmbeddedDiffEditorWidget` / `MultiDiffEditorWidget`）时才新增。
 - `hideUnchangedRegions` 仍通过折叠简化实现；编辑态 spacer 行、块内联控件尚未实现（§8 C 类）。
 - 如宿主自己绘制行内按钮，请勿假设按钮与源码首列重叠。
 
