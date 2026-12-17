@@ -30,7 +30,7 @@ void main() {
     expect(identical(js, ts), isTrue);
   });
 
-  test('brackets match the upstream ${} + {} + [] + () list', () {
+  test('brackets match the upstream template + brace + bracket + paren list', () {
     final List<String> opens = js!
         .brackets
         .map((CharacterPair pair) => pair.open)
@@ -77,8 +77,9 @@ void main() {
     expect(js!.comments!.lineComment, '//');
     expect(js.comments!.blockComment!.start, '/*');
     expect(js.comments!.blockComment!.end, '*/');
-    final RegExp unIndented =
-        RegExp(js.indentationRules!.unIndentedLinePattern);
+    final String unIndentedPattern =
+        js.indentationRules!.unIndentedLinePattern!;
+    final RegExp unIndented = RegExp(unIndentedPattern);
     expect(unIndented.hasMatch(' * comment'), isTrue);
     expect(unIndented.hasMatch(' */'), isTrue);
     expect(unIndented.hasMatch('code'), isFalse);
