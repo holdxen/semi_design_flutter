@@ -959,15 +959,18 @@ class CssParser {
     switch (kind) {
       case CssAtRuleKind.media:
         if (preludeTokens.isEmpty) {
-          if (_current.type == CssTokenType.curlyL) {
-            _emitError(CssErrorCode.mediaQueryExpected, _current);
-          }
+          // Upstream reports `media query expected` at `{`, `;` or EOF.
+          _emitError(CssErrorCode.mediaQueryExpected, _current);
           atRule.prelude = null;
         } else {
           atRule.prelude = _parseMediaPrelude(preludeTokens);
           atRule.addChild(atRule.prelude!);
         }
       case CssAtRuleKind.keyframes:
+        if (preludeTokens.isEmpty) {
+          // Upstream reports `identifier expected` at the block/semicolon/EOF.
+          _emitError(CssErrorCode.identifierExpected, _current);
+        }
         final CssToken? ident = preludeTokens
             .where((CssToken t) => t.type == CssTokenType.ident)
             .cast<CssToken?>()
@@ -1003,6 +1006,25 @@ class CssParser {
           atRule.prelude = _parseGenericPrelude(preludeTokens);
           if (atRule.prelude != null) atRule.addChild(atRule.prelude!);
         }
+    }
+
+    // Blocks that require a `{ ... }` body upstream: missing `{` reports
+    // `css-lcurlyexpected` at the current token (`;`, EOF, ...). `@layer` and
+    // unknown at-rules may be statements and are exempt.
+    const Set<CssAtRuleKind> blockRequired = <CssAtRuleKind>{
+      CssAtRuleKind.media,
+      CssAtRuleKind.supports,
+      CssAtRuleKind.keyframes,
+      CssAtRuleKind.fontFace,
+      CssAtRuleKind.page,
+      CssAtRuleKind.container,
+      CssAtRuleKind.property,
+      CssAtRuleKind.viewport,
+      CssAtRuleKind.document,
+    };
+    if (blockRequired.contains(kind) &&
+        _current.type != CssTokenType.curlyL) {
+      _emitError(CssErrorCode.leftCurlyExpected, _current);
     }
 
     if (_current.type == CssTokenType.curlyL) {

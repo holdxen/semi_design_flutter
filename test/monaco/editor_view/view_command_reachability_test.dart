@@ -48,13 +48,15 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 Widget _host(Widget child, {double width = 500, double height = 300}) =>
-    Directionality(
-      textDirection: TextDirection.ltr,
-      child: MediaQuery(
-        data: const MediaQueryData(),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(width: width, height: height, child: child),
+    MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: width, height: height, child: child),
+          ),
         ),
       ),
     );
@@ -281,10 +283,11 @@ void main() {
       await tester.pump();
       expect(_rowCount(tester), 3);
 
-      // Unfold only the outer region: nested 2..3 stays collapsed.
+      // Unfold only the outer region: nested 2..3 stays collapsed (it hides
+      // line 3 but keeps its own head on line 2).
       expect(controller.executeCommand('editor.unfold'), isTrue);
       await tester.pump();
-      expect(_rowCount(tester), 4, reason: 'line 3 stays hidden by 2..3');
+      expect(_rowCount(tester), 5, reason: 'line 3 stays hidden by 2..3');
 
       expect(controller.executeCommand('editor.unfoldRecursively'), isTrue);
       await tester.pump();
@@ -327,7 +330,6 @@ void main() {
       WidgetTester tester,
     ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final FocusNode focus = FocusNode();
       controller = MonacoEditorController(text: 'a\nb\nc\nd\ne\nf');
       addTearDown(controller.dispose);
@@ -353,6 +355,7 @@ void main() {
       await _sendChord(tester, modifier: LogicalKeyboardKey.controlLeft, key: LogicalKeyboardKey.keyL);
       await tester.pump();
       expect(_rowCount(tester), 3);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     test('default keymap resolves fold chords and labels', () {

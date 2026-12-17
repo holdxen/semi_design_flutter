@@ -206,6 +206,16 @@ a {
   ['top_level_declaration', 'color: red;'],
   ['unclosed_media', '@media screen and (max-width: 600px) {\n  a { color: red; }\n'],
   ['crlf_unknown_property', 'a {\r\n  color: #ffffff;\r\n  colr: red;\r\n}\r\n'],
+  ['media_statement_no_block', '@media screen;'],
+  ['media_empty_statement', '@media;'],
+  ['media_empty_eof', '@media'],
+  ['font_face_no_block', '@font-face;'],
+  ['keyframes_missing_name', '@keyframes {}'],
+  ['empty_rule_with_comment', 'a { /* c */ }'],
+  ['background_not_duplicate', 'a { background: red; background: blue; }'],
+  ['duplicate_with_dash_value', 'a { color: -webkit-foo; color: red; }'],
+  ['empty_media_block', '@media screen { }'],
+  ['keyframes_percentage_selectors', '@keyframes x { 0%, 100% { left: 0; } 50% { left: 10px; } }'],
 ];
 
 const SYMBOL_CASES = [

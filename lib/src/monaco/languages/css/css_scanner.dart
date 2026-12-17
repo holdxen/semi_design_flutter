@@ -235,8 +235,16 @@ class CssScanner {
       if (code == 0x23 /* # */) {
         final int start = i;
         int j = i + 1;
-        while (j < length && _isNameChar(text.codeUnitAt(j))) {
-          j++;
+        while (j < length) {
+          final int c = text.codeUnitAt(j);
+          if (_isNameChar(c)) {
+            j++;
+          } else if (c == 0x5C /* \ */) {
+            // Escapes are allowed in hash tokens (`#a\000062`).
+            j = _scanIdent(j);
+          } else {
+            break;
+          }
         }
         if (j > i + 1) {
           emit(CssTokenType.hash, start, j, ws: hadWhitespace);

@@ -166,6 +166,49 @@ void main() {
     });
   });
 
+  group('documented lint gaps (unimplemented upstream rules)', () {
+    test('vendorPrefix warning is not emitted', () {
+      // Upstream emits `vendorPrefix` for `-webkit-transform` without the
+      // standard property; that lint rule is documented as unimplemented in
+      // `css_diagnostics.dart`, so this slice reports no diagnostic.
+      const CssDiagnosticsOptions options = CssDiagnosticsOptions(
+        lint: CssLintOptions(vendorPrefix: CssLintSeverity.warning),
+      );
+      expect(
+        service.validate('a { -webkit-transform: none; }', options: options),
+        isEmpty,
+      );
+    });
+
+    test('unimplemented rules stay silent even when set to warning/error', () {
+      const CssDiagnosticsOptions options = CssDiagnosticsOptions(
+        lint: CssLintOptions(
+          boxModel: CssLintSeverity.error,
+          important: CssLintSeverity.error,
+          idSelector: CssLintSeverity.error,
+          universalSelector: CssLintSeverity.error,
+        ),
+      );
+      final List<CssDiagnostic> diagnostics = service.validate(
+        'div#id * { width: 10px; padding: 1px; color: red !important; }',
+        options: options,
+      );
+      // Only unknown-property style diagnostics could fire here; none of the
+      // unimplemented rules do.
+      expect(
+        diagnostics.where(
+          (CssDiagnostic d) => const <String>{
+            'boxModel',
+            'important',
+            'idSelector',
+            'universalSelector',
+          }.contains(d.code),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   group('markers', () {
     test('validateMarkers keeps string codes and 1-based ranges', () {
       final List<MarkerData> markers = service.validateMarkers('a { colr: red; }');

@@ -469,6 +469,134 @@
           "source": "css"
         }
       ]
+    },
+    {
+      "name": "media_statement_no_block",
+      "text": "@media screen;",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "media_empty_statement",
+      "text": "@media;",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "media query expected",
+          "code": "css-mediaqueryexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "media_empty_eof",
+      "text": "@media",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            7
+          ],
+          "severity": "error",
+          "message": "media query expected",
+          "code": "css-mediaqueryexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "font_face_no_block",
+      "text": "@font-face;",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "keyframes_missing_name",
+      "text": "@keyframes {}",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "identifier expected",
+          "code": "css-identifierexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "empty_rule_with_comment",
+      "text": "a { /* c */ }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Do not use empty rulesets",
+          "code": "emptyRules",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "background_not_duplicate",
+      "text": "a { background: red; background: blue; }",
+      "diagnostics": []
+    },
+    {
+      "name": "duplicate_with_dash_value",
+      "text": "a { color: -webkit-foo; color: red; }",
+      "diagnostics": []
+    },
+    {
+      "name": "empty_media_block",
+      "text": "@media screen { }",
+      "diagnostics": []
+    },
+    {
+      "name": "keyframes_percentage_selectors",
+      "text": "@keyframes x { 0%, 100% { left: 0; } 50% { left: 10px; } }",
+      "diagnostics": []
     }
   ],
   "formatting": [
