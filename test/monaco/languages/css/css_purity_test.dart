@@ -41,6 +41,8 @@ const List<String> _expectedFiles = <String>[
   'css_hover.dart',
   'css_language_metadata.dart',
   'css_language_service.dart',
+  'css_navigation.dart',
+  'css_navigation_ast.dart',
   'css_parser.dart',
   'css_provider_bindings.dart',
   'css_scanner.dart',

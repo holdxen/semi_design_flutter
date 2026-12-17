@@ -146,7 +146,7 @@ void main() {
   });
 
   group('E3 surrounding pairs', () {
-    test('language surroundingPairs are used for surround (fallback to autoClosingPairs)', () {
+    test('language surroundingPairs are used for surround (explicit empty stays empty)', () {
       final LanguageConfigurationRegistry registry =
           LanguageConfigurationRegistry()..register(
             'custom',
@@ -186,9 +186,10 @@ void main() {
         languageConfigurations: fallbackRegistry,
       );
       addTearDown(fallback.dispose);
-      expect(fallback.surroundingPairs, <CharacterPair>[
-        const CharacterPair('(', ')'),
-      ]);
+      // Upstream `CharacterPairSupport`: `config.surroundingPairs || this._autoClosingPairs`
+      // — an explicitly empty array is truthy in JS, so it is kept as-is
+      // (unlike an undefined `surroundingPairs`, which falls back).
+      expect(fallback.surroundingPairs, isEmpty);
     });
 
     test('whitespace-only and quote-over-quote selections are rejected', () {

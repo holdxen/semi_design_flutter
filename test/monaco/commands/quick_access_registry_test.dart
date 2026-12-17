@@ -3,7 +3,7 @@
 // Derived from `src/vs/platform/quickinput/common/quickAccess.ts`
 // (`QuickAccessRegistry`) and the providers Monaco standalone registers:
 // `standaloneHelpQuickAccess.ts` (default provider, help entry "Show all Quick
-// Access Providers"), `standaloneGotoLineQuickAccess.ts` (`:`),
+// Access Providers"), `standaloneGotoLineQuickAccess.ts` (`:` and `::`),
 // `standaloneGotoSymbolQuickAccess.ts` (`@`) and
 // `standaloneCommandsQuickAccess.ts` (`>`).
 import 'package:flutter_test/flutter_test.dart';
@@ -25,9 +25,11 @@ void main() {
           QuickAccessRegistry.standalone.providers(
             ContextKeyService(<String, Object?>{'editorHasDocumentSymbolProvider': true}),
           );
+      // Upstream sorts providers by decreasing prefix length
+      // (`registerQuickAccessProvider`), so `::` comes before `:`.
       expect(
         providers.map((QuickAccessProviderDescriptor p) => p.prefix).toList(),
-        <String>['', ':', '@', '>'],
+        <String>['', '::', ':', '@', '>'],
       );
       final QuickAccessHelpPick commands = QuickAccessRegistry.standalone
           .helpPicks()
@@ -44,6 +46,14 @@ void main() {
           .helpPicks()
           .singleWhere((QuickAccessHelpPick p) => p.prefix == ':');
       expect(gotoLine.commandId, 'editor.action.gotoLine');
+      // `standaloneGotoLineQuickAccess.ts` registers the same provider again
+      // for `GO_TO_OFFSET_PREFIX` (`::`) with `GotoOffsetAction`.
+      final QuickAccessHelpPick gotoOffset = QuickAccessRegistry.standalone
+          .helpPicks()
+          .singleWhere((QuickAccessHelpPick p) => p.prefix == '::');
+      expect(gotoOffset.commandId, 'editor.action.gotoOffset');
+      expect(gotoOffset.description, '转到偏移…');
+      expect(gotoOffset.label, '::');
     });
 
     test('help picks are sorted by prefix (default first)', () {
@@ -57,7 +67,7 @@ void main() {
       // Port adaptation: upstream sorts with `String.localeCompare` (ICU
       // collation), which orders ':' < '@' < '>'; Dart has no localeCompare,
       // so the registry sorts by code units (':' < '>' < '@').
-      expect(prefixes, <String>['', ':', '>', '@']);
+      expect(prefixes, <String>['', ':', '::', '>', '@']);
     });
 
     test('the @ provider honours its when expression', () {
@@ -70,7 +80,7 @@ void main() {
       );
       expect(
         registry.providers(withoutSymbols).map((QuickAccessProviderDescriptor p) => p.prefix),
-        <String>['', ':', '>'],
+        <String>['', '::', ':', '>'],
       );
       expect(
         registry.providerForValue('@line', withoutSymbols)?.prefix,
@@ -89,6 +99,8 @@ void main() {
       expect(registry.providerForValue('>')?.prefix, '>');
       expect(registry.providerForValue('>undo')?.prefix, '>');
       expect(registry.providerForValue(':12:3')?.prefix, ':');
+      expect(registry.providerForValue('::12')?.prefix, '::');
+      expect(registry.providerForValue('::')?.prefix, '::');
       final ContextKeyService context = ContextKeyService(
         <String, Object?>{'editorHasDocumentSymbolProvider': true},
       );

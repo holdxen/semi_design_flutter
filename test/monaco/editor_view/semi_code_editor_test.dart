@@ -3745,7 +3745,9 @@ void main() {
       reason: 'hover must stay open while the pointer is over it',
     );
     await tester.sendEventToBinding(pointer.hover(const Offset(1, 1)));
-    await tester.pump(const Duration(milliseconds: 250));
+    // `editor.hover.hidingDelay` defaults to 300 ms (upstream `EditorHover`),
+    // so the hover stays visible during the grace period and hides after it.
+    await tester.pump(const Duration(milliseconds: 350));
     expect(hoverFinder, findsNothing);
   });
 

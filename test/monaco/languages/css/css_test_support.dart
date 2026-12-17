@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:semi_design_flutter/src/monaco/languages/css/css.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 /// Loads the captured upstream reference JSON.
@@ -294,5 +295,67 @@ Object? hoverToJson(CssHover? hover) {
   return <String, dynamic>{
     'contents': contents,
     'range': hover.range == null ? null : rangeList(hover.range!),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Navigation (definition / references / highlights / rename).
+// ---------------------------------------------------------------------------
+
+/// The literal replacement used by the captured `doRename` cases.
+const String navigationRenameTo = 'renamedName';
+
+/// Navigation fixtures from the upstream reference (`navigation`).
+List<Map<String, dynamic>> referenceNavigationCases() {
+  return (loadUpstreamCssReference()['navigation'] as List<dynamic>)
+      .cast<Map<String, dynamic>>();
+}
+
+/// Looks up one named navigation fixture, failing with a clear message.
+Map<String, dynamic> referenceNavigationCase(String name) {
+  for (final Map<String, dynamic> entry in referenceNavigationCases()) {
+    if (entry['name'] == name) return entry;
+  }
+  throw StateError('navigation reference case "$name" not found');
+}
+
+/// Serializes all navigation results at [position] to the upstream reference
+/// shape (1-based ranges, upstream highlight kind numbers, `RENAME_TO` edits).
+Map<String, dynamic> navigationResultToJson(
+  CssNavigation navigation,
+  Position position,
+) {
+  final CssLocation? definition = navigation.findDefinition(position);
+  final List<CssDocumentHighlight> highlights = navigation.findDocumentHighlights(
+    position,
+  );
+  final List<CssLocation> references = navigation.findReferences(position);
+  final Range? prepare = navigation.prepareRename(position);
+  final List<CssTextEdit> edits = navigation.doRename(
+    position,
+    navigationRenameTo,
+  );
+  return <String, dynamic>{
+    'position': <int>[position.lineNumber, position.column],
+    'definition': definition == null ? null : rangeList(definition.range),
+    'highlights': <Map<String, dynamic>>[
+      for (final CssDocumentHighlight highlight in highlights)
+        <String, dynamic>{
+          'range': rangeList(highlight.range),
+          'kind': highlight.kind.lspValue,
+        },
+    ],
+    'references': <List<int>>[
+      for (final CssLocation location in references)
+        rangeList(location.range),
+    ],
+    'prepareRename': prepare == null ? null : rangeList(prepare),
+    'rename': <Map<String, dynamic>>[
+      for (final CssTextEdit edit in edits)
+        <String, dynamic>{
+          'range': rangeList(edit.range),
+          'newText': edit.newText,
+        },
+    ],
   };
 }

@@ -94,29 +94,46 @@ class LanguageConfiguration {
   const LanguageConfiguration({
     this.comments,
     this.brackets = const <CharacterPair>[],
-    this.autoClosingPairs = const <CharacterPair>[],
+    List<CharacterPair>? autoClosingPairs,
     this.surroundingPairs,
     this.indentationRules,
     this.onEnterRules = const <OnEnterRule>[],
     this.wordPattern,
-  });
+  }) : _configuredAutoClosingPairs = autoClosingPairs;
 
   final CommentRule? comments;
   final List<CharacterPair> brackets;
-  final List<CharacterPair> autoClosingPairs;
 
-  /// Upstream `LanguageConfiguration.surroundingPairs`. `null` (or an empty
-  /// list) falls back to [autoClosingPairs], like `CharacterPairSupport` does
-  /// when a language does not declare surrounding pairs.
+  /// The explicitly configured auto-closing pairs, or `null` when the language
+  /// configuration did not declare any (upstream distinguishes "undefined"
+  /// from an explicit empty list in `CharacterPairSupport`).
+  final List<CharacterPair>? _configuredAutoClosingPairs;
+
+  /// Explicitly configured auto-closing pairs (`const []` when none were given).
+  List<CharacterPair> get autoClosingPairs =>
+      _configuredAutoClosingPairs ?? const <CharacterPair>[];
+
+  /// Upstream `LanguageConfiguration.surroundingPairs`; `null` means "not
+  /// declared" and falls back to the effective auto-closing pairs, while an
+  /// explicitly empty list stays empty (`config.surroundingPairs || ...` in
+  /// `CharacterPairSupport`).
   final List<CharacterPair>? surroundingPairs;
 
-  /// Effective surrounding pairs: explicit configuration when non-empty,
-  /// otherwise [autoClosingPairs].
-  List<CharacterPair> get effectiveSurroundingPairs {
-    final List<CharacterPair>? configured = surroundingPairs;
-    if (configured == null || configured.isEmpty) return autoClosingPairs;
-    return configured;
+  /// Upstream `CharacterPairSupport.getAutoClosingPairs()`: the explicitly
+  /// configured list, else pairs derived from [brackets] (the
+  /// `else if (config.brackets)` branch), else empty.
+  List<CharacterPair> get effectiveAutoClosingPairs {
+    final List<CharacterPair>? configured = _configuredAutoClosingPairs;
+    if (configured != null) return configured;
+    if (brackets.isNotEmpty) return brackets;
+    return const <CharacterPair>[];
   }
+
+  /// Upstream `CharacterPairSupport.getSurroundingPairs()`:
+  /// `surroundingPairs ?? effectiveAutoClosingPairs` (an explicit empty
+  /// surrounding-pairs list is kept, unlike the previous Dart fallback).
+  List<CharacterPair> get effectiveSurroundingPairs =>
+      surroundingPairs ?? effectiveAutoClosingPairs;
   final IndentationRules? indentationRules;
   final List<OnEnterRule> onEnterRules;
   final String? wordPattern;

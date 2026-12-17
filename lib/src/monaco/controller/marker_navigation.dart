@@ -22,8 +22,11 @@
 //     (upstream leans on numeric cross-resource comparisons and wraps to the
 //     first/last marker of the whole list). Single-file behaviour is identical.
 //   * `find` only matches markers of the requested model.
-//   * Reveal is minimal-scroll (the view's caret reveal) instead of
-//     `revealPositionInCenterIfOutsideViewport`.
+//   * The popup's reveal (`revealPositionInCenterIfOutsideViewport`) and the
+//     keyboard focus that `MarkerNavigationWidget.showAtMarker` /
+//     `MarkerController.close` hand back to the editor are host hooks
+//     (`revealInCenterIfOutsideViewport` / `focusEditor`) instead of direct
+//     editor access; the data half of the controller is unchanged.
 
 import '../language/marker_service.dart';
 import '../textbuffer/document.dart';
@@ -449,6 +452,9 @@ class MarkerNavigationController {
     Iterable<Object> Function()? modelsProvider,
     MarkerSortOrder sortOrder = MarkerSortOrder.severity,
     void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    void Function(Position position)? revealInCenterIfOutsideViewport,
+    void Function()? focusEditor,
+    void Function(MarkerRelatedInformation related)? onOpenRelatedInformation,
   }) : _markerService = markerService,
        _document = document,
        _cursorPosition = cursorPosition,
@@ -456,7 +462,10 @@ class MarkerNavigationController {
        _onChanged = onChanged,
        _modelsProvider = modelsProvider,
        _sortOrder = sortOrder,
-       _onOpenMarkerDocument = onOpenMarkerDocument;
+       _onOpenMarkerDocument = onOpenMarkerDocument,
+       _revealInCenterIfOutsideViewport = revealInCenterIfOutsideViewport,
+       _focusEditor = focusEditor,
+       _onOpenRelatedInformation = onOpenRelatedInformation;
 
   final MarkerService? Function() _markerService;
   final Document Function() _document;
@@ -467,6 +476,9 @@ class MarkerNavigationController {
   Iterable<Object> Function()? _modelsProvider;
   MarkerSortOrder _sortOrder;
   void Function(Object model, MarkerData marker)? _onOpenMarkerDocument;
+  void Function(Position position)? _revealInCenterIfOutsideViewport;
+  void Function()? _focusEditor;
+  void Function(MarkerRelatedInformation related)? _onOpenRelatedInformation;
 
   MarkerList? _list;
   MarkerNavigationState? _state;
@@ -495,6 +507,36 @@ class MarkerNavigationController {
     void Function(Object model, MarkerData marker)? value,
   ) {
     _onOpenMarkerDocument = value;
+  }
+
+  /// Host hook mirroring `MarkerNavigationWidget.showAtMarker`'s
+  /// `this.editor.revealPositionInCenterIfOutsideViewport(position,
+  /// ScrollType.Smooth)`. Called every time the popup is shown, including the
+  /// `showAtMarker` entry point. Null means the host keeps its own reveal.
+  void Function(Position position)? get revealInCenterIfOutsideViewport =>
+      _revealInCenterIfOutsideViewport;
+  set revealInCenterIfOutsideViewport(void Function(Position position)? value) {
+    _revealInCenterIfOutsideViewport = value;
+  }
+
+  /// Host hook mirroring `this.editor.focus()`: `showAtMarker` focuses the
+  /// editor after revealing, and `MarkerController.close(focusEditor: true)`
+  /// hands keyboard focus back to it. Null means the host focuses on its own.
+  void Function()? get focusEditor => _focusEditor;
+  set focusEditor(void Function()? value) {
+    _focusEditor = value;
+  }
+
+  /// Host hook mirroring `onDidSelectRelatedInformation(...)`'s
+  /// `ICodeEditorService.openCodeEditor` call: open [related]'s resource with
+  /// the related range collapsed to its start. The popup is closed without
+  /// taking focus back (upstream `this.close(false)`).
+  void Function(MarkerRelatedInformation related)?
+  get onOpenRelatedInformation => _onOpenRelatedInformation;
+  set onOpenRelatedInformation(
+    void Function(MarkerRelatedInformation related)? value,
+  ) {
+    _onOpenRelatedInformation = value;
   }
 
   /// The active marker list (null until the first navigation).
@@ -550,15 +592,70 @@ class MarkerNavigationController {
       position: target,
       stale: false,
     );
+    // `MarkerNavigationWidget.showAtMarker` reveals the anchor in the center
+    // when it is not already inside the viewport, then focuses the editor.
+    _revealInCenterIfOutsideViewport?.call(target);
+    _focusEditor?.call();
     _notify();
     return selected;
   }
 
-  /// Upstream `MarkerController.close`: drops the list and hides the popup.
-  void close() {
+  /// Upstream `MarkerController.showAtMarker(marker)`: show the popup for a
+  /// marker the caller already knows (used by contributions that jump from a
+  /// problem list). The marker list is re-anchored at the marker's start and
+  /// the popup is shown exactly like [navigate].
+  MarkerCoordinate? showAtMarker(MarkerData marker) {
+    if (_disposed) return null;
+    final MarkerService? service = _markerService();
+    if (service == null) return null;
+    final Document document = _document();
+    final MarkerNavigationState? before = _state;
+    final MarkerList list = _getOrCreateList(false, document, service);
+    list.resetIndex();
+    list.move(true, document, marker.range.getStartPosition());
+    final MarkerCoordinate? selected = list.selected;
+    if (selected == null) {
+      if (!identical(before, _state)) _notify();
+      return null;
+    }
+    final Position cursor = _cursorPosition();
+    final Position target =
+        Range.containsPosition(selected.marker.range, cursor)
+        ? cursor
+        : selected.marker.range.getStartPosition();
+    // `MarkerNavigationWidget.showAtMarker` → `PeekViewWidget.show` →
+    // `ZoneWidget._showImpl` collapses the selection onto the anchor
+    // (`keepEditorSelection` is false for the marker widget).
+    _collapseTo(target);
+    _state = MarkerNavigationState(
+      coordinate: selected,
+      position: target,
+      stale: false,
+    );
+    _revealInCenterIfOutsideViewport?.call(target);
+    _focusEditor?.call();
+    _notify();
+    return selected;
+  }
+
+  /// Upstream `onDidSelectRelatedInformation`: open the related location
+  /// through [onOpenRelatedInformation] and close the popup without taking the
+  /// keyboard focus back to the editor (`this.close(false)`).
+  void selectRelatedInformation(MarkerRelatedInformation related) {
+    if (_disposed) return;
+    _onOpenRelatedInformation?.call(related);
+    close(focusEditor: false);
+  }
+
+  /// Upstream `MarkerController.close(focusEditor = true)`: drops the list and
+  /// hides the popup; by default the host gives the keyboard focus back to the
+  /// editor (`this._editor.focus()`). Related-information selection closes
+  /// with `focusEditor: false` because the related editor takes focus.
+  void close({bool focusEditor = true}) {
     final bool hadState = _state != null || _list != null;
     _cleanUp();
     if (hadState && !_disposed) _notify();
+    if (focusEditor && !_disposed) _focusEditor?.call();
   }
 
   /// Upstream cursor listener: moving the cursor outside the selected marker

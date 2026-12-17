@@ -668,4 +668,43 @@ void main() {
       );
     });
   });
+
+  group('goto line / offset actions', () {
+    // `standaloneGotoLineQuickAccess.ts` registers two actions over the same
+    // provider: `GotoLineAction` (`editor.action.gotoLine`, prefix `:`,
+    // "Go to Line/Column...", Ctrl+G) and `GotoOffsetAction`
+    // (`editor.action.gotoOffset`, prefix `::`, "Go to Offset...", no default
+    // keybinding).
+    test('both standalone goto actions carry upstream metadata', () {
+      expect(MonacoViewCommands.gotoLine, 'editor.action.gotoLine');
+      expect(MonacoViewCommands.gotoOffset, 'editor.action.gotoOffset');
+      expect(MonacoViewCommands.allIds, contains(MonacoViewCommands.gotoLine));
+      expect(
+        MonacoViewCommands.allIds,
+        contains(MonacoViewCommands.gotoOffset),
+      );
+
+      final MonacoCommandMetadata line = MonacoCommandCatalog.builtIn
+          .metadataFor(MonacoViewCommands.gotoLine)!;
+      expect(line.title, '转到行…');
+      expect(line.category, '导航');
+      expect(line.showInQuickAccess, isTrue);
+      expect(line.aliases, contains('Go to Line/Column...'));
+
+      final MonacoCommandMetadata offset = MonacoCommandCatalog.builtIn
+          .metadataFor(MonacoViewCommands.gotoOffset)!;
+      expect(offset.title, '转到偏移…');
+      expect(offset.category, '导航');
+      expect(offset.showInQuickAccess, isTrue);
+      expect(offset.aliases, contains('Go to Offset...'));
+      // Upstream `GotoOffsetAction` has no `kbOpts`.
+      expect(
+        monacoCommandKeybindingLabel(
+          MonacoViewCommands.gotoOffset,
+          os: MonacoOperatingSystem.linux,
+        ),
+        isNull,
+      );
+    });
+  });
 }

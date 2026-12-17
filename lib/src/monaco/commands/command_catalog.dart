@@ -159,6 +159,7 @@ abstract final class MonacoViewCommands {
   static const String showContextMenu = 'editor.action.showContextMenu';
   static const String rename = 'editor.action.rename';
   static const String gotoLine = 'editor.action.gotoLine';
+  static const String gotoOffset = 'editor.action.gotoOffset';
   static const String showHover = 'editor.action.showHover';
   static const String triggerSuggest = 'editor.action.triggerSuggest';
   static const String toggleStickyScroll =
@@ -229,6 +230,7 @@ abstract final class MonacoViewCommands {
     showContextMenu,
     rename,
     gotoLine,
+    gotoOffset,
     showHover,
     triggerSuggest,
     toggleStickyScroll,
@@ -2249,6 +2251,20 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Goto Line',
         '转到行',
         '跳转到行',
+      ],
+    ),
+    // `GotoOffsetAction` in the same file: same provider, `::` prefix,
+    // label "Go to Offset..." and no default keybinding.
+    _d(
+      MonacoViewCommands.gotoOffset,
+      '转到偏移…',
+      _nav,
+      aliases: <String>[
+        'Go to Offset...',
+        'Go to Offset',
+        'Goto Offset',
+        '转到偏移',
+        '跳转到偏移',
       ],
     ),
     // `contrib/hover/browser/hoverActions.ts`.

@@ -691,6 +691,118 @@ function captureHover() {
 }
 
 // ---------------------------------------------------------------------------
+// Navigation cases (definition / references / highlights / rename).
+// ---------------------------------------------------------------------------
+//
+// Each fixture captures one entry per 1-based position (every column of every
+// line): go-to-definition range, document highlights with upstream kinds,
+// references, `prepareRename` range and the `doRename` edits for the literal
+// replacement RENAME_TO. Constructs the Dart port approximates (custom
+// property sets, grid-line names, unicode ranges) are intentionally absent so
+// every captured case is directly comparable.
+const RENAME_TO = 'renamedName';
+
+const NAVIGATION_CASES = [
+  ['basic', 'a { color: red; }\nb { color: blue; }'],
+  ['selectors', '.foo { color: red; }\n.foo { color: blue; }\nbar { color: green; }\n.foo.bar { color: pink; }'],
+  ['tag_same_class', 'foo { color: red; }\n.foo { color: blue; }'],
+  ['custom_prop', ':root { --main: #fff; --x: 1px; }\na { color: var(--main, red); width: var(--x); }'],
+  ['keyframes', '@keyframes fade { from { opacity: 0; } 50% { opacity: .5; } }\na { animation: fade 1s; animation-name: fade; }'],
+  ['compound', 'a.foo:hover { color: red; }\na.foo:hover { color: blue; }'],
+  ['multi_compound', 'a .foo { color: red; }\n.foo { color: blue; }'],
+  ['id_selector', '#bar { color: red; }\n#bar { color: blue; }\nabc #bar { color: green; }'],
+  ['values', 'a { border: 1px solid #abc; width: calc(100% - 10px); content: "x" "y"; background: url(#x) no-repeat; transform: rotate(-45deg); color: red !important; }'],
+  ['props', 'a { COLOR: red; color: blue; }\nb { color: red; }'],
+  ['unknown_at', '@foo { color: red; }\n@foo {}'],
+  ['media', '@media screen and (min-width: 1px) { .a { color: red; } }\n.a { color: blue; }'],
+  ['supports', '@supports (display: grid) { .b { display: grid; } }\n.b { display: grid; }'],
+  ['nested', 'a { & .b { color: red; } &:hover { color: blue; } > c { color: green; } b { c: d } }'],
+  ['pseudo', ':not(.a, .b):nth-child(2n + 1) { color: red; }\n.a { color: blue; }'],
+  ['attrs', 'a[href="x"]:hover > .b, #c::before { color: red; }\n.c { color: blue; } #c { color: green; }'],
+  ['emoji', 'a { content: "😀"; color: #fff; }\n.😀 { color: red; }'],
+  ['crlf', 'a {\r\n  color: #ffffff;\r\n  colr: red;\r\n}\r\n.b { color: blue; }'],
+  ['imports', '@import url("a.css");\n@import "b.css";\na { color: red; }'],
+  ['page', '@page :first { margin: 1cm; }\na { margin: 1cm; }'],
+  ['layer', '@layer utilities { .x { color: red; } }\n.x { color: blue; }'],
+  ['multi_rules', 'a, b { color: red; }\na { color: blue; }\nb { color: green; }'],
+  ['numbers', 'a { width: 10px; margin: 10px; height: 2px; top: 10px; }'],
+  ['strings', 'a { content: "x"; }\nb { content: "x"; }\nc { content: "y"; }'],
+  ['comment', '/* c */ a { color: red; }\n/* between */\nb { color: blue; }'],
+  ['malformed', 'a { color: red;\nb { color: blue; }'],
+  ['fontface', '@font-face { font-family: "D"; src: url(d.woff2); }\n.d { font-family: "D"; }'],
+  ['container', '@container (min-width: 10px) { .y { color: blue; } }\n.y { color: red; }'],
+  ['supports_not', '@supports not (display: grid) { .b { display: grid; } }\n@supports (display: grid) and (not (color: red)) { .c { display: grid; } }'],
+  ['media_range', '@media (color) and (min-width: 1px), screen { a { color: red; } }\n@media (400px <= width <= 700px) { b { color: blue; } }'],
+  ['media_nested', '@media screen { @supports (display: grid) { .grid { display: grid; } } }'],
+  ['pseudo_elements', 'a::before { content: "x"; }\n::selection { color: red; }\na { color: red; }'],
+  ['attrs_variants', 'a[x=y] { color: red; }\na[x~="y"] { color: blue; }\na[x|=y] { color: green; }'],
+  ['escaped', 'a { font-family: "Helvetica Neue", sans-serif; grid-area: 1 / 2; font: 12px/1.5 serif; }'],
+  ['vendor', 'a { -webkit-transform: rotate(1deg); transform: rotate(1deg); }'],
+  ['important', 'a { color: red !important; }'],
+  ['empty_rules', 'a {}\nb { color: red; }\n'],
+  ['keyframes_pct', '@keyframes x { 0%, 100% { left: 0; } 50% { left: 10px; } }'],
+  ['case_props', 'a { color: red; Color: blue; COLOR: green; }'],
+  ['whitespace', '  a  {  color  :  red  ;  }  \n  .b  {  color  :  blue  ;  }  '],
+  ['comments_positions', 'a /* mid */ { color: red; }\n/* c */ .b { color: blue; }'],
+  ['multi_at', '@media screen { a { color: red; } }\n@font-face { src: url(x); }\n@keyframes k { from { top: 0; } }\n.foo { color: blue; }'],
+  ['deep_nest', 'a { b { & c { color: red; } } }\na b { color: blue; }'],
+  ['at_rules_mixed', '@import url("a.css");\n@namespace svg url(http://www.w3.org/2000/svg);\n@layer base, components;\na { color: red; }'],
+  ['viewport', '@viewport { width: device-width; }\n.x { width: device-width; }'],
+  ['prop_rule', '@property --x { syntax: "<number>"; inherits: false; }'],
+  ['empty', ''],
+  ['blank', '   '],
+];
+
+function allPositions(text) {
+  const positions = [];
+  const lines = text.split('\n');
+  for (let line = 0; line < lines.length; line++) {
+    const content = lines[line].endsWith('\r')
+      ? lines[line].slice(0, -1)
+      : lines[line];
+    for (let column = 1; column <= content.length; column++) {
+      positions.push([line + 1, column]);
+    }
+  }
+  return positions;
+}
+
+function captureNavigation() {
+  const result = [];
+  for (const [name, text] of NAVIGATION_CASES) {
+    const service = createService();
+    const doc = createDocument(text);
+    const stylesheet = service.parseStylesheet(doc);
+    const positions = allPositions(text);
+    const cases = [];
+    for (const [line, column] of positions) {
+      const position = { line: line - 1, character: column - 1 };
+      const definition = service.findDefinition(doc, position, stylesheet);
+      const highlights = service.findDocumentHighlights(doc, position, stylesheet);
+      const references = service.findReferences(doc, position, stylesheet);
+      const prepare = service.prepareRename(doc, position, stylesheet);
+      const rename = service.doRename(doc, position, RENAME_TO, stylesheet);
+      cases.push({
+        position: [line, column],
+        definition: definition ? rangeFromLsp(definition.range) : null,
+        highlights: highlights.map((h) => ({
+          range: rangeFromLsp(h.range),
+          kind: h.kind,
+        })),
+        references: references.map((r) => rangeFromLsp(r.range)),
+        prepareRename: prepare ? rangeFromLsp(prepare) : null,
+        rename: (rename.changes[doc.uri] || []).map((e) => ({
+          range: rangeFromLsp(e.range),
+          newText: e.newText,
+        })),
+      });
+    }
+    result.push({ name, text, positions, cases });
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Capture.
 // ---------------------------------------------------------------------------
 function captureValidation() {
@@ -889,7 +1001,7 @@ function captureColors() {
 
 const reference = {
   meta: {
-    schema: 'monaco-css-language-reference/v2',
+    schema: 'monaco-css-language-reference/v3',
     capturedWith:
       `vscode-css-languageservice@${cssServicePkg.version} (from monaco-editor ${checkoutPkg.version} node_modules)`,
     monacoCheckout:
@@ -911,6 +1023,9 @@ const reference = {
       'Completion uses Monaco default document settings (triggerPropertyValueCompletion and completePropertyWithSemicolon enabled); items carry upstream kind/insertTextFormat/sortText/tags/command values and all coordinates are 1-based.',
       'Completion documentation is captured in full for the canonical property_empty_block case and as COMPLETION_DOC_SAMPLES entries elsewhere (the documentationSamples section records those sample items).',
       'Hover contents are either {kind,value} markdown objects or MarkedString arrays ({language,value} entries and plain strings) exactly as upstream returns them.',
+      'Navigation cases capture findDefinition, findDocumentHighlights (with upstream DocumentHighlightKind numbers), findReferences, prepareRename and doRename for the literal replacement RENAME_TO at every 1-based column of every line of each fixture.',
+      'Navigation references are the highlight ranges (upstream derives them from findDocumentHighlights), so the declaring occurrence is always included.',
+      'Navigation fixtures intentionally exclude constructs the Dart port approximates (custom-property sets, grid-line names, unicode ranges); those deviations are documented in lib/src/monaco/languages/css/css_navigation.dart.',
     ],
   },
   validation: captureValidation(),
@@ -922,9 +1037,42 @@ const reference = {
   colors: captureColors(),
   completion: captureCompletion(),
   hover: captureHover(),
+  navigation: captureNavigation(),
 };
 
-fs.writeFileSync(outFile, JSON.stringify(reference, null, 2) + '\n');
+// The navigation section is large (one entry per position); keep it readable
+// by writing one compact case per line while the rest stays pretty printed.
+function serializeReference(value) {
+  const entries = Object.entries(value).filter(([key]) => key !== 'navigation');
+  const rest = Object.fromEntries(entries);
+  const pretty = JSON.stringify(rest, null, 2);
+  if (!value.navigation) {
+    fs.writeFileSync(outFile, pretty + '\n');
+    return;
+  }
+  const navigation = value.navigation
+    .map((entry) => {
+      const cases = entry.cases
+        .map((item) => `        ${JSON.stringify(item)}`)
+        .join(',\n');
+      return [
+        '    {',
+        `      "name": ${JSON.stringify(entry.name)},`,
+        `      "text": ${JSON.stringify(entry.text)},`,
+        `      "positions": ${JSON.stringify(entry.positions)},`,
+        '      "cases": [',
+        cases,
+        '      ]',
+        '    }',
+      ].join('\n');
+    })
+    .join(',\n');
+  const merged = pretty.replace(/\n\}$/, '');
+  const output = `${merged},\n  "navigation": [\n${navigation}\n  ]\n}\n`;
+  fs.writeFileSync(outFile, output);
+}
+
+serializeReference(reference);
 const counts = {
   validation: reference.validation.length,
   formatting: reference.formatting.length,
@@ -936,5 +1084,10 @@ const counts = {
   completion: reference.completion.cases.length,
   completionDocumentationSamples: reference.completion.documentationSamples.length,
   hover: reference.hover.length,
+  navigation: reference.navigation.length,
+  navigationPositions: reference.navigation.reduce(
+    (sum, entry) => sum + entry.cases.length,
+    0
+  ),
 };
 console.log(`wrote ${outFile}`, counts);

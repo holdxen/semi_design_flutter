@@ -49,6 +49,21 @@
       "notes": "上游泛型 CharacterClassifier<number>(0)；本仓以 WordCharacterClassifier（CharacterClassifier 子类、默认 0）承接同一 get/set 契约。"
     },
     {
+      "upstreamFile": "common/core/positionOffsetTransformer.test.ts",
+      "dartFile": "test/monaco/common/position_offset_transformer_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/document.dart",
+        "lib/src/monaco/textbuffer/piece_tree_text_buffer.dart"
+      ],
+      "upstreamSuites": [
+        "PositionOffsetTransformer"
+      ],
+      "upstreamCasesPorted": 2,
+      "upstreamCasesSkipped": 0,
+      "notes": "本仓无独立 PositionOffsetTransformer；同一 offset↔position 映射由 TextModel.getPositionAt/getOffsetAt 提供（唯一消费者），两个上游断言逐条移植。上游 getPosition 对越过文档末尾的 offset 外推（27 字符文本的 offset 28 → (4,8)），本仓 buffer getPositionAt 夹到 (4,7)，该条末尾预期裁剪（见 README 缺口第 6 条）。"
+    },
+    {
       "upstreamFile": "common/model/modelEditOperation.test.ts",
       "dartFile": "test/monaco/common/model_edit_operation_upstream_test.dart",
       "libTargets": [
@@ -108,6 +123,49 @@
       "upstreamCasesPorted": 12,
       "upstreamCasesSkipped": 0,
       "notes": "12 个用例全部移植（EOL 探测 / BOM / RTL / 非基本 ASCII 标志）。"
+    },
+    {
+      "upstreamFile": "common/model/editStack.test.ts",
+      "dartFile": "test/monaco/common/edit_stack_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/edit_stack.dart",
+        "lib/src/monaco/textbuffer/text_change.dart",
+        "lib/src/monaco/textbuffer/selection.dart",
+        "lib/src/monaco/textbuffer/piece_tree_types.dart"
+      ],
+      "upstreamSuites": [
+        "EditStack"
+      ],
+      "upstreamCasesPorted": 1,
+      "upstreamCasesSkipped": 0,
+      "notes": "上游唯一用例 issue #118041：SingleModelEditStackData 序列化/反序列化后逐字段相等（Dart 无结构相等，改用逐字段 expect）。与 test/monaco/textbuffer/edit_stack_test.dart（自写行为矩阵，非上游派生）主题重叠，但本条携带上游字面量与来源。"
+    },
+    {
+      "upstreamFile": "common/model/textModelTokens.test.ts",
+      "dartFile": "test/monaco/common/text_model_tokens_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/diff/offset_range.dart"
+      ],
+      "upstreamSuites": [
+        "RangePriorityQueueImpl"
+      ],
+      "upstreamCasesPorted": 1,
+      "upstreamCasesSkipped": 1,
+      "notes": "上游 RangePriorityQueueImpl 未移植；但 addRange 用例的算法与 lib OffsetRangeSet.addRange 逐行一致（同源 offsetRange.ts），该用例按 OffsetRangeSet 移植、预期逐条照抄。addRangeAndResize 依赖未移植的 RangePriorityQueueImpl，skip。"
+    },
+    {
+      "upstreamFile": "common/modes/supports/characterPair.test.ts",
+      "dartFile": "test/monaco/common/character_pair_support_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/language/language_configuration.dart",
+        "lib/src/monaco/language/auto_closing.dart"
+      ],
+      "upstreamSuites": [
+        "CharacterPairSupport"
+      ],
+      "upstreamCasesPorted": 7,
+      "upstreamCasesSkipped": 6,
+      "notes": "7 个配置组合用例通过（含 only brackets 派生：wave21 修复 `LanguageConfiguration.effectiveAutoClosingPairs` 与 effectiveSurroundingPairs 语义）；6 个 shouldAutoClose 用例 skip（token 类型感知 notIn 未移植）。"
     },
     {
       "upstreamFile": "common/model/textChange.test.ts",

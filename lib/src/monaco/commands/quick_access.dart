@@ -9,8 +9,9 @@
 //  * `standaloneHelpQuickAccess.ts`       default provider (prefix ``) whose
 //    help entry is "Show all Quick Access Providers"; the `?` typed into the
 //    command palette selects this default provider
-//  * `standaloneGotoLineQuickAccess.ts`   prefix `:`  ("Go to Line/Column...",
-//    commandId `editor.action.gotoLine`; `::` is "Go to Offset...")
+//  * `standaloneGotoLineQuickAccess.ts`   prefixes `:`  ("Go to Line/Column...",
+//    commandId `editor.action.gotoLine`) and `::` ("Go to Offset...",
+//    commandId `editor.action.gotoOffset`)
 //  * `standaloneGotoSymbolQuickAccess.ts` prefix `@`  ("Go to Symbol...",
 //    commandId `editor.action.quickOutline`; `@:` is "Go to Symbol by
 //    Category...")
@@ -25,8 +26,8 @@
 // of commands.
 //
 // Port adaptations (documented, not silent):
-//  * `::` (goto offset) and `@:` (symbols by category) are not registered
-//    because the editor has no offset command and no category symbol mode.
+//  * `@:` (symbols by category) is not registered because the editor has no
+//    category symbol mode.
 //  * The `@` provider is gated by `when` (`editorHasDocumentSymbolProvider`)
 //    because the port's symbol picker needs a mounted `DocumentSymbolService`;
 //    upstream standalone registers it unconditionally.
@@ -239,6 +240,18 @@ class QuickAccessRegistry {
         QuickAccessProviderHelp(
           description: '转到行/列…',
           commandId: 'editor.action.gotoLine',
+        ),
+      ],
+    ),
+    // `standaloneGotoLineQuickAccess.ts`: the same provider is registered a
+    // second time for `GO_TO_OFFSET_PREFIX` (`::`), help entry
+    // `GoToLineNLS.gotoOffsetActionLabel` and `GotoOffsetAction.ID`.
+    QuickAccessProviderDescriptor(
+      prefix: '::',
+      helpEntries: <QuickAccessProviderHelp>[
+        QuickAccessProviderHelp(
+          description: '转到偏移…',
+          commandId: 'editor.action.gotoOffset',
         ),
       ],
     ),

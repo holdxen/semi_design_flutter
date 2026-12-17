@@ -1,0 +1,209 @@
+// Find-start seeding — a 1:1 port of the parts of
+// `src/vs/editor/contrib/find/browser/findController.ts` that turn the editor
+// selection (and the `editor.find.seedSearchStringFromSelection` option) into
+// the find widget's initial search string:
+//
+//   * `getSelectionSearchString(editor, seedSearchStringFromSelection, seedSearchStringFromNonEmptySelection)`
+//   * the `IFindStartOptions.seedSearchStringFromSelection` /
+//     `seedSearchStringFromNonEmptySelection` argument pair every find command
+//     computes from the option
+//   * the regex auto-escaping `_start()` applies to a seeded string
+//
+// The widget/UI owns visibility, replace reveal and clipboard seeding; this
+// service layer owns the search string and the search scope that reach the
+// match state.
+import '../controller/editor_options.dart';
+import '../controller/monaco_editor_controller.dart';
+import '../language/document_highlight.dart'
+    show WordAtPosition, getWordAtPosition;
+import '../textbuffer/range.dart';
+import '../textbuffer/strings.dart';
+
+/// 1:1: `SEARCH_STRING_MAX_LENGTH` in `findController.ts`.
+const int searchStringMaxLength = 524288;
+
+/// 1:1: the `seedSearchStringFromSelection` argument union
+/// `'single' | 'multiple'` of `getSelectionSearchString`.
+enum FindSeedSearchString { single, multiple }
+
+/// 1:1: the two seed arguments of `IFindStartOptions` that decide whether the
+/// find widget's search string comes from the editor selection.
+class FindStartSeedOptions {
+  const FindStartSeedOptions({
+    this.seedSearchStringFromSelection = FindSeedSearchString.single,
+    this.seedSearchStringFromNonEmptySelection = false,
+  });
+
+  final FindSeedSearchString seedSearchStringFromSelection;
+
+  /// 1:1: `seedSearchStringFromNonEmptySelection` — true only for
+  /// `editor.find.seedSearchStringFromSelection: 'selection'`, which seeds the
+  /// selection but not the word at the cursor.
+  final bool seedSearchStringFromNonEmptySelection;
+
+  /// 1:1: the arguments `StartFindAction`, `StartFindReplaceAction` and
+  /// `MatchFindAction` compute:
+  ///
+  /// ```
+  /// seedSearchStringFromSelection: option !== 'never' ? 'single' : 'none'
+  /// seedSearchStringFromNonEmptySelection: option === 'selection'
+  /// ```
+  ///
+  /// `editor.find.seedSearchStringFromSelection` has the values
+  /// `'never' | 'always' | 'selection'`; the Dart enum names them
+  /// `never` / `always` / `singleSelection`. `null` means "never seed"
+  /// (upstream's `'none'`).
+  static FindStartSeedOptions? forOption(
+    MonacoSeedSearchStringFromSelection option,
+  ) {
+    switch (option) {
+      case MonacoSeedSearchStringFromSelection.never:
+        return null;
+      case MonacoSeedSearchStringFromSelection.singleSelection:
+        // `option === 'selection'`: only a non-empty selection seeds.
+        return const FindStartSeedOptions(
+          seedSearchStringFromNonEmptySelection: true,
+        );
+      case MonacoSeedSearchStringFromSelection.always:
+        // `option === 'always'`: a selection or the word at the cursor seeds.
+        return const FindStartSeedOptions();
+    }
+  }
+
+  /// 1:1: `StartFindWithSelectionAction` (Cmd/Ctrl+E) — always seeds from the
+  /// selection, multiple lines allowed, no word-at-cursor fallback.
+  static const FindStartSeedOptions withSelection = FindStartSeedOptions(
+    seedSearchStringFromSelection: FindSeedSearchString.multiple,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is FindStartSeedOptions &&
+      other.seedSearchStringFromSelection == seedSearchStringFromSelection &&
+      other.seedSearchStringFromNonEmptySelection ==
+          seedSearchStringFromNonEmptySelection;
+
+  @override
+  int get hashCode => Object.hash(
+    seedSearchStringFromSelection,
+    seedSearchStringFromNonEmptySelection,
+  );
+}
+
+/// 1:1: the `'none'` seed arguments of `MatchFindAction` and
+/// `StartFindReplaceAction`.
+///
+/// Both pass `seedSearchStringFromSelection: 'none'` while the find widget
+/// already holds a search string:
+/// `(controller.getState().searchString.length === 0) && option !== 'never'
+///  ? 'single' : 'none'`.
+FindStartSeedOptions? matchFindSeedOptions(
+  MonacoSeedSearchStringFromSelection option, {
+  required bool searchStringIsEmpty,
+}) {
+  if (!searchStringIsEmpty) return null;
+  return FindStartSeedOptions.forOption(option);
+}
+
+/// 1:1: `getSelectionSearchString(editor, seedSearchStringFromSelection, seedSearchStringFromNonEmptySelection)`.
+///
+/// With `single` only a single-line selection (or the word at a collapsed
+/// caret) seeds; with `multiple` a multi-line selection seeds as well. Returns
+/// null when nothing should be seeded.
+String? getSelectionSearchString(
+  MonacoEditorController editor, {
+  FindSeedSearchString seedSearchStringFromSelection =
+      FindSeedSearchString.single,
+  bool seedSearchStringFromNonEmptySelection = false,
+}) {
+  final selection = editor.primarySelection;
+  // If selection spans multiple lines, the default search string stays empty.
+  if ((seedSearchStringFromSelection == FindSeedSearchString.single &&
+          selection.startLineNumber == selection.endLineNumber) ||
+      seedSearchStringFromSelection == FindSeedSearchString.multiple) {
+    final Range selectionRange = selection.getRange();
+    if (selectionRange.isEmptyRange()) {
+      // 1:1: `editor.getConfiguredWordAtPosition(selection.getStartPosition())`.
+      final WordAtPosition? wordAtPosition = getWordAtPosition(
+        editor.model,
+        selection.getStartPosition(),
+      );
+      if (wordAtPosition != null && !seedSearchStringFromNonEmptySelection) {
+        return wordAtPosition.word;
+      }
+    } else {
+      if (editor.model.getValueLengthInRange(selectionRange) <
+          searchStringMaxLength) {
+        return editor.model.getValueInRange(selectionRange);
+      }
+    }
+  }
+  return null;
+}
+
+/// 1:1: the search-string part of `CommonFindController._start(opts, newState)`.
+///
+/// Computes the seeded search string for one find start; null means "keep the
+/// current search string" (upstream only assigns `stateChanges.searchString`
+/// when the computed value is truthy, and empty strings are falsy). A regex
+/// find escapes the seeded text so the literal selection still matches
+/// (`issue #6149: Auto-escape highlighted text for search and replace regex mode`).
+String? seedSearchStringForFindStart(
+  MonacoEditorController editor,
+  FindStartSeedOptions seed, {
+  required bool isRegex,
+}) {
+  final String? selectionSearchString;
+  if (seed.seedSearchStringFromSelection == FindSeedSearchString.single) {
+    selectionSearchString = getSelectionSearchString(
+      editor,
+      seedSearchStringFromNonEmptySelection:
+          seed.seedSearchStringFromNonEmptySelection,
+    );
+  } else {
+    // 1:1: `_start` calls `getSelectionSearchString(this._editor, 'multiple')`
+    // for the multiple branch (no second argument).
+    selectionSearchString = getSelectionSearchString(
+      editor,
+      seedSearchStringFromSelection: FindSeedSearchString.multiple,
+    );
+  }
+  if (selectionSearchString == null || selectionSearchString.isEmpty) {
+    return null;
+  }
+  if (isRegex) {
+    return escapeRegExpCharacters(selectionSearchString);
+  }
+  return selectionSearchString;
+}
+
+/// 1:1: `FindStartFocusAction` — only the UI needs it, but the enum is part of
+/// the upstream start contract.
+enum FindStartFocusAction { noFocusChange, focusFindInput, focusReplaceInput }
+
+/// 1:1: `IFindStartOptions` (the subset this service can act on; visibility and
+/// clipboard seeding are the widget's).
+class FindStartOptions {
+  const FindStartOptions({
+    this.forceRevealReplace = false,
+    this.seed,
+    this.updateSearchScope = false,
+    this.loop,
+    this.shouldFocus = FindStartFocusAction.focusFindInput,
+  });
+
+  final bool forceRevealReplace;
+
+  /// 1:1: `seedSearchStringFromSelection` — null is upstream's `'none'`
+  /// (never seed; keep the current search string).
+  final FindStartSeedOptions? seed;
+
+  /// 1:1: `updateSearchScope` — turn the current selections into a find scope
+  /// (`editor.actions.findWithArgs`'s `findInSelection`).
+  final bool updateSearchScope;
+
+  /// 1:1: `loop` — upstream fills it from `editor.find.loop`.
+  final bool? loop;
+
+  final FindStartFocusAction shouldFocus;
+}

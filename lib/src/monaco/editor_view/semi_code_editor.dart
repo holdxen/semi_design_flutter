@@ -102,6 +102,7 @@ import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
 import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
+import 'goto_error_widget.dart';
 import 'editor_inlay_hint.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
 import 'editor_line_metrics.dart';
@@ -572,6 +573,11 @@ class SemiCodeEditor extends StatefulWidget {
   final FloatingMenuConfig floatingMenu;
 
   /// Optional hover service; results are shown in a small overlay (M7).
+  ///
+  /// The service also owns the `editor.hover.*` options
+  /// ([MonacoHoverOptions]): `delay`, `hidingDelay`, `sticky`, `above` and
+  /// `enabled` are read from `hoverService.options` (upstream defaults when
+  /// omitted).
   final HoverService? hoverService;
 
   /// Optional completion service; a basic suggest list is shown while typing (M8).
@@ -821,8 +827,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   EditorKeyChord? _pendingSequenceChord;
   Timer? _hoverTimer;
   Timer? _hoverHideTimer;
+  Timer? _hoverLoadingTimer;
   Position? _hoverPosition;
   MonacoHover? _hover;
+  bool _hoverLoading = false;
   bool _hoverPointerOver = false;
   int _hoverRequest = 0;
   int _hoveredLinkIndex = -1;
@@ -1490,6 +1498,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return true;
       case MonacoViewCommands.rename:
         unawaited(_openRename());
+        return true;
+      case MonacoViewCommands.gotoOffset:
+        _openGotoLine(initialText: gotoLineOffsetPrefix);
         return true;
       case MonacoViewCommands.gotoLine:
         _openGotoLine();
@@ -2243,6 +2254,29 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     fallback: _theme.colors.foreground,
   );
 
+  /// `editor.hover.*` (upstream `EditorHover`) backing values. The hover
+  /// service owns them; a host that omits a service gets the upstream defaults.
+  MonacoHoverOptions get _hoverOptions =>
+      widget.hoverService?.options ?? const MonacoHoverOptions();
+
+  /// 1:1: `hoverUtils.shouldShowHover` for the current pointer modifiers.
+  bool _hoverShouldShow() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return _hoverOptions.shouldShowHover(
+      multiCursorModifier: _options.multiCursorModifier,
+      ctrlKey:
+          pressed.contains(LogicalKeyboardKey.controlLeft) ||
+          pressed.contains(LogicalKeyboardKey.controlRight),
+      metaKey:
+          pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight),
+      altKey:
+          pressed.contains(LogicalKeyboardKey.altLeft) ||
+          pressed.contains(LogicalKeyboardKey.altRight),
+    );
+  }
+
   Color get _menuBorder => _theme.color('menu.border', fallback: _widgetBorder);
 
   Color get _menuSelectedBackground => _theme.color(
@@ -2295,6 +2329,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // owns (`ReadOnlyMessageController` -> `MessageController`).
     _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
+    _attachMarkerNavigationHooks();
     _registerViewCommands();
     _syncDecorationCollections();
     widget.handle?._attach(this);
@@ -2582,6 +2617,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.addAnnouncementListener(_onControllerAnnouncement);
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
+    _attachMarkerNavigationHooks();
       _registerViewCommands();
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
@@ -2984,6 +3020,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _controller.messageController.removeListener(_onMessageChanged);
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
+    _hoverLoadingTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
     _scroll.removeListener(_onScrollForCodeLens);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForLinkHover);
@@ -4074,6 +4111,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           in widget.decorationCollections)
         ...collection.decorations,
     ];
+    // 1:1: `RenderedContentHoverParts._createEditorDecorations`
+    // (`contentHoverRendered.ts`): while the content hover is visible, every
+    // hover-part range is covered by one `hoverHighlight` decoration whose
+    // background is `editor.hoverHighlightBackground`.
+    final Range? hoverHighlight = _hover?.highlightRange;
+    // `editor.hoverHighlightBackground` is registered as `null` for the
+    // high-contrast light theme, so a resolved theme color map that omits the
+    // key means "no highlight"; legacy hand-built palettes have no color map
+    // and fall back to the light default.
+    final Map<String, int> hoverThemeColors = _theme.themeColors;
+    final Color? hoverHighlightColor = hoverThemeColors.isEmpty
+        ? const Color(0x26ADD6FF)
+        : (hoverThemeColors['editor.hoverHighlightBackground'] == null
+              ? null
+              : Color(hoverThemeColors['editor.hoverHighlightBackground']!));
+    if (hoverHighlight != null &&
+        hoverHighlightColor != null &&
+        !hoverHighlight.isEmptyRange()) {
+      decorations.add(
+        EditorDecoration.inline(
+          range: hoverHighlight,
+          color: hoverHighlightColor,
+        ),
+      );
+    }
     // `contrib/anchorSelect`: the tracked `selection-anchor` decoration is
     // painted as the 2px bar, whether or not the anchor is the current cursor.
     final Position? selectionAnchor = _controller.selectionAnchor;
@@ -4602,7 +4664,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         );
       }
     });
-    _applyFindOptions(selectFirst: seed.isNotEmpty);
+    _applyFindOptions(selectFirst: seed.isNotEmpty, forceMoveCursor: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       (focusReplace ? _replaceFocus : _findFocus).requestFocus();
@@ -4614,8 +4676,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       setState(() {
         _findInSelection = false;
       });
-      _findController?.setSearchScopes(null);
-      _applyFindOptions(selectFirst: true);
+      _findController?.setSearchScopes(null, moveCursor: true);
+      _applyFindOptions(selectFirst: false);
       return;
     }
     List<Range> ranges = <Range>[
@@ -4633,8 +4695,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     setState(() {
       _findInSelection = true;
     });
-    _findController?.setSearchScopes(ranges);
-    _applyFindOptions(selectFirst: true);
+    _findController?.setSearchScopes(ranges, moveCursor: true);
+    _applyFindOptions(selectFirst: false);
   }
 
   void _closeFind() {
@@ -4666,10 +4728,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _applyFindOptions(selectFirst: true);
   }
 
-  void _applyFindOptions({required bool selectFirst}) {
+  void _applyFindOptions({required bool selectFirst, bool forceMoveCursor = false}) {
     final FindController? find = _findController;
     if (find == null) return;
     find.loop = _options.find.loop;
+    // Upstream `findWidget.ts` `state.change({searchString}, cursorMoveOnType)`
+    // and `findController.ts` `updateOptions`: the find model researches with
+    // `moveCursor` rather than an extra explicit `findNext`. Find-on-type
+    // (default on) is the `cursorMoveOnType` flag.
+    final bool moveCursor =
+        forceMoveCursor || (selectFirst && _options.find.findOnType);
     find.updateOptions(
       FindOptions(
         searchString: _findSearchController.text,
@@ -4678,10 +4746,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         wholeWord: _findWholeWord,
         regex: _findRegex,
       ),
+      moveCursor: moveCursor,
     );
-    if (selectFirst && _findVisible && _findSearchController.text.isNotEmpty) {
-      find.findNext();
-    }
   }
 
   void _findNext() {
@@ -4755,17 +4821,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   void _selectAllMatches() {
-    final FindController? find = _findController;
-    if (find == null || find.matches.isEmpty) return;
-    _controller.setSelections(<Selection>[
-      for (final FindMatch match in find.matches)
-        Selection(
-          match.range.startLineNumber,
-          match.range.startColumn,
-          match.range.endLineNumber,
-          match.range.endColumn,
-        ),
-    ]);
+    // Upstream `FindModelBoundToEditorModel.selectAllMatches()`: selects every
+    // match while keeping the editor selection as the primary selection
+    // (issue #14143).
+    _findController?.selectAllMatches();
   }
 
   void _cycleFindHistory() {
@@ -11339,6 +11398,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _onHoverPosition(Position? position) {
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
+    // A new anchor abandons the running computation's loading message
+    // (`ContentHoverController._startHoverOperationIfNecessary` restarts it).
+    _hoverLoadingTimer?.cancel();
+    if (_hoverLoading) {
+      setState(() => _hoverLoading = false);
+    }
     _suggestTimer?.cancel();
     if (position == null) {
       _hoverPosition = null;
@@ -11369,7 +11434,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     _hoverPointerOver = false;
     _hoverPosition = position;
-    _hoverTimer = Timer(const Duration(milliseconds: 300), () {
+    // Upstream `ContentHoverController._reactToEditorMouseMove`: when
+    // `shouldShowHover` is false the content hover is hidden and no computation
+    // starts. `editor.hover.enabled: 'onKeyboardModifier'` re-shows the hover
+    // from `_onHardwareKeyForLinkHover` once the trigger modifier is pressed.
+    if (!_hoverShouldShow()) {
+      _hoverTimer?.cancel();
+      _scheduleHoverHide();
+      return;
+    }
+    _hoverTimer = Timer(Duration(milliseconds: _hoverOptions.delay), () {
       _requestHover(position);
     });
   }
@@ -11392,14 +11466,46 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (active != _linkHoverActive) {
       setState(() => _linkHoverActive = active);
     }
+    // 1:1: `ContentHoverController._onKeyDown` — with
+    // `editor.hover.enabled == 'onKeyboardModifier'` pressing the trigger
+    // modifier shows the hover of the last mouse position without waiting for
+    // another mouse move.
+    if (event is KeyDownEvent &&
+        _hover == null &&
+        _hoverPosition != null &&
+        _hoverOptions.enabled == MonacoHoverEnabled.onKeyboardModifier &&
+        _hoverShouldShow()) {
+      _requestHover(_hoverPosition!);
+    }
+    // 1:1: `ContentHoverController._onKeyDown`: a non-modifier key press hides
+    // the content hover (the shortcut-lookup exemption is not modelled here).
+    if (event is KeyDownEvent &&
+        (_hover != null || _hoverLoading) &&
+        !_isModifierKey(event.logicalKey)) {
+      _hideHover();
+    }
     return false;
   }
 
+  bool _isModifierKey(LogicalKeyboardKey key) =>
+      key == LogicalKeyboardKey.controlLeft ||
+      key == LogicalKeyboardKey.controlRight ||
+      key == LogicalKeyboardKey.shiftLeft ||
+      key == LogicalKeyboardKey.shiftRight ||
+      key == LogicalKeyboardKey.altLeft ||
+      key == LogicalKeyboardKey.altRight ||
+      key == LogicalKeyboardKey.metaLeft ||
+      key == LogicalKeyboardKey.metaRight;
+
   void _scheduleHoverHide() {
     if (_hover == null) return;
+    final MonacoHoverOptions options = _hoverOptions;
     _hoverHideTimer?.cancel();
-    _hoverHideTimer = Timer(const Duration(milliseconds: 150), () {
-      if (_hoverPointerOver) return;
+    // Upstream `editor.hover.hidingDelay` (default 300 ms) is the grace period
+    // before the hover hides; `editor.hover.sticky` decides whether resting the
+    // pointer over the widget keeps it open.
+    _hoverHideTimer = Timer(Duration(milliseconds: options.hidingDelay), () {
+      if (options.sticky && _hoverPointerOver) return;
       _hideHover();
     });
   }
@@ -11407,10 +11513,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _hideHover() {
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
+    _hoverLoadingTimer?.cancel();
     _hoverPointerOver = false;
     _hoverPosition = null;
-    if (_hover != null && mounted) {
-      setState(() => _hover = null);
+    if ((_hover != null || _hoverLoading) && mounted) {
+      setState(() {
+        _hover = null;
+        _hoverLoading = false;
+      });
     }
   }
 
@@ -11451,40 +11561,101 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final HoverService? service = widget.hoverService;
     if (service == null) return;
     final int request = ++_hoverRequest;
+    _hoverLoadingTimer?.cancel();
+    // 1:1: `HoverOperation` (`hoverOperation.ts`): when the async computation
+    // is still running at 3 × `editor.hover.delay`, a "Loading..." hover part
+    // is added (`MarkdownHoverParticipant.createLoadingMessage`).
+    _hoverLoadingTimer = Timer(
+      Duration(milliseconds: 3 * _hoverOptions.delay),
+      () {
+        if (!mounted || request != _hoverRequest || _hover != null) return;
+        setState(() => _hoverLoading = true);
+      },
+    );
     final MonacoHover? result = await service.provideHover(
       controller: _controller,
       position: position,
     );
+    _hoverLoadingTimer?.cancel();
     if (!mounted || request != _hoverRequest || _hoverPosition != position) {
       return;
     }
-    setState(() => _hover = result);
+    setState(() {
+      _hover = result;
+      _hoverLoading = false;
+    });
   }
 
   Widget _buildHoverOverlay() {
-    final MonacoHover? hover = _hover;
     final Position? position = _hoverPosition;
-    if (hover == null || hover.contents.isEmpty || position == null) {
+    if (position == null) return const SizedBox.shrink();
+    // The loading message is a hover part on the anchor range (`MarkdownHover`
+    // with the anchor range) until a provider result arrives.
+    final MonacoHover? hover =
+        _hover ??
+        (_hoverLoading
+            ? MonacoHover(
+                contents: 'Loading...',
+                range: Range(
+                  position.lineNumber,
+                  position.column,
+                  position.lineNumber,
+                  position.column,
+                ),
+              )
+            : null);
+    if (hover == null || hover.contents.isEmpty) {
       return const SizedBox.shrink();
     }
+    final MonacoHoverOptions hoverOptions = _hoverOptions;
+    // Upstream renders one `.hover-row` per provider result (`MarkdownHover`);
+    // a hover built directly by a host carries no parts and renders its text.
+    final List<MonacoHoverPart> parts = hover.parts.isNotEmpty
+        ? hover.parts
+        : <MonacoHoverPart>[
+            MonacoHoverPart(contents: hover.contents, ordinal: 0, range: hover.range),
+          ];
     final int viewLine = _viewModel.modelToViewLine(
       position.lineNumber,
       position.column,
     );
+    // Widget left touches both the primary anchor and the left-most hover-part
+    // start column on the anchor line (`computeHoverPositions`).
+    final int secondaryColumn = monacoHoverSecondaryColumn(
+      anchor: position,
+      parts: parts,
+    );
     final double left =
-        (position.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+        (secondaryColumn - 1) * _metrics.charWidth - _scroll.scrollLeft;
     final ViewLayout layout = _viewLayout();
     final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
-    final double top = rowTop + layout.lineHeightFor(viewLine) + 2;
-    final int lines = hover.contents.split('\n').length;
-    final double estimatedHeight = 28 + (lines * 18).clamp(0, 240).toDouble();
+    final double lineHeight = layout.lineHeightFor(viewLine);
+    final int lines = parts.fold<int>(
+      0,
+      (int total, MonacoHoverPart part) =>
+          total + part.contents.split('\n').length,
+    );
+    // `.hover-contents { padding: 4px 8px }` with `line-height: 1.5` at the
+    // hover's 12px font size gives ~18px per text line.
+    final double estimatedHeight = 8 + lines * 18.0;
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
-    final double maxWidth = 320;
-    final bool placeAbove =
-        top + estimatedHeight > viewportHeight &&
-        rowTop - estimatedHeight - 2 >= 0;
-    final double resolvedTop = placeAbove ? rowTop - estimatedHeight - 2 : top;
+    // `--vscode-hover-maxWidth` defaults to 500px (`hoverWidget.css`).
+    final double maxWidth = 500;
+    final double availableAbove = math.max(0, rowTop - _hoverTopHeight);
+    final double availableBelow = math.max(
+      0,
+      viewportHeight - rowTop - lineHeight - _hoverBottomHeight,
+    );
+    final bool placeAbove = monacoHoverPlacesAbove(
+      preferAbove: hoverOptions.above,
+      widgetHeight: estimatedHeight,
+      availableAbove: availableAbove,
+      availableBelow: availableBelow,
+    );
+    final double resolvedTop = placeAbove
+        ? rowTop - estimatedHeight - 2
+        : rowTop + lineHeight + 2;
     final double maxLeft = math.max(0, viewportWidth - maxWidth - 8);
     final double resolvedLeft = left.clamp(0, maxLeft);
     final double clampedTop = resolvedTop.clamp(
@@ -11492,12 +11663,29 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       math.max(0, viewportHeight - math.min(estimatedHeight, viewportHeight)),
     );
     final Color hoverFg = _hoverForeground;
+    // `.monaco-hover code` and `.monaco-hover a` from `hover.css`:
+    // `--vscode-textCodeBlock-background` / `--vscode-textLink-foreground`.
+    final Color? codeBackground = _theme.colorOrNull('textCodeBlock.background');
+    final Color? linkColor = _theme.colorOrNull('textLink.foreground');
+    final TextStyle textStyle = TextStyle(
+      color: hoverFg,
+      fontSize: 12,
+      // `.monaco-hover { line-height: 1.5em }`.
+      height: 1.5,
+    );
     return Positioned(
       left: resolvedLeft,
       top: clampedTop,
       child: MouseRegion(
         onEnter: (_) {
           _hoverPointerOver = true;
+          // `editor.hover.sticky: false` means the hover is not kept open
+          // while the pointer rests over it (`ContentHoverController.
+          // _onEditorMouseMove` would hide it).
+          if (!hoverOptions.sticky) {
+            _hideHover();
+            return;
+          }
           _hoverHideTimer?.cancel();
         },
         onExit: (_) {
@@ -11506,23 +11694,37 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         },
         child: Listener(
           onPointerDown: (_) => _hideHover(),
-          child: Material(
-            color: _hoverBackground,
-            elevation: 3,
-            child: Container(
-              key: const ValueKey<String>('monaco-hover'),
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                border: Border.all(color: _hoverBorder),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text.rich(
-                parseMonacoMarkdown(
-                  hover.contents,
-                  baseStyle: TextStyle(color: hoverFg, fontSize: 12),
-                ),
-              ),
+          child: Container(
+            key: const ValueKey<String>('monaco-hover'),
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: _hoverBackground,
+              border: Border.all(color: _hoverBorder),
+              // `--vscode-cornerRadius-large` (8px, baseSizes.ts).
+              borderRadius: BorderRadius.circular(8),
+              // `box-shadow: var(--vscode-shadow-lg)` = 0 0 12px rgba(0,0,0,.14).
+              boxShadow: const <BoxShadow>[
+                BoxShadow(color: Color(0x24000000), blurRadius: 12),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                for (int i = 0; i < parts.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+                    child: Text.rich(
+                      parseMonacoMarkdown(
+                        parts[i].contents,
+                        baseStyle: textStyle,
+                        codeBackground: codeBackground,
+                        linkColor: linkColor,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -12245,264 +12447,51 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// message, details and location, with a close button. Styled with the
   /// `editorMarkerNavigation*` / `peekViewTitle*` theme colors like upstream's
   /// `MarkerNavigationWidget`.
+  /// `gotoErrorWidget.ts` / `gotoError.ts` host hooks: reveal the marker in the
+  /// centre when it is outside the viewport (`revealPositionInCenterIfOutsideViewport`,
+  /// `ScrollType.Smooth`) and let `MarkerController.showAtMarker`/`close` decide
+  /// whether focus returns to the editor (`focusEditor`).
+  void _attachMarkerNavigationHooks() {
+    _controller.onRevealMarkerInCenterIfOutsideViewport =
+        (Position position) => revealPosition(
+              position,
+              revealType: MonacoRevealType.centerIfOutsideViewport,
+            );
+    _controller.onFocusEditorAfterMarkerNavigation = () {
+      if (mounted) _focus.requestFocus();
+    };
+  }
+
   Widget _buildMarkerNavigationOverlay() {
     final MarkerNavigationState? navigation = _controller.markerNavigation;
     if (navigation == null) return const SizedBox.shrink();
-    final MarkerCoordinate coordinate = navigation.coordinate;
-    final MarkerData marker = coordinate.marker;
-    final Range range = marker.range;
-
-    final String severityLabel;
-    final String severityKey;
-    final int fallbackFrame;
-    switch (marker.severity) {
-      case MarkerSeverity.error:
-        severityLabel = 'Error';
-        severityKey = 'Error';
-        fallbackFrame = 0xFFF14C4C;
-        break;
-      case MarkerSeverity.warning:
-        severityLabel = 'Warning';
-        severityKey = 'Warning';
-        fallbackFrame = 0xFFCCA700;
-        break;
-      case MarkerSeverity.info:
-        severityLabel = 'Info';
-        severityKey = 'Info';
-        fallbackFrame = 0xFF59A4F9;
-        break;
-      case MarkerSeverity.hint:
-        severityLabel = 'Hint';
-        severityKey = 'Info';
-        fallbackFrame = 0xFF59A4F9;
-        break;
-    }
-    final Color frameColor = _theme.color(
-      'editorMarkerNavigation$severityKey.background',
-      fallback: Color(fallbackFrame),
-    );
-    final Color headerBackground = _theme.color(
-      'editorMarkerNavigation$severityKey.headerBackground',
-      fallback: frameColor.withValues(alpha: 0.1),
-    );
-    final Color bodyBackground = _theme.color(
-      'editorMarkerNavigation.background',
-      fallback: _theme.colors.background,
-    );
-    final Color primaryForeground = _theme.color(
-      'peekViewTitleLabel.foreground',
-      fallback: _theme.colors.foreground,
-    );
-    final Color secondaryForeground = _theme.color(
-      'peekViewTitleDescription.foreground',
-      fallback: primaryForeground.withValues(alpha: 0.75),
-    );
-
-    final String source = marker.source ?? '';
-    final String code = marker.code == null ? '' : '(${marker.code})';
-    final String details = '$source$code';
-    final String indexLabel = coordinate.total > 1
-        ? '${coordinate.index} of ${coordinate.total} problems'
-        : '${coordinate.index} of ${coordinate.total} problem';
-    final String locationLabel =
-        'Line ${range.startLineNumber}, Column ${range.startColumn}';
-    final String ariaLabel =
-        '$severityLabel: ${marker.message} at '
-        '${range.startLineNumber}:${range.startColumn}.';
-
     final int viewLine = _viewModel
-        .modelToViewLine(
-          navigation.position.lineNumber,
-          navigation.position.column,
-        )
+        .modelToViewLine(navigation.position.lineNumber, navigation.position.column)
         .clamp(1, math.max(1, _viewModel.viewLineCount));
     final ViewLayout layout = _viewLayout();
-    final double viewportWidth = _scroll.viewportWidth;
-    final double viewportHeight = _scroll.viewportHeight;
-    final double maxWidth = math.min(
-      360.0,
-      math.max(160.0, viewportWidth - 16),
-    );
-    final int messageLines = marker.message.split('\n').length;
-    final double estimatedHeight =
-        30 +
-        messageLines * 18 +
-        (details.isEmpty ? 0 : 18) +
-        20 +
-        16 +
-        (navigation.stale ? 18 : 0);
-    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
-    final double below = rowTop + layout.lineHeightFor(viewLine) + 4;
-    final double above = rowTop - estimatedHeight - 4;
-    final bool placeAbove =
-        below + estimatedHeight > viewportHeight && above >= 0;
-    final double rawTop = placeAbove ? above : below;
-    final double top = rawTop.clamp(
-      0.0,
-      math.max(0.0, viewportHeight - math.min(estimatedHeight, viewportHeight)),
-    );
-    final double rawLeft =
-        (navigation.position.column - 1) * _metrics.charWidth -
-        _scroll.scrollLeft;
-    final double left = rawLeft.clamp(
-      8.0,
-      math.max(8.0, viewportWidth - maxWidth - 8),
-    );
-
-    return Positioned(
-      left: left,
-      top: top,
-      child: Semantics(
-        container: true,
-        liveRegion: true,
-        label: ariaLabel,
-        child: Material(
-          color: bodyBackground,
-          elevation: 4,
-          borderRadius: BorderRadius.circular(3),
-          clipBehavior: Clip.antiAlias,
-          child: Container(
-            key: const ValueKey<String>('monaco-marker-navigation'),
-            width: maxWidth,
-            decoration: BoxDecoration(
-              border: Border.all(color: frameColor),
-              borderRadius: BorderRadius.circular(3),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Container(
-                  color: headerBackground,
-                  padding: const EdgeInsets.fromLTRB(8, 3, 4, 3),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          _controller.documentBaseName,
-                          key: const ValueKey<String>('monaco-marker-title'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: primaryForeground,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        indexLabel,
-                        key: const ValueKey<String>('monaco-marker-index'),
-                        style: TextStyle(
-                          color: secondaryForeground,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: GestureDetector(
-                          key: const ValueKey<String>(
-                            'monaco-marker-navigation-close',
-                          ),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _controller.closeMarkersNavigation(),
-                          child: Tooltip(
-                            message: 'Close (Escape)',
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 1,
-                              ),
-                              child: Text(
-                                '×',
-                                style: TextStyle(
-                                  color: primaryForeground,
-                                  fontSize: 16,
-                                  height: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Container(
-                            width: 8,
-                            height: 8,
-                            margin: const EdgeInsets.only(top: 4, right: 6),
-                            decoration: BoxDecoration(
-                              color: frameColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              marker.message,
-                              key: const ValueKey<String>(
-                                'monaco-marker-message',
-                              ),
-                              style: TextStyle(
-                                color: primaryForeground,
-                                fontSize: 12,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (details.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Text(
-                          details,
-                          key: const ValueKey<String>('monaco-marker-details'),
-                          style: TextStyle(
-                            color: secondaryForeground,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 4),
-                      Text(
-                        locationLabel,
-                        key: const ValueKey<String>('monaco-marker-location'),
-                        style: TextStyle(
-                          color: secondaryForeground,
-                          fontSize: 11,
-                        ),
-                      ),
-                      if (navigation.stale) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Text(
-                          'This problem is no longer available.',
-                          key: const ValueKey<String>('monaco-marker-stale'),
-                          style: TextStyle(
-                            color: secondaryForeground,
-                            fontSize: 11,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    // Upstream `MarkerNavigationWidget` (gotoErrorWidget.ts): a ZoneWidget at the
+    // marker position, title = model basename, `N of M problems`, severity
+    // codicon, previous/next title-menu actions, related information rows and
+    // the `(code)` / code-link line.
+    return MarkerNavigationOverlay(
+      navigation: navigation,
+      title: _controller.documentBaseName,
+      theme: _theme,
+      geometry: MarkerNavigationGeometry(
+        anchorRowTop: layout.lineTop(viewLine) - _scroll.scrollTop,
+        anchorLineHeight: layout.lineHeightFor(viewLine),
+        anchorColumnLeft:
+            (navigation.position.column - 1) * _metrics.charWidth -
+            _scroll.scrollLeft,
+        viewportWidth: _scroll.viewportWidth,
+        viewportHeight: _scroll.viewportHeight,
       ),
+      onClose: _controller.closeMarkersNavigation,
+      onNext: () => _controller.navigateMarker(next: true),
+      onPrevious: () => _controller.navigateMarker(next: false),
+      onOpenRelatedInformation: _controller.openMarkerRelatedInformation,
+      onOpenCodeLink: (MarkerCodeLink link) =>
+          widget.onOpenLink?.call(link.target.toString()),
     );
   }
 
@@ -13867,7 +13856,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                       ],
                                     ),
                                   ),
-                                if (_hover != null)
+                                if (_hover != null || _hoverLoading)
                                   Positioned.fill(
                                     child: Stack(
                                       children: <Widget>[_buildHoverOverlay()],
@@ -14309,6 +14298,67 @@ class _MessageArrowPainter extends CustomPainter {
       oldDelegate.color != color ||
       oldDelegate.fill != fill ||
       oldDelegate.pointsDown != pointsDown;
+}
+
+/// Vertical space the editor keeps free above the hover anchor (upstream
+/// `ResizableContentWidget.TOP_HEIGHT`).
+const double _hoverTopHeight = 30;
+
+/// Vertical space the editor keeps free below the hover anchor (upstream
+/// `ResizableContentWidget.BOTTOM_HEIGHT`).
+const double _hoverBottomHeight = 24;
+
+/// The hover's vertical placement.
+///
+/// 1:1: `ResizableContentWidget._findPositionPreference`
+/// (`src/vs/editor/contrib/hover/browser/resizableContentWidget.ts`): with
+/// `editor.hover.above` (default `true`) the hover is placed above when it fits
+/// in the space above the anchor and below otherwise; with `above: false` it
+/// is placed below when it fits below and above otherwise.
+bool monacoHoverPlacesAbove({
+  required bool preferAbove,
+  required double widgetHeight,
+  required double availableAbove,
+  required double availableBelow,
+}) {
+  final double maxHeightAbove = math.min(availableAbove, widgetHeight);
+  final double maxHeightBelow = math.min(availableBelow, widgetHeight);
+  final double maxHeight = math.min(
+    math.max(maxHeightAbove, maxHeightBelow),
+    widgetHeight,
+  );
+  final double height = math.min(widgetHeight, maxHeight);
+  return preferAbove
+      ? height <= maxHeightAbove
+      : height > maxHeightBelow;
+}
+
+/// The hover's left-alignment column.
+///
+/// 1:1: `RenderedContentHover.computeHoverPositions`
+/// (`src/vs/editor/contrib/hover/browser/contentHoverRendered.ts`): the primary
+/// anchor is the mouse range's start position while `secondaryPositionColumn`
+/// is the smallest start column of every hover part that sits completely on
+/// the anchor line, clamped to the line's first column. Monaco places the
+/// widget so it touches both, so a provider range that starts before the mouse
+/// character left-aligns the widget with the range start.
+int monacoHoverSecondaryColumn({
+  required Position anchor,
+  required List<MonacoHoverPart> parts,
+  int startColumnBoundary = 1,
+}) {
+  int secondaryColumn = anchor.column;
+  for (final MonacoHoverPart part in parts) {
+    final Range? partRange = part.range;
+    if (partRange == null) continue;
+    final bool onAnchorLine =
+        partRange.startLineNumber == anchor.lineNumber &&
+        partRange.endLineNumber == anchor.lineNumber;
+    if (!onAnchorLine) continue;
+    final int minColumn = math.min(secondaryColumn, partRange.startColumn);
+    secondaryColumn = math.max(minColumn, startColumnBoundary);
+  }
+  return secondaryColumn;
 }
 
 class _RulerPainter extends CustomPainter {

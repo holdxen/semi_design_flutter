@@ -420,6 +420,32 @@ abstract interface class MonacoEditorController {
     void Function(Object model, MarkerData marker)? value,
   );
 
+  /// Mirrors `MarkerNavigationWidget.showAtMarker`'s
+  /// `this.editor.revealPositionInCenterIfOutsideViewport(position,
+  /// ScrollType.Smooth)`. The view wires this to its vertical reveal so the
+  /// marker popup anchors in the middle of the viewport when it is off screen.
+  void Function(Position position)? get onRevealMarkerInCenterIfOutsideViewport;
+  set onRevealMarkerInCenterIfOutsideViewport(
+    void Function(Position position)? value,
+  );
+
+  /// Mirrors `this.editor.focus()` in `MarkerNavigationWidget.showAtMarker`
+  /// and `MarkerController.close(focusEditor = true)`: the host returns
+  /// keyboard focus to the editor after the popup closes.
+  void Function()? get onFocusEditorAfterMarkerNavigation;
+  set onFocusEditorAfterMarkerNavigation(void Function()? value);
+
+  /// Mirrors `onDidSelectRelatedInformation`'s `openCodeEditor` call: open
+  /// [MarkerRelatedInformation.resource] and reveal its range collapsed to the
+  /// start (upstream passes `selection: Range.lift(related).collapseToStart()`,
+  /// `pinned: true, revealIfOpened: true`). The popup is then closed without
+  /// taking focus back.
+  void Function(MarkerRelatedInformation related)?
+  get onOpenMarkerRelatedInformation;
+  set onOpenMarkerRelatedInformation(
+    void Function(MarkerRelatedInformation related)? value,
+  );
+
   /// Mirrors upstream `MarkerController.navigate(next, multiFile)`.
   ///
   /// Cycles through the markers of the current document (`multiFile: false`)
@@ -432,6 +458,16 @@ abstract interface class MonacoEditorController {
     required bool next,
     bool multiFile = false,
   });
+
+  /// Mirrors upstream `MarkerController.showAtMarker(marker)` ("go to this
+  /// problem" from a problem list): re-anchor the marker list on [marker] and
+  /// show its popup. Unlike [navigateMarker] the caller chooses the marker;
+  /// the popup still collapses the cursor onto the marker.
+  MarkerCoordinate? showMarkerAt(MarkerData marker);
+
+  /// Mirrors `onDidSelectRelatedInformation`: ask the host to open [related]
+  /// and close the popup without focusing the editor (`close(false)`).
+  void openMarkerRelatedInformation(MarkerRelatedInformation related);
 
   /// Mirrors `closeMarkersNavigation` / `MarkerController.close`: hides the
   /// popup and drops the active marker list.
@@ -776,6 +812,11 @@ class _MonacoEditorController implements MonacoEditorController {
       modelsProvider: () => _markerModelsProvider?.call() ?? const <Object>[],
       sortOrder: _markerNavigationOrder,
       onOpenMarkerDocument: _onOpenMarkerDocument,
+      revealInCenterIfOutsideViewport: (Position position) =>
+          _onRevealMarkerInCenterIfOutsideViewport?.call(position),
+      focusEditor: () => _onFocusEditorAfterMarkerNavigation?.call(),
+      onOpenRelatedInformation: (MarkerRelatedInformation related) =>
+          _onOpenMarkerRelatedInformation?.call(related),
     );
     _registerBuiltins();
     _detectIndentation();
@@ -811,6 +852,10 @@ class _MonacoEditorController implements MonacoEditorController {
   MarkerSortOrder _markerNavigationOrder;
   Iterable<Object> Function()? _markerModelsProvider;
   void Function(Object model, MarkerData marker)? _onOpenMarkerDocument;
+  void Function(Position position)? _onRevealMarkerInCenterIfOutsideViewport;
+  void Function()? _onFocusEditorAfterMarkerNavigation;
+  void Function(MarkerRelatedInformation related)?
+  _onOpenMarkerRelatedInformation;
   late final MarkerNavigationController _markerNavigation;
   UnusualLineTerminatorsConfirmationService?
   _unusualLineTerminatorsConfirmationService;
@@ -1527,6 +1572,53 @@ class _MonacoEditorController implements MonacoEditorController {
   ) {
     _onOpenMarkerDocument = value;
     _markerNavigation.onOpenMarkerDocument = value;
+  }
+
+  @override
+  void Function(Position position)?
+  get onRevealMarkerInCenterIfOutsideViewport =>
+      _onRevealMarkerInCenterIfOutsideViewport;
+
+  @override
+  set onRevealMarkerInCenterIfOutsideViewport(
+    void Function(Position position)? value,
+  ) {
+    _onRevealMarkerInCenterIfOutsideViewport = value;
+    _markerNavigation.revealInCenterIfOutsideViewport = value;
+  }
+
+  @override
+  void Function()? get onFocusEditorAfterMarkerNavigation =>
+      _onFocusEditorAfterMarkerNavigation;
+
+  @override
+  set onFocusEditorAfterMarkerNavigation(void Function()? value) {
+    _onFocusEditorAfterMarkerNavigation = value;
+    _markerNavigation.focusEditor = value;
+  }
+
+  @override
+  void Function(MarkerRelatedInformation related)?
+  get onOpenMarkerRelatedInformation => _onOpenMarkerRelatedInformation;
+
+  @override
+  set onOpenMarkerRelatedInformation(
+    void Function(MarkerRelatedInformation related)? value,
+  ) {
+    _onOpenMarkerRelatedInformation = value;
+    _markerNavigation.onOpenRelatedInformation = value;
+  }
+
+  @override
+  MarkerCoordinate? showMarkerAt(MarkerData marker) {
+    _checkNotDisposed();
+    return _markerNavigation.showAtMarker(marker);
+  }
+
+  @override
+  void openMarkerRelatedInformation(MarkerRelatedInformation related) {
+    _checkNotDisposed();
+    _markerNavigation.selectRelatedInformation(related);
   }
 
   @override
@@ -3928,7 +4020,7 @@ class _MonacoEditorController implements MonacoEditorController {
   bool _isWhitespace(int c) => c == 0x20 || c == 0x09;
 
   List<CharacterPair> _autoClosingPairs() =>
-      _languageConfigurations.get(_languageId)?.autoClosingPairs ??
+      _languageConfigurations.get(_languageId)?.effectiveAutoClosingPairs ??
       const <CharacterPair>[];
 
   /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token

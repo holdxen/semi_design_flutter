@@ -19,6 +19,8 @@
 //                                enums, browser support, language facts)
 //   css_entry_description.dart   upstream markdown/plaintext documentation
 //   css_hover.dart               hover (property/at-rule docs, selector markup)
+//   css_navigation.dart          definitions/references/highlights/rename
+//   css_navigation_ast.dart      upstream-shaped AST used by navigation
 //   css_selector_printing.dart   selector element skeleton + specificity
 //   css_data.dart                generated property/at-rule/color names
 //   css_text_document.dart       offset <-> position helpers
@@ -42,11 +44,12 @@
 // `test/monaco/languages/css/reference/upstream_css_reference.json`
 // (regenerate with `test/monaco/languages/css/tools/capture_upstream.mjs`).
 //
-// Not in this slice: definitions/references/highlights, rename, code actions,
-// document links, on-type formatting, custom-property variable completion,
-// SCSS/LESS, tokenization (existing `css_tokenizer.dart`), a real
-// worker/isolate transport, controller/UI wiring, and the unimplemented lint
-// rules listed in `css_diagnostics.dart`.
+// Not in this slice: code actions, document links, on-type formatting,
+// custom-property variable completion, SCSS/LESS, tokenization (existing
+// `css_tokenizer.dart`), a real worker/isolate transport, controller/UI
+// wiring, and the unimplemented lint rules listed in `css_diagnostics.dart`.
+// Navigation deviations (custom-property sets, grid-line names, unicode
+// ranges) are listed in `css_navigation.dart`.
 
 export 'css_colors.dart';
 export 'css_completion.dart';
@@ -60,6 +63,8 @@ export 'css_formatter.dart';
 export 'css_hover.dart';
 export 'css_language_metadata.dart';
 export 'css_language_service.dart';
+export 'css_navigation.dart';
+export 'css_navigation_ast.dart';
 export 'css_parser.dart';
 export 'css_scanner.dart';
 export 'css_selection_ranges.dart';

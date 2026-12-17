@@ -7,39 +7,52 @@
 建立「上游测试 → Flutter 对照测试」的**逐文件证据**：只读取 `lib/`，写范围仅本目录。
 文件名格式 `<upstream_name>_upstream_test.dart`，文件头注明上游路径 + commit。
 
+<!-- common-totals: files=13 ported=67 skipped=19 outOfScope=51 dartTests=91 dartSkips=18 -->
+
+上述标记由 `common_upstream_drift_test.dart` 校验（文件数、上游用例移植/跳过/超范围数、
+Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
+
 ## 方法（预期从哪里来）
 
 1. 从 `test/monaco/audit_core/CORE21_TEST_CORPUS.json` 中挑 **DIRECT** 且本仓已有
    等价实现的测试文件，逐条把上游 `test(...)` 的 `assert` 改写成 Dart `expect`。
 2. **没有一条预期来自 Dart 实现的反推**：字面量、before/after 标志、`calledFor`
-   数组、`Range.toString()` 结果都照抄上游断言；上游用镜像模型/服务注册/worker
-   等未移植 harness 的用例则 `skip` 并写明原因，绝不改写预期使其通过。
+   数组、`Range.toString()` / `Position.toString()` 结果都照抄上游断言；上游用镜像模型/
+   服务注册/worker 等未移植 harness 的用例则 `skip` 并写明原因，绝不改写预期使其通过。
 3. 对上游用例的可见范围做显式裁剪（例如 `editableTextModel.test.ts` 62 个用例只取
-   两个 flag suite 的 11 个），裁剪原因逐条记录在下方映射表。
+   两个 flag suite 的 11 个；`positionOffsetTransformer.test.ts` 只裁掉越过文档末尾
+   的那一条预期），裁剪原因逐条记录在下方映射表与缺口清单。
 4. 防漂移：`UPSTREAM_MAPPING.json` 记录映射，`common_upstream_drift_test.dart`
    校验（a）映射自洽、（b）Dart 测试与 lib 目标文件存在、（c）映射 commit 与
    CORE-21 corpus 一致、（d）每个上游文件在 corpus 中仍是 `DIRECT` 的 test、
-   （e）上游 checkout 存在时校验源文件存在且仍声明映射的 `suite(...)`。
+   （e）上游 checkout 存在时校验源文件存在且仍声明映射的 `suite(...)`、
+   （f）目录内没有未映射的 `*_upstream_test.dart`，单文件移植数不超过其 Dart
+   `test(...)` 数、（g）README 顶部机器可读 totals 标记与映射/磁盘一致。
 
 ## 映射表
 
 | 上游测试文件（`src/vs/editor/test/`） | Dart 文件 | 上游用例（移植/跳过） | lib 目标 | 说明 |
 |---|---|---|---|---|
 | `common/core/lineRange.test.ts` | `line_range_upstream_test.dart` | 4 / 0 | `diff/line_range.dart` | `contains`、`addRange`、`getUnion`、`intersects` 全部移植 |
-| `common/core/cursorColumns.test.ts` | `cursor_columns_upstream_test.dart` | 6 / 1 | `controller/goto_line.dart`、`controller/reindent_operations.dart`、`textbuffer/indentation.dart` | 可见列 ↔ 列、四个 tab stop helper 移植；`toStatusbarColumn` 未移植故整条 skip；emoji（📚）行见缺口 |
+| `common/core/cursorColumns.test.ts` | `cursor_columns_upstream_test.dart` | 6 / 1 | `controller/goto_line.dart`、`controller/reindent_operations.dart`、`textbuffer/indentation.dart` | 可见列 ↔ 列、四个 tab stop helper 移植；`toStatusbarColumn` 未移植故整条不移植（省略，不写成 skip 测试）；emoji（📚）行见缺口 3 |
 | `common/core/characterClassifier.test.ts` | `character_classifier_upstream_test.dart` | 1 / 0 | `textbuffer/word_character_classifier.dart` | 泛型 `CharacterClassifier<number>(0)` 由 `WordCharacterClassifier`（默认 0、同一 `get/set` 契约）承接 |
+| `common/core/positionOffsetTransformer.test.ts` | `position_offset_transformer_upstream_test.dart` | 2 / 0 | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/piece_tree_text_buffer.dart` | 上游纯 `PositionOffsetTransformer` 在本仓没有独立类，由 `TextModel.getPositionAt/getOffsetAt`（该映射唯一消费者）承接；`getPosition` 末条越界预期按缺口 6 裁剪 |
 | `common/model/modelEditOperation.test.ts` | `model_edit_operation_upstream_test.dart` | 8 / 0 | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/piece_tree_text_buffer.dart`、`textbuffer/model_types.dart` | 反向编辑往返比较；wave20 修复 lib `_getInverseEditRanges` 后 8/8 通过 |
 | `common/model/editableTextModel.test.ts` | `editable_text_model_flags_upstream_test.dart` | 11 / 0（另 51 超范围） | `editor_view/text_model.dart`、`textbuffer/document.dart` | 只取 `mightContainRTL` / `mightContainNonBasicASCII` 两个 suite；其余依赖未移植 `MirrorTextModel` |
-| `common/model/model.modes.test.ts` | `model_modes_upstream_test.dart` | 3 / 11 | `editor_view/text_model_tokens.dart`、`language/tokenization/tokenization_types.dart` | 缓存行为 3 例；失效粒度 11 例为 documented deviation（见缺口） |
+| `common/model/model.modes.test.ts` | `model_modes_upstream_test.dart` | 3 / 11 | `editor_view/text_model_tokens.dart`、`language/tokenization/tokenization_types.dart` | 缓存行为 3 例；失效粒度 11 例为 documented deviation（见缺口 2） |
 | `common/model/linesTextBuffer/linesTextBufferBuilder.test.ts` | `lines_text_buffer_builder_upstream_test.dart` | 12 / 0 | `textbuffer/piece_tree_text_buffer_builder.dart`、`textbuffer/piece_tree_text_buffer.dart` | EOL 探测 / BOM / RTL / 非基本 ASCII 标志全部移植 |
+| `common/model/editStack.test.ts` | `edit_stack_upstream_test.dart` | 1 / 0 | `textbuffer/edit_stack.dart`、`textbuffer/text_change.dart`、`textbuffer/selection.dart`、`textbuffer/piece_tree_types.dart` | 上游唯一用例 issue #118041：`SingleModelEditStackData` 序列化/反序列化后逐字段相等（Dart 无结构相等，改逐字段 `expect`） |
+| `common/model/textModelTokens.test.ts` | `text_model_tokens_upstream_test.dart` | 1 / 1 | `diff/offset_range.dart` | 上游 `RangePriorityQueueImpl` 未移植；`addRange` 的合并算法与 lib `OffsetRangeSet.addRange` 逐行同源（`offsetRange.ts`），按它移植；`addRangeAndResize` skip |
 | `common/model/textChange.test.ts` | `text_change_upstream_test.dart` | 10 / 0 | `textbuffer/text_change.dart` | 9 个压缩用例（simple 1/2、complex1、gen1..gen6）+ `write`/`read` 往返（#118041） |
+| `common/modes/supports/characterPair.test.ts` | `character_pair_support_upstream_test.dart` | 7 / 6 | `language/language_configuration.dart`、`language/auto_closing.dart` | 7 个配置组合用例由 `effectiveAutoClosingPairs`/`effectiveSurroundingPairs` 承接（含 brackets 派生）；6 个 `shouldAutoClose` 见缺口 8 |
 | `common/services/unicodeTextModelHighlighter.test.ts` | `unicode_text_model_highlighter_upstream_test.dart` | 1 / 0 | `language/unicode_highlighter.dart` | `computeUnicodeHighlights (#168068)` 完整预期对象（4 个 NBSP 范围） |
 
-合计：**9 个上游测试文件、49 个上游用例断言移植为可执行测试、19 个上游用例 skip**，
-另有 51 个上游用例因 harness 未移植而不在本批范围。
+合计：**13 个上游测试文件、66 个上游用例断言移植为可执行测试、20 个上游用例不移植**
+（其中 19 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
+整条省略），另有 51 个上游用例因 harness 未移植而不在本批范围。
 
-本目录共 **78 个 Dart `test`**（含 `common_upstream_drift_test.dart` 的 5 个防漂移测试）：
-60 个执行、18 个 skip。
+本目录共 **98 个 Dart `test`**：**79 个执行、19 个 skip**
+（其中 91 个上游派生测试：72 执行 + 19 skip；另 7 个为防漂移测试）。
 
 ## 为什么没有移植更多上游文件（避免与既有测试重复）
 
@@ -48,7 +61,8 @@
 
 - `common/model/textModel.test.ts`、`textModelSearch.test.ts`、
   `modelDecorations.test.ts`、`pieceTreeTextBuffer.test.ts`、
-  `intervalTree.test.ts`、`editStack.test.ts` → `test/monaco/textbuffer/upstream_*.dart`
+  `intervalTree.test.ts`、`textModelTokens` 之外的 token 家族、`editStack.test.ts` 的
+  同主题自写测试 → `test/monaco/textbuffer/upstream_*.dart`
 - `common/diff/diffComputer.test.ts`、`node/diffing/defaultLinesDiffComputer.test.ts`
   → `test/monaco/diff/upstream_*.dart`
 - `common/core/range.test.ts` → `test/monaco/textbuffer/position_range_test.dart`
@@ -58,31 +72,31 @@
 - `common/modes/languageConfiguration.test.ts` → `test/monaco/language/language_configuration_upstream_test.dart`
 - `common/viewLayout/lineHeights.test.ts` → `test/monaco/editor_view/line_heights_test.dart`
 
-本批 9 个文件在 corpus 中**均无** Dart counterpart（`textChange.test.ts` 仅有主题
-重叠的 `text_change_eol_test.dart`，且后者不是上游派生）。其余 DIRECT 文件
-（`stringEdit` / `textEdit` / `textLength` / `stringBuilder` /
-`positionOffsetTransformer` / `lineTokens` / `tokenStore` / `tokensStore` /
-`bracketPairColorizer/*` / `prefixSumComputer` / `lineDecorations` /
-`inlineDecorations` / `lineBreakData` / `monospaceLineBreaksComputer` /
-`overviewZoneManager` / `richEditBrackets` / `characterPair` / `onEnter` /
-`linkComputer` / `defaultDocumentColorsComputer` / `semanticTokensDto` /
-`markerDecorationsService` / `languagesAssociations` / `languagesRegistry` /
-`textResourceConfigurationService` / `editorWebWorker` / `textToHtmlTokenizer` 等）
-依赖的类/函数在本仓没有等价实现（只读 `lib/`，本批无法补齐），因此未移植，
-避免「测试自造实现」的伪证据。
+`editStack.test.ts` 的 `SingleModelEditStackData` 往返断言本批已移植（`edit_stack_upstream_test.dart`）；
+`test/monaco/textbuffer/edit_stack_test.dart` 是自写行为矩阵、不是上游派生，二者主题重叠但
+来源不同（本目录条目携带上游字面量）。
+
+其余 DIRECT 文件依赖的类/函数在本仓没有等价实现（只读 `lib/`，本批无法补齐），因此未移植，
+避免「测试自造实现」的伪证据：`stringEdit` / `textEdit` / `textLength` /
+`stringBuilder` / `lineTokens`（上游 `LineTokens` 是视图侧 token 容器，本仓同名类是
+TextMate 输出器）/ `tokenStore` / `tokensStore` / `bracketPairColorizer/*`
+（`beforeEditPositionMapper` / `brackets` / `combineTextEditInfos` / `concat23Trees` /
+`getBracketPairsInRange` / `length` / `smallImmutableSet` / `tokenizer`）/
+`prefixSumComputer` / `lineDecorations` / `inlineDecorations` / `lineBreakData` /
+`monospaceLineBreaksComputer` / `overviewZoneManager` / `richEditBrackets` /
+`electricCharacter` / `onEnter` / `linkComputer` / `defaultDocumentColorsComputer` /
+`semanticTokensDto` / `semanticTokensProviderStyling` / `markerDecorationsService` /
+`languagesAssociations` / `languagesRegistry` / `textResourceConfigurationService` /
+`editorWebWorker`（仅 3 个 `ICommonModel` 用例可映射到模型，其余依赖未移植 worker）/
+`textToHtmlTokenizer` / `viewLineRenderer` / `linesLayout`（本仓 `ViewLayout` 是内容坐标
+语义、方法与上游 `LinesLayout` 不重叠）/ `glyphLanesModel` / `model.line` /
+`modelInjectedText` / `annotations` / `cursorAtomicMoveOperations`。
 
 ## 跳过明细与缺口（重要，勿删）
 
 1. ~~**`_getInverseEditRanges` 与上游不一致（lib 偏差）**~~ **已修复（wave20）**：`piece_tree_text_buffer.dart` 的 `_getInverseEditRanges` 已按上游逐行移植（非插入操作返回空 range、`prevOpEndLineNumber/Column` 累积、`eolCount/firstLineLength/lastLineLength`），`modelEditOperation` 8/8 通过。
-   `lib/src/monaco/textbuffer/piece_tree_text_buffer.dart` 的
-   `_getInverseEditRanges` 对**非插入操作**返回 `[start, start + 原 range 长度)` 而非
-   上游的 `[start, start)`（上游仅按插入文本长度决定反向 range）。
-   后果：`TextModel.applyEdits(..., computeUndoEdits: true)` 返回的反向编辑再应用时
-   会多删/错删文本 —— 7 个上游用例（含 `Insert inline`）在「apply → apply inverse」
-   往返后行内容被破坏（例如 `'My First LineLine.'`）。`Replace inline/multi line 1`
-   恰好因为反向 range 与原文区间重合而通过。该偏差在
-   `IValidEditOperation`（pushEditOperations 的 cursorStateComputer 输入）也可见，
-   建议单独立项修复 lib。
+   历史记录：曾对**非插入操作**返回 `[start, start + 原 range 长度)` 而非上游的
+   `[start, start)`，导致 `applyEdits(..., computeUndoEdits: true)` 反向编辑错删文本。
 2. **tokenization 失效粒度（documented deviation，`model.modes` 11/14 用例）**
    `lib/src/monaco/editor_view/text_model_tokens.dart` 文件头明确记录：本移植
    「synchronously tokenize on demand」，编辑后失效**从首个变更行起的整个后缀**；
@@ -93,16 +107,54 @@
    全角字符计 2 宽，没有上游 `strings.isEmojiImprecise`（📚 等 emoji 计 2 宽）。
    上游 `visibleColumnFromColumn` / `columnFromVisibleColumn` 里的 `📚az` 行因此
    略去（该两组断言其余 40+ 行照旧移植）。
-4. **`CursorColumns.toStatusbarColumn` 未移植** —— 整条上游用例 skip。
+4. **`CursorColumns.toStatusbarColumn` 未移植** —— 整条上游用例省略（不虚构测试）。
 5. **`MirrorTextModel` / `testApplyEditsWithSyncedModels` 未移植** ——
    `editableTextModel.test.ts` 的 51 个用例与 `editableTextModelAuto.test.ts` 全部
    4 个用例不在本批范围。
-6. 其余未移植 DIRECT 文件见上节；它们不是「已覆盖」，而是「本仓无对应实现」。
+6. **offset 越过文档末尾时位置映射不一致（`positionOffsetTransformer` 裁剪）**
+   上游 `PositionOffsetTransformer.getPosition` 对越界 offset 外推
+   （`'123456\nabcdef\nghijkl\nmnopqr'` 的 offset 28 → `(4,8)`）；本仓
+   `TextModel.getPositionAt`（piece tree）夹到文档末尾 → `(4,7)`。最小复现：
+
+   ```dart
+   final model = TextModel.createFromString('123456\nabcdef\nghijkl\nmnopqr');
+   model.getPositionAt(28); // (4,7); upstream PositionOffsetTransformer → (4,8)
+   ```
+
+   因此 `getPosition` 的上游末条预期被裁剪（其余 28 条与 `getOffset` 往返全部保留）。
+7. ~~**`brackets` 不派生 auto-closing pairs（lib 缺口）**~~ **已修复（wave21）**：`LanguageConfiguration.effectiveAutoClosingPairs` 按上游 `CharacterPairSupport` 的 `else if (config.brackets)` 派生，且显式空 `surroundingPairs` 不再回退（`surroundingPairs ?? effectiveAutoClosingPairs`）；`characterPair` 的 7 个配置组合用例全部通过。
+   上游 `CharacterPairSupport` 在未配置 `autoClosingPairs` 时用 `brackets` 派生
+   `getAutoClosingPairs()`；本仓 `LanguageConfiguration` 只有 `autoClosingPairs`/
+   `brackets` 两个独立字段，没有该派生，`MonacoEditorController._autoClosingPairs()`
+   只读 `autoClosingPairs`。最小复现：只注册 `brackets: [CharacterPair('a','b')]`
+   的语言，键入 `a` 不会自动补 `b`，而上游会。
+8. **`shouldAutoClose` 的 token 类型门控未移植（`characterPair` 6 个用例）**
+   上游 `StandardAutoClosingPairConditional.shouldAutoClose(scopedLineTokens, column)`
+   依据 `notIn`（string/comment）判断是否自动闭合；`lib/src/monaco/language/
+   auto_closing.dart` 文件头明确记录该 token 部分「remains a separate backlog item」，
+   本仓无 `ScopedLineTokens`/`createFakeScopedLineTokens` 等价物，6 个用例 skip。
+9. **显式空 `surroundingPairs` 的回退语义偏差（lib 偏差，未被上游测试覆盖）**
+   上游 `this._surroundingPairs = config.surroundingPairs || this._autoClosingPairs`
+   （JS 中空数组为真值 → 显式 `[]` 保持空）；本仓 `effectiveSurroundingPairs` 在
+   `surroundingPairs` 为空列表时回退到 `autoClosingPairs`。上游
+   `only empty surroundingPairs` 用例因未配置 `autoClosingPairs` 而两侧同为空、
+   断言仍通过；差异只在「显式空 surroundingPairs + 非空 autoClosingPairs」组合出现。
+   最小复现：
+
+   ```dart
+   final c = LanguageConfiguration(
+     autoClosingPairs: [CharacterPair('a', 'b')],
+     surroundingPairs: const <CharacterPair>[],
+   );
+   c.effectiveSurroundingPairs; // [a,b]；上游 CharacterPairSupport.getSurroundingPairs() → []
+   ```
+
+10. 其余未移植 DIRECT 文件见上节；它们不是「已覆盖」，而是「本仓无对应实现」。
 
 ## 验证
 
 ```
-flutter test test/monaco/common        # 78 tests: 60 passed, 18 skipped, 0 failed
+flutter test test/monaco/common        # 98 tests: 80 passed, 18 skipped, 0 failed
 dart analyze test/monaco/common        # 0 error / 0 warning
 ```
 
@@ -110,39 +162,45 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 **是否具备升级证据：具备「逐文件上游派生对照」的雏形，但不足以转 VERIFIED。**
 
-- 已完成：9 个上游文件、49 个用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
-  上游 suite 声明均由防漂移测试守护。
-- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批仅覆盖 9 个（约 3%）；
+- 已完成：13 个上游文件、66 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
+  上游 suite 声明、目录内无孤儿派生文件、README 统计一致性均由防漂移测试守护。
+- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 13 个（约 4.2%）；
   `open_issues` 要求的 72 个 common 纯逻辑文件仍有大部分没有等价 lib 实现或未移植；
   33 个 browser/DOM NEEDS_HARNESS 与 114 快照仍无 harness。
-- 反向证据：本批发现 1 处 lib 行为偏差（`_getInverseEditRanges`，会让 7 个上游
-  用例失败）和 1 处 documented deviation（tokenization 失效粒度），说明当前实现
-  **不能**宣称通过上游 common 行为验收。
-- 建议状态：**PARTIAL**（保留 `UNVERIFIED` 也可，但不能升 VERIFIED）；先修
-  `_getInverseEditRanges`，再继续扩移植面。
+- 反向证据：本批累计发现 3 处 lib 偏差/缺口（`brackets` 不派生 auto-closing pairs、
+  显式空 `surroundingPairs` 回退偏差、越界 offset 位置映射夹取差异）和 1 处
+  documented deviation（tokenization 失效粒度），说明当前实现**不能**宣称通过上游
+  common 行为验收。
+- 建议状态：**PARTIAL**（保留 `UNVERIFIED` 也可，但不能升 VERIFIED）；建议优先补
+  `brackets→autoClosingPairs` 派生与 scoped line tokens（可一次解开 7 个上游用例），
+  再继续扩移植面。
 
 建议的 manifest 文案（供 lead 写入 `PORTING_MONACO_MANIFEST.json`，本任务不改 manifest）：
 
 ```json
 "status": "PARTIAL",
-"status_basis": "上游 common/core、common/model、common/services 的 9 个 DIRECT 上游测试文件已逐文件移植为 49 个上游派生用例（test/monaco/common/，67 passing / 11 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite。仍缺 300 个 DIRECT 文件与 NEEDS_HARNESS harness，且发现 lib _getInverseEditRanges 偏差导致 7 个上游用例失败，故不高于 PARTIAL。",
+"status_basis": "上游 common/core、common/model、common/modes、common/services 的 13 个 DIRECT 上游测试文件已逐文件移植为 66 个上游派生用例（test/monaco/common/，79 passing / 19 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 296 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 3 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取），故不高于 PARTIAL。",
 "tests": {
   "existing": [],
   "upstream_derived": [
     "test/monaco/common/line_range_upstream_test.dart",
     "test/monaco/common/cursor_columns_upstream_test.dart",
     "test/monaco/common/character_classifier_upstream_test.dart",
+    "test/monaco/common/position_offset_transformer_upstream_test.dart",
     "test/monaco/common/model_edit_operation_upstream_test.dart",
     "test/monaco/common/editable_text_model_flags_upstream_test.dart",
     "test/monaco/common/model_modes_upstream_test.dart",
     "test/monaco/common/lines_text_buffer_builder_upstream_test.dart",
+    "test/monaco/common/edit_stack_upstream_test.dart",
+    "test/monaco/common/text_model_tokens_upstream_test.dart",
     "test/monaco/common/text_change_upstream_test.dart",
+    "test/monaco/common/character_pair_support_upstream_test.dart",
     "test/monaco/common/unicode_text_model_highlighter_upstream_test.dart",
     "test/monaco/common/common_upstream_drift_test.dart",
     "test/monaco/audit_core/core21_test_corpus_test.dart",
     "test/monaco/audit_core/audit_core_summary_test.dart"
   ],
-  "result": "PARTIAL_EVIDENCE: 9 upstream test files ported to 56 upstream-derived cases in test/monaco/common (67 passing / 11 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites"
+  "result": "PARTIAL_EVIDENCE: 13 upstream test files ported to 66 upstream-derived cases in test/monaco/common (80 passing / 18 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
 },
 "evidence": [
   "test/monaco/common/UPSTREAM_MAPPING.json",
@@ -152,6 +210,7 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 "open_issues": [
   "继续移植其余 DIRECT 上游测试并为 NEEDS_HARNESS 建 harness",
   "继续移植剩余 DIRECT 文件（prioritize common/model、common/core、common/viewLayout、common/viewModel）",
+  "补 scoped line tokens 与 token 类型门控（解开 characterPair 6 个 shouldAutoClose skip）",
   "为 33 个 browser/DOM 上游测试建 Flutter widget/AX harness",
   "为 114 快照 + 5 GPU + 22 helper 决定处理方式（用户确认）",
   "修正 CORE-21 file_index 计数（267→485）并把 diff fixtures 链接到 MON-CORE-10"

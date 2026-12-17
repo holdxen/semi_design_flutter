@@ -197,4 +197,70 @@ void main() {
     preferences.useZeroBasedOffset = false;
     expect(preferences.useZeroBasedOffset, isFalse);
   });
+
+  test('the picker strips exactly one ":" quick-access prefix', () {
+    // Upstream `updatePickerAndEditor`: `picker.value.trim().substring(1)` with
+    // `GO_TO_LINE_PREFIX = ':'`, so `:3` is line 3 and `::3` is offset 3.
+    final Document model = _document();
+    GotoLineResult picker(String value) =>
+        GotoLineParser.parsePickerValue(model, value);
+
+    expect(picker(':3').lineNumber, 3);
+    expect(picker(':3').column, 1);
+    expect(picker(':3').inOffsetMode, isFalse);
+    expect(picker(' :3 ').lineNumber, 3);
+    expect(picker(':3:2').lineNumber, 3);
+    expect(picker(':3:2').column, 2);
+
+    // `::` (offset prefix) keeps the second colon for `parsePosition`.
+    expect(picker('::3').inOffsetMode, isTrue);
+    expect(picker('::3').lineNumber, 1);
+    expect(picker('::3').column, 3);
+    expect(picker('::10').lineNumber, 2);
+    expect(picker('::10').column, 3);
+
+    // A bare `:` leaves the line prompt (the value is empty after the prefix);
+    // `::` leaves the offset prompt.
+    expect(picker(':').inOffsetMode, isFalse);
+    expect(picker(':').lineNumber, isNull);
+    expect(picker(':').label, '输入要转到的行号（1 至 5）。');
+    expect(picker('::').inOffsetMode, isTrue);
+    expect(picker('::').lineNumber, isNull);
+
+    // Values without a prefix are the post-prefix value already, exactly the
+    // shape upstream's `parsePosition` tests use.
+    expect(picker('2:3').lineNumber, 2);
+    expect(picker('2:3').column, 3);
+    expect(picker('-1').lineNumber, 5);
+  });
+
+  test('the preview range is the collapsed `toRange(lineNumber, column)`', () {
+    // Upstream `toRange` builds a zero-width range at the target position; the
+    // picker reveals it (`revealRangeInCenter`) and decorates it whole-line.
+    final Document model = _document();
+    final GotoLineResult at = GotoLineParser.parse(model, '2:3');
+    expect(at.range, isNotNull);
+    expect(at.range!.startLineNumber, 2);
+    expect(at.range!.startColumn, 3);
+    expect(at.range!.endLineNumber, 2);
+    expect(at.range!.endColumn, 3);
+
+    final GotoLineResult lineOnly = GotoLineParser.parse(model, '4');
+    expect(lineOnly.range!.startLineNumber, 4);
+    expect(lineOnly.range!.startColumn, 1);
+
+    // Invalid input clears the preview: no range.
+    expect(GotoLineParser.parse(model, 'abc').range, isNull);
+    expect(GotoLineParser.parsePickerValue(model, ':').range, isNull);
+  });
+
+  test('valid items expose the upstream item aria label', () {
+    // Upstream `item.ariaLabel`:
+    // lineNumber ? "Go to line {0}, column {1}. Press Enter to navigate." : label.
+    final Document model = _document();
+    final GotoLineResult valid = GotoLineParser.parse(model, '2:3');
+    expect(valid.ariaLabel, '按 Enter 转到第 2 行第 3 列。');
+    final GotoLineResult invalid = GotoLineParser.parse(model, 'abc');
+    expect(invalid.ariaLabel, invalid.label);
+  });
 }

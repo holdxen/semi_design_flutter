@@ -27,12 +27,14 @@ MarkerData _marker(
   String message, {
   String? source,
   Object? code,
+  List<MarkerRelatedInformation> related = const <MarkerRelatedInformation>[],
 }) => MarkerData(
   range: Range(startLine, startColumn, endLine, endColumn),
   severity: severity,
   message: message,
   source: source,
   code: code,
+  relatedInformation: related,
 );
 
 List<String> _messages(Iterable<MarkerData> markers) => <String>[
@@ -837,6 +839,155 @@ void main() {
       })
       unnamed = _controller(text: 'abc');
       expect(unnamed.controller.documentBaseName, 'Untitled');
+    });
+
+    test('navigate reveals the marker in the center and focuses the editor', () {
+      // `MarkerNavigationWidget.showAtMarker` ends with
+      // `revealPositionInCenterIfOutsideViewport(position, ScrollType.Smooth)`
+      // and `this.editor.focus();` — both are host hooks here.
+      final ({
+        MonacoEditorController controller,
+        MarkerService service,
+        Document model,
+      })
+      env = _controller(text: 'aaa\nbbb\nccc\n');
+      env.service.setMarkers(env.model, 'test', <MarkerData>[
+        _marker(3, 1, 3, 2, MarkerSeverity.error, 'err-3'),
+      ]);
+      final MonacoEditorController c = env.controller;
+      final List<Position> revealed = <Position>[];
+      int focused = 0;
+      c.onRevealMarkerInCenterIfOutsideViewport = revealed.add;
+      c.onFocusEditorAfterMarkerNavigation = () => focused++;
+      c.setSelections(<Selection>[Selection.collapsed(const Position(1, 1))]);
+
+      final MarkerCoordinate? selected = c.navigateMarker(next: true);
+      expect(selected!.marker.message, 'err-3');
+      expect(revealed, <Position>[const Position(3, 1)]);
+      expect(focused, 1);
+
+      // The hook follows the popup anchor, not the cursor, when navigate keeps
+      // the cursor that already sits inside the marker.
+      c.setSelections(<Selection>[Selection.collapsed(const Position(3, 2))]);
+      final MarkerCoordinate? again = c.showMarkerAt(
+        env.service.markersFor(env.model).single,
+      );
+      expect(again!.marker.message, 'err-3');
+      expect(revealed, <Position>[const Position(3, 1), const Position(3, 2)]);
+      expect(focused, 2);
+    });
+
+    test('showAtMarker shows the popup for a caller-chosen marker', () {
+      // `MarkerController.showAtMarker(marker)`: re-anchor the list at the
+      // marker, `model.move(true, textModel, marker start)` and show the
+      // widget when the selected marker matches.
+      final ({
+        MonacoEditorController controller,
+        MarkerService service,
+        Document model,
+      })
+      env = _controller(text: 'aaa\nbbb\nccc\nddd\n');
+      env.service.setMarkers(env.model, 'test', <MarkerData>[
+        _marker(2, 1, 2, 2, MarkerSeverity.error, 'err-2'),
+        _marker(3, 2, 3, 4, MarkerSeverity.warning, 'warn-3'),
+        _marker(4, 1, 4, 2, MarkerSeverity.info, 'info-4'),
+      ]);
+      final MonacoEditorController c = env.controller;
+      final List<MarkerData> all = env.service.markersFor(env.model);
+      c.setSelections(<Selection>[Selection.collapsed(const Position(1, 1))]);
+
+      // The caller picks the warning even though severity order would start
+      // with the error.
+      final MarkerCoordinate? selected = c.showMarkerAt(all[1]);
+      expect(selected, isNotNull);
+      expect(selected!.marker.message, 'warn-3');
+      expect(selected.index, 2);
+      expect(selected.total, 3);
+      expect(c.markersNavigationVisible, isTrue);
+      expect(c.markerNavigation!.coordinate.marker.message, 'warn-3');
+      expect(c.markerNavigation!.position, const Position(3, 2));
+      // `ZoneWidget._showImpl` collapses the selection onto the anchor.
+      expect(c.primarySelection.getPosition(), const Position(3, 2));
+      expect(_isCollapsed(c.primarySelection), isTrue);
+
+      // Showing a marker again keeps the cursor when it is already inside the
+      // lifted range.
+      c.setSelections(<Selection>[Selection.collapsed(const Position(3, 3))]);
+      final MarkerCoordinate? kept = c.showMarkerAt(all[1]);
+      expect(kept!.marker.message, 'warn-3');
+      expect(c.primarySelection.getPosition(), const Position(3, 3));
+      expect(c.markerNavigation!.position, const Position(3, 3));
+    });
+
+    test('showAtMarker without markers leaves the popup hidden', () {
+      final ({
+        MonacoEditorController controller,
+        MarkerService service,
+        Document model,
+      })
+      env = _controller(text: 'aaa\nbbb\n');
+      final MonacoEditorController c = env.controller;
+      c.setSelections(<Selection>[Selection.collapsed(const Position(1, 1))]);
+      final MarkerCoordinate? selected = c.showMarkerAt(
+        _marker(2, 1, 2, 2, MarkerSeverity.error, 'gone'),
+      );
+      expect(selected, isNull);
+      expect(c.markersNavigationVisible, isFalse);
+      expect(c.markerNavigation, isNull);
+      expect(c.primarySelection.getPosition(), const Position(1, 1));
+    });
+
+    test('close(focusEditor) hands focus back; related info closes without it', () {
+      // `MarkerController.close(focusEditor = true)` → `_editor.focus()`.
+      // `onDidSelectRelatedInformation` opens the related editor and then calls
+      // `this.close(false)`.
+      final ({
+        MonacoEditorController controller,
+        MarkerService service,
+        Document model,
+      })
+      env = _controller(text: 'aaa\nbbb\nccc\n');
+      final MarkerRelatedInformation related = MarkerRelatedInformation(
+        resource: Uri.parse('file:///work/lib/other.dart'),
+        message: 'see here',
+        range: Range(2, 3, 2, 4),
+      );
+      env.service.setMarkers(env.model, 'test', <MarkerData>[
+        _marker(
+          2,
+          1,
+          2,
+          2,
+          MarkerSeverity.error,
+          'err-2',
+          related: <MarkerRelatedInformation>[related],
+        ),
+      ]);
+      final MonacoEditorController c = env.controller;
+      int focused = 0;
+      c.onFocusEditorAfterMarkerNavigation = () => focused++;
+      final List<MarkerRelatedInformation> opened =
+          <MarkerRelatedInformation>[];
+      c.onOpenMarkerRelatedInformation = opened.add;
+      c.setSelections(<Selection>[Selection.collapsed(const Position(1, 1))]);
+
+      c.navigateMarker(next: true);
+      expect(focused, 1); // showAtMarker focuses after revealing.
+
+      c.openMarkerRelatedInformation(related);
+      expect(opened, <MarkerRelatedInformation>[related]);
+      expect(c.markersNavigationVisible, isFalse);
+      // `close(false)` must not take focus back from the related editor.
+      expect(focused, 1);
+      // The cursor stays on the marker; only the popup goes away.
+      expect(c.primarySelection.getPosition(), const Position(2, 1));
+
+      // `close()` (Escape / title close) focuses the editor again.
+      c.navigateMarker(next: true);
+      expect(focused, 2);
+      c.closeMarkersNavigation();
+      expect(focused, 3);
+      expect(c.markersNavigationVisible, isFalse);
     });
   });
 }

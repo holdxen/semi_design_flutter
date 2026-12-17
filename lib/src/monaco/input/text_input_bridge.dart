@@ -346,7 +346,7 @@ class EditorInputBridge with TextInputClient {
     // the platform text only mirrors the primary cursor.
     if (controller.selections.length > 1) return null;
     final List<CharacterPair> pairs =
-        controller.languageConfiguration?.autoClosingPairs ??
+        controller.languageConfiguration?.effectiveAutoClosingPairs ??
         const <CharacterPair>[];
     if (pairs.isEmpty) return null;
     final String newText = value.text;

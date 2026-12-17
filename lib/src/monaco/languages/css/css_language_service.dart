@@ -13,10 +13,13 @@
 //   selection ranges    -> selectionRanges
 //   document colors     -> documentColors
 //   color presentations -> colorPresentations
+//   definitions         -> definition
+//   references          -> references
+//   document highlights -> documentHighlights
+//   rename              -> prepareRename / rename
 //
-// Not in this slice: definitions/references/highlights, rename, code actions,
-// links, on-type formatting, worker/isolate transport, diagnostics debounce
-// binding (the provider binding exposes a synchronous publisher; a caller can
+// Not in this slice: code actions, links, on-type formatting, worker/isolate
+// transport, diagnostics debounce binding (the provider binding exposes a synchronous publisher; a caller can
 // debounce around it). Tokenization already lives in
 // `lib/src/monaco/languages/css_tokenizer.dart`.
 //
@@ -42,6 +45,7 @@ import 'css_folding.dart';
 import 'css_formatter.dart';
 import 'css_hover.dart';
 import 'css_language_metadata.dart';
+import 'css_navigation.dart';
 import 'css_parser.dart';
 import 'css_selection_ranges.dart';
 import 'css_validator.dart';
@@ -216,6 +220,70 @@ class CssLanguageService {
     CssParseResult? parsed,
   }) {
     return CssDocumentColors.find(parsed ?? parse(text));
+  }
+
+  // -------------------------------------------------------------------------
+  // Navigation (definitions / references / highlights / rename).
+  // -------------------------------------------------------------------------
+
+  /// Go-to-definition at [position] (upstream `findDefinition`).
+  ///
+  /// Resolves the symbol at the position through the upstream scope (rule
+  /// selectors, `@keyframes` names and `--custom-property` declarations) and
+  /// returns the declaring range. Upstream quirks apply: `.class` and
+  /// `#id` selectors resolve rule symbols only when the node under the cursor
+  /// is the selector node itself (not its name identifier); declarations and
+  /// values return null unless they reference a custom property, a keyframe
+  /// name or a rule. See `css_navigation.dart`.
+  CssLocation? definition(
+    String text,
+    Position position, {
+    CssParseResult? parsed,
+  }) {
+    return CssNavigation(parsed ?? parse(text)).findDefinition(position);
+  }
+
+  /// References at [position] (upstream `findReferences`).
+  ///
+  /// Upstream derives references from document highlights, so the declaring
+  /// occurrence is always included.
+  List<CssLocation> references(
+    String text,
+    Position position, {
+    CssParseResult? parsed,
+  }) {
+    return CssNavigation(parsed ?? parse(text)).findReferences(position);
+  }
+
+  /// Document highlights at [position] (upstream `findDocumentHighlights`).
+  List<CssDocumentHighlight> documentHighlights(
+    String text,
+    Position position, {
+    CssParseResult? parsed,
+  }) {
+    return CssNavigation(parsed ?? parse(text)).findDocumentHighlights(
+      position,
+    );
+  }
+
+  /// Rename target range (upstream `prepareRename`).
+  Range? prepareRename(
+    String text,
+    Position position, {
+    CssParseResult? parsed,
+  }) {
+    return CssNavigation(parsed ?? parse(text)).prepareRename(position);
+  }
+
+  /// Rename edits (upstream `doRename` as single-document edits): every
+  /// highlighted range replaced with [newName].
+  List<CssTextEdit> rename(
+    String text,
+    Position position,
+    String newName, {
+    CssParseResult? parsed,
+  }) {
+    return CssNavigation(parsed ?? parse(text)).doRename(position, newName);
   }
 
   /// Color presentations for a color/range pair (rgb, hex, hsl, hwb).

@@ -7,7 +7,9 @@
 // `CompletionProvider`, `HoverProvider`, `DocumentSymbolProvider`,
 // `SymbolInformationProvider`, `FoldingRangeProvider`,
 // `DocumentFormattingProvider`, `DocumentRangeFormattingProvider`,
-// `SelectionRangeProvider`, `DocumentColorProvider` and `MarkerService`.
+// `SelectionRangeProvider`, `DocumentColorProvider`, `DefinitionProvider`,
+// `ReferenceProvider`, `DocumentHighlightProvider`, `RenameProvider` /
+// `RenamePrepareProvider` and `MarkerService`.
 //
 // Provider methods are async because the existing interfaces are async; the
 // CSS work runs synchronously in the caller's isolate (a future worker can
@@ -42,18 +44,28 @@
 //   * the existing `MonacoHover` carries a single string, so
 //     [CssHoverProvider] renders selector hovers with
 //     [CssHover.toMarkdownString] (html marked strings become fenced `html`
-//     code blocks, matching Monaco's hover rendering).
+//     code blocks, matching Monaco's hover rendering);
+//   * the CSS core is single-document, so [CssDefinitionProvider] and
+//     [CssReferenceProvider] return document-local `MonacoLocation`s (null
+//     `uri`);
+//   * upstream `findReferences` is derived from document highlights and
+//     therefore always includes the declaring occurrence;
+//     [CssReferenceProvider] accepts `includeDeclaration` for the existing
+//     interface but the result is unaffected by it (upstream behavior).
 
 import 'dart:async';
 
 import '../../language/color.dart';
 import '../../language/completion.dart';
+import '../../language/document_highlight.dart';
 import '../../language/document_symbol.dart';
 import '../../language/folding_range.dart';
 import '../../language/formatting.dart';
 import '../../language/hover.dart';
 import '../../language/language_features.dart';
 import '../../language/marker_service.dart';
+import '../../language/navigation.dart';
+import '../../language/rename.dart';
 import '../../language/selection_range.dart';
 import '../../textbuffer/document.dart';
 import '../../textbuffer/position.dart';
@@ -66,6 +78,7 @@ import 'css_folding.dart';
 import 'css_formatter.dart';
 import 'css_hover.dart';
 import 'css_language_service.dart';
+import 'css_navigation.dart';
 import 'css_selection_ranges.dart';
 
 /// Thrown when a `Document` changes between the start and end of a CSS request.
@@ -553,6 +566,200 @@ class CssDocumentColorProvider implements DocumentColorProvider {
     return <MonacoColorInformation>[
       for (final CssColorInformation color in colors)
         cssToMonacoColorInformation(color),
+    ];
+  }
+}
+
+/// Adapts a `CssLocation` to the existing [MonacoLocation] shape.
+///
+/// The CSS core is single-document, so [CssLocation.uri] stays null (a host
+/// resolves the location against the request's model).
+MonacoLocation cssToMonacoLocation(CssLocation location) {
+  return MonacoLocation(range: location.range, uri: location.uri);
+}
+
+/// Adapts [CssDocumentHighlightKind] to the existing [DocumentHighlightKind].
+DocumentHighlightKind cssToDocumentHighlightKind(
+  CssDocumentHighlightKind kind,
+) {
+  switch (kind) {
+    case CssDocumentHighlightKind.text:
+      return DocumentHighlightKind.text;
+    case CssDocumentHighlightKind.read:
+      return DocumentHighlightKind.read;
+    case CssDocumentHighlightKind.write:
+      return DocumentHighlightKind.write;
+  }
+}
+
+/// Adapts a `CssDocumentHighlight` to the existing [DocumentHighlight].
+DocumentHighlight cssToDocumentHighlight(CssDocumentHighlight highlight) {
+  return DocumentHighlight(
+    range: highlight.range,
+    kind: cssToDocumentHighlightKind(highlight.kind),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Navigation providers (definition / references / highlights / rename).
+// ---------------------------------------------------------------------------
+
+/// [DefinitionProvider] backed by [CssLanguageService].
+///
+/// Upstream CSS worker `findDefinition` semantics; every adapter call is
+/// version-guarded like the other CSS providers.
+class CssDefinitionProvider implements DefinitionProvider {
+  CssDefinitionProvider(this.service);
+
+  final CssLanguageService service;
+
+  @override
+  Future<List<MonacoLocation>?> provideDefinition(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final CssLocation? location = service.definition(
+      model.getValue(),
+      position,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    if (location == null) return null;
+    return <MonacoLocation>[cssToMonacoLocation(location)];
+  }
+}
+
+/// [ReferenceProvider] backed by [CssLanguageService].
+///
+/// Upstream `findReferences` returns the document highlights as locations, so
+/// the declaring occurrence is always included and [includeDeclaration] does
+/// not change the result (the parameter is part of the existing interface).
+class CssReferenceProvider implements ReferenceProvider {
+  CssReferenceProvider(this.service);
+
+  final CssLanguageService service;
+
+  @override
+  Future<List<MonacoLocation>?> provideReferences(
+    Document model,
+    Position position,
+    CancellationToken token, {
+    required bool includeDeclaration,
+  }) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final List<CssLocation> locations = service.references(
+      model.getValue(),
+      position,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    return <MonacoLocation>[
+      for (final CssLocation location in locations)
+        cssToMonacoLocation(location),
+    ];
+  }
+}
+
+/// [DocumentHighlightProvider] backed by [CssLanguageService].
+class CssDocumentHighlightProvider implements DocumentHighlightProvider {
+  CssDocumentHighlightProvider(this.service);
+
+  final CssLanguageService service;
+
+  @override
+  Future<List<DocumentHighlight>?> provideDocumentHighlights(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final List<CssDocumentHighlight> highlights = service.documentHighlights(
+      model.getValue(),
+      position,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    return <DocumentHighlight>[
+      for (final CssDocumentHighlight highlight in highlights)
+        cssToDocumentHighlight(highlight),
+    ];
+  }
+}
+
+/// [RenameProvider] + [RenamePrepareProvider] backed by [CssLanguageService].
+///
+/// Upstream `prepareRename` returns the highlight node range (no placeholder
+/// or rejection text), and `doRename` replaces every highlighted range with
+/// the new name.
+class CssRenameProvider implements RenameProvider, RenamePrepareProvider {
+  CssRenameProvider(this.service);
+
+  final CssLanguageService service;
+
+  @override
+  Future<RenamePrepareResult?> prepareRename(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final Range? range = service.prepareRename(model.getValue(), position);
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    if (range == null) return null;
+    return RenamePrepareResult(range: range);
+  }
+
+  @override
+  Future<List<MonacoTextEdit>?> provideRenameEdits(
+    Document model,
+    Position position,
+    String newName,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final List<CssTextEdit> edits = service.rename(
+      model.getValue(),
+      position,
+      newName,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    if (edits.isEmpty) return null;
+    return <MonacoTextEdit>[
+      for (final CssTextEdit edit in edits) cssToMonacoTextEdit(edit),
     ];
   }
 }

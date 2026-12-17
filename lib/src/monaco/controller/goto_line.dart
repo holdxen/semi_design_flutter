@@ -25,6 +25,13 @@
 // `parsePosition` tests) can pass it directly.
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
+
+/// Upstream `AbstractGotoLineQuickAccessProvider.GO_TO_LINE_PREFIX`.
+const String gotoLinePrefix = ':';
+
+/// Upstream `AbstractGotoLineQuickAccessProvider.GO_TO_OFFSET_PREFIX`.
+const String gotoLineOffsetPrefix = '::';
 
 /// Upstream `AbstractGotoLineQuickAccessProvider.ZERO_BASED_OFFSET_STORAGE_KEY`
 /// and its application-scoped boolean storage.
@@ -82,6 +89,21 @@ class GotoLineResult {
   Position? get position =>
       lineNumber == null ? null : Position(lineNumber!, column);
 
+  /// Upstream `parsePosition`'s `toRange(lineNumber, column)`: the collapsed
+  /// range the picker reveals (`revealRangeInCenter`) and decorates while
+  /// typing. Null for invalid input (the picker clears its decorations then).
+  Range? get range {
+    final int? line = lineNumber;
+    if (line == null) return null;
+    return Range(line, column, line, column);
+  }
+
+  /// Upstream picker `item.ariaLabel`: for a valid item the prompt repeats the
+  /// resolved position ("Go to line {0}, column {1}. Press Enter to navigate."),
+  /// otherwise it is the regular [label].
+  String get ariaLabel =>
+      isValid ? '按 Enter 转到第 $lineNumber 行第 $column 列。' : label;
+
   @override
   String toString() =>
       'GotoLineResult(line: $lineNumber, column: $column, '
@@ -91,6 +113,32 @@ class GotoLineResult {
 /// Parser for goto-line quick input values.
 class GotoLineParser {
   const GotoLineParser._();
+
+  /// Parses the raw quick-pick value, i.e. the text the user typed including
+  /// the `:` quick-access prefix.
+  ///
+  /// Upstream `updatePickerAndEditor` trims the picker value and drops exactly
+  /// one `:` (`GO_TO_LINE_PREFIX`) before calling `parsePosition`, so `:3`
+  /// means line 3 and `::3` means offset 3. Values without a leading `:` are
+  /// passed through unchanged, which keeps [parse] usable for callers that
+  /// already hold the post-prefix value (upstream's `parsePosition` tests).
+  static GotoLineResult parsePickerValue(
+    Document model,
+    String value, {
+    int tabSize = 4,
+    bool useZeroBasedOffset = false,
+  }) {
+    final String trimmed = value.trim();
+    final String withoutPrefix = trimmed.startsWith(gotoLinePrefix)
+        ? trimmed.substring(gotoLinePrefix.length)
+        : trimmed;
+    return parse(
+      model,
+      withoutPrefix,
+      tabSize: tabSize,
+      useZeroBasedOffset: useZeroBasedOffset,
+    );
+  }
 
   /// Parses [value] for [model]. [tabSize] is the model's tab size used for
   /// visible-column conversions; [useZeroBasedOffset] mirrors the upstream
