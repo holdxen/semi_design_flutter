@@ -523,7 +523,10 @@ void _collectStops(
 
 abstract class _Marker {
   _Marker? parent;
-  final List<_Marker> _children = <_Marker>[];
+  // Upstream replaces the child array (`parent._children = newChildren`) instead
+  // of mutating it, so a snapshot such as the placeholder default-value map
+  // keeps referring to the children it was built from.
+  List<_Marker> _children = <_Marker>[];
 
   List<_Marker> get children => _children;
 
@@ -542,7 +545,9 @@ abstract class _Marker {
     if (markerParent == null) return;
     final int idx = markerParent._children.indexOf(child);
     if (idx < 0) return;
-    markerParent._children.replaceRange(idx, idx + 1, others);
+    final List<_Marker> newChildren = markerParent._children.toList()
+      ..replaceRange(idx, idx + 1, others);
+    markerParent._children = newChildren;
     _fixParents(others, markerParent);
   }
 

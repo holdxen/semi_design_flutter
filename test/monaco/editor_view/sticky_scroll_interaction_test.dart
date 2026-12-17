@@ -106,6 +106,36 @@ void main() {
   setUp(clearFontMeasurementCache);
   tearDown(clearFontMeasurementCache);
 
+  testWidgets('the sticky overlay is not wrapped in IgnorePointer', (
+    WidgetTester tester,
+  ) async {
+    // Upstream `stickyScrollWidget` is hit-testable: clicks on the line content,
+    // the line number, and the folding icon all reach the controller. An outer
+    // `IgnorePointer` would make every interaction test below pass a hit-test
+    // trap instead of the widget.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: _nestedText,
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+    );
+    await tester.pump();
+    scroll.setScrollPosition(top: 100);
+    await tester.pump();
+
+    expect(find.byKey(_stickyScrollKey), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.byKey(_stickyScrollKey),
+        matching: find.byType(IgnorePointer),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('sticky rows are interactive: a click selects and reveals the '
       'scope line', (WidgetTester tester) async {
     final MonacoEditorController controller = MonacoEditorController(

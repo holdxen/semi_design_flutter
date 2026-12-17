@@ -20,7 +20,16 @@
 //     `renderSideBySideInAutomaticMode`;
 //   * `browser/widget/diffEditor/diffEditorWidget.ts`: `goToDiff`,
 //     `accessibleDiffViewerNext/Prev`.
+//
+// The view-state, line-change and reveal tests below are derived from
+// `diffEditorWidget.ts` (`saveViewState` / `restoreViewState` /
+// `revealFirstDiff` / `getLineChanges` / `getDiffComputationResult`),
+// `editorCommon.ts` (`IDiffEditorViewState`), `editorWebWorker.ts`
+// (`identical`), and `diffEditorOptions.ts` (`showMoves`).
 
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 
@@ -48,6 +57,32 @@ Monaco _monaco() {
     modified: modified,
     options: options,
     diffOptions: diffOptions,
+  );
+  return (monaco: monaco, diff: diff);
+}
+
+({Monaco monaco, MonacoDiffEditor diff}) _diffTexts({
+  required String originalText,
+  required String modifiedText,
+  MonacoEditorOptions? options,
+  DiffEditorOptions? diffOptions,
+  EditorScrollState? scrollState,
+}) {
+  final Monaco monaco = _monaco();
+  final MonacoModel original = monaco.createModel(
+    id: 'original.txt',
+    text: originalText,
+  );
+  final MonacoModel modified = monaco.createModel(
+    id: 'modified.txt',
+    text: modifiedText,
+  );
+  final MonacoDiffEditor diff = monaco.createDiffEditor(
+    original: original,
+    modified: modified,
+    options: options,
+    diffOptions: diffOptions,
+    scrollState: scrollState,
   );
   return (monaco: monaco, diff: diff);
 }
@@ -591,6 +626,347 @@ void main() {
       expect(notified, isFalse); // no effective change
       layout.resetWidthBasedLayout();
       expect(layout.temporaryInlineMode, isFalse);
+    });
+  });
+
+  group('IDiffEditor.getLineChanges (toLineChanges)', () {
+    test('replacement keeps the legacy inclusive range and char changes', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: 'a\nb',
+        modifiedText: 'a\nc',
+      );
+      final changes = d.diff.getLineChanges();
+      expect(changes, hasLength(1));
+      final change = changes!.single;
+      expect(change.originalStartLineNumber, 2);
+      expect(change.originalEndLineNumber, 2);
+      expect(change.modifiedStartLineNumber, 2);
+      expect(change.modifiedEndLineNumber, 2);
+      expect(change.charChanges, isNotNull);
+      expect(change.charChanges!.single.originalStartColumn, 1);
+      expect(change.charChanges!.single.originalEndColumn, 2);
+    });
+
+    test('insertion / deletion use upstream zero-line convention', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) insertion = _diffTexts(
+        originalText: 'a\nb',
+        modifiedText: 'a\nx\nb',
+      );
+      final inserted = insertion.diff.getLineChanges()!.single;
+      expect(inserted.originalStartLineNumber, 1);
+      expect(inserted.originalEndLineNumber, 0);
+      expect(inserted.modifiedStartLineNumber, 2);
+      expect(inserted.modifiedEndLineNumber, 2);
+      expect(inserted.charChanges, isNull);
+
+      final ({Monaco monaco, MonacoDiffEditor diff}) deletion = _diffTexts(
+        originalText: 'a\nx\nb',
+        modifiedText: 'a\nb',
+      );
+      final deleted = deletion.diff.getLineChanges()!.single;
+      expect(deleted.originalStartLineNumber, 2);
+      expect(deleted.originalEndLineNumber, 2);
+      expect(deleted.modifiedStartLineNumber, 1);
+      expect(deleted.modifiedEndLineNumber, 0);
+      expect(deleted.charChanges, isNull);
+    });
+
+    test('identical documents and disposed editors', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) same = _diffTexts(
+        originalText: 'a\nb',
+        modifiedText: 'a\nb',
+      );
+      expect(same.diff.getLineChanges(), isEmpty);
+      same.diff.dispose();
+      expect(same.diff.getLineChanges(), isNull);
+      expect(same.diff.getDiffComputationResult(), isNull);
+    });
+  });
+
+  group('IDiffEditor.getDiffComputationResult', () {
+    test('changes / changes2 / identical / quitEarly', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: 'a\nb',
+        modifiedText: 'a\nc',
+      );
+      final DiffComputationResult? result = d.diff.getDiffComputationResult();
+      expect(result, isNotNull);
+      expect(result!.changes, hasLength(1));
+      expect(result.changes2, hasLength(1));
+      expect(
+        result.changes2.single.modified.startLineNumber,
+        result.changes.single.modifiedStartLineNumber,
+      );
+      expect(result.identical, isFalse);
+      expect(result.quitEarly, isFalse);
+      expect(result.moves, isEmpty);
+    });
+
+    test('identical requires byte-wise equality, not just no changes', () {
+      // `ignoreTrimWhitespace` hides the trailing space, so the computed diff
+      // has no changes while the documents are not identical (upstream
+      // `_modelsAreIdentical`).
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: 'a',
+        modifiedText: 'a ',
+      );
+      final DiffComputationResult result = d.diff.getDiffComputationResult()!;
+      expect(result.changes, isEmpty);
+      expect(result.identical, isFalse);
+
+      final ({Monaco monaco, MonacoDiffEditor diff}) same = _diffTexts(
+        originalText: 'a\nb',
+        modifiedText: 'a\nb',
+      );
+      expect(same.diff.getDiffComputationResult()!.identical, isTrue);
+    });
+
+    test('quitEarly reports the maxComputationTime timeout', () {
+      // 3000 completely different lines: the advanced computer cannot finish
+      // inside 1 ms, so `hitTimeout` propagates to `quitEarly`.
+      final List<String> original = <String>[
+        for (int i = 0; i < 3000; i++) 'original line $i',
+      ];
+      final List<String> modified = <String>[
+        for (int i = 0; i < 3000; i++) 'modified line $i',
+      ];
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: original.join('\n'),
+        modifiedText: modified.join('\n'),
+        diffOptions: DiffEditorOptions(maxComputationTime: 1),
+      );
+      final DiffComputationResult result = d.diff.getDiffComputationResult()!;
+      expect(result.quitEarly, isTrue);
+    });
+
+    test('moves follow experimental.showMoves && renderSideBySide', () {
+      // Upstream fixture `move-1` (VS Code diffing fixtures) is known to
+      // produce moved text blocks with the advanced algorithm.
+      final String original = File(
+        'test/monaco/diff/fixtures/move-1/1.tst',
+      ).readAsStringSync();
+      final String modified = File(
+        'test/monaco/diff/fixtures/move-1/2.tst',
+      ).readAsStringSync();
+
+      final ({Monaco monaco, MonacoDiffEditor diff}) off = _diffTexts(
+        originalText: original,
+        modifiedText: modified,
+      );
+      off.diff.setWidth(1200);
+      expect(off.diff.getDiffComputationResult()!.moves, isEmpty);
+
+      // `experimental.showMoves` only applies while side by side is effective
+      // (`showMoves = experimental.showMoves && renderSideBySide`).
+      final ({Monaco monaco, MonacoDiffEditor diff}) inline = _diffTexts(
+        originalText: original,
+        modifiedText: modified,
+        diffOptions: DiffEditorOptions(
+          experimental: DiffExperimentalOptions(showMoves: true),
+        ),
+      );
+      expect(inline.diff.renderSideBySide, isFalse);
+      expect(inline.diff.getDiffComputationResult()!.moves, isEmpty);
+
+      final ({Monaco monaco, MonacoDiffEditor diff}) on = _diffTexts(
+        originalText: original,
+        modifiedText: modified,
+        diffOptions: DiffEditorOptions(
+          experimental: DiffExperimentalOptions(showMoves: true),
+        ),
+      );
+      on.diff.setWidth(1200);
+      expect(on.diff.renderSideBySide, isTrue);
+      expect(on.diff.getDiffComputationResult()!.moves, isNotEmpty);
+    });
+  });
+
+  group('IDiffEditor.saveViewState / restoreViewState', () {
+    test('headless round-trip restores both panes\' cursor state', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: 'a\nb\nc',
+        modifiedText: 'a\nb\nc',
+      );
+      d.diff.originalController.setSelections(<Selection>[
+        Selection(2, 1, 3, 1),
+      ]);
+      d.diff.modifiedController.setSelections(<Selection>[
+        Selection(3, 2, 3, 2),
+      ]);
+      final DiffEditorViewState state = d.diff.saveViewState();
+      expect(state.original!.selections, hasLength(1));
+      expect(state.modified!.selections, hasLength(1));
+      expect(state.original!.selections.single.positionLineNumber, 3);
+      expect(state.modified!.selections.single.positionLineNumber, 3);
+
+      d.diff.originalController.setSelections(<Selection>[
+        Selection(1, 1, 1, 1),
+      ]);
+      d.diff.modifiedController.setSelections(<Selection>[
+        Selection(1, 1, 1, 1),
+      ]);
+      d.diff.restoreViewState(state);
+      expect(
+        d.diff.originalController.selections.single.selectionStartLineNumber,
+        2,
+      );
+      expect(d.diff.originalController.selections.single.positionLineNumber, 3);
+      expect(d.diff.modifiedController.selections.single.positionLineNumber, 3);
+    });
+
+    test('a state without both panes is ignored (upstream guard)', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: 'a',
+        modifiedText: 'b',
+      );
+      d.diff.originalController.setSelections(<Selection>[
+        Selection(1, 1, 1, 1),
+      ]);
+      d.diff.restoreViewState(
+        const DiffEditorViewState(original: null, modified: null),
+      );
+      expect(d.diff.originalController.selections.single.positionColumn, 1);
+    });
+  });
+
+  group('IDiffEditor.revealFirstDiff', () {
+    test('moves the modified cursor to the first change', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: 'a\nb\nc',
+        modifiedText: 'a\nc\nb',
+      );
+      d.diff.modifiedController.setSelections(<Selection>[
+        Selection(1, 1, 1, 1),
+      ]);
+      d.diff.revealFirstDiff();
+      final DiffComputationResult result = d.diff.getDiffComputationResult()!;
+      expect(
+        d.diff.modifiedController.selections.single.positionLineNumber,
+        result.changes2.first.modified.startLineNumber,
+      );
+      expect(d.diff.modifiedController.selections.single.positionColumn, 1);
+      // No mounted widget: the reveal command has no handler.
+      expect(
+        d.diff.modifiedController.executeCommand(revealFirstDiffCommandId),
+        isFalse,
+      );
+    });
+
+    test('identical documents leave the cursor alone', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: 'a\nb',
+        modifiedText: 'a\nb',
+      );
+      d.diff.modifiedController.setSelections(<Selection>[
+        Selection(2, 1, 2, 1),
+      ]);
+      d.diff.revealFirstDiff();
+      expect(d.diff.modifiedController.selections.single.positionLineNumber, 2);
+    });
+  });
+
+  group('mounted view integration (handles + EditableDiffEditor)', () {
+    testWidgets('revealFirstDiff centers the first change through handles', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(900, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final EditorScrollState scroll = EditorScrollState();
+      addTearDown(scroll.dispose);
+      final List<String> originalLines = <String>[
+        for (int i = 1; i <= 100; i++) 'line $i',
+      ];
+      final List<String> modifiedLines = List<String>.of(originalLines)
+        ..[59] = 'line 60 changed';
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: originalLines.join('\n'),
+        modifiedText: modifiedLines.join('\n'),
+        scrollState: scroll,
+      );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 900,
+            height: 400,
+            child: EditableDiffEditor(
+              originalController: d.diff.originalController,
+              modifiedController: d.diff.modifiedController,
+              scrollState: d.diff.scrollState,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(scroll.scrollTop, 0);
+      d.diff.revealFirstDiff();
+      await tester.pump();
+      await tester.pump();
+      // ~line 60 at 400 px viewport is centred: the shared scroll moved.
+      expect(scroll.scrollTop, greaterThan(0));
+      expect(d.diff.modifiedController.selections.single.positionLineNumber, 60);
+    });
+
+    testWidgets('attached handles save/restore scroll + selections', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(900, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final List<String> originalLines = <String>[
+        for (int i = 1; i <= 100; i++) 'line $i',
+      ];
+      final List<String> modifiedLines = List<String>.of(originalLines)
+        ..[59] = 'line 60 changed';
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diffTexts(
+        originalText: originalLines.join('\n'),
+        modifiedText: modifiedLines.join('\n'),
+      );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: SemiCodeEditor(
+                  controller: d.diff.originalController,
+                  handle: d.diff.originalHandle,
+                  scrollState: d.diff.scrollState,
+                ),
+              ),
+              Expanded(
+                child: SemiCodeEditor(
+                  controller: d.diff.modifiedController,
+                  handle: d.diff.modifiedHandle,
+                  scrollState: d.diff.scrollState,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      d.diff.modifiedController.setSelections(<Selection>[
+        Selection(60, 1, 60, 1),
+      ]);
+      await tester.pump();
+      d.diff.scrollState.setScrollPosition(top: 500);
+      await tester.pump();
+      final DiffEditorViewState state = d.diff.saveViewState();
+      final double savedTop = state.original!.scrollTop;
+      expect(state.original!.scrollTop, closeTo(500, 0.01));
+      expect(state.modified!.scrollTop, closeTo(500, 0.01));
+      expect(state.modified!.selections.single.positionLineNumber, 60);
+
+      d.diff.scrollState.setScrollPosition(top: 0);
+      d.diff.modifiedController.setSelections(<Selection>[
+        Selection(1, 1, 1, 1),
+      ]);
+      d.diff.restoreViewState(state);
+      await tester.pump();
+      await tester.pump();
+      expect(d.diff.scrollState.scrollTop, closeTo(savedTop, 0.01));
+      expect(d.diff.modifiedController.selections.single.positionLineNumber, 60);
     });
   });
 }

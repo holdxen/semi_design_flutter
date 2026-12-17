@@ -28,7 +28,8 @@
  * What it does, mirroring `src/tests/tokenization.test.ts` at commit
  * `faa1ee7be53fde034b8154f3f4269da2af3bc06a`:
  *   1. reads every case of `test-cases/first-mate/tests.json` and
- *      `test-cases/suite1/tests.json` (86 cases in this upstream revision);
+ *      `test-cases/suite1/tests.json` and `test-cases/suite1/whileTests.json`
+ *      (95 cases in this upstream revision);
  *   2. parses each case's declared grammar files with the oracle's
  *      `parseRawGrammar`, registering them by scope name;
  *   3. builds a `Registry` whose `loadGrammar` returns those raw grammars and
@@ -70,6 +71,7 @@ const ORACLE_ROOT =
 const suites = [
   'test-cases/first-mate/tests.json',
   'test-cases/suite1/tests.json',
+  'test-cases/suite1/whileTests.json',
 ];
 
 // ---------------------------------------------------------------------------

@@ -6,9 +6,10 @@ so the Dart port is checked against something other than its own output.
 Two files matter:
 
 * `tokenize_golden.json` (one level up, next to the test) — the oracle token
-  stream for the upstream repository's whole tokenization corpus: 86 cases,
-  148 lines, 657 tokens across `test-cases/first-mate/tests.json` (64 cases) and
-  `test-cases/suite1/tests.json` (22 cases).
+  stream for the upstream repository's whole tokenization corpus: 95 cases,
+  166 lines, 703 tokens across `test-cases/first-mate/tests.json` (64 cases),
+  `test-cases/suite1/tests.json` (22 cases) and
+  `test-cases/suite1/whileTests.json` (9 `while`-rule cases).
 * `oracle_meta.json` — the recorded provenance (package version, upstream
   commit, suite list, fixture hash). Regenerating rewrites it.
 
@@ -23,7 +24,7 @@ and `whileTests.json`), vendored byte-for-byte so the replay runs offline.
 | Upstream commit | `faa1ee7be53fde034b8154f3f4269da2af3bc06a` |
 | Upstream version | `9.4.0` — the exact version the Dart port declares at the top of `lib/src/monaco/textmate/textmate.dart` |
 | Oracle package | published `vscode-textmate@9.4.0`, WebAssembly entry `vscode-textmate/wasm` (`release/wasm/vscode-textmate.wasm`, Oniguruma embedded) |
-| Corpus | `test-cases/first-mate/tests.json` + `test-cases/suite1/tests.json` |
+| Corpus | `test-cases/first-mate/tests.json` + `test-cases/suite1/tests.json` + `test-cases/suite1/whileTests.json` |
 | Capture script | `capture_upstream_textmate.mjs` |
 
 The fixtures were fetched from the upstream repository at that commit
@@ -65,7 +66,7 @@ Environment / flags:
 The last line written by `--verify` on success is:
 
 ```
-OK: 86 cases from test-cases/first-mate/tests.json, test-cases/suite1/tests.json match vscode-textmate@9.4.0
+OK: 95 cases from test-cases/first-mate/tests.json, test-cases/suite1/tests.json, test-cases/suite1/whileTests.json match vscode-textmate@9.4.0
 ```
 
 ## What the Dart tests use
@@ -76,17 +77,14 @@ OK: 86 cases from test-cases/first-mate/tests.json, test-cases/suite1/tests.json
   `parseRawGrammar`, `Grammar.tokenizeLine`) and compares text + scopes token by
   token, including the exact token boundaries;
 * re-derives the upstream `tests.json` expectations from the oracle token
-  indices and asserts the two references agree on all 148 lines / 657 tokens
+  indices and asserts the two references agree on all 166 lines / 703 tokens
   (empty expected tokens are filtered exactly as `tokenization.test.ts` does).
 
 ## Coverage map
 
 * `test-cases/first-mate/tests.json`: 64/64 cases.
 * `test-cases/suite1/tests.json`: 22/22 cases.
-* `test-cases/suite1/whileTests.json`: **not** part of the port's corpus
-  (9 additional upstream `while`-rule cases). The upstream harness runs it as a
-  third suite; the Dart replay does not, and this is recorded as a residual
-  coverage gap rather than silently claimed.
+* `test-cases/suite1/whileTests.json`: 9/9 `while`-rule cases.
 * `test-cases/themes/` (11MB theme fixtures, upstream's `themes.test.ts`) are
   not used here; theme behaviour is covered by `theme_test.dart` and
   `theme_golden.json`.

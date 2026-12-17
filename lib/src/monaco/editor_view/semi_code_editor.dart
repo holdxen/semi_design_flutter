@@ -11760,7 +11760,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _stickyScrollDefaultModel != 'indentationModel' &&
         _sortedFoldRegions.isNotEmpty;
     final List<int> candidates = useFoldingModel
-        ? _stickyFoldingAncestors(topLine, layout, maxLineCount)
+        ? _stickyFoldingAncestors(layout, maxLineCount)
         : _stickyIndentationAncestors(doc, topLine, maxLineCount);
     if (candidates.isEmpty) {
       return const <({int line, String content, FoldingRegion? fold})>[];
@@ -11808,19 +11808,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// Folding-model fallback (`StickyModelFromCandidateSyntaxFoldingProvider`):
   /// the host-supplied fold regions containing the top visible line.
   ///
-  /// Upstream sticks a header only once it has scrolled past the viewport top
-  /// (`topOfElement > topOfBeginningLine`), hence the strict `lineTop` compare.
-  List<int> _stickyFoldingAncestors(
-    int topLine,
-    ViewLayout layout,
-    int maxLineCount,
-  ) {
+  /// Upstream `findScrollWidgetState` walks candidates from the outermost
+  /// scope inwards and keeps one when its sticky stack position has scrolled
+  /// past the scope head but its stack slot still starts before the scope
+  /// bottom (`topOfElement > topOfBeginningLine && topOfElement <=
+  /// bottomOfEndLine`). The fold ranges carry the same nesting the folding
+  /// provider model exposes, so the stack position is `depth * lineHeight`.
+  List<int> _stickyFoldingAncestors(ViewLayout layout, int maxLineCount) {
+    final List<FoldingRegion> regions = _sortedFoldRegions;
     final List<int> ancestors = <int>[];
-    for (final FoldingRegion region in _sortedFoldRegions) {
-      if (region.startLine > topLine || region.endLine < topLine) continue;
-      final int viewLine = _viewModel.modelToViewLine(region.startLine, 1);
-      if (viewLine < 1 || viewLine > _viewModel.viewLineCount) continue;
-      if (layout.lineTop(viewLine) >= _scroll.scrollTop) continue;
+    final List<int> open = <int>[];
+    for (int i = 0; i < regions.length; i++) {
+      final FoldingRegion region = regions[i];
+      // Nesting depth: regions still open when this one starts are its
+      // ancestors (the sort puts outer ranges before inner ranges).
+      while (open.isNotEmpty && regions[open.last].endLine < region.startLine) {
+        open.removeLast();
+      }
+      final int depth = open.length;
+      open.add(i);
+      final int startView = _viewModel.modelToViewLine(region.startLine, 1);
+      final int endView = _viewModel.modelToViewLine(region.endLine, 1);
+      if (startView < 1 || endView < 1) continue;
+      final double top = depth * layout.defaultLineHeight;
+      final double topOfBeginning =
+          layout.lineTop(startView) - _scroll.scrollTop;
+      final double bottomOfEnd = layout.lineBottom(endView) - _scroll.scrollTop;
+      if (!(top > topOfBeginning && top <= bottomOfEnd)) continue;
       ancestors.add(region.startLine);
       if (ancestors.length >= maxLineCount) break;
     }
@@ -11860,10 +11874,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          for (final ({int line, String content, FoldingRegion? fold}) entry
-              in lines)
+          for (int i = 0; i < lines.length; i++)
             _buildStickyLine(
-              entry: entry,
+              entry: lines[i],
+              index: i,
               doc: doc,
               totalLines: totalLines,
               layout: layout,
@@ -11879,6 +11893,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   Widget _buildStickyLine({
     required ({int line, String content, FoldingRegion? fold}) entry,
+    required int index,
     required Document doc,
     required int totalLines,
     required ViewLayout layout,
@@ -11950,7 +11965,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                 'monaco-sticky-fold-${entry.line}',
                               ),
                               behavior: HitTestBehavior.opaque,
-                              onTap: () => _toggleFold(fold),
+                              onTap: () => _toggleStickyFold(fold, index),
                               child: SizedBox(
                                 width: 16,
                                 height: layout.defaultLineHeight,
@@ -12016,6 +12031,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoShowFoldingControls.mouseover:
         return fold.isCollapsed || _stickyHoveredLine == fold.startLine;
     }
+  }
+
+  /// Sticky folding-icon click: toggle the region like the gutter icon, then
+  /// reproduce upstream `_toggleFoldingRegionForLine`'s scroll correction.
+  ///
+  /// Upstream scrolls to the folding end line (collapsing) or start line
+  /// (expanding), shifted up by the sticky row's own index, so the toggled
+  /// scope stays visible and the widget keeps its rows.
+  void _toggleStickyFold(FoldingRegion region, int index) {
+    if (!_options.folding) return;
+    final bool collapsing = !region.isCollapsed;
+    _toggleFold(region);
+    final int targetLine = collapsing ? region.endLine : region.startLine;
+    final int viewLine = _viewModel.modelToViewLine(targetLine, 1);
+    if (viewLine < 1) return;
+    final ViewLayout layout = _viewLayout();
+    _scroll.setScrollPosition(
+      top: math.max(
+        0,
+        layout.lineTop(viewLine) -
+            layout.paddingTop -
+            layout.defaultLineHeight * index +
+            1,
+      ),
+    );
   }
 
   /// Sticky line click: select the clicked position and reveal the scope head,

@@ -10,11 +10,12 @@
   "corpus": {
     "suites": [
       "test-cases/first-mate/tests.json",
-      "test-cases/suite1/tests.json"
+      "test-cases/suite1/tests.json",
+      "test-cases/suite1/whileTests.json"
     ],
-    "cases": 86,
-    "fixturesHash": "27919b418155eab94ac0c90070e112a54eba4495759062f9890c81972f1c6678",
-    "fixtures": 64
+    "cases": 95,
+    "fixturesHash": "548899c53878f52b01c3a69d94b91518a0445f9cf5c801e9fe6c12cc07543619",
+    "fixtures": 90
   },
-  "capturedAt": "2026-12-17T07:43:09.246Z"
+  "capturedAt": "2026-12-17T08:02:18.371Z"
 }

@@ -244,11 +244,14 @@ void main() {
     );
     expect(long.text, r'console.log(not, not);');
     expect(_ranges(long), <(int, int, int)>[(1, 12, 20)]);
+    // Choice elements keep their literal text, including the spaces after the
+    // separating commas (upstream `_parseChoiceElement` appends raw scanner
+    // text).
     expect(long.tabStops.single.choices, <String>[
       'not, not',
-      'five',
-      '5',
-      '1   23',
+      ' five',
+      ' 5',
+      ' 1   23',
     ]);
 
     // upstream "Snippet choices are incorrectly escaped/applied #180132"
@@ -275,7 +278,7 @@ void main() {
     // "Parser, transform example".
     final Snippet snippet = SnippetParser.parse(r'${1/foo/bar/}$0');
     expect(snippet.text, '');
-    expect(_ranges(snippet), <(int, int, int)>[(1, 0, 0), (0, 0, 0)];
+    expect(_ranges(snippet), <(int, int, int)>[(1, 0, 0), (0, 0, 0)]);
     final SnippetTransform transform = snippet.stopAt(1)!.transform!;
     expect(transform.resolve('foo'), 'bar');
     expect(transform.resolve('nope'), 'nope');
@@ -291,9 +294,11 @@ void main() {
     expect(third.start, 11);
     expect(third.end, 11);
     expect(third.transform, isNotNull);
-    // The format string turns a matched `(.*)` group into ` :=value`.
+    // The format string turns a matched `(.*)` group into ` :=value`; an
+    // unmatched value is returned unchanged (no else branch).
+    expect(third.transform!.resolve(' :=1'), ' :=1');
     expect(third.transform!.resolve(r" := '1'"), r" := '1'");
-    expect(third.transform!.resolve(''), '');
+    expect(third.transform!.resolve('nope'), 'nope');
   });
 
   test('transform regexp flags follow JS replace semantics', () {
@@ -557,9 +562,11 @@ void main() {
       ).text,
       'a',
     );
+    // Only the first match is replaced; the group did not participate, so the
+    // else branch runs for that replacement.
     expect(
       SnippetParser.parse(r'${VAR/a/${1:-zzz}/}', variables: variables).text,
-      'zzz',
+      'zzzbc',
     );
     expect(
       SnippetParser.parse(r'${VAR/(.*)/x/}', variables: variables).text,
@@ -570,9 +577,11 @@ void main() {
       SnippetParser.parse(r'${UNKNOWN/a/x/}').text,
       '',
     );
+    // A transform is evaluated for an unresolvable variable too (upstream
+    // `Variable.resolve` uses `transform.resolve(value || '')`).
     expect(
-      SnippetParser.parse(r'${UNKNOWN/(.*)/x/${1:-fallback}/}').text,
-      'xfallback',
+      SnippetParser.parse(r'${UNKNOWN/(.*)/${1:-fallback}/}').text,
+      'fallback',
     );
   });
 
@@ -611,22 +620,39 @@ void main() {
     expectTransform('kebabcase', 'JAPANESE', 'こんにちは');
   });
 
-  test('variables use verbatim values and keep unparseable defaults', () {
-    // Derived from upstream `Variable.resolve` + "Parser, real world":
-    // unresolved variables have no children and therefore render empty,
-    // resolvable values are used verbatim (even when they contain snippet
-    // syntax).
+  test('variables use verbatim values and keep their defaults', () {
+    // Derived from upstream `Variable.resolve` ("Parser, real world") and
+    // `parseFragment`: a resolvable value is used verbatim as text (it is not
+    // re-parsed as snippet syntax), an unresolvable variable keeps its default
+    // children, and an unresolvable variable without a default renders empty.
     const Map<String, String> variables = <String, String>{
       'TM_FILENAME': r'$7}',
       'EMPTY': '',
     };
-    final Snippet snippet = SnippetParser.parse(
-      r'${1:${TM_FILENAME} $TM_FILENAME ${EMPTY:${9:hidden}}'
-      r'${MISSING:${2:fallback}}} $2 $UNKNOWN ${UNKNOWN}',
-      variables: variables,
+    expect(
+      SnippetParser.parse(r'${TM_FILENAME} $TM_FILENAME', variables: variables)
+          .text,
+      r'$7} $7}',
     );
-    expect(snippet.text, r'$7} $7} fallback fallback ');
-    expect(_ranges(snippet), <(int, int, int)>[(1, 0, 15), (2, 16, 24)]);
+    // An empty value resolves (it is not "undefined") and replaces the default.
+    expect(
+      SnippetParser.parse(r'${EMPTY:fallback}', variables: variables).text,
+      '',
+    );
+    // `${MISSING:<children>}` keeps the children; the mirrored `$2` inherits
+    // the default of the first placeholder with that index.
+    expect(
+      SnippetParser.parse(r'${MISSING:${2:fallback}} $2').text,
+      'fallback fallback',
+    );
+    expect(SnippetParser.parse(r'$UNKNOWN ${UNKNOWN}').text, ' ');
+    // Placeholder ranges use `fullLen`, which counts the resolved variable text.
+    final Snippet ranged = SnippetParser.parse(
+      r'${1:$TM_FILENAME}x',
+      variables: const <String, String>{'TM_FILENAME': 'ab'},
+    );
+    expect(ranged.text, 'abx');
+    expect(_ranges(ranged), <(int, int, int)>[(1, 0, 2)]);
   });
 
   test('final tab stops are inserted like upstream parse(template, true)', () {
@@ -643,7 +669,8 @@ void main() {
       r'te$1xt$0',
       insertFinalTabstop: true,
     );
-    expect(_ranges(explicit), <(int, int, int)>[(1, 2, 2), (0, 6, 6)]);
+    // Offsets are offsets in the expanded text (`text$0` -> offset 4).
+    expect(_ranges(explicit), <(int, int, int)>[(1, 2, 2), (0, 4, 4)]);
 
     final Snippet noPlaceholders = SnippetParser.parse(
       'foobar',
@@ -663,10 +690,18 @@ void main() {
     // "Snippet can freeze the editor, #30407",
     // "Snippet parser freeze #53144".
     expect(SnippetParser.parse(r'${1:${foo:${1}}}').text, '');
-    expect(SnippetParser.parse(r'${1:${FOO:abc$1def}}').text, 'abcdef');
+    // Upstream only asserts that the walk terminates without visiting a marker
+    // twice; the recursive fill fills the inner `$1` with a clone of the outer
+    // placeholder's children.
+    final Snippet nested = SnippetParser.parse(r'${1:${FOO:abc$1def}}');
+    expect(nested.tabStops, isNotEmpty);
+    expect(
+      nested.tabStops.map((SnippetTabStop stop) => stop.index).toSet(),
+      <int>{1},
+    );
 
     final Snippet freeze = SnippetParser.parse(
-      r'${1/(void$)|(.+)/${1:?-\treturn nil;}/}',
+      '\${1/(void\$)|(.+)/\${1:?-\treturn nil;}/}',
     );
     expect(freeze.tabStops.single.index, 1);
     expect(freeze.tabStops.single.transform, isNotNull);

@@ -111,27 +111,40 @@ class ReindentEdit {
 ///
 /// The four patterns are compiled once when the support is built, like the
 /// language configuration compiles its regexes upstream.
+///
+/// A pattern Dart refuses to compile is treated as "never matches" instead of
+/// throwing, mirroring the other indentation consumers in this port
+/// (`_matchesPattern` in the controller and `_matches` in
+/// `move_lines_indent.dart`). Upstream patterns are JavaScript regexes; this
+/// keeps a malformed language configuration from crashing an editing command.
 class IndentRulesSupport {
   IndentRulesSupport(IndentationRules rules)
-    : _increaseIndentPattern = RegExp(rules.increaseIndentPattern),
-      _decreaseIndentPattern = RegExp(rules.decreaseIndentPattern),
-      _indentNextLinePattern = rules.indentNextLinePattern == null
-          ? null
-          : RegExp(rules.indentNextLinePattern!),
-      _unIndentedLinePattern = rules.unIndentedLinePattern == null
-          ? null
-          : RegExp(rules.unIndentedLinePattern!);
+    : _increaseIndentPattern = _compileOrNull(rules.increaseIndentPattern),
+      _decreaseIndentPattern = _compileOrNull(rules.decreaseIndentPattern),
+      _indentNextLinePattern = _compileOrNull(rules.indentNextLinePattern),
+      _unIndentedLinePattern = _compileOrNull(rules.unIndentedLinePattern);
 
-  final RegExp _increaseIndentPattern;
-  final RegExp _decreaseIndentPattern;
+  static RegExp? _compileOrNull(String? pattern) {
+    if (pattern == null || pattern.isEmpty) return null;
+    try {
+      return RegExp(pattern);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  final RegExp? _increaseIndentPattern;
+  final RegExp? _decreaseIndentPattern;
   final RegExp? _indentNextLinePattern;
   final RegExp? _unIndentedLinePattern;
 
   /// 1:1: `shouldIncrease(text)`.
-  bool shouldIncrease(String text) => _increaseIndentPattern.hasMatch(text);
+  bool shouldIncrease(String text) =>
+      _increaseIndentPattern?.hasMatch(text) ?? false;
 
   /// 1:1: `shouldDecrease(text)`.
-  bool shouldDecrease(String text) => _decreaseIndentPattern.hasMatch(text);
+  bool shouldDecrease(String text) =>
+      _decreaseIndentPattern?.hasMatch(text) ?? false;
 
   /// 1:1: `shouldIndentNextLine(text)`.
   bool shouldIndentNextLine(String text) =>
