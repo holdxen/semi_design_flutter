@@ -796,6 +796,88 @@ void main() {
       'UUID',
     ]));
   });
+
+  test('choice options keep escaped commas, pipes and backslashes (#58494)', () {
+    // upstream "Backslash character escape in choice tabstop doesn't work
+    // #58494": `${1|\\,,},$,\\|,\\\\\\|}` has exactly one placeholder whose
+    // first option is `,` and whose options keep the escaped characters.
+    final Snippet snippet = SnippetParser.parse(r'${1|\,,},$,\|,\\|}');
+    expect(snippet.tabStops.length, 1);
+    expect(snippet.text, ',');
+    expect(_ranges(snippet), <(int, int, int)>[(1, 0, 1)]);
+    expect(snippet.tabStops.single.choices, <String>[
+      ',',
+      '}',
+      r'$',
+      '|',
+      '\\',
+    ]);
+  });
+
+  test('escaped slashes work in transform regexps (#40570, #65412)', () {
+    // upstream "problem with snippets regex #40570" and "Backspace can't be
+    // escaped in snippet variable transforms #65412" both parse as Variable.
+    expect(SnippetParser.parse(r'${TM_DIRECTORY/.*src[\/](.*)/$1/}').text, '');
+    expect(
+      SnippetParser.parse(
+        r'${TM_DIRECTORY/.*src[\/](.*)/$1/}',
+        variables: const <String, String>{'TM_DIRECTORY': '/a/src/b'},
+      ).text,
+      'b',
+    );
+    expect(
+      SnippetParser.parse(
+        r'namespace ${TM_DIRECTORY/[\/]/\\/g};',
+        variables: const <String, String>{'TM_DIRECTORY': 'a/b'},
+      ).text,
+      r'namespace a\b;',
+    );
+  });
+
+  test('escapes inside conditional format values (#78883, #80394)', () {
+    // upstream "Snippet cannot escape closing bracket inside conditional
+    // insertion variable replacement #78883": the if value is
+    // `import { hello } from world`.
+    expect(
+      SnippetParser.parse(
+        r'${TM_DIRECTORY/(.+)/${1:+import { hello \} from world}/}',
+        variables: const <String, String>{'TM_DIRECTORY': 'x'},
+      ).text,
+      'import { hello } from world',
+    );
+    // upstream "Snippet escape backslashes inside conditional insertion
+    // variable replacement #80394": the if value is a single `\`.
+    expect(
+      SnippetParser.parse(
+        r'${CURRENT_YEAR/(.+)/${1:+\\}/}',
+        variables: const <String, String>{'CURRENT_YEAR': '2023'},
+      ).text,
+      '\\',
+    );
+  });
+
+  test('optional transforms reuse the same variable (#37702)', () {
+    // upstream "Snippet optional transforms are not applied correctly when
+    // reusing the same variable, #37702": a global regexp with
+    // `/^(.)|-(.)/g` and two `upcase` format strings turns `my-file-name`
+    // into `MyFileName`.
+    expect(
+      SnippetParser.parse(
+        r'${V/^(.)|-(.)/${1:/upcase}${2:/upcase}/g}',
+        variables: const <String, String>{'V': 'my-file-name'},
+      ).text,
+      'MyFileName',
+    );
+  });
+
+  test('transform serialization writes literal text before flags (#51769)', () {
+    // upstream "Variable transformation doesn't work if undefined variables are
+    // used in the same snippet #51769" serializes `/foo/bar/ig`.
+    expect(
+      SnippetParser.parse(r'${1/foo/bar/gi}').toTextmateString(),
+      r'${1/foo/bar/ig}',
+    );
+  });
 }
 
 List<(int, int, int)> _ranges(Snippet snippet) => snippet.tabStops

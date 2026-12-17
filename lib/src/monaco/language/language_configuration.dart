@@ -192,11 +192,15 @@ const LanguageConfiguration _javascriptConfiguration = LanguageConfiguration(
     blockComment: BlockCommentConfig(start: '/*', end: '*/'),
   ),
   brackets: <CharacterPair>[
+    // Upstream `typescript-basics/language-configuration.json` lists the
+    // template interpolation pair first (`["${", "}"]`).
+    CharacterPair('\${', '}'),
     CharacterPair('{', '}'),
     CharacterPair('[', ']'),
     CharacterPair('(', ')'),
   ],
   autoClosingPairs: <CharacterPair>[
+    CharacterPair('\${', '}'),
     CharacterPair('{', '}'),
     CharacterPair('[', ']'),
     CharacterPair('(', ')'),
@@ -208,7 +212,7 @@ const LanguageConfiguration _javascriptConfiguration = LanguageConfiguration(
   // `javascript-language-configuration.json`).
   indentationRules: IndentationRules(
     increaseIndentPattern: r'^.*(\{[^}]*|\([^)]*|\[[^\]]*)$',
-    decreaseIndentPattern: r'^\s*[}\]\).*$',
+    decreaseIndentPattern: r'^\s*[}\]\)].*$',
     indentNextLinePattern:
         r'^((.*=>\s*)|((.*[^\w]+|\s*)((if|while|for)\s*\(.*\)\s*|else\s*)))$',
     unIndentedLinePattern:
