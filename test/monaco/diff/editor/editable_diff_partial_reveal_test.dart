@@ -534,8 +534,11 @@ void main() {
       expect(editableDiffFoldRanges(tester, 0), <String>['4-99']);
       expect(editableDiffFoldRanges(tester, 1), <String>['4-99']);
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
-      expect(editors[0].revealLine, 100);
-      expect(editors[1].revealLine, 100);
+      // Upstream's breadcrumb handler only calls `showModifiedLine`; no reveal
+      // / scroll target is set, so both panes stay on the current hunk (line
+      // 1) rather than jumping to line 100.
+      expect(editors[0].revealLine, 1);
+      expect(editors[1].revealLine, 1);
       // The target line is now an ordinary visible row below the band.
       final List<String> rows = editableDiffVisibleRowTexts(tester);
       expect(rows, contains('same100'));

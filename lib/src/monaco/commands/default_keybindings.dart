@@ -54,9 +54,18 @@ List<KeybindingRule> defaultMonacoKeybindings({
     EditorKeyChord first,
     EditorKeyChord second,
     String command,
-    String when,
-  ) {
-    rules.add(KeybindingRule(first, command, when: when, nextChord: second));
+    String when, {
+    int weight = 0,
+  }) {
+    rules.add(
+      KeybindingRule(
+        first,
+        command,
+        when: when,
+        weight: weight,
+        nextChord: second,
+      ),
+    );
   }
 
   EditorKeyChord ctrlCmd(
@@ -767,6 +776,131 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'cancelSelection',
     'editorHasSelection && textInputFocus',
     weight: 1000,
+  );
+
+  // Folding (`contrib/folding/browser/folding.ts`, weight EditorContrib):
+  //   * editor.fold       CtrlCmd+Shift+[ (mac: CtrlCmd+Alt+[)
+  //   * editor.unfold     CtrlCmd+Shift+] (mac: CtrlCmd+Alt+])
+  //   * editor.toggleFold CtrlCmd+K CtrlCmd+L
+  //   * editor.foldRecursively / unfoldRecursively / toggleFoldRecursively
+  //   * editor.foldAll    CtrlCmd+K CtrlCmd+0
+  //   * editor.unfoldAll  CtrlCmd+K CtrlCmd+J
+  // All share the `foldingEnabled` precondition, bound from `editor.folding`.
+  const String foldWhen = 'editorTextFocus && foldingEnabled';
+  final EditorKeyChord foldChord = mac
+      ? _c(EditorKey.bracketLeft, meta: true, alt: true)
+      : _c(EditorKey.bracketLeft, ctrl: true, shift: true);
+  final EditorKeyChord unfoldChord = mac
+      ? _c(EditorKey.bracketRight, meta: true, alt: true)
+      : _c(EditorKey.bracketRight, ctrl: true, shift: true);
+  addWhen(foldChord, 'editor.fold', foldWhen, weight: 1100);
+  addWhen(unfoldChord, 'editor.unfold', foldWhen, weight: 1100);
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyL),
+    'editor.toggleFold',
+    foldWhen,
+    weight: 1100,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    foldChord,
+    'editor.foldRecursively',
+    foldWhen,
+    weight: 1100,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    unfoldChord,
+    'editor.unfoldRecursively',
+    foldWhen,
+    weight: 1100,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyL, shift: true),
+    'editor.toggleFoldRecursively',
+    foldWhen,
+    weight: 1100,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.digit0),
+    'editor.foldAll',
+    foldWhen,
+    weight: 1100,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyJ),
+    'editor.unfoldAll',
+    foldWhen,
+    weight: 1100,
+  );
+
+  // Navigation/editor view actions registered by the mounted editor widget.
+  //   * editor.action.quickOutline      CtrlCmd+Shift+O
+  //     (`standaloneGotoSymbolQuickAccess.ts`, hasDocumentSymbolProvider)
+  //   * editor.action.revealDefinition  F12
+  //     (`contrib/gotoSymbol/browser/goToCommands.ts`)
+  //   * editor.action.goToReferences    Shift+F12
+  //   * editor.action.rename            F2 (`contrib/rename/browser/rename.ts`)
+  //   * editor.action.gotoLine          Ctrl+G (mac: Ctrl+G)
+  //     (`standaloneGotoLineQuickAccess.ts`)
+  //   * editor.action.showHover         CtrlCmd+K CtrlCmd+I
+  //     (`contrib/hover/browser/hoverActions.ts`)
+  //   * editor.action.triggerSuggest    Ctrl+Space
+  //     (`contrib/suggest/browser/suggestController.ts`)
+  //   * editor.action.showContextMenu   Shift+F10
+  //     (`contrib/contextmenu/browser/contextmenu.ts`)
+  addWhen(
+    ctrlCmd(EditorKey.keyO, shift: true),
+    'editor.action.quickOutline',
+    'editorTextFocus && editorHasDocumentSymbolProvider',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.f12),
+    'editor.action.revealDefinition',
+    'editorTextFocus && editorHasDefinitionProvider',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.f12, shift: true),
+    'editor.action.goToReferences',
+    'editorTextFocus && editorHasReferenceProvider',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.f2),
+    'editor.action.rename',
+    'editorTextFocus && writable && editorHasRenameProvider',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.keyG, ctrl: true),
+    'editor.action.gotoLine',
+    'editorTextFocus',
+    weight: 1100,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyI),
+    'editor.action.showHover',
+    'editorTextFocus && editorHasHoverProvider',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.space, ctrl: true),
+    'editor.action.triggerSuggest',
+    'editorTextFocus && writable && editorHasCompletionItemProvider',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.f10, shift: true),
+    'editor.action.showContextMenu',
+    'textInputFocus',
+    weight: 1100,
   );
 
   return rules;

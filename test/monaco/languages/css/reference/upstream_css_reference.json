@@ -1,322 +1,6484 @@
 {
-  "upstream": {
-    "package": "vscode-css-languageservice",
-    "version": "6.2.14",
-    "monacoCheckout": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor"
+  "meta": {
+    "schema": "monaco-css-language-reference/v1",
+    "capturedWith": "vscode-css-languageservice@6.2.14 (from monaco-editor 0.57.0 node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "cssLanguageServiceVersion": "6.2.14",
+    "coordinates": "1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]",
+    "captureScript": "test/monaco/languages/css/tools/capture_upstream.mjs",
+    "notes": [
+      "Validation uses Monaco cssDefaults.options.lint; diagnostic codes are upstream string codes (css-rcurlyexpected, emptyRules, ...).",
+      "Formatting uses Monaco cssDefaults.options.format plus tabSize=2/insertSpaces=true unless the case overrides them.",
+      "Hierarchical symbols come from findDocumentSymbols2; flat symbols from findDocumentSymbols (what the CSS worker returns).",
+      "Folding range lines are 1-based inclusive; kinds are comment/region or null.",
+      "Selection chains are innermost-to-outermost 1-based ranges.",
+      "Colors include source range, 0..1 RGBA channels and upstream getColorPresentations output.",
+      "Lexical extensions (unclosed comment/string), missing-semicolon diagnostics and invalid-value diagnostics are intentionally not in this upstream reference; Dart tests cover them with documented expectations."
+    ]
   },
-  "capturedAt": "2026-12-17T06:02:37.686Z",
-  "validation": {
-    "missingCloseBrace": [
-      {
-        "code": "css-semicolonexpected",
-        "severity": 1,
-        "message": "semi-colon expected",
-        "range": {
-          "startLine": 1,
-          "startColumn": 15,
-          "endLine": 1,
-          "endColumn": 15
+  "validation": [
+    {
+      "name": "empty",
+      "text": "",
+      "diagnostics": []
+    },
+    {
+      "name": "valid_basic",
+      "text": "a { color: red; }",
+      "diagnostics": []
+    },
+    {
+      "name": "valid_complex",
+      "text": "/* header */\n@import url(\"base.css\");\n:root {\n  --main-color: #ff0000;\n}\nbody, html {\n  color: #333;\n  background: rgb(255, 0, 0);\n}\n@media screen and (min-width: 768px) {\n  .card > h2 {\n    font-size: 1.5rem;\n  }\n  @supports (display: grid) {\n    .grid {\n      display: grid;\n    }\n  }\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n@font-face {\n  font-family: \"Demo\";\n  src: url(demo.woff2);\n}",
+      "diagnostics": []
+    },
+    {
+      "name": "valid_misc",
+      "text": ".a[href=\"x\"]:hover > .b, #c::before {\n  color: red !important;\n  border: 1px solid #abc;\n  background: linear-gradient(90deg, red, blue);\n}\n@page {\n  margin: 1cm;\n}\n@layer utilities {\n  .x { color: red; }\n}\n@container (min-width: 10px) {\n  .y { color: blue; }\n}\na {\n  & b { color: green; }\n}",
+      "diagnostics": []
+    },
+    {
+      "name": "empty_rule",
+      "text": "a { }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Do not use empty rulesets",
+          "code": "emptyRules",
+          "source": "css"
         }
-      }
-    ],
-    "missingColon": [
-      {
-        "code": "css-semicolonexpected",
-        "severity": 1,
-        "message": "semi-colon expected",
-        "range": {
-          "startLine": 1,
-          "startColumn": 16,
-          "endLine": 1,
-          "endColumn": 16
+      ]
+    },
+    {
+      "name": "empty_rule_multiline",
+      "text": "a {\n}",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Do not use empty rulesets",
+          "code": "emptyRules",
+          "source": "css"
         }
+      ]
+    },
+    {
+      "name": "empty_rule_multiple_selectors",
+      "text": "a, b { }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Do not use empty rulesets",
+          "code": "emptyRules",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unknown_property",
+      "text": "a { colr: red; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Unknown property: 'colr'",
+          "code": "unknownProperties",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unknown_property_uppercase",
+      "text": "a { Foo: 1; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            8
+          ],
+          "severity": "warning",
+          "message": "Unknown property: 'Foo'",
+          "code": "unknownProperties",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "duplicate_property",
+      "text": "a { color: red; color: blue; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            15
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            28
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "duplicate_property_three",
+      "text": "a { color: red; color: blue; background: red; color: green; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            15
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        },
+        {
+          "range": [
+            1,
+            5,
+            1,
+            15
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            28
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            28
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        },
+        {
+          "range": [
+            1,
+            47,
+            1,
+            59
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        },
+        {
+          "range": [
+            1,
+            47,
+            1,
+            59
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unknown_at_rule_block",
+      "text": "@foo { a { color: red; } }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @foo",
+          "code": "unknownAtRules",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unknown_at_rule_statement",
+      "text": "@foo(bar);",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @foo",
+          "code": "unknownAtRules",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_brace",
+      "text": "a { color: red;",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "missing_colon",
+      "text": "a { color red; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            14
+          ],
+          "severity": "error",
+          "message": "colon expected",
+          "code": "css-colonexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "stray_close",
+      "text": "a { color: red; } }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            19,
+            1,
+            20
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_paren",
+      "text": "a { color: rgb(1, 2; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            20,
+            1,
+            21
+          ],
+          "severity": "error",
+          "message": ") expected",
+          "code": "css-rparentexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_bracket",
+      "text": "a[href=\"x\" { color: red; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "] expected",
+          "code": "css-lbracketexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "media_missing_query",
+      "text": "@media { a { color: red; } }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "media query expected",
+          "code": "css-mediaqueryexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "missing_value",
+      "text": "a { color: ; }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "missing_value_before_brace",
+      "text": "a { color: }",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "top_level_declaration",
+      "text": "color: red;",
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_media",
+      "text": "@media screen and (max-width: 600px) {\n  a { color: red; }\n",
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            1,
+            3,
+            1
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "css"
+        }
+      ]
+    },
+    {
+      "name": "crlf_unknown_property",
+      "text": "a {\r\n  color: #ffffff;\r\n  colr: red;\r\n}\r\n",
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            3,
+            3,
+            7
+          ],
+          "severity": "warning",
+          "message": "Unknown property: 'colr'",
+          "code": "unknownProperties",
+          "source": "css"
+        }
+      ]
+    }
+  ],
+  "formatting": [
+    {
+      "name": "basic",
+      "text": "a { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
       },
-      {
-        "code": "css-colonexpected",
-        "severity": 1,
-        "message": "colon expected",
-        "range": {
-          "startLine": 1,
-          "startColumn": 11,
-          "endLine": 1,
-          "endColumn": 14
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            18
+          ],
+          "newText": "a {\n  color: red;\n}"
         }
-      }
-    ],
-    "unclosedString": [
-      {
-        "code": "css-semicolonexpected",
-        "severity": 1,
-        "message": "semi-colon expected",
-        "range": {
-          "startLine": 1,
-          "startColumn": 21,
-          "endLine": 1,
-          "endColumn": 21
-        }
-      }
-    ],
-    "unclosedComment": [
-      {
-        "code": "emptyRules",
-        "severity": 2,
-        "message": "Do not use empty rulesets",
-        "range": {
-          "startLine": 1,
-          "startColumn": 1,
-          "endLine": 1,
-          "endColumn": 2
-        }
-      }
-    ],
-    "valid": [],
-    "emptyRule": [
-      {
-        "code": "emptyRules",
-        "severity": 2,
-        "message": "Do not use empty rulesets",
-        "range": {
-          "startLine": 1,
-          "startColumn": 1,
-          "endLine": 1,
-          "endColumn": 2
-        }
-      }
-    ],
-    "unknownProperty": [
-      {
-        "code": "unknownProperties",
-        "severity": 2,
-        "message": "Unknown property: 'colr'",
-        "range": {
-          "startLine": 1,
-          "startColumn": 5,
-          "endLine": 1,
-          "endColumn": 9
-        }
-      }
-    ],
-    "unknownAtRule": [
-      {
-        "code": "unknownAtRules",
-        "severity": 2,
-        "message": "Unknown at rule @foo",
-        "range": {
-          "startLine": 1,
-          "startColumn": 1,
-          "endLine": 1,
-          "endColumn": 5
-        }
-      }
-    ],
-    "duplicateProperty": [
-      {
-        "code": "duplicateProperties",
-        "severity": 2,
-        "message": "Do not use duplicate style definitions",
-        "range": {
-          "startLine": 1,
-          "startColumn": 5,
-          "endLine": 1,
-          "endColumn": 15
-        }
+      ]
+    },
+    {
+      "name": "mixed_document",
+      "text": "/* header */\n@import url(\"base.css\");\n:root {\n  --main-color: #ff0000;\n}\nbody, html {\n  color: #333;\n  background: rgb(255, 0, 0);\n}\n@media screen and (min-width: 768px) {\n  .card > h2 {\n    font-size: 1.5rem;\n  }\n  @supports (display: grid) {\n    .grid {\n      display: grid;\n    }\n  }\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n@font-face {\n  font-family: \"Demo\";\n  src: url(demo.woff2);\n}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
       },
-      {
-        "code": "duplicateProperties",
-        "severity": 2,
-        "message": "Do not use duplicate style definitions",
-        "range": {
-          "startLine": 1,
-          "startColumn": 17,
-          "endLine": 1,
-          "endColumn": 28
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            27,
+            2
+          ],
+          "newText": "/* header */\n@import url(\"base.css\");\n\n:root {\n  --main-color: #ff0000;\n}\n\nbody,\nhtml {\n  color: #333;\n  background: rgb(255, 0, 0);\n}\n\n@media screen and (min-width: 768px) {\n  .card>h2 {\n    font-size: 1.5rem;\n  }\n\n  @supports (display: grid) {\n    .grid {\n      display: grid;\n    }\n  }\n}\n\n@keyframes fade {\n  from {\n    opacity: 0;\n  }\n\n  to {\n    opacity: 1;\n  }\n}\n\n@font-face {\n  font-family: \"Demo\";\n  src: url(demo.woff2);\n}"
         }
-      }
-    ],
-    "knownAtRule": [],
-    "emptyRuleAsError": [
-      {
-        "code": "emptyRules",
-        "severity": 1,
-        "message": "Do not use empty rulesets",
-        "range": {
-          "startLine": 1,
-          "startColumn": 1,
-          "endLine": 1,
-          "endColumn": 2
+      ]
+    },
+    {
+      "name": "ugly_one_liner",
+      "text": "a{color:red;background:blue}b{margin:0}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            40
+          ],
+          "newText": "a {\n  color: red;\n  background: blue\n}\n\nb {\n  margin: 0\n}"
         }
-      }
-    ],
-    "hexColorLength": []
-  },
-  "formatting": {
-    "singleLine": [
-      {
-        "text": "a {\n    color: red\n}",
-        "range": {
-          "startLine": 1,
-          "startColumn": 1,
-          "endLine": 1,
-          "endColumn": 13
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "a {\r\n  color: red;\r\n}\r\n",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            4,
+            1
+          ],
+          "newText": "a {\n  color: red;\n}"
         }
-      }
-    ],
-    "multiLine": [
-      {
-        "text": "a {\n    color: red;\n}",
-        "range": {
-          "startLine": 1,
-          "startColumn": 1,
-          "endLine": 3,
-          "endColumn": 2
+      ]
+    },
+    {
+      "name": "comments",
+      "text": "a { /* inline */ color: red; /* after */\n  background: blue; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            2,
+            22
+          ],
+          "newText": "a {\n  /* inline */\n  color: red;\n  /* after */\n  background: blue;\n}"
         }
-      }
-    ],
-    "alreadyFormatted": [
-      {
-        "text": "a {\n    color: red;\n}",
-        "range": {
-          "startLine": 1,
-          "startColumn": 1,
-          "endLine": 3,
-          "endColumn": 2
+      ]
+    },
+    {
+      "name": "comment_between_rules",
+      "text": "a { color: red; }\n/* between */\nb { color: blue; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            3,
+            19
+          ],
+          "newText": "a {\n  color: red;\n}\n\n/* between */\nb {\n  color: blue;\n}"
         }
-      }
-    ],
-    "rangeLine2": [
-      {
-        "text": "color: red",
-        "range": {
+      ]
+    },
+    {
+      "name": "line_comment",
+      "text": "a {\n  // hi\n  color: red;\n}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "newText": "a {\n  // hi\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "string_value",
+      "text": "a { content: \"a  b; c}\"; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            27
+          ],
+          "newText": "a {\n  content: \"a  b; c}\";\n}"
+        }
+      ]
+    },
+    {
+      "name": "function",
+      "text": "a { color: rgb(1,2,3); background: linear-gradient(90deg,red,blue); }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            70
+          ],
+          "newText": "a {\n  color: rgb(1, 2, 3);\n  background: linear-gradient(90deg, red, blue);\n}"
+        }
+      ]
+    },
+    {
+      "name": "media",
+      "text": "@media screen and (min-width:600px){a{color:red}}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            50
+          ],
+          "newText": "@media screen and (min-width:600px) {\n  a {\n    color: red\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "keyframes",
+      "text": "@keyframes x{from{left:0}to{left:10px}}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            40
+          ],
+          "newText": "@keyframes x {\n  from {\n    left: 0\n  }\n\n  to {\n    left: 10px\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "nested_selector",
+      "text": "a { & b { color: red; } }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            26
+          ],
+          "newText": "a {\n  & b {\n    color: red;\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "important",
+      "text": "a { color: red !important; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            29
+          ],
+          "newText": "a {\n  color: red !important;\n}"
+        }
+      ]
+    },
+    {
+      "name": "empty_rule",
+      "text": "a { }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "newText": "a {}"
+        }
+      ]
+    },
+    {
+      "name": "blank_lines",
+      "text": "a {\n  color: red;\n\n\n  background: blue;\n}\n\n\nb {\n  color: red;\n}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            11,
+            2
+          ],
+          "newText": "a {\n  color: red;\n\n\n  background: blue;\n}\n\n\nb {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "preserve_false",
+      "text": "a {\n\n  color: red;\n}\n\nb { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": false
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            6,
+            18
+          ],
+          "newText": "a {\n  color: red;\n}\n\nb {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "tabs",
+      "text": "a{color:red}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": false,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            13
+          ],
+          "newText": "a {\n\tcolor: red\n}"
+        }
+      ]
+    },
+    {
+      "name": "newline_selectors_false",
+      "text": "a, b { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": false,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            21
+          ],
+          "newText": "a, b {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "newline_rules_false",
+      "text": "a { color: red; } b { color: blue; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": false,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            37
+          ],
+          "newText": "a {\n  color: red;\n}\nb {\n  color: blue;\n}"
+        }
+      ]
+    },
+    {
+      "name": "space_around_selector",
+      "text": "a > b + c ~ d { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": true,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            30
+          ],
+          "newText": "a > b + c ~ d {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "brace_expand",
+      "text": "a { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "expand",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            18
+          ],
+          "newText": "a\n{\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "max_preserve_1",
+      "text": "a {\n  color: red;\n\n\n  background: blue;\n}\n\n\nb {\n  color: red;\n}",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "maxPreserveNewLines": 1,
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            11,
+            2
+          ],
+          "newText": "a {\n  color: red;\n  background: blue;\n}\n\nb {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "trailing_newline",
+      "text": "a { color: red; }\n",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            2,
+            1
+          ],
+          "newText": "a {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "missing_semicolon",
+      "text": "a { color: red\n background: blue; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            2,
+            21
+          ],
+          "newText": "a {\n  color: red background: blue;\n}"
+        }
+      ]
+    },
+    {
+      "name": "selector_attr",
+      "text": "a[href=\"x\"]:hover > .b, #c::before { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            51
+          ],
+          "newText": "a[href=\"x\"]:hover>.b,\n#c::before {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "at_import",
+      "text": "@import url(\"a.css\");\n@charset \"utf-8\";\na { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            3,
+            18
+          ],
+          "newText": "@import url(\"a.css\");\n@charset \"utf-8\";\n\na {\n  color: red;\n}"
+        }
+      ]
+    },
+    {
+      "name": "insert_final_newline",
+      "text": "a { color: red; }",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true,
+        "insertFinalNewline": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            18
+          ],
+          "newText": "a {\n  color: red;\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "whitespace_doc",
+      "text": "   \n\n",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            3,
+            1
+          ],
+          "newText": ""
+        }
+      ]
+    },
+    {
+      "name": "trailing_blank_lines",
+      "text": "a { color: red; }\n\n",
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            3,
+            1
+          ],
+          "newText": "a {\n  color: red;\n}"
+        }
+      ]
+    }
+  ],
+  "rangeFormatting": [
+    {
+      "name": "within_rule",
+      "text": "a {\n  color: red;\n  background: blue;\n}\n",
+      "range": [
+        2,
+        3,
+        2,
+        13
+      ],
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            2,
+            1,
+            2,
+            13
+          ],
+          "newText": "  color: red"
+        }
+      ]
+    },
+    {
+      "name": "whole_rule",
+      "text": "a {\n  color: red;\n  background: blue;\n}\n",
+      "range": [
+        1,
+        1,
+        3,
+        19
+      ],
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            1,
+            1,
+            3,
+            19
+          ],
+          "newText": "a {\n  color: red;\n  background: blue"
+        }
+      ]
+    },
+    {
+      "name": "top_level_rule",
+      "text": "a {\n  color: red;\n}\nb {\n  color: blue;\n}\n",
+      "range": [
+        4,
+        1,
+        7,
+        2
+      ],
+      "options": {
+        "tabSize": 2,
+        "insertSpaces": true,
+        "newlineBetweenSelectors": true,
+        "newlineBetweenRules": true,
+        "spaceAroundSelectorSeparator": false,
+        "braceStyle": "collapse",
+        "preserveNewLines": true
+      },
+      "edits": [
+        {
+          "range": [
+            4,
+            1,
+            7,
+            1
+          ],
+          "newText": "b {\n  color: blue;\n}"
+        }
+      ]
+    }
+  ],
+  "symbols": [
+    {
+      "name": "mixed",
+      "text": "/* header */\n@import url(\"base.css\");\n:root {\n  --main-color: #ff0000;\n}\nbody, html {\n  color: #333;\n}\n@media screen and (min-width: 768px) {\n  .card > h2 {\n    font-size: 1.5rem;\n  }\n  @supports (display: grid) {\n    .grid {\n      display: grid;\n    }\n  }\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n@font-face {\n  font-family: \"Demo\";\n  src: url(demo.woff2);\n}",
+      "hierarchical": [
+        {
+          "name": ":root",
+          "kind": 5,
+          "range": [
+            3,
+            1,
+            5,
+            2
+          ],
+          "selectionRange": [
+            3,
+            1,
+            3,
+            6
+          ]
+        },
+        {
+          "name": "body",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            8,
+            2
+          ],
+          "selectionRange": [
+            6,
+            1,
+            6,
+            5
+          ]
+        },
+        {
+          "name": "html",
+          "kind": 5,
+          "range": [
+            6,
+            7,
+            8,
+            2
+          ],
+          "selectionRange": [
+            6,
+            7,
+            6,
+            11
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 768px)",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            18,
+            2
+          ],
+          "selectionRange": [
+            9,
+            8,
+            9,
+            37
+          ],
+          "children": [
+            {
+              "name": ".card > h2",
+              "kind": 5,
+              "range": [
+                10,
+                3,
+                12,
+                4
+              ],
+              "selectionRange": [
+                10,
+                3,
+                10,
+                13
+              ]
+            },
+            {
+              "name": ".grid",
+              "kind": 5,
+              "range": [
+                14,
+                5,
+                16,
+                6
+              ],
+              "selectionRange": [
+                14,
+                5,
+                14,
+                10
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            19,
+            1,
+            22,
+            2
+          ],
+          "selectionRange": [
+            19,
+            12,
+            19,
+            16
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            23,
+            1,
+            26,
+            2
+          ],
+          "selectionRange": [
+            23,
+            1,
+            23,
+            1
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ":root",
+          "kind": 5,
+          "range": [
+            3,
+            1,
+            5,
+            2
+          ]
+        },
+        {
+          "name": "body",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            8,
+            2
+          ]
+        },
+        {
+          "name": "html",
+          "kind": 5,
+          "range": [
+            6,
+            7,
+            8,
+            2
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 768px)",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            18,
+            2
+          ]
+        },
+        {
+          "name": ".card > h2",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            12,
+            4
+          ]
+        },
+        {
+          "name": ".grid",
+          "kind": 5,
+          "range": [
+            14,
+            5,
+            16,
+            6
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            19,
+            1,
+            22,
+            2
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            23,
+            1,
+            26,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "multiple_selectors",
+      "text": "a, b > c:hover {\n  color: red;\n}\n",
+      "hierarchical": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            2
+          ]
+        },
+        {
+          "name": "b > c:hover",
+          "kind": 5,
+          "range": [
+            1,
+            4,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            4,
+            1,
+            15
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": "b > c:hover",
+          "kind": 5,
+          "range": [
+            1,
+            4,
+            3,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested_rules",
+      "text": "a {\n  & b {\n    color: red;\n  }\n}\n",
+      "hierarchical": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "children": [
+            {
+              "name": "& b",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                4,
+                4
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                6
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            2
+          ]
+        },
+        {
+          "name": "& b",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            4,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "name": "media_nested_supports",
+      "text": "@supports (display: grid) {\n  .top { display: grid; }\n}\n@media screen {\n  .a { color: red; }\n  @supports (display: grid) {\n    .b { display: grid; }\n  }\n}",
+      "hierarchical": [
+        {
+          "name": ".top",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            26
+          ],
+          "selectionRange": [
+            2,
+            3,
+            2,
+            7
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            4,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            4,
+            8,
+            4,
+            14
+          ],
+          "children": [
+            {
+              "name": ".a",
+              "kind": 5,
+              "range": [
+                5,
+                3,
+                5,
+                21
+              ],
+              "selectionRange": [
+                5,
+                3,
+                5,
+                5
+              ]
+            },
+            {
+              "name": ".b",
+              "kind": 5,
+              "range": [
+                7,
+                5,
+                7,
+                26
+              ],
+              "selectionRange": [
+                7,
+                5,
+                7,
+                7
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".top",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            26
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            4,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            5,
+            3,
+            5,
+            21
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            7,
+            5,
+            7,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "hierarchical": [],
+      "flat": []
+    },
+    {
+      "name": "comment_only",
+      "text": "/* hi */\n",
+      "hierarchical": [],
+      "flat": []
+    },
+    {
+      "name": "one_line",
+      "text": "a { color: red; } b { color: blue; }",
+      "hierarchical": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            18
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            2
+          ]
+        },
+        {
+          "name": "b",
+          "kind": 5,
+          "range": [
+            1,
+            19,
+            1,
+            37
+          ],
+          "selectionRange": [
+            1,
+            19,
+            1,
+            20
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            18
+          ]
+        },
+        {
+          "name": "b",
+          "kind": 5,
+          "range": [
+            1,
+            19,
+            1,
+            37
+          ]
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "a {\r\n  color: #ffffff;\r\n  colr: red;\r\n}\r\n",
+      "hierarchical": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            2
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "emoji_offsets",
+      "text": "a { content: \"😀\"; color: #fff; }",
+      "hierarchical": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            34
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            2
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            34
+          ]
+        }
+      ]
+    }
+  ],
+  "folding": [
+    {
+      "name": "basic",
+      "text": "a {\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "one_line_rule",
+      "text": "a { color: red; }\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "close_on_same_line",
+      "text": "a {\n  color: red; }\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "nested",
+      "text": "@media screen {\n  a {\n    color: red;\n  }\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        },
+        {
           "startLine": 2,
-          "startColumn": 1,
           "endLine": 3,
-          "endColumn": 1
+          "kind": null
         }
-      }
-    ]
-  },
-  "symbols": {
-    "hierarchical": [
-      {
-        "name": "a",
-        "kind": 5,
-        "children": []
-      },
-      {
-        "name": "@media screen",
-        "kind": 2,
-        "children": [
-          {
-            "name": "b",
-            "kind": 5
-          }
+      ]
+    },
+    {
+      "name": "comments",
+      "text": "/* one\ntwo */\na { color: red; }\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": "comment"
+        }
+      ]
+    },
+    {
+      "name": "region",
+      "text": "/* #region A */\n.a { color: red; }\n/* #endregion */\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "region_multiline",
+      "text": "/* #region A\ntext */\n.a { color: red; }\n/* #endregion\nmore */\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": "comment"
+        }
+      ]
+    },
+    {
+      "name": "region_no_end",
+      "text": "/* #region A */\n.a { color: red; }\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "region_endline",
+      "text": "/* #region A */\n.a {\n  color: red;\n}\n/* #endregion */\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "blank_lines",
+      "text": "\n\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "braces_in_string",
+      "text": "a {\n  content: \"}\";\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "braces_in_comment",
+      "text": "a {\n  /* } */\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "close_after_decl_same_line",
+      "text": "a {\n  color: red; }\nb {\n  color: blue;\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        },
+        {
+          "startLine": 3,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "nested_one_line",
+      "text": "@media screen {\n  a { color: red; }\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "multiple_regions",
+      "text": "/* #region A */\na { color: red; }\n/* #endregion */\n/* #region B */\nb { color: blue; }\n/* #endregion */\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": "region"
+        },
+        {
+          "startLine": 4,
+          "endLine": 6,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "region_in_rule",
+      "text": "a {\n  /* #region x */\n  color: red;\n  /* #endregion */\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_comment",
+      "text": "/* open\na { color: red; }\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": "comment"
+        }
+      ]
+    },
+    {
+      "name": "keyframes",
+      "text": "@keyframes x {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 7,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 5,
+          "endLine": 6,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "nested_limit_2",
+      "text": "@media screen {\n  a {\n    color: red;\n  }\n}\n",
+      "rangeLimit": 2,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "nested_limit_1",
+      "text": "@media screen {\n  a {\n    color: red;\n  }\n}\n",
+      "rangeLimit": 1,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "a {\r\n  color: #ffffff;\r\n  colr: red;\r\n}\r\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    }
+  ],
+  "selection": [
+    {
+      "name": "mixed",
+      "text": "body, html {\n  color: red;\n  background: rgb(10, 20, 30);\n}\n@media screen and (min-width: 768px) {\n  .card > h2 {\n    font-size: 1.5rem;\n  }\n}\n@keyframes fade {\n  from { opacity: 0; }\n}",
+      "positions": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          8
+        ],
+        [
+          1,
+          13
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          3,
+          15
+        ],
+        [
+          3,
+          22
+        ],
+        [
+          3,
+          25
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          5,
+          8
+        ],
+        [
+          6,
+          5
+        ],
+        [
+          6,
+          10
+        ],
+        [
+          6,
+          20
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          10,
+          3
+        ],
+        [
+          10,
+          10
         ]
-      }
-    ],
-    "flat": [
-      {
-        "name": "a",
-        "kind": 5
-      },
-      {
-        "name": "@media screen",
-        "kind": 2
-      },
-      {
-        "name": "b",
-        "kind": 5
-      }
-    ],
-    "empty": []
-  },
-  "folding": {
-    "block": [
-      {
-        "startLine": 1,
-        "endLine": 2,
-        "kind": null
-      }
-    ],
-    "comment": [
-      {
-        "startLine": 1,
-        "endLine": 2,
-        "kind": "comment"
-      }
-    ],
-    "region": [
-      {
-        "startLine": 1,
-        "endLine": 3,
-        "kind": "region"
-      }
-    ],
-    "singleLine": []
-  },
-  "colors": {
-    "hexAndRgb": [
-      {
-        "range": {
-          "startLine": 1,
-          "startColumn": 12,
-          "endLine": 1,
-          "endColumn": 19
-        },
-        "color": {
-          "red": 1,
-          "green": 0,
-          "blue": 0,
-          "alpha": 1
-        }
-      },
-      {
-        "range": {
-          "startLine": 1,
-          "startColumn": 33,
-          "endLine": 1,
-          "endColumn": 47
-        },
-        "color": {
-          "red": 0,
-          "green": 0.5019607843137255,
-          "blue": 0,
-          "alpha": 1
-        }
-      }
-    ],
-    "named": [
-      {
-        "range": {
-          "startLine": 1,
-          "startColumn": 12,
-          "endLine": 1,
-          "endColumn": 15
-        },
-        "color": {
-          "red": 1,
-          "green": 0,
-          "blue": 0,
-          "alpha": 1
-        }
-      }
-    ]
-  },
-  "presentations": [
-    {
-      "label": "rgb(255, 0, 0)",
-      "newText": "rgb(255, 0, 0)"
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            1,
+            5
+          ],
+          [
+            1,
+            1,
+            1,
+            11
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            7,
+            1,
+            11
+          ],
+          [
+            1,
+            1,
+            1,
+            11
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            13,
+            4,
+            1
+          ],
+          [
+            1,
+            12,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3,
+            2,
+            8
+          ],
+          [
+            2,
+            3,
+            2,
+            13
+          ],
+          [
+            1,
+            13,
+            4,
+            1
+          ],
+          [
+            1,
+            12,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            10,
+            2,
+            13
+          ],
+          [
+            2,
+            3,
+            2,
+            13
+          ],
+          [
+            1,
+            13,
+            4,
+            1
+          ],
+          [
+            1,
+            12,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            15,
+            3,
+            18
+          ],
+          [
+            3,
+            15,
+            3,
+            30
+          ],
+          [
+            3,
+            3,
+            3,
+            30
+          ],
+          [
+            1,
+            13,
+            4,
+            1
+          ],
+          [
+            1,
+            12,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            19,
+            3,
+            29
+          ],
+          [
+            3,
+            15,
+            3,
+            30
+          ],
+          [
+            3,
+            3,
+            3,
+            30
+          ],
+          [
+            1,
+            13,
+            4,
+            1
+          ],
+          [
+            1,
+            12,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            23,
+            3,
+            25
+          ],
+          [
+            3,
+            19,
+            3,
+            29
+          ],
+          [
+            3,
+            15,
+            3,
+            30
+          ],
+          [
+            3,
+            3,
+            3,
+            30
+          ],
+          [
+            1,
+            13,
+            4,
+            1
+          ],
+          [
+            1,
+            12,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            13,
+            4,
+            1
+          ],
+          [
+            1,
+            12,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            5,
+            8,
+            5,
+            14
+          ],
+          [
+            5,
+            8,
+            5,
+            37
+          ],
+          [
+            5,
+            1,
+            9,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            6,
+            4,
+            6,
+            8
+          ],
+          [
+            6,
+            3,
+            6,
+            8
+          ],
+          [
+            6,
+            3,
+            6,
+            13
+          ],
+          [
+            6,
+            3,
+            8,
+            4
+          ],
+          [
+            5,
+            39,
+            9,
+            1
+          ],
+          [
+            5,
+            38,
+            9,
+            2
+          ],
+          [
+            5,
+            1,
+            9,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            6,
+            9,
+            6,
+            10
+          ],
+          [
+            6,
+            3,
+            6,
+            13
+          ],
+          [
+            6,
+            3,
+            8,
+            4
+          ],
+          [
+            5,
+            39,
+            9,
+            1
+          ],
+          [
+            5,
+            38,
+            9,
+            2
+          ],
+          [
+            5,
+            1,
+            9,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            6,
+            15,
+            8,
+            3
+          ],
+          [
+            6,
+            14,
+            8,
+            4
+          ],
+          [
+            6,
+            3,
+            8,
+            4
+          ],
+          [
+            5,
+            39,
+            9,
+            1
+          ],
+          [
+            5,
+            38,
+            9,
+            2
+          ],
+          [
+            5,
+            1,
+            9,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            6,
+            15,
+            8,
+            3
+          ],
+          [
+            6,
+            14,
+            8,
+            4
+          ],
+          [
+            6,
+            3,
+            8,
+            4
+          ],
+          [
+            5,
+            39,
+            9,
+            1
+          ],
+          [
+            5,
+            38,
+            9,
+            2
+          ],
+          [
+            5,
+            1,
+            9,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            10,
+            1,
+            10,
+            11
+          ],
+          [
+            10,
+            1,
+            12,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ],
+        [
+          [
+            10,
+            1,
+            10,
+            11
+          ],
+          [
+            10,
+            1,
+            12,
+            2
+          ],
+          [
+            1,
+            1,
+            12,
+            2
+          ]
+        ]
+      ]
     },
     {
-      "label": "#ff0000",
-      "newText": "#ff0000"
+      "name": "values",
+      "text": "a {\n  box-shadow: 0 0 2px #abcdef;\n  transform: translate(10px, 20px);\n  color: red !important;\n}",
+      "positions": [
+        [
+          2,
+          16
+        ],
+        [
+          2,
+          18
+        ],
+        [
+          2,
+          20
+        ],
+        [
+          2,
+          23
+        ],
+        [
+          2,
+          30
+        ],
+        [
+          3,
+          14
+        ],
+        [
+          3,
+          24
+        ],
+        [
+          3,
+          29
+        ],
+        [
+          3,
+          34
+        ],
+        [
+          4,
+          10
+        ],
+        [
+          4,
+          14
+        ]
+      ],
+      "chains": [
+        [
+          [
+            2,
+            15,
+            2,
+            16
+          ],
+          [
+            2,
+            15,
+            2,
+            30
+          ],
+          [
+            2,
+            3,
+            2,
+            30
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            17,
+            2,
+            18
+          ],
+          [
+            2,
+            15,
+            2,
+            30
+          ],
+          [
+            2,
+            3,
+            2,
+            30
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            19,
+            2,
+            22
+          ],
+          [
+            2,
+            15,
+            2,
+            30
+          ],
+          [
+            2,
+            3,
+            2,
+            30
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            23,
+            2,
+            30
+          ],
+          [
+            2,
+            15,
+            2,
+            30
+          ],
+          [
+            2,
+            3,
+            2,
+            30
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            23,
+            2,
+            30
+          ],
+          [
+            2,
+            15,
+            2,
+            30
+          ],
+          [
+            2,
+            3,
+            2,
+            30
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            14,
+            3,
+            23
+          ],
+          [
+            3,
+            14,
+            3,
+            35
+          ],
+          [
+            3,
+            3,
+            3,
+            35
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            24,
+            3,
+            28
+          ],
+          [
+            3,
+            24,
+            3,
+            34
+          ],
+          [
+            3,
+            14,
+            3,
+            35
+          ],
+          [
+            3,
+            3,
+            3,
+            35
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            24,
+            3,
+            34
+          ],
+          [
+            3,
+            14,
+            3,
+            35
+          ],
+          [
+            3,
+            3,
+            3,
+            35
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            30,
+            3,
+            34
+          ],
+          [
+            3,
+            24,
+            3,
+            34
+          ],
+          [
+            3,
+            14,
+            3,
+            35
+          ],
+          [
+            3,
+            3,
+            3,
+            35
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            10,
+            4,
+            13
+          ],
+          [
+            4,
+            3,
+            4,
+            24
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            14,
+            4,
+            24
+          ],
+          [
+            4,
+            3,
+            4,
+            24
+          ],
+          [
+            1,
+            4,
+            5,
+            1
+          ],
+          [
+            1,
+            3,
+            5,
+            2
+          ],
+          [
+            1,
+            1,
+            5,
+            2
+          ]
+        ]
+      ]
     },
     {
-      "label": "hsl(0, 100%, 50%)",
-      "newText": "hsl(0, 100%, 50%)"
+      "name": "selectors",
+      "text": "a[href=\"x\"]:hover > .b, #c::before {\n  --x: 10px;\n  color: red !important;\n}",
+      "positions": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          8
+        ],
+        [
+          1,
+          12
+        ],
+        [
+          1,
+          22
+        ],
+        [
+          1,
+          28
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          9
+        ],
+        [
+          2,
+          14
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          10
+        ],
+        [
+          3,
+          14
+        ],
+        [
+          3,
+          18
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            1,
+            2
+          ],
+          [
+            1,
+            1,
+            1,
+            18
+          ],
+          [
+            1,
+            1,
+            1,
+            23
+          ],
+          [
+            1,
+            1,
+            1,
+            35
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            2,
+            1,
+            12
+          ],
+          [
+            1,
+            1,
+            1,
+            18
+          ],
+          [
+            1,
+            1,
+            1,
+            23
+          ],
+          [
+            1,
+            1,
+            1,
+            35
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            8,
+            1,
+            11
+          ],
+          [
+            1,
+            2,
+            1,
+            12
+          ],
+          [
+            1,
+            1,
+            1,
+            18
+          ],
+          [
+            1,
+            1,
+            1,
+            23
+          ],
+          [
+            1,
+            1,
+            1,
+            35
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            12,
+            1,
+            18
+          ],
+          [
+            1,
+            1,
+            1,
+            18
+          ],
+          [
+            1,
+            1,
+            1,
+            23
+          ],
+          [
+            1,
+            1,
+            1,
+            35
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            22,
+            1,
+            23
+          ],
+          [
+            1,
+            21,
+            1,
+            23
+          ],
+          [
+            1,
+            1,
+            1,
+            23
+          ],
+          [
+            1,
+            1,
+            1,
+            35
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            27,
+            1,
+            35
+          ],
+          [
+            1,
+            25,
+            1,
+            35
+          ],
+          [
+            1,
+            1,
+            1,
+            35
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3,
+            2,
+            6
+          ],
+          [
+            2,
+            3,
+            2,
+            12
+          ],
+          [
+            1,
+            37,
+            4,
+            1
+          ],
+          [
+            1,
+            36,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            8,
+            2,
+            12
+          ],
+          [
+            2,
+            3,
+            2,
+            12
+          ],
+          [
+            1,
+            37,
+            4,
+            1
+          ],
+          [
+            1,
+            36,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            37,
+            4,
+            1
+          ],
+          [
+            1,
+            36,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            3,
+            3,
+            8
+          ],
+          [
+            3,
+            3,
+            3,
+            24
+          ],
+          [
+            1,
+            37,
+            4,
+            1
+          ],
+          [
+            1,
+            36,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            10,
+            3,
+            13
+          ],
+          [
+            3,
+            3,
+            3,
+            24
+          ],
+          [
+            1,
+            37,
+            4,
+            1
+          ],
+          [
+            1,
+            36,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            14,
+            3,
+            24
+          ],
+          [
+            3,
+            3,
+            3,
+            24
+          ],
+          [
+            1,
+            37,
+            4,
+            1
+          ],
+          [
+            1,
+            36,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            14,
+            3,
+            24
+          ],
+          [
+            3,
+            3,
+            3,
+            24
+          ],
+          [
+            1,
+            37,
+            4,
+            1
+          ],
+          [
+            1,
+            36,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ]
+      ]
     },
     {
-      "label": "hwb(0 0% 0%)",
-      "newText": "hwb(0 0% 0%)"
+      "name": "comment_media",
+      "text": "/* comment here */\n@media screen and (min-width: 768px) {\n  .a { color: red; }\n}",
+      "positions": [
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          12
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          2,
+          14
+        ],
+        [
+          2,
+          19
+        ],
+        [
+          2,
+          26
+        ],
+        [
+          2,
+          30
+        ],
+        [
+          2,
+          36
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          6
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            5,
+            1,
+            5
+          ]
+        ],
+        [
+          [
+            1,
+            12,
+            1,
+            12
+          ]
+        ],
+        [
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            8,
+            2,
+            14
+          ],
+          [
+            2,
+            8,
+            2,
+            37
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            8,
+            2,
+            14
+          ],
+          [
+            2,
+            8,
+            2,
+            37
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            19,
+            2,
+            37
+          ],
+          [
+            2,
+            8,
+            2,
+            37
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            20,
+            2,
+            29
+          ],
+          [
+            2,
+            20,
+            2,
+            36
+          ],
+          [
+            2,
+            19,
+            2,
+            37
+          ],
+          [
+            2,
+            8,
+            2,
+            37
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            20,
+            2,
+            36
+          ],
+          [
+            2,
+            19,
+            2,
+            37
+          ],
+          [
+            2,
+            8,
+            2,
+            37
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            31,
+            2,
+            36
+          ],
+          [
+            2,
+            20,
+            2,
+            36
+          ],
+          [
+            2,
+            19,
+            2,
+            37
+          ],
+          [
+            2,
+            8,
+            2,
+            37
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            4,
+            3,
+            5
+          ],
+          [
+            3,
+            3,
+            3,
+            5
+          ],
+          [
+            3,
+            3,
+            3,
+            21
+          ],
+          [
+            2,
+            39,
+            4,
+            1
+          ],
+          [
+            2,
+            38,
+            4,
+            2
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            6,
+            3,
+            21
+          ],
+          [
+            3,
+            3,
+            3,
+            21
+          ],
+          [
+            2,
+            39,
+            4,
+            1
+          ],
+          [
+            2,
+            38,
+            4,
+            2
+          ],
+          [
+            2,
+            1,
+            4,
+            2
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "keyframes",
+      "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: .5; }\n}",
+      "positions": [
+        [
+          1,
+          14
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          2,
+          17
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3,
+            2,
+            7
+          ],
+          [
+            2,
+            3,
+            2,
+            23
+          ],
+          [
+            1,
+            18,
+            4,
+            1
+          ],
+          [
+            1,
+            17,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            10,
+            2,
+            17
+          ],
+          [
+            2,
+            10,
+            2,
+            20
+          ],
+          [
+            2,
+            9,
+            2,
+            22
+          ],
+          [
+            2,
+            8,
+            2,
+            23
+          ],
+          [
+            2,
+            3,
+            2,
+            23
+          ],
+          [
+            1,
+            18,
+            4,
+            1
+          ],
+          [
+            1,
+            17,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            10,
+            2,
+            17
+          ],
+          [
+            2,
+            10,
+            2,
+            20
+          ],
+          [
+            2,
+            9,
+            2,
+            22
+          ],
+          [
+            2,
+            8,
+            2,
+            23
+          ],
+          [
+            2,
+            3,
+            2,
+            23
+          ],
+          [
+            1,
+            18,
+            4,
+            1
+          ],
+          [
+            1,
+            17,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            3,
+            3,
+            23
+          ],
+          [
+            1,
+            18,
+            4,
+            1
+          ],
+          [
+            1,
+            17,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            9,
+            3,
+            16
+          ],
+          [
+            3,
+            9,
+            3,
+            20
+          ],
+          [
+            3,
+            8,
+            3,
+            22
+          ],
+          [
+            3,
+            7,
+            3,
+            23
+          ],
+          [
+            3,
+            3,
+            3,
+            23
+          ],
+          [
+            1,
+            18,
+            4,
+            1
+          ],
+          [
+            1,
+            17,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "a {\r\n  color: #ffffff;\r\n  colr: red;\r\n}\r\n",
+      "positions": [
+        [
+          2,
+          10
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      "chains": [
+        [
+          [
+            2,
+            10,
+            2,
+            17
+          ],
+          [
+            2,
+            3,
+            2,
+            17
+          ],
+          [
+            1,
+            4,
+            4,
+            1
+          ],
+          [
+            1,
+            3,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            1,
+            1,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            4,
+            4,
+            1
+          ],
+          [
+            1,
+            3,
+            4,
+            2
+          ],
+          [
+            1,
+            1,
+            4,
+            2
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "a { content: \"😀\"; color: #fff; }",
+      "positions": [
+        [
+          1,
+          28
+        ]
+      ],
+      "chains": [
+        [
+          [
+            1,
+            27,
+            1,
+            31
+          ],
+          [
+            1,
+            20,
+            1,
+            31
+          ],
+          [
+            1,
+            4,
+            1,
+            33
+          ],
+          [
+            1,
+            3,
+            1,
+            34
+          ],
+          [
+            1,
+            1,
+            1,
+            34
+          ]
+        ]
+      ]
+    }
+  ],
+  "colors": [
+    {
+      "name": "basics",
+      "text": "a {\n  color: #fff;\n  background: #ffff;\n  border-color: #ff0000;\n  outline-color: #ff000080;\n  fill: rgb(10, 20, 30);\n  stroke: rgba(10, 20, 30, 0.5);\n  caret-color: hsl(120, 100%, 50%);\n  accent-color: hsla(240, 100%, 50%, 25%);\n  column-rule-color: hwb(120 20% 30% / 0.5);\n  text-decoration-color: red;\n  background-color: transparent;\n  border-block-color: currentColor;\n  color: none;\n}",
+      "colors": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            14
+          ],
+          "color": {
+            "red": 1,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 255, 255)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  14
+                ],
+                "newText": "rgb(255, 255, 255)"
+              }
+            },
+            {
+              "label": "#ffffff",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  14
+                ],
+                "newText": "#ffffff"
+              }
+            },
+            {
+              "label": "hsl(0, 0%, 100%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  14
+                ],
+                "newText": "hsl(0, 0%, 100%)"
+              }
+            },
+            {
+              "label": "hwb(0 100% 0%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  14
+                ],
+                "newText": "hwb(0 100% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            3,
+            15,
+            3,
+            20
+          ],
+          "color": {
+            "red": 1,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 255, 255)",
+              "textEdit": {
+                "range": [
+                  3,
+                  15,
+                  3,
+                  20
+                ],
+                "newText": "rgb(255, 255, 255)"
+              }
+            },
+            {
+              "label": "#ffffff",
+              "textEdit": {
+                "range": [
+                  3,
+                  15,
+                  3,
+                  20
+                ],
+                "newText": "#ffffff"
+              }
+            },
+            {
+              "label": "hsl(0, 0%, 100%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  15,
+                  3,
+                  20
+                ],
+                "newText": "hsl(0, 0%, 100%)"
+              }
+            },
+            {
+              "label": "hwb(0 100% 0%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  15,
+                  3,
+                  20
+                ],
+                "newText": "hwb(0 100% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            4,
+            17,
+            4,
+            24
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  4,
+                  17,
+                  4,
+                  24
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  4,
+                  17,
+                  4,
+                  24
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  4,
+                  17,
+                  4,
+                  24
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  4,
+                  17,
+                  4,
+                  24
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            5,
+            18,
+            5,
+            27
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 0.5019607843137255
+          },
+          "presentations": [
+            {
+              "label": "rgba(255, 0, 0, 0.5019607843137255)",
+              "textEdit": {
+                "range": [
+                  5,
+                  18,
+                  5,
+                  27
+                ],
+                "newText": "rgba(255, 0, 0, 0.5019607843137255)"
+              }
+            },
+            {
+              "label": "#ff000080",
+              "textEdit": {
+                "range": [
+                  5,
+                  18,
+                  5,
+                  27
+                ],
+                "newText": "#ff000080"
+              }
+            },
+            {
+              "label": "hsla(0, 100%, 50%, 0.5019607843137255)",
+              "textEdit": {
+                "range": [
+                  5,
+                  18,
+                  5,
+                  27
+                ],
+                "newText": "hsla(0, 100%, 50%, 0.5019607843137255)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0% / 0.5019607843137255)",
+              "textEdit": {
+                "range": [
+                  5,
+                  18,
+                  5,
+                  27
+                ],
+                "newText": "hwb(0 0% 0% / 0.5019607843137255)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            6,
+            9,
+            6,
+            24
+          ],
+          "color": {
+            "red": 0.0392156862745098,
+            "green": 0.0784313725490196,
+            "blue": 0.11764705882352941,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(10, 20, 30)",
+              "textEdit": {
+                "range": [
+                  6,
+                  9,
+                  6,
+                  24
+                ],
+                "newText": "rgb(10, 20, 30)"
+              }
+            },
+            {
+              "label": "#0a141e",
+              "textEdit": {
+                "range": [
+                  6,
+                  9,
+                  6,
+                  24
+                ],
+                "newText": "#0a141e"
+              }
+            },
+            {
+              "label": "hsl(210, 50%, 8%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  9,
+                  6,
+                  24
+                ],
+                "newText": "hsl(210, 50%, 8%)"
+              }
+            },
+            {
+              "label": "hwb(210 4% 88%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  9,
+                  6,
+                  24
+                ],
+                "newText": "hwb(210 4% 88%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            7,
+            11,
+            7,
+            32
+          ],
+          "color": {
+            "red": 0.0392156862745098,
+            "green": 0.0784313725490196,
+            "blue": 0.11764705882352941,
+            "alpha": 0.5
+          },
+          "presentations": [
+            {
+              "label": "rgba(10, 20, 30, 0.5)",
+              "textEdit": {
+                "range": [
+                  7,
+                  11,
+                  7,
+                  32
+                ],
+                "newText": "rgba(10, 20, 30, 0.5)"
+              }
+            },
+            {
+              "label": "#0a141e80",
+              "textEdit": {
+                "range": [
+                  7,
+                  11,
+                  7,
+                  32
+                ],
+                "newText": "#0a141e80"
+              }
+            },
+            {
+              "label": "hsla(210, 50%, 8%, 0.5)",
+              "textEdit": {
+                "range": [
+                  7,
+                  11,
+                  7,
+                  32
+                ],
+                "newText": "hsla(210, 50%, 8%, 0.5)"
+              }
+            },
+            {
+              "label": "hwb(210 4% 88% / 0.5)",
+              "textEdit": {
+                "range": [
+                  7,
+                  11,
+                  7,
+                  32
+                ],
+                "newText": "hwb(210 4% 88% / 0.5)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            8,
+            16,
+            8,
+            35
+          ],
+          "color": {
+            "red": 0,
+            "green": 1,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(0, 255, 0)",
+              "textEdit": {
+                "range": [
+                  8,
+                  16,
+                  8,
+                  35
+                ],
+                "newText": "rgb(0, 255, 0)"
+              }
+            },
+            {
+              "label": "#00ff00",
+              "textEdit": {
+                "range": [
+                  8,
+                  16,
+                  8,
+                  35
+                ],
+                "newText": "#00ff00"
+              }
+            },
+            {
+              "label": "hsl(120, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  8,
+                  16,
+                  8,
+                  35
+                ],
+                "newText": "hsl(120, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(120 0% 0%)",
+              "textEdit": {
+                "range": [
+                  8,
+                  16,
+                  8,
+                  35
+                ],
+                "newText": "hwb(120 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            9,
+            17,
+            9,
+            42
+          ],
+          "color": {
+            "red": 0,
+            "green": 0,
+            "blue": 1,
+            "alpha": 0.25
+          },
+          "presentations": [
+            {
+              "label": "rgba(0, 0, 255, 0.25)",
+              "textEdit": {
+                "range": [
+                  9,
+                  17,
+                  9,
+                  42
+                ],
+                "newText": "rgba(0, 0, 255, 0.25)"
+              }
+            },
+            {
+              "label": "#0000ff40",
+              "textEdit": {
+                "range": [
+                  9,
+                  17,
+                  9,
+                  42
+                ],
+                "newText": "#0000ff40"
+              }
+            },
+            {
+              "label": "hsla(240, 100%, 50%, 0.25)",
+              "textEdit": {
+                "range": [
+                  9,
+                  17,
+                  9,
+                  42
+                ],
+                "newText": "hsla(240, 100%, 50%, 0.25)"
+              }
+            },
+            {
+              "label": "hwb(240 0% 0% / 0.25)",
+              "textEdit": {
+                "range": [
+                  9,
+                  17,
+                  9,
+                  42
+                ],
+                "newText": "hwb(240 0% 0% / 0.25)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            10,
+            22,
+            10,
+            44
+          ],
+          "color": {
+            "red": 0.2,
+            "green": 0.7,
+            "blue": 0.2,
+            "alpha": 0.5
+          },
+          "presentations": [
+            {
+              "label": "rgba(51, 179, 51, 0.5)",
+              "textEdit": {
+                "range": [
+                  10,
+                  22,
+                  10,
+                  44
+                ],
+                "newText": "rgba(51, 179, 51, 0.5)"
+              }
+            },
+            {
+              "label": "#33b33380",
+              "textEdit": {
+                "range": [
+                  10,
+                  22,
+                  10,
+                  44
+                ],
+                "newText": "#33b33380"
+              }
+            },
+            {
+              "label": "hsla(120, 56%, 45%, 0.5)",
+              "textEdit": {
+                "range": [
+                  10,
+                  22,
+                  10,
+                  44
+                ],
+                "newText": "hsla(120, 56%, 45%, 0.5)"
+              }
+            },
+            {
+              "label": "hwb(120 20% 30% / 0.5)",
+              "textEdit": {
+                "range": [
+                  10,
+                  22,
+                  10,
+                  44
+                ],
+                "newText": "hwb(120 20% 30% / 0.5)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            11,
+            26,
+            11,
+            29
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  11,
+                  26,
+                  11,
+                  29
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  11,
+                  26,
+                  11,
+                  29
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  11,
+                  26,
+                  11,
+                  29
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  11,
+                  26,
+                  11,
+                  29
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "syntax",
+      "text": "a {\n  color: rgb(100%, 0%, 0%);\n  color: rgba(255, 0, 0, 50%);\n  color: rgb(255 0 0 / 50%);\n  color: hsl(0.5turn, 100%, 50%);\n  color: hsl(180deg, 100%, 50%);\n  color: #GGGGGG;\n  color: #12;\n  color: rgb(300, 0, 0);\n  color: RgB(1, 2, 3);\n  content: \"#fff\";\n  /* color: #000; */\n}",
+      "colors": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            27
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  27
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  27
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  27
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  27
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            3,
+            10,
+            3,
+            30
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 0.5
+          },
+          "presentations": [
+            {
+              "label": "rgba(255, 0, 0, 0.5)",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  30
+                ],
+                "newText": "rgba(255, 0, 0, 0.5)"
+              }
+            },
+            {
+              "label": "#ff000080",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  30
+                ],
+                "newText": "#ff000080"
+              }
+            },
+            {
+              "label": "hsla(0, 100%, 50%, 0.5)",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  30
+                ],
+                "newText": "hsla(0, 100%, 50%, 0.5)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0% / 0.5)",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  30
+                ],
+                "newText": "hwb(0 0% 0% / 0.5)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            4,
+            10,
+            4,
+            28
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 0.5
+          },
+          "presentations": [
+            {
+              "label": "rgba(255, 0, 0, 0.5)",
+              "textEdit": {
+                "range": [
+                  4,
+                  10,
+                  4,
+                  28
+                ],
+                "newText": "rgba(255, 0, 0, 0.5)"
+              }
+            },
+            {
+              "label": "#ff000080",
+              "textEdit": {
+                "range": [
+                  4,
+                  10,
+                  4,
+                  28
+                ],
+                "newText": "#ff000080"
+              }
+            },
+            {
+              "label": "hsla(0, 100%, 50%, 0.5)",
+              "textEdit": {
+                "range": [
+                  4,
+                  10,
+                  4,
+                  28
+                ],
+                "newText": "hsla(0, 100%, 50%, 0.5)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0% / 0.5)",
+              "textEdit": {
+                "range": [
+                  4,
+                  10,
+                  4,
+                  28
+                ],
+                "newText": "hwb(0 0% 0% / 0.5)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            5,
+            10,
+            5,
+            33
+          ],
+          "color": {
+            "red": 0,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(0, 255, 255)",
+              "textEdit": {
+                "range": [
+                  5,
+                  10,
+                  5,
+                  33
+                ],
+                "newText": "rgb(0, 255, 255)"
+              }
+            },
+            {
+              "label": "#00ffff",
+              "textEdit": {
+                "range": [
+                  5,
+                  10,
+                  5,
+                  33
+                ],
+                "newText": "#00ffff"
+              }
+            },
+            {
+              "label": "hsl(180, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  5,
+                  10,
+                  5,
+                  33
+                ],
+                "newText": "hsl(180, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(180 0% 0%)",
+              "textEdit": {
+                "range": [
+                  5,
+                  10,
+                  5,
+                  33
+                ],
+                "newText": "hwb(180 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            6,
+            10,
+            6,
+            32
+          ],
+          "color": {
+            "red": 0,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(0, 255, 255)",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  32
+                ],
+                "newText": "rgb(0, 255, 255)"
+              }
+            },
+            {
+              "label": "#00ffff",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  32
+                ],
+                "newText": "#00ffff"
+              }
+            },
+            {
+              "label": "hsl(180, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  32
+                ],
+                "newText": "hsl(180, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(180 0% 0%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  32
+                ],
+                "newText": "hwb(180 0% 0%)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "contexts",
+      "text": "a {\n  border: 1px solid #abc;\n  background: url(#def) #123456;\n  --custom: #fedcba;\n  grid-template-areas: \"a #111 b\";\n  background-image: linear-gradient(red, blue);\n}",
+      "colors": [
+        {
+          "range": [
+            2,
+            21,
+            2,
+            25
+          ],
+          "color": {
+            "red": 0.6666666666666666,
+            "green": 0.7333333333333333,
+            "blue": 0.8,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(170, 187, 204)",
+              "textEdit": {
+                "range": [
+                  2,
+                  21,
+                  2,
+                  25
+                ],
+                "newText": "rgb(170, 187, 204)"
+              }
+            },
+            {
+              "label": "#aabbcc",
+              "textEdit": {
+                "range": [
+                  2,
+                  21,
+                  2,
+                  25
+                ],
+                "newText": "#aabbcc"
+              }
+            },
+            {
+              "label": "hsl(210, 25%, 73%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  21,
+                  2,
+                  25
+                ],
+                "newText": "hsl(210, 25%, 73%)"
+              }
+            },
+            {
+              "label": "hwb(210 67% 20%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  21,
+                  2,
+                  25
+                ],
+                "newText": "hwb(210 67% 20%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            3,
+            25,
+            3,
+            32
+          ],
+          "color": {
+            "red": 0.07058823529411765,
+            "green": 0.20392156862745098,
+            "blue": 0.33725490196078434,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(18, 52, 86)",
+              "textEdit": {
+                "range": [
+                  3,
+                  25,
+                  3,
+                  32
+                ],
+                "newText": "rgb(18, 52, 86)"
+              }
+            },
+            {
+              "label": "#123456",
+              "textEdit": {
+                "range": [
+                  3,
+                  25,
+                  3,
+                  32
+                ],
+                "newText": "#123456"
+              }
+            },
+            {
+              "label": "hsl(210, 65%, 20%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  25,
+                  3,
+                  32
+                ],
+                "newText": "hsl(210, 65%, 20%)"
+              }
+            },
+            {
+              "label": "hwb(210 7% 66%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  25,
+                  3,
+                  32
+                ],
+                "newText": "hwb(210 7% 66%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            4,
+            13,
+            4,
+            20
+          ],
+          "color": {
+            "red": 0.996078431372549,
+            "green": 0.8627450980392157,
+            "blue": 0.7294117647058823,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(254, 220, 186)",
+              "textEdit": {
+                "range": [
+                  4,
+                  13,
+                  4,
+                  20
+                ],
+                "newText": "rgb(254, 220, 186)"
+              }
+            },
+            {
+              "label": "#fedcba",
+              "textEdit": {
+                "range": [
+                  4,
+                  13,
+                  4,
+                  20
+                ],
+                "newText": "#fedcba"
+              }
+            },
+            {
+              "label": "hsl(30, 97%, 86%)",
+              "textEdit": {
+                "range": [
+                  4,
+                  13,
+                  4,
+                  20
+                ],
+                "newText": "hsl(30, 97%, 86%)"
+              }
+            },
+            {
+              "label": "hwb(30 73% 0%)",
+              "textEdit": {
+                "range": [
+                  4,
+                  13,
+                  4,
+                  20
+                ],
+                "newText": "hwb(30 73% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            6,
+            37,
+            6,
+            40
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  6,
+                  37,
+                  6,
+                  40
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  6,
+                  37,
+                  6,
+                  40
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  37,
+                  6,
+                  40
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  37,
+                  6,
+                  40
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            6,
+            42,
+            6,
+            46
+          ],
+          "color": {
+            "red": 0,
+            "green": 0,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(0, 0, 255)",
+              "textEdit": {
+                "range": [
+                  6,
+                  42,
+                  6,
+                  46
+                ],
+                "newText": "rgb(0, 0, 255)"
+              }
+            },
+            {
+              "label": "#0000ff",
+              "textEdit": {
+                "range": [
+                  6,
+                  42,
+                  6,
+                  46
+                ],
+                "newText": "#0000ff"
+              }
+            },
+            {
+              "label": "hsl(240, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  42,
+                  6,
+                  46
+                ],
+                "newText": "hsl(240, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(240 0% 0%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  42,
+                  6,
+                  46
+                ],
+                "newText": "hwb(240 0% 0%)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "named_and_edges",
+      "text": "a {\n  color: RED;\n  color: #AbCdEf;\n  border: 1px solid red;\n  color: rgb(red, 0, 0);\n  color: rgba(1,2,3);\n  color: rgb(1,2,3,4);\n  color: hsl(-60, 100%, 50%);\n  color: #12345;\n}",
+      "colors": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            13
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            3,
+            10,
+            3,
+            17
+          ],
+          "color": {
+            "red": 0.6705882352941176,
+            "green": 0.803921568627451,
+            "blue": 0.9372549019607843,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(171, 205, 239)",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  17
+                ],
+                "newText": "rgb(171, 205, 239)"
+              }
+            },
+            {
+              "label": "#abcdef",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  17
+                ],
+                "newText": "#abcdef"
+              }
+            },
+            {
+              "label": "hsl(210, 68%, 80%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  17
+                ],
+                "newText": "hsl(210, 68%, 80%)"
+              }
+            },
+            {
+              "label": "hwb(210 67% 6%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  10,
+                  3,
+                  17
+                ],
+                "newText": "hwb(210 67% 6%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            4,
+            21,
+            4,
+            24
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  4,
+                  21,
+                  4,
+                  24
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  4,
+                  21,
+                  4,
+                  24
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  4,
+                  21,
+                  4,
+                  24
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  4,
+                  21,
+                  4,
+                  24
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            5,
+            14,
+            5,
+            17
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  17
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  17
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  17
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  17
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            6,
+            10,
+            6,
+            21
+          ],
+          "color": {
+            "red": 0.00392156862745098,
+            "green": 0.00784313725490196,
+            "blue": 0.011764705882352941,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(1, 2, 3)",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  21
+                ],
+                "newText": "rgb(1, 2, 3)"
+              }
+            },
+            {
+              "label": "#010203",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  21
+                ],
+                "newText": "#010203"
+              }
+            },
+            {
+              "label": "hsl(210, 50%, 1%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  21
+                ],
+                "newText": "hsl(210, 50%, 1%)"
+              }
+            },
+            {
+              "label": "hwb(210 0% 99%)",
+              "textEdit": {
+                "range": [
+                  6,
+                  10,
+                  6,
+                  21
+                ],
+                "newText": "hwb(210 0% 99%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            8,
+            10,
+            8,
+            29
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 255)",
+              "textEdit": {
+                "range": [
+                  8,
+                  10,
+                  8,
+                  29
+                ],
+                "newText": "rgb(255, 0, 255)"
+              }
+            },
+            {
+              "label": "#ff00ff",
+              "textEdit": {
+                "range": [
+                  8,
+                  10,
+                  8,
+                  29
+                ],
+                "newText": "#ff00ff"
+              }
+            },
+            {
+              "label": "hsl(300, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  8,
+                  10,
+                  8,
+                  29
+                ],
+                "newText": "hsl(300, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(300 0% 0%)",
+              "textEdit": {
+                "range": [
+                  8,
+                  10,
+                  8,
+                  29
+                ],
+                "newText": "hwb(300 0% 0%)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "a {\r\n  color: #ffffff;\r\n  colr: red;\r\n}\r\n",
+      "colors": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            17
+          ],
+          "color": {
+            "red": 1,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 255, 255)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  17
+                ],
+                "newText": "rgb(255, 255, 255)"
+              }
+            },
+            {
+              "label": "#ffffff",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  17
+                ],
+                "newText": "#ffffff"
+              }
+            },
+            {
+              "label": "hsl(0, 0%, 100%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  17
+                ],
+                "newText": "hsl(0, 0%, 100%)"
+              }
+            },
+            {
+              "label": "hwb(0 100% 0%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  17
+                ],
+                "newText": "hwb(0 100% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            12
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  3,
+                  9,
+                  3,
+                  12
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  3,
+                  9,
+                  3,
+                  12
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  9,
+                  3,
+                  12
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  3,
+                  9,
+                  3,
+                  12
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "a { content: \"😀\"; color: #fff; }",
+      "colors": [
+        {
+          "range": [
+            1,
+            27,
+            1,
+            31
+          ],
+          "color": {
+            "red": 1,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 255, 255)",
+              "textEdit": {
+                "range": [
+                  1,
+                  27,
+                  1,
+                  31
+                ],
+                "newText": "rgb(255, 255, 255)"
+              }
+            },
+            {
+              "label": "#ffffff",
+              "textEdit": {
+                "range": [
+                  1,
+                  27,
+                  1,
+                  31
+                ],
+                "newText": "#ffffff"
+              }
+            },
+            {
+              "label": "hsl(0, 0%, 100%)",
+              "textEdit": {
+                "range": [
+                  1,
+                  27,
+                  1,
+                  31
+                ],
+                "newText": "hsl(0, 0%, 100%)"
+              }
+            },
+            {
+              "label": "hwb(0 100% 0%)",
+              "textEdit": {
+                "range": [
+                  1,
+                  27,
+                  1,
+                  31
+                ],
+                "newText": "hwb(0 100% 0%)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "non_value_contexts",
+      "text": "a:not(red) {\n  color: red;\n}\n@media screen and (min-width: 1px) {\n  b { color: blue; }\n}\n:is(red, blue) { color: #fff; }",
+      "colors": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            13
+          ],
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 0, 0)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "rgb(255, 0, 0)"
+              }
+            },
+            {
+              "label": "#ff0000",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "#ff0000"
+              }
+            },
+            {
+              "label": "hsl(0, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "hsl(0, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(0 0% 0%)",
+              "textEdit": {
+                "range": [
+                  2,
+                  10,
+                  2,
+                  13
+                ],
+                "newText": "hwb(0 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            5,
+            14,
+            5,
+            18
+          ],
+          "color": {
+            "red": 0,
+            "green": 0,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(0, 0, 255)",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  18
+                ],
+                "newText": "rgb(0, 0, 255)"
+              }
+            },
+            {
+              "label": "#0000ff",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  18
+                ],
+                "newText": "#0000ff"
+              }
+            },
+            {
+              "label": "hsl(240, 100%, 50%)",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  18
+                ],
+                "newText": "hsl(240, 100%, 50%)"
+              }
+            },
+            {
+              "label": "hwb(240 0% 0%)",
+              "textEdit": {
+                "range": [
+                  5,
+                  14,
+                  5,
+                  18
+                ],
+                "newText": "hwb(240 0% 0%)"
+              }
+            }
+          ]
+        },
+        {
+          "range": [
+            7,
+            25,
+            7,
+            29
+          ],
+          "color": {
+            "red": 1,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "presentations": [
+            {
+              "label": "rgb(255, 255, 255)",
+              "textEdit": {
+                "range": [
+                  7,
+                  25,
+                  7,
+                  29
+                ],
+                "newText": "rgb(255, 255, 255)"
+              }
+            },
+            {
+              "label": "#ffffff",
+              "textEdit": {
+                "range": [
+                  7,
+                  25,
+                  7,
+                  29
+                ],
+                "newText": "#ffffff"
+              }
+            },
+            {
+              "label": "hsl(0, 0%, 100%)",
+              "textEdit": {
+                "range": [
+                  7,
+                  25,
+                  7,
+                  29
+                ],
+                "newText": "hsl(0, 0%, 100%)"
+              }
+            },
+            {
+              "label": "hwb(0 100% 0%)",
+              "textEdit": {
+                "range": [
+                  7,
+                  25,
+                  7,
+                  29
+                ],
+                "newText": "hwb(0 100% 0%)"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

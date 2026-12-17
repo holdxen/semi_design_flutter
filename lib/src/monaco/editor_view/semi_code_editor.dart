@@ -1289,46 +1289,324 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// tracked so a host-owned controller stops advertising them on dispose or
   /// controller swap, matching upstream disposable command registrations.
   void _registerViewCommands() {
-    // `contrib/folding`: fold/unfold the region at the cursor. Gated by the
-    // `foldingEnabled` context key the controller binds from `editor.folding`.
-    _registerViewCommand('editor.fold', (_) => _foldAtCursor(collapse: true));
-    _registerViewCommand('editor.unfold', (_) => _foldAtCursor(collapse: false));
-    _registerViewCommand(
-      'editor.toggleFold',
-      (_) => _foldAtCursor(collapse: null),
-    );
-    _registerViewCommand('editor.foldAll', (_) => _foldAll(collapse: true));
-    _registerViewCommand('editor.unfoldAll', (_) => _foldAll(collapse: false));
+    final Set<String> ids = <String>{
+      ...MonacoViewCommands.allIds,
+      ...MonacoQuickAccessCommands.uiActionIds,
+    };
+    for (final String id in ids) {
+      _registerViewCommand(
+        id,
+        (Object? argument) => _runViewCommand(id, argument),
+      );
+    }
   }
 
   void _registerViewCommand(
     String id,
     void Function(Object? argument) handler,
   ) {
-    _controller.registerCommand(id, handler, allowReadOnly: true);
+    _controller.registerCommand(
+      id,
+      handler,
+      allowReadOnly: _viewCommandAllowsReadOnly(id),
+      metadata: MonacoCommandCatalog.builtIn.metadataFor(id),
+    );
     _registeredViewCommandIds.add(id);
   }
 
-  /// Folds/unfolds the innermost foldable region containing the primary cursor.
-  /// [collapse] null toggles.
-  void _foldAtCursor({required bool? collapse}) {
-    if (!_options.folding) return;
-    final int line = _controller.primarySelection.positionLineNumber;
+  /// Commands whose action edits the document or opens a writable suggestion
+  /// session are blocked on read-only models by the controller, mirroring
+  /// upstream's `writable` precondition. Everything else (folding, pickers,
+  /// hover, context menu, palette, ...) stays available on read-only models.
+  bool _viewCommandAllowsReadOnly(String id) {
+    switch (id) {
+      case MonacoViewCommands.rename:
+      case MonacoViewCommands.triggerSuggest:
+      case MonacoQuickAccessCommands.quickFix:
+      case MonacoQuickAccessCommands.refactor:
+      case MonacoQuickAccessCommands.sourceAction:
+      case MonacoQuickAccessCommands.organizeImports:
+        return false;
+      default:
+        return true;
+    }
+  }
+
+  /// Runs a view-level command registered in [_registerViewCommands].
+  bool _runViewCommand(String id, Object? argument) {
+    if (_runEditorUiAction(id)) return true;
+    switch (id) {
+      case MonacoQuickAccessCommands.quickCommand:
+        _openQuickCommand();
+        return true;
+      case MonacoQuickAccessCommands.quickHelp:
+        _openQuickHelp();
+        return true;
+      case MonacoViewCommands.fold:
+        _foldAtCursor(collapse: true);
+        return true;
+      case MonacoViewCommands.unfold:
+        _foldAtCursor(collapse: false);
+        return true;
+      case MonacoViewCommands.toggleFold:
+        _foldAtCursor(collapse: null);
+        return true;
+      case MonacoViewCommands.foldRecursively:
+        _foldAtCursor(collapse: true, recursive: true);
+        return true;
+      case MonacoViewCommands.unfoldRecursively:
+        _foldAtCursor(collapse: false, recursive: true);
+        return true;
+      case MonacoViewCommands.toggleFoldRecursively:
+        _foldAtCursor(collapse: null, recursive: true);
+        return true;
+      case MonacoViewCommands.foldAll:
+        _foldAll(collapse: true);
+        return true;
+      case MonacoViewCommands.unfoldAll:
+        _foldAll(collapse: false);
+        return true;
+      case MonacoViewCommands.gotoParentFold:
+        _gotoFoldLine(_parentFoldLine());
+        return true;
+      case MonacoViewCommands.gotoPreviousFold:
+        _gotoFoldLine(_previousFoldLine());
+        return true;
+      case MonacoViewCommands.gotoNextFold:
+        _gotoFoldLine(_nextFoldLine());
+        return true;
+      case MonacoViewCommands.quickOutline:
+        unawaited(_openSymbolPicker());
+        return true;
+      case MonacoViewCommands.revealDefinition:
+        unawaited(_openDefinitionPicker());
+        return true;
+      case MonacoViewCommands.goToReferences:
+        unawaited(_openReferencePicker());
+        return true;
+      case MonacoViewCommands.showContextMenu:
+        _openContextMenuAtCaret();
+        return true;
+      case MonacoViewCommands.rename:
+        unawaited(_openRename());
+        return true;
+      case MonacoViewCommands.gotoLine:
+        _openGotoLine();
+        return true;
+      case MonacoViewCommands.showHover:
+        _showHoverAtCaret();
+        return true;
+      case MonacoViewCommands.triggerSuggest:
+        _triggerSuggest();
+        return true;
+      case MonacoViewCommands.toggleStickyScroll:
+        _controller.options = _options.copyWith(
+          stickyScroll: !_options.stickyScroll,
+        );
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// Fold regions sorted by start line (outer before inner).
+  List<FoldingRegion> get _sortedFoldRegions {
+    final List<FoldingRegion> sorted = _foldingRegions
+        .where((FoldingRegion region) => region.isFoldable)
+        .toList();
+    sorted.sort((FoldingRegion a, FoldingRegion b) {
+      final int byStart = a.startLine.compareTo(b.startLine);
+      if (byStart != 0) return byStart;
+      return b.endLine.compareTo(a.endLine);
+    });
+    return sorted;
+  }
+
+  /// The innermost foldable region containing [line], or null.
+  FoldingRegion? _foldRegionAt(int line) {
     FoldingRegion? target;
-    for (final FoldingRegion region in _foldingRegions) {
-      if (!region.isFoldable) continue;
-      if (line >= region.startLine && line <= region.endLine) {
-        if (target == null ||
-            region.endLine - region.startLine <
-                target.endLine - target.startLine) {
-          target = region;
-        }
+    for (final FoldingRegion region in _sortedFoldRegions) {
+      if (line < region.startLine || line > region.endLine) continue;
+      if (target == null ||
+          region.startLine > target.startLine ||
+          (region.startLine == target.startLine &&
+              region.endLine < target.endLine)) {
+        target = region;
       }
     }
+    return target;
+  }
+
+  /// Every foldable region strictly inside [region] (nested folds).
+  List<FoldingRegion> _foldRegionsInside(FoldingRegion region) {
+    return <FoldingRegion>[
+      for (final FoldingRegion candidate in _sortedFoldRegions)
+        if (candidate.startLine >= region.startLine &&
+            candidate.endLine <= region.endLine &&
+            !(candidate.startLine == region.startLine &&
+                candidate.endLine == region.endLine))
+          candidate,
+    ];
+  }
+
+  /// Collapses or expands the innermost foldable region containing the primary
+  /// cursor. With [recursive] every nested region is set to the same state.
+  /// [collapse] null toggles.
+  void _foldAtCursor({required bool? collapse, bool recursive = false}) {
+    if (!_options.folding) return;
+    final int line = _controller.primarySelection.positionLineNumber;
+    final FoldingRegion? target = _foldRegionAt(line);
     if (target == null) return;
     final bool nextCollapsed = collapse ?? !target.isCollapsed;
-    if (nextCollapsed == target.isCollapsed) return;
-    _toggleFold(target);
+    final Set<int> starts = <int>{
+      if (nextCollapsed != target.isCollapsed) target.startLine,
+      if (recursive)
+        for (final FoldingRegion inner in _foldRegionsInside(target))
+          if (nextCollapsed != inner.isCollapsed) inner.startLine,
+    };
+    if (starts.isEmpty) return;
+    _setFoldingRegions(<FoldingRegion>[
+      for (final FoldingRegion fold in _foldingRegions)
+        if (starts.contains(fold.startLine))
+          FoldingRegion(
+            startLine: fold.startLine,
+            endLine: fold.endLine,
+            isCollapsed: nextCollapsed,
+          )
+        else
+          fold,
+    ]);
+  }
+
+  /// Replaces the folding state and pushes the collapsed set into the view
+  /// projection. Shared by the commands and the gutter controls.
+  void _setFoldingRegions(List<FoldingRegion> next) {
+    setState(() => _foldingRegions = next);
+    _viewModel.setCollapsedRegions(
+      _options.folding
+          ? next.where((FoldingRegion fold) => fold.isCollapsed)
+          : const <FoldingRegion>[],
+    );
+  }
+
+  /// Parent fold of the innermost region containing the primary cursor.
+  FoldingRegion? _parentFoldRegion(FoldingRegion region) {
+    FoldingRegion? parent;
+    for (final FoldingRegion candidate in _sortedFoldRegions) {
+      if (candidate.startLine > region.startLine) break;
+      if (candidate.endLine < region.endLine) continue;
+      if (candidate.startLine == region.startLine &&
+          candidate.endLine == region.endLine) {
+        continue;
+      }
+      if (parent == null ||
+          candidate.startLine > parent.startLine ||
+          (candidate.startLine == parent.startLine &&
+              candidate.endLine < parent.endLine)) {
+        parent = candidate;
+      }
+    }
+    return parent;
+  }
+
+  /// The fold siblings of [region] (same parent), in document order.
+  List<FoldingRegion> _foldSiblings(FoldingRegion region) {
+    final FoldingRegion? parent = _parentFoldRegion(region);
+    return <FoldingRegion>[
+      for (final FoldingRegion candidate in _sortedFoldRegions)
+        if (candidate.startLine != region.startLine &&
+            _sameFoldParent(candidate, parent))
+          candidate,
+    ];
+  }
+
+  bool _sameFoldParent(FoldingRegion candidate, FoldingRegion? parent) {
+    final FoldingRegion? candidateParent = _parentFoldRegion(candidate);
+    if (parent == null) return candidateParent == null;
+    return candidateParent != null &&
+        candidateParent.startLine == parent.startLine &&
+        candidateParent.endLine == parent.endLine;
+  }
+
+  int? _parentFoldLine() {
+    final int line = _controller.primarySelection.positionLineNumber;
+    final FoldingRegion? region = _foldRegionAt(line);
+    if (region == null) return null;
+    if (line != region.startLine) return region.startLine;
+    return _parentFoldRegion(region)?.startLine;
+  }
+
+  int? _previousFoldLine() {
+    final int line = _controller.primarySelection.positionLineNumber;
+    final FoldingRegion? region = _foldRegionAt(line);
+    if (region != null && region.startLine == line) {
+      int? best;
+      for (final FoldingRegion sibling in _foldSiblings(region)) {
+        if (sibling.startLine >= line) continue;
+        if (best == null || sibling.startLine > best) best = sibling.startLine;
+      }
+      return best;
+    }
+    if (region != null) return region.startLine;
+    int? best;
+    for (final FoldingRegion candidate in _sortedFoldRegions) {
+      if (candidate.startLine < line &&
+          (best == null || candidate.startLine > best)) {
+        best = candidate.startLine;
+      }
+    }
+    return best;
+  }
+
+  int? _nextFoldLine() {
+    final int line = _controller.primarySelection.positionLineNumber;
+    final FoldingRegion? region = _foldRegionAt(line);
+    if (region != null && region.startLine == line) {
+      int? best;
+      for (final FoldingRegion sibling in _foldSiblings(region)) {
+        if (sibling.startLine <= line) continue;
+        if (best == null || sibling.startLine < best) best = sibling.startLine;
+      }
+      return best;
+    }
+    int? best;
+    for (final FoldingRegion candidate in _sortedFoldRegions) {
+      if (candidate.startLine > line &&
+          (best == null || candidate.startLine < best)) {
+        best = candidate.startLine;
+      }
+    }
+    return best;
+  }
+
+  /// Moves the primary cursor to a fold navigation target (1-based line).
+  void _gotoFoldLine(int? line) {
+    if (line == null || line < 1 || line > _controller.model.getLineCount()) {
+      return;
+    }
+    _controller.setSelections(<Selection>[
+      Selection.collapsed(Position(line, 1)),
+    ]);
+    _revealViewLine(_clampViewLine(line));
+  }
+
+  void _showHoverAtCaret() {
+    if (widget.hoverService == null) return;
+    final Position position = _controller.primarySelection.getPosition();
+    _hoverTimer?.cancel();
+    _hoverHideTimer?.cancel();
+    _hoverPointerOver = false;
+    setState(() => _hoverPosition = position);
+    unawaited(_requestHover(position));
+  }
+
+  void _triggerSuggest() {
+    if (widget.completionService == null ||
+        _controller.readOnly ||
+        (_snippetSession?.isActive ?? false)) {
+      return;
+    }
+    unawaited(_requestSuggestions());
   }
 
   void _foldAll({required bool collapse}) {
@@ -1342,10 +1620,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ),
     ];
     if (_sameFoldingRegions(next, _foldingRegions)) return;
-    setState(() => _foldingRegions = next);
-    _viewModel.setCollapsedRegions(
-      next.where((FoldingRegion fold) => fold.isCollapsed),
-    );
+    _setFoldingRegions(next);
   }
 
   MonacoEditorOptions get _options => _controller.options;
@@ -2310,10 +2585,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         else
           fold,
     ];
-    setState(() => _foldingRegions = next);
-    _viewModel.setCollapsedRegions(
-      next.where((FoldingRegion fold) => fold.isCollapsed),
-    );
+    _setFoldingRegions(next);
   }
 
   Widget _buildFoldControls({
@@ -4517,6 +4789,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         false;
     final bool hasCodeActionsProvider =
         widget.codeActionService?.registry.hasProvidersFor(languageId) ?? false;
+    final bool hasDocumentSymbolProvider =
+        widget.documentSymbolService?.registry.hasProvidersFor(languageId) ??
+        false;
+    final bool hasDefinitionProvider =
+        widget.definitionService?.registry.hasProvidersFor(languageId) ?? false;
+    final bool hasReferenceProvider =
+        widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
+    final bool hasHoverProvider =
+        widget.hoverService?.registry.hasProvidersFor(languageId) ?? false;
+    final bool hasCompletionItemProvider =
+        widget.completionService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hintsVisible = _signatureHelp != null;
     final bool multipleSignatures =
         hintsVisible && _signatureHelp!.signatures.length > 1;
@@ -4528,6 +4811,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'hasSignatureHelpProvider': hasSignatureHelpProvider,
       'editorHasCodeActionsProvider': hasCodeActionsProvider,
       'hasCodeActionsProvider': hasCodeActionsProvider,
+      // `EditorContextKeys.hasDocumentSymbolProvider` / hasDefinitionProvider /
+      // hasReferenceProvider / hasHoverProvider / hasCompletionItemProvider.
+      'editorHasDocumentSymbolProvider': hasDocumentSymbolProvider,
+      'hasDocumentSymbolProvider': hasDocumentSymbolProvider,
+      'editorHasDefinitionProvider': hasDefinitionProvider,
+      'hasDefinitionProvider': hasDefinitionProvider,
+      'editorHasReferenceProvider': hasReferenceProvider,
+      'hasReferenceProvider': hasReferenceProvider,
+      'editorHasHoverProvider': hasHoverProvider,
+      'hasHoverProvider': hasHoverProvider,
+      'editorHasCompletionItemProvider': hasCompletionItemProvider,
+      'hasCompletionItemProvider': hasCompletionItemProvider,
       // `contrib/parameterHints/browser/provideSignatureHelp.ts` `Context`.
       'parameterHintsVisible': hintsVisible,
       'parameterHintsMultipleSignatures': multipleSignatures,
@@ -4664,6 +4959,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
     for (final MonacoCommandMetadata descriptor
         in _controller.commandMetadata) {
+      // Quick help omits itself (`?` provider filter), including when the
+      // widget registered `editor.action.quickHelp` as a view command.
+      if (descriptor.id == MonacoQuickAccessCommands.quickHelp &&
+          mode != _QuickAccessMode.command) {
+        continue;
+      }
       add(descriptor);
     }
     // Editor-dispatched actions (palette, quick help, CodeLens picker, link
@@ -7583,6 +7884,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         }
         if (quickAccessCommand == MonacoQuickAccessCommands.quickHelp) {
           _openQuickHelp();
+          return KeyEventResult.handled;
+        }
+        if (quickAccessCommand == MonacoViewCommands.triggerSuggest) {
+          _triggerSuggest();
           return KeyEventResult.handled;
         }
         if (quickAccessCommand != null &&

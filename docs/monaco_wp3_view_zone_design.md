@@ -83,6 +83,29 @@ class ViewZoneController extends ChangeNotifier { // CodeLens/Diff 每帧整体�
   不是自定义行高），取整；`contentHeight` 加上它，`minWidthInPx` 并入 `contentWidth`。
 - 便利构造 `ViewZoneSpec.beforeLine(line)` = `afterModelLine: line - 1, afterColumn: 行尾, ordinal: 很大`——等价上游 CodeLens
   的 `afterLineNumber = range.startLineNumber - 1` + `afterColumn = MAX_SAFE_SMALL_INTEGER`（`codelensWidget.ts:22–38`）。
+- **above / below / after / before 的对应**（上游只有 `afterLineNumber`/`afterColumn`，0 = 首行前、行数 = 末行后；本设计用模型锚点表达四个方位）：
+
+  | 语义 | 规范写法 | 上游等价 |
+  |---|---|---|
+  | above（某行上方） | `ViewZoneSpec.beforeLine(n)` = `afterModelLine: n - 1` + 大 ordinal | `afterLineNumber = n - 1`（CodeLens）+ 大 `afterColumn` |
+  | after / below（某行下方） | `ViewZoneSpec.afterLine(n)` = `afterModelLine: n` | `afterLineNumber = n`（行尾） |
+  | above first（首行上方） | `afterModelLine: 0` | `afterLineNumber = 0` |
+  | below last（末行下方） | `afterModelLine: 末模型行`（行尾） | `afterLineNumber = lineCount` |
+
+  `beforeLine` 的 `ordinal` 取 `1 << 30`（实现常量 `ViewZoneSpec.beforeLineOrdinal`），保证同一 anchor 上紧贴目标行、排在普通 zone 之后。
+- **生命周期**（声明 → 解析 → 提交 → 失效 → 销毁）：
+  1. **声明**：生产方（CodeLens / Diff / 宿主）只改 `ViewZoneController`（`setZones` / `addOrUpdate` / `remove` / `clear`）或
+     `LineHeightsManager`（`apply` / `add` / `remove` / `sync`），不接触像素；改动即递增 revision。
+  2. **解析**：`ViewLayout.compute` 在 `(viewModel, metrics, lineHeights, zones)` 任一 revision 变化时，把模型锚点经
+     `ViewModel` 解析为 `afterViewLine`，计算隐藏区可见性（锚点后一位置在隐藏区且 `showInHiddenAreas == false` → 高度 0）、
+     高度、`(afterViewLine, ordinal)` 排序与前缀和；同一帧输出**不可变**的 `ViewLayout` 快照，供渲染/命中/滚动共用。
+  3. **提交**：`EditorViewport` / `MonacoEditorView` / layer geometry / 命中测试只读该快照；`contentHeight`/`maxScrollTop` 由快照
+     给出并在布局期 clamp。zone 或行高变化引起的高度变化必须在同一轮 rebuild 内生效。
+  4. **失效**：内容/折叠/折行改变 → `ViewModel` 重建；`viewModel.revision` 变化 → zone 重新解析（上游在 line mapping 变化时也做
+     `_recomputeWhitespacesProps`）；`editor.lineHeight`/字体/zoom 变化 → `heightInLines` 与行高一起重算；模型行插入/删除由模型锚点
+     重新解析吸收，无需手工改 view 行号。
+  5. **销毁**：生产方 `remove`/`clear`，或整体 dispose `ViewZoneController`/`LineHeightsManager` 并解除监听；CodeLens 关闭或服务
+     为空时清空 zone；diff 重算时用 `setZones` 整体替换。
 
 ### 3.4 `ViewLayout`（改造现有 `view_layout.dart`，唯一竖直权威）
 ```dart
@@ -248,3 +271,45 @@ ViewLayout.compute({
    独立）；EditableDiff 折叠带是在 WP3 内彻底改 hidden areas + zone，还是沿用 display 行物化到 WP5。
 7. **未验证声明**：现状结论来自静态阅读，未运行测试或对照上游 golden；`afterColumn` 边界、affinity 默认值、折叠区 zone 的
    精确行为以 `viewZones.ts`/`codelensWidget.ts` 阅读为准，落地时须用测试锁定。
+
+## 9. 实现落地核对（2026-12-17 补记）
+
+> §1–§8 是设计评审稿（已随 commit `ba33f351f` 入库）的原文，保留设计时基线。本节核对后续 landed 的代码，避免把“设计目标”
+> 误读为“已完成”；结论来自静态阅读当前工作区与测试文件，未在本节重新运行全量测试。
+
+### 9.1 已按设计落地或超出设计
+
+| 设计条目 | 落地位置 | 测试证据（`test/monaco/...`） |
+|---|---|---|
+| `ViewLayout` 成为唯一竖直权威 + 固定行高快路径 | `view_layout.dart`（`ViewLayout.compute`/`forRowCount`、`lineTop`/`lineHeightFor`/`locateContentY`/`zonesInViewport`）；`monaco_editor_view.dart` 的 `_buildLayout`/`_currentLayout`；`editor_viewport.dart` 消费 `layout` | `editor_view/view_layout_test.dart`(20)、`view_layout_widget_test.dart`、`monaco_editor_view_zones_test.dart` |
+| 装饰行高 | `line_heights.dart`（`EditorLineHeightDecoration`/`LineHeightsManager`/snapshot）；`SemiCodeEditor.lineHeightDecorations`/`lineHeights`；minimap、glyph margin、层、选区、光标接入 | `line_heights_test.dart`(17)、`layer_line_height_zone_test.dart`、`cursors_line_height_zone_test.dart`、`glyph_margin_zone_test.dart`、`minimap_line_height_zone_test.dart` |
+| view zone 模型与布局/命中 | `view_zones.dart`（`ViewZoneSpec`、`beforeLine`/`afterLine`、`ViewZoneController`、hidden/`showInHiddenAreas`、px/lines、hit policy）；`view_layout.dart` 解析与前缀和；`EditorViewport`/`MonacoEditorView` 渲染与 hit test | `view_zones_test.dart`(40)、`view_zones_widget_test.dart`(5 `testWidgets`)、`semi_code_editor_view_zones_test.dart`(6 `testWidgets`) |
+| CodeLens 按行 view zone | `semi_code_editor.dart`：`_codeLensZones` + `_buildCodeLensZone` + `_codeLensLayoutInfo`（上游 `max(1.3, lineHeight/fontSize)` 与 `codeLensFontSize` 公式）；顶部 band 已移除 | `code_lens_widget_test.dart`(18 `testWidgets`) |
+| EditableDiff spacer | `editable_diff_editor.dart`：按 `_rows` 对齐数据生成 `_spacerZones`/`_bandZones`（`ViewZoneKind.diffSpacer`/`diffCollapsed`），编辑态不再靠 display document 空行；隐藏未变更仍走 `_collapsedRegions` 折叠投影 | `diff/editor/editable_diff_*`（含 partial reveal/breadcrumbs） |
+| section headers | `section_headers.dart` + `editor_minimap.dart`（按上游 1.148 仅服务于 minimap） | `section_headers_test.dart`(28) |
+
+### 9.2 仍未落地或与上游有差距（不计入 WP3 完成度）
+
+1. **InlayHint 折行续行（`MON-F-31`）未落地**：`ViewModel` 仍无注入文本/`PositionAffinity`/`modelRangeToViewRanges`；
+   `editor_viewport.dart` 的 `_hintsForRow` 仍只在 `startColumnOf(row) == 1` 时注入，续行 hint 不参与折行与宽度（§5.3 目标）。
+2. **通用隐藏区未落地**：`ViewModel` 仍只有折叠专用 `setCollapsedRegions`（`view_model.dart:143`），没有按 source 合并的
+   `setHiddenAreas`；`getVisibleRanges()` 仍返回单段 view 空间范围（`view_model.dart:510-513`）。折叠与 diff 隐藏未变更都仍经折叠投影
+   （`editable_diff_editor.dart` 的 `_collapsedRegions`），`diffCollapsed` zone 只负责画折叠带；`showInHiddenAreas` 的“锚点被隐藏”
+   语义仅在 `ViewLayout` 内按折叠投影局部处理（`view_layout.dart:1124`）。
+3. **sticky scroll 模型未改**：`semi_code_editor.dart` 的 `_stickyLines`（约 L11267）仍是缩进祖先启发式，只是定位/估高改用
+   `ViewLayout`；outline/folding/indentation provider、`maxLineCount`/`scrollWithEditor` 等未接。section headers 未作为 sticky 输入
+   （与上游一致，但 §5.4 的可选方案未做）。
+4. **选项与审计文档滞后**：`options_registry.dart:35` 的 `allowVariableLineHeights` 仍标 `explicitException`（行为已接入）；
+   `docs/monaco_parity/status.md`、`gaps.md`、`monaco_upstream_remaining_diff.md` 仍描述“CodeLens 顶部 lens 条”“EditableDiff 编辑态
+   无 spacer”“view zone/可变行高 C 类”，与当前实现不符，收口时需统一更新。
+5. **滚动锚定未显式实现**：zone/行高在滚动中变化（CodeLens resolve、diff 重算、折叠）时“首可见行保持”尚无量测或测试，当前依赖 clamp
+   （§8 风险 3/4）。
+6. **旧入口清理未清零**：`EditorLineMetrics.rowTop`/`rowAtContentY`/`visibleRowRange` 仍作为兼容 API 保留；全仓仍有约 9 处固定行高
+   调用/fallback（`diff_pane.dart:864,895`、`editor_glyph_margin.dart:183`、`editor_scroll_state.dart:104,114`、
+   `editor_gutter.dart:170,256`、`editor_layer_metrics_bridge.dart:92` 等），其中部分带 layout 分支，P5 清零未完成。
+
+### 9.3 建议的下一步
+
+- 先更新选项/审计文档状态（9.2-4），并补滚动锚定测试（9.2-5），避免“已实现”与“已声明例外”互相矛盾；
+- InlayHint 注入提升到 `ViewModel` 单独排期：它改折行断点、行键与命中，回归面最大，必须先补行为参考测试（§5.3）；
+- 通用 hidden areas 与 sticky 模型分别按上游 `HiddenAreasModel`/`StickyModelProvider` 另开任务，不在本轮冒进。

@@ -334,7 +334,7 @@ class CssFormatter {
       wrapLineLength: format.wrapLineLength,
     );
 
-    String result = cssBeautify(value, cssOptions);
+    String result = _cssBeautify(value, cssOptions);
     if (inRule) {
       result = _trimLeft(result.substring(2));
     }
@@ -416,6 +416,9 @@ class _BeautifyOptions {
     required this.preserveNewlines,
     this.wrapLineLength,
   }) {
+    // Upstream js-beautify default: `max_preserve_newlines` 32786; when
+    // `preserve_newlines` is false it becomes 0.
+    maxPreserveNewlines ??= 32786;
     if (!preserveNewlines) {
       maxPreserveNewlines = 0;
     }
@@ -947,7 +950,7 @@ class _CssBeautifier {
     _indentLevel = 0;
     _nestedLevel = 0;
 
-    String? ch = null;
+    String? ch;
     int parenLevel = 0;
     bool insideRule = false;
     bool insidePropertyValue = false;
@@ -1241,7 +1244,6 @@ class _CssBeautifier {
   }
 }
 
-/// `css_beautify` entry point (exported for tests to compare directly).
-String cssBeautify(String sourceText, _BeautifyOptions options) {
+String _cssBeautify(String sourceText, _BeautifyOptions options) {
   return _CssBeautifier(sourceText, options).beautify();
 }

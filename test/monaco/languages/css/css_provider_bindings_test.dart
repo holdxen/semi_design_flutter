@@ -1,136 +1,536 @@
-// Integration-seam tests for the CSS provider bindings
-// (`lib/src/monaco/languages/css/css_provider_bindings.dart`): the diagnostics
-// publisher/binding against a real `MarkerService` + `Document`, and the
-// provider adapters that wrap the pure `CssLanguageService` in the existing
-// language provider interfaces. Behaviour mirrors upstream
-// `DiagnosticsAdapter` (validate on attach, debounce, clear on detach).
+// Adapter tests: CSS language core results bound to the existing provider
+// interfaces, MarkerService and the controller's formatting commands.
+//
+// These tests exercise the real services (`DocumentSymbolService`,
+// `FoldingRangeService`, `DocumentFormattingService`,
+// `DocumentRangeFormattingService`, `SelectionRangeService`,
+// `DocumentColorService`) proving the pure CSS core can be registered without
+// changing the existing services.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/language/color.dart';
+import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
+import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
+import 'package:semi_design_flutter/src/monaco/language/formatting.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
+import 'package:semi_design_flutter/src/monaco/language/selection_range.dart';
 import 'package:semi_design_flutter/src/monaco/languages/css/css.dart';
-import 'package:semi_design_flutter/src/monaco/languages/css/css_provider_bindings.dart';
+import 'package:semi_design_flutter/src/monaco/languages/css/css_bindings.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
+CancellationToken _activeToken() => CancellationTokenSource().token;
+
 void main() {
-  group('CssDiagnosticsPublisher', () {
-    test('validate writes markers under the owner and returns them', () {
-      final MarkerService markers = MarkerService();
-      final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
-        service: CssLanguageService(),
-        markers: markers,
-      );
-      final Document model = Document.create('a { color: red');
+  final CssLanguageService service = CssLanguageService();
+  final CancellationToken token = _activeToken();
 
-      final List<MarkerData> data = publisher.validate(model);
-      expect(data, isNotEmpty);
+  group('conversion helpers', () {
+    test('CssDocumentSymbol -> DocumentSymbol keeps hierarchy, kind and ranges',
+        () {
+      final CssDocumentSymbol source = service
+          .documentSymbols('@media screen {\n  .a { color: red; }\n}\n')
+          .single;
+      final DocumentSymbol symbol = cssToDocumentSymbol(source);
+      expect(symbol.name, '@media screen');
+      expect(symbol.kind, 'module');
+      expect(symbol.range, source.range);
+      expect(symbol.selectionRange, source.selectionRange);
+      expect(symbol.children, hasLength(1));
+      expect(symbol.children.single.name, '.a');
+      expect(symbol.children.single.kind, 'class');
+    });
+
+    test('CssSymbolInformation -> SymbolInformation keeps flat shape', () {
+      final CssSymbolInformation source = service
+          .symbolInformations('a, b { color: red; }\n')
+          .first;
+      final SymbolInformation symbol = cssToSymbolInformation(source);
+      expect(symbol.name, 'a');
+      expect(symbol.kind, 'class');
+      expect(symbol.range, Range(1, 1, 1, 21));
+      expect(symbol.containerName, isNull);
+    });
+
+    test('CssFoldingRange -> MonacoFoldingRange maps comment/region kinds', () {
+      const CssFoldingRange block = CssFoldingRange(startLine: 1, endLine: 2);
+      const CssFoldingRange comment = CssFoldingRange(
+        startLine: 1,
+        endLine: 3,
+        kind: CssFoldingRangeKind.comment,
+      );
+      const CssFoldingRange region = CssFoldingRange(
+        startLine: 2,
+        endLine: 5,
+        kind: CssFoldingRangeKind.region,
+      );
+      expect(cssToMonacoFoldingRange(block).kind, isNull);
       expect(
-        markers.read(resource: model, owner: publisher.owner),
-        hasLength(data.length),
+        cssToMonacoFoldingRange(comment).kind,
+        FoldingRangeKind.comment,
       );
+      expect(cssToMonacoFoldingRange(region).kind, FoldingRangeKind.region);
+      final MonacoFoldingRange mapped = cssToMonacoFoldingRange(region);
+      expect(mapped.startLine, 2);
+      expect(mapped.endLine, 5);
     });
 
-    test('clear removes this owner\'s markers only', () {
-      final MarkerService markers = MarkerService();
-      final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
-        service: CssLanguageService(),
-        markers: markers,
+    test('CssTextEdit -> MonacoTextEdit', () {
+      final MonacoTextEdit edit = cssToMonacoTextEdit(
+        CssTextEdit(range: Range(1, 2, 1, 3), newText: ' '),
       );
-      final Document model = Document.create('a { color: red');
-      publisher.validate(model);
-      markers.setMarkers(model, 'other', <MarkerData>[
-        MarkerData(
-          range: Range(1, 1, 1, 2),
-          message: 'x',
-          severity: MarkerSeverity.info,
-        ),
+      expect(edit.range, Range(1, 2, 1, 3));
+      expect(edit.newText, ' ');
+    });
+
+    test('CssSelectionRange chain -> SelectionRange list innermost first', () {
+      final CssSelectionRange chain = service
+          .selectionRanges('a {\n  color: red;\n}\n', const <Position>[
+            Position(2, 5),
+          ])
+          .single;
+      final List<SelectionRange> ranges = cssToSelectionRanges(chain);
+      expect(ranges.map((SelectionRange r) => r.range.startColumn), <int>[
+        3,
+        3,
+        4,
+        3,
+        1,
       ]);
-
-      publisher.clear(model);
-      expect(markers.read(resource: model, owner: publisher.owner), isEmpty);
-      expect(markers.read(resource: model, owner: 'other'), hasLength(1));
     });
 
-    test('valid document yields no markers', () {
-      final MarkerService markers = MarkerService();
-      final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
-        service: CssLanguageService(),
-        markers: markers,
+    test('CssColor -> MonacoColor converts 0..1 channels to 8-bit ARGB', () {
+      final CssColor color = CssDocumentColors.colorFromHex('#11223344')!;
+      final MonacoColor monaco = cssToMonacoColor(color);
+      expect(monaco.argb, 0x44112233);
+      final MonacoColor opaque =
+          cssToMonacoColor(CssDocumentColors.colorFromHex('#abc')!);
+      expect(opaque.argb, 0xFFAABBCC);
+    });
+
+    test('CssColorInformation -> MonacoColorInformation', () {
+      final CssColorInformation source = CssColorInformation(
+        range: Range(1, 1, 1, 5),
+        color: CssDocumentColors.colorFromHex('#ff0000')!,
       );
-      final Document model = Document.create('a { color: red; }');
-      expect(publisher.validate(model), isEmpty);
-      expect(markers.read(resource: model), isEmpty);
+      final MonacoColorInformation mapped = cssToMonacoColorInformation(source);
+      expect(mapped.range, Range(1, 1, 1, 5));
+      expect(mapped.color.argb, 0xFFFF0000);
+    });
+
+    test('CSS diagnostics -> markers keep string codes and ranges', () {
+      final List<MarkerData> markers = cssDiagnosticsToMarkers(
+        service.validate('a { colr: red; }'),
+      );
+      expect(markers, hasLength(1));
+      expect(markers.single.code, 'unknownProperties');
+      expect(markers.single.source, 'css');
+      expect(markers.single.range, Range(1, 5, 1, 9));
     });
   });
 
-  group('CssDiagnosticsBinding', () {
-    test('attach validates immediately when validateOnAttach', () {
-      final MarkerService markers = MarkerService();
-      final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
-        service: CssLanguageService(),
-        markers: markers,
+  group('DocumentSymbolProvider', () {
+    test('provides hierarchical DocumentSymbols through DocumentSymbolService',
+        () async {
+      final DocumentSymbolService symbols = DocumentSymbolService();
+      symbols.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssDocumentSymbolProvider(service),
       );
-      final CssDiagnosticsBinding binding =
-          CssDiagnosticsBinding(publisher: publisher);
-      final Document model = Document.create('a { color: red');
-
-      binding.attach(model);
-      expect(markers.read(resource: model, owner: publisher.owner), isNotEmpty);
-      binding.dispose();
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '@media screen {\n  .a { color: red; }\n}\n',
+        languageId: 'css',
+      );
+      final List<DocumentSymbol> result =
+          await symbols.provideSymbols(controller: controller);
+      expect(result, hasLength(1));
+      expect(result.single.name, '@media screen');
+      expect(result.single.kind, 'module');
+      expect(result.single.children.single.name, '.a');
+      controller.dispose();
     });
 
-    test('detach clears the model\'s markers', () {
-      final MarkerService markers = MarkerService();
-      final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
-        service: CssLanguageService(),
-        markers: markers,
+    test('flat SymbolInformationProvider matches upstream worker shape',
+        () async {
+      final CssSymbolInformationProvider provider =
+          CssSymbolInformationProvider(service);
+      final Document model = Document.create(
+        '@media screen {\n  .a { color: red; }\n}\n',
       );
-      final CssDiagnosticsBinding binding =
-          CssDiagnosticsBinding(publisher: publisher);
-      final Document model = Document.create('a { color: red');
-      binding.attach(model);
-      binding.detach(model);
-      expect(markers.read(resource: model, owner: publisher.owner), isEmpty);
+      final List<SymbolInformation>? flat =
+          await provider.provideSymbolInformation(model, token);
+      expect(flat!.map((SymbolInformation s) => s.name), <String>[
+        '@media screen',
+        '.a',
+      ]);
     });
 
-    test('validateNow re-validates the current text', () {
+    test('respects cancellation', () async {
+      final CssDocumentSymbolProvider provider =
+          CssDocumentSymbolProvider(service);
+      final Document model = Document.create('a { color: red; }');
+      final CancellationTokenSource source = CancellationTokenSource()..cancel();
+      expect(await provider.provideDocumentSymbols(model, source.token), isNull);
+      expect(
+        await CssSymbolInformationProvider(service)
+            .provideSymbolInformation(model, source.token),
+        isNull,
+      );
+    });
+  });
+
+  group('FoldingRangeProvider', () {
+    test('provides MonacoFoldingRanges through FoldingRangeService', () async {
+      final FoldingRangeService folding = FoldingRangeService();
+      folding.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssFoldingRangeProvider(service),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '/* #region R */\n'
+            '@media screen {\n'
+            '  .a {\n'
+            '    color: red;\n'
+            '  }\n'
+            '}\n'
+            '/* #endregion R */\n',
+        languageId: 'css',
+      );
+      final List<MonacoFoldingRange> ranges =
+          await folding.provideFoldingRanges(controller: controller);
+      // FoldingRangeService keeps at most one range per start line.
+      expect(ranges.map((MonacoFoldingRange r) => r.startLine), <int>[1, 2, 3]);
+      expect(ranges[0].kind, FoldingRangeKind.region);
+      expect(ranges[0].endLine, 7);
+      expect(ranges[1].kind, isNull);
+      expect((ranges[1].startLine, ranges[1].endLine), (2, 5));
+      expect((ranges[2].startLine, ranges[2].endLine), (3, 4));
+      controller.dispose();
+    });
+
+    test('rangeLimit is forwarded', () async {
+      final CssFoldingRangeProvider provider = CssFoldingRangeProvider(
+        service,
+        rangeLimit: 1,
+      );
+      final Document model = Document.create(
+        '@media screen {\n  .a {\n    color: red;\n  }\n}\n',
+      );
+      final List<MonacoFoldingRange>? ranges =
+          await provider.provideFoldingRanges(model, token);
+      expect(ranges, hasLength(1));
+      expect((ranges!.single.startLine, ranges.single.endLine), (1, 4));
+    });
+
+    test('respects cancellation', () async {
+      final CssFoldingRangeProvider provider = CssFoldingRangeProvider(service);
+      final Document model = Document.create('a {\n  color: red;\n}');
+      final CancellationTokenSource source = CancellationTokenSource()..cancel();
+      expect(await provider.provideFoldingRanges(model, source.token), isNull);
+    });
+  });
+
+  group('formatting providers', () {
+    test('DocumentFormattingProvider feeds the formatDocument command', () async {
+      final CssLanguageService formatted = CssLanguageService(
+        formattingOptions: const CssFormattingOptions(
+          tabSize: 2,
+          insertSpaces: true,
+        ),
+      );
+      final DocumentFormattingService formatting = DocumentFormattingService();
+      formatting.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssFormattingProvider(formatted),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a{color:red;background:blue}',
+        languageId: 'css',
+        formattingService: formatting,
+      );
+      expect(controller.executeCommand('editor.action.formatDocument'), isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        controller.value,
+        'a {\n  color: red;\n  background: blue\n}',
+      );
+      controller.dispose();
+    });
+
+    test('DocumentRangeFormattingProvider edits only the selected range',
+        () async {
+      final DocumentRangeFormattingService formatting =
+          DocumentRangeFormattingService();
+      formatting.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssRangeFormattingProvider(
+          service,
+          options: const CssFormattingOptions(tabSize: 2, insertSpaces: true),
+        ),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a {\n  color: red;\n  background: blue;\n}\n',
+        languageId: 'css',
+      );
+      final List<MonacoTextEdit>? edits = await formatting.provideFormatting(
+        controller: controller,
+        range: Range(2, 3, 2, 13),
+      );
+      expect(edits, isNotNull);
+      expect(edits, hasLength(1));
+      // Upstream range formatting expands to the line and (for a range inside
+      // a rule) formats as a declaration fragment; see the captured
+      // `rangeFormatting/within_rule` reference.
+      expect(edits!.single.newText, '  color: red');
+      expect(edits.single.range, Range(2, 1, 2, 13));
+      controller.dispose();
+    });
+
+    test('formatting providers respect cancellation', () async {
+      final Document model = Document.create('a{color:red}');
+      final CancellationTokenSource source = CancellationTokenSource()..cancel();
+      expect(
+        await CssFormattingProvider(service)
+            .provideDocumentFormattingEdits(model, source.token),
+        isNull,
+      );
+      expect(
+        await CssRangeFormattingProvider(service)
+            .provideDocumentRangeFormattingEdits(
+              model,
+              Range(1, 1, 1, 2),
+              source.token,
+            ),
+        isNull,
+      );
+    });
+  });
+
+  group('SelectionRangeProvider', () {
+    test('returns chains innermost-first per position', () async {
+      final CssSelectionRangeProvider provider =
+          CssSelectionRangeProvider(service);
+      final Document model = Document.create('a {\n  color: red;\n}\n');
+      final List<List<SelectionRange>>? ranges =
+          await provider.provideSelectionRanges(
+            model,
+            const <Position>[Position(2, 5)],
+            token,
+          );
+      expect(ranges, hasLength(1));
+      expect(
+        ranges!.single.map((SelectionRange r) => r.range).toList(),
+        <Range>[
+          Range(2, 3, 2, 8),
+          Range(2, 3, 2, 13),
+          Range(1, 4, 3, 1),
+          Range(1, 3, 3, 2),
+          Range(1, 1, 3, 2),
+        ],
+      );
+    });
+
+    test('SelectionRangeService reduces provider ranges to a containment chain',
+        () async {
+      final SelectionRangeService selection = SelectionRangeService();
+      selection.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssSelectionRangeProvider(service),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a {\n  color: red;\n}\n',
+        languageId: 'css',
+      );
+      final List<List<Range>> chains = await selection.provideSelectionRanges(
+        controller: controller,
+        positions: const <Position>[Position(2, 5)],
+      );
+      expect(chains.single, <Range>[
+        Range(2, 3, 2, 8),
+        Range(2, 3, 2, 13),
+        Range(1, 4, 3, 1),
+        Range(1, 3, 3, 2),
+        Range(1, 1, 3, 2),
+      ]);
+      controller.dispose();
+    });
+
+    test('respects cancellation and empty positions', () async {
+      final CssSelectionRangeProvider provider =
+          CssSelectionRangeProvider(service);
+      final Document model = Document.create('a { color: red; }');
+      final CancellationTokenSource source = CancellationTokenSource()..cancel();
+      expect(
+        await provider.provideSelectionRanges(
+          model,
+          const <Position>[Position(1, 3)],
+          source.token,
+        ),
+        isNull,
+      );
+      expect(
+        await provider.provideSelectionRanges(
+          model,
+          const <Position>[],
+          token,
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  group('DocumentColorProvider', () {
+    test('provides colors through DocumentColorService', () async {
+      final DocumentColorService colors = DocumentColorService();
+      colors.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: CssDocumentColorProvider(service),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a {\n  color: #ff0000;\n  background: rgb(0, 0, 255);\n}\n',
+        languageId: 'css',
+      );
+      final List<MonacoColorInformation> result =
+          await colors.provideColors(controller: controller);
+      expect(result, hasLength(2));
+      expect(result[0].color.argb, 0xFFFF0000);
+      expect(result[1].color.argb, 0xFF0000FF);
+      expect(result[0].range, Range(2, 10, 2, 17));
+      controller.dispose();
+    });
+
+    test('color presentations helper exposes upstream presentations', () {
+      final CssColorPresentationsProvider presentations =
+          CssColorPresentationsProvider(service);
+      final List<CssColorPresentation> result = presentations
+          .provideColorPresentations(
+            CssDocumentColors.colorFromHex('#ff0000')!,
+            Range(1, 1, 1, 8),
+          );
+      expect(result.map((CssColorPresentation p) => p.label), <String>[
+        'rgb(255, 0, 0)',
+        '#ff0000',
+        'hsl(0, 100%, 50%)',
+        'hwb(0 0% 0%)',
+      ]);
+    });
+
+    test('respects cancellation', () async {
+      final CssDocumentColorProvider provider = CssDocumentColorProvider(service);
+      final Document model = Document.create('a { color: #fff; }');
+      final CancellationTokenSource source = CancellationTokenSource()..cancel();
+      expect(await provider.provideDocumentColors(model, source.token), isNull);
+    });
+  });
+
+  group('diagnostics publication', () {
+    test('CssDiagnosticsPublisher writes/clears builtin:css markers', () {
       final MarkerService markers = MarkerService();
       final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
-        service: CssLanguageService(),
+        service: service,
         markers: markers,
       );
-      final CssDiagnosticsBinding binding =
-          CssDiagnosticsBinding(publisher: publisher);
-      final Document model = Document.create('a { color: red');
-      binding.attach(model);
-      expect(markers.read(resource: model, owner: publisher.owner), isNotEmpty);
+      final Document model = Document.create('a { colr: red; }');
+      final List<MarkerData> published = publisher.validate(model);
+      expect(published, hasLength(1));
+      expect(publisher.owner, 'builtin:css');
+      expect(markers.markersFor(model, owner: 'builtin:css'), hasLength(1));
 
-      // Fix the text and validate synchronously.
+      // Valid document clears the owner's markers.
       model.setValue('a { color: red; }');
-      final List<MarkerData> data = binding.validateNow(model);
-      expect(data, isEmpty);
-      expect(markers.read(resource: model, owner: publisher.owner), isEmpty);
-      binding.dispose();
+      expect(publisher.validate(model), isEmpty);
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
+
+      // Explicit owner and clear().
+      final CssDiagnosticsPublisher custom = CssDiagnosticsPublisher(
+        service: service,
+        markers: markers,
+        owner: 'custom:css',
+      );
+      model.setValue('a { }');
+      expect(custom.validate(model), hasLength(1));
+      expect(markers.markersFor(model, owner: 'custom:css'), hasLength(1));
+      custom.clear(model);
+      expect(markers.markersFor(model, owner: 'custom:css'), isEmpty);
     });
 
-    test('content change schedules a debounced revalidation', () async {
+    test('CssDiagnosticsBinding validates on attach and debounces changes',
+        () async {
       final MarkerService markers = MarkerService();
       final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
-        service: CssLanguageService(),
+        service: service,
         markers: markers,
       );
       final CssDiagnosticsBinding binding = CssDiagnosticsBinding(
         publisher: publisher,
-        debounce: const Duration(milliseconds: 10),
+        debounce: const Duration(milliseconds: 20),
       );
       final Document model = Document.create('a { color: red; }');
       binding.attach(model);
-      expect(markers.read(resource: model, owner: publisher.owner), isEmpty);
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
 
-      model.setValue('a { color: red');
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(markers.read(resource: model, owner: publisher.owner), isNotEmpty);
+      model.setValue('a { colr: red; }');
+      // Debounced: not published synchronously.
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(markers.markersFor(model, owner: 'builtin:css'), hasLength(1));
+
+      // Rapid edits collapse into one validation of the latest text.
+      model.setValue('a { color: red; color: blue; }');
+      model.setValue('a { color: red; }');
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
+
+      // Detach clears pending timers and markers.
+      model.setValue('a { colr: red; }');
+      binding.detach(model);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
       binding.dispose();
+    });
+
+    test('CssDiagnosticsBinding validateOnAttach false waits for changes', () async {
+      final MarkerService markers = MarkerService();
+      final CssDiagnosticsPublisher publisher = CssDiagnosticsPublisher(
+        service: service,
+        markers: markers,
+      );
+      final CssDiagnosticsBinding binding = CssDiagnosticsBinding(
+        publisher: publisher,
+        debounce: const Duration(milliseconds: 20),
+        validateOnAttach: false,
+      );
+      final Document model = Document.create('a { colr: red; }');
+      binding.attach(model);
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
+      binding.validateNow(model);
+      expect(markers.markersFor(model, owner: 'builtin:css'), hasLength(1));
+      binding.dispose();
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
+    });
+
+    test('binding separates owners from other diagnostic producers', () async {
+      final MarkerService markers = MarkerService();
+      final CssDiagnosticsPublisher lspPublisher = CssDiagnosticsPublisher(
+        service: service,
+        markers: markers,
+        owner: 'lsp:css',
+      );
+      final CssDiagnosticsPublisher builtinPublisher = CssDiagnosticsPublisher(
+        service: service,
+        markers: markers,
+      );
+      final Document model = Document.create('a { colr: red; }');
+      lspPublisher.validate(model);
+      builtinPublisher.validate(model);
+      expect(markers.markersFor(model, owner: 'lsp:css'), hasLength(1));
+      expect(markers.markersFor(model, owner: 'builtin:css'), hasLength(1));
+      builtinPublisher.clear(model);
+      expect(markers.markersFor(model, owner: 'lsp:css'), hasLength(1));
+      expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
     });
   });
 }

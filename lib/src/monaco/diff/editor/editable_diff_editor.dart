@@ -165,13 +165,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   List<DiffRow> _rows = const <DiffRow>[];
   List<DetailedLineRangeMapping> _changes = const <DetailedLineRangeMapping>[];
   int _hunkIndex = 0;
-
-  /// Programmatic reveal targets fed to the two panes' `revealLine` prop.
-  /// Hunk navigation sets them from the current hunk; a breadcrumb click sets
-  /// them to the tapped hidden line (modified) and its mapped original line,
-  /// matching upstream `CollapsedCodeOverlayWidget` (`showModifiedLine`).
-  int? _revealOriginalLine;
-  int? _revealModifiedLine;
   late bool _hideUnchangedRegions;
   bool _alignedPreview = false;
 
@@ -617,8 +610,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   void _resetCollapseState() {
     _expandedRegions.clear();
     _revealedRegions.clear();
-    _revealOriginalLine = null;
-    _revealModifiedLine = null;
   }
 
   /// Every collapsible unchanged run of the current diff, before reveal state.
@@ -1311,10 +1302,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       bottom = he - targetRow;
     }
     final bool fullyRevealed = top + bottom >= baseCount;
-    final int targetOriginalLine =
-        _rows[targetRow].originalLine ??
-        _originalLineForModifiedLine(item.startLineNumber) ??
-        region.originalHiddenRange.startLineNumber;
     setState(() {
       if (fullyRevealed) {
         _expandedRegions.add(region.id);
@@ -1325,43 +1312,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           bottom: bottom,
         );
       }
-      _revealOriginalLine = targetOriginalLine;
-      _revealModifiedLine = item.startLineNumber;
       _applyViewZones();
     });
-  }
-
-  /// Maps a modified-model line back to the original model through [_changes].
-  ///
-  /// Lines inside an unchanged gap shift by the accumulated
-  /// `originalLength - modifiedLength` delta of the changes before them. A line
-  /// inside a change maps positionally when the hunk has enough original lines;
-  /// a line in an inserted block has no original counterpart and returns `null`.
-  int? _originalLineForModifiedLine(int modifiedLine) {
-    final int originalLineCount = widget.originalController.model
-        .getLineCount();
-    if (originalLineCount <= 0) return null;
-    int delta = 0;
-    for (final DetailedLineRangeMapping change in _changes) {
-      final int start = change.modified.startLineNumber;
-      final int endExclusive = change.modified.endLineNumberExclusive;
-      if (modifiedLine >= endExclusive) {
-        delta += change.original.length - change.modified.length;
-        continue;
-      }
-      if (modifiedLine >= start) {
-        final int offset = modifiedLine - start;
-        if (offset < change.original.length) {
-          return (change.original.startLineNumber + offset).clamp(
-            1,
-            originalLineCount,
-          );
-        }
-        return null;
-      }
-      break;
-    }
-    return (modifiedLine + delta).clamp(1, originalLineCount);
   }
 
   // ---------------------------------------------------------------------------
@@ -1764,10 +1716,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     // `_hunkIndex`, so both panes scroll to the new hunk's start lines. A
     // breadcrumb click does not set a reveal target (upstream only changes the
     // hidden areas), so it never scrolls either pane.
-    final int? originalRevealLine =
-        _revealOriginalLine ?? currentHunk?.original.startLineNumber;
-    final int? modifiedRevealLine =
-        _revealModifiedLine ?? currentHunk?.modified.startLineNumber;
+    final int? originalRevealLine = currentHunk?.original.startLineNumber;
+    final int? modifiedRevealLine = currentHunk?.modified.startLineNumber;
     return Focus(
       onKeyEvent: _handleHunkKey,
       child: Column(

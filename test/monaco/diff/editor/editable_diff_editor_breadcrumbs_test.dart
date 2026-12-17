@@ -271,8 +271,12 @@ void main() {
       expect(editableDiffFoldRanges(tester, 1), <String>['4-9']);
       expect(find.text('5 hidden lines'), findsNWidgets(2));
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
-      expect(editors[0].revealLine, 10);
-      expect(editors[1].revealLine, 10);
+      // Upstream `CollapsedCodeOverlayWidget` only calls
+      // `ensureModifiedLineIsVisible` (which changes hidden areas); it never
+      // scrolls. Neither pane receives a new reveal target: both stay on the
+      // current hunk's start (line 1), not on the breadcrumb's line 10.
+      expect(editors[0].revealLine, 1);
+      expect(editors[1].revealLine, 1);
       final List<String> rows = editableDiffVisibleRowTexts(tester);
       expect(rows, isNot(contains('same4')));
       expect(rows, isNot(contains('same8')));
@@ -366,8 +370,10 @@ void main() {
       expect(editableDiffFoldRanges(tester, 0), <String>['4-19']);
       expect(editableDiffFoldRanges(tester, 1), <String>['4-19']);
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
-      expect(editors[0].revealLine, 20);
-      expect(editors[1].revealLine, 20);
+      // Like upstream, the click only shrinks the hidden areas: no reveal /
+      // scroll target is set on either pane (both remain on the current hunk).
+      expect(editors[0].revealLine, 1);
+      expect(editors[1].revealLine, 1);
       final List<String> rows = editableDiffVisibleRowTexts(tester);
       expect(rows, contains('same 4'));
       expect(rows, isNot(contains('same 5')));
@@ -681,7 +687,7 @@ void main() {
   );
 
   testWidgets(
-    'tapping an original-pane breadcrumb reveals the mapped original line on both panes',
+    'tapping an original-pane breadcrumb reveals the modified hidden line without scrolling',
     (WidgetTester tester) async {
       final List<String> unchanged = <String>[
         for (int i = 1; i <= 10; i++) 'u$i',
@@ -712,6 +718,9 @@ void main() {
       );
       await tester.pump();
       expect(find.text('ModifiedOnly'), findsNWidgets(2));
+      final List<SemiCodeEditor> before = editableDiffEditors(tester);
+      final int? originalRevealBefore = before[0].revealLine;
+      final int? modifiedRevealBefore = before[1].revealLine;
 
       await tapInDiffBand(
         tester,
@@ -730,10 +739,15 @@ void main() {
       expect(editableDiffFoldRanges(tester, 1), <String>['6-9']);
       expect(find.text('3 hidden lines'), findsNWidgets(2));
       final List<SemiCodeEditor> editors = editableDiffEditors(tester);
-      // The original pane scrolls to the mapped original line (`u7` = line 8);
-      // the modified pane scrolls to the breadcrumb's modified line (10).
-      expect(editors[0].revealLine, 8);
-      expect(editors[1].revealLine, 10);
+      // Upstream's original-pane overlay calls the same
+      // `ensureModifiedLineIsVisible(item.startLineNumber, FromBottom)` as the
+      // modified pane; it does not map the line to original coordinates and
+      // does not scroll. Both panes therefore keep their previous reveal
+      // target instead of jumping to original line 8 / modified line 10.
+      expect(editors[0].revealLine, originalRevealBefore);
+      expect(editors[1].revealLine, modifiedRevealBefore);
+      expect(editors[0].revealLine, isNot(8));
+      expect(editors[1].revealLine, isNot(10));
       final List<String> rows = editableDiffVisibleRowTexts(tester);
       expect(rows, isNot(contains('u4')));
       expect(rows, isNot(contains('u6')));
@@ -948,6 +962,402 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'breadcrumb trail renders inside the band row below the anchor line',
+    (WidgetTester tester) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: _original22().join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: _modified22().join('\n'),
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+      final DocumentSymbolBreadcrumbsSource source =
+          DocumentSymbolBreadcrumbsSource(_symbols22());
+
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+            breadcrumbsSource: source,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final ViewLayout layout = editableDiffLayoutAt(tester, 0);
+      final ResolvedViewZone band = layout.resolvedZones.single;
+      // Anchor line 4 (`same3`) stays a normal visible row; the band is the
+      // placeholder row right after it (`afterModelLine: 4`). The trail is
+      // drawn inside that row, so it cannot cover the first 220px of the anchor
+      // line the way the old content-widget "bubble" anchored at the fold's
+      // first visible line did.
+      expect(band.spec.afterModelLine, 4);
+      expect(
+        band.top,
+        closeTo(layout.lineTop(4) + layout.lineHeightFor(4), 0.01),
+      );
+      expect(layout.lineTop(5), closeTo(band.top + band.height, 0.01));
+
+      final Finder trail = find.byKey(
+        const ValueKey<String>('editable-diff-breadcrumb-original-2-0'),
+      );
+      expect(trail, findsOneWidget);
+      // The trail lives inside the `diffCollapsed` view-zone slot, not inside a
+      // text row and not in a content widget anchored at the anchor line.
+      expect(
+        find.ancestor(of: trail, matching: find.byType(EditorViewZoneSlot)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: trail, matching: find.byType(EditorLineWidget)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'leading hidden run trims line 1 and breadcrumbs query the trimmed range',
+    (WidgetTester tester) async {
+      // 20 unchanged lines followed by one changed line: the run touches the
+      // document start, so upstream hides from line 1. `SemiCodeEditor` folds
+      // keep their head line visible, so the Editable region trims line 1 and
+      // hides lines 2..17 (upstream `getHiddenModifiedRange` starts at 1).
+      final MonacoEditorController original = MonacoEditorController(
+        text: <String>[
+          for (int i = 1; i <= 20; i++) 'same$i',
+          'z',
+        ].join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: <String>[
+          for (int i = 1; i <= 20; i++) 'same$i',
+          'z2',
+        ].join('\n'),
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+      final _RecordingBreadcrumbsSource source = _RecordingBreadcrumbsSource(
+        DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+          // Visible line 1: not hidden, so it is not a breadcrumb.
+          _symbol('lineOne', startLine: 1, endLine: 21, kind: 'class'),
+          // First hidden line after the trim: starts inside [2, 18).
+          _symbol('lineTwo', startLine: 2, endLine: 21, kind: 'method'),
+        ]),
+      );
+
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+            breadcrumbsSource: source,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(editableDiffFoldRanges(tester, 0), <String>['1-17']);
+      expect(editableDiffFoldRanges(tester, 1), <String>['1-17']);
+      expect(find.text('16 hidden lines'), findsNWidgets(2));
+      final List<String> rows = editableDiffVisibleRowTexts(tester);
+      expect(rows, contains('same1'));
+      expect(rows, isNot(contains('same2')));
+      expect(rows, contains('same18'));
+      // Both panes query the modified hidden range [2, 18).
+      expect(source.queries, isNotEmpty);
+      expect(
+        source.queries.every((LineRange range) => range == LineRange(2, 18)),
+        isTrue,
+      );
+      expect(find.text('lineTwo'), findsNWidgets(2));
+      expect(find.text('lineOne'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a breadcrumb click reveals the hidden line without scrolling either pane',
+    (WidgetTester tester) async {
+      // 30 changed rows, 60 unchanged rows, one changed row. The unchanged run
+      // sits at rows 31..90; context 3 hides rows 34..87 (`u4`..`u57`, model
+      // lines 34..87 on both sides), so the band is anchored after line 33 and
+      // occupies view row 34.
+      final String original = <String>[
+        for (int i = 0; i < 30; i++) 'orig$i',
+        for (int i = 1; i <= 60; i++) 'u$i',
+        'z',
+      ].join('\n');
+      final String modified = <String>[
+        for (int i = 0; i < 30; i++) 'mod$i',
+        for (int i = 1; i <= 60; i++) 'u$i',
+        'z2',
+      ].join('\n');
+      final MonacoEditorController originalController = MonacoEditorController(
+        text: original,
+      );
+      final MonacoEditorController modifiedController =
+          MonacoEditorController(text: modified);
+      addTearDown(originalController.dispose);
+      addTearDown(modifiedController.dispose);
+      final EditorScrollState scroll = EditorScrollState();
+      addTearDown(scroll.dispose);
+      final DocumentSymbolBreadcrumbsSource source =
+          DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+            // Modified line 35 (`u5`) starts inside [34, 88) and ends outside.
+            _symbol('deep', startLine: 35, endLine: 92, kind: 'class'),
+          ]);
+      Widget build(double height) => _host(
+        EditableDiffEditor(
+          originalController: originalController,
+          modifiedController: modifiedController,
+          hideUnchangedRegions: true,
+          scrollState: scroll,
+          breadcrumbsSource: source,
+        ),
+        height: height,
+      );
+
+      // Measure the row height and the pane's top offset (the hunk bar) on a
+      // tall surface, then shrink the host so the band is visible at the very
+      // bottom while the row directly below it is outside the viewport.
+      await tester.binding.setSurfaceSize(const Size(1100, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(build(1400));
+      await tester.pump();
+      final double lineHeight = editableDiffLayoutAt(
+        tester,
+        0,
+      ).defaultLineHeight;
+      final double paneTop = tester.getRect(find.byType(SemiCodeEditor).first).top;
+      const int bandRowIndex = 33;
+      final double bandTop = bandRowIndex * lineHeight;
+      await tester.pumpWidget(build(paneTop + bandTop + lineHeight * 0.75));
+      await tester.pump();
+
+      expect(scroll.scrollTop, 0);
+      expect(find.text('54 hidden lines'), findsNWidgets(2));
+      expect(find.text('deep'), findsNWidgets(2));
+      final List<SemiCodeEditor> before = editableDiffEditors(tester);
+      expect(before[0].revealLine, 1);
+      expect(before[1].revealLine, 1);
+
+      await tapInDiffBand(
+        tester,
+        viewport: 0,
+        finder: find.byKey(
+          const ValueKey<String>('editable-diff-breadcrumb-original-31-0'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // `k = 35 - 34 = 1`: only `u4` (line 34) stays hidden and `u5` appears
+      // directly below the band. Upstream only changes the hidden areas: no
+      // reveal target is set, so neither pane scrolls down by the revealed row
+      // (the previous implementation set both panes' `revealLine` to 35, which
+      // scrolled the original pane too).
+      expect(find.text('54 hidden lines'), findsNothing);
+      expect(find.text('1 hidden lines'), findsNWidgets(2));
+      expect(editableDiffFoldRanges(tester, 0), <String>['33-34']);
+      expect(editableDiffFoldRanges(tester, 1), <String>['33-34']);
+      final List<SemiCodeEditor> after = editableDiffEditors(tester);
+      expect(after[0].revealLine, 1);
+      expect(after[1].revealLine, 1);
+      expect(scroll.scrollTop, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  group('global breadcrumb source factory (setBreadcrumbsSourceFactory)', () {
+    tearDown(() => setBreadcrumbsSourceFactory(null));
+
+    testWidgets('factory receives the modified controller model and language', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: _original22().join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: _modified22().join('\n'),
+        languageId: 'test',
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+      int calls = 0;
+      Document? receivedDocument;
+      String? receivedLanguageId;
+      setBreadcrumbsSourceFactory((Document document, String languageId) {
+        calls++;
+        receivedDocument = document;
+        receivedLanguageId = languageId;
+        return DocumentSymbolBreadcrumbsSource(_symbols22());
+      });
+
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      // Upstream builds `_modifiedOutlineSource` from the modified model, not
+      // from a copy (and never from the original model).
+      expect(calls, 1);
+      expect(receivedDocument, same(modified.model));
+      expect(receivedLanguageId, 'test');
+      expect(find.text('14 hidden lines'), findsNWidgets(2));
+      expect(find.text('class A'), findsNWidgets(2));
+      expect(find.text('method B'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('registering / clearing the factory refreshes a mounted editor', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: _original22().join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: _modified22().join('\n'),
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('14 hidden lines'), findsNWidgets(2));
+      expect(_breadcrumbKeys(), findsNothing);
+
+      // Upstream's `_breadcrumbsSourceFactory` is observable: a factory set
+      // after the editor mounted re-creates its source.
+      setBreadcrumbsSourceFactory(
+        (Document document, String languageId) =>
+            DocumentSymbolBreadcrumbsSource(_symbols22()),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('class A'), findsNWidgets(2));
+      expect(find.text('method B'), findsNWidgets(2));
+
+      setBreadcrumbsSourceFactory(null);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('class A'), findsNothing);
+      expect(_breadcrumbKeys(), findsNothing);
+      expect(find.text('14 hidden lines'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a per-widget provider takes precedence over the global factory', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: _original22().join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: _modified22().join('\n'),
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+      int factoryCalls = 0;
+      setBreadcrumbsSourceFactory((Document document, String languageId) {
+        factoryCalls++;
+        return DocumentSymbolBreadcrumbsSource(_symbols22());
+      });
+      final _FakeSymbolProvider provider = _FakeSymbolProvider(
+        (Document document) => <DocumentSymbol>[
+          _symbol('ProviderOnly', startLine: 6, endLine: 20, kind: 'class'),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+            symbolProvider: provider,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(factoryCalls, 0);
+      expect(find.text('ProviderOnly'), findsNWidgets(2));
+      expect(find.text('class A'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('changing the modified language re-queries the factory', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: _original22().join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: _modified22().join('\n'),
+        languageId: 'plaintext',
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+      final List<String> languages = <String>[];
+      setBreadcrumbsSourceFactory((Document document, String languageId) {
+        languages.add(languageId);
+        return DocumentSymbolBreadcrumbsSource(_symbols22());
+      });
+
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(languages, <String>['plaintext']);
+      expect(find.text('class A'), findsNWidgets(2));
+
+      modified.languageId = 'test';
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(languages, <String>['plaintext', 'test']);
+      // A language switch does not change the diff itself: the band, trail and
+      // hidden window stay untouched while the source is re-resolved.
+      expect(find.text('14 hidden lines'), findsNWidgets(2));
+      expect(find.text('class A'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
 
 /// Every breadcrumb widget key, regardless of side / anchor line / index.

@@ -58,6 +58,12 @@ abstract final class MonacoQuickAccessCommands {
   /// the overlay through the same metadata as controller commands, but are not
   /// registered on the controller (so `controller.executeCommand` returns
   /// false for them).
+  ///
+  /// `SemiCodeEditor` registers every id in this list on its controller while
+  /// the widget is mounted (and removes them on dispose/controller swap), so a
+  /// mounted editor can run them through `controller.executeCommand` as well
+  /// as through the palette/keymap. A headless controller still returns false
+  /// for them because no view exists to handle them.
   static const List<String> uiActionIds = <String>[
     quickCommand,
     quickHelp,
@@ -71,6 +77,67 @@ abstract final class MonacoQuickAccessCommands {
     refactor,
     sourceAction,
     organizeImports,
+  ];
+}
+
+/// Command ids for the view-level actions registered by a mounted
+/// `SemiCodeEditor` (fold/unfold, navigation pickers, context menu, rename,
+/// goto line, hover, suggest, sticky scroll).
+///
+/// These actions need the widget's overlay state or provider registries, so
+/// they are not part of the pure-Dart controller's built-in set. The widget
+/// registers them on its controller while attached and unregisters them on
+/// dispose, which makes `controller.executeCommand(id)` and keybindings able
+/// to reach them (MON-CORE-06).
+abstract final class MonacoViewCommands {
+  // `contrib/folding/browser/folding.ts`.
+  static const String fold = 'editor.fold';
+  static const String unfold = 'editor.unfold';
+  static const String toggleFold = 'editor.toggleFold';
+  static const String foldRecursively = 'editor.foldRecursively';
+  static const String unfoldRecursively = 'editor.unfoldRecursively';
+  static const String toggleFoldRecursively = 'editor.toggleFoldRecursively';
+  static const String foldAll = 'editor.foldAll';
+  static const String unfoldAll = 'editor.unfoldAll';
+  static const String gotoParentFold = 'editor.gotoParentFold';
+  static const String gotoPreviousFold = 'editor.gotoPreviousFold';
+  static const String gotoNextFold = 'editor.gotoNextFold';
+
+  // `contrib/gotoSymbol`, `contrib/contextmenu`, `contrib/rename`,
+  // `standalone/browser/quickAccess`, `contrib/hover`, `contrib/suggest`,
+  // `contrib/stickyScroll`.
+  static const String quickOutline = 'editor.action.quickOutline';
+  static const String revealDefinition = 'editor.action.revealDefinition';
+  static const String goToReferences = 'editor.action.goToReferences';
+  static const String showContextMenu = 'editor.action.showContextMenu';
+  static const String rename = 'editor.action.rename';
+  static const String gotoLine = 'editor.action.gotoLine';
+  static const String showHover = 'editor.action.showHover';
+  static const String triggerSuggest = 'editor.action.triggerSuggest';
+  static const String toggleStickyScroll =
+      'editor.action.toggleStickyScroll';
+
+  static const List<String> allIds = <String>[
+    fold,
+    unfold,
+    toggleFold,
+    foldRecursively,
+    unfoldRecursively,
+    toggleFoldRecursively,
+    foldAll,
+    unfoldAll,
+    gotoParentFold,
+    gotoPreviousFold,
+    gotoNextFold,
+    quickOutline,
+    revealDefinition,
+    goToReferences,
+    showContextMenu,
+    rename,
+    gotoLine,
+    showHover,
+    triggerSuggest,
+    toggleStickyScroll,
   ];
 }
 
@@ -251,6 +318,7 @@ const String _format = '格式';
 const String _quickAccess = '命令面板';
 const String _appearance = '外观';
 const String _developer = '开发';
+const String _fold = '折叠';
 
 /// Commands that mutate the document require `!editorReadonly`. Read-only safe
 /// commands (movement, selection, copy, cursor undo, ...) leave `when` null.
@@ -1381,6 +1449,203 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Organize imports',
         'Optimize Imports',
         '组织导入',
+      ],
+    ),
+
+    // --- View-level actions registered by `SemiCodeEditor` ---------------
+    // Folding (`contrib/folding/browser/folding.ts`). Upstream actions carry
+    // the `foldingEnabled` precondition (bound from `editor.folding`); the
+    // handlers are view state only and stay available on read-only models.
+    _d(
+      MonacoViewCommands.fold,
+      '折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Fold', 'Collapse', '折叠区域', '收起'],
+    ),
+    _d(
+      MonacoViewCommands.unfold,
+      '展开',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Unfold', 'Expand', '展开区域'],
+    ),
+    _d(
+      MonacoViewCommands.toggleFold,
+      '切换折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Toggle Fold', '折叠/展开'],
+    ),
+    _d(
+      MonacoViewCommands.foldRecursively,
+      '递归折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Fold Recursively', '递归折叠区域'],
+    ),
+    _d(
+      MonacoViewCommands.unfoldRecursively,
+      '递归展开',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Unfold Recursively', '递归展开区域'],
+    ),
+    _d(
+      MonacoViewCommands.toggleFoldRecursively,
+      '递归切换折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Toggle Fold Recursively', '递归切换折叠区域'],
+    ),
+    _d(
+      MonacoViewCommands.foldAll,
+      '折叠全部',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Fold All', '全部折叠'],
+    ),
+    _d(
+      MonacoViewCommands.unfoldAll,
+      '展开全部',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Unfold All', '全部展开'],
+    ),
+    _d(
+      MonacoViewCommands.gotoParentFold,
+      '转到父折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Go to Parent Fold', '父折叠'],
+    ),
+    _d(
+      MonacoViewCommands.gotoPreviousFold,
+      '转到上一个折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Go to Previous Fold', '上一个折叠'],
+    ),
+    _d(
+      MonacoViewCommands.gotoNextFold,
+      '转到下一个折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Go to Next Fold', '下一个折叠'],
+    ),
+    // `standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.ts`.
+    _d(
+      MonacoViewCommands.quickOutline,
+      '转到符号…',
+      _nav,
+      when: 'editorHasDocumentSymbolProvider',
+      aliases: <String>[
+        'Go to Symbol',
+        'Go to Symbol...',
+        'Quick Outline',
+        'Outline',
+        '转到符号',
+        '符号',
+      ],
+    ),
+    // `contrib/gotoSymbol/browser/goToCommands.ts`.
+    _d(
+      MonacoViewCommands.revealDefinition,
+      '转到定义',
+      _nav,
+      when: 'editorHasDefinitionProvider',
+      aliases: <String>[
+        'Go to Definition',
+        'Definition',
+        'Peek Definition',
+        '转到定义',
+        '定义',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.goToReferences,
+      '转到引用',
+      _nav,
+      when: 'editorHasReferenceProvider',
+      aliases: <String>[
+        'Go to References',
+        'Find References',
+        'References',
+        '转到引用',
+        '引用',
+      ],
+    ),
+    // `contrib/contextmenu/browser/contextmenu.ts` — no precondition upstream.
+    _d(
+      MonacoViewCommands.showContextMenu,
+      '显示编辑器上下文菜单',
+      _appearance,
+      aliases: <String>[
+        'Show Editor Context Menu',
+        'Context Menu',
+        '上下文菜单',
+        '右键菜单',
+      ],
+    ),
+    // `contrib/rename/browser/rename.ts`.
+    _d(
+      MonacoViewCommands.rename,
+      '重命名符号',
+      _edit,
+      when: '$_writable && editorHasRenameProvider',
+      aliases: <String>['Rename Symbol', 'Rename', '重命名', 'Rename Symbol'],
+    ),
+    // `standalone/browser/quickAccess/standaloneGotoLineQuickAccess.ts`.
+    _d(
+      MonacoViewCommands.gotoLine,
+      '转到行…',
+      _nav,
+      aliases: <String>[
+        'Go to Line/Column...',
+        'Go to Line',
+        'Goto Line',
+        '转到行',
+        '跳转到行',
+      ],
+    ),
+    // `contrib/hover/browser/hoverActions.ts`.
+    _d(
+      MonacoViewCommands.showHover,
+      '显示悬停提示',
+      _nav,
+      when: 'editorHasHoverProvider',
+      aliases: <String>[
+        'Show or Focus Hover',
+        'Show Hover',
+        'Hover',
+        '悬停提示',
+        '显示悬停',
+      ],
+    ),
+    // `contrib/suggest/browser/suggestController.ts`.
+    _d(
+      MonacoViewCommands.triggerSuggest,
+      '触发建议',
+      _edit,
+      when: '$_writable && editorHasCompletionItemProvider',
+      aliases: <String>[
+        'Trigger Suggest',
+        'Suggest',
+        'Completion',
+        '触发建议',
+        '代码补全',
+      ],
+    ),
+    // `contrib/stickyScroll/browser/stickyScrollActions.ts`.
+    _d(
+      MonacoViewCommands.toggleStickyScroll,
+      '切换粘性滚动',
+      _appearance,
+      aliases: <String>[
+        'Toggle Editor Sticky Scroll',
+        'Toggle Sticky Scroll',
+        'Sticky Scroll',
+        '粘性滚动',
       ],
     ),
 

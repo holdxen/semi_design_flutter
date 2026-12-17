@@ -44,6 +44,7 @@ EditorKey? editorKeyFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.keyD) return EditorKey.keyD;
   if (key == LogicalKeyboardKey.keyE) return EditorKey.keyE;
   if (key == LogicalKeyboardKey.keyF) return EditorKey.keyF;
+  if (key == LogicalKeyboardKey.keyG) return EditorKey.keyG;
   if (key == LogicalKeyboardKey.keyH) return EditorKey.keyH;
   if (key == LogicalKeyboardKey.keyI) return EditorKey.keyI;
   if (key == LogicalKeyboardKey.keyJ) return EditorKey.keyJ;
@@ -71,6 +72,9 @@ EditorKey? editorKeyFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.f3) return EditorKey.f3;
   if (key == LogicalKeyboardKey.f7) return EditorKey.f7;
   if (key == LogicalKeyboardKey.f8) return EditorKey.f8;
+  if (key == LogicalKeyboardKey.f10) return EditorKey.f10;
+  if (key == LogicalKeyboardKey.f12) return EditorKey.f12;
+  if (key == LogicalKeyboardKey.digit0) return EditorKey.digit0;
   if (key == LogicalKeyboardKey.space) return EditorKey.space;
   return null;
 }

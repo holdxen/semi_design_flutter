@@ -24,7 +24,6 @@
 //
 // Pure Dart: only offsets, `CssTextDocument`, and local AST types.
 
-import 'dart:math' as math;
 
 import 'css_diagnostics.dart';
 import 'css_scanner.dart';
@@ -66,7 +65,7 @@ class CssNode {
   CssNode(this.type, this.start, this.end);
 
   final CssNodeType type;
-  final int start;
+  int start;
   int end;
   CssNode? parent;
   final List<CssNode> children = <CssNode>[];
@@ -411,6 +410,16 @@ class CssParser {
     _errors.clear();
     _errorTokens.clear();
     final CssStylesheet stylesheet = _parseStylesheet();
+    // Upstream's Stylesheet node starts at its first child and ends at its last
+    // child's end (leading/trailing comments and whitespace excluded); an
+    // empty/comment-only document gets a collapsed node at the document end.
+    if (stylesheet.children.isNotEmpty) {
+      stylesheet.start = stylesheet.children.first.start;
+      stylesheet.end = stylesheet.children.last.end;
+    } else {
+      stylesheet.start = text.length;
+      stylesheet.end = text.length;
+    }
     return CssParseResult(
       text: text,
       document: document,
@@ -513,7 +522,7 @@ class CssParser {
   // -------------------------------------------------------------------------
 
   CssStylesheet _parseStylesheet() {
-    final CssStylesheet sheet = CssStylesheet(0, text.length);
+    final CssStylesheet sheet = CssStylesheet(text.length, text.length);
     while (!_atEnd) {
       final CssToken token = _current;
       if (token.type == CssTokenType.atKeyword) {
@@ -630,15 +639,11 @@ class CssParser {
       compounds.add(compound);
       hasContent = true;
       // Optional combinator (`>`, `+`, `~`) between compounds.
-      if (_current.type == CssTokenType.combinator &&
-          !_current.leadingWhitespace) {
-        _advance();
-        continue;
-      }
-      if (_current.type == CssTokenType.combinator &&
-          _current.leadingWhitespace) {
-        // `a > b` (combinator separated by whitespace).
-        _advance();
+      if (_current.type == CssTokenType.combinator) {
+        final CssToken combinator = _advance();
+        compounds.add(
+          CssNode(CssNodeType.combinator, combinator.start, combinator.end),
+        );
         continue;
       }
       // Descendant combinator: next compound starts after whitespace.
@@ -975,10 +980,14 @@ class CssParser {
           );
           atRule.keyframeIdentifier = identifier;
         }
-        // Upstream Keyframe selection resolves to the @keyframes node itself
-        // (its identifier is not discoverable through `findChildAtOffset`), so
-        // the identifier is kept only for the symbol selection range.
+        // Upstream's Keyframe node keeps the at-keyword as a child after the
+        // identifier, so selection inside `@keyframes` resolves to the
+        // keyword range; the identifier is kept only for the symbol selection
+        // range and is not discoverable through `findChildAtOffset`.
         atRule.prelude = null;
+        atRule.addChild(
+          CssNode(CssNodeType.preludeTerm, atToken.start, atToken.end),
+        );
       case CssAtRuleKind.supports:
         if (preludeTokens.isNotEmpty) {
           atRule.prelude = _parseSupportsPrelude(preludeTokens);
@@ -1637,7 +1646,6 @@ class CssParser {
   }) {
     int parenDepth = 0;
     int bracketDepth = 0;
-    int end = args.start;
     while (!_atEnd) {
       final CssToken token = _current;
       if (token.type == CssTokenType.curlyL ||
@@ -1654,31 +1662,26 @@ class CssParser {
         }
         parenDepth--;
         _advance();
-        end = token.end;
         continue;
       }
       if (raw) {
         // `url(...)` content is opaque (may contain `//`, `#`, etc.).
         _advance();
-        end = token.end;
         continue;
       }
       if (token.type == CssTokenType.parenL) {
         parenDepth++;
         _advance();
-        end = token.end;
         continue;
       }
       if (token.type == CssTokenType.bracketL) {
         bracketDepth++;
         _advance();
-        end = token.end;
         continue;
       }
       if (token.type == CssTokenType.bracketR && bracketDepth > 0) {
         bracketDepth--;
         _advance();
-        end = token.end;
         continue;
       }
       if (token.type == CssTokenType.ident &&
@@ -1686,7 +1689,6 @@ class CssParser {
           !_peek(1).leadingWhitespace) {
         final CssFunction nested = _parseFunction();
         args.addChild(nested);
-        end = nested.end;
         continue;
       }
       if (token.type == CssTokenType.hash) {
@@ -1706,7 +1708,6 @@ class CssParser {
             kind: CssTermKind.hash,
           ),
         );
-        end = token.end;
         continue;
       }
       if (token.type == CssTokenType.ident) {
@@ -1719,7 +1720,6 @@ class CssParser {
             kind: CssTermKind.identifier,
           ),
         );
-        end = token.end;
         continue;
       }
       if (token.type == CssTokenType.number) {
@@ -1732,7 +1732,6 @@ class CssParser {
             kind: CssTermKind.number,
           ),
         );
-        end = token.end;
         continue;
       }
       if (token.type == CssTokenType.string) {
@@ -1745,14 +1744,12 @@ class CssParser {
             kind: CssTermKind.string,
           ),
         );
-        end = token.end;
         continue;
       }
       _advance();
-      end = token.end;
     }
     // No closing `)` before `;`/`}`/EOF.
-    args.end = math.max(end, args.start);
+    args.end = _current.start;
     _emitError(CssErrorCode.rightParenthesisExpected, _current);
     _lastEnd = args.end;
   }
@@ -1797,25 +1794,6 @@ class CssParser {
       _index,
     );
     if (selectorTokens.isEmpty) return null;
-    final CssKeyframeSelector selector = CssKeyframeSelector(
-      selectorTokens.first.start,
-      selectorTokens.last.end,
-    );
-    for (final CssToken token in selectorTokens) {
-      if (token.type == CssTokenType.ident ||
-          token.type == CssTokenType.number) {
-        selector.addChild(
-          CssTerm(
-            start: token.start,
-            end: token.end,
-            value: token.text,
-            kind: token.type == CssTokenType.ident
-                ? CssTermKind.identifier
-                : CssTermKind.number,
-          ),
-        );
-      }
-    }
     final CssDeclarations declarations = _parseDeclarations(
       bodyKind: _BodyKind.declarations,
     );
@@ -1823,9 +1801,22 @@ class CssParser {
       start,
       declarations.end,
     );
-    rule.addChild(selector);
+    // Upstream's KeyframeSelector node (the keyframe rule) attaches
+    // identifiers (`from`, `to`) directly; percentage selectors (`50%`) are
+    // not child nodes, so selection at a percentage resolves to the rule.
+    for (final CssToken token in selectorTokens) {
+      if (token.type == CssTokenType.ident) {
+        rule.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.identifier,
+          ),
+        );
+      }
+    }
     rule.addChild(declarations);
-    rule.selector = selector;
     rule.declarations = declarations;
     return rule;
   }

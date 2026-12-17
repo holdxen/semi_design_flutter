@@ -122,6 +122,8 @@ String _keyLabel(EditorKey key) {
       return 'E';
     case EditorKey.keyF:
       return 'F';
+    case EditorKey.keyG:
+      return 'G';
     case EditorKey.keyH:
       return 'H';
     case EditorKey.keyI:
@@ -176,6 +178,12 @@ String _keyLabel(EditorKey key) {
       return 'F7';
     case EditorKey.f8:
       return 'F8';
+    case EditorKey.f10:
+      return 'F10';
+    case EditorKey.f12:
+      return 'F12';
+    case EditorKey.digit0:
+      return '0';
     case EditorKey.space:
       return 'Space';
   }

@@ -272,6 +272,104 @@ void main() {
     });
   });
 
+  group('global breadcrumb source factory (upstream setBreadcrumbsSourceFactory)', () {
+    tearDown(() => setBreadcrumbsSourceFactory(null));
+
+    test('defaults to null; upstream default factory yields an empty source', () {
+      setBreadcrumbsSourceFactory(null);
+      expect(diffBreadcrumbsSourceFactory, isNull);
+    });
+
+    test('set / clear updates the factory and notifies listeners', () {
+      int notifications = 0;
+      void listener() => notifications++;
+      diffBreadcrumbsSourceFactoryListenable.addListener(listener);
+      addTearDown(
+        () => diffBreadcrumbsSourceFactoryListenable.removeListener(listener),
+      );
+
+      DiffEditorBreadcrumbsSource emptyFactory(
+        Document document,
+        String languageId,
+      ) => DocumentSymbolBreadcrumbsSource(const <DocumentSymbol>[]);
+      final DiffBreadcrumbsSourceFactory factory = emptyFactory;
+      setBreadcrumbsSourceFactory(factory);
+      expect(diffBreadcrumbsSourceFactory, same(factory));
+      expect(notifications, 1);
+      // Re-registering the identical factory is a no-op (upstream's
+      // observableValue does not notify for an equal value).
+      setBreadcrumbsSourceFactory(factory);
+      expect(notifications, 1);
+
+      setBreadcrumbsSourceFactory(null);
+      expect(diffBreadcrumbsSourceFactory, isNull);
+      expect(notifications, 2);
+    });
+
+    test('provider helper loads symbols from the modified document', () async {
+      final _FakeSymbolProvider provider = _FakeSymbolProvider(
+        (Document document) => <DocumentSymbol>[
+          _symbol('Foo', startLine: 8, endLine: 20),
+          _symbol('Bar', startLine: 9, endLine: 12),
+        ],
+      );
+      final DiffBreadcrumbsSourceFactory factory =
+          diffBreadcrumbsSourceFactoryForProvider(provider);
+      final Document document = Document.create('l1\nl2\nl3');
+      final DiffEditorBreadcrumbsSource? source = await factory(
+        document,
+        'plaintext',
+      );
+      document.dispose();
+
+      expect(provider.calls, 1);
+      expect(source, isNotNull);
+      expect(
+        source!
+            .getBreadcrumbItems(LineRange(8, 14))
+            .map((DiffBreadcrumbItem item) => item.name),
+        <String>['Foo'],
+      );
+    });
+
+    test('service helper resolves through the registry for the languageId', () async {
+      final LanguageFeatureRegistry<DocumentSymbolProvider> registry =
+          LanguageFeatureRegistry<DocumentSymbolProvider>();
+      registry.register(
+        selector: const LanguageSelector.language('test'),
+        provider: _FakeSymbolProvider(
+          (Document document) => <DocumentSymbol>[
+            _symbol('Svc', startLine: 8, endLine: 20),
+          ],
+        ),
+      );
+      final DocumentSymbolService service = DocumentSymbolService(registry);
+      final DiffBreadcrumbsSourceFactory factory =
+          diffBreadcrumbsSourceFactoryForService(service);
+
+      final Document document = Document.create('l1\nl2\nl3');
+      final DiffEditorBreadcrumbsSource? source = await factory(
+        document,
+        'test',
+      );
+      document.dispose();
+      expect(source, isNotNull);
+      expect(
+        source!
+            .getBreadcrumbItems(LineRange(8, 14))
+            .map((DiffBreadcrumbItem item) => item.name),
+        <String>['Svc'],
+      );
+
+      // No provider for another language: an empty source, not `null`.
+      final Document other = Document.create('x');
+      final DiffEditorBreadcrumbsSource? empty = await factory(other, 'other');
+      other.dispose();
+      expect(empty, isNotNull);
+      expect(empty!.getBreadcrumbItems(LineRange(1, 2)), isEmpty);
+    });
+  });
+
   group('collapsed bands expose hidden model ranges', () {
     const SemiDiffTheme theme = SemiDiffTheme.light;
 

@@ -131,6 +131,11 @@ class CssDocumentColors {
         return;
       }
       if (node is CssTerm) {
+        // Upstream only resolves colors for terms that are part of a
+        // declaration value (`getColorValue` requires a Term parent); named
+        // colors in selectors (`:not(red)`), media preludes and keyframe
+        // selectors are not colors.
+        if (!_hasValueAncestor(node)) return;
         // Function-name identifiers are not values (upstream's parent check).
         if (node.parent is CssFunction) {
           final CssFunction fn = node.parent! as CssFunction;
@@ -167,6 +172,15 @@ class CssDocumentColors {
       }
     });
     return result;
+  }
+
+  static bool _hasValueAncestor(CssNode node) {
+    CssNode? current = node.parent;
+    while (current != null) {
+      if (current.type == CssNodeType.value) return true;
+      current = current.parent;
+    }
+    return false;
   }
 
   /// Color presentations for [color] replacing [range], in upstream order.
