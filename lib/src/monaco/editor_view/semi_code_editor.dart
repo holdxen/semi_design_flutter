@@ -2470,7 +2470,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _gotoLineFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
       if (event is KeyDownEvent &&
           event.logicalKey == LogicalKeyboardKey.escape) {
-        _closeGotoLine();
+        // Upstream `editorNavigationQuickAccess.ts`: Esc restores the saved
+        // view state (the preview reveal is undone).
+        _closeGotoLine(restoreView: true);
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -6541,6 +6543,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       text: text,
       selection: TextSelection(baseOffset: 0, extentOffset: text.length),
     );
+    _gotoLineSavedViewState = saveViewState();
     setState(() {
       _gotoLineVisible = true;
       _gotoLinePreview = null;
@@ -6556,12 +6559,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
-  void _closeGotoLine() {
+  void _closeGotoLine({bool restoreView = false}) {
     if (!_gotoLineVisible) return;
+    final MonacoEditorViewState? saved = _gotoLineSavedViewState;
+    _gotoLineSavedViewState = null;
     setState(() {
       _gotoLineVisible = false;
       _gotoLinePreview = null;
     });
+    if (restoreView && saved != null) restoreViewState(saved);
     _gotoLineFocus.unfocus();
     _focus.requestFocus();
   }
@@ -6569,6 +6575,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// Parses the bar's text exactly like upstream `parsePosition` after the
   /// quick-access prefix was consumed: one leading `:` is the goto-line prefix
   /// (`:line:col`), so `::offset` selects offset mode.
+  /// `editorNavigationQuickAccess.ts` saves the editor view state when the
+  /// picker opens and restores it when the picker is cancelled (Esc).
+  MonacoEditorViewState? _gotoLineSavedViewState;
+
   GotoLineResult _parseGotoLineText(String text) {
     final String trimmed = text.trim();
     final String value = trimmed.startsWith(':')
@@ -6592,13 +6602,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (mounted) {
       setState(() => _gotoLinePreview = result.label);
     }
-    final Position? target = result.position;
-    if (target != null) {
-      final int viewLine = _viewModel.modelToViewLine(
-        target.lineNumber,
-        target.column,
-      );
-      _revealViewLine(viewLine);
+    // `editorNavigationQuickAccess.ts:147` `revealRangeInCenter`.
+    final Range? range = result.range;
+    if (range != null) {
+      revealRange(range, revealType: MonacoRevealType.center);
     }
   }
 
@@ -6617,11 +6624,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // nothing and the picker stays open.
     if (target == null) return;
     _controller.setSelections(<Selection>[Selection.collapsed(target)]);
-    final int viewLine = _viewModel.modelToViewLine(
-      target.lineNumber,
-      target.column,
-    );
-    _revealViewLine(viewLine);
+    final Range? range = result.range;
+    if (range != null) {
+      revealRange(range, revealType: MonacoRevealType.center);
+    }
     _closeGotoLine();
   }
 
@@ -6818,7 +6824,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return KeyEventResult.handled;
       }
       if (_gotoLineVisible) {
-        _closeGotoLine();
+        _closeGotoLine(restoreView: true);
         return KeyEventResult.handled;
       }
       if (_findVisible) {

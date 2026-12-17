@@ -834,7 +834,9 @@ void main() {
         tester.widget<TextField>(search).controller!.text,
         'alpha',
       );
-      expect(find.text('1/2'), findsOneWidget);
+      // Upstream researches from the find start position (the selection's
+      // active column 6), so the next match after it is selected.
+      expect(find.text('2/2'), findsOneWidget);
     });
 
     testWidgets('editor.action.showHover shows hover contents', (

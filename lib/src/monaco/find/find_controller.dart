@@ -902,12 +902,24 @@ class FindController {
     final int anchor = reversed ? trackedEnd : trackedStart;
     final int extent = reversed ? trackedStart : trackedEnd;
 
-    editor.applyTextInput(
-      newText,
-      selectionAnchorOffset: anchor,
-      selectionExtentOffset: extent,
-      closeUndoGroup: true,
-    );
+    // Upstream `ReplaceAllCommand` applies the edits with `executeEdits` and
+    // tracks the selection through them. `applyTextInput` is the typing entry
+    // point: with multiple cursors it types at every cursor, which would
+    // duplicate the new text. The document-level `value` setter applies the
+    // smallest single edit (one undo step) and maps the existing selections
+    // through it.
+    if (editor.options.readOnly) return 0;
+    editor.value = newText;
+    final Position anchorPosition = editor.model.getPositionAt(anchor);
+    final Position extentPosition = editor.model.getPositionAt(extent);
+    editor.setSelections(<Selection>[
+      Selection(
+        anchorPosition.lineNumber,
+        anchorPosition.column,
+        extentPosition.lineNumber,
+        extentPosition.column,
+      ),
+    ]);
     return matches.length;
   }
 

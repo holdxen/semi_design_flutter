@@ -1110,10 +1110,15 @@ void main() {
         'foo',
       );
       await tester.pump();
-      expect(find.text('1/3'), findsOneWidget);
+      // Upstream `findModel.ts` researches on find-on-type with
+      // `_moveToNextMatch(_decorations.getStartPosition())`, where the start
+      // position is the editor position at find start (here the selection's
+      // active column 8), so the third match is selected.
+      expect(find.text('3/3'), findsOneWidget);
 
       await tester.tap(find.text('选区'));
       await tester.pump();
+      // The scope shrinks to the original selection (two matches).
       expect(find.text('1/2'), findsOneWidget);
     },
   );
@@ -1155,10 +1160,12 @@ void main() {
       'foo',
     );
     await tester.pump();
-    expect(find.text('1/3'), findsOneWidget);
+    // See the previous test: find-on-type moves to the next match after the
+    // find start position (the primary selection's active column, 4 here).
+    expect(find.text('2/3'), findsOneWidget);
     await tester.tap(find.text('选区'));
     await tester.pump();
-    expect(find.text('1/2'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
 
     controller.setSelections(<Selection>[Selection(1, 13, 1, 16)]);
     await tester.pump();
