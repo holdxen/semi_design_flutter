@@ -102,13 +102,21 @@ import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
 import '../../textbuffer/document.dart';
-import '../range_mapping.dart' show DetailedLineRangeMapping;
+import '../range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import 'diff_accessible_viewer.dart';
+import 'diff_editor_api.dart' show revertCommandId;
 import 'diff_breadcrumbs.dart';
 import 'diff_editor_options.dart';
 import 'diff_editor_model_state.dart';
 import 'diff_editor_pane.dart' hide diffSignColumnWidth;
 import 'diff_editor_view_zones.dart';
+import 'diff_revert.dart'
+    show
+        DiffRevertEdit,
+        applyDiffRevertEdits,
+        revertEditForMapping,
+        revertEditsForFocusedRangeMappings,
+        revertEditsForRangeMappings;
 import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
 import 'diff_theme.dart';
@@ -165,6 +173,9 @@ class SemiDiffEditor extends StatefulWidget {
     this.compactMode = false,
     this.hideOriginalLineNumbers = false,
     this.renderIndicators = true,
+    this.useTrueInlineView = false,
+    this.renderMarginRevertIcon = true,
+    this.renderGutterMenu = true,
     this.accessibilityVerbose = false,
     this.onlyShowAccessibleDiffViewer = false,
     this.enableSplitViewResizing = true,
@@ -314,6 +325,37 @@ class SemiDiffEditor extends StatefulWidget {
   /// `diffLineAddDecorationBackground` vs
   /// `diffLineAddDecorationBackgroundWithIndicator`).
   final bool renderIndicators;
+
+  /// 1:1: `diffEditor.experimental.useTrueInlineView` (default `false`).
+  ///
+  /// Only applies while the layout is inline (upstream
+  /// `useTrueInlineDiffRendering = !renderSideBySide && useTrueInlineView`).
+  /// The inline view then renders the deleted content of a mapping that
+  /// `allowsTrueInlineDiffRendering` **inside** the modified row (upstream's
+  /// `before` content decoration) instead of as separate deleted rows, and
+  /// skips the deleted-code view zone for it (`diffEditorViewZones.ts`).
+  final bool useTrueInlineView;
+
+  /// 1:1: `diffEditor.renderMarginRevertIcon` (default `true`).
+  ///
+  /// Feeds `DiffEditorOptions.shouldRenderOldRevertArrows`
+  /// (`renderMarginRevertIcon && renderSideBySide && !readOnly &&
+  /// !renderGutterMenu`): the side-by-side layout then shows one revert arrow
+  /// per hunk in the modified pane's glyph margin
+  /// (`features/revertButtonsFeature.ts`). The arrow reverts the hunk (or the
+  /// selected inner changes while the selection intersects the hunk).
+  final bool renderMarginRevertIcon;
+
+  /// 1:1: `diffEditor.renderGutterMenu` (default `true`).
+  ///
+  /// `features/gutterFeature.ts`: while on, a 35 px split gutter between the
+  /// panes hosts the per-hunk and selection action toolbars
+  /// (`MenuId.DiffEditorHunkToolbar` / `DiffEditorSelectionToolbar`). The port
+  /// has no workbench menu service, so the built-in action is `Revert`
+  /// (`diffEditor.revert`); the toolbar is only shown while the modified pane is
+  /// writable (upstream's Revert action has `precondition: isInDiffEditor` and
+  /// every menu contribution is gated on a writable modified editor).
+  final bool renderGutterMenu;
 
   /// 1:1: `diffEditor.accessibilityVerbose` (default `false`).
   ///
@@ -522,6 +564,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// pane.
   final FocusNode _focusNode = FocusNode(debugLabel: 'SemiDiffEditor');
 
+  /// Whether the modified pane has focus (`modifiedEditor.hasTextFocus()`, the
+  /// precondition of `revertFocusedRangeMappings()`).
+  bool _modifiedPaneFocused = false;
+
   /// Symbol-derived breadcrumbs loaded from [SemiDiffEditor.symbolProvider] /
   /// [SemiDiffEditor.symbolService], or from the global
   /// [diffBreadcrumbsSourceFactory] when neither per-widget provider is set.
@@ -701,9 +747,20 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     }
     _originalController!.addListener(_onControllerChanged);
     _modifiedController!.addListener(_onControllerChanged);
+    // `commands.ts` `RevertHunkOrSelection` (`diffEditor.revert`): registered on
+    // the modified editor, like every upstream diff-editor action that runs in
+    // the modified editor's context. `allowReadOnly: true` mirrors the action's
+    // `isInDiffEditor`-only precondition; the edit itself is rejected by a
+    // read-only modified editor (`executeEdits`).
+    _modifiedController!.registerCommand(
+      revertCommandId,
+      _handleRevertCommand,
+      allowReadOnly: true,
+    );
   }
 
   void _detachControllers() {
+    _modifiedController?.unregisterCommand(revertCommandId);
     _originalController?.removeListener(_onControllerChanged);
     _modifiedController?.removeListener(_onControllerChanged);
     if (_ownsControllers) {
@@ -715,8 +772,60 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _ownsControllers = false;
   }
 
+  /// `commands.ts` `RevertHunkOrSelection`: the optional toolbar context
+  /// (`DiffEditorSelectionHunkToolbarContext.mapping.innerChanges`) reverts that
+  /// hunk's range mappings; a bare invocation reverts the hunks under the
+  /// modified selection/cursor (`revertFocusedRangeMappings`).
+  void _handleRevertCommand(Object? argument) {
+    if (argument is DetailedLineRangeMapping) {
+      _revertHunk(argument);
+      return;
+    }
+    if (argument is List<RangeMapping>) {
+      _revertRangeMappings(argument);
+      return;
+    }
+    _revertFocusedRangeMappings();
+  }
+
+  /// `diffEditorWidget.ts` `revert(diff)`: 1:1 edit of the modified document
+  /// from the original text, through the modified controller's undo stack.
+  bool _revertHunk(DetailedLineRangeMapping diff) {
+    final MonacoEditorController? modified = _modifiedController;
+    if (modified == null) return false;
+    return applyDiffRevertEdits(modified, <DiffRevertEdit>[
+      revertEditForMapping(diff, _model.originalSource),
+    ]);
+  }
+
+  /// `diffEditorWidget.ts` `revertRangeMappings(diffs)`.
+  bool _revertRangeMappings(List<RangeMapping> diffs) {
+    final MonacoEditorController? modified = _modifiedController;
+    if (modified == null) return false;
+    return applyDiffRevertEdits(
+      modified,
+      revertEditsForRangeMappings(diffs, _model.originalSource),
+    );
+  }
+
+  /// `diffEditorWidget.ts` `revertFocusedRangeMappings()`: the modified editor
+  /// must have text focus (`hasTextFocus()`), and the mappings intersecting its
+  /// selection (or the collapsed cursor) are reverted.
+  bool _revertFocusedRangeMappings() {
+    final MonacoEditorController? modified = _modifiedController;
+    if (modified == null || !_modifiedPaneFocused) return false;
+    return applyDiffRevertEdits(
+      modified,
+      revertEditsForFocusedRangeMappings(
+        mappings: _model.changes,
+        originalLines: _model.originalSource,
+        selectionRange: modified.primarySelection.getRange(),
+      ),
+    );
+  }
+
   /// Content edits inside an inner editor (upstream `onDidChangeModelContent`
-    /// → recompute the diff). Coalesced to one rebuild per frame.
+  /// → recompute the diff). Coalesced to one rebuild per frame.
   void _onControllerChanged(MonacoEditorChange change) {
     if (!change.content && !change.model) return;
     if (!mounted || _rebuildScheduled) return;
@@ -916,6 +1025,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         oldWidget.compactMode != widget.compactMode;
     final bool hideOriginalLineNumbersChanged =
         oldWidget.hideOriginalLineNumbers != widget.hideOriginalLineNumbers;
+    // `diffEditor.experimental.useTrueInlineView` only changes the emitted
+    // inline rendering (and the compact-mode simple-diff verdict), so it
+    // re-renders without recomputing the diff.
+    final bool trueInlineViewChanged =
+        oldWidget.useTrueInlineView != widget.useTrueInlineView;
     final bool breadcrumbInputChanged =
         oldWidget.symbolProvider != widget.symbolProvider ||
         oldWidget.symbolService != widget.symbolService ||
@@ -933,7 +1047,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _detachLayout();
       _ownsLayout = widget.layoutController == null;
       _attachLayout(widget.layoutController ?? DiffEditorLayoutController());
-      _layout.setSimpleDiff(isSimpleLineDiff(_model.changes), notify: false);
+      _layout.setSimpleDiff(
+        isSimpleLineDiff(
+          _model.changes,
+          supportsTrueDiffRendering: widget.useTrueInlineView,
+        ),
+        notify: false,
+      );
       _finishSmoothResize();
       _resizeLastWidth = null;
     } else {
@@ -978,9 +1098,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         original.options = original.options.copyWith(
           readOnly: !widget.originalEditable,
         );
-        modified.options = modified.options.copyWith(
-          readOnly: widget.readOnly,
-        );
+        modified.options = modified.options.copyWith(readOnly: widget.readOnly);
       }
     }
 
@@ -995,8 +1113,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     }
 
     if (oldWidget.splitViewDefaultRatio != widget.splitViewDefaultRatio ||
-        oldWidget.enableSplitViewResizing !=
-            widget.enableSplitViewResizing) {
+        oldWidget.enableSplitViewResizing != widget.enableSplitViewResizing) {
       _sashRatio = null;
     }
 
@@ -1008,14 +1125,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         decorationsChanged ||
         collapseChanged ||
         modeChanged ||
-        hideOriginalLineNumbersChanged) {
+        hideOriginalLineNumbersChanged ||
+        trueInlineViewChanged) {
       if (styleChanged || themeChanged) _measure();
       if (collapseChanged || modeChanged) _clearCollapseState();
       if (themeChanged ||
           decorationsChanged ||
           collapseChanged ||
           modeChanged ||
-          hideOriginalLineNumbersChanged) {
+          hideOriginalLineNumbersChanged ||
+          trueInlineViewChanged) {
         _applyRender();
       }
     }
@@ -1163,12 +1282,23 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       compactMode: widget.compactMode,
       hideOriginalLineNumbers:
           widget.hideOriginalLineNumbers || widget.compactMode,
+      // Upstream applies `useTrueInlineView` only in the inline layout
+      // (`useTrueInlineDiffRendering = !renderSideBySide && ...`); the unified
+      // render is only displayed while the effective layout is inline, so the
+      // gate is the display itself.
+      useTrueInlineView: widget.useTrueInlineView,
     );
     _unifiedRender = unified;
     _unifiedDocument = Document.create(unified.text.join('\n'));
     // Compact mode only forces inline for a simple diff (upstream
     // `shouldRenderInlineViewInSmartMode` / `isSimpleDiff`).
-    _layout.setSimpleDiff(isSimpleLineDiff(_model.changes), notify: false);
+    _layout.setSimpleDiff(
+      isSimpleLineDiff(
+        _model.changes,
+        supportsTrueDiffRendering: widget.useTrueInlineView,
+      ),
+      notify: false,
+    );
   }
 
   /// 1:1: the model normalises every line ending to `\n`.
@@ -1387,8 +1517,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// The side-by-side panes are real editors over the model documents, so they
   /// have no display-row list; their collapses come from the model-space
   /// projections ([_originalProjection] / [_modifiedProjection]).
-  List<DiffRow> get _currentRows =>
-      _unifiedRender?.rows ?? const <DiffRow>[];
+  List<DiffRow> get _currentRows => _unifiedRender?.rows ?? const <DiffRow>[];
 
   List<DiffCollapsedBand> get _currentBands => _lastSideBySide
       ? <DiffCollapsedBand>[
@@ -1586,10 +1715,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// regions remove rows and spacer/band zones insert whitespace, so a plain
   /// `(line - 1) * lineHeight` would point past the target once anything is
   /// collapsed or aligned.
-  void _scrollToModelLine(
-    int modelLine, {
-    required bool originalSide,
-  }) {
+  void _scrollToModelLine(int modelLine, {required bool originalSide}) {
     final DiffEditorProjection? projection = originalSide
         ? _originalProjection
         : _modifiedProjection;
@@ -1933,6 +2059,20 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         // 1:1: `DiffEditorWidget` = two inner `CodeEditorWidget`s side by side;
         // alignment is provided by the panes' view zones, not by synthetic
         // display rows.
+        //
+        // Revert affordances (`features/revertButtonsFeature.ts` /
+        // `features/gutterFeature.ts`): both require a writable modified editor
+        // (`diffEditorModifiedWritable`), and upstream picks exactly one of
+        // them — `shouldRenderOldRevertArrows = renderMarginRevertIcon &&
+        // renderSideBySide && !readOnly && !renderGutterMenu`, while
+        // `renderGutterMenu` creates the 35 px split gutter instead.
+        final bool modifiedWritable = !modifiedController.readOnly;
+        final bool showOldRevertArrows =
+            widget.renderMarginRevertIcon &&
+            modifiedWritable &&
+            !widget.renderGutterMenu;
+        final bool showRevertGutterMenu =
+            widget.renderGutterMenu && modifiedWritable;
         Widget pane({required bool isOriginal}) => DiffEditorPane(
           controller: isOriginal ? originalController : modifiedController,
           document:
@@ -1959,12 +2099,29 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
               _revealMore(band, above: false),
           onRevealByLines: _revealByLines,
           breadcrumbsSource: _breadcrumbs,
-          onBreadcrumbTap:
-              (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
-                  _revealBreadcrumb(band, item),
-          highlighter:
-              isOriginal ? widget.originalHighlighter : widget.modifiedHighlighter,
+          onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+              _revealBreadcrumb(band, item),
+          highlighter: isOriginal
+              ? widget.originalHighlighter
+              : widget.modifiedHighlighter,
           onPreviewKeyEvent: _handleDiffKey,
+          // `components/diffEditorEditors.ts`: `result.glyphMargin =
+          // renderSideBySide` — the glyph margin lane exists only in this
+          // layout, on both panes.
+          glyphMargin: true,
+          // `features/revertButtonsFeature.ts`: arrows live in the modified
+          // pane only; `features/gutterFeature.ts` puts the split gutter at the
+          // left edge of the modified pane.
+          showRevertButtons: !isOriginal && showOldRevertArrows,
+          showRevertGutterMenu: !isOriginal && showRevertGutterMenu,
+          mappings: isOriginal
+              ? const <DetailedLineRangeMapping>[]
+              : _model.changes,
+          onRevertHunk: isOriginal ? null : _revertHunk,
+          onRevertSelection: isOriginal ? null : _revertRangeMappings,
+          onFocusChanged: isOriginal
+              ? null
+              : (bool hasFocus) => _modifiedPaneFocused = hasFocus,
         );
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2047,7 +2204,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         onDoubleTap: () {
           if (_sashRatio != null) setState(() => _sashRatio = null);
         },
-        child: SizedBox(width: _sashWidth, child: Center(child: line)),
+        child: SizedBox(
+          width: _sashWidth,
+          child: Center(child: line),
+        ),
       ),
     );
   }

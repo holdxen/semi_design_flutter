@@ -14,14 +14,28 @@
 //     and keep no stale result);
 //   * provider errors propagate to the feature services.
 //
+// Provider helpers included here:
+//   * [DocumentSymbolProvider] / [SymbolInformationProvider] (hierarchical and
+//     worker-shaped symbols);
+//   * [FoldingRangeProvider], [DocumentLinkProvider];
+//   * [CompletionProvider] (+ [CompletionTriggerCharacterProvider]) backed by
+//     the pure `doComplete` port (trigger characters are Monaco's
+//     `HTMLCompletionAdapter` list `['.', ':', '<', '"', '=', '/']`);
+//   * [HoverProvider] backed by the pure `doHover` port (contents are rendered
+//     to one markdown string, like `McpMonacoHover`);
+//   * [DocumentFormattingProvider] and [DocumentRangeFormattingProvider] backed
+//     by the pure formatter (upstream surface; the beautifier is the conservative
+//     re-indenter documented in `html_formatter.dart`).
+//
 // Known integration gaps (documented, not part of this slice):
 //   * the existing `DocumentLinkProvider` receives only the `Document` and has
 //     no URI, while upstream `findDocumentLinks` needs `document.uri`;
 //     [HtmlDocumentLinkProvider] takes a `documentUri` (default
 //     `file:///untitled.html`) plus an optional [HtmlDocumentLinkProvider
 //     uriOf] resolver so a controller can supply real URIs later;
-//   * no formatting provider is registered (upstream HTML formatting is
-//     js-beautify and is not ported in this slice);
+//   * path completion is not available: [HtmlCompletionProvider] uses the
+//     Monaco worker's `doComplete` (no file system provider); upstream
+//     `doComplete2` + `pathCompletion.js` needs a directory reader;
 //   * document colors are not provided (upstream HTML has no color provider);
 //   * `HtmlDiagnosticsPublisher` is the synchronous publish step; the optional
 //     [HtmlDiagnosticsBinding] adds a 500 ms debounce like upstream's
@@ -34,16 +48,25 @@
 
 import 'dart:async';
 
+import '../../language/completion.dart';
 import '../../language/document_link.dart';
 import '../../language/document_symbol.dart';
 import '../../language/folding_range.dart';
+import '../../language/formatting.dart';
+import '../../language/hover.dart';
 import '../../language/language_features.dart';
 import '../../language/marker_service.dart';
 import '../../textbuffer/document.dart';
+import '../../textbuffer/position.dart';
+import '../../textbuffer/range.dart';
+import 'html_completion.dart';
 import 'html_document_context.dart';
 import 'html_document_links.dart';
 import 'html_document_symbols.dart';
+import 'html_documentation.dart';
 import 'html_folding.dart';
+import 'html_formatter.dart';
+import 'html_hover.dart';
 import 'html_language_service.dart';
 import 'html_validation.dart';
 
@@ -148,6 +171,70 @@ MarkerData diagnosticToMarker(HtmlDiagnostic diagnostic) {
     source: diagnostic.source,
     code: diagnostic.code,
   );
+}
+
+/// Trigger characters of Monaco's `HTMLCompletionAdapter`
+/// (`src/languages/features/html/htmlMode.ts`: `['.', ':', '<', '"', '=', '/']`).
+const Set<String> htmlCompletionTriggerCharacters = <String>{
+  '.',
+  ':',
+  '<',
+  '"',
+  '=',
+  '/',
+};
+
+/// Maps an upstream LSP `CompletionItemKind` to this package's
+/// [CompletionItemKind].
+///
+/// The existing interface has no `unit` kind (LSP 11), which upstream uses for
+/// attribute values; those items map to [CompletionItemKind.value] (documented
+/// lossy adaptation — [HtmlCompletionItem.kind] keeps the exact LSP number).
+CompletionItemKind htmlCompletionItemKind(HtmlCompletionItemKind kind) {
+  switch (kind) {
+    case HtmlCompletionItemKind.function:
+      return CompletionItemKind.function;
+    case HtmlCompletionItemKind.property:
+      return CompletionItemKind.property;
+    case HtmlCompletionItemKind.keyword:
+      return CompletionItemKind.keyword;
+    case HtmlCompletionItemKind.value:
+    case HtmlCompletionItemKind.unit:
+      return CompletionItemKind.value;
+    default:
+      return CompletionItemKind.text;
+  }
+}
+
+/// Adapts an [HtmlCompletionItem] to the existing [CompletionItem].
+///
+/// `textEdit.newText` becomes `insertText` (snippets are kept verbatim and the
+/// suggest widget's snippet handling is a later UI concern), `filterText`/`sortText`
+/// pass through, and the documentation value is used as markdown text.
+CompletionItem htmlToCompletionItem(HtmlCompletionItem item) {
+  return CompletionItem(
+    label: item.label,
+    insertText: item.textEdit.newText,
+    detail: null,
+    documentation: item.documentation?.value,
+    kind: htmlCompletionItemKind(item.kind),
+    sortText: item.sortText,
+    filterText: item.filterText,
+    range: item.textEdit.range,
+  );
+}
+
+/// Adapts an [HtmlHover] to the existing [MonacoHover] (one contents string).
+MonacoHover htmlToMonacoHover(HtmlHover hover) {
+  return MonacoHover(
+    contents: hover.toMarkdownString(),
+    range: hover.range,
+  );
+}
+
+/// Adapts an [HtmlFormatEdit] to the existing [MonacoTextEdit].
+MonacoTextEdit htmlToMonacoTextEdit(HtmlFormatEdit edit) {
+  return MonacoTextEdit(range: edit.range, newText: edit.newText);
 }
 
 // ---------------------------------------------------------------------------
@@ -292,6 +379,161 @@ class HtmlDocumentLinkProvider implements DocumentLinkProvider {
     return <MonacoDocumentLink>[
       for (final HtmlDocumentLink link in links)
         htmlToMonacoDocumentLink(link),
+    ];
+  }
+}
+
+/// [CompletionProvider] backed by [HtmlLanguageService] (pure `doComplete`
+/// port; the Monaco worker path, so no path completion).
+///
+/// The provider implements [CompletionTriggerCharacterProvider] with Monaco's
+/// HTML trigger characters ([htmlCompletionTriggerCharacters]).
+class HtmlCompletionProvider
+    implements CompletionProvider, CompletionTriggerCharacterProvider {
+  HtmlCompletionProvider(
+    this.service, {
+    this.options = const HtmlCompletionOptions(),
+  });
+
+  final HtmlLanguageService service;
+  final HtmlCompletionOptions options;
+
+  @override
+  Set<String> get triggerCharacters => htmlCompletionTriggerCharacters;
+
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final HtmlCompletionList completion = service.completion(
+      model.getValue(),
+      position,
+      options: options,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw HtmlRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    return CompletionList(
+      items: <CompletionItem>[
+        for (final HtmlCompletionItem item in completion.items)
+          htmlToCompletionItem(item),
+      ],
+      isIncomplete: completion.isIncomplete,
+    );
+  }
+}
+
+/// [HoverProvider] backed by [HtmlLanguageService] (pure `doHover` port).
+class HtmlHoverProvider implements HoverProvider {
+  HtmlHoverProvider(
+    this.service, {
+    this.options = const HtmlDocumentationOptions(),
+  });
+
+  final HtmlLanguageService service;
+  final HtmlDocumentationOptions options;
+
+  @override
+  Future<MonacoHover?> provideHover(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final HtmlHover? hover = service.hover(
+      model.getValue(),
+      position,
+      options: options,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw HtmlRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    if (hover == null) return null;
+    return htmlToMonacoHover(hover);
+  }
+}
+
+/// [DocumentFormattingProvider] backed by [HtmlLanguageService].
+///
+/// The upstream surface (`registerDocumentFormattingEditProvider` for
+/// `languageId === 'html'`); the beautifier is the conservative re-indenter
+/// documented in `html_formatter.dart`.
+class HtmlFormattingProvider implements DocumentFormattingProvider {
+  HtmlFormattingProvider(
+    this.service, {
+    this.options = const HtmlFormatOptions(),
+  });
+
+  final HtmlLanguageService service;
+  final HtmlFormatOptions options;
+
+  @override
+  Future<List<MonacoTextEdit>?> provideDocumentFormattingEdits(
+    Document model,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final List<HtmlFormatEdit> edits =
+        service.format(model.getValue(), options: options);
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw HtmlRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    return <MonacoTextEdit>[
+      for (final HtmlFormatEdit edit in edits) htmlToMonacoTextEdit(edit),
+    ];
+  }
+}
+
+/// [DocumentRangeFormattingProvider] backed by [HtmlLanguageService].
+class HtmlRangeFormattingProvider implements DocumentRangeFormattingProvider {
+  HtmlRangeFormattingProvider(
+    this.service, {
+    this.options = const HtmlFormatOptions(),
+  });
+
+  final HtmlLanguageService service;
+  final HtmlFormatOptions options;
+
+  @override
+  Future<List<MonacoTextEdit>?> provideDocumentRangeFormattingEdits(
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final List<HtmlFormatEdit> edits = service.format(
+      model.getValue(),
+      range: range,
+      options: options,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw HtmlRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    return <MonacoTextEdit>[
+      for (final HtmlFormatEdit edit in edits) htmlToMonacoTextEdit(edit),
     ];
   }
 }

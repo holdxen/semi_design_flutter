@@ -129,28 +129,28 @@ class DiffExperimentalOptions {
   /// and `useTrueInlineDiffRendering = !renderSideBySide && trueInlineDiffRenderingEnabled`
   /// (`diffEditorOptions.ts`), then:
   ///
-///   * `components/diffEditorDecorations.ts` emits a `deleted-text`
-///     decoration with `before: { content: deletedText, inlineClassName:
-///     'inline-deleted-text' }` on the modified range instead of a separate
-///     deleted view zone;
-///   * `components/diffEditorViewZones/diffEditorViewZones.ts` skips the
-///     ordinary inline delete view zone for a mapping that
-///     `allowsTrueInlineDiffRendering` (every inner change single-line on both
-///     sides, or deleting nothing at `(1, 1)`);
-///   * `diffEditorOptions.ts` `isSimpleDiff` additionally accepts such
-///     mappings, which feeds compact mode.
-///
-/// The port wires it through the same two gates
-/// ([DiffEditorOptions.trueInlineDiffRenderingEnabled] /
-/// [DiffEditorOptions.useTrueInlineDiffRendering]) and the shared
-/// [allowsTrueInlineDiffRendering] predicate. Its inline layout is a synthetic
-/// display document ([DiffModel.renderUnified] in `diff_view_model.dart`), so
-/// the upstream `before` content decoration becomes an inline deleted-text
-/// chunk injected into the modified display row. Two upstream decoration
-/// details are not paintable with the port's primitives and are documented
-/// there: `text-decoration: line-through` (the port paints the
-/// `diffEditor.removedTextBackground` fill only) and a real `before` content
-/// slot (`EditorDecoration` has no before/after inline content).
+  ///   * `components/diffEditorDecorations.ts` emits a `deleted-text`
+  ///     decoration with `before: { content: deletedText, inlineClassName:
+  ///     'inline-deleted-text' }` on the modified range instead of a separate
+  ///     deleted view zone;
+  ///   * `components/diffEditorViewZones/diffEditorViewZones.ts` skips the
+  ///     ordinary inline delete view zone for a mapping that
+  ///     `allowsTrueInlineDiffRendering` (every inner change single-line on both
+  ///     sides, or deleting nothing at `(1, 1)`);
+  ///   * `diffEditorOptions.ts` `isSimpleDiff` additionally accepts such
+  ///     mappings, which feeds compact mode.
+  ///
+  /// The port wires it through the same two gates
+  /// ([DiffEditorOptions.trueInlineDiffRenderingEnabled] /
+  /// [DiffEditorOptions.useTrueInlineDiffRendering]) and the shared
+  /// [allowsTrueInlineDiffRendering] predicate. Its inline layout is a synthetic
+  /// display document ([DiffModel.renderUnified] in `diff_view_model.dart`), so
+  /// the upstream `before` content decoration becomes an inline deleted-text
+  /// chunk injected into the modified display row. Two upstream decoration
+  /// details are not paintable with the port's primitives and are documented
+  /// there: `text-decoration: line-through` (the port paints the
+  /// `diffEditor.removedTextBackground` fill only) and a real `before` content
+  /// slot (`EditorDecoration` has no before/after inline content).
   final bool useTrueInlineView;
 
   DiffExperimentalOptions copyWith({
@@ -444,7 +444,10 @@ class DiffEditorOptions {
     required bool renderSideBySide,
     required bool readOnly,
   }) =>
-      renderMarginRevertIcon && renderSideBySide && !readOnly && !renderGutterMenu;
+      renderMarginRevertIcon &&
+      renderSideBySide &&
+      !readOnly &&
+      !renderGutterMenu;
 
   /// 1:1: `DiffEditorOptions.trueInlineDiffRenderingEnabled`
   /// (`diffEditorOptions.ts`): `experimental.useTrueInlineView`.

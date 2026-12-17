@@ -10,12 +10,17 @@
 //   findDocumentSymbols2 -> documentSymbols
 //   getFoldingRanges     -> foldingRanges
 //   findDocumentLinks    -> documentLinks
+//   doComplete           -> completion
+//   doHover              -> hover
+//   format               -> format (conservative re-indenter, see
+//                           `html_formatter.dart` for the documented deviations
+//                           from js-beautify)
 //
-// Not in this slice (upstream surface left for later slices): completion
-// (`doComplete`/`doComplete2`/`doQuoteComplete`/`doTagComplete`), hover,
-// document highlights, rename, selection ranges, linked editing,
-// `findMatchingTagPosition`, formatting (`format` + js-beautify; the upstream
-// defaults are recorded in `html_language_metadata.dart`), and document colors
+// Not in this slice (upstream surface left for later slices): document
+// highlights, rename, selection ranges, linked editing,
+// `findMatchingTagPosition`, `doQuoteComplete`/`doTagComplete` (VS Code server
+// entry points; the Monaco HTML worker exposes no such methods), path
+// completion (`doComplete2` with a file system provider), and document colors
 // (upstream HTML has no color provider). Validation is a documented Dart
 // extension (see `html_validation.dart`; upstream HTML has no `doValidation`).
 //
@@ -26,11 +31,16 @@
 // `html_provider_bindings.dart`).
 
 import '../../textbuffer/position.dart';
+import '../../textbuffer/range.dart';
 import 'html_data.dart';
+import 'html_completion.dart';
 import 'html_document_context.dart';
 import 'html_document_links.dart';
 import 'html_document_symbols.dart';
+import 'html_documentation.dart';
 import 'html_folding.dart';
+import 'html_formatter.dart';
+import 'html_hover.dart';
 import 'html_language_metadata.dart';
 import 'html_parser.dart';
 import 'html_scanner.dart';
@@ -42,17 +52,24 @@ class HtmlLanguageService {
     this.languageId = 'html',
     this.data = HtmlData.defaults,
     this.validationOptions = const HtmlValidationOptions(),
+    this.supportsMarkdown = true,
   });
 
   /// Language id used for registration and for the `handlebars` link rule.
   final String languageId;
 
-  /// Void-element / path-attribute data (default: the default data provider).
+  /// Default data provider data (void elements, path attributes, tags,
+  /// attributes, value sets and entities).
   final HtmlData data;
 
   /// Default validation options; per-call overrides can be passed to
   /// [validate].
   final HtmlValidationOptions validationOptions;
+
+  /// Client markdown capability (`doesSupportMarkdown()` upstream). The Monaco
+  /// HTML worker and VS Code's server both advertise markdown, hence the
+  /// default.
+  final bool supportsMarkdown;
 
   /// Registration metadata for [languageId]; unknown ids fall back to `html`.
   HtmlLanguageDefinition get language =>
@@ -158,6 +175,62 @@ class HtmlLanguageService {
       context: context,
       languageId: languageId,
       data: data,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Completion / hover / formatting.
+  // -------------------------------------------------------------------------
+
+  /// Completion (`doComplete`, the entry the Monaco HTML worker calls; there is
+  /// no `fileSystemProvider`, so no path completion).
+  HtmlCompletionList completion(
+    String text,
+    Position position, {
+    HtmlCompletionOptions options = const HtmlCompletionOptions(),
+    HtmlDocument? parsed,
+    HtmlTextDocument? document,
+  }) {
+    final HtmlTextDocument textDocument = document ?? textDocumentOf(text);
+    final HtmlDocument htmlDocument =
+        parsed ?? parseTextDocument(textDocument);
+    return HtmlCompletion(
+      data: data,
+      options: options,
+      supportsMarkdown: supportsMarkdown,
+    ).complete(textDocument, position, htmlDocument: htmlDocument);
+  }
+
+  /// Hover (`doHover`).
+  HtmlHover? hover(
+    String text,
+    Position position, {
+    HtmlDocumentationOptions options = const HtmlDocumentationOptions(),
+    HtmlDocument? parsed,
+    HtmlTextDocument? document,
+  }) {
+    final HtmlTextDocument textDocument = document ?? textDocumentOf(text);
+    final HtmlDocument htmlDocument =
+        parsed ?? parseTextDocument(textDocument);
+    return HtmlHoverComputer(
+      data: data,
+      options: options,
+      supportsMarkdown: supportsMarkdown,
+    ).compute(textDocument, position, htmlDocument: htmlDocument);
+  }
+
+  /// Formatting (`format`; see `html_formatter.dart` for the documented
+  /// deviations from the upstream js-beautify pipeline).
+  List<HtmlFormatEdit> format(
+    String text, {
+    Range? range,
+    HtmlFormatOptions options = const HtmlFormatOptions(),
+    HtmlTextDocument? document,
+  }) {
+    return HtmlFormatter(data: data).format(
+      document ?? textDocumentOf(text),
+      range: range,
+      options: options,
     );
   }
 

@@ -12,8 +12,9 @@
 //     the task asks for the language-configuration; Monaco's
 //     `src/languages/definitions/html/html.ts` (`conf`) is a near-duplicate.
 //   * Monaco 0.57 `src/languages/features/html/register.ts` — the HTML
-//     service defaults (`formatDefaults`, `optionsDefault`): formatting is not
-//     implemented in this slice, so only [htmlFormatDefaults] records them.
+//     service defaults (`formatDefaults`, `optionsDefault`); [htmlFormatDefaults]
+//     records the formatting defaults consumed by `html_formatter.dart`
+//     (`HtmlFormatOptions` mirrors that surface).
 //
 // Documented differences between VS Code's JSON and Monaco's `conf` (Monaco
 // drops a few VS Code fields):
@@ -215,9 +216,12 @@ HtmlLanguageDefinition? htmlLanguageDefinitionFor(String languageId) {
 }
 
 /// Monaco 0.57 `htmlDefaults.options.format` (Monaco `src/languages/features/
-/// html/register.ts` `formatDefaults`). Formatting is NOT implemented in this
-/// slice; the defaults are recorded so a later formatter slice has the exact
-/// upstream option surface.
+/// html/register.ts` `formatDefaults`).
+///
+/// `html_formatter.dart#HtmlFormatOptions` mirrors this option surface; the
+/// conservative re-indenter honours `tabSize`, `insertSpaces`, `endWithNewline`,
+/// `indentEmptyLines`, `unformatted`/`contentUnformatted` and records the
+/// remaining fields as accepted-but-ignored (see the formatter file header).
 class HtmlFormatDefaults {
   const HtmlFormatDefaults({
     this.tabSize = 4,

@@ -3,6 +3,8 @@ import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controll
 import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/folding_model.dart'
+    show FoldingRegionKind;
 
 class _FoldingProvider implements FoldingRangeProvider {
   _FoldingProvider(this.ranges, {this.onCall, this.throwError = false});
@@ -196,5 +198,89 @@ void main() {
         controller.dispose();
       },
     );
+  });
+
+  // Upstream `RangesCollector`/`SyntaxRangeProvider.toIndentRanges`: the
+  // nesting level of every range and the `editor.foldingMaximumRegions`
+  // truncation rule the port applies in `SemiCodeEditor`.
+  group('RangesCollector nesting levels and foldingMaximumRegions', () {
+    MonacoFoldingRange range(int start, int end) =>
+        MonacoFoldingRange(startLine: start, endLine: end);
+
+    test('nesting levels count the containing ranges', () {
+      // 1..8 ⊃ 2..3 and 4..7 ⊃ 4..7 ⊃ 5..6.
+      expect(
+        foldingRangeNestingLevels(<MonacoFoldingRange>[
+          range(1, 8),
+          range(2, 3),
+          range(4, 7),
+          range(5, 6),
+        ]),
+        <int>[0, 1, 1, 2],
+      );
+      // Top-level ranges all report level 0.
+      expect(
+        foldingRangeNestingLevels(<MonacoFoldingRange>[
+          range(1, 2),
+          range(3, 4),
+          range(5, 6),
+        ]),
+        <int>[0, 0, 0],
+      );
+      expect(foldingRangeNestingLevels(const <MonacoFoldingRange>[]), isEmpty);
+    });
+
+    test('a limit below the range count keeps the shallower levels', () {
+      final List<MonacoFoldingRange> ranges = <MonacoFoldingRange>[
+        range(1, 8),
+        range(2, 3),
+        range(4, 7),
+        range(5, 6),
+      ];
+      // Levels: 0, 1, 1, 2. With limit 2 the top level (1 range) plus the
+      // first level-1 range fit; everything deeper is dropped.
+      expect(
+        limitFoldingRanges(ranges, 2)
+            .map((MonacoFoldingRange r) => (r.startLine, r.endLine)),
+        <(int, int)>[(1, 8), (2, 3)],
+      );
+      // With limit 3 the two level-1 ranges fit, the level-2 range does not.
+      expect(
+        limitFoldingRanges(ranges, 3)
+            .map((MonacoFoldingRange r) => (r.startLine, r.endLine)),
+        <(int, int)>[(1, 8), (2, 3), (4, 7)],
+      );
+      // Enough room: everything stays.
+      expect(limitFoldingRanges(ranges, 4), same(ranges));
+      // `editor.foldingMaximumRegions: 0` keeps nothing, like upstream's
+      // collector with a zero limit.
+      expect(limitFoldingRanges(ranges, 0), isEmpty);
+    });
+  });
+
+  group('FoldingRangeKind', () {
+    test('values match upstream and round-trip through fromValue', () {
+      expect(FoldingRangeKind.comment.value, 'comment');
+      expect(FoldingRangeKind.imports.value, 'imports');
+      expect(FoldingRangeKind.region.value, 'region');
+      for (final FoldingRangeKind kind in FoldingRangeKind.values) {
+        expect(FoldingRangeKind.fromValue(kind.value), kind);
+      }
+      expect(FoldingRangeKind.fromValue(null), isNull);
+      expect(FoldingRangeKind.fromValue('unknown'), isNull);
+    });
+
+    test('maps onto the view-side FoldingRegionKind', () {
+      expect(
+        foldingRegionKindOf(FoldingRangeKind.comment),
+        FoldingRegionKind.comment,
+      );
+      expect(
+        foldingRegionKindOf(FoldingRangeKind.imports),
+        FoldingRegionKind.imports,
+      );
+      expect(foldingRegionKindOf(FoldingRangeKind.region), FoldingRegionKind.region);
+      expect(foldingRegionKindOf(null), isNull);
+    });
   });
 }

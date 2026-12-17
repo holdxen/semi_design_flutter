@@ -241,7 +241,7 @@ const String revealFirstDiffCommandId = 'diffEditor.revealFirstDiff';
 /// | `diffEditor.exitCompareMove` | `ExitCompareMove` | not implemented: moved-block compare is not rendered (audit D2-02) |
 /// | `diffEditor.collapseAllUnchangedRegions` | `CollapseAllUnchangedRegions` | `MonacoDiffEditor.collapseAllUnchangedRegions()` |
 /// | `diffEditor.showAllUnchangedRegions` | `ShowAllUnchangedRegions` | `MonacoDiffEditor.showAllUnchangedRegions()` |
-/// | `diffEditor.revert` | `RevertHunkOrSelection` | not implemented: no revert feature / hunk toolbar yet (audit D2-13/D2-14) |
+/// | `diffEditor.revert` | `RevertHunkOrSelection` | `MonacoDiffEditor.revert()` / `revertRangeMappings()` / `revertFocusedRangeMappings()`; a mounted `SemiDiffEditor` registers the command on the modified editor |
 /// | `editor.action.accessibleDiffViewer.next` (F7) | `AccessibleDiffViewerNext` | `MonacoDiffEditor.accessibleDiffViewerNext()`; the widget handles F7 directly |
 /// | `editor.action.accessibleDiffViewer.prev` (Shift+F7) | `AccessibleDiffViewerPrev` | `MonacoDiffEditor.accessibleDiffViewerPrev()`; the widget handles Shift+F7 directly |
 ///

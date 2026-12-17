@@ -102,9 +102,51 @@ abstract final class MonacoViewCommands {
   static const String toggleFoldRecursively = 'editor.toggleFoldRecursively';
   static const String foldAll = 'editor.foldAll';
   static const String unfoldAll = 'editor.unfoldAll';
+  static const String foldAllBlockComments = 'editor.foldAllBlockComments';
+  static const String foldAllMarkerRegions = 'editor.foldAllMarkerRegions';
+  static const String unfoldAllMarkerRegions =
+      'editor.unfoldAllMarkerRegions';
+  static const String foldAllExcept = 'editor.foldAllExcept';
+  static const String unfoldAllExcept = 'editor.unfoldAllExcept';
+  static const String toggleImportFold = 'editor.toggleImportFold';
+  static const String createFoldingRangeFromSelection =
+      'editor.createFoldingRangeFromSelection';
+  static const String removeManualFoldingRanges =
+      'editor.removeManualFoldingRanges';
   static const String gotoParentFold = 'editor.gotoParentFold';
   static const String gotoPreviousFold = 'editor.gotoPreviousFold';
   static const String gotoNextFold = 'editor.gotoNextFold';
+
+  // Upstream registers `FoldLevelAction` for levels 1..7 in a loop
+  // (`FoldLevelAction.ID(level)` = `editor.foldLevel<level>`).
+  static const String foldLevel1 = 'editor.foldLevel1';
+  static const String foldLevel2 = 'editor.foldLevel2';
+  static const String foldLevel3 = 'editor.foldLevel3';
+  static const String foldLevel4 = 'editor.foldLevel4';
+  static const String foldLevel5 = 'editor.foldLevel5';
+  static const String foldLevel6 = 'editor.foldLevel6';
+  static const String foldLevel7 = 'editor.foldLevel7';
+
+  /// `editor.foldLevel1` .. `editor.foldLevel7`, in level order.
+  static const List<String> foldLevelIds = <String>[
+    foldLevel1,
+    foldLevel2,
+    foldLevel3,
+    foldLevel4,
+    foldLevel5,
+    foldLevel6,
+    foldLevel7,
+  ];
+
+  /// The 1-based level carried by a `editor.foldLevel<N>` id, or null for any
+  /// other id.
+  static int? foldLevelOf(String id) {
+    const String prefix = 'editor.foldLevel';
+    if (!id.startsWith(prefix)) return null;
+    final int? level = int.tryParse(id.substring(prefix.length));
+    if (level == null || level < 1 || level > 7) return null;
+    return level;
+  }
 
   // `contrib/gotoSymbol`, `contrib/contextmenu`, `contrib/rename`,
   // `standalone/browser/quickAccess`, `contrib/hover`, `contrib/suggest`,
@@ -161,9 +203,24 @@ abstract final class MonacoViewCommands {
     toggleFoldRecursively,
     foldAll,
     unfoldAll,
+    foldAllBlockComments,
+    foldAllMarkerRegions,
+    unfoldAllMarkerRegions,
+    foldAllExcept,
+    unfoldAllExcept,
+    toggleImportFold,
+    createFoldingRangeFromSelection,
+    removeManualFoldingRanges,
     gotoParentFold,
     gotoPreviousFold,
     gotoNextFold,
+    foldLevel1,
+    foldLevel2,
+    foldLevel3,
+    foldLevel4,
+    foldLevel5,
+    foldLevel6,
+    foldLevel7,
     quickOutline,
     revealDefinition,
     peekDefinition,
@@ -2002,6 +2059,74 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       when: 'foldingEnabled',
       aliases: <String>['Unfold All', '全部展开'],
     ),
+    _d(
+      MonacoViewCommands.foldAllBlockComments,
+      '折叠全部块注释',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Fold All Block Comments', '折叠注释', '折叠区块注释'],
+    ),
+    _d(
+      MonacoViewCommands.foldAllMarkerRegions,
+      '折叠全部标记区域',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Fold All Regions', 'Fold All Marker Regions', '折叠区域'],
+    ),
+    _d(
+      MonacoViewCommands.unfoldAllMarkerRegions,
+      '展开全部标记区域',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>[
+        'Unfold All Regions',
+        'Unfold All Marker Regions',
+        '展开区域',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.foldAllExcept,
+      '折叠全部（当前选中除外）',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Fold All Except Selected', '折叠全部除选中'],
+    ),
+    _d(
+      MonacoViewCommands.unfoldAllExcept,
+      '展开全部（当前选中除外）',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Unfold All Except Selected', '展开全部除选中'],
+    ),
+    _d(
+      MonacoViewCommands.toggleImportFold,
+      '切换导入折叠',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Toggle Import Fold', '导入折叠'],
+    ),
+    _d(
+      MonacoViewCommands.createFoldingRangeFromSelection,
+      '从选区创建折叠区域',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Create Folding Range from Selection', '创建折叠区域'],
+    ),
+    _d(
+      MonacoViewCommands.removeManualFoldingRanges,
+      '移除手动折叠区域',
+      _fold,
+      when: 'foldingEnabled',
+      aliases: <String>['Remove Manual Folding Ranges', '移除手动折叠'],
+    ),
+    for (int level = 1; level <= MonacoViewCommands.foldLevelIds.length; level++)
+      _d(
+        MonacoViewCommands.foldLevelIds[level - 1],
+        '折叠层级 $level',
+        _fold,
+        when: 'foldingEnabled',
+        aliases: <String>['Fold Level $level', '折叠第 $level 层'],
+      ),
     _d(
       MonacoViewCommands.gotoParentFold,
       '转到父折叠',

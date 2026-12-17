@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "upstreamRepo": "microsoft/vscode",
+  "upstreamCommit": "bfbf12b35b9978b92b2d341e81ade49f2b18c68c",
+  "upstreamDescribe": "1.134.0-8734-gbfbf12b35b9",
+  "upstreamTestRoot": "src/vs/editor/test",
+  "corpusFile": "test/monaco/audit_core/CORE21_TEST_CORPUS.json",
+  "entries": [
+    {
+      "upstreamFile": "common/core/lineRange.test.ts",
+      "dartFile": "test/monaco/common/line_range_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/diff/line_range.dart"
+      ],
+      "upstreamSuites": [
+        "LineRange",
+        "LineRangeSet"
+      ],
+      "upstreamCasesPorted": 4,
+      "upstreamCasesSkipped": 0,
+      "notes": "LineRange.contains / LineRangeSet.addRange / getUnion / intersects, 全部 4 个上游 test 移植。"
+    },
+    {
+      "upstreamFile": "common/core/cursorColumns.test.ts",
+      "dartFile": "test/monaco/common/cursor_columns_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/controller/goto_line.dart",
+        "lib/src/monaco/controller/reindent_operations.dart",
+        "lib/src/monaco/textbuffer/indentation.dart"
+      ],
+      "upstreamSuites": [
+        "CursorColumns"
+      ],
+      "upstreamCasesPorted": 6,
+      "upstreamCasesSkipped": 1,
+      "notes": "visibleColumnFromColumn / columnFromVisibleColumn / nextRenderTabStop / nextIndentTabStop / prevRenderTabStop / prevIndentTabStop 移植；toStatusbarColumn 未移植整条跳过；两条函数用例中的 emoji（📚）行因 Dart 侧缺少 isEmojiImprecise 宽度规则而略去（见 README）。"
+    },
+    {
+      "upstreamFile": "common/core/characterClassifier.test.ts",
+      "dartFile": "test/monaco/common/character_classifier_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/word_character_classifier.dart"
+      ],
+      "upstreamSuites": [
+        "CharacterClassifier"
+      ],
+      "upstreamCasesPorted": 1,
+      "upstreamCasesSkipped": 0,
+      "notes": "上游泛型 CharacterClassifier<number>(0)；本仓以 WordCharacterClassifier（CharacterClassifier 子类、默认 0）承接同一 get/set 契约。"
+    },
+    {
+      "upstreamFile": "common/model/modelEditOperation.test.ts",
+      "dartFile": "test/monaco/common/model_edit_operation_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/document.dart",
+        "lib/src/monaco/textbuffer/piece_tree_text_buffer.dart",
+        "lib/src/monaco/textbuffer/model_types.dart"
+      ],
+      "upstreamSuites": [
+        "Editor Model - Model Edit Operation"
+      ],
+      "upstreamCasesPorted": 8,
+      "upstreamCasesSkipped": 0,
+      "notes": "8 个上游用例全部通过。wave20 已修复 lib 偏差：`_getInverseEditRanges`（piece_tree_text_buffer.dart）按上游移植（非插入操作返回空 range、prevOpEnd 累积、eolCount/firstLineLength/lastLineLength），反向编辑往返恢复文档。"
+    },
+    {
+      "upstreamFile": "common/model/editableTextModel.test.ts",
+      "dartFile": "test/monaco/common/editable_text_model_flags_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/document.dart"
+      ],
+      "upstreamSuites": [
+        "EditorModel - EditableTextModel.applyEdits updates mightContainRTL",
+        "EditorModel - EditableTextModel.applyEdits updates mightContainNonBasicASCII"
+      ],
+      "upstreamCasesPorted": 11,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 51,
+      "notes": "文件内 62 个 test 中的 11 个（两个 flag suite）移植；其余 51 个依赖未移植的 MirrorTextModel（testApplyEditsWithSyncedModels），不在本批范围。"
+    },
+    {
+      "upstreamFile": "common/model/model.modes.test.ts",
+      "dartFile": "test/monaco/common/model_modes_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/text_model_tokens.dart",
+        "lib/src/monaco/language/tokenization/tokenization_types.dart"
+      ],
+      "upstreamSuites": [
+        "Editor Model - Model Modes 1",
+        "Editor Model - Model Modes 2"
+      ],
+      "upstreamCasesPorted": 3,
+      "upstreamCasesSkipped": 11,
+      "notes": "仅 3 个缓存行为用例可满足上游 calledFor 期望；其余 11 个依赖上游“仅失效被编辑行”的粒度，Dart TextModelTokenization 记录为失效整个后缀的 documented deviation，故 skip。"
+    },
+    {
+      "upstreamFile": "common/model/linesTextBuffer/linesTextBufferBuilder.test.ts",
+      "dartFile": "test/monaco/common/lines_text_buffer_builder_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/piece_tree_text_buffer_builder.dart",
+        "lib/src/monaco/textbuffer/piece_tree_text_buffer.dart"
+      ],
+      "upstreamSuites": [
+        "ModelBuilder"
+      ],
+      "upstreamCasesPorted": 12,
+      "upstreamCasesSkipped": 0,
+      "notes": "12 个用例全部移植（EOL 探测 / BOM / RTL / 非基本 ASCII 标志）。"
+    },
+    {
+      "upstreamFile": "common/model/textChange.test.ts",
+      "dartFile": "test/monaco/common/text_change_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/text_change.dart"
+      ],
+      "upstreamSuites": [
+        "TextChangeCompressor",
+        "TextChange"
+      ],
+      "upstreamCasesPorted": 10,
+      "upstreamCasesSkipped": 0,
+      "notes": "9 个压缩用例（simple 1/2、complex1、gen1..gen6）+ TextChange write/read 往返（issue #118041）全部移植；上游被注释掉的 #118041 压缩用例无断言可移植。与 test/monaco/textbuffer/text_change_eol_test.dart 有部分主题重叠，但后者不是上游派生。"
+    },
+    {
+      "upstreamFile": "common/services/unicodeTextModelHighlighter.test.ts",
+      "dartFile": "test/monaco/common/unicode_text_model_highlighter_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/language/unicode_highlighter.dart"
+      ],
+      "upstreamSuites": [
+        "UnicodeTextModelHighlighter"
+      ],
+      "upstreamCasesPorted": 1,
+      "upstreamCasesSkipped": 0,
+      "notes": "computeUnicodeHighlights (#168068) 的完整预期对象（4 个 NBSP 不可见字符 range）移植。"
+    }
+  ]
+}

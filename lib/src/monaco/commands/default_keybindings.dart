@@ -859,6 +859,32 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editor.unfoldAll',
     foldWhen,
   );
+  // Upstream also binds the remaining folding actions. Only the chords whose
+  // keys exist in `EditorKey` are wired: `Ctrl+K Ctrl+/` (fold all block
+  // comments), `Ctrl+K Ctrl+,` (create a folding range from the selection) and
+  // `Ctrl+K Ctrl+.` (remove manual folding ranges). The marker-region and
+  // `editor.foldLevelN` chords need Ctrl+8/9, Ctrl+-/= and Ctrl+1..7, which the
+  // shared `EditorKey` vocabulary does not carry yet (see the folding gap
+  // report); those commands still run through the palette and
+  // `controller.executeCommand`.
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.slash),
+    'editor.foldAllBlockComments',
+    foldWhen,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.comma),
+    'editor.createFoldingRangeFromSelection',
+    foldWhen,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.period),
+    'editor.removeManualFoldingRanges',
+    foldWhen,
+  );
 
   // Navigation/editor view actions registered by the mounted editor widget.
   //   * editor.action.quickOutline      CtrlCmd+Shift+O

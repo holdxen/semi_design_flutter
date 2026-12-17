@@ -33,16 +33,21 @@ import '../diff/editor/diff_editor_options.dart'
         diffAccessibilityNavigationTip,
         isSimpleLineDiff;
 import '../diff/editor/diff_editor_api.dart'
-    show
-        DiffComputationResult,
-        revealFirstDiffCommandId,
-        toLineChanges;
+    show DiffComputationResult, revealFirstDiffCommandId, toLineChanges;
 import '../diff/editor/diff_editor_context_keys.dart'
     show DiffEditorContextKeyValues, applyDiffEditorContextKeys;
 import '../diff/editor/diff_editor_model_state.dart'
     show DiffEditorModelState, DiffEditorModelStateHandle;
+import '../diff/editor/diff_revert.dart'
+    show
+        DiffRevertEdit,
+        applyDiffRevertEdits,
+        revertEditForMapping,
+        revertEditsForFocusedRangeMappings,
+        revertEditsForRangeMappings;
 import '../diff/line_range.dart' show LineRange;
 import '../diff/lines_diff_computers.dart' show LinesDiffComputers;
+import '../diff/range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import '../editor_view/monaco_builtin_themes.dart'
     show MonacoTheme, MonacoThemes;
 import '../editor_view/editor_scroll_state.dart' show EditorScrollState;
@@ -703,17 +708,66 @@ class MonacoDiffEditor extends ChangeNotifier {
     ]);
     if (modifiedHandle.isAttached) {
       modifiedHandle.revealRange(
-        Range(
-          modified.startLineNumber,
-          1,
-          modified.endLineNumberExclusive,
-          1,
-        ),
+        Range(modified.startLineNumber, 1, modified.endLineNumberExclusive, 1),
         revealType: MonacoRevealType.center,
       );
       return;
     }
     modifiedController.executeCommand(revealFirstDiffCommandId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Revert chain (`IDiffEditor.revert` / `revertRangeMappings` /
+  // `revertFocusedRangeMappings`, `diffEditorWidget.ts`)
+  // ---------------------------------------------------------------------------
+
+  /// Upstream `IDiffEditor.revert(diff: LineRangeMapping)`
+  /// (`diffEditorWidget.ts`): replaces the mapping's `modified` line range with
+  /// `original.getValueInRange(diff.original.toExclusiveRange())` on the
+  /// modified editor, wrapped in the editor's undo stops.
+  ///
+  /// Upstream guards on `model.isDiffUpToDate`; the port computes the diff
+  /// synchronously, so the guard is always satisfied. Returns whether the
+  /// document changed (a read-only modified editor rejects the edit, like
+  /// upstream's `executeEdits`).
+  bool revert(DetailedLineRangeMapping diff) {
+    if (_disposed) return false;
+    return applyDiffRevertEdits(modifiedController, <DiffRevertEdit>[
+      revertEditForMapping(diff, _currentOriginalLines()),
+    ]);
+  }
+
+  /// Upstream `IDiffEditor.revertRangeMappings(diffs: RangeMapping[])`
+  /// (`diffEditorWidget.ts`): one edit per inner range mapping, used by the
+  /// selection revert of the glyph-margin button and the `diffEditor.revert`
+  /// toolbar context.
+  bool revertRangeMappings(List<RangeMapping> diffs) {
+    if (_disposed) return false;
+    return applyDiffRevertEdits(
+      modifiedController,
+      revertEditsForRangeMappings(diffs, _currentOriginalLines()),
+    );
+  }
+
+  /// Upstream `IDiffEditor.revertFocusedRangeMappings()`
+  /// (`diffEditorWidget.ts`): reverts every mapping whose modified line range
+  /// intersects the modified editor's selection (or the collapsed cursor).
+  ///
+  /// Upstream additionally requires `modifiedEditor.hasTextFocus()`. The
+  /// headless facade cannot observe pane focus, so the caller states it with
+  /// [hasTextFocus]; a hosting `SemiDiffEditor` applies the same precondition
+  /// when it handles the `diffEditor.revert` command.
+  bool revertFocusedRangeMappings({bool hasTextFocus = true}) {
+    if (_disposed || !hasTextFocus) return false;
+    final Selection primary = modifiedController.primarySelection;
+    return applyDiffRevertEdits(
+      modifiedController,
+      revertEditsForFocusedRangeMappings(
+        mappings: _computeLinesDiff().changes,
+        originalLines: _currentOriginalLines(),
+        selectionRange: primary.getRange(),
+      ),
+    );
   }
 
   /// `diffEditor.toggleUseInlineViewWhenSpaceIsLimited`
@@ -813,18 +867,17 @@ class MonacoDiffEditor extends ChangeNotifier {
     }
     _cachedSimpleOriginal = originalValue;
     _cachedSimpleModified = modifiedValue;
-    final LinesDiff diff = LinesDiffComputers.resolve(
-      _diffOptions.diffAlgorithm,
-    ).computeDiff(
-      _splitDiffLines(originalValue),
-      _splitDiffLines(modifiedValue),
-      ILinesDiffComputerOptions(
-        ignoreTrimWhitespace: _diffOptions.ignoreTrimWhitespace,
-        maxComputationTimeMs: _diffOptions.maxComputationTime,
-        computeMoves: false,
-        extendToSubwords: false,
-      ),
-    );
+    final LinesDiff diff =
+        LinesDiffComputers.resolve(_diffOptions.diffAlgorithm).computeDiff(
+          _splitDiffLines(originalValue),
+          _splitDiffLines(modifiedValue),
+          ILinesDiffComputerOptions(
+            ignoreTrimWhitespace: _diffOptions.ignoreTrimWhitespace,
+            maxComputationTimeMs: _diffOptions.maxComputationTime,
+            computeMoves: false,
+            extendToSubwords: false,
+          ),
+        );
     _cachedSimpleDiff = isSimpleLineDiff(diff.changes);
     return _cachedSimpleDiff;
   }
@@ -1405,8 +1458,8 @@ class Monaco {
   /// Connect a widget-owned or host-owned controller to this facade's globals.
   void attachEditor(MonacoEditorController controller) {
     _attachedEditors.add(controller);
-    final Set<String> attachedIds =
-        _attachedCommandIds[controller] ??= <String>{};
+    final Set<String> attachedIds = _attachedCommandIds[controller] ??=
+        <String>{};
     for (final MapEntry<
           String,
           ({MonacoEditorCommandHandler handler, bool allowReadOnly})

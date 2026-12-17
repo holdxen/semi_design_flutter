@@ -545,47 +545,78 @@ class PieceTreeTextBuffer implements SearchableModel {
   }
 
   /// 1:1: `_getInverseEditRanges`.
+  ///
+  /// Ported line-for-line from upstream `pieceTreeTextBuffer.ts`
+  /// (`prevOpEndLineNumber`/`prevOpEndColumn` accumulation + `op.eolCount` /
+  /// `firstLineLength` / `lastLineLength`). A non-insert operation inverts to
+  /// an **empty** range at the operation's start (upstream returns
+  /// `(start, start)` when `op.text.length === 0`), which matters for undo
+  /// re-application.
   static List<Range> _getInverseEditRanges(
       List<ValidatedEditOperation> operations) {
     final List<Range> result = <Range>[];
-    Range? prevOpRange;
 
+    int prevOpEndLineNumber = 0;
+    int prevOpEndColumn = 0;
+    ValidatedEditOperation? prevOp;
     for (final ValidatedEditOperation op in operations) {
       final Range opRange = op.range;
       final int startLineNumber;
       final int startColumn;
 
-      if (prevOpRange != null) {
-        final ({int eolCount, int firstLineLength, int lastLineLength, int eol})
-            counted = countEOL(op.text);
-        final int lineCountDelta = counted.eolCount;
-        startLineNumber = prevOpRange.endLineNumber + 1 - lineCountDelta;
-        startColumn = lineCountDelta > 0
-            ? counted.lastLineLength + 1
-            : prevOpRange.endColumn + op.text.length;
+      if (prevOp != null) {
+        final int prevEndLine = prevOp.range.endLineNumber;
+        final int prevEndColumn = prevOp.range.endColumn;
+        if (prevEndLine == opRange.startLineNumber) {
+          startLineNumber = prevOpEndLineNumber;
+          startColumn = prevOpEndColumn + (opRange.startColumn - prevEndColumn);
+        } else {
+          startLineNumber =
+              prevOpEndLineNumber + (opRange.startLineNumber - prevEndLine);
+          startColumn = opRange.startColumn;
+        }
       } else {
         startLineNumber = opRange.startLineNumber;
         startColumn = opRange.startColumn;
       }
 
-      final int endLineNumber;
-      final int endColumn;
-      if (opRange.isEmptyRange() && op.text.isNotEmpty) {
-        // The range to replace is an insertion point; its inverse is the
-        // inserted text.
+      final Range resultRange;
+      if (op.text.isNotEmpty) {
+        // The operation inserts something.
         final ({int eolCount, int firstLineLength, int lastLineLength, int eol})
             counted = countEOL(op.text);
-        endLineNumber = startLineNumber + counted.eolCount;
-        endColumn = counted.eolCount > 0
-            ? counted.lastLineLength + 1
-            : startColumn + op.text.length;
+        final int lineCount = counted.eolCount + 1;
+        if (lineCount == 1) {
+          // Single-line insert.
+          resultRange = Range(
+            startLineNumber,
+            startColumn,
+            startLineNumber,
+            startColumn + counted.firstLineLength,
+          );
+        } else {
+          // Multi-line insert.
+          resultRange = Range(
+            startLineNumber,
+            startColumn,
+            startLineNumber + lineCount - 1,
+            counted.lastLineLength + 1,
+          );
+        }
       } else {
-        endLineNumber = startLineNumber + (opRange.endLineNumber - opRange.startLineNumber);
-        endColumn = startColumn + (opRange.endColumn - opRange.startColumn);
+        // Nothing inserted: upstream returns an empty range.
+        resultRange = Range(
+          startLineNumber,
+          startColumn,
+          startLineNumber,
+          startColumn,
+        );
       }
 
-      result.add(Range(startLineNumber, startColumn, endLineNumber, endColumn));
-      prevOpRange = opRange;
+      prevOpEndLineNumber = resultRange.endLineNumber;
+      prevOpEndColumn = resultRange.endColumn;
+      result.add(resultRange);
+      prevOp = op;
     }
 
     return result;

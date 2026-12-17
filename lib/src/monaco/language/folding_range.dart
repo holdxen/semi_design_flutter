@@ -8,11 +8,44 @@
 // how the upstream ranges collector resolves equal start lines.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/folding_model.dart' show FoldingRegionKind;
 import 'language_features.dart';
 
 /// Mirrors upstream `FoldingRangeKind`; the static values are `comment`,
 /// `imports` and `region`.
-enum FoldingRangeKind { comment, imports, region }
+enum FoldingRangeKind {
+  comment('comment'),
+  imports('imports'),
+  region('region');
+
+  const FoldingRangeKind(this.value);
+
+  /// The upstream `FoldingRangeKind.value` string.
+  final String value;
+
+  /// Upstream `FoldingRangeKind.fromValue`; `null` for an unknown value.
+  static FoldingRangeKind? fromValue(String? value) {
+    if (value == null) return null;
+    for (final FoldingRangeKind kind in FoldingRangeKind.values) {
+      if (kind.value == value) return kind;
+    }
+    return null;
+  }
+}
+
+/// Maps a provider range kind onto the view-side [`FoldingRegionKind`].
+FoldingRegionKind? foldingRegionKindOf(FoldingRangeKind? kind) {
+  switch (kind) {
+    case null:
+      return null;
+    case FoldingRangeKind.comment:
+      return FoldingRegionKind.comment;
+    case FoldingRangeKind.imports:
+      return FoldingRegionKind.imports;
+    case FoldingRangeKind.region:
+      return FoldingRegionKind.region;
+  }
+}
 
 /// Mirrors upstream `FoldingRange`. Line numbers are 1-based and inclusive.
 class MonacoFoldingRange {
@@ -97,4 +130,70 @@ class FoldingRangeService {
     }
     return result;
   }
+}
+
+/// Upstream `RangesCollector.add`'s nesting level for each range, in the
+/// collector's 0-based convention (level `0` = top level).
+///
+/// A range is one level deeper than the innermost range that contains it.
+/// Upstream derives the same numbers while collecting (`_nestingLevels`) and
+/// `FoldingModel.getRegionsInside` re-derives them with a level stack; both
+/// only need the sorted-by-start-line order this collector guarantees.
+List<int> foldingRangeNestingLevels(List<MonacoFoldingRange> ranges) {
+  final List<int> levels = <int>[];
+  final List<MonacoFoldingRange> stack = <MonacoFoldingRange>[];
+  for (final MonacoFoldingRange range in ranges) {
+    while (stack.isNotEmpty &&
+        !(stack.last.startLine <= range.startLine &&
+            stack.last.endLine >= range.endLine)) {
+      stack.removeLast();
+    }
+    levels.add(stack.length);
+    stack.add(range);
+  }
+  return levels;
+}
+
+/// Mirrors upstream `RangesCollector.toIndentRanges` when the provider
+/// produced more ranges than `editor.foldingMaximumRegions` allows.
+///
+/// The shallow levels are kept entirely; the deepest level that crosses the
+/// limit is filled until exactly `limit` ranges are kept. Upstream leaves the
+/// deeper levels out rather than keeping the innermost folds, which is what
+/// makes a truncated document still usable (the outer scopes stay foldable).
+///
+/// A non-positive [limit] keeps nothing, which is also what upstream's
+/// `RangesLimitReporter` + collector produce (`length <= limit` is false and
+/// the deepest allowed level has no entries left).
+List<MonacoFoldingRange> limitFoldingRanges(
+  List<MonacoFoldingRange> ranges,
+  int limit,
+) {
+  if (ranges.length <= limit) return ranges;
+  final List<int> levels = foldingRangeNestingLevels(ranges);
+  final Map<int, int> counts = <int, int>{};
+  for (final int level in levels) {
+    counts[level] = (counts[level] ?? 0) + 1;
+  }
+  int entries = 0;
+  int maxLevel = counts.isEmpty
+      ? 0
+      : counts.keys.reduce((int a, int b) => a > b ? a : b) + 1;
+  for (int level = 0; level < maxLevel; level++) {
+    final int count = counts[level] ?? 0;
+    if (count == 0) continue;
+    if (count + entries > limit) {
+      maxLevel = level;
+      break;
+    }
+    entries += count;
+  }
+  final List<MonacoFoldingRange> kept = <MonacoFoldingRange>[];
+  for (int i = 0; i < ranges.length; i++) {
+    final int level = levels[i];
+    if (level < maxLevel || (level == maxLevel && entries++ < limit)) {
+      kept.add(ranges[i]);
+    }
+  }
+  return kept;
 }

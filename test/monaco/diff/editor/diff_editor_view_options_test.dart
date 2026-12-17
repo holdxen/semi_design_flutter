@@ -10,10 +10,11 @@
 //   * `renderMarginRevertIcon` (`features/revertButtonsFeature.ts`): per-hunk
 //     revert affordances are only rendered while the option is on.
 //
-// The port maps `renderMarginRevertIcon` onto its inline `→` / `←` hunk
-// controls (there is no glyph-margin widget lane in `SemiCodeEditor`); the
-// `renderGutterMenu` variant is not ported (no workbench menu service in
-// Flutter) and is recorded as a gap.
+// The revert affordances are covered by `diff_revert_buttons_test.dart`:
+// `renderMarginRevertIcon` renders the glyph-margin arrows while
+// `shouldRenderOldRevertArrows` holds, and `renderGutterMenu` renders the 35 px
+// split-gutter `Revert Block` toolbar (the port has no workbench menu service,
+// so Revert is the built-in gutter action).
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;

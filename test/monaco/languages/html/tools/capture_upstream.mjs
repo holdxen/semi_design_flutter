@@ -527,6 +527,812 @@ function captureLinks() {
 }
 
 // ---------------------------------------------------------------------------
+// v2: full language-facts data (tags / attributes / value sets / entities).
+// ---------------------------------------------------------------------------
+
+const htmlEntitiesModule = require(
+  'vscode-html-languageservice/lib/umd/parser/htmlEntities.js'
+);
+const webCustomDataModule = require(
+  'vscode-html-languageservice/lib/umd/languageFacts/data/webCustomData.js'
+);
+
+// FNV-1a (32 bit) over UTF-16 code units; the Dart tests reimplement this
+// (same loop, `& 0xFFFFFFFF` equals JS `Math.imul` for 32-bit operands) to
+// compare long markdown documentation without storing it twice in the
+// reference.
+function fnv1a32(value) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash ^ value.charCodeAt(i)) >>> 0;
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash;
+}
+
+function documentationValue(description) {
+  if (description == null) return null;
+  return typeof description === 'string' ? description : description.value;
+}
+
+// Data descriptions are stored in full (they are the source of truth for the
+// generated Dart data); completion/hover items store a hash/length instead so
+// the reference does not repeat them.
+function markupToJson(description, { withValue }) {
+  const value = documentationValue(description);
+  if (value == null) return null;
+  const kind = typeof description === 'string' ? 'markdown' : description.kind;
+  const json = { kind, length: value.length, hash: fnv1a32(value) };
+  if (withValue) json.value = value;
+  return json;
+}
+
+function referencesToJson(references) {
+  return (references ?? []).map((reference) => ({
+    name: reference.name,
+    url: reference.url,
+  }));
+}
+
+function attributeValueToJson(value, { withValue }) {
+  const out = {
+    name: value.name,
+    description: markupToJson(value.description, { withValue }),
+  };
+  const references = referencesToJson(value.references);
+  if (references.length) out.references = references;
+  return out;
+}
+
+function attributeToJson(attribute, { withValue }) {
+  const out = {
+    name: attribute.name,
+    description: markupToJson(attribute.description, { withValue }),
+  };
+  if (attribute.valueSet) out.valueSet = attribute.valueSet;
+  if (attribute.values && attribute.values.length) {
+    out.values = attribute.values.map((value) =>
+      attributeValueToJson(value, { withValue })
+    );
+  }
+  const references = referencesToJson(attribute.references);
+  if (references.length) out.references = references;
+  return out;
+}
+
+function tagToJson(tag, { withValue }) {
+  const out = {
+    name: tag.name,
+    void: tag.void === true,
+    description: markupToJson(tag.description, { withValue }),
+    attributes: (tag.attributes ?? []).map((attribute) =>
+      attributeToJson(attribute, { withValue })
+    ),
+  };
+  const references = referencesToJson(tag.references);
+  if (references.length) out.references = references;
+  return out;
+}
+
+function captureDataV2() {
+  const provider = ls.getDefaultHTMLDataProvider();
+  const tags = provider
+    .provideTags()
+    .map((tag) => tagToJson(tag, { withValue: true }));
+  const globalAttributes = (
+    webCustomDataModule.htmlData.globalAttributes ?? []
+  ).map((attribute) => attributeToJson(attribute, { withValue: true }));
+  const valueSets = (webCustomDataModule.htmlData.valueSets ?? []).map(
+    (valueSet) => ({
+      name: valueSet.name,
+      values: valueSet.values.map((value) =>
+        attributeValueToJson(value, { withValue: true })
+      ),
+    })
+  );
+  // `HTMLCompletion.collectCharacterEntityProposals` iterates
+  // `htmlEntities.entities` with `for (const entity in entities)`, i.e. the
+  // object key order (insertion order of the upstream module). Capturing that
+  // order is what pins the completion item order.
+  const entities = [];
+  for (const name of Object.keys(htmlEntitiesModule.entities)) {
+    entities.push({ name, char: htmlEntitiesModule.entities[name] });
+  }
+  return { tags, globalAttributes, valueSets, entities };
+}
+
+// ---------------------------------------------------------------------------
+// Completion (`doComplete`, the entry the Monaco HTML worker calls).
+// ---------------------------------------------------------------------------
+
+// Cursor cases use a `|` marker like the other captures: the marker is
+// stripped from the stored text and its offset becomes the 1-based position.
+function splitCursorCase(markedText) {
+  const offset = markedText.indexOf('|');
+  if (offset < 0) throw new Error(`missing cursor marker in ${markedText}`);
+  const text = markedText.slice(0, offset) + markedText.slice(offset + 1);
+  const document = createDocument(text);
+  const position = document.positionAt(offset);
+  return {
+    text,
+    position: [position.line + 1, position.character + 1],
+    offset,
+  };
+}
+
+// The option set the Monaco HTML worker / VS Code server pass to
+// `doComplete`: `{ hideAutoCompleteProposals, attributeDefaultValue }` plus
+// per-provider enable/disable flags (`settings[providerId] !== false`).
+function completionSettings(options) {
+  if (!options) return undefined;
+  const settings = {};
+  if (options.hideAutoCompleteProposals) settings.hideAutoCompleteProposals = true;
+  if (options.attributeDefaultValue) {
+    settings.attributeDefaultValue = options.attributeDefaultValue;
+  }
+  for (const providerId of options.disabledProviders ?? []) {
+    settings[providerId] = false;
+  }
+  return settings;
+}
+
+function textEditToJson(textEdit) {
+  if (!textEdit) return null;
+  return { range: rangeFromLsp(textEdit.range), newText: textEdit.newText };
+}
+
+function completionDocumentationToJson(documentation) {
+  if (documentation == null) return null;
+  if (typeof documentation === 'string') {
+    return {
+      type: 'string',
+      length: documentation.length,
+      hash: fnv1a32(documentation),
+    };
+  }
+  return {
+    type: 'markup',
+    kind: documentation.kind,
+    length: documentation.value.length,
+    hash: fnv1a32(documentation.value),
+  };
+}
+
+function completionItemToJson(item) {
+  const out = {
+    label: item.label,
+    kind: item.kind,
+    insertTextFormat: item.insertTextFormat ?? null,
+    textEdit: textEditToJson(item.textEdit),
+    documentation: completionDocumentationToJson(item.documentation),
+  };
+  if (item.filterText !== undefined && item.filterText !== null) {
+    out.filterText = item.filterText;
+  }
+  // Upstream's HTML completion never sets `sortText`; capture the field anyway
+  // so the absence is asserted (null) instead of assumed.
+  out.sortText = item.sortText ?? null;
+  if (item.command) {
+    out.command = {
+      title: item.command.title,
+      command: item.command.command,
+    };
+  }
+  return out;
+}
+
+// `HTMLCompletion.collectCharacterEntityProposals` emits one item per entity
+// (2125 of them). They all share kind/insertTextFormat/range and their
+// documentation is `Character entity representing '<char>'`; the compact
+// form records that template once plus a few samples, and the Dart test
+// rebuilds the full expected list from `data.entities` (captured order) plus
+// `data.entities[name].char`.
+function compactEntityItems(entityItems) {
+  const first = entityItems[0];
+  const label = first.label;
+  if (!label.startsWith('&') || !label.endsWith(';')) {
+    throw new Error(`unexpected entity completion label ${label}`);
+  }
+  const documentationTemplate = "Character entity representing '{char}'";
+  for (const item of entityItems) {
+    if (typeof item.documentation !== 'string') {
+      throw new Error('entity completion documentation is not a string');
+    }
+  }
+  const samples = entityItems
+    .slice(0, 3)
+    .concat(entityItems.slice(-2))
+    .map((item) => ({
+      label: item.label,
+      documentation: item.documentation,
+    }));
+  return {
+    count: entityItems.length,
+    kind: first.kind,
+    insertTextFormat: first.insertTextFormat ?? null,
+    textEditRange: rangeFromLsp(first.textEdit.range),
+    labelTemplate: '&{name}',
+    newTextTemplate: '&{name}',
+    documentationTemplate,
+    samples,
+  };
+}
+
+function isEntityCompletionItem(item) {
+  return (
+    typeof item.documentation === 'string' &&
+    item.documentation.startsWith('Character entity representing ')
+  );
+}
+
+const COMPLETION_CASES = [
+  {
+    name: 'tag_open_empty',
+    marked: '<|',
+  },
+  {
+    name: 'tag_open_partial',
+    marked: '<div|',
+  },
+  {
+    name: 'tag_open_uppercase',
+    marked: '<DIV|',
+  },
+  {
+    name: 'tag_open_with_space',
+    marked: '<div |',
+  },
+  {
+    name: 'tag_open_partial_attr',
+    marked: '<div c|',
+  },
+  {
+    name: 'tag_open_second_attr',
+    marked: '<div class="a" |',
+  },
+  {
+    name: 'tag_open_unknown_tag',
+    marked: '<foo |',
+  },
+  {
+    name: 'tag_open_data_dash',
+    marked: '<div data-|',
+  },
+  {
+    name: 'tag_open_existing_data_attr',
+    marked: '<div data-foo="1" data-|',
+  },
+  {
+    name: 'tag_open_style_attr',
+    marked: '<div sty|',
+  },
+  {
+    name: 'tag_open_single_quotes',
+    marked: '<div |',
+    options: { attributeDefaultValue: 'singlequotes' },
+  },
+  {
+    name: 'tag_open_empty_value',
+    marked: '<div |',
+    options: { attributeDefaultValue: 'empty' },
+  },
+  {
+    name: 'tag_open_disabled_provider',
+    marked: '<div |',
+    options: { disabledProviders: ['html5'] },
+  },
+  {
+    name: 'auto_close_tag',
+    marked: '<div>|',
+  },
+  {
+    name: 'auto_close_void',
+    marked: '<br>|',
+  },
+  {
+    name: 'auto_close_hidden',
+    marked: '<div>|',
+    options: { hideAutoCompleteProposals: true },
+  },
+  {
+    name: 'close_tag_open',
+    marked: '</|',
+  },
+  {
+    name: 'close_tag_partial',
+    marked: '</di|',
+  },
+  {
+    name: 'close_tag_after_start',
+    marked: '<div></|',
+  },
+  {
+    name: 'close_tag_unclosed',
+    marked: '<div><span></|',
+  },
+  {
+    name: 'close_tag_indented',
+    marked: '<div>\n  <span>\n    </span|',
+  },
+  {
+    name: 'attr_value_quoted_partial',
+    marked: '<input type="t|',
+  },
+  {
+    name: 'attr_value_quoted_empty',
+    marked: '<input type="|',
+  },
+  {
+    name: 'attr_value_single_quoted',
+    marked: "<input type='t|",
+  },
+  {
+    name: 'attr_value_unquoted',
+    marked: '<input type=te|',
+  },
+  {
+    name: 'attr_value_after_equals',
+    marked: '<input type=|',
+  },
+  {
+    name: 'attr_value_no_values',
+    marked: '<div class="|',
+  },
+  {
+    name: 'attr_value_target',
+    marked: '<a target="|',
+  },
+  {
+    name: 'entity_content_partial',
+    marked: '<div>&am|',
+    compactEntities: true,
+  },
+  {
+    name: 'entity_content_full',
+    marked: '<div>&|',
+    compactEntities: true,
+  },
+  {
+    name: 'entity_in_attr_value',
+    marked: '<div title="&am|',
+    compactEntities: true,
+  },
+  {
+    name: 'entity_none_content',
+    marked: '<div>x|',
+  },
+  {
+    name: 'empty_document',
+    marked: '|',
+  },
+  {
+    name: 'tag_open_line0_partial',
+    marked: '<h|',
+  },
+];
+
+function captureCompletion() {
+  const result = [];
+  for (const completionCase of COMPLETION_CASES) {
+    const { text, position } = splitCursorCase(completionCase.marked);
+    const document = createDocument(text);
+    const htmlDocument = service.parseHTMLDocument(document);
+    const list = service.doComplete(
+      document,
+      { line: position[0] - 1, character: position[1] - 1 },
+      htmlDocument,
+      completionSettings(completionCase.options)
+    );
+    const entityItems = list.items.filter(isEntityCompletionItem);
+    const plainItems = list.items.filter((item) => !isEntityCompletionItem(item));
+    const entry = {
+      name: completionCase.name,
+      text,
+      position,
+      options: completionCase.options ?? {},
+      result: {
+        isIncomplete: list.isIncomplete,
+        items: plainItems.map(completionItemToJson),
+      },
+    };
+    if (entityItems.length && completionCase.compactEntities) {
+      // Entity proposals are appended after every provider item, so the
+      // compact group keeps its position (list end) implicitly.
+      entry.result.entityItems = compactEntityItems(entityItems);
+    } else if (entityItems.length) {
+      entry.result.items = list.items.map(completionItemToJson);
+    }
+    result.push(entry);
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Hover (`doHover`).
+// ---------------------------------------------------------------------------
+
+function hoverContentsToJson(contents) {
+  if (contents == null) return null;
+  if (typeof contents === 'string') return { type: 'string', value: contents };
+  if (Array.isArray(contents)) {
+    return {
+      type: 'markedStrings',
+      items: contents.map((part) =>
+        typeof part === 'string'
+          ? { type: 'string', value: part }
+          : {
+              type: 'markup',
+              kind: part.kind ?? null,
+              value: part.value,
+              language: part.language ?? null,
+            }
+      ),
+    };
+  }
+  return { type: 'markup', kind: contents.kind, value: contents.value };
+}
+
+function hoverToJson(hover) {
+  if (!hover) return null;
+  return {
+    contents: hoverContentsToJson(hover.contents),
+    range: hover.range ? rangeFromLsp(hover.range) : null,
+  };
+}
+
+const HOVER_CASES = [
+  { name: 'tag_start_name', marked: '<di|v></div>' },
+  { name: 'tag_start_boundary', marked: '<div|></div>' },
+  { name: 'tag_start_void', marked: '<b|r>' },
+  { name: 'tag_end_name', marked: '<div></di|v>' },
+  { name: 'tag_uppercase', marked: '<DIV|></DIV>' },
+  { name: 'tag_unknown', marked: '<foo|></foo>' },
+  { name: 'tag_unclosed', marked: '<div|' },
+  { name: 'attr_name', marked: '<div cla|ss="a"></div>' },
+  { name: 'attr_name_valueless', marked: '<div dis|abled></div>' },
+  { name: 'attr_name_unknown', marked: '<div fo|o="x"></div>' },
+  { name: 'attr_value_known', marked: '<img loading="|lazy">' },
+  { name: 'attr_value_no_description', marked: '<div class="|a"></div>' },
+  { name: 'entity_content', marked: '<div>&|amp;</div>' },
+  { name: 'entity_content_end', marked: '<div>&am|p;</div>' },
+  { name: 'entity_attr_value', marked: '<div title="&am|p;"></div>' },
+  { name: 'content_text', marked: '<div>|x</div>' },
+  { name: 'empty_document', marked: '|' },
+  {
+    name: 'tag_documentation_disabled',
+    marked: '<di|v></div>',
+    options: { documentation: false },
+  },
+  {
+    name: 'tag_references_disabled',
+    marked: '<di|v></div>',
+    options: { references: false },
+  },
+  {
+    name: 'tag_documentation_and_references_disabled',
+    marked: '<di|v></div>',
+    options: { documentation: false, references: false },
+  },
+  {
+    name: 'attr_documentation_disabled',
+    marked: '<div cla|ss="a"></div>',
+    options: { documentation: false },
+  },
+];
+
+function captureHover() {
+  const result = [];
+  for (const hoverCase of HOVER_CASES) {
+    const { text, position } = splitCursorCase(hoverCase.marked);
+    const document = createDocument(text);
+    const htmlDocument = service.parseHTMLDocument(document);
+    const hover = service.doHover(
+      document,
+      { line: position[0] - 1, character: position[1] - 1 },
+      htmlDocument,
+      hoverCase.options
+    );
+    result.push({
+      name: hoverCase.name,
+      text,
+      position,
+      options: hoverCase.options ?? {},
+      hover: hoverToJson(hover),
+    });
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Formatting (`format`, the entry the Monaco HTML worker calls).
+// ---------------------------------------------------------------------------
+
+// `category` marks the expected relationship of this port's formatter to
+// upstream:
+//  * "parity": the conservative formatter reproduces upstream output exactly
+//    (asserted against this capture);
+//  * "deviation": upstream rewrites line structure / normalizes self-closing
+//    tags / formats embedded CSS-JS (see meta.notes); this port only re-indents
+//    existing lines, and the tests assert the whitespace-only contract instead.
+const FORMATTING_CASES = [
+  { name: 'empty_document', text: '', options: { tabSize: 2, insertSpaces: true } },
+  { name: 'text_only', text: 'hello', options: { tabSize: 2, insertSpaces: true } },
+  {
+    name: 'nested_indent',
+    text: '<div>\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'nested_two_levels',
+    text: '<div>\n<div>\n<span>x</span>\n</div>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'already_indented',
+    text: '<div>\n  <span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'strip_wrong_indent',
+    text: '<div>\n      <span>x</span>\n   </div>\n',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'inline_one_line',
+    text: '<div><span>x</span></div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'block_same_line_text',
+    text: '<div>hello</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'text_line',
+    text: '<div>\nhello\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'comments',
+    text: '<div>\n<!-- note -->\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'void_elements',
+    text: '<div>\n<br>\n<img src="a.png">\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'script_content',
+    text: '<script>\nvar x = 1;\n</script>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'pre_content',
+    text: '<div>\n<pre>a\nb</pre>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'blank_lines',
+    text: '<div>\n\n\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'trailing_whitespace',
+    text: '<div>   \n<span>x</span>  \n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'unclosed',
+    text: '<div>\n<span>x',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'uppercase',
+    text: '<DIV>\n<SPAN>x</SPAN>\n</DIV>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'deep_nesting',
+    text: '<a>\n<b>\n<c>\n<d>\nx\n</d>\n</c>\n</b>\n</a>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'mixed_text',
+    text: '<div>\nhello\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'span_multiline',
+    text: '<div>\n<span>\ntext\n</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'list_items',
+    text: '<ul>\n<li>a</li>\n<li>b</li>\n</ul>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'nested_indent_tab_size_4',
+    text: '<div>\n<span>x</span>\n</div>',
+    options: { tabSize: 4, insertSpaces: true },
+  },
+  {
+    name: 'nested_indent_tabs',
+    text: '<div>\n<span>x</span>\n</div>',
+    options: { tabSize: 4, insertSpaces: false },
+  },
+  {
+    name: 'nested_indent_tab_size_4_on_already_indented',
+    text: '<div>\n    <span>x</span>\n</div>',
+    options: { tabSize: 4, insertSpaces: true },
+  },
+  {
+    name: 'attrs_single_line',
+    text: '<div class="a" id="b">x</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'range_span',
+    text: '<div>\n<span>x</span>\n<span>y</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+    range: [2, 1, 4, 1],
+  },
+  {
+    name: 'range_text_line',
+    text: '<div>\n   hello\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+    range: [2, 4, 2, 9],
+  },
+  {
+    name: 'range_inside_start_tag_unchanged',
+    text: '<div class="a">x</div>',
+    options: { tabSize: 2, insertSpaces: true },
+    range: [1, 6, 1, 15],
+  },
+  {
+    name: 'range_tab_size_4',
+    text: '<div>\n<span>x</span>\n<span>y</span>\n</div>',
+    options: { tabSize: 4, insertSpaces: true },
+    range: [2, 1, 4, 1],
+  },
+  {
+    name: 'single_line_range',
+    text: '<div>\n  <span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+    range: [2, 1, 3, 1],
+  },
+  {
+    name: 'whole_line_range_unindented',
+    text: '<div>\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+    range: [2, 1, 3, 1],
+  },
+  {
+    name: 'end_with_newline',
+    text: '<div>\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true, endWithNewline: true },
+  },
+  {
+    name: 'end_with_newline_trailing',
+    text: '<div>\n<span>x</span>\n</div>\n',
+    options: { tabSize: 2, insertSpaces: true, endWithNewline: true },
+  },
+  {
+    name: 'indent_empty_lines',
+    text: '<div>\n\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true, indentEmptyLines: true },
+  },
+  {
+    name: 'empty_range',
+    text: '<div>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+    range: [2, 1, 2, 1],
+  },
+  // Deviations: upstream repaints line structure.
+  {
+    name: 'one_line_blocks',
+    text: '<div><div><span>x</span></div></div>',
+    options: { tabSize: 2, insertSpaces: true },
+    category: 'deviation',
+  },
+  {
+    name: 'siblings_one_line',
+    text: '<p>a</p><p>b</p>',
+    options: { tabSize: 2, insertSpaces: true },
+    category: 'deviation',
+  },
+  {
+    name: 'self_closing',
+    text: '<div>\n<br/>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+    category: 'deviation',
+  },
+  {
+    name: 'crlf',
+    text: '<div>\r\n<span>x</span>\r\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'style_content',
+    text: '<style>\na { color: red; }\n</style>',
+    options: { tabSize: 2, insertSpaces: true },
+    category: 'deviation',
+  },
+  {
+    name: 'doctype_extra_liners',
+    text: '<!DOCTYPE html>\n<html>\n<body>\nx\n</body>\n</html>',
+    options: { tabSize: 2, insertSpaces: true },
+    category: 'deviation',
+  },
+  {
+    name: 'preserve_newlines_false',
+    text: '<div>\n\n\n<span>x</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true, preserveNewLines: false },
+    category: 'deviation',
+  },
+  {
+    name: 'wrap_line_length',
+    text:
+      '<div><p>' + 'word '.repeat(30) + '</p></div>',
+    options: { tabSize: 2, insertSpaces: true, wrapLineLength: 40 },
+    category: 'deviation',
+  },
+  {
+    name: 'unformatted_tag',
+    text: '<div>\n<span>\nx\n</span>\n</div>',
+    options: { tabSize: 2, insertSpaces: true, unformatted: 'span' },
+  },
+  {
+    name: 'content_unformatted_textarea',
+    text: '<div>\n<textarea>\na\n  b\n</textarea>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'pre_indented_close',
+    text: '<div>\n  <pre>\na\n  </pre>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+  {
+    name: 'pre_inline_close',
+    text: '<div>\n<pre>a\n   b\n</pre>\n</div>',
+    options: { tabSize: 2, insertSpaces: true },
+  },
+];
+
+function rangeFromJson(range) {
+  if (!range) return undefined;
+  return {
+    start: { line: range[0] - 1, character: range[1] - 1 },
+    end: { line: range[2] - 1, character: range[3] - 1 },
+  };
+}
+
+function captureFormatting() {
+  const result = [];
+  for (const formattingCase of FORMATTING_CASES) {
+    const document = createDocument(formattingCase.text);
+    const edits = service.format(
+      document,
+      rangeFromJson(formattingCase.range),
+      formattingCase.options
+    );
+    result.push({
+      name: formattingCase.name,
+      text: formattingCase.text,
+      options: formattingCase.options,
+      range: formattingCase.range ?? null,
+      category: formattingCase.category ?? 'parity',
+      edits: edits.map((edit) => ({
+        range: rangeFromLsp(edit.range),
+        newText: edit.newText,
+      })),
+    });
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Misc: `document.positionAt` / `offsetAt` reference pairs used by helpers.
 // ---------------------------------------------------------------------------
 
@@ -557,7 +1363,9 @@ function captureOffsets() {
 
 const reference = {
   meta: {
-    schema: 'monaco-html-language-reference/v1',
+    // v2 appends completion/hover/formatting plus the full language-facts data
+    // (tags/attributes/value sets/entities). Every v1 section is unchanged.
+    schema: 'monaco-html-language-reference/v2',
     capturedWith:
       `vscode-html-languageservice@${htmlServicePkg.version} (from monaco-editor ${checkoutPkg.version} node_modules)`,
     monacoCheckout:
@@ -577,16 +1385,25 @@ const reference = {
       'Folding range lines are 1-based inclusive; kinds are comment/region or null; rangeLimit is applied like HTMLFolding.limitRanges.',
       'Links are captured twice: with the VS Code server getDocumentContext resolution (file:///project/index.html in workspace file:///project) and with documentContext=null (the Monaco HTML worker passes null).',
       'Upstream HTML has no validation API: vscode-html-languageservice exports no doValidation and VS Code htmlMode.ts implements no doValidation. Dart validation is a documented extension.',
-      'Completion, hover, highlights, rename, selection ranges, formatting (js-beautify) and color providers are not part of this capture.',
+      'v2 data: tags/globalAttributes/valueSets are the default @vscode/web-custom-data provider contents (lib/umd/languageFacts/data/webCustomData.js); descriptions are stored in full (normalized to {kind,value}); entities are htmlEntities.entities in the module object-key order (that order is what shapes completion proposals).',
+      'Completion cases use a "|" cursor marker; positions are 1-based. They call doComplete (the entry Monaco htmlWorker.ts uses, i.e. without a fileSystemProvider, so no path completion and no completion participants).',
+      'Completion item documentation is stored as {type:"markup"|"string", length, hash} (FNV-1a/32 over UTF-16 code units) because the full markdown lives in the data section; hover contents store the full string. Upstream never sets sortText on HTML completion items, so every item records sortText: null.',
+      'Entity proposal items (2125 of them, appended after the provider items) are compacted: count/kind/insertTextFormat/textEditRange plus the documentation template and five doc samples. The full expected list is recovered from data.entities (order) plus its char.',
+      'Hover contents are MarkupContent(kind:"markdown") for tag/attribute/value documentation and a plain string for entity hovers (upstream does not wrap entity text when the client supports markdown).',
+      'Formatting cases record the upstream edits of vscode-html-languageservice.format (no embedded CSS/JS formatting: the Monaco htmlWorker.format call is a plain language-service format). category "parity" marks cases this port reproduces exactly; category "deviation" marks cases where js-beautify rewrites line structure or normalizes tokens (see the formatter file header).',
+      'Not captured: highlights, rename, selection ranges, linked editing, findMatchingTagPosition, doTagComplete/doQuoteComplete (VS Code-only entries; the Monaco worker exposes no such methods), document colors (upstream HTML has none).',
     ],
   },
-  data: captureData(),
+  data: { ...captureData(), ...captureDataV2() },
   offsets: captureOffsets(),
   scanner: captureScanner(),
   parser: captureParser(),
   symbols: captureSymbols(),
   folding: captureFolding(),
   links: captureLinks(),
+  completion: captureCompletion(),
+  hover: captureHover(),
+  formatting: captureFormatting(),
 };
 
 fs.writeFileSync(outFile, JSON.stringify(reference, null, 2) + '\n');
@@ -597,6 +1414,13 @@ const counts = {
   folding: reference.folding.length,
   links: reference.links.length,
   offsets: reference.offsets.length,
+  completion: reference.completion.length,
+  hover: reference.hover.length,
+  formatting: reference.formatting.length,
   voidElements: reference.data.voidElements.length,
+  tags: reference.data.tags.length,
+  globalAttributes: reference.data.globalAttributes.length,
+  valueSets: reference.data.valueSets.length,
+  entities: reference.data.entities.length,
 };
 console.log(`wrote ${outFile}`, counts);

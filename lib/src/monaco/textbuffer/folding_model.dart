@@ -21,9 +21,18 @@
 
 import 'decorations.dart';
 import 'document.dart';
-import 'interval_tree.dart'
-    show DecorationOptionsLike, TrackedRangeStickiness;
+import 'interval_tree.dart' show DecorationOptionsLike, TrackedRangeStickiness;
 import 'range.dart';
+
+/// Mirrors upstream `FoldingRangeKind` (the values a folding-range provider can
+/// attach to a range). The names match the upstream strings, so a
+/// `language/folding_range.dart` `FoldingRangeKind` maps onto this enum by
+/// index.
+///
+/// The enum lives here, next to the region it describes, because a fold range
+/// is view-model data: the `textbuffer` layer must not depend on the language
+/// feature layer.
+enum FoldingRegionKind { comment, imports, region }
 
 /// One folding region, in model coordinates.
 ///
@@ -34,6 +43,8 @@ class FoldingRegion {
     required this.startLine,
     required this.endLine,
     this.isCollapsed = false,
+    this.kind,
+    this.isManual = false,
   });
 
   /// First model line of the region; stays visible when collapsed.
@@ -44,21 +55,62 @@ class FoldingRegion {
 
   final bool isCollapsed;
 
+  /// Upstream `FoldingRangeKind`, when the range provider declared one.
+  ///
+  /// Drives `editor.foldAllBlockComments`, `editor.foldAllMarkerRegions`,
+  /// `editor.unfoldAllMarkerRegions` and `editor.toggleImportFold`.
+  final FoldingRegionKind? kind;
+
+  /// True for a range the user created (`editor.createFoldingRangeFromSelection`,
+  /// upstream `FoldSource.userDefined`).
+  ///
+  /// Manual ranges outlive a provider refresh (upstream `sanitizeAndMerge`: a
+  /// user-defined range wins over provider ranges it overlaps) and are the
+  /// only ranges `editor.removeManualFoldingRanges` removes.
+  final bool isManual;
+
   /// Whether this region hides anything at all. A one-line region is not a fold.
   bool get isFoldable => endLine > startLine;
+
+  /// Whether [line] is inside this region (upstream `containsLine`).
+  bool containsLine(int line) => startLine <= line && line <= endLine;
+
+  /// Whether this region is (or coincides with) [other]'s span (upstream
+  /// `containedBy`).
+  bool containedBy(FoldingRegion other) =>
+      other.startLine <= startLine && other.endLine >= endLine;
+
+  /// A copy with individual fields replaced.
+  FoldingRegion copyWith({
+    int? startLine,
+    int? endLine,
+    bool? isCollapsed,
+    FoldingRegionKind? kind,
+    bool? isManual,
+  }) => FoldingRegion(
+    startLine: startLine ?? this.startLine,
+    endLine: endLine ?? this.endLine,
+    isCollapsed: isCollapsed ?? this.isCollapsed,
+    kind: kind ?? this.kind,
+    isManual: isManual ?? this.isManual,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is FoldingRegion &&
       other.startLine == startLine &&
       other.endLine == endLine &&
-      other.isCollapsed == isCollapsed;
+      other.isCollapsed == isCollapsed &&
+      other.kind == kind &&
+      other.isManual == isManual;
 
   @override
-  int get hashCode => Object.hash(startLine, endLine, isCollapsed);
+  int get hashCode =>
+      Object.hash(startLine, endLine, isCollapsed, kind, isManual);
 
   @override
-  String toString() => 'FoldingRegion($startLine..$endLine'
+  String toString() =>
+      'FoldingRegion($startLine..$endLine'
       '${isCollapsed ? ', collapsed' : ''})';
 }
 
@@ -135,8 +187,10 @@ class FoldingModel {
         ),
     ];
 
-    final List<String> ids =
-        _document.deltaDecorations(const <String>[], specs);
+    final List<String> ids = _document.deltaDecorations(
+      const <String>[],
+      specs,
+    );
     _decorationIds = List<String>.unmodifiable(ids);
 
     // Restore the collapsed state. Matching is by start line, and `incoming` is ordered
@@ -157,14 +211,17 @@ class FoldingModel {
     for (final String id in _decorationIds) {
       final Range? range = _document.getDecorationRange(id);
       if (range == null) continue;
-      out.add(FoldingRegion(
-        startLine: range.startLineNumber,
-        endLine: range.endLineNumber,
-        isCollapsed: _collapsed[id] ?? false,
-      ));
+      out.add(
+        FoldingRegion(
+          startLine: range.startLineNumber,
+          endLine: range.endLineNumber,
+          isCollapsed: _collapsed[id] ?? false,
+        ),
+      );
     }
-    out.sort((FoldingRegion a, FoldingRegion b) =>
-        a.startLine.compareTo(b.startLine));
+    out.sort(
+      (FoldingRegion a, FoldingRegion b) => a.startLine.compareTo(b.startLine),
+    );
 
     _cache = out;
     return out;
@@ -172,9 +229,9 @@ class FoldingModel {
 
   /// Only the collapsed regions, which is what the view projection consumes.
   List<FoldingRegion> collapsedRegions() => <FoldingRegion>[
-        for (final FoldingRegion r in regions())
-          if (r.isCollapsed) r,
-      ];
+    for (final FoldingRegion r in regions())
+      if (r.isCollapsed) r,
+  ];
 
   /// Whether the region starting at [startLine] is collapsed.
   bool isCollapsed(int startLine) {

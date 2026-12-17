@@ -10,14 +10,20 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:semi_design_flutter/src/monaco/languages/html/html.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
-/// Loads the captured upstream reference JSON.
+Map<String, dynamic>? _cachedReference;
+
+/// Loads the captured upstream reference JSON (cached: the v2 reference is
+/// ~1.9 MB and the completion/hover/formatting tests look up many sections).
 Map<String, dynamic> loadUpstreamHtmlReference() {
-  final File file = File(
-    'test/monaco/languages/html/reference/upstream_html_reference.json',
-  );
-  return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  return _cachedReference ??= () {
+    final File file = File(
+      'test/monaco/languages/html/reference/upstream_html_reference.json',
+    );
+    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  }();
 }
 
 /// The named section of the reference (`offsets`, `scanner`, `parser`,
@@ -200,3 +206,164 @@ Map<String, dynamic> referenceData() =>
 /// The reference's `meta` section (capture provenance).
 Map<String, dynamic> referenceMeta() =>
     loadUpstreamHtmlReference()['meta'] as Map<String, dynamic>;
+
+// ---------------------------------------------------------------------------
+// v2: completion / hover / formatting helpers.
+// ---------------------------------------------------------------------------
+
+/// FNV-1a (32 bit) over UTF-16 code units; the capture script hashes long
+/// completion documentation with the same loop instead of storing it twice.
+///
+/// Matches JS `Math.imul(hash, 16777619) >>> 0` because the 64-bit Dart
+/// intermediate holds the exact product of two 32-bit operands.
+int fnv1a32(String value) {
+  int hash = 0x811c9dc5;
+  for (int i = 0; i < value.length; i++) {
+    hash = (hash ^ value.codeUnitAt(i)) & 0xFFFFFFFF;
+    hash = (hash * 16777619) & 0xFFFFFFFF;
+  }
+  return hash;
+}
+
+/// 1-based position from a reference `[line, column]` pair.
+Position referencePosition(List<dynamic> value) =>
+    Position(value[0] as int, value[1] as int);
+
+/// Completion options from the reference `options` object (upstream
+/// `settings`).
+HtmlCompletionOptions completionOptionsFromJson(Map<String, dynamic> json) {
+  HtmlAttributeDefaultValue attributeDefaultValue =
+      HtmlAttributeDefaultValue.doubleQuotes;
+  switch (json['attributeDefaultValue']) {
+    case 'singlequotes':
+      attributeDefaultValue = HtmlAttributeDefaultValue.singleQuotes;
+    case 'empty':
+      attributeDefaultValue = HtmlAttributeDefaultValue.empty;
+    case null:
+    case 'doublequotes':
+      break;
+  }
+  return HtmlCompletionOptions(
+    attributeDefaultValue: attributeDefaultValue,
+    hideAutoCompleteProposals: json['hideAutoCompleteProposals'] == true,
+    disabledProviderIds: <String>{
+      for (final Object? id
+          in (json['disabledProviders'] as List<dynamic>?) ??
+              const <dynamic>[])
+        id as String,
+    },
+  );
+}
+
+/// Hover documentation options from the reference `options` object (upstream
+/// `html.hover` settings).
+HtmlDocumentationOptions documentationOptionsFromJson(
+  Map<String, dynamic> json,
+) {
+  return HtmlDocumentationOptions(
+    documentation: json['documentation'] != false,
+    references: json['references'] != false,
+  );
+}
+
+/// `HtmlFormatOptions` from a reference `options` object (only the fields the
+/// conservative formatter honours are passed; the rest keep their defaults, as
+/// the capture passed `{tabSize, insertSpaces}` only).
+HtmlFormatOptions formatOptionsFromJson(Map<String, dynamic> json) {
+  return HtmlFormatOptions(
+    tabSize: (json['tabSize'] as int?) ?? 4,
+    insertSpaces: json['insertSpaces'] as bool? ?? false,
+    endWithNewline: json['endWithNewline'] as bool? ?? false,
+    indentEmptyLines: json['indentEmptyLines'] as bool? ?? false,
+    preserveNewLines: json['preserveNewLines'] as bool? ?? true,
+    wrapLineLength: (json['wrapLineLength'] as int?) ?? 120,
+    unformatted: _tagListOption(json['unformatted']),
+    contentUnformatted: _tagListOption(json['contentUnformatted']),
+  );
+}
+
+/// Upstream `getTagsFormatOption`: a comma separated string becomes a
+/// lower-cased/trimmed list; `null`/non-string keeps the caller's default.
+List<String>? _tagListOption(Object? value) {
+  if (value is! String) return null;
+  if (value.isEmpty) return const <String>[];
+  return value
+      .split(',')
+      .map((String tag) => tag.trim().toLowerCase())
+      .toList(growable: false);
+}
+
+/// `HtmlCompletionItem` -> capture-shaped JSON (documentation as
+/// `{type, kind?, length, hash}`, `sortText` always null upstream).
+Map<String, dynamic> completionItemToJson(HtmlCompletionItem item) {
+  final HtmlCompletionDocumentation? documentation = item.documentation;
+  final Map<String, dynamic> json = <String, dynamic>{
+    'label': item.label,
+    'kind': item.kind.lspValue,
+    'insertTextFormat': item.insertTextFormat?.lspValue,
+    'textEdit': <String, dynamic>{
+      'range': rangeList(item.textEdit.range),
+      'newText': item.textEdit.newText,
+    },
+    'documentation': documentation == null
+        ? null
+        : documentation.isPlainString
+        ? <String, dynamic>{
+            'type': 'string',
+            'length': documentation.value.length,
+            'hash': fnv1a32(documentation.value),
+          }
+        : <String, dynamic>{
+            'type': 'markup',
+            'kind': documentation.kind,
+            'length': documentation.value.length,
+            'hash': fnv1a32(documentation.value),
+          },
+    'sortText': item.sortText,
+  };
+  if (item.filterText != null) json['filterText'] = item.filterText;
+  if (item.command != null) {
+    json['command'] = <String, dynamic>{
+      'title': item.command!.title,
+      'command': item.command!.command,
+    };
+  }
+  return json;
+}
+
+/// `HtmlHover` -> capture-shaped JSON.
+Map<String, dynamic> hoverToJson(HtmlHover hover) {
+  final Map<String, dynamic> contents = hover.kind == HtmlHoverContentsKind.string
+      ? <String, dynamic>{'type': 'string', 'value': hover.value}
+      : <String, dynamic>{
+          'type': 'markup',
+          'kind': hover.kind == HtmlHoverContentsKind.markdown
+              ? 'markdown'
+              : 'plaintext',
+          'value': hover.value,
+        };
+  return <String, dynamic>{
+    'contents': contents,
+    'range': hover.range == null ? null : rangeList(hover.range!),
+  };
+}
+
+bool _isEntityCompletionItem(HtmlCompletionItem item) {
+  return item.documentation?.isPlainString == true &&
+      item.documentation!.value.startsWith('Character entity representing ');
+}
+
+/// The `HtmlCompletionList` items that are not character-entity proposals
+/// (upstream appends entity items after every provider item).
+List<HtmlCompletionItem> nonEntityCompletionItems(
+  HtmlCompletionList list,
+) {
+  return list.items.where((HtmlCompletionItem item) {
+    return !_isEntityCompletionItem(item);
+  }).toList(growable: false);
+}
+
+/// The character-entity completion proposals of [list] (the trailing group).
+List<HtmlCompletionItem> entityCompletionItems(HtmlCompletionList list) {
+  return list.items.where(_isEntityCompletionItem).toList(growable: false);
+}

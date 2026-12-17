@@ -9,11 +9,22 @@
 // `PlaceholderViewZone` overlay.
 //
 // Migration status: `SemiDiffEditor` uses this pane for the **side-by-side**
-// layout. The inline layout still renders through `DiffPane`'s display-document
-// renderer: upstream's inline view is the modified editor with deleted-code
-// *view zones* (`diffEditorViewZones.ts` + `inlineDiffDeletedCodeMargin.ts`),
-// which is a separate migration step (it needs the deleted-code margin/content
-// rendering). Both layouts share the same `DiffModel` and collapse state.
+// layout and for the revert affordances of the modified pane
+// (`features/revertButtonsFeature.ts` glyph-margin arrows /
+// `features/gutterFeature.ts` split-gutter toolbar). The inline layout still
+// renders through `DiffPane`'s display-document renderer: upstream's inline
+// view is the modified editor with deleted-code *view zones*
+// (`diffEditorViewZones.ts` + `inlineDiffDeletedCodeMargin.ts`). The port closes
+// the informational part — `experimental.useTrueInlineView`
+// (`diff_true_inline.dart`, `DiffModel.renderUnified`) renders the deleted text
+// inline inside the modified display row and skips the deleted-code row — but
+// keeps the display-document renderer, so the remaining gap is the *real*
+// inner-editor inline layout: the deleted-code view zone content/margin
+// (`inlineDiffDeletedCodeMargin`: deleted line numbers, `−` icons, hover
+// copy/lightbulb menu) and the `copySelection.ts` DOM copy handler (a
+// display-document deleted row is ordinary selectable display text, so copying
+// it already yields the original line text). Both layouts share the same
+// `DiffModel` and collapse state.
 //
 // This pane is the port's counterpart of one of those inner editors:
 //
@@ -34,7 +45,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
-    show PointerSignalEvent, PointerScrollEvent;
+    show
+        PointerExitEvent,
+        PointerHoverEvent,
+        PointerScrollEvent,
+        PointerSignalEvent;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, LogicalKeyboardKey, SystemMouseCursors;
 import 'package:flutter/widgets.dart';
@@ -43,8 +58,7 @@ import '../../controller/monaco_editor_controller.dart';
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
 import '../../editor_view/editor_scrollbar.dart';
-import '../../editor_view/layers/background_layer.dart'
-    show EditorLayerColors;
+import '../../editor_view/layers/background_layer.dart' show EditorLayerColors;
 import '../../editor_view/monaco_editor_view.dart';
 import '../../editor_view/syntax_highlighter.dart';
 import '../../editor_view/text_model.dart' show TextModel;
@@ -52,14 +66,35 @@ import '../../editor_view/view_layout.dart';
 import '../../editor_view/view_model.dart';
 import '../../editor_view/view_zones.dart';
 import '../../textbuffer/document.dart';
+import '../../textbuffer/range.dart';
+import '../../textbuffer/selection.dart' show Selection;
+import '../range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import 'diff_breadcrumbs.dart';
 import 'diff_collapsed_band.dart';
 import 'diff_editor_view_zones.dart';
+import 'diff_revert_feature.dart';
 import 'diff_theme.dart';
 import 'diff_view_model.dart';
 
 /// Matches Monaco's line-decorations margin: the `+` / `-` sign column.
 const double diffSignColumnWidth = 14;
+
+/// 1:1: `features/gutterFeature.ts` `const width = 35` — the split gutter that
+/// hosts the per-hunk / selection action toolbars.
+const double diffGutterMenuWidth = 35;
+
+/// Width the port reserves for the glyph margin column.
+///
+/// Upstream `components/diffEditorEditors.ts` sets
+/// `result.glyphMargin = renderSideBySide`; the glyph margin is one lane per
+/// line height and the port renders one lane (`revertButtonsFeature.ts` uses
+/// `GlyphMarginLane.Right`, which upstream paints inside the same glyph margin
+/// column).
+const double diffGlyphMarginWidth = 16;
+
+/// 1:1: the per-hunk toolbar height from `gutterFeature.ts`
+/// (`height: '20px', width: '34px'`).
+const double diffGutterToolbarHeight = 20;
 
 /// One side-by-side pane backed by an inner editor.
 class DiffEditorPane extends StatefulWidget {
@@ -90,6 +125,13 @@ class DiffEditorPane extends StatefulWidget {
     this.highlighter,
     this.sideLabel,
     this.onPreviewKeyEvent,
+    this.glyphMargin = false,
+    this.showRevertButtons = false,
+    this.showRevertGutterMenu = false,
+    this.mappings = const <DetailedLineRangeMapping>[],
+    this.onRevertHunk,
+    this.onRevertSelection,
+    this.onFocusChanged,
   });
 
   /// The inner editor's controller — the source of truth for selections, edits
@@ -151,6 +193,43 @@ class DiffEditorPane extends StatefulWidget {
   /// to the view as `onPreviewKeyEvent`, which runs before that dispatch.
   final KeyEventResult Function(KeyEvent event)? onPreviewKeyEvent;
 
+  /// Whether the pane reserves the glyph margin column.
+  ///
+  /// 1:1: `components/diffEditorEditors.ts` `_adjustOptionsForLeftHandSide`
+  /// (`result.glyphMargin = this._options.renderSideBySide.get()`): the
+  /// glyph-margin lane only exists in the side-by-side layout.
+  final bool glyphMargin;
+
+  /// `diffEditorOptions.ts` `shouldRenderOldRevertArrows`
+  /// (`renderMarginRevertIcon && renderSideBySide && !readOnly &&
+  /// !renderGutterMenu`): one revert arrow per hunk in the modified pane's
+  /// glyph margin (`features/revertButtonsFeature.ts`).
+  final bool showRevertButtons;
+
+  /// `diffEditor.renderGutterMenu` (`features/gutterFeature.ts`): the 35 px
+  /// split gutter with a `Revert` toolbar per hunk / selection.
+  final bool showRevertGutterMenu;
+
+  /// The diff mappings (`DiffState.mappings`), in modified coordinates.
+  ///
+  /// Only the modified pane receives them; the original pane keeps the empty
+  /// list.
+  final List<DetailedLineRangeMapping> mappings;
+
+  /// `RevertButton` hunk click → `DiffEditorWidget.revert(lineRangeMapping)`.
+  final void Function(DetailedLineRangeMapping mapping)? onRevertHunk;
+
+  /// Selection `RevertButton` click →
+  /// `DiffEditorWidget.revertRangeMappings(rangeMappings)`.
+  final void Function(List<RangeMapping> rangeMappings)? onRevertSelection;
+
+  /// Whether the pane (including the inner editor) currently has focus.
+  ///
+  /// `revertFocusedRangeMappings()` requires
+  /// `modifiedEditor.hasTextFocus()`; the diff widget forwards the modified
+  /// pane's state so its `diffEditor.revert` command handler can apply it.
+  final void Function(bool hasFocus)? onFocusChanged;
+
   @override
   State<DiffEditorPane> createState() => _DiffEditorPaneState();
 }
@@ -159,7 +238,8 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
   late ViewModel _viewModel;
   final ViewZoneController _zoneController = ViewZoneController();
 
-  String get _side => widget.sideLabel ?? (widget.isOriginal ? 'original' : 'modified');
+  String get _side =>
+      widget.sideLabel ?? (widget.isOriginal ? 'original' : 'modified');
 
   @override
   void initState() {
@@ -201,13 +281,15 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     // `modified.setHiddenAreas(regions.map(r => r.getHiddenModifiedRange()))`.
     // 1:1: `ViewModel.setHiddenAreas` hides the whole range (the first line
     // included), unlike a fold which keeps its head row.
-    _viewModel.setHiddenAreas(<({int startLineNumber, int endLineNumberExclusive})>[
-      for (final LineRange range in projection.hiddenRanges)
-        (
-          startLineNumber: range.startLineNumber,
-          endLineNumberExclusive: range.endLineNumberExclusive,
-        ),
-    ]);
+    _viewModel.setHiddenAreas(
+      <({int startLineNumber, int endLineNumberExclusive})>[
+        for (final LineRange range in projection.hiddenRanges)
+          (
+            startLineNumber: range.startLineNumber,
+            endLineNumberExclusive: range.endLineNumberExclusive,
+          ),
+      ],
+    );
     _zoneController.setZones(<ViewZoneSpec>[
       for (final DiffSpacerZone spacer in projection.spacers)
         ViewZoneSpec(
@@ -218,9 +300,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
           hitPolicy: ViewZoneHitPolicy.capture,
           kind: ViewZoneKind.diffSpacer,
           builder: (BuildContext context) => _DiffSpacerPlaceholder(
-            key: ValueKey<String>(
-              'diff-spacer-$_side-${spacer.changeIndex}',
-            ),
+            key: ValueKey<String>('diff-spacer-$_side-${spacer.changeIndex}'),
             color: widget.theme.diagonalFill,
           ),
         ),
@@ -252,11 +332,13 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     final List<DiffBandZone> bands = widget.projection.bands;
     if (bands.isEmpty) return const SizedBox.shrink();
     final Map<String, DiffBandZone> byZoneId = <String, DiffBandZone>{
-      for (final DiffBandZone zone in bands)
-        'band-${zone.band.expandId}': zone,
+      for (final DiffBandZone zone in bands) 'band-${zone.band.expandId}': zone,
     };
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[_zoneController, widget.scroll]),
+      listenable: Listenable.merge(<Listenable>[
+        _zoneController,
+        widget.scroll,
+      ]),
       builder: (BuildContext context, Widget? child) {
         return LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
@@ -307,6 +389,374 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     onBreadcrumbTap: widget.onBreadcrumbTap,
   );
 
+  /// Model line under the pointer in the split gutter (0-based hover state).
+  int? _hoveredModifiedLine;
+
+  /// 1:1: `revertButtonsFeature.ts` `_selectedDiffs` for the current selections.
+  List<DiffSelectedHunk> _selectedDiffs() {
+    if (widget.mappings.isEmpty) return const <DiffSelectedHunk>[];
+    return computeSelectedDiffHunks(
+      mappings: widget.mappings,
+      selections: <Range>[
+        for (final selection in widget.controller.selections)
+          selection.getRange(),
+      ],
+    );
+  }
+
+  ViewLayout _layoutFor(double viewportHeight) => ViewLayout.compute(
+    metrics: widget.metrics,
+    viewModel: _viewModel,
+    scrollTop: widget.scroll.scrollTop,
+    viewportHeight: viewportHeight,
+    viewZoneController: _zoneController,
+  );
+
+  /// Top of [height]-tall widget centred on the row of [modelLine], in pane
+  /// coordinates; `null` when the line is outside the viewport.
+  double? _topForModelLine(
+    ViewLayout layout,
+    int modelLine,
+    double viewportHeight, {
+    required double height,
+  }) {
+    final int viewLine = _viewModel.modelToViewLine(modelLine);
+    final double top =
+        layout.lineTop(viewLine) -
+        widget.scroll.scrollTop +
+        (layout.lineHeightFor(viewLine) - height) / 2;
+    if (top + height < 0 || top > viewportHeight) return null;
+    return top.clamp(0, math.max(0, viewportHeight - height));
+  }
+
+  /// Top of the toolbar for [range], centred on the range's visible slice.
+  ///
+  /// 1:1-ish with `DiffToolBar.layout` (`gutterFeature.ts`): the toolbar is
+  /// centred between the item's edges, then clipped into the viewport and the
+  /// item range so it never leaves the hunk it belongs to.
+  double? _toolbarTop(
+    ViewLayout layout,
+    LineRange range,
+    double viewportHeight,
+  ) {
+    final int startView = _viewModel.modelToViewLine(range.startLineNumber);
+    final int endView = range.isEmpty
+        ? startView
+        : _viewModel.modelToViewLine(range.endLineNumberExclusive - 1);
+    final double contentTop = layout.lineTop(startView);
+    final double contentBottom = layout.lineBottom(endView);
+    final double viewTop = math.max(contentTop, widget.scroll.scrollTop);
+    final double viewBottom = math.min(
+      contentBottom,
+      widget.scroll.scrollTop + viewportHeight,
+    );
+    if (viewBottom - viewTop < diffGutterToolbarHeight) return null;
+    final double minTop = viewTop - widget.scroll.scrollTop;
+    final double maxTop =
+        viewBottom - widget.scroll.scrollTop - diffGutterToolbarHeight;
+    final double middle =
+        (viewTop + viewBottom) / 2 -
+        widget.scroll.scrollTop -
+        diffGutterToolbarHeight / 2;
+    if (maxTop <= minTop) return minTop;
+    return middle.clamp(minTop, maxTop);
+  }
+
+  /// `features/revertButtonsFeature.ts`: the glyph-margin revert arrows.
+  ///
+  /// Upstream adds a `RevertButton` glyph widget for each mapping with a
+  /// non-empty modified range and inner changes (`canRevertHunkAtMapping`), plus
+  /// one "Revert Selected Changes" button at the last selection's line while the
+  /// selection intersects mappings (`selectedDiffs.flatMap(d => d.rangeMappings)`
+  /// is the payload).
+  Widget _buildRevertGlyphMargin() {
+    // `shouldRenderOldRevertArrows`: without it the glyph margin lane exists
+    // (`result.glyphMargin = renderSideBySide`) but carries no buttons.
+    if (!widget.showRevertButtons) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return ListenableBuilder(
+          listenable: Listenable.merge(<Listenable>[
+            widget.scroll,
+            _zoneController,
+          ]),
+          builder: (BuildContext context, Widget? child) {
+            final ViewLayout layout = _layoutFor(constraints.maxHeight);
+            final double viewportHeight = constraints.maxHeight;
+            final List<DiffSelectedHunk> selected = _selectedDiffs();
+            final List<Widget> buttons = <Widget>[];
+            if (selected.isNotEmpty) {
+              final List<Selection> selections = widget.controller.selections;
+              final int line = selections.isEmpty
+                  ? 1
+                  : selections.last.positionLineNumber;
+              final double? top = _topForModelLine(
+                layout,
+                line,
+                viewportHeight,
+                height: diffGlyphMarginWidth,
+              );
+              if (top != null) {
+                buttons.add(
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: top,
+                    height: diffGlyphMarginWidth,
+                    child: _buildRevertGlyphButton(
+                      key: const ValueKey<String>('diff-revert-selection'),
+                      label: 'Revert Selected Changes',
+                      onPressed: () {
+                        widget.onRevertSelection?.call(<RangeMapping>[
+                          for (final DiffSelectedHunk hunk in selected)
+                            ...hunk.rangeMappings,
+                        ]);
+                      },
+                    ),
+                  ),
+                );
+              }
+            }
+            for (final DetailedLineRangeMapping mapping in revertHunkMappings(
+              mappings: widget.mappings,
+              selectedDiffs: selected,
+            )) {
+              final double? top = _topForModelLine(
+                layout,
+                mapping.modified.startLineNumber,
+                viewportHeight,
+                height: diffGlyphMarginWidth,
+              );
+              if (top == null) continue;
+              buttons.add(
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: top,
+                  height: diffGlyphMarginWidth,
+                  child: _buildRevertGlyphButton(
+                    key: ValueKey<String>(
+                      'diff-revert-hunk-'
+                      '${mapping.modified.startLineNumber}',
+                    ),
+                    label: 'Revert Change',
+                    onPressed: () => widget.onRevertHunk?.call(mapping),
+                  ),
+                ),
+              );
+            }
+            return Stack(children: buttons);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildRevertGlyphButton({
+    required Key key,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: GestureDetector(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: CustomPaint(
+            painter: _DiffRevertArrowPainter(
+              widget.theme.unchangedRegionForeground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// `features/gutterFeature.ts`: the 35 px split gutter with a `Revert`
+  /// toolbar for the selected diffs, the hunk under the cursor and the hunk
+  /// under the pointer.
+  ///
+  /// Upstream sizes the gutter by the available menu actions and marks the
+  /// selection + cursor items `showAlways` (the others fade in on hover). The
+  /// port has no workbench menu service, so `Revert` is the built-in action and
+  /// the cursor/selection/hovered items are the ones rendered.
+  Widget _buildRevertGutterMenu() {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return ListenableBuilder(
+          listenable: Listenable.merge(<Listenable>[
+            widget.scroll,
+            _zoneController,
+          ]),
+          builder: (BuildContext context, Widget? child) {
+            final ViewLayout layout = _layoutFor(constraints.maxHeight);
+            final double viewportHeight = constraints.maxHeight;
+            final List<DiffSelectedHunk> selected = _selectedDiffs();
+            final int cursorLine =
+                widget.controller.primarySelection.positionLineNumber;
+            final DetailedLineRangeMapping? current = mappingAtModifiedLine(
+              mappings: widget.mappings,
+              modifiedLineNumber: cursorLine,
+            );
+            final int? hoveredLine = _hoveredModifiedLine;
+            final DetailedLineRangeMapping? hovered = hoveredLine == null
+                ? null
+                : mappingAtModifiedLine(
+                    mappings: widget.mappings,
+                    modifiedLineNumber: hoveredLine,
+                  );
+            final List<({DetailedLineRangeMapping mapping, bool selection})>
+            toolbars = <({DetailedLineRangeMapping mapping, bool selection})>[];
+            if (selected.isNotEmpty) {
+              toolbars.add((
+                mapping: DetailedLineRangeMapping.fromRangeMappings(
+                  <RangeMapping>[
+                    for (final DiffSelectedHunk hunk in selected)
+                      ...hunk.rangeMappings,
+                  ],
+                ),
+                selection: true,
+              ));
+            }
+            final Set<DetailedLineRangeMapping> already =
+                <DetailedLineRangeMapping>{
+                  for (final ({
+                        DetailedLineRangeMapping mapping,
+                        bool selection,
+                      })
+                      toolbar
+                      in toolbars)
+                    toolbar.mapping,
+                  for (final DiffSelectedHunk hunk in selected) hunk.mapping,
+                };
+            for (final DetailedLineRangeMapping? mapping
+                in <DetailedLineRangeMapping?>[current, hovered]) {
+              if (mapping == null || already.contains(mapping)) continue;
+              already.add(mapping);
+              toolbars.add((mapping: mapping, selection: false));
+            }
+            final List<Widget> children = <Widget>[
+              // `style.css` `.gutterItem .background`: a 2 px separator line
+              // down the middle of the gutter item.
+              for (final ({DetailedLineRangeMapping mapping, bool selection})
+                  toolbar
+                  in toolbars)
+                if (_toolbarTop(
+                      layout,
+                      toolbar.mapping.modified,
+                      viewportHeight,
+                    )
+                    case final double top)
+                  Positioned(
+                    left: diffGutterMenuWidth / 2,
+                    top: top,
+                    height: diffGutterToolbarHeight,
+                    child: IgnorePointer(
+                      child: Container(width: 2, color: widget.theme.border),
+                    ),
+                  ),
+              for (final ({DetailedLineRangeMapping mapping, bool selection})
+                  toolbar
+                  in toolbars)
+                if (_toolbarTop(
+                      layout,
+                      toolbar.mapping.modified,
+                      viewportHeight,
+                    )
+                    case final double top)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: top,
+                    height: diffGutterToolbarHeight,
+                    child: _buildRevertGutterToolbar(
+                      key: ValueKey<String>(
+                        toolbar.selection
+                            ? 'diff-gutter-revert-selection'
+                            : 'diff-gutter-revert-'
+                                  '${toolbar.mapping.modified.startLineNumber}',
+                      ),
+                      label: toolbar.selection
+                          ? 'Revert Selected Changes'
+                          : 'Revert Change',
+                      onPressed: () {
+                        if (toolbar.selection) {
+                          widget.onRevertSelection?.call(<RangeMapping>[
+                            for (final DiffSelectedHunk hunk in selected)
+                              ...hunk.rangeMappings,
+                          ]);
+                        } else {
+                          widget.onRevertHunk?.call(toolbar.mapping);
+                        }
+                      },
+                    ),
+                  ),
+            ];
+            return MouseRegion(
+              onHover: (PointerHoverEvent event) {
+                final int viewLine = layout.lineNumberAtVerticalOffset(
+                  event.localPosition.dy,
+                );
+                final int modelLine = _viewModel.getModelLineNumber(viewLine);
+                if (modelLine != _hoveredModifiedLine) {
+                  setState(() => _hoveredModifiedLine = modelLine);
+                }
+              },
+              onExit: (PointerExitEvent event) {
+                if (_hoveredModifiedLine != null) {
+                  setState(() => _hoveredModifiedLine = null);
+                }
+              },
+              child: Stack(children: children),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildRevertGutterToolbar({
+    required Key key,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return Center(
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        onTap: onPressed,
+        child: GestureDetector(
+          key: key,
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Container(
+              width: 34,
+              height: diffGutterToolbarHeight,
+              decoration: BoxDecoration(
+                color: widget.theme.unchangedRegionBackground,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: CustomPaint(
+                painter: _DiffRevertArrowPainter(
+                  widget.theme.unchangedRegionForeground,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
     final Set<LogicalKeyboardKey> pressed =
@@ -330,7 +780,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
       // `hasFocus` includes descendants, so this fires when the caret enters or
       // leaves the pane.
       canRequestFocus: false,
-      onFocusChange: (_) => setState(() {}),
+      onFocusChange: (bool hasFocus) {
+        widget.onFocusChanged?.call(hasFocus);
+        setState(() {});
+      },
       child: Listener(
         // Catches the wheel over the margin, the bands and the scrollbars, which
         // absorb the hit test before the content's own listener.
@@ -341,6 +794,20 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  // `features/gutterFeature.ts`: the split-view gutter sits
+                  // immediately left of the modified editor (upstream
+                  // `modifiedLeft = sashLeft`, `gutterLeft = sashLeft - width`).
+                  if (widget.showRevertGutterMenu &&
+                      widget.onRevertHunk != null)
+                    SizedBox(
+                      width: diffGutterMenuWidth,
+                      child: _buildRevertGutterMenu(),
+                    ),
+                  if (widget.glyphMargin)
+                    SizedBox(
+                      width: diffGlyphMarginWidth,
+                      child: _buildRevertGlyphMargin(),
+                    ),
                   if (widget.showLineNumbers)
                     SizedBox(
                       width: widget.gutterWidth,
@@ -390,9 +857,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                 ],
               ),
             ),
-            Positioned.fill(
-              child: _buildBands(),
-            ),
+            Positioned.fill(child: _buildBands()),
             if (widget.showScrollbars)
               Positioned.fill(
                 child: ClipRect(
@@ -726,3 +1191,34 @@ double diffScrollOffsetForModelLine({
 
 /// Kept for the widget's mouse cursor over the diff surface.
 const MouseCursor diffPaneTextCursor = SystemMouseCursors.text;
+
+/// The glyph of `RevertButton` (`features/revertButtonsFeature.ts`:
+/// `renderIcon(Codicon.arrowRight)`): a right arrow drawn with strokes.
+class _DiffRevertArrowPainter extends CustomPainter {
+  const _DiffRevertArrowPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final double w = size.width;
+    final double h = size.height;
+    final Paint stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawLine(Offset(w * 0.18, h / 2), Offset(w * 0.78, h / 2), stroke);
+    final Path head = Path()
+      ..moveTo(w * 0.55, h * 0.26)
+      ..lineTo(w * 0.8, h / 2)
+      ..lineTo(w * 0.55, h * 0.74);
+    canvas.drawPath(head, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_DiffRevertArrowPainter oldDelegate) =>
+      oldDelegate.color != color;
+}

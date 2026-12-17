@@ -21,6 +21,7 @@ import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../diff.dart';
 import 'diff_editor_options.dart' show DiffAlgorithm;
+import 'diff_text.dart' show diffTextInRange;
 import 'diff_true_inline.dart' show allowsTrueInlineDiffRendering;
 import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';
@@ -269,16 +270,17 @@ class DiffModel {
     int maxComputationTimeMs = 5000,
     DiffAlgorithm diffAlgorithm = DiffAlgorithm.advanced,
   }) {
-    final LinesDiff diff = LinesDiffComputers.resolve(diffAlgorithm).computeDiff(
-      originalLines,
-      modifiedLines,
-      ILinesDiffComputerOptions(
-        ignoreTrimWhitespace: ignoreTrimWhitespace,
-        maxComputationTimeMs: maxComputationTimeMs,
-        computeMoves: false,
-        extendToSubwords: false,
-      ),
-    );
+    final LinesDiff diff = LinesDiffComputers.resolve(diffAlgorithm)
+        .computeDiff(
+          originalLines,
+          modifiedLines,
+          ILinesDiffComputerOptions(
+            ignoreTrimWhitespace: ignoreTrimWhitespace,
+            maxComputationTimeMs: maxComputationTimeMs,
+            computeMoves: false,
+            extendToSubwords: false,
+          ),
+        );
 
     final List<DiffRow> rows = <DiffRow>[];
     int original = 1;
@@ -636,6 +638,8 @@ class DiffModel {
         <int, _TrueInlineLineText>{};
     final List<bool> inlineChange = List<bool>.filled(changes.length, false);
     if (useTrueInlineView) {
+      final Map<int, List<_InlineDeletedChunk>> chunksByModifiedLine =
+          <int, List<_InlineDeletedChunk>>{};
       for (int index = 0; index < changes.length; index++) {
         final DetailedLineRangeMapping change = changes[index];
         if (!allowsTrueInlineDiffRendering(change)) continue;
@@ -650,32 +654,35 @@ class DiffModel {
         // `diffEditorDecorations.ts` only emits the `deleted-text` decoration
         // in the both-sides-non-empty branch; pure insertions/deletions keep
         // the whole-line decorations (and their paint disappears with the
-        // skipped deleted rows, exactly like upstream's hidden original pane).
+        // skipped deleted rows, like upstream's hidden original pane).
         if (change.original.isEmpty || change.modified.isEmpty) continue;
-        final List<_InlineDeletedChunk> chunks =
-            <_InlineDeletedChunk>[
-              for (final RangeMapping mapping
-                  in change.innerChanges ?? const <RangeMapping>[])
-                if (_valueInRange(originalSource, mapping.originalRange)
-                    case final String deleted when deleted.isNotEmpty)
-                  _InlineDeletedChunk(
-                    column: mapping.modifiedRange.startColumn,
-                    text: deleted,
-                  ),
-            ];
-        for (final _InlineDeletedChunk chunk in chunks) {
-          final int line = _modifiedLineOfChunk(change, chunk);
-          inlineTextByModifiedLine.putIfAbsent(
-            line,
-            () => _TrueInlineLineText(
-              modifiedSource[line - 1],
-              chunksForLine: <_InlineDeletedChunk>[
-                for (final _InlineDeletedChunk other in chunks)
-                  if (_modifiedLineOfChunk(change, other) == line) other,
-              ],
-            ),
+        for (final RangeMapping mapping
+            in change.innerChanges ?? const <RangeMapping>[]) {
+          final String deleted = diffTextInRange(
+            originalSource,
+            mapping.originalRange,
           );
+          if (deleted.isEmpty) continue;
+          chunksByModifiedLine
+              .putIfAbsent(mapping.modifiedRange.startLineNumber, () {
+                return <_InlineDeletedChunk>[];
+              })
+              .add(
+                _InlineDeletedChunk(
+                  column: mapping.modifiedRange.startColumn,
+                  text: deleted,
+                ),
+              );
         }
+      }
+      for (final MapEntry<int, List<_InlineDeletedChunk>> entry
+          in chunksByModifiedLine.entries) {
+        final int line = entry.key;
+        if (line < 1 || line > modifiedSource.length) continue;
+        inlineTextByModifiedLine[line] = _TrueInlineLineText(
+          modifiedSource[line - 1],
+          chunks: entry.value,
+        );
       }
     }
 
@@ -712,7 +719,10 @@ class DiffModel {
       if (row.originalLine != null) {
         text.add(originalSource[row.originalLine! - 1]);
       } else if (row.modifiedLine != null) {
-        text.add(modifiedSource[row.modifiedLine! - 1]);
+        text.add(
+          inlineTextByModifiedLine[row.modifiedLine!]?.text ??
+              modifiedSource[row.modifiedLine! - 1],
+        );
       } else {
         text.add('');
       }
@@ -738,7 +748,14 @@ class DiffModel {
     }
 
     final List<EditorDecoration> decorations = <EditorDecoration>[];
-    for (final DetailedLineRangeMapping change in changes) {
+    int Function(int line, int column)? inlineColumnShift;
+    if (inlineTextByModifiedLine.isNotEmpty) {
+      inlineColumnShift = (int line, int column) =>
+          inlineTextByModifiedLine[line]?.shift(column) ?? 0;
+    }
+    for (int changeIndex = 0; changeIndex < changes.length; changeIndex++) {
+      final DetailedLineRangeMapping change = changes[changeIndex];
+      final bool useInlineDiff = inlineChange[changeIndex];
       if (change.original.length > 0) {
         final int start =
             originalToDisplay[change.original.startLineNumber] ?? 0;
@@ -778,6 +795,7 @@ class DiffModel {
             change.modified,
             theme.insertedTextBorder,
             decorations,
+            columnShift: useInlineDiff ? inlineColumnShift : null,
           );
         }
       }
@@ -799,7 +817,36 @@ class DiffModel {
           theme.insertedText,
           theme.insertedTextBorder,
           decorations,
-          showEmptyDecorations: showEmptyDecorations,
+          // 1:1: `diffEditorDecorations.ts` only paints the empty-range marker
+          // while `!useInlineDiff`.
+          showEmptyDecorations: showEmptyDecorations && !useInlineDiff,
+          columnShift: useInlineDiff ? inlineColumnShift : null,
+        );
+      }
+    }
+
+    // The injected deleted text of the true-inline rendering carries the
+    // upstream `inline-deleted-text` background (`diffEditorDecorations.ts`:
+    // `inlineClassName: 'inline-deleted-text'`, whose stylesheet rule is
+    // `background-color: diffEditor.removedTextBackground` plus
+    // `text-decoration: line-through` — the fill is painted, the strike-through
+    // is the documented deviation above).
+    for (final MapEntry<int, _TrueInlineLineText> entry
+        in inlineTextByModifiedLine.entries) {
+      final int? displayLine = modifiedToDisplay[entry.key];
+      if (displayLine == null) continue;
+      for (final ({int startColumn, int endColumn}) segment
+          in entry.value.removedSegments) {
+        decorations.add(
+          EditorDecoration.inline(
+            range: Range(
+              displayLine,
+              segment.startColumn,
+              displayLine,
+              segment.endColumn,
+            ),
+            color: theme.removedText,
+          ),
         );
       }
     }
@@ -821,6 +868,7 @@ class DiffModel {
     Color? borderColor,
     List<EditorDecoration> out, {
     bool showEmptyDecorations = true,
+    int Function(int line, int column)? columnShift,
   }) {
     // 1:1: `components/diffEditorDecorations.ts` picks the empty-decoration
     // options for an empty inner range:
@@ -869,14 +917,20 @@ class DiffModel {
       if (displayLine == null) continue;
 
       final int max = source[line - 1].length + 1;
-      final int start = math.min(
+      final int startColumn = math.min(
         math.max(line == startLine ? range.startColumn : 1, 1),
         max,
       );
-      final int end = math.min(
+      final int endColumn = math.min(
         math.max(line == endLine ? range.endColumn : max, 1),
         max,
       );
+      // `useTrueInlineView`: the deleted text injected before this range shifts
+      // its display columns (upstream places the `before` content in front of
+      // `i.modifiedRange`, so the modified text moves right).
+      final int shift = columnShift?.call(line, startColumn) ?? 0;
+      final int start = startColumn + shift;
+      final int end = endColumn + shift;
       if (end <= start) continue;
 
       out.add(
@@ -912,8 +966,9 @@ class DiffModel {
     Map<int, int> lineToDisplay,
     LineRange range,
     Color? borderColor,
-    List<EditorDecoration> out,
-  ) {
+    List<EditorDecoration> out, {
+    int Function(int line, int column)? columnShift,
+  }) {
     if (borderColor == null) return;
     for (
       int modelLine = range.startLineNumber;
@@ -924,7 +979,9 @@ class DiffModel {
       if (displayLine == null) continue;
       // A whole-line range's end column is exclusive; an empty line has
       // `lineMaxColumn == 1`, so use 2 to keep a visible 1-character outline.
-      final int endColumn = math.max(2, source[modelLine - 1].length + 1);
+      final int rawEndColumn = math.max(2, source[modelLine - 1].length + 1);
+      final int endColumn =
+          rawEndColumn + (columnShift?.call(modelLine, rawEndColumn) ?? 0);
       out.add(
         EditorDecoration.bracketMatch(
           range: Range(displayLine, 1, displayLine, endColumn),
@@ -1163,4 +1220,84 @@ class _CollapsedDisplay {
 
   final List<DiffRow> rows;
   final List<DiffCollapsedBand> bands;
+}
+
+/// One deleted-text chunk of the true-inline rendering.
+///
+/// 1:1: `diffEditorDecorations.ts` pushes a `deleted-text` decoration per inner
+/// change: `before: { content: model.original.getValueInRange(i.originalRange) }`
+/// attached at `i.modifiedRange`. The chunk's [column] is that range's start
+/// column on the modified line, i.e. the display column the deleted text is
+/// inserted *before*.
+class _InlineDeletedChunk {
+  const _InlineDeletedChunk({required this.column, required this.text});
+
+  final int column;
+  final String text;
+}
+
+/// The true-inline rendering of one modified model line: the line text with
+/// the deleted chunks injected, the injected display segments (painted with the
+/// `inline-deleted-text` background) and the column mapping used to shift the
+/// ordinary inserted-text decorations.
+class _TrueInlineLineText {
+  _TrueInlineLineText(
+    this.modifiedLineText, {
+    required List<_InlineDeletedChunk> chunks,
+  }) {
+    final List<_InlineDeletedChunk> ordered =
+        List<_InlineDeletedChunk>.of(chunks)..sort(
+          (_InlineDeletedChunk a, _InlineDeletedChunk b) =>
+              a.column.compareTo(b.column),
+        );
+    final String source = modifiedLineText;
+    final StringBuffer buffer = StringBuffer();
+    int sourceCursor = 0;
+    int injected = 0;
+    for (final _InlineDeletedChunk chunk in ordered) {
+      final int column = math.min(math.max(chunk.column - 1, 0), source.length);
+      if (column > sourceCursor) {
+        buffer.write(source.substring(sourceCursor, column));
+        sourceCursor = column;
+      }
+      final int startColumn = sourceCursor + injected + 1;
+      buffer.write(chunk.text);
+      injected += chunk.text.length;
+      _chunkLengths.add((column: chunk.column, length: chunk.text.length));
+      _removedSegments.add((
+        startColumn: startColumn,
+        endColumn: startColumn + chunk.text.length,
+      ));
+    }
+    buffer.write(source.substring(sourceCursor));
+    text = buffer.toString();
+  }
+
+  /// The display-row text: modified source with the deleted chunks injected.
+  late final String text;
+
+  /// The injected chunks' display column ranges (1-based, end exclusive).
+  final List<({int startColumn, int endColumn})> _removedSegments =
+      <({int startColumn, int endColumn})>[];
+
+  /// `(modelColumn, length)` for every injected chunk, used by [shift].
+  final List<({int column, int length})> _chunkLengths =
+      <({int column, int length})>[];
+
+  /// The original (injected) modified line text.
+  final String modifiedLineText;
+
+  /// Display columns of the injected deleted chunks.
+  List<({int startColumn, int endColumn})> get removedSegments =>
+      _removedSegments;
+
+  /// How many characters the display text is shifted at [column]: the total
+  /// length of every chunk injected at or before that model column.
+  int shift(int column) {
+    int total = 0;
+    for (final ({int column, int length}) chunk in _chunkLengths) {
+      if (chunk.column <= column) total += chunk.length;
+    }
+    return total;
+  }
 }
