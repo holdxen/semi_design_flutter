@@ -5,11 +5,30 @@
 // file. Providers are selected through a LanguageFeatureRegistry and all
 // matching providers are consulted (Monaco merges completion lists), with a
 // failing provider skipped rather than taking down the whole request.
+//
+// The merge mirrors upstream `provideSuggestionItems` in
+// `contrib/suggest/browser/suggest.ts`:
+//  * items of provider lists are concatenated in provider priority order;
+//  * the snippet kind is dropped when `editor.suggest.showSnippets` is false
+//    or `editor.snippetSuggestions` is `none` (`kindFilter`);
+//  * word-based suggestions from the current document are appended when
+//    `editor.wordBasedSuggestions` asks for them (upstream
+//    `WordBasedCompletionItemProvider` in `browser/services/editorWorkerService.ts`);
+//  * the resulting list is sorted by `sortText`, then label, then kind — with
+//    snippet items moved to the top/bottom when `editor.snippetSuggestions` is
+//    `top`/`bottom` (`getSuggestionComparator`).
+// Filtering *scores* stay in the suggest widget, which is where upstream's
+// `CompletionModel` scores against the word typed so far.
+import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'document_highlight.dart' show WordAtPosition, defaultWordPattern;
 import 'language_features.dart';
+
+// `wordBasedSuggestions` suggestion limit (`$textualSuggest`).
+const int _wordBasedSuggestionsLimit = 10000;
 
 enum CompletionItemKind {
   text,
@@ -48,6 +67,7 @@ class CompletionItem {
     this.filterText,
     this.commitCharacters = const <String>[],
     this.range,
+    this.preselect = false,
   });
 
   final String label;
@@ -59,6 +79,15 @@ class CompletionItem {
   final String? filterText;
   final List<String> commitCharacters;
   final Range? range;
+
+  /// `CompletionItem.preselect`: when true the item is pre-selected (among the
+  /// top-scored items) while the suggest list shows
+  /// (`Memory.select` in `contrib/suggest/browser/suggestMemory.ts`).
+  final bool preselect;
+
+  /// `sortText ?? label`: the sort key upstream fills in for every item
+  /// (`provideSuggestionItems`).
+  String get effectiveSortText => sortText ?? label;
 }
 
 class CompletionList {
@@ -66,6 +95,13 @@ class CompletionList {
 
   final List<CompletionItem> items;
   final bool isIncomplete;
+}
+
+/// `CompletionTriggerKind` (`common/languages.ts`).
+enum CompletionTriggerKind {
+  invoke,
+  triggerCharacter,
+  triggerForIncompleteCompletions,
 }
 
 abstract interface class CompletionProvider {
@@ -82,6 +118,7 @@ abstract interface class CompletionTriggerCharacterProvider {
   Set<String> get triggerCharacters;
 }
 
+/// Merges completion providers exactly like upstream `provideSuggestionItems`.
 class CompletionService {
   CompletionService([LanguageFeatureRegistry<CompletionProvider>? registry])
     : registry = registry ?? LanguageFeatureRegistry<CompletionProvider>();
@@ -92,9 +129,11 @@ class CompletionService {
     required MonacoEditorController controller,
     required Position position,
     CancellationToken? token,
+    bool inlineCompletionsAvailable = false,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
+    final MonacoEditorOptions options = controller.options;
     final List<CompletionItem> items = <CompletionItem>[];
     bool incomplete = false;
     for (final CompletionProvider provider in registry.providersFor(
@@ -114,7 +153,138 @@ class CompletionService {
         continue;
       }
     }
-    if (items.isEmpty) return null;
-    return CompletionList(items: items, isIncomplete: incomplete);
+    // `kindFilter`: no snippet suggestions when snippets are hidden or when
+    // `snippetSuggestions` is `none` (the snippet provider would not even be
+    // asked upstream; items returned by other providers are filtered here).
+    final bool snippetsAllowed =
+        options.suggest.showSnippets &&
+        options.snippetSuggestions != MonacoSnippetSuggestions.none;
+    final List<CompletionItem> filtered = <CompletionItem>[
+      for (final CompletionItem item in items)
+        if (snippetsAllowed || item.kind != CompletionItemKind.snippet) item,
+    ];
+    final List<CompletionItem> words = _wordBasedSuggestions(
+      controller: controller,
+      position: position,
+      options: options,
+      inlineCompletionsAvailable: inlineCompletionsAvailable,
+    );
+    final List<CompletionItem> merged = <CompletionItem>[...filtered, ...words];
+    if (merged.isEmpty) return null;
+    final List<CompletionItem> sorted = merged.toList(growable: false)
+      ..sort(_comparator(options.snippetSuggestions));
+    return CompletionList(items: sorted, isIncomplete: incomplete);
+  }
+
+  /// `getSuggestionComparator(snippetSortOrder)` followed by upstream
+  /// `defaultComparator`: snippet items first/last for `top`/`bottom`, then
+  /// `(sortText, label, kind)`.
+  static Comparator<CompletionItem> _comparator(
+    MonacoSnippetSuggestions snippetSortOrder,
+  ) =>
+      (CompletionItem a, CompletionItem b) {
+        if (snippetSortOrder == MonacoSnippetSuggestions.top ||
+            snippetSortOrder == MonacoSnippetSuggestions.bottom) {
+          final bool aSnippet = a.kind == CompletionItemKind.snippet;
+          final bool bSnippet = b.kind == CompletionItemKind.snippet;
+          if (aSnippet != bSnippet) {
+            if (snippetSortOrder == MonacoSnippetSuggestions.top) {
+              return aSnippet ? -1 : 1;
+            }
+            return aSnippet ? 1 : -1;
+          }
+        }
+        return defaultCompletionItemComparator(a, b);
+      };
+
+  /// `defaultComparator` in `contrib/suggest/browser/suggest.ts`.
+  static int defaultCompletionItemComparator(
+    CompletionItem a,
+    CompletionItem b,
+  ) {
+    final int bySortText = a.effectiveSortText.compareTo(b.effectiveSortText);
+    if (bySortText != 0) return bySortText;
+    final int byLabel = a.label.compareTo(b.label);
+    if (byLabel != 0) return byLabel;
+    return a.kind.index - b.kind.index;
+  }
+
+  /// Word-based suggestions (`WordBasedCompletionItemProvider` +
+  /// `$textualSuggest`): every word of the current document that is not
+  /// numeric and not the word being typed. Upstream reads words from the
+  /// language's word definition over *all* documents in the
+  /// `matchingDocuments` / `allDocuments` modes; the port only has one
+  /// document, so those modes behave like `currentDocument`.
+  List<CompletionItem> _wordBasedSuggestions({
+    required MonacoEditorController controller,
+    required Position position,
+    required MonacoEditorOptions options,
+    required bool inlineCompletionsAvailable,
+  }) {
+    final MonacoWordBasedSuggestions mode = options.wordBasedSuggestions;
+    if (mode == MonacoWordBasedSuggestions.off) return const <CompletionItem>[];
+    if (mode == MonacoWordBasedSuggestions.offWithInlineSuggestions &&
+        inlineCompletionsAvailable) {
+      return const <CompletionItem>[];
+    }
+    final Document model = controller.model;
+    final RegExp pattern;
+    try {
+      pattern = RegExp(defaultWordPattern);
+    } on FormatException {
+      return const <CompletionItem>[];
+    }
+    // `model.getWordAtPosition(position)` (the leading word is excluded).
+    WordAtPosition? leading;
+    final int line = position.lineNumber;
+    final String lineText = model.getLineContent(line);
+    final int column = position.column;
+    for (final RegExpMatch match in pattern.allMatches(lineText)) {
+      if (match.end == match.start) continue;
+      final int startColumn = match.start + 1;
+      final int endColumn = match.end + 1;
+      if (startColumn <= column && column <= endColumn) {
+        leading = WordAtPosition(
+          word: match.group(0)!,
+          startColumn: startColumn,
+          endColumn: endColumn,
+        );
+        break;
+      }
+    }
+    final Range replace = leading == null
+        ? Range.fromPositions(position)
+        : Range(line, leading.startColumn, line, leading.endColumn);
+    final Set<String> seen = <String>{};
+    for (int lineNumber = 1; lineNumber <= model.getLineCount(); lineNumber++) {
+      for (final RegExpMatch match
+          in pattern.allMatches(model.getLineContent(lineNumber))) {
+        if (match.end == match.start) continue;
+        final String word = match.group(0)!;
+        if (word == leading?.word) continue;
+        // `!isNaN(Number(word))` — numeric words are not suggested.
+        if (num.tryParse(word) != null) continue;
+        if (!seen.add(word)) continue;
+        if (seen.length > _wordBasedSuggestionsLimit) break;
+      }
+      if (seen.length > _wordBasedSuggestionsLimit) break;
+    }
+    return <CompletionItem>[
+      for (final String word in seen)
+        CompletionItem(
+          label: word,
+          insertText: word,
+          kind: CompletionItemKind.text,
+          // Upstream returns `{ insert, replace }`; the port's single range is
+          // the replace range (the widget derives the insert end from the
+          // accept action).
+          range: Range(
+            replace.startLineNumber,
+            replace.startColumn,
+            replace.endLineNumber,
+            replace.endColumn,
+          ),
+        ),
+    ];
   }
 }

@@ -32,6 +32,16 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_api.dart'
+    show translatePosition;
+import 'package:semi_design_flutter/src/monaco/diff/line_range.dart'
+    show LineRange;
+import 'package:semi_design_flutter/src/monaco/diff/range_mapping.dart'
+    show DetailedLineRangeMapping, RangeMapping;
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart'
+    show Position;
+import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart'
+    show Range;
 
 Monaco _monaco() {
   final Monaco monaco = Monaco();
@@ -926,6 +936,94 @@ void main() {
       await tester.pump();
       expect(d.diff.scrollState.scrollTop, closeTo(savedTop, 0.01));
       expect(d.diff.modifiedController.selections.single.positionLineNumber, 60);
+    });
+  });
+
+  group('IDiffEditor remaining API (mapToOtherSide / switchSide / waitForDiff / content height / toggleCollapse)', () {
+    test('translatePosition follows upstream utils.ts', () {
+      // Original: a, c. Modified: a, b, c (an insertion before line 2).
+      final DetailedLineRangeMapping insertion = DetailedLineRangeMapping(
+        LineRange(2, 2),
+        LineRange(2, 3),
+        <RangeMapping>[
+          RangeMapping(Range(2, 1, 2, 1), Range(2, 1, 2, 3)),
+        ],
+      );
+      final DetailedLineRangeMapping replacement = DetailedLineRangeMapping(
+        LineRange(4, 5),
+        LineRange(5, 6),
+        null,
+      );
+      final DetailedLineRangeMapping innerChanges = DetailedLineRangeMapping(
+        LineRange(6, 7),
+        LineRange(7, 8),
+        <RangeMapping>[
+          RangeMapping(Range(6, 1, 6, 3), Range(7, 1, 7, 4)),
+        ],
+      );
+      final List<DetailedLineRangeMapping> mappings = <DetailedLineRangeMapping>[
+        insertion,
+        replacement,
+        innerChanges,
+      ];
+      // No mapping before line 1: position unchanged.
+      expect(
+        translatePosition(const Position(1, 1), mappings).getStartPosition().lineNumber,
+        1,
+      );
+      // After the insertion (line 3): shifted by the inserted line.
+      final Range translated =
+          translatePosition(const Position(3, 1), mappings);
+      expect(translated.getStartPosition().lineNumber, 4);
+      expect(translated.getStartPosition().column, 1);
+      // Inside a replacement without inner changes (legacy only): modified
+      // start, column 1.
+      final Range inside =
+          translatePosition(const Position(4, 2), mappings);
+      expect(inside.getStartPosition().lineNumber, 5);
+      expect(inside.getStartPosition().column, 1);
+      // Inside an inner change range: the modified range is returned.
+      final Range inner =
+          translatePosition(const Position(6, 2), mappings);
+      expect(inner.startLineNumber, 7);
+      expect(inner.startColumn, 1);
+      expect(inner.endLineNumber, 7);
+      expect(inner.endColumn, 4);
+    });
+
+    test('toggleCollapseUnchangedRegions flips hideUnchangedRegions.enabled', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diff();
+      expect(d.diff.diffOptions.hideUnchangedRegions.enabled, isFalse);
+      d.diff.toggleCollapseUnchangedRegions();
+      expect(d.diff.diffOptions.hideUnchangedRegions.enabled, isTrue);
+      d.diff.toggleCollapseUnchangedRegions();
+      expect(d.diff.diffOptions.hideUnchangedRegions.enabled, isFalse);
+    });
+
+    test('waitForDiff completes (synchronous diff computation)', () async {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diff();
+      await d.diff.waitForDiff();
+      expect(d.diff.getLineChanges(), isNotNull);
+    });
+
+    test('getContentHeight reflects the modified pane handle', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diff();
+      expect(d.diff.getContentHeight(), 0);
+      expect(d.diff.onDidContentSizeChange, isNotNull);
+    });
+
+    test('mapToOtherSide translates the original selection to the modified side', () {
+      final ({Monaco monaco, MonacoDiffEditor diff}) d = _diff();
+      d.diff.originalController.setSelections(<Selection>[
+        Selection(2, 1, 2, 2),
+      ]);
+      final ({MonacoEditorController destination, Range? destinationSelection})
+      mapped = d.diff.mapToOtherSide();
+      expect(mapped.destination, d.diff.modifiedController);
+      // 'a\nc' -> 'a\nb\nc': the original line 2 maps to modified line 3.
+      expect(mapped.destinationSelection!.startLineNumber, 3);
+      d.diff.switchSide();
+      expect(d.diff.modifiedController.selections.single.startLineNumber, 3);
     });
   });
 }

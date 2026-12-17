@@ -84,7 +84,7 @@ import '../language/snippet.dart';
 import '../language/snippet_session.dart';
 import '../language/tokenization/tokenization.dart';
 import '../language/unicode_highlighter.dart';
-import '../standalone/monaco.dart' show Monaco;
+import '../standalone/monaco.dart' show Monaco, MonacoToken;
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
@@ -842,6 +842,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _linkHoverActive = false;
   Timer? _suggestTimer;
   CompletionList? _suggestList;
+  /// Selected row index; `-1` when the list has no focused suggestion
+  /// (`SuggestContext.HasFocusedSuggestion` false, e.g.
+  /// `editor.suggest.selectionMode: 'never'`).
   int _suggestIndex = 0;
   bool _suggestVisible = false;
   int _suggestRequest = 0;
@@ -849,6 +852,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _acceptingSuggest = false;
   final ScrollController _suggestScrollController = ScrollController();
   bool _suppressSuggest = false;
+  /// Cancels the in-flight suggest request (`SuggestModel.cancel`).
+  CancellationTokenSource? _suggestToken;
+  /// Per filtered item, the character indices of the label matched by the
+  /// typed word (`CompletionModel` / `IconLabel` highlights).
+  List<List<int>> _suggestMatches = const <List<int>>[];
+  /// Accepted-suggestion memory for `editor.suggestSelection:
+  /// recentlyUsed` (`LRUMemory`) and `recentlyUsedByPrefix` (`PrefixMemory`).
+  final Map<String, ({int touch, CompletionItemKind kind, String insertText})>
+  _suggestRecency =
+      <String, ({int touch, CompletionItemKind kind, String insertText})>{};
+  final Map<String, ({int touch, CompletionItemKind kind, String insertText})>
+  _suggestPrefixRecency =
+      <String, ({int touch, CompletionItemKind kind, String insertText})>{};
+  int _suggestTouch = 0;
   Timer? _signatureTimer;
   SignatureHelp? _signatureHelp;
   Position? _signaturePosition;
@@ -904,6 +921,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   int _inlineRequest = 0;
   bool _suppressInline = false;
   String _inlineBaseValue = '';
+  /// True while an inline completion request is in flight; the
+  /// `offWhenInlineCompletions` quick-suggest path waits for it to settle
+  /// (`_waitForInlineCompletionsAndTrigger`).
+  bool _inlinePending = false;
+  /// Cancels the in-flight inline completion request.
+  CancellationTokenSource? _inlineToken;
   Timer? _linkTimer;
   List<MonacoDocumentLink> _documentLinks = const <MonacoDocumentLink>[];
   int _linkRequest = 0;
@@ -1767,12 +1790,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   void _triggerSuggest() {
-    if (widget.completionService == null ||
-        _controller.readOnly ||
-        (_snippetSession?.isActive ?? false)) {
-      return;
-    }
-    unawaited(_requestSuggestions());
+    if (widget.completionService == null || _controller.readOnly) return;
+    // `TriggerSuggestAction` is an explicit invocation (`auto: false`).
+    unawaited(_requestSuggestions(auto: false));
   }
 
   void _foldAll({required bool collapse}) {
@@ -2241,6 +2261,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Color get _suggestSelectedForeground => _theme.color(
     'editorSuggestWidget.selectedForeground',
     fallback: _theme.colors.foreground,
+  );
+
+  /// `editorSuggestWidget.highlightForeground`: match highlights in the
+  /// suggest list (`listHighlightForeground`).
+  Color get _suggestHighlightForeground => _theme.color(
+    'editorSuggestWidget.highlightForeground',
+    fallback: _theme.colors.foreground,
+  );
+
+  /// `editorSuggestWidget.focusHighlightForeground`: match highlights on the
+  /// focused row.
+  Color get _suggestFocusHighlightForeground => _theme.color(
+    'editorSuggestWidget.focusHighlightForeground',
+    fallback: _suggestSelectedForeground,
   );
 
   Color get _hoverBackground =>
@@ -3460,7 +3494,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.stopWordHighlighting();
       _hideSuggest();
       _hideSignatureHelp();
-      _hideInlineCompletion();
+      // `editor.inlineSuggest.keepOnBlur: true` keeps the ghost text.
+      if (!_options.inlineSuggest.keepOnBlur) _hideInlineCompletion();
       // Rename owns its own text field and intentionally takes focus away
       // from the editor. Wait until the focus manager has resolved that move;
       // only close the widget if focus really left both the editor and rename
@@ -3620,6 +3655,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
+      // `InlineEditorSuggest`: disabling `editor.inlineSuggest.enabled` drops
+      // the visible ghost text; a fully disabled `editor.quickSuggestions`
+      // cancels the pending quick suggest (`SuggestModel._doTriggerQuickSuggest`).
+      if (!_options.inlineSuggest.enabled) _hideInlineCompletion();
+      if (_options.quickSuggestions.isAllOff) _hideSuggest();
       // Upstream `ParameterHintsModel.onEditorConfigurationChange`: disabling
       // `editor.parameterHints.enabled` cancels the active/pending hints.
       if (!_options.parameterHints.enabled) _hideSignatureHelp();
@@ -5642,6 +5682,24 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // `contrib/parameterHints/browser/provideSignatureHelp.ts` `Context`.
       'parameterHintsVisible': hintsVisible,
       'parameterHintsMultipleSignatures': multipleSignatures,
+      // `contrib/suggest/browser/suggest.ts` `Context`: `Visible` is the
+      // upstream `suggestWidgetVisible` context key
+      // (`historyNavigationVisible` in `contextScopedHistoryWidget.ts`).
+      'suggestWidgetVisible': _suggestVisible,
+      'suggestWidgetHasFocusedSuggestion':
+          _suggestVisible && _suggestIndex >= 0,
+      'suggestWidgetMultipleSuggestions':
+          _suggestVisible && (_suggestList?.items.length ?? 0) > 1,
+      // `SuggestContext.AcceptSuggestionsOnEnter` (on/smart -> true).
+      'acceptSuggestionOnEnter':
+          _options.acceptSuggestionOnEnter != MonacoAcceptSuggestionOnEnter.off,
+      // `InlineCompletionContextKeys.inlineSuggestionVisible` /
+      // `inlineSuggestionSuppressSuggestions`.
+      'inlineSuggestionVisible': _inlineCompletion != null,
+      if (_inlineCompletion != null)
+        'inlineSuggestionSuppressSuggestions':
+            _inlineCompletion!.suppressSuggestions ||
+                _options.inlineSuggest.suppressSuggestions,
       // `contrib/find/browser/findController.ts` uses `findWidgetVisible` as a
       // precondition for the find-next/replace/close/toggle commands.
       'findWidgetVisible': _findVisible,
@@ -9175,7 +9233,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return KeyEventResult.handled;
       }
     }
-    if (_inlineCompletion != null && event is KeyDownEvent) {
+    if (widget.completionService != null) {
+      final KeyEventResult suggestResult = _handleSuggestKeyEvent(event);
+      if (suggestResult != KeyEventResult.ignored) return suggestResult;
+    }
+    // `AcceptInlineCompletion` / `HideInlineCompletion` kbExprs require
+    // `suggestWidgetVisible` to be false, `tabMovesFocus` to be false and no
+    // selection; the suggest widget therefore wins Tab/Escape when it is open.
+    if (_inlineCompletion != null &&
+        event is KeyDownEvent &&
+        !_suggestVisible &&
+        !_controller.tabMovesFocus) {
       final Set<LogicalKeyboardKey> pressed =
           HardwareKeyboard.instance.logicalKeysPressed;
       final bool ctrl =
@@ -9190,14 +9258,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       final bool shift =
           pressed.contains(LogicalKeyboardKey.shiftLeft) ||
           pressed.contains(LogicalKeyboardKey.shiftRight);
+      final Selection selection = _controller.primarySelection;
+      final bool hasSelection =
+          selection.startLineNumber != selection.endLineNumber ||
+          selection.startColumn != selection.endColumn;
       if (event.logicalKey == LogicalKeyboardKey.tab &&
           !ctrl &&
           !meta &&
           !alt &&
-          !shift) {
+          !shift &&
+          !hasSelection) {
         _acceptInlineCompletion();
         return KeyEventResult.handled;
       }
+      // `editor.action.inlineSuggest.acceptNextWord` (Ctrl/Cmd+Right).
       if ((ctrl || meta) &&
           !alt &&
           !shift &&
@@ -9246,10 +9320,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         );
         return KeyEventResult.handled;
       }
-    }
-    if (widget.completionService != null) {
-      final KeyEventResult result = _handleSuggestKeyEvent(event);
-      if (result != KeyEventResult.ignored) return result;
     }
     if (widget.signatureHelpService != null &&
         _signatureHelp != null &&
@@ -10523,7 +10593,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
-  void _scheduleInlineCompletion() {
+  void _scheduleInlineCompletion({bool explicit = false}) {
     _inlineTimer?.cancel();
     _linkTimer?.cancel();
     _inlayTimer?.cancel();
@@ -10531,31 +10601,71 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lensTimer?.cancel();
     _semanticTimer?.cancel();
     if (widget.inlineCompletionService == null || _controller.readOnly) return;
+    // `editor.inlineSuggest.enabled: false` never asks the providers
+    // (`inlineCompletions.test.ts` "Does not trigger automatically if
+    // disabled").
+    if (!_options.inlineSuggest.enabled) return;
+    if (_options.inlineSuggest.suppressInSnippetMode &&
+        (_snippetSession?.isActive ?? false)) {
+      return;
+    }
     final Selection selection = _controller.primarySelection;
     if (selection.startLineNumber != selection.endLineNumber ||
         selection.startColumn != selection.endColumn) {
       return;
     }
-    _inlineTimer = Timer(const Duration(milliseconds: 150), () {
-      _requestInlineCompletion();
+    // Upstream debounces automatic requests; `minShowDelay` lowers the
+    // earliest display time (approximated by delaying the request).
+    final int delay = math.max(
+      150,
+      _options.inlineSuggest.minShowDelay,
+    ).clamp(0, 10000);
+    _inlineTimer = Timer(Duration(milliseconds: delay), () {
+      unawaited(_requestInlineCompletion(explicit: explicit));
     });
   }
 
-  Future<void> _requestInlineCompletion() async {
+  Future<void> _requestInlineCompletion({bool explicit = false}) async {
     final InlineCompletionService? service = widget.inlineCompletionService;
     if (service == null || _controller.readOnly) return;
+    if (!_options.inlineSuggest.enabled) return;
+    if (_options.inlineSuggest.suppressInSnippetMode &&
+        (_snippetSession?.isActive ?? false)) {
+      return;
+    }
     final Selection selection = _controller.primarySelection;
     if (selection.startLineNumber != selection.endLineNumber ||
         selection.startColumn != selection.endColumn) {
       return;
     }
     final int request = ++_inlineRequest;
+    // `CancellationToken`: a superseded or cancelled request must not resolve
+    // into a stale ghost text (`InlineCompletionsSource` cancellation).
+    _inlineToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _inlineToken = tokenSource;
+    _inlinePending = true;
     final Position position = _controller.primarySelection.getPosition();
-    final List<MonacoInlineCompletion> items = await service.provideCompletions(
-      controller: _controller,
-      position: position,
-    );
-    if (!mounted || request != _inlineRequest) return;
+    final List<MonacoInlineCompletion> items;
+    try {
+      items = await service.provideCompletions(
+        controller: _controller,
+        position: position,
+        token: tokenSource.token,
+        context: InlineCompletionContext(
+          triggerKind: explicit
+              ? InlineCompletionTriggerKind.explicit
+              : InlineCompletionTriggerKind.automatic,
+        ),
+      );
+    } finally {
+      if (request == _inlineRequest) _inlinePending = false;
+    }
+    if (!mounted ||
+        request != _inlineRequest ||
+        tokenSource.isCancelled) {
+      return;
+    }
     if (items.isEmpty ||
         _controller.primarySelection.getPosition() != position ||
         _suggestVisible ||
@@ -10577,6 +10687,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _colorTimer?.cancel();
     _lensTimer?.cancel();
     _semanticTimer?.cancel();
+    // `InlineCompletionsModel.stop`: cancel the in-flight provider request and
+    // drop its result even if it resolves later.
+    _inlineRequest++;
+    _inlineToken?.cancel();
+    _inlineToken = null;
+    _inlinePending = false;
     if (_inlineCompletion == null) return;
     if (!mounted) return;
     setState(() => _inlineCompletion = null);
@@ -10803,20 +10919,219 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _scheduleSuggest({String? inserted, bool userInitiated = true}) {
     _suggestTimer?.cancel();
-    if (widget.completionService == null ||
-        _controller.readOnly ||
+    if (widget.completionService == null || _controller.readOnly) return;
+    // `suggest.snippetsPreventQuickSuggestions` (`_doTriggerQuickSuggest`).
+    if (_options.suggest.snippetsPreventQuickSuggestions &&
         (_snippetSession?.isActive ?? false)) {
       return;
     }
-    if (!_options.quickSuggestions || !userInitiated) return;
-    if (inserted != null && inserted.isNotEmpty) {
-      final String ch = inserted.substring(inserted.length - 1);
-      if (!_isSuggestTriggerChar(ch)) return;
+    final String? insertedChar = inserted != null && inserted.isNotEmpty
+        ? inserted.substring(inserted.length - 1)
+        : null;
+    // `checkTriggerCharacter`: trigger characters fire independently of
+    // `editor.quickSuggestions`, gated by `editor.suggestOnTriggerCharacters`
+    // and skipped when this is already a quick-suggest case.
+    if (insertedChar != null &&
+        _isSuggestTriggerChar(insertedChar) &&
+        !RegExp(r'[A-Za-z0-9_$]').hasMatch(insertedChar) &&
+        !_suggestShouldAutoTrigger()) {
+      if (_suggestSuppressedByInline()) return;
+      _suggestTimer = Timer(Duration.zero, () {
+        unawaited(_requestSuggestions(triggerCharacter: insertedChar));
+      });
+      return;
     }
+    if (!userInitiated) return;
+    if (insertedChar != null && !_isSuggestTriggerChar(insertedChar)) return;
+    final MonacoQuickSuggestionsOptions config = _options.quickSuggestions;
+    if (config.isAllOff) return;
+    // `LineContext.shouldAutoTrigger`.
+    if (!_suggestShouldAutoTrigger()) return;
+    final MonacoQuickSuggestionsValue category = config.valueFor(
+      _suggestTokenTypeAtCaret(),
+    );
+    if (category == MonacoQuickSuggestionsValue.off) return;
+    // `canShowQuickSuggest`: suppressed while an inline suggestion that asked
+    // for suppression is visible.
+    if (_suggestSuppressedByInline()) return;
     final int delay = _options.quickSuggestionsDelay.clamp(0, 5000);
+    if (category == MonacoQuickSuggestionsValue.inline) {
+      // `quickSuggestions: 'inline'`: the quick suggestion is shown as ghost
+      // text instead of the suggest widget (`suggestWidgetAdapter.ts`).
+      _suggestTimer = Timer(Duration(milliseconds: delay), () {
+        unawaited(_requestInlineQuickSuggestion());
+      });
+      return;
+    }
     _suggestTimer = Timer(Duration(milliseconds: delay), () {
-      _requestSuggestions();
+      if (category == MonacoQuickSuggestionsValue.offWhenInlineCompletions) {
+        _requestSuggestWaitingForInline();
+      } else {
+        unawaited(_requestSuggestions());
+      }
     });
+  }
+
+  /// `canShowQuickSuggest` / `canShowSuggestOnTriggerCharacters`: an inline
+  /// suggestion that suppressed the suggest widget blocks automatic triggers.
+  bool _suggestSuppressedByInline() {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null) return false;
+    return item.suppressSuggestions ||
+        _options.inlineSuggest.suppressSuggestions;
+  }
+
+  /// `LineContext.shouldAutoTrigger` (`suggestModel.ts`): the caret must be at
+  /// the end of a word, or one character into a word, and the word must not be
+  /// numeric.
+  bool _suggestShouldAutoTrigger() {
+    final Selection selection = _controller.primarySelection;
+    if (selection.startLineNumber != selection.endLineNumber ||
+        selection.startColumn != selection.endColumn) {
+      return false;
+    }
+    final Position position = selection.getPosition();
+    final WordAtPosition? word = getWordAtPosition(_controller.model, position);
+    if (word == null) return false;
+    // `!isNaN(Number(word.word))`.
+    if (num.tryParse(word.word) != null) return false;
+    if (word.endColumn == position.column) return true;
+    // Upstream allows exactly one character typed into a word
+    // (`word.startColumn + 1 === pos.column`). The port widens this to any
+    // non-empty prefix of the caret word: its text-input diff (`_insertedText`)
+    // cannot tell "typed inside the word" from "typed at its end" when the
+    // platform replaces the whole value, and the typed prefix is still the word
+    // being completed (deviation reported in the WP6-M closure).
+    return position.column > word.startColumn;
+  }
+
+  /// `StandardTokenType` at the caret, derived from the ported tokenizer
+  /// (`Monaco.tokenize`) when the host attached a `monaco` facade. Without a
+  /// tokenizer every position is `other`, which matches upstream for
+  /// `plaintext` (`nullTokenize`).
+  MonacoQuickSuggestionsTokenType _suggestTokenTypeAtCaret() {
+    final MonacoQuickSuggestionsOptions config = _options.quickSuggestions;
+    if (config.comments == MonacoQuickSuggestionsValue.off &&
+        config.strings == MonacoQuickSuggestionsValue.off &&
+        config.other != MonacoQuickSuggestionsValue.off) {
+      // Fast path: only the `other` category can matter.
+      return MonacoQuickSuggestionsTokenType.other;
+    }
+    final Monaco? monaco = widget.monaco;
+    if (monaco == null) return MonacoQuickSuggestionsTokenType.other;
+    final Position position = _controller.primarySelection.getPosition();
+    final int caret = _controller.model.getOffsetAt(
+      position.lineNumber,
+      position.column,
+    );
+    // Upstream probes the character before the caret
+    // (`Math.max(pos.column - 1 - 1, 0)` into the tokenized line).
+    final int probe = math.max(caret - 1, 0);
+    final List<MonacoToken> tokens = monaco.tokenize(
+      _controller.value,
+      languageId: _controller.languageId,
+    );
+    for (final MonacoToken token in tokens) {
+      if (token.startIndex <= probe && probe < token.endIndex) {
+        if (token.type.startsWith('comment')) {
+          return MonacoQuickSuggestionsTokenType.comments;
+        }
+        if (token.type.startsWith('string')) {
+          return MonacoQuickSuggestionsTokenType.strings;
+        }
+        break;
+      }
+    }
+    return MonacoQuickSuggestionsTokenType.other;
+  }
+
+  /// `quickSuggestions: 'inline'`: request the quick suggestion and render its
+  /// best item as ghost text (`SuggestWidgetAdapter`).
+  Future<void> _requestInlineQuickSuggestion() async {
+    if (_suggestVisible) return;
+    final Position position = _controller.primarySelection.getPosition();
+    final CompletionService? service = widget.completionService;
+    if (service == null) return;
+    final CompletionList? result = await service.provideCompletions(
+      controller: _controller,
+      position: position,
+      inlineCompletionsAvailable: widget.inlineCompletionService != null,
+    );
+    if (!mounted || _suggestVisible) return;
+    if (result == null ||
+        result.items.isEmpty ||
+        _controller.primarySelection.getPosition() != position) {
+      return;
+    }
+    final String prefix = _completionPrefix(position);
+    for (final CompletionItem item in result.items) {
+      final int? score = fuzzyMatchScore(
+        prefix,
+        item.filterText ?? item.label,
+      );
+      if (score == null) continue;
+      final String tail = _inlineQuickSuggestionTail(item);
+      if (tail.isEmpty) return;
+      setState(() {
+        _inlineCompletion = MonacoInlineCompletion(insertText: tail);
+        _inlineBaseValue = _controller.value;
+      });
+      return;
+    }
+  }
+
+  /// The part of the accepted suggestion that the user has not typed yet.
+  String _inlineQuickSuggestionTail(CompletionItem item) {
+    final String text = item.insertText ?? item.label;
+    final Position caret = _controller.primarySelection.getPosition();
+    final int caretOffset = _controller.model.getOffsetAt(
+      caret.lineNumber,
+      caret.column,
+    );
+    int startOffset = caretOffset;
+    final Range? range = item.range;
+    if (range != null) {
+      startOffset = _controller.model.getOffsetAt(
+        range.startLineNumber,
+        range.startColumn,
+      );
+    }
+    final int typed = caretOffset - startOffset;
+    if (typed <= 0 || typed >= text.length) return text;
+    return text.substring(typed);
+  }
+
+  /// `_waitForInlineCompletionsAndTrigger`: with
+  /// `quickSuggestions: offWhenInlineCompletions` the quick suggest waits for
+  /// the inline completion request to settle (750 ms timeout upstream) and is
+  /// dropped when a ghost text is going to show.
+  void _requestSuggestWaitingForInline() {
+    if (widget.inlineCompletionService == null ||
+        !_options.inlineSuggest.enabled) {
+      unawaited(_requestSuggestions());
+      return;
+    }
+    if (_inlineCompletion != null) return;
+    final Position position = _controller.primarySelection.getPosition();
+    final String value = _controller.value;
+    if (!_inlinePending) unawaited(_requestInlineCompletion());
+    int elapsed = 0;
+    void poll() {
+      if (!mounted) return;
+      if (_inlineCompletion != null) return;
+      if (_controller.primarySelection.getPosition() != position ||
+          _controller.value != value) {
+        return;
+      }
+      if (_inlinePending && elapsed < 750) {
+        elapsed += 50;
+        Timer(const Duration(milliseconds: 50), poll);
+        return;
+      }
+      if (_inlineCompletion == null) unawaited(_requestSuggestions());
+    }
+
+    Timer(const Duration(milliseconds: 50), poll);
   }
 
   bool _isSuggestTriggerChar(String ch) {
@@ -10859,7 +11174,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (!_options.acceptSuggestionOnCommitCharacter) return false;
     if (inserted.length != 1) return false;
     final CompletionList? list = _suggestList;
-    if (list == null || list.items.isEmpty) return false;
+    // Commit characters require a focused suggestion
+    // (`SuggestContext.HasFocusedSuggestion`).
+    if (list == null || list.items.isEmpty || _suggestIndex < 0) return false;
     final CompletionItem item =
         list.items[_suggestIndex.clamp(0, list.items.length - 1)];
     if (!item.commitCharacters.contains(inserted)) return false;
@@ -10885,16 +11202,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return line.substring(index, end);
   }
 
-  Future<void> _requestSuggestions() async {
+  /// Requests and filters suggestions.
+  ///
+  /// [triggerCharacter] is set when the request came from a trigger
+  /// character; it feeds `editor.suggest.selectionMode` and the list order
+  /// (`provideSuggestionItems` already returns the `sortText` order).
+  Future<void> _requestSuggestions({
+    String? triggerCharacter,
+    bool auto = true,
+  }) async {
     final CompletionService? service = widget.completionService;
     if (service == null || _controller.readOnly) return;
     final int request = ++_suggestRequest;
+    _suggestToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _suggestToken = tokenSource;
     final Position position = _controller.primarySelection.getPosition();
     final CompletionList? result = await service.provideCompletions(
       controller: _controller,
       position: position,
+      token: tokenSource.token,
+      inlineCompletionsAvailable: widget.inlineCompletionService != null,
     );
-    if (!mounted || request != _suggestRequest) return;
+    if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
+      return;
+    }
     if (result == null ||
         result.items.isEmpty ||
         _controller.primarySelection.getPosition() != position) {
@@ -10902,51 +11234,305 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       return;
     }
     final String prefix = _completionPrefix(position);
-    final List<({CompletionItem item, int score})> scored =
-        <({CompletionItem item, int score})>[];
-    for (final CompletionItem item in result.items) {
+    final bool localityBonus = _options.suggest.localityBonus;
+    final Map<String, int> distances = localityBonus
+        ? _localityDistances(result.items, position)
+        : const <String, int>{};
+    final List<
+      ({CompletionItem item, int score, int distance, int index, List<int> matches})
+    >
+    scored =
+        <
+          ({
+            CompletionItem item,
+            int score,
+            int distance,
+            int index,
+            List<int> matches,
+          })
+        >[];
+    for (int i = 0; i < result.items.length; i++) {
+      final CompletionItem item = result.items[i];
       final int? score = fuzzyMatchScore(prefix, item.filterText ?? item.label);
       if (score == null) continue;
-      scored.add((item: item, score: score));
+      // `CompletionModel`: when `filterText` differs from the label the rank
+      // comes from the filterText match while the highlights are recomputed
+      // against the label (`anyScore`); no label match means no highlight.
+      final List<int> matches = fuzzyMatchIndices(prefix, item.label);
+      scored.add((
+        item: item,
+        score: score,
+        distance: distances[item.label] ?? 0,
+        index: i,
+        matches: matches,
+      ));
     }
     if (scored.isEmpty) {
       _hideSuggest();
       return;
     }
-    // 1:1: suggestions are fuzzy-filtered and ordered by score, then by
-    // sortText/label, like Monaco's `CompletionModel`.
+    // `CompletionModel._compareCompletionItemsSnippetsUp/Down` +
+    // `_compareCompletionItems`: snippet grouping, score, distance, then the
+    // original (`sortText`-sorted) index.
+    final MonacoSnippetSuggestions snippetOrder = _options.snippetSuggestions;
     scored.sort((
-      ({CompletionItem item, int score}) a,
-      ({CompletionItem item, int score}) b,
+      ({
+        CompletionItem item,
+        int score,
+        int distance,
+        int index,
+        List<int> matches,
+      })
+      a,
+      ({
+        CompletionItem item,
+        int score,
+        int distance,
+        int index,
+        List<int> matches,
+      })
+      b,
     ) {
+      if (snippetOrder == MonacoSnippetSuggestions.top ||
+          snippetOrder == MonacoSnippetSuggestions.bottom) {
+        final bool aSnippet = a.item.kind == CompletionItemKind.snippet;
+        final bool bSnippet = b.item.kind == CompletionItemKind.snippet;
+        if (aSnippet != bSnippet) {
+          if (snippetOrder == MonacoSnippetSuggestions.top) {
+            return aSnippet ? -1 : 1;
+          }
+          return aSnippet ? 1 : -1;
+        }
+      }
       final int byScore = b.score.compareTo(a.score);
       if (byScore != 0) return byScore;
-      final String aKey = a.item.sortText ?? a.item.label;
-      final String bKey = b.item.sortText ?? b.item.label;
-      return aKey.compareTo(bKey);
+      if (localityBonus) {
+        final int byDistance = a.distance.compareTo(b.distance);
+        if (byDistance != 0) return byDistance;
+      }
+      return a.index.compareTo(b.index);
     });
-    final List<CompletionItem> filtered = <CompletionItem>[
-      for (final ({CompletionItem item, int score}) entry in scored) entry.item,
+    final List<CompletionItem> items = <CompletionItem>[
+      for (final ({
+        CompletionItem item,
+        int score,
+        int distance,
+        int index,
+        List<int> matches,
+      })
+      entry in scored)
+        entry.item,
     ];
+    final List<int> scores = <int>[
+      for (final ({
+        CompletionItem item,
+        int score,
+        int distance,
+        int index,
+        List<int> matches,
+      })
+      entry in scored)
+        entry.score,
+    ];
+    final List<List<int>> matches = <List<int>>[
+      for (final ({
+        CompletionItem item,
+        int score,
+        int distance,
+        int index,
+        List<int> matches,
+      })
+      entry in scored)
+        entry.matches,
+    ];
+    final int selectedIndex = _selectSuggestItem(
+      items,
+      scores,
+      auto: auto,
+      triggerCharacter: triggerCharacter != null,
+    );
     setState(() {
       _suggestList = CompletionList(
-        items: filtered,
+        items: items,
         isIncomplete: result.isIncomplete,
       );
-      _suggestIndex = 0;
+      _suggestIndex = selectedIndex;
+      _suggestMatches = matches;
       _suggestVisible = true;
       _suggestBaseValue = _controller.value;
     });
+    _hideInlineForSuggest();
+  }
+
+  /// `WordDistance` (`localityBonus`): line distance to the nearest occurrence
+  /// of each label in the current document. Upstream computes the distance to
+  /// the nearest word occurrence inside the enclosing bracket ranges; the port
+  /// uses the whole document as the block.
+  Map<String, int> _localityDistances(
+    List<CompletionItem> items,
+    Position position,
+  ) {
+    final Set<String> wanted = <String>{
+      for (final CompletionItem item in items) item.label,
+    };
+    if (wanted.isEmpty) return const <String, int>{};
+    final Map<String, int> result = <String, int>{};
+    final RegExp pattern = RegExp(defaultWordPattern);
+    final Document model = _controller.model;
+    for (int line = 1; line <= model.getLineCount(); line++) {
+      for (final RegExpMatch match
+          in pattern.allMatches(model.getLineContent(line))) {
+        final String word = match.group(0)!;
+        if (!wanted.contains(word)) continue;
+        final int distance = (line - position.lineNumber).abs();
+        final int? current = result[word];
+        if (current == null || distance < current) result[word] = distance;
+      }
+    }
+    return result;
+  }
+
+  /// `Memory.select` + `suggest.selectionMode`: which row is focused when the
+  /// list shows. `-1` means no focused suggestion.
+  int _selectSuggestItem(
+    List<CompletionItem> items,
+    List<int> scores, {
+    required bool auto,
+    required bool triggerCharacter,
+  }) {
+    if (items.isEmpty) return -1;
+    bool noFocus = false;
+    if (auto) {
+      switch (_options.suggest.selectionMode) {
+        case MonacoSuggestSelectionMode.always:
+          break;
+        case MonacoSuggestSelectionMode.never:
+          noFocus = true;
+        case MonacoSuggestSelectionMode.whenTriggerCharacter:
+          noFocus = !triggerCharacter;
+        case MonacoSuggestSelectionMode.whenQuickSuggestion:
+          noFocus = triggerCharacter;
+      }
+    }
+    if (noFocus) return -1;
+    final int topGroupEnd = _topScoreGroupEnd(scores);
+    switch (_options.suggestSelection) {
+      case MonacoSuggestSelection.first:
+        return _preselectedIndex(items, topGroupEnd);
+      case MonacoSuggestSelection.recentlyUsed:
+        // `LRUMemory.select`: with trailing whitespace only the preselect
+        // marker matters; otherwise the most recent accepted item wins.
+        final Position caret = _controller.primarySelection.getPosition();
+        final String beforeCaret = _controller.model
+            .getLineContent(caret.lineNumber)
+            .substring(0, math.max(0, caret.column - 1));
+        if (RegExp(r'\s$').hasMatch(beforeCaret)) {
+          return _preselectedIndex(items, topGroupEnd);
+        }
+        final String languageId = _controller.languageId;
+        int best = -1;
+        int bestTouch = -1;
+        for (int i = 0; i < topGroupEnd; i++) {
+          final CompletionItem item = items[i];
+          final ({int touch, CompletionItemKind kind, String insertText})?
+          memory = _suggestRecency['$languageId/${item.label}'];
+          if (memory == null) continue;
+          if (memory.kind != item.kind) continue;
+          if (memory.insertText != (item.insertText ?? item.label)) continue;
+          if (memory.touch > bestTouch) {
+            bestTouch = memory.touch;
+            best = i;
+          }
+        }
+        if (best != -1) return best;
+        return _preselectedIndex(items, topGroupEnd);
+      case MonacoSuggestSelection.recentlyUsedByPrefix:
+        // `PrefixMemory.select`: keyed by `languageId/word-until-position`.
+        final Position caret = _controller.primarySelection.getPosition();
+        final String prefix = _completionPrefix(caret);
+        if (prefix.isEmpty) return _preselectedIndex(items, topGroupEnd);
+        final ({int touch, CompletionItemKind kind, String insertText})?
+        memory = _suggestPrefixRecency['${_controller.languageId}/$prefix'];
+        if (memory != null) {
+          for (int i = 0; i < items.length; i++) {
+            final CompletionItem item = items[i];
+            if (item.kind == memory.kind &&
+                (item.insertText ?? item.label) == memory.insertText) {
+              return i;
+            }
+          }
+        }
+        return _preselectedIndex(items, topGroupEnd);
+    }
+  }
+
+  int _topScoreGroupEnd(List<int> scores) {
+    final int topScore = scores.first;
+    int end = 0;
+    while (end < scores.length && scores[end] == topScore) {
+      end++;
+    }
+    return end;
+  }
+
+  /// `Memory.select` base implementation: the first item of the top-score
+  /// group that asked to be preselected, otherwise the first item.
+  int _preselectedIndex(List<CompletionItem> items, int topGroupEnd) {
+    for (int i = 0; i < topGroupEnd; i++) {
+      if (items[i].preselect) return i;
+    }
+    return 0;
+  }
+
+  /// `SuggestMemoryService.memorize`, in memory instead of persisted storage.
+  void _memorizeSuggestion(CompletionItem item) {
+    final String languageId = _controller.languageId;
+    final ({int touch, CompletionItemKind kind, String insertText}) memory = (
+      touch: _suggestTouch++,
+      kind: item.kind,
+      insertText: item.insertText ?? item.label,
+    );
+    _suggestRecency['$languageId/${item.label}'] = memory;
+    final String prefix = _completionPrefix(
+      _controller.primarySelection.getPosition(),
+    );
+    if (prefix.isNotEmpty) {
+      _suggestPrefixRecency['$languageId/$prefix'] = memory;
+    }
+  }
+
+  /// Whether the current list may keep its ghost text. `showOnSuggestConflict`
+  /// decides whether an inline suggestion may render over the suggest widget
+  /// (`suggestWidgetModel.test.ts` expects the conflicting completion to be
+  /// suppressed).
+  void _hideInlineForSuggest() {
+    if (_inlineCompletion == null) return;
+    switch (_options.inlineSuggest.showOnSuggestConflict) {
+      case MonacoInlineSuggestShowOnSuggestConflict.always:
+        return;
+      case MonacoInlineSuggestShowOnSuggestConflict.never:
+        _hideInlineCompletion();
+      case MonacoInlineSuggestShowOnSuggestConflict
+          .whenSuggestListIsIncomplete:
+        if (_suggestList?.isIncomplete == true) return;
+        _hideInlineCompletion();
+    }
   }
 
   void _hideSuggest() {
     _suggestTimer?.cancel();
+    // `SuggestModel.cancel`: drop the in-flight request so a late provider
+    // result cannot re-open the widget.
+    _suggestRequest++;
+    _suggestToken?.cancel();
+    _suggestToken = null;
     if (!_suggestVisible && _suggestList == null) return;
     if (!mounted) return;
     setState(() {
       _suggestVisible = false;
       _suggestList = null;
       _suggestIndex = 0;
+      _suggestMatches = const <List<int>>[];
     });
   }
 
@@ -10957,6 +11543,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }) {
     if (_acceptingSuggest) return;
     _acceptingSuggest = true;
+    // `SuggestMemoryService.memorize` (before the edit replaces the prefix).
+    _memorizeSuggestion(item);
     try {
       final String baseInsert = item.insertText ?? item.label;
       final String insert = commitChar == null
@@ -11085,7 +11673,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         pressed.contains(LogicalKeyboardKey.shiftRight);
     if ((ctrl || meta) && event.logicalKey == LogicalKeyboardKey.space) {
       if (shift) return KeyEventResult.ignored;
-      _requestSuggestions();
+      // `TriggerSuggestAction`: an explicit invocation has no automatic
+      // trigger, so `selectionMode` does not apply.
+      unawaited(_requestSuggestions(auto: false));
+      return KeyEventResult.handled;
+    }
+    final bool altPressed =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    final bool shiftPressed =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    // `insertBestCompletion` (`tabCompletion: 'on'`): with the widget hidden,
+    // at the end of a word and outside snippet mode, Tab triggers the suggest
+    // list and accepts the best item; when no item makes a text edit the key
+    // falls back to the `tab` command.
+    if (event.logicalKey == LogicalKeyboardKey.tab &&
+        !ctrl &&
+        !meta &&
+        !altPressed &&
+        !shiftPressed &&
+        !_suggestVisible &&
+        _options.tabCompletion == MonacoTabCompletion.on &&
+        !(_snippetSession?.isActive ?? false) &&
+        _isAtEndOfWord()) {
+      unawaited(_acceptBestSuggestion());
       return KeyEventResult.handled;
     }
     final CompletionList? list = _suggestList;
@@ -11102,19 +11714,29 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final int itemCount = list.items.length;
     if (event.logicalKey == LogicalKeyboardKey.arrowDown && !hasModifier) {
       setState(() {
-        _suggestIndex = (_suggestIndex + 1) % itemCount;
+        _suggestIndex = _suggestIndex < 0
+            ? 0
+            : (_suggestIndex + 1) % itemCount;
       });
       _ensureSuggestVisible();
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowUp && !hasModifier) {
       setState(() {
-        _suggestIndex = (_suggestIndex - 1 + itemCount) % itemCount;
+        _suggestIndex = _suggestIndex < 0
+            ? itemCount - 1
+            : (_suggestIndex - 1 + itemCount) % itemCount;
       });
       _ensureSuggestVisible();
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.enter && !hasModifier) {
+      // `acceptSelectedSuggestion` requires `HasFocusedSuggestion` and
+      // `MakesTextEdit`; `AcceptSuggestionsOnEnter` mirrors the option.
+      if (_suggestIndex < 0) {
+        _hideSuggest();
+        return KeyEventResult.ignored;
+      }
       final CompletionItem item =
           list.items[_suggestIndex.clamp(0, itemCount - 1)];
       final MonacoAcceptSuggestionOnEnter policy =
@@ -11122,30 +11744,85 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       final bool accepts =
           policy == MonacoAcceptSuggestionOnEnter.on ||
           (policy == MonacoAcceptSuggestionOnEnter.smart &&
-              item.kind != CompletionItemKind.snippet &&
-              !(item.insertText ?? '').contains('\n'));
+              _suggestionMakesTextEdit(item));
       if (accepts) {
         _acceptSuggestion(item);
         return KeyEventResult.handled;
       }
-      _suggestRequest++;
       _hideSuggest();
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.tab && !hasModifier) {
-      _acceptSuggestion(list.items[_suggestIndex]);
+      // `acceptSelectedSuggestion`: Tab accepts the focused (or first) item
+      // even when `selectionMode` left the list unfocused.
+      _acceptSuggestion(
+        list.items[_suggestIndex < 0 ? 0 : _suggestIndex],
+      );
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
-      _suggestRequest++;
       _hideSuggest();
       return KeyEventResult.handled;
     }
     // Any other key invalidates the current list; the editor processes it and
     // the next content change may request fresh suggestions.
-    _suggestRequest++;
     _hideSuggest();
     return KeyEventResult.ignored;
+  }
+
+  /// `SuggestContext.MakesTextEdit` for `acceptSuggestionOnEnter: 'smart'`:
+  /// inserting the focused item must change the text between the edit start
+  /// and the caret (`suggestController.ts` `onDidFocus`).
+  bool _suggestionMakesTextEdit(CompletionItem item) {
+    if (item.kind == CompletionItemKind.snippet) return true;
+    final String text = item.insertText ?? item.label;
+    if (text.contains('\n')) return true;
+    final Position caret = _controller.primarySelection.getPosition();
+    final int caretOffset = _controller.model.getOffsetAt(
+      caret.lineNumber,
+      caret.column,
+    );
+    int startOffset = caretOffset;
+    final Range? range = item.range;
+    if (range != null) {
+      startOffset = _controller.model.getOffsetAt(
+        range.startLineNumber,
+        range.startColumn,
+      );
+    }
+    final int typed = caretOffset - startOffset;
+    if (typed != text.length) return true;
+    return _controller.value.substring(startOffset, caretOffset) != text;
+  }
+
+  /// `WordContextKey.AtEnd`: only maintained while [`tabCompletion`] is `on`.
+  bool _isAtEndOfWord() {
+    if (_options.tabCompletion != MonacoTabCompletion.on) return false;
+    final Selection selection = _controller.primarySelection;
+    final Position position = selection.getPosition();
+    final WordAtPosition? word = getWordAtPosition(_controller.model, position);
+    if (word == null) return false;
+    return word.endColumn == position.column &&
+        selection.startLineNumber == selection.endLineNumber;
+  }
+
+  /// `triggerSuggestAndAcceptBest({fallback: 'tab'})`.
+  Future<void> _acceptBestSuggestion() async {
+    await _requestSuggestions(auto: false);
+    if (!mounted) return;
+    final CompletionList? list = _suggestList;
+    if (!_suggestVisible || list == null || list.items.isEmpty) {
+      _hideSuggest();
+      _controller.executeCommand('tab');
+      return;
+    }
+    final CompletionItem item = list.items[_suggestIndex < 0 ? 0 : _suggestIndex];
+    if (!_suggestionMakesTextEdit(item)) {
+      _hideSuggest();
+      _controller.executeCommand('tab');
+      return;
+    }
+    _acceptSuggestion(item);
   }
 
   String _completionKindGlyph(CompletionItemKind kind) {
@@ -11199,9 +11876,72 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
   }
 
+  /// Renders the label with the characters matched by the typed word
+  /// highlighted (`editorSuggestWidget.highlightForeground` /
+  /// `focusHighlightForeground`, upstream `IconLabel` in the suggest widget).
+  Widget _buildSuggestItemLabel(
+    CompletionItem item,
+    int index,
+    bool selected,
+  ) {
+    final Color baseColor = selected
+        ? _suggestSelectedForeground
+        : _theme.colors.foreground;
+    final List<int> matches = index < _suggestMatches.length
+        ? _suggestMatches[index]
+        : const <int>[];
+    if (matches.isEmpty) {
+      return Text(
+        item.label,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: baseColor, fontSize: 12),
+      );
+    }
+    final Color highlightColor = selected
+        ? _suggestFocusHighlightForeground
+        : _suggestHighlightForeground;
+    final List<InlineSpan> spans = <InlineSpan>[];
+    int cursor = 0;
+    for (final int match in matches) {
+      if (match >= item.label.length) continue;
+      if (match > cursor) {
+        spans.add(
+          TextSpan(
+            text: item.label.substring(cursor, match),
+            style: TextStyle(color: baseColor),
+          ),
+        );
+      }
+      spans.add(
+        TextSpan(
+          text: item.label.substring(match, match + 1),
+          style: TextStyle(
+            color: highlightColor,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+      cursor = match + 1;
+    }
+    if (cursor < item.label.length) {
+      spans.add(
+        TextSpan(
+          text: item.label.substring(cursor),
+          style: TextStyle(color: baseColor),
+        ),
+      );
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: baseColor, fontSize: 12),
+    );
+  }
+
   void _ensureSuggestVisible() {
     void apply() {
       if (!mounted || !_suggestScrollController.hasClients) return;
+      if (_suggestIndex < 0) return;
       const double itemExtent = 26;
       final double target = _suggestIndex * itemExtent;
       final ScrollPosition position = _suggestScrollController.position;
@@ -11237,8 +11977,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final double belowTop = rowTop + layout.lineHeightFor(viewLine) + 2;
     const double itemExtent = 26;
     final List<CompletionItem> items = list.items;
-    final int selectedIndex = _suggestIndex.clamp(0, items.length - 1);
-    final CompletionItem selected = items[selectedIndex];
+    final int selectedIndex = _suggestIndex >= 0
+        ? _suggestIndex.clamp(0, items.length - 1)
+        : -1;
+    final CompletionItem? selected = selectedIndex >= 0
+        ? items[selectedIndex]
+        : null;
     final double listHeight = math.min(items.length, 8) * itemExtent;
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
@@ -11253,8 +11997,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     final double mainWidth = contentWidth.clamp(240.0, 420.0);
     final bool hasDetails =
-        (selected.documentation?.isNotEmpty ?? false) ||
-        (selected.detail?.isNotEmpty ?? false);
+        selected != null &&
+        ((selected.documentation?.isNotEmpty ?? false) ||
+            (selected.detail?.isNotEmpty ?? false));
     final double detailsWidth = hasDetails ? 220 : 0;
     final double totalWidth = mainWidth + detailsWidth + 2;
     final double left =
@@ -11323,15 +12068,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                   ),
                                 ),
                               Expanded(
-                                child: Text(
-                                  items[i].label,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: i == selectedIndex
-                                        ? _suggestSelectedForeground
-                                        : fg,
-                                    fontSize: 12,
-                                  ),
+                                child: _buildSuggestItemLabel(
+                                  item,
+                                  i,
+                                  i == selectedIndex,
                                 ),
                               ),
                               if (items[i].detail != null &&

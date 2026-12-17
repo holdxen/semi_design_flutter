@@ -18,11 +18,15 @@
 //  * `colorPickerBody.ts` — maps those inputs onto `HSVA` components of the
 //    model (`Color`/`HSVA` conversions live in `language/color.dart`).
 //
-// Command registration (`editor.action.showOrFocusStandaloneColorPicker` /`
-// hideColorPicker` / `insertColorWithStandaloneColorPicker`) lives in
-// `MonacoViewCommands` + `SemiCodeEditor`. Command registration,
-// provider-supplied `provideColorPresentations` and the upstream `flushColor`
-// live-edit model are not part of this slice.
+// Command registration (`editor.action.showOrFocusStandaloneColorPicker` /
+// `hideColorPicker` / `insertColorWithStandaloneColorPicker`) lives in
+// `MonacoViewCommands` + `SemiCodeEditor`.
+//
+// Provider-supplied `provideColorPresentations` and the upstream `flushColor`
+// live-edit model live in `color_picker_session.dart` (`ColorPickerSession`,
+// ported from `colorPickerModel.ts` + `colorPickerParticipantUtils.ts`); this
+// widget only renders the picker's color body and its built-in hex/rgb/hsl
+// rows.
 import 'package:flutter/material.dart';
 
 import '../language/color.dart';

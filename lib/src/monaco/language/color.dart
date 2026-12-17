@@ -1,9 +1,23 @@
 // Document color providers, color values and the service that merges them.
+//
+// Port of upstream `src/vs/base/common/color.ts` (value types),
+// `src/vs/editor/common/languages.ts` (`IColorInformation` /
+// `IColorPresentation`) and `src/vs/editor/contrib/colorPicker/browser/color.ts`
+// (`getColors` / `getColorPresentations` / `_findColorData`).
+//
+// A provider that only reports colors (the common case in this port) remains a
+// [DocumentColorProvider]; providers that also describe how to write the color
+// back implement [ColorPresentationProvider]. Upstream declares
+// `provideDocumentColors` and `provideColorPresentations` on one interface;
+// Dart's `implements` does not inherit concrete members, so splitting the
+// optional presentation half keeps every existing provider source-compatible.
 import 'dart:math' as math;
 
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
+import 'default_document_colors.dart';
+import 'formatting.dart';
 import 'language_features.dart';
 
 /// A color reported or edited by the editor.
@@ -51,6 +65,54 @@ class MonacoColor {
   /// Builds a color from upstream `HSVA` components.
   factory MonacoColor.fromHsva(num h, double s, double v, double a) =>
       MonacoHsva(h, s, v, a).toColor();
+
+  /// Builds a color from upstream `HSLA` components (`new Color(new HSLA(...))`).
+  ///
+  /// Mirrors the `HSLA` constructor: hue is clamped to `[0, 360]` and
+  /// truncated, saturation/lightness/alpha are clamped to `[0, 1]` and rounded
+  /// to 3 decimals; channels then follow `HSLA.toRGBA` (`Math.round`).
+  factory MonacoColor.fromHsla(num h, double s, double l, double a) {
+    final int hue = h.clamp(0, 360).toInt();
+    final double saturation = _round3ForAlpha(s.clamp(0, 1));
+    final double lightness = _round3ForAlpha(l.clamp(0, 1));
+    final double alpha = _round3ForAlpha(a.clamp(0, 1));
+    final double normalizedHue = hue / 360.0;
+    double r;
+    double g;
+    double b;
+    if (saturation == 0) {
+      r = lightness;
+      g = lightness;
+      b = lightness;
+    } else {
+      final double q = lightness < 0.5
+          ? lightness * (1 + saturation)
+          : lightness + saturation - lightness * saturation;
+      final double p = 2 * lightness - q;
+      r = _hueToRgb(p, q, normalizedHue + 1 / 3);
+      g = _hueToRgb(p, q, normalizedHue);
+      b = _hueToRgb(p, q, normalizedHue - 1 / 3);
+    }
+    return MonacoColor.fromRgba(
+      red: (r * 255).round(),
+      green: (g * 255).round(),
+      blue: (b * 255).round(),
+      alpha: alpha,
+    );
+  }
+
+  /// Upstream `HSLA._hue2rgb`.
+  static double _hueToRgb(double p, double q, double t) {
+    double hue = t;
+    if (hue < 0) hue += 1;
+    if (hue > 1) hue -= 1;
+    if (hue < 1 / 6) return p + (q - p) * 6 * hue;
+    if (hue < 1 / 2) return q;
+    if (hue < 2 / 3) return p + (q - p) * (2 / 3 - hue) * 6;
+    return p;
+  }
+
+  static double _round3ForAlpha(double value) => (value * 1000).round() / 1000;
 
   bool get isOpaque => alpha == 0xFF;
 
@@ -164,11 +226,61 @@ class MonacoHsva {
   String toString() => 'MonacoHsva($h, $s, $v, $a)';
 }
 
+/// One color reported for a document range (upstream `IColorInformation`).
+///
+/// [provider] is filled in by [DocumentColorService] and mirrors the provider
+/// half of upstream `IColorData`: the picker calls
+/// [ColorPresentationProvider.provideColorPresentations] on the provider that
+/// reported this color (`createColorHover(..., colorInfo, provider)`).
 class MonacoColorInformation {
-  const MonacoColorInformation({required this.range, required this.color});
+  const MonacoColorInformation({
+    required this.range,
+    required this.color,
+    this.provider,
+  });
 
   final Range range;
   final MonacoColor color;
+  final DocumentColorProvider? provider;
+}
+
+/// One way to write a reported color back into the document.
+///
+/// 1:1: upstream `IColorPresentation` (`{label, textEdit?,
+/// additionalTextEdits?}`), where [textEdit] replaces the color's range and
+/// [additionalTextEdits] are applied alongside it
+/// (`updateEditorModel` pushes `additionalTextEdits` before the main edit).
+class MonacoColorPresentation {
+  const MonacoColorPresentation({
+    required this.label,
+    this.textEdit,
+    this.additionalTextEdits,
+  });
+
+  final String label;
+  final MonacoTextEdit? textEdit;
+  final List<MonacoTextEdit>? additionalTextEdits;
+
+  @override
+  String toString() => 'MonacoColorPresentation($label)';
+}
+
+/// The optional presentation half of upstream `DocumentColorProvider`.
+///
+/// Upstream requires both `provideDocumentColors` and
+/// `provideColorPresentations` on `DocumentColorProvider`. This port keeps the
+/// reporting half on [DocumentColorProvider] so every existing provider stays
+/// source-compatible, and providers that can also spell a color implement this
+/// interface instead. A provider that does not implement it is treated like
+/// upstream's fallback to `DefaultDocumentColorProvider`
+/// (`StandaloneColorPickerParticipant.createColorHover`: `colorProvider ??
+/// defaultColorProvider`).
+abstract interface class ColorPresentationProvider {
+  Future<List<MonacoColorPresentation>?> provideColorPresentations(
+    Document model,
+    MonacoColorInformation colorInfo,
+    CancellationToken token,
+  );
 }
 
 abstract interface class DocumentColorProvider {
@@ -176,6 +288,60 @@ abstract interface class DocumentColorProvider {
     Document model,
     CancellationToken token,
   );
+}
+
+/// The default provider: upstream `DefaultDocumentColorProvider`
+/// (`contrib/colorPicker/browser/defaultDocumentColorProvider.ts`).
+///
+/// `provideDocumentColors` delegates to
+/// [computeDefaultDocumentColors] (upstream
+/// `_editorWorkerService.computeDefaultDocumentColors`); the presentations are
+/// the rgb/hsl/hex labels the picker shows for them.
+class DefaultDocumentColorProvider
+    implements DocumentColorProvider, ColorPresentationProvider {
+  const DefaultDocumentColorProvider();
+
+  @override
+  Future<List<MonacoColorInformation>?> provideDocumentColors(
+    Document model,
+    CancellationToken token,
+  ) async => computeDocumentColorsForDocument(model);
+
+  @override
+  Future<List<MonacoColorPresentation>?> provideColorPresentations(
+    Document model,
+    MonacoColorInformation colorInfo,
+    CancellationToken token,
+  ) async => provideColorPresentationsSync(colorInfo);
+
+  /// Synchronous form of upstream `provideColorPresentations`.
+  ///
+  /// Upstream builds the color from the (floating point) `IColor` channels and
+  /// formats rgb, hsl and compact hex; `MonacoColor` already stores 8-bit
+  /// channels, so the same labels fall out of [MonacoColorFormat].
+  List<MonacoColorPresentation> provideColorPresentationsSync(
+    MonacoColorInformation colorInfo,
+  ) {
+    final Range range = colorInfo.range;
+    final MonacoColor color = colorInfo.color;
+    final String rgb = MonacoColorFormat.rgb(color);
+    final String hsl = MonacoColorFormat.hsl(color);
+    final String hex = MonacoColorFormat.hex(color, compact: true);
+    return <MonacoColorPresentation>[
+      MonacoColorPresentation(
+        label: rgb,
+        textEdit: MonacoTextEdit(range: range, newText: rgb),
+      ),
+      MonacoColorPresentation(
+        label: hsl,
+        textEdit: MonacoTextEdit(range: range, newText: hsl),
+      ),
+      MonacoColorPresentation(
+        label: hex,
+        textEdit: MonacoTextEdit(range: range, newText: hex),
+      ),
+    ];
+  }
 }
 
 /// CSS color formatting and parsing for the color picker.
@@ -418,6 +584,22 @@ class MonacoColorFormat {
   }
 }
 
+/// Values of upstream `editor.defaultColorDecorators`
+/// (`src/vs/editor/common/config/editorOptions.ts`).
+enum MonacoDefaultColorDecorators {
+  /// `auto`: show default color decorators only when no language provider
+  /// reports any colors.
+  auto,
+
+  /// `always`: always merge the default provider with language providers.
+  always,
+
+  /// `never`: never show decorations from the default provider.
+  never,
+}
+
+/// The document color registry plus the merge rules upstream implements in
+/// `contrib/colorPicker/browser/color.ts` (`_findColorData`).
 class DocumentColorService {
   DocumentColorService([
     LanguageFeatureRegistry<DocumentColorProvider>? registry,
@@ -425,27 +607,138 @@ class DocumentColorService {
 
   final LanguageFeatureRegistry<DocumentColorProvider> registry;
 
+  /// Registers the wildcard default provider like upstream
+  /// `DefaultDocumentColorProviderFeature`
+  /// (`colorProvider.register('*', new DefaultDocumentColorProvider(...))`).
+  ///
+  /// The registry only ranks providers by priority, so the wildcard provider
+  /// takes the lowest priority and sorts after every language-specific
+  /// provider. That preserves the ordering `_findColorData` relies on: the
+  /// reversed `ordered(model)` loop reaches the default provider last and only
+  /// uses it as a fallback.
+  MonacoDisposable registerDefaultDocumentColorProvider() => registry.register(
+    selector: LanguageSelector.pattern(RegExp(r'.*')),
+    provider: const DefaultDocumentColorProvider(),
+    priority: -1,
+  );
+
+  /// All colors reported for [controller]'s model.
+  ///
+  /// Port of upstream `_findColorData` with [MonacoDefaultColorDecorators]
+  /// (`editor.defaultColorDecorators`):
+  ///
+  ///  * providers are asked from lowest to highest priority (the reversed
+  ///    `colorProviderRegistry.ordered(model)` loop);
+  ///  * a [DefaultDocumentColorProvider] is only captured, not asked, unless
+  ///    the enablement is [MonacoDefaultColorDecorators.always];
+  ///  * when at least one language provider returned an array (`Array.isArray`,
+  ///    including an empty one) its colors win and the default provider is
+  ///    skipped — the `auto` behavior;
+  ///  * otherwise the captured default provider is asked unless the
+  ///    enablement is [MonacoDefaultColorDecorators.never]; with no default
+  ///    provider the result stays empty.
   Future<List<MonacoColorInformation>> provideColors({
     required MonacoEditorController controller,
     CancellationToken? token,
+    MonacoDefaultColorDecorators defaultColorDecorators =
+        MonacoDefaultColorDecorators.auto,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<MonacoColorInformation> result = <MonacoColorInformation>[];
-    for (final DocumentColorProvider provider in registry.providersFor(
+    bool validDocumentColorProviderFound = false;
+    DefaultDocumentColorProvider? defaultProvider;
+    final List<DocumentColorProvider> providers = registry.providersFor(
       controller.languageId,
-    )) {
+    );
+    for (int i = providers.length - 1; i >= 0; i--) {
       if (effectiveToken.isCancelled) break;
+      final DocumentColorProvider provider = providers[i];
+      if (defaultColorDecorators != MonacoDefaultColorDecorators.always &&
+          provider is DefaultDocumentColorProvider) {
+        defaultProvider = provider;
+        continue;
+      }
       try {
         final List<MonacoColorInformation>? colors = await provider
             .provideDocumentColors(controller.model, effectiveToken);
         if (colors != null && !effectiveToken.isCancelled) {
-          result.addAll(colors);
+          // Upstream pushes `{colorInfo, provider}` for every reported color.
+          result.addAll(<MonacoColorInformation>[
+            for (final MonacoColorInformation colorInfo in colors)
+              MonacoColorInformation(
+                range: colorInfo.range,
+                color: colorInfo.color,
+                provider: provider,
+              ),
+          ]);
+          validDocumentColorProviderFound = true;
         }
       } catch (_) {
+        // Upstream `onUnexpectedExternalError(e)` and keeps going.
         continue;
       }
     }
+    if (validDocumentColorProviderFound) return result;
+    if (defaultProvider != null &&
+        defaultColorDecorators != MonacoDefaultColorDecorators.never) {
+      final List<MonacoColorInformation>? colors = await defaultProvider
+          .provideDocumentColors(controller.model, effectiveToken);
+      if (colors != null) {
+        result.addAll(<MonacoColorInformation>[
+          for (final MonacoColorInformation colorInfo in colors)
+            MonacoColorInformation(
+              range: colorInfo.range,
+              color: colorInfo.color,
+              provider: defaultProvider,
+            ),
+        ]);
+      }
+      return result;
+    }
     return result;
+  }
+
+  /// Ask [provider] how to write [colorInfo] back into the document.
+  ///
+  /// Port of upstream `getColorPresentations(model, colorInfo, provider,
+  /// CancellationToken.None)`:
+  ///
+  ///  * the provider that reported the color (`colorInfo.provider`) or an
+  ///    explicitly supplied [provider] is asked first;
+  ///  * a provider that cannot spell the color (not a
+  ///    [ColorPresentationProvider]) falls back to the default presenter,
+  ///    matching upstream's `colorProvider ?? defaultColorProvider` fallback in
+  ///    `StandaloneColorPickerParticipant.createColorHover`;
+  ///  * `null` results become an empty list (upstream `colorPresentations || []`
+  ///    in `createColorHover`).
+  Future<List<MonacoColorPresentation>> provideColorPresentations({
+    required MonacoEditorController controller,
+    required MonacoColorInformation colorInfo,
+    DocumentColorProvider? provider,
+    CancellationToken? token,
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    final DocumentColorProvider? resolvedProvider =
+        provider ?? colorInfo.provider;
+    if (resolvedProvider is ColorPresentationProvider) {
+      final ColorPresentationProvider presentationProvider =
+          resolvedProvider as ColorPresentationProvider;
+      try {
+        final List<MonacoColorPresentation>? presentations =
+            await presentationProvider.provideColorPresentations(
+              controller.model,
+              colorInfo,
+              effectiveToken,
+            );
+        return presentations ?? const <MonacoColorPresentation>[];
+      } catch (_) {
+        return const <MonacoColorPresentation>[];
+      }
+    }
+    return const DefaultDocumentColorProvider().provideColorPresentationsSync(
+      colorInfo,
+    );
   }
 }

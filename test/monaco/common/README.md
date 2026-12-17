@@ -7,7 +7,7 @@
 建立「上游测试 → Flutter 对照测试」的**逐文件证据**：只读取 `lib/`，写范围仅本目录。
 文件名格式 `<upstream_name>_upstream_test.dart`，文件头注明上游路径 + commit。
 
-<!-- common-totals: files=13 ported=67 skipped=19 outOfScope=51 dartTests=91 dartSkips=18 -->
+<!-- common-totals: files=15 ported=106 skipped=41 outOfScope=51 dartTests=152 dartSkips=40 -->
 
 上述标记由 `common_upstream_drift_test.dart` 校验（文件数、上游用例移植/跳过/超范围数、
 Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
@@ -46,13 +46,19 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 | `common/model/textChange.test.ts` | `text_change_upstream_test.dart` | 10 / 0 | `textbuffer/text_change.dart` | 9 个压缩用例（simple 1/2、complex1、gen1..gen6）+ `write`/`read` 往返（#118041） |
 | `common/modes/supports/characterPair.test.ts` | `character_pair_support_upstream_test.dart` | 7 / 6 | `language/language_configuration.dart`、`language/auto_closing.dart` | 7 个配置组合用例由 `effectiveAutoClosingPairs`/`effectiveSurroundingPairs` 承接（含 brackets 派生）；6 个 `shouldAutoClose` 见缺口 8 |
 | `common/services/unicodeTextModelHighlighter.test.ts` | `unicode_text_model_highlighter_upstream_test.dart` | 1 / 0 | `language/unicode_highlighter.dart` | `computeUnicodeHighlights (#168068)` 完整预期对象（4 个 NBSP 范围） |
+| `common/model/model.test.ts` | `model_upstream_test.dart` | 21 / 11 | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/piece_tree_text_buffer.dart`、`language/document_highlight.dart` | `Editor Model - Model` 的 17 个取值/插入/删除用例、`Model Line Separators` 3 例（U+2028 与 lone CR 行切分）、`Words › Get word at position`；9 个 `eventing` 与 2 个多语言 `Words` 用例见缺口 11/5 |
+| `common/model/linesTextBuffer/linesTextBuffer.test.ts` | `lines_text_buffer_upstream_test.dart` | 18 / 11 | `textbuffer/piece_tree_text_buffer.dart`、`editor_view/text_model.dart`、`textbuffer/model_types.dart` | `_getInverseEditRanges`（私有 static）经其唯一公开投影 `applyEdits(computeUndoEdits: true)` 的 reverse op range 断言 18 例；`_toSingleEditOperation` 11 例见缺口 12 |
 
-合计：**13 个上游测试文件、66 个上游用例断言移植为可执行测试、20 个上游用例不移植**
-（其中 19 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
+合计：**15 个上游测试文件、106 个上游用例断言移植为可执行测试、41 个上游用例不移植**
+（其中 40 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
 整条省略），另有 51 个上游用例因 harness 未移植而不在本批范围。
 
-本目录共 **98 个 Dart `test`**：**79 个执行、19 个 skip**
-（其中 91 个上游派生测试：72 执行 + 19 skip；另 7 个为防漂移测试）。
+本目录共 **159 个 Dart `test`**：**119 个执行、40 个 skip**
+（其中 152 个上游派生测试：112 执行 + 40 skip；另 7 个为防漂移测试）。
+
+注意：`common/model/model.test.ts` 与已由 `test/monaco/textbuffer/upstream_text_model_test.dart`
+覆盖的 `common/model/textModel.test.ts` 是**两个不同的上游文件**（前者测编辑/行分隔/word
+取值，后者测 `TextModelData.fromString`/validate/快照），本批只新增前者，未重复后者。
 
 ## 为什么没有移植更多上游文件（避免与既有测试重复）
 
@@ -89,8 +95,13 @@ TextMate 输出器）/ `tokenStore` / `tokensStore` / `bracketPairColorizer/*`
 `languagesAssociations` / `languagesRegistry` / `textResourceConfigurationService` /
 `editorWebWorker`（仅 3 个 `ICommonModel` 用例可映射到模型，其余依赖未移植 worker）/
 `textToHtmlTokenizer` / `viewLineRenderer` / `linesLayout`（本仓 `ViewLayout` 是内容坐标
-语义、方法与上游 `LinesLayout` 不重叠）/ `glyphLanesModel` / `model.line` /
-`modelInjectedText` / `annotations` / `cursorAtomicMoveOperations`。
+语义、方法与上游 `LinesLayout` 不重叠）/ `glyphLanesModel` / `model.line`
+（`computeIndentLevel` 只是 `editor_view/layers/indent_guides_layer.dart` 内的私有
+helper，没有公开观测点）/ `modelInjectedText`（已被
+`test/monaco/textbuffer/upstream_text_model_remaining_test.dart` 的运行时捕获覆盖）/
+`annotations` / `cursorAtomicMoveOperations`（`AtomicTabMoveOperations` 无等价类）/
+`textModelWithTokens`（本仓无 `findPrevBracket`，且 indent-guide 用例需要
+`TextModel.guides` 公开 API）。
 
 ## 跳过明细与缺口（重要，勿删）
 
@@ -149,12 +160,27 @@ TextMate 输出器）/ `tokenStore` / `tokensStore` / `bracketPairColorizer/*`
    c.effectiveSurroundingPairs; // [a,b]；上游 CharacterPairSupport.getSurroundingPairs() → []
    ```
 
-10. 其余未移植 DIRECT 文件见上节；它们不是「已覆盖」，而是「本仓无对应实现」。
+10. 其余未移植 DIRECT 文件（`model.line` / `textModelWithTokens` 等，见上节）；它们
+    不是「已覆盖」，而是「本仓无对应实现」。
+11. **`registerViewModel` / `ModelRawContentChangedEvent` 未移植（`model.test.ts` 9 个
+    eventing 用例 skip）**：上游 `Editor Model - Model` 的 eventing 断言语义依赖
+    `thisModel.registerViewModel(spyViewModel)` 收到的 raw 变更流
+    （`ModelRawLineChanged` / `ModelRawLinesInserted` / `ModelRawLinesDeleted` /
+    `ModelRawFlush` 及其 `versionId`/`isUndoing`/`isRedoing` 标志）。本仓 `TextModel`
+    只暴露聚合的 `onDidChangeContent`（`TextModelContentChangedEvent`），没有
+    `IViewModel` 注册接口，也没有 raw change 观测点，因此 9 个 eventing 用例
+    （insert/delete 各 4 个 + `setValue eventing`）全部 skip，未改写预期。
+12. **私有 static helper 不可观测（`linesTextBuffer.test.ts` 11 个用例 skip）**：
+    `PieceTreeTextBuffer._toSingleEditOperation` 是 library-private，唯一调用点
+    `_reduceOperations` 仅在 1000+ 操作时触发；上游 test 直接以 1-9 个编辑调用它并断言
+    合并后的 `IValidatedEditOperation`。公开 `applyEdits` 无法构造等价输入（补 997 个
+    no-op 会改变合并文本），故 11 例 skip。同一文件的 `_getInverseEditRanges` 有公开投影
+    （`applyEdits(..., computeUndoEdits: true)` 的 reverse operation `range`），18 例已移植。
 
 ## 验证
 
 ```
-flutter test test/monaco/common        # 98 tests: 80 passed, 18 skipped, 0 failed
+flutter test test/monaco/common        # 159 tests: 119 passed, 40 skipped, 0 failed
 dart analyze test/monaco/common        # 0 error / 0 warning
 ```
 
@@ -162,15 +188,17 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 **是否具备升级证据：具备「逐文件上游派生对照」的雏形，但不足以转 VERIFIED。**
 
-- 已完成：13 个上游文件、66 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
+- 已完成：15 个上游文件、106 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
   上游 suite 声明、目录内无孤儿派生文件、README 统计一致性均由防漂移测试守护。
-- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 13 个（约 4.2%）；
+- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 15 个（约 4.9%）；
   `open_issues` 要求的 72 个 common 纯逻辑文件仍有大部分没有等价 lib 实现或未移植；
   33 个 browser/DOM NEEDS_HARNESS 与 114 快照仍无 harness。
 - 反向证据：本批累计发现 3 处 lib 偏差/缺口（`brackets` 不派生 auto-closing pairs、
   显式空 `surroundingPairs` 回退偏差、越界 offset 位置映射夹取差异）和 1 处
   documented deviation（tokenization 失效粒度），说明当前实现**不能**宣称通过上游
-  common 行为验收。
+  common 行为验收。第三批新增的 `model.test.ts` / `linesTextBuffer.test.ts` 未发现
+  新的 lib 偏差（含 U+2028 与 lone-CR 行切分、`_getInverseEditRanges` 18 例均逐条通过），
+  但暴露 2 处「观测面」缺口（缺口 11 raw change stream、缺口 12 私有 helper）。
 - 建议状态：**PARTIAL**（保留 `UNVERIFIED` 也可，但不能升 VERIFIED）；建议优先补
   `brackets→autoClosingPairs` 派生与 scoped line tokens（可一次解开 7 个上游用例），
   再继续扩移植面。
@@ -179,7 +207,7 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 ```json
 "status": "PARTIAL",
-"status_basis": "上游 common/core、common/model、common/modes、common/services 的 13 个 DIRECT 上游测试文件已逐文件移植为 66 个上游派生用例（test/monaco/common/，79 passing / 19 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 296 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 3 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取），故不高于 PARTIAL。",
+"status_basis": "上游 common/core、common/model、common/modes、common/services 的 15 个 DIRECT 上游测试文件已逐文件移植为 106 个上游派生用例（test/monaco/common/，119 passing / 40 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 294 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 3 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取），故不高于 PARTIAL。",
 "tests": {
   "existing": [],
   "upstream_derived": [
@@ -196,11 +224,13 @@ dart analyze test/monaco/common        # 0 error / 0 warning
     "test/monaco/common/text_change_upstream_test.dart",
     "test/monaco/common/character_pair_support_upstream_test.dart",
     "test/monaco/common/unicode_text_model_highlighter_upstream_test.dart",
+    "test/monaco/common/model_upstream_test.dart",
+    "test/monaco/common/lines_text_buffer_upstream_test.dart",
     "test/monaco/common/common_upstream_drift_test.dart",
     "test/monaco/audit_core/core21_test_corpus_test.dart",
     "test/monaco/audit_core/audit_core_summary_test.dart"
   ],
-  "result": "PARTIAL_EVIDENCE: 13 upstream test files ported to 66 upstream-derived cases in test/monaco/common (80 passing / 18 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
+  "result": "PARTIAL_EVIDENCE: 15 upstream test files ported to 106 upstream-derived cases in test/monaco/common (119 passing / 40 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
 },
 "evidence": [
   "test/monaco/common/UPSTREAM_MAPPING.json",

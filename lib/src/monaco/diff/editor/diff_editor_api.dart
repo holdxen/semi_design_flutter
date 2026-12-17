@@ -20,6 +20,8 @@
 //     `DetailedLineRangeMapping` list the diff algorithm produced;
 //   * view states are plain serializable value objects (`Position` /
 //     `Selection` are the port's own core types).
+import '../../textbuffer/position.dart';
+import '../../textbuffer/range.dart';
 import '../diff_computer.dart' show ICharChange, ILineChange;
 import '../line_range.dart';
 import '../lines_diff_computer.dart' show LinesDiff, MovedText;
@@ -270,3 +272,76 @@ const String accessibleDiffViewerPrevCommandId =
 /// `diffEditor.computeDiff`: the upstream **telemetry event** name
 /// (`diffProviderFactoryService.ts`), not a command id.
 const String computeDiffTelemetryEventName = 'diffEditor.computeDiff';
+
+// ---------------------------------------------------------------------------
+// `mapToOtherSide` / `switchSide` helpers (`diffEditorWidget.ts`).
+// ---------------------------------------------------------------------------
+
+/// 1:1: `translatePosition` in `browser/widget/diffEditor/utils.ts`.
+///
+/// Translates a position on the **original** side through the diff mappings to
+/// the modified side. Callers flip the mappings (`DetailedLineRangeMapping.flip`)
+/// to translate from modified to original, exactly like upstream.
+Range translatePosition(
+  Position posInOriginal,
+  List<DetailedLineRangeMapping> mappings,
+) {
+  DetailedLineRangeMapping? mapping;
+  for (final DetailedLineRangeMapping candidate in mappings) {
+    if (candidate.original.startLineNumber <= posInOriginal.lineNumber) {
+      mapping = candidate;
+    } else {
+      break;
+    }
+  }
+  if (mapping == null) {
+    // No changes before the position.
+    return Range(posInOriginal.lineNumber, posInOriginal.column,
+        posInOriginal.lineNumber, posInOriginal.column);
+  }
+  if (mapping.original.endLineNumberExclusive <= posInOriginal.lineNumber) {
+    final int newLineNumber = posInOriginal.lineNumber -
+        mapping.original.endLineNumberExclusive +
+        mapping.modified.endLineNumberExclusive;
+    return Range(newLineNumber, posInOriginal.column, newLineNumber,
+        posInOriginal.column);
+  }
+  final List<RangeMapping>? innerChanges = mapping.innerChanges;
+  if (innerChanges == null) {
+    // Only for the legacy algorithm.
+    return Range(mapping.modified.startLineNumber, 1,
+        mapping.modified.startLineNumber, 1);
+  }
+  RangeMapping? innerMapping;
+  for (final RangeMapping candidate in innerChanges) {
+    if (Position.isBeforeOrEqual(
+        candidate.originalRange.getStartPosition(), posInOriginal)) {
+      innerMapping = candidate;
+    } else {
+      break;
+    }
+  }
+  if (innerMapping == null) {
+    final int newLineNumber = posInOriginal.lineNumber -
+        mapping.original.startLineNumber +
+        mapping.modified.startLineNumber;
+    return Range(newLineNumber, posInOriginal.column, newLineNumber,
+        posInOriginal.column);
+  }
+  if (innerMapping.originalRange.containsPositionIn(posInOriginal)) {
+    return innerMapping.modifiedRange;
+  }
+  // `lengthBetweenPositions(innerMapping.originalRange.getEndPosition(), pos)`
+  // followed by `addToPosition(innerMapping.modifiedRange.getEndPosition())`.
+  final Position end = innerMapping.originalRange.getEndPosition();
+  final int lineCount = posInOriginal.lineNumber - end.lineNumber;
+  final int columnCount = lineCount == 0
+      ? posInOriginal.column - end.column
+      : posInOriginal.column - 1;
+  final Position modifiedEnd = innerMapping.modifiedRange.getEndPosition();
+  final Position resultPosition = lineCount == 0
+      ? Position(modifiedEnd.lineNumber, modifiedEnd.column + columnCount)
+      : Position(modifiedEnd.lineNumber + lineCount, columnCount + 1);
+  return Range(resultPosition.lineNumber, resultPosition.column,
+      resultPosition.lineNumber, resultPosition.column);
+}

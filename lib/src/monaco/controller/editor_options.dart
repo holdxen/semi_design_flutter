@@ -61,6 +61,211 @@ enum MonacoRenderWhitespace { none, boundary, selection, trailing, all }
 /// Mirrors `editor.acceptSuggestionOnEnter`.
 enum MonacoAcceptSuggestionOnEnter { on, smart, off }
 
+/// Value of one `editor.quickSuggestions` category
+/// (`QuickSuggestionsValue` in `editorOptions.ts`).
+///
+/// * [on] — quick suggestions show inside the suggest widget;
+/// * [inline] — quick suggestions show as ghost text;
+/// * [off] — quick suggestions are disabled;
+/// * [offWhenInlineCompletions] — disabled while an inline completion is
+///   showing (the widget waits for the inline provider to resolve first).
+enum MonacoQuickSuggestionsValue { on, inline, off, offWhenInlineCompletions }
+
+/// The token category a quick suggestion is evaluated against
+/// (`StandardTokenType.Comment` / `String` / everything else in
+/// `QuickSuggestionsOptions.valueFor`).
+enum MonacoQuickSuggestionsTokenType { other, comments, strings }
+
+/// `editor.quickSuggestions` (`InternalQuickSuggestionsOptions` in
+/// `editorOptions.ts`).
+///
+/// Upstream defaults are `{other: 'offWhenInlineCompletions', comments: 'off',
+/// strings: 'off'}`; the boolean and string shorthands collapse every
+/// category to the same value (`EditorQuickSuggestions.validate`).
+class MonacoQuickSuggestionsOptions {
+  const MonacoQuickSuggestionsOptions({
+    this.other = MonacoQuickSuggestionsValue.offWhenInlineCompletions,
+    this.comments = MonacoQuickSuggestionsValue.off,
+    this.strings = MonacoQuickSuggestionsValue.off,
+  });
+
+  /// Upstream `EditorQuickSuggestions.defaultValue`.
+  static const MonacoQuickSuggestionsOptions defaults =
+      MonacoQuickSuggestionsOptions();
+
+  final MonacoQuickSuggestionsValue other;
+  final MonacoQuickSuggestionsValue comments;
+  final MonacoQuickSuggestionsValue strings;
+
+  /// `QuickSuggestionsOptions.isAllOff`.
+  bool get isAllOff =>
+      other == MonacoQuickSuggestionsValue.off &&
+      comments == MonacoQuickSuggestionsValue.off &&
+      strings == MonacoQuickSuggestionsValue.off;
+
+  /// `QuickSuggestionsOptions.isAllOn`.
+  bool get isAllOn =>
+      other == MonacoQuickSuggestionsValue.on &&
+      comments == MonacoQuickSuggestionsValue.on &&
+      strings == MonacoQuickSuggestionsValue.on;
+
+  /// `QuickSuggestionsOptions.valueFor`.
+  MonacoQuickSuggestionsValue valueFor(
+    MonacoQuickSuggestionsTokenType tokenType,
+  ) {
+    switch (tokenType) {
+      case MonacoQuickSuggestionsTokenType.comments:
+        return comments;
+      case MonacoQuickSuggestionsTokenType.strings:
+        return strings;
+      case MonacoQuickSuggestionsTokenType.other:
+        return other;
+    }
+  }
+
+  /// The `other` category, exposed under a name that does not collide with
+  /// the `operator ==` parameter.
+  MonacoQuickSuggestionsValue get _otherValue => other;
+
+  /// The `optionValue('quickSuggestions')` object form.
+  Map<String, Object?> toJsonValue() => <String, Object?>{
+    'other': other.name,
+    'comments': comments.name,
+    'strings': strings.name,
+  };
+
+  /// `EditorQuickSuggestions.validate`: a boolean enables/disables every
+  /// category, a string shorthand applies one value to all of them, and an
+  /// invalid value falls back to the upstream defaults.
+  static MonacoQuickSuggestionsOptions fromValue(Object? value) {
+    if (value is bool) {
+      final MonacoQuickSuggestionsValue all = value
+          ? MonacoQuickSuggestionsValue.on
+          : MonacoQuickSuggestionsValue.off;
+      return MonacoQuickSuggestionsOptions(
+        other: all,
+        comments: all,
+        strings: all,
+      );
+    }
+    if (value is MonacoQuickSuggestionsValue) {
+      return MonacoQuickSuggestionsOptions(
+        other: value,
+        comments: value,
+        strings: value,
+      );
+    }
+    if (value is String) {
+      final MonacoQuickSuggestionsValue parsed = _valueFromName(value);
+      return MonacoQuickSuggestionsOptions(
+        other: parsed,
+        comments: parsed,
+        strings: parsed,
+      );
+    }
+    if (value is MonacoQuickSuggestionsOptions) return value;
+    if (value is Map) {
+      return MonacoQuickSuggestionsOptions(
+        other: _categoryValue(value['other'], defaults.other),
+        comments: _categoryValue(value['comments'], defaults.comments),
+        strings: _categoryValue(value['strings'], defaults.strings),
+      );
+    }
+    return defaults;
+  }
+
+  static MonacoQuickSuggestionsValue _categoryValue(
+    Object? value,
+    MonacoQuickSuggestionsValue fallback,
+  ) {
+    if (value is bool) {
+      return value
+          ? MonacoQuickSuggestionsValue.on
+          : MonacoQuickSuggestionsValue.off;
+    }
+    if (value is MonacoQuickSuggestionsValue) return value;
+    if (value is String) {
+      for (final MonacoQuickSuggestionsValue option
+          in MonacoQuickSuggestionsValue.values) {
+        if (option.name == value) return option;
+      }
+    }
+    return fallback;
+  }
+
+  static MonacoQuickSuggestionsValue _valueFromName(String value) {
+    for (final MonacoQuickSuggestionsValue option
+        in MonacoQuickSuggestionsValue.values) {
+      if (option.name == value) return option;
+    }
+    return defaults.other;
+  }
+
+  MonacoQuickSuggestionsOptions copyWith({
+    MonacoQuickSuggestionsValue? other,
+    MonacoQuickSuggestionsValue? comments,
+    MonacoQuickSuggestionsValue? strings,
+  }) => MonacoQuickSuggestionsOptions(
+    other: other ?? this.other,
+    comments: comments ?? this.comments,
+    strings: strings ?? this.strings,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoQuickSuggestionsOptions &&
+      other.other == _otherValue &&
+      other.comments == comments &&
+      other.strings == strings;
+
+  @override
+  int get hashCode => Object.hash(other, comments, strings);
+}
+
+/// `editor.suggestSelection` (`NoMemory` / `LRUMemory` / `PrefixMemory` in
+/// `contrib/suggest/browser/suggestMemory.ts`).
+enum MonacoSuggestSelection { first, recentlyUsed, recentlyUsedByPrefix }
+
+/// `editor.tabCompletion`. Only `on` is wired: upstream's `onlySnippets`
+/// completion is a workbench contribution
+/// (`workbench/contrib/snippets/browser/tabCompletion.ts`), not editor core.
+enum MonacoTabCompletion { off, on, onlySnippets }
+
+/// `editor.snippetSuggestions`.
+enum MonacoSnippetSuggestions { top, bottom, inline, none }
+
+/// `editor.suggest.selectionMode`: whether an automatically triggered suggest
+/// list has a focused row.
+enum MonacoSuggestSelectionMode {
+  always,
+  never,
+  whenTriggerCharacter,
+  whenQuickSuggestion,
+}
+
+/// `editor.wordBasedSuggestions` (`editorConfigurationSchema.ts`; the schema
+/// default is `offWithInlineSuggestions`).
+enum MonacoWordBasedSuggestions {
+  off,
+  offWithInlineSuggestions,
+  currentDocument,
+  matchingDocuments,
+  allDocuments,
+}
+
+/// `editor.inlineSuggest.mode`.
+enum MonacoInlineSuggestMode { prefix, subword, subwordSmart }
+
+/// `editor.inlineSuggest.showToolbar`.
+enum MonacoInlineSuggestShowToolbar { always, onHover, never }
+
+/// `editor.inlineSuggest.experimental.showOnSuggestConflict`.
+enum MonacoInlineSuggestShowOnSuggestConflict {
+  always,
+  never,
+  whenSuggestListIsIncomplete,
+}
+
 /// Mirrors `editor.multiCursorModifier`.
 enum MonacoMultiCursorModifier { altKey, ctrlCmd }
 
@@ -198,6 +403,11 @@ class MonacoSuggestOptions {
     this.showInlineDetails = true,
     this.showStatusBar = false,
     this.preview = false,
+    this.selectionMode = MonacoSuggestSelectionMode.always,
+    this.localityBonus = false,
+    this.showSnippets = true,
+    this.filterGraceful = true,
+    this.snippetsPreventQuickSuggestions = false,
   });
 
   final bool showIcons;
@@ -205,16 +415,48 @@ class MonacoSuggestOptions {
   final bool showStatusBar;
   final bool preview;
 
+  /// `editor.suggest.selectionMode`.
+  final MonacoSuggestSelectionMode selectionMode;
+
+  /// `editor.suggest.localityBonus`: sort equally scored items by their
+  /// distance from the cursor (`WordDistance` in
+  /// `contrib/suggest/browser/wordDistance.ts`).
+  final bool localityBonus;
+
+  /// `editor.suggest.showSnippets`: when false, snippet items are dropped
+  /// (`kindFilter` in `suggest.ts`).
+  final bool showSnippets;
+
+  /// `editor.suggest.filterGraceful`: tolerate small typos while filtering
+  /// (`fuzzyScoreGracefulAggressive` in `completionModel.ts`). The port's
+  /// scorer is a compact approximation; the flag keeps the upstream toggle
+  /// between the strict and the graceful scorer.
+  final bool filterGraceful;
+
+  /// `editor.suggest.snippetsPreventQuickSuggestions`.
+  final bool snippetsPreventQuickSuggestions;
+
   MonacoSuggestOptions copyWith({
     bool? showIcons,
     bool? showInlineDetails,
     bool? showStatusBar,
     bool? preview,
+    MonacoSuggestSelectionMode? selectionMode,
+    bool? localityBonus,
+    bool? showSnippets,
+    bool? filterGraceful,
+    bool? snippetsPreventQuickSuggestions,
   }) => MonacoSuggestOptions(
     showIcons: showIcons ?? this.showIcons,
     showInlineDetails: showInlineDetails ?? this.showInlineDetails,
     showStatusBar: showStatusBar ?? this.showStatusBar,
     preview: preview ?? this.preview,
+    selectionMode: selectionMode ?? this.selectionMode,
+    localityBonus: localityBonus ?? this.localityBonus,
+    showSnippets: showSnippets ?? this.showSnippets,
+    filterGraceful: filterGraceful ?? this.filterGraceful,
+    snippetsPreventQuickSuggestions:
+        snippetsPreventQuickSuggestions ?? this.snippetsPreventQuickSuggestions,
   );
 
   @override
@@ -223,11 +465,142 @@ class MonacoSuggestOptions {
       other.showIcons == showIcons &&
       other.showInlineDetails == showInlineDetails &&
       other.showStatusBar == showStatusBar &&
-      other.preview == preview;
+      other.preview == preview &&
+      other.selectionMode == selectionMode &&
+      other.localityBonus == localityBonus &&
+      other.showSnippets == showSnippets &&
+      other.filterGraceful == filterGraceful &&
+      other.snippetsPreventQuickSuggestions == snippetsPreventQuickSuggestions;
 
   @override
-  int get hashCode =>
-      Object.hash(showIcons, showInlineDetails, showStatusBar, preview);
+  int get hashCode => Object.hash(
+    showIcons,
+    showInlineDetails,
+    showStatusBar,
+    preview,
+    selectionMode,
+    localityBonus,
+    showSnippets,
+    filterGraceful,
+    snippetsPreventQuickSuggestions,
+  );
+}
+
+/// `editor.inlineSuggest` (`InlineEditorSuggest` in `editorOptions.ts`).
+class MonacoInlineSuggestOptions {
+  const MonacoInlineSuggestOptions({
+    this.enabled = true,
+    this.mode = MonacoInlineSuggestMode.subwordSmart,
+    this.showToolbar = MonacoInlineSuggestShowToolbar.onHover,
+    this.suppressSuggestions = false,
+    this.keepOnBlur = false,
+    this.syntaxHighlightingEnabled = true,
+    this.minShowDelay = 0,
+    this.suppressInSnippetMode = true,
+    this.showOnSuggestConflict =
+        MonacoInlineSuggestShowOnSuggestConflict.never,
+  });
+
+  /// Upstream `InlineEditorSuggest` defaults.
+  static const MonacoInlineSuggestOptions defaults =
+      MonacoInlineSuggestOptions();
+
+  /// `editor.inlineSuggest.enabled`.
+  final bool enabled;
+
+  /// `editor.inlineSuggest.mode` (`prefix` / `subword` / `subwordSmart`).
+  final MonacoInlineSuggestMode mode;
+
+  /// `editor.inlineSuggest.showToolbar`.
+  final MonacoInlineSuggestShowToolbar showToolbar;
+
+  /// `editor.inlineSuggest.suppressSuggestions`: the suggest widget is not
+  /// shown automatically while an inline suggestion is visible.
+  final bool suppressSuggestions;
+
+  /// `editor.inlineSuggest.keepOnBlur`.
+  final bool keepOnBlur;
+
+  /// `editor.inlineSuggest.syntaxHighlightingEnabled`.
+  final bool syntaxHighlightingEnabled;
+
+  /// `editor.inlineSuggest.minShowDelay` (clamped 0..10000 upstream).
+  final int minShowDelay;
+
+  /// `editor.inlineSuggest.suppressInSnippetMode`: suppress inline
+  /// suggestions while the snippet controller session is active.
+  final bool suppressInSnippetMode;
+
+  /// `editor.inlineSuggest.experimental.showOnSuggestConflict`.
+  final MonacoInlineSuggestShowOnSuggestConflict showOnSuggestConflict;
+
+  MonacoInlineSuggestOptions copyWith({
+    bool? enabled,
+    MonacoInlineSuggestMode? mode,
+    MonacoInlineSuggestShowToolbar? showToolbar,
+    bool? suppressSuggestions,
+    bool? keepOnBlur,
+    bool? syntaxHighlightingEnabled,
+    int? minShowDelay,
+    bool? suppressInSnippetMode,
+    MonacoInlineSuggestShowOnSuggestConflict? showOnSuggestConflict,
+  }) => MonacoInlineSuggestOptions(
+    enabled: enabled ?? this.enabled,
+    mode: mode ?? this.mode,
+    showToolbar: showToolbar ?? this.showToolbar,
+    suppressSuggestions: suppressSuggestions ?? this.suppressSuggestions,
+    keepOnBlur: keepOnBlur ?? this.keepOnBlur,
+    syntaxHighlightingEnabled:
+        syntaxHighlightingEnabled ?? this.syntaxHighlightingEnabled,
+    minShowDelay: (minShowDelay ?? this.minShowDelay).clamp(0, 10000),
+    suppressInSnippetMode:
+        suppressInSnippetMode ?? this.suppressInSnippetMode,
+    showOnSuggestConflict: showOnSuggestConflict ?? this.showOnSuggestConflict,
+  );
+
+  /// The `optionValue('inlineSuggest')` object form.
+  Map<String, Object?> toJsonValue({Map<String, Object?>? subOptions}) =>
+      <String, Object?>{
+        ...?subOptions,
+        'enabled': enabled,
+        'mode': mode.name,
+        'showToolbar': showToolbar.name,
+        'suppressSuggestions': suppressSuggestions,
+        'keepOnBlur': keepOnBlur,
+        'syntaxHighlightingEnabled': syntaxHighlightingEnabled,
+        'minShowDelay': minShowDelay,
+        'suppressInSnippetMode': suppressInSnippetMode,
+        'experimental': <String, Object?>{
+          ...?(subOptions?['experimental'] as Map<String, Object?>?),
+          'showOnSuggestConflict': showOnSuggestConflict.name,
+        },
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoInlineSuggestOptions &&
+      other.enabled == enabled &&
+      other.mode == mode &&
+      other.showToolbar == showToolbar &&
+      other.suppressSuggestions == suppressSuggestions &&
+      other.keepOnBlur == keepOnBlur &&
+      other.syntaxHighlightingEnabled == syntaxHighlightingEnabled &&
+      other.minShowDelay == minShowDelay &&
+      other.suppressInSnippetMode == suppressInSnippetMode &&
+      other.showOnSuggestConflict == showOnSuggestConflict;
+
+  @override
+  int get hashCode => Object.hash(
+    enabled,
+    mode,
+    showToolbar,
+    suppressSuggestions,
+    keepOnBlur,
+    syntaxHighlightingEnabled,
+    minShowDelay,
+    suppressInSnippetMode,
+    showOnSuggestConflict,
+  );
 }
 
 /// Immutable editor configuration.
@@ -278,11 +651,17 @@ class MonacoEditorOptions {
     this.emptySelectionClipboard = true,
     this.multiCursorPaste = MonacoMultiCursorPaste.spread,
     this.columnSelection = false,
-    this.quickSuggestions = true,
+    Object? quickSuggestions = _unset,
     this.quickSuggestionsDelay = 10,
     this.suggestOnTriggerCharacters = true,
     this.acceptSuggestionOnCommitCharacter = true,
     this.acceptSuggestionOnEnter = MonacoAcceptSuggestionOnEnter.on,
+    this.suggestSelection = MonacoSuggestSelection.first,
+    this.tabCompletion = MonacoTabCompletion.off,
+    this.snippetSuggestions = MonacoSnippetSuggestions.inline,
+    this.wordBasedSuggestions =
+        MonacoWordBasedSuggestions.offWithInlineSuggestions,
+    this.inlineSuggest = MonacoInlineSuggestOptions.defaults,
     this.mouseWheelScrollSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
@@ -341,6 +720,9 @@ class MonacoEditorOptions {
     this.independentColorPoolPerBracketType = false,
     this.extraOptions = const <String, Object?>{},
   }) : colorDecoratorsLimit = (colorDecoratorsLimit ?? 500).clamp(1, 1000000),
+       quickSuggestions = identical(quickSuggestions, _unset)
+           ? MonacoQuickSuggestionsOptions.defaults
+           : MonacoQuickSuggestionsOptions.fromValue(quickSuggestions),
        fontSize = (fontSize ?? _defaultFontSize()).clamp(6, 100).toDouble(),
        zoomLevel = zoomLevel.clamp(-5, 20),
        lineHeight = lineHeight.clamp(0, 150).toDouble(),
@@ -412,11 +794,29 @@ class MonacoEditorOptions {
   /// `editor.columnSelection`.
   final bool columnSelection;
 
-  /// `editor.quickSuggestions`.
-  final bool quickSuggestions;
+  /// `editor.quickSuggestions`; `quickSuggestions: true/false/'on'/'off'`
+  /// shorthands are normalized to the per-token-type object like upstream
+  /// `EditorQuickSuggestions.validate`.
+  final MonacoQuickSuggestionsOptions quickSuggestions;
 
   /// `editor.acceptSuggestionOnEnter`.
   final MonacoAcceptSuggestionOnEnter acceptSuggestionOnEnter;
+
+  /// `editor.suggestSelection` (`first` / `recentlyUsed` /
+  /// `recentlyUsedByPrefix`).
+  final MonacoSuggestSelection suggestSelection;
+
+  /// `editor.tabCompletion`.
+  final MonacoTabCompletion tabCompletion;
+
+  /// `editor.snippetSuggestions` (`top` / `bottom` / `inline` / `none`).
+  final MonacoSnippetSuggestions snippetSuggestions;
+
+  /// `editor.wordBasedSuggestions`.
+  final MonacoWordBasedSuggestions wordBasedSuggestions;
+
+  /// `editor.inlineSuggest`.
+  final MonacoInlineSuggestOptions inlineSuggest;
 
   /// `editor.mouseWheelScrollSensitivity`.
   final double mouseWheelScrollSensitivity;
@@ -621,11 +1021,16 @@ class MonacoEditorOptions {
     bool? emptySelectionClipboard,
     MonacoMultiCursorPaste? multiCursorPaste,
     bool? columnSelection,
-    bool? quickSuggestions,
+    Object? quickSuggestions = _unset,
     int? quickSuggestionsDelay,
     bool? suggestOnTriggerCharacters,
     bool? acceptSuggestionOnCommitCharacter,
     MonacoAcceptSuggestionOnEnter? acceptSuggestionOnEnter,
+    MonacoSuggestSelection? suggestSelection,
+    MonacoTabCompletion? tabCompletion,
+    MonacoSnippetSuggestions? snippetSuggestions,
+    MonacoWordBasedSuggestions? wordBasedSuggestions,
+    MonacoInlineSuggestOptions? inlineSuggest,
     double? mouseWheelScrollSensitivity,
     double? fastScrollSensitivity,
     bool? scrollPredominantAxis,
@@ -702,7 +1107,9 @@ class MonacoEditorOptions {
           emptySelectionClipboard ?? this.emptySelectionClipboard,
       multiCursorPaste: multiCursorPaste ?? this.multiCursorPaste,
       columnSelection: columnSelection ?? this.columnSelection,
-      quickSuggestions: quickSuggestions ?? this.quickSuggestions,
+      quickSuggestions: identical(quickSuggestions, _unset)
+          ? this.quickSuggestions
+          : MonacoQuickSuggestionsOptions.fromValue(quickSuggestions),
       quickSuggestionsDelay:
           quickSuggestionsDelay ?? this.quickSuggestionsDelay,
       suggestOnTriggerCharacters:
@@ -712,6 +1119,11 @@ class MonacoEditorOptions {
           this.acceptSuggestionOnCommitCharacter,
       acceptSuggestionOnEnter:
           acceptSuggestionOnEnter ?? this.acceptSuggestionOnEnter,
+      suggestSelection: suggestSelection ?? this.suggestSelection,
+      tabCompletion: tabCompletion ?? this.tabCompletion,
+      snippetSuggestions: snippetSuggestions ?? this.snippetSuggestions,
+      wordBasedSuggestions: wordBasedSuggestions ?? this.wordBasedSuggestions,
+      inlineSuggest: inlineSuggest ?? this.inlineSuggest,
       mouseWheelScrollSensitivity:
           mouseWheelScrollSensitivity ?? this.mouseWheelScrollSensitivity,
       fastScrollSensitivity:
@@ -842,17 +1254,7 @@ class MonacoEditorOptions {
       case 'columnSelection':
         return columnSelection;
       case 'quickSuggestions':
-        return quickSuggestions
-            ? <String, Object?>{
-                'other': 'offWhenInlineCompletions',
-                'comments': 'off',
-                'strings': 'off',
-              }
-            : <String, Object?>{
-                'other': 'off',
-                'comments': 'off',
-                'strings': 'off',
-              };
+        return quickSuggestions.toJsonValue();
       case 'quickSuggestionsDelay':
         return quickSuggestionsDelay;
       case 'suggestOnTriggerCharacters':
@@ -861,6 +1263,16 @@ class MonacoEditorOptions {
         return acceptSuggestionOnCommitCharacter;
       case 'acceptSuggestionOnEnter':
         return acceptSuggestionOnEnter.name;
+      case 'suggestSelection':
+        return suggestSelection.name;
+      case 'tabCompletion':
+        return tabCompletion.name;
+      case 'snippetSuggestions':
+        return snippetSuggestions.name;
+      case 'wordBasedSuggestions':
+        return wordBasedSuggestions.name;
+      case 'inlineSuggest':
+        return inlineSuggest.toJsonValue(subOptions: sub('inlineSuggest'));
       case 'mouseWheelScrollSensitivity':
         return mouseWheelScrollSensitivity;
       case 'fastScrollSensitivity':
@@ -968,6 +1380,12 @@ class MonacoEditorOptions {
           'showInlineDetails': suggest.showInlineDetails,
           'showStatusBar': suggest.showStatusBar,
           'preview': suggest.preview,
+          'selectionMode': suggest.selectionMode.name,
+          'localityBonus': suggest.localityBonus,
+          'showSnippets': suggest.showSnippets,
+          'filterGraceful': suggest.filterGraceful,
+          'snippetsPreventQuickSuggestions':
+              suggest.snippetsPreventQuickSuggestions,
         };
       case 'codeLens':
         return codeLens;
@@ -1007,6 +1425,11 @@ class MonacoEditorOptions {
         other.columnSelection == columnSelection &&
         other.quickSuggestions == quickSuggestions &&
         other.acceptSuggestionOnEnter == acceptSuggestionOnEnter &&
+        other.suggestSelection == suggestSelection &&
+        other.tabCompletion == tabCompletion &&
+        other.snippetSuggestions == snippetSuggestions &&
+        other.wordBasedSuggestions == wordBasedSuggestions &&
+        other.inlineSuggest == inlineSuggest &&
         other.mouseWheelScrollSensitivity == mouseWheelScrollSensitivity &&
         other.fastScrollSensitivity == fastScrollSensitivity &&
         other.scrollPredominantAxis == scrollPredominantAxis &&
@@ -1099,6 +1522,13 @@ class MonacoEditorOptions {
     quickSuggestionsDelay,
     suggestOnTriggerCharacters,
     acceptSuggestionOnCommitCharacter,
+    quickSuggestions,
+    acceptSuggestionOnEnter,
+    suggestSelection,
+    tabCompletion,
+    snippetSuggestions,
+    wordBasedSuggestions,
+    inlineSuggest,
     domReadOnly,
     readOnlyMessage,
     ariaLabel,

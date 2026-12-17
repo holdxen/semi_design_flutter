@@ -193,6 +193,40 @@
       "upstreamCasesPorted": 1,
       "upstreamCasesSkipped": 0,
       "notes": "computeUnicodeHighlights (#168068) 的完整预期对象（4 个 NBSP 不可见字符 range）移植。"
+    },
+    {
+      "upstreamFile": "common/model/model.test.ts",
+      "dartFile": "test/monaco/common/model_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/document.dart",
+        "lib/src/monaco/textbuffer/piece_tree_text_buffer.dart",
+        "lib/src/monaco/language/document_highlight.dart"
+      ],
+      "upstreamSuites": [
+        "Editor Model - Model",
+        "Editor Model - Model Line Separators",
+        "Editor Model - Words"
+      ],
+      "upstreamCasesPorted": 21,
+      "upstreamCasesSkipped": 11,
+      "notes": "32 个上游 test 中 21 个移植：Editor Model - Model 的 17 个取值/插入/删除用例、Model Line Separators 3 例（含 lone CR / U+2028 行切分）、Words 的 Get word at position 1 例（经 getWordAtPosition 自由函数）。9 个 * eventing 用例依赖 registerViewModel/ModelRawContentChangedEvent（README 缺口 11）skip；Words 的 embedded-language / #61296 需要多语言 tokenization（README 缺口 5）skip。"
+    },
+    {
+      "upstreamFile": "common/model/linesTextBuffer/linesTextBuffer.test.ts",
+      "dartFile": "test/monaco/common/lines_text_buffer_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/piece_tree_text_buffer.dart",
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/model_types.dart"
+      ],
+      "upstreamSuites": [
+        "PieceTreeTextBuffer._getInverseEdits",
+        "PieceTreeTextBuffer._toSingleEditOperation"
+      ],
+      "upstreamCasesPorted": 18,
+      "upstreamCasesSkipped": 11,
+      "notes": "29 个上游 test 中 18 个移植：`_getInverseEditRanges`（私有 static）通过其唯一公开投影 `TextModel.applyEdits(..., computeUndoEdits: true)` 返回的 reverse operation range 断言，18 个 inverseEditOp 预期逐条照抄。11 个 `_toSingleEditOperation` 用例 skip：Dart 私有 helper 只在 1000+ 编辑的 `_reduceOperations` 路径调用，公开路径无法复现上游 1-9 个编辑的输入/输出对（README 缺口 12）。"
     }
   ]
 }

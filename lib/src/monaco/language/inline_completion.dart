@@ -10,6 +10,7 @@ class MonacoInlineCompletion {
     required this.insertText,
     this.range,
     this.filterText,
+    this.suppressSuggestions = false,
   });
 
   final String insertText;
@@ -18,6 +19,11 @@ class MonacoInlineCompletion {
   final Range? range;
 
   final String? filterText;
+
+  /// `InlineCompletion.suppressSuggestions`: while this suggestion is visible
+  /// the suggest widget is not shown automatically
+  /// (`canShowQuickSuggest` in `contrib/suggest/browser/suggestModel.ts`).
+  final bool suppressSuggestions;
 }
 
 class InlineCompletionList {
@@ -34,6 +40,33 @@ abstract interface class InlineCompletionProvider {
   );
 }
 
+/// `InlineCompletionTriggerKind` (`common/languages.ts`): `Automatic` requests
+/// follow typing, `Explicit` requests come from the trigger command.
+enum InlineCompletionTriggerKind { automatic, explicit }
+
+/// `InlineCompletionContext` (`common/languages.ts`), reduced to the trigger
+/// kind the port uses.
+class InlineCompletionContext {
+  const InlineCompletionContext({
+    this.triggerKind = InlineCompletionTriggerKind.automatic,
+  });
+
+  final InlineCompletionTriggerKind triggerKind;
+}
+
+/// Optional capability for [InlineCompletionProvider] implementations that
+/// want the trigger context. The base interface stays source-compatible with
+/// existing providers; the service prefers this method when present
+/// (upstream providers always receive the context).
+abstract interface class InlineCompletionContextProvider {
+  Future<InlineCompletionList?> provideInlineCompletionsWithContext(
+    Document model,
+    Position position,
+    InlineCompletionContext context,
+    CancellationToken token,
+  );
+}
+
 class InlineCompletionService {
   InlineCompletionService([
     LanguageFeatureRegistry<InlineCompletionProvider>? registry,
@@ -46,6 +79,7 @@ class InlineCompletionService {
     required MonacoEditorController controller,
     required Position position,
     CancellationToken? token,
+    InlineCompletionContext context = const InlineCompletionContext(),
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
@@ -53,12 +87,22 @@ class InlineCompletionService {
         in registry.providersFor(controller.languageId)) {
       if (effectiveToken.isCancelled) return const <MonacoInlineCompletion>[];
       try {
-        final InlineCompletionList? list =
-            await provider.provideInlineCompletions(
-          controller.model,
-          position,
-          effectiveToken,
-        );
+        final InlineCompletionContextProvider? contextual =
+            provider is InlineCompletionContextProvider
+            ? provider as InlineCompletionContextProvider
+            : null;
+        final InlineCompletionList? list = contextual != null
+            ? await contextual.provideInlineCompletionsWithContext(
+                controller.model,
+                position,
+                context,
+                effectiveToken,
+              )
+            : await provider.provideInlineCompletions(
+                controller.model,
+                position,
+                effectiveToken,
+              );
         if (list != null &&
             list.items.isNotEmpty &&
             !effectiveToken.isCancelled) {

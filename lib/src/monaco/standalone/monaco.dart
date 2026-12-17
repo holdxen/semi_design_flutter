@@ -16,7 +16,7 @@ import 'dart:convert' show HtmlEscape;
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, ValueListenable, ValueNotifier;
+    show ChangeNotifier, Listenable, ValueListenable, ValueNotifier;
 
 import '../commands/keybinding.dart';
 import '../commands/context_key_service.dart' show ContextKeyService;
@@ -33,7 +33,11 @@ import '../diff/editor/diff_editor_options.dart'
         diffAccessibilityNavigationTip,
         isSimpleLineDiff;
 import '../diff/editor/diff_editor_api.dart'
-    show DiffComputationResult, revealFirstDiffCommandId, toLineChanges;
+    show
+        DiffComputationResult,
+        revealFirstDiffCommandId,
+        toLineChanges,
+        translatePosition;
 import '../diff/editor/diff_editor_context_keys.dart'
     show DiffEditorContextKeyValues, applyDiffEditorContextKeys;
 import '../diff/editor/diff_editor_model_state.dart'
@@ -687,6 +691,113 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// `diffEditor.showAllUnchangedRegions`
   /// (`DiffEditorWidget.showAllUnchangedRegions()`).
   bool showAllUnchangedRegions() => modelStateHandle.showAllUnchangedRegions();
+
+  /// `diffEditor.toggleCollapseUnchangedRegions`
+  /// (`ToggleCollapseUnchangedRegions` in `commands.ts`).
+  ///
+  /// Upstream flips the `diffEditor.hideUnchangedRegions.enabled` *configuration
+  /// value*; the port's matching `DiffEditorOptions` field is flipped and the
+  /// unchanged-region view state is collapsed/expanded accordingly (the feature
+  /// collapses regions once enabled, `hideUnchangedRegionsFeature.ts`).
+  void toggleCollapseUnchangedRegions() {
+    if (_disposed) return;
+    final bool enabled = _diffOptions.hideUnchangedRegions.enabled;
+    updateOptions(
+      diffOptions: _diffOptions.copyWith(
+        hideUnchangedRegions: _diffOptions.hideUnchangedRegions.copyWith(
+          enabled: !enabled,
+        ),
+      ),
+    );
+    if (enabled) {
+      modelStateHandle.showAllUnchangedRegions();
+    } else {
+      modelStateHandle.collapseAllUnchangedRegions();
+    }
+  }
+
+  /// Upstream `IDiffEditor.waitForDiff()` (`diffEditorWidget.ts`).
+  ///
+  /// The port computes the diff synchronously, so there is nothing to await;
+  /// the future completes immediately after the current diff state is ready
+  /// (`diffEditorViewModel.ts waitForDiff`).
+  Future<void> waitForDiff() async {
+    if (_disposed) return;
+  }
+
+  /// Upstream `IDiffEditor.getContentHeight()` (`diffEditorWidget.ts`):
+  /// the modified editor's content height.
+  double getContentHeight() => modifiedHandle.contentHeight;
+
+  /// Upstream `IDiffEditor.onDidContentSizeChange`: the port exposes the pane
+  /// handles' notifications (the event payload is the handle state rather than
+  /// upstream's `(width, height)` object).
+  Listenable get onDidContentSizeChange =>
+      Listenable.merge(<Listenable>[originalHandle, modifiedHandle]);
+
+  /// Upstream `IDiffEditor.mapToOtherSide()` (`diffEditorWidget.ts`).
+  ///
+  /// The source is the focused inner editor; the destination selection is the
+  /// source selection translated through the diff mappings (`translatePosition`,
+  /// `utils.ts`). Mapping flips when the source is the modified side.
+  ({MonacoEditorController destination, Range? destinationSelection})
+  mapToOtherSide() {
+    final bool isModifiedFocus = modifiedHandle.hasFocus;
+    final MonacoEditorController source =
+        isModifiedFocus ? modifiedController : originalController;
+    final MonacoEditorController destination =
+        isModifiedFocus ? originalController : modifiedController;
+    Range? destinationSelection;
+    final Selection sourceSelection = source.primarySelection;
+    final List<DetailedLineRangeMapping> mappings = _computeLinesDiff().changes;
+    final List<DetailedLineRangeMapping> translated = isModifiedFocus
+        ? <DetailedLineRangeMapping>[
+            for (final DetailedLineRangeMapping m in mappings) m.flip(),
+          ]
+        : mappings;
+    final Range start = translatePosition(
+      sourceSelection.getStartPosition(),
+      translated,
+    );
+    final Range end = translatePosition(
+      sourceSelection.getEndPosition(),
+      translated,
+    );
+    destinationSelection = Range(
+      start.startLineNumber,
+      start.startColumn,
+      end.startLineNumber,
+      end.startColumn,
+    );
+    return (
+      destination: destination,
+      destinationSelection: destinationSelection,
+    );
+  }
+
+  /// Upstream `DiffEditorWidget.switchSide()`: moves focus and the translated
+  /// selection to the other inner editor.
+  void switchSide() {
+    if (_disposed) return;
+    final ({MonacoEditorController destination, Range? destinationSelection})
+    mapped = mapToOtherSide();
+    if (mapped.destination == modifiedController) {
+      modifiedHandle.focus();
+    } else {
+      originalHandle.focus();
+    }
+    final Range? selection = mapped.destinationSelection;
+    if (selection != null) {
+      mapped.destination.setSelections(<Selection>[
+        Selection(
+          selection.startLineNumber,
+          selection.startColumn,
+          selection.endLineNumber,
+          selection.endColumn,
+        ),
+      ]);
+    }
+  }
 
   /// Upstream `IDiffEditor.revealFirstDiff()` (`diffEditorWidget.ts`).
   ///
