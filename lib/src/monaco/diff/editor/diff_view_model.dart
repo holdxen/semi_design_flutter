@@ -68,6 +68,7 @@ class DiffCollapsedBand {
     this.revealedTop = 0,
     this.revealedBottom = 0,
     this.fullyRevealed = false,
+    this.compact = false,
   });
 
   /// 0-based display row covered by the band.
@@ -111,6 +112,14 @@ class DiffCollapsedBand {
   /// disclosure control). When true [hiddenLineCount] is `0` and the band sits
   /// where the hidden window was.
   final bool fullyRevealed;
+
+  /// Whether this band is a compact overlay (`diffEditor.compactMode`).
+  ///
+  /// 1:1: upstream `CompactCollapsedCodeOverlayWidget` — a small, non-
+  /// interactive "N hidden lines" overlay with no disclosure toggle, no
+  /// reveal strips and no breadcrumbs. Compact mode only collapses the inner
+  /// unchanged regions (the first and last are kept visible).
+  final bool compact;
 }
 
 /// Partial reveal state for one collapsed unchanged run.
@@ -300,6 +309,7 @@ class DiffModel {
     Set<int> expanded = const <int>{},
     Map<int, DiffCollapseReveal> revealed = const <int, DiffCollapseReveal>{},
     bool persistentCollapseControl = false,
+    bool compactMode = false,
   }) {
     final List<_UnchangedRun> runs = hideUnchangedRegions
         ? _unchangedRuns(rows, contextLineCount, minimumLineCount)
@@ -311,6 +321,7 @@ class DiffModel {
       expanded,
       revealed,
       persistentCollapseControl: persistentCollapseControl,
+      compactMode: compactMode,
     );
     final List<DiffRow> display = collapsed.rows;
     final List<DiffCollapsedBand> bands = collapsed.bands;
@@ -454,6 +465,8 @@ class DiffModel {
     Set<int> expanded = const <int>{},
     Map<int, DiffCollapseReveal> revealed = const <int, DiffCollapseReveal>{},
     bool persistentCollapseControl = false,
+    bool compactMode = false,
+    bool hideOriginalLineNumbers = false,
   }) {
     final List<DiffRow> base = <DiffRow>[];
     for (final DiffRow row in rows) {
@@ -479,6 +492,7 @@ class DiffModel {
       expanded,
       revealed,
       persistentCollapseControl: persistentCollapseControl,
+      compactMode: compactMode,
     );
     final List<DiffRow> display = collapsed.rows;
     final List<DiffCollapsedBand> bands = collapsed.bands;
@@ -498,8 +512,16 @@ class DiffModel {
       } else {
         text.add('');
       }
+      // `inlineViewHideOriginalLineNumbers` (upstream: the original editor has
+      // width 0 in the inline layout): removed rows show original line numbers,
+      // so hide those numbers. Modified/inserted rows keep their modified
+      // numbers.
+      final bool hideDeletedLineNumber =
+          hideOriginalLineNumbers && row.kind == DiffRowKind.deleted;
       lineNumbers.add(
-        row.kind == DiffRowKind.deleted
+        hideDeletedLineNumber
+            ? 0
+            : row.kind == DiffRowKind.deleted
             ? (row.originalLine ?? 0)
             : (row.modifiedLine ?? row.originalLine ?? 0),
       );
@@ -710,6 +732,7 @@ class DiffModel {
     int revealedTop = 0,
     int revealedBottom = 0,
     bool fullyRevealed = false,
+    bool compact = false,
   }) {
     final int middleStart = hiddenStart ?? run.hiddenStart;
     final int middleEnd = hiddenEnd ?? run.hiddenEnd;
@@ -767,6 +790,7 @@ class DiffModel {
           : LineRange(modifiedStart, modifiedEnd + 1),
       revealedTop: revealedTop,
       revealedBottom: revealedBottom,
+      compact: compact,
     );
   }
 
@@ -783,13 +807,23 @@ class DiffModel {
     Set<int> expanded,
     Map<int, DiffCollapseReveal> revealed, {
     bool persistentCollapseControl = false,
+    bool compactMode = false,
   }) {
     final Map<int, _UnchangedRun> collapseAt = <int, _UnchangedRun>{};
     final Map<int, DiffCollapseReveal> windowAt = <int, DiffCollapseReveal>{};
+    // Collapsed runs rendered as the compact overlay (`compactMode`).
+    final Set<int> compactAt = <int>{};
     // Fully revealed runs that keep a "Collapse unchanged lines" control at
     // the start of where the hidden window was.
     final Map<int, _UnchangedRun> persistentAt = <int, _UnchangedRun>{};
-    for (final _UnchangedRun run in runs) {
+    for (int index = 0; index < runs.length; index++) {
+      final _UnchangedRun run = runs[index];
+      // 1:1: `hideUnchangedRegionsFeature.ts` compact mode skips the first and
+      // last unchanged regions (`i === 0 || i === curUnchangedRegions.length - 1`)
+      // so only the inner runs collapse.
+      if (compactMode && (index == 0 || index == runs.length - 1)) {
+        continue;
+      }
       final int hiddenCount = run.hiddenEnd - run.hiddenStart;
       if (expanded.contains(run.id)) {
         if (persistentCollapseControl) {
@@ -810,6 +844,7 @@ class DiffModel {
       }
       collapseAt[run.hiddenStart] = run;
       windowAt[run.hiddenStart] = DiffCollapseReveal(top: top, bottom: bottom);
+      if (compactMode) compactAt.add(run.hiddenStart);
     }
 
     final List<DiffRow> display = <DiffRow>[];
@@ -849,6 +884,7 @@ class DiffModel {
             hiddenEnd: hiddenEnd,
             revealedTop: window.top,
             revealedBottom: window.bottom,
+            compact: compactAt.contains(i),
           ),
         );
         display.add(const DiffRow(null, null, DiffRowKind.collapsed));

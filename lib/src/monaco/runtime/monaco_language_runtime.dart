@@ -1,0 +1,850 @@
+// MonacoLanguageRuntime: the bridge between language features (built-in
+// JSON/JSONC modes and LSP providers) and the editor controller/services.
+//
+// What it wires
+// -------------
+//   * Builds (or adopts) one `MonacoLanguageServiceSet` containing every
+//     existing feature service plus the shared `MarkerService`.
+//   * Creates the `json` / `jsonc` `JsonLanguageMode`s, registers their
+//     providers into those services at priority 0 (JSON default-on, opt-out
+//     with `enableJson` / `enableJsonc`), and binds diagnostics to attached
+//     documents (initial validation, debounced content validation, clear on
+//     language change / detach / dispose).
+//   * Owns LSP servers (`addLspServer`) or adopts existing clients
+//     (`attachLspClient`): builds `LspLanguageFeatures` +
+//     `LspLanguageFeatureBinding` (priority 100), tracks/untracks attached
+//     documents automatically (including language changes and optional
+//     per-client `languageIds` filter), routes `publishDiagnostics` into the
+//     shared `MarkerService` under `lsp:<id>`, and follows client lifecycle
+//     (running -> providers registered; shutdown/failure/restart -> removed /
+//     re-registered).
+//   * Manages multiple controllers/models: each attached controller gets a
+//     stable URI (workspace root + `documentName`, explicit `uri`, or
+//     `inmemory://model/<n>`), its own JSON diagnostics binding, and its own
+//     LSP document entry. `dispose()` cleans everything up.
+//
+// Controller wiring boundary
+// --------------------------
+// `MonacoEditorController` only accepts `formattingService`,
+// `rangeFormattingService` and `markerService` at construction; the other
+// services (completion, hover, document symbols, folding, selection ranges,
+// document colors, navigation, ...) are standalone services called with the
+// controller. `MonacoEditorController` has no post-construction setter for the
+// formatting services, so:
+//
+//   * Preferred (one line): `final controller = runtime.createController(
+//       text: ..., languageId: 'json', documentName: 'settings.json');`
+//     which wires `runtime.services.formatting` / `rangeFormatting` and
+//     `runtime.markerService` into the controller and attaches it.
+//   * Existing controller: build it with the runtime's services
+//     (`formattingService: services.formatting, ...`) and call
+//     `runtime.attachTo(controller)`; or call the top-level `attachTo(controller)`
+//     when only diagnostics/tracking/LSP/provider services are needed
+//     (`attachTo` auto-adopts the controller's existing `MarkerService`, or
+//     installs the runtime's when the controller has none; formatting commands
+//     then still need the controller to have been built with the runtime's
+//     formatting services).
+//   * UI/SemiCodeEditor: pass `runtime.services` (or the formatting/range
+//     formatting/marker services) to the controller it creates and call
+//     `runtime.attachTo(controller)` / `attachTo(controller, ...)`; read
+//     completion/hover/symbols/folding/colors from `runtime.services` or
+//     `binding.runtime.services`. No widget files are modified by this layer.
+//
+// Deviations from existing services (documented in the task report too):
+//   * JSON formatting options are the runtime's `jsonFormatting` /
+//     `jsoncFormatting` configuration, not the live controller options
+//     (`DocumentFormattingProvider` receives no options).
+//   * The controller's marker navigation sees runtime markers only when it
+//     uses `runtime.markerService` (guaranteed by `createController`; for an
+//     existing controller `attachTo` installs it when the controller had none
+//     and otherwise leaves the host's service alone).
+//   * LSP diagnostics reach `MarkerService` for clients the runtime created
+//     (`addLspServer`); an external client passed to `attachLspClient` must
+//     have been constructed with `runtime.markerService` for the same effect.
+
+import '../controller/clipboard.dart';
+import '../controller/editor_options.dart';
+import '../controller/marker_navigation.dart';
+import '../controller/monaco_editor_controller.dart';
+import '../controller/unusual_line_terminators.dart';
+import '../language/document_highlight.dart';
+import '../language/language_configuration.dart';
+import '../language/linked_editing.dart';
+import '../language/marker_service.dart';
+import '../language/rename.dart';
+import '../languages/json/json_bindings.dart';
+import '../lsp/lsp.dart';
+import '../textbuffer/document.dart';
+import 'language_runtime_options.dart';
+import 'language_runtime_services.dart';
+import 'lsp_runtime_bridge.dart';
+
+/// Owns the language wiring for one or more editor controllers.
+///
+/// See the file header for the full wiring/ownership model. A runtime is
+/// disposed with [dispose]; attached controllers are not disposed by the
+/// runtime (the host still owns them).
+class MonacoLanguageRuntime {
+  MonacoLanguageRuntime({
+    this.options = const MonacoLanguageRuntimeOptions(),
+    MonacoLanguageServiceSet? services,
+    List<MonacoLspServerConfig> lspServers = const <MonacoLspServerConfig>[],
+  }) : services = services ?? MonacoLanguageServiceSet(),
+       _workspaceRootUri = normalizeWorkspaceRootUri(options.workspaceRoot) {
+    if (options.enableJson) {
+      final JsonLanguageMode mode = JsonLanguageMode(
+        config: JsonLanguageModeConfig(
+          languageId: 'json',
+          diagnosticsOptions: options.jsonDiagnostics,
+          formattingOptions: options.jsonFormatting,
+          schemas: options.schemas,
+          markerOwner: options.jsonMarkerOwner,
+          uriResolver: _jsonUriResolver,
+          languageIdResolver: _jsonLanguageIdResolver,
+        ),
+        markers: this.services.markerService,
+      );
+      _jsonMode = mode;
+      _jsonRegistration = mode.register(
+        documentSymbols: this.services.documentSymbols,
+        foldingRanges: this.services.foldingRanges,
+        formatting: this.services.formatting,
+        rangeFormatting: this.services.rangeFormatting,
+        selectionRanges: this.services.selectionRange,
+        documentColors: this.services.documentColors,
+        completion: this.services.completion,
+        hover: this.services.hover,
+        priority: options.jsonPriority,
+      );
+    }
+    if (options.enableJsonc) {
+      final JsonLanguageMode mode = JsonLanguageMode(
+        config: JsonLanguageModeConfig.jsonc(
+          diagnosticsOptions: options.jsoncDiagnostics,
+          formattingOptions: options.jsoncFormatting,
+          schemas: options.schemas,
+          markerOwner: options.jsoncMarkerOwner,
+          uriResolver: _jsonUriResolver,
+          languageIdResolver: _jsonLanguageIdResolver,
+        ),
+        markers: this.services.markerService,
+      );
+      _jsoncMode = mode;
+      _jsoncRegistration = mode.register(
+        documentSymbols: this.services.documentSymbols,
+        foldingRanges: this.services.foldingRanges,
+        formatting: this.services.formatting,
+        rangeFormatting: this.services.rangeFormatting,
+        selectionRanges: this.services.selectionRange,
+        documentColors: this.services.documentColors,
+        completion: this.services.completion,
+        hover: this.services.hover,
+        priority: options.jsonPriority,
+      );
+    }
+    for (final MonacoLspServerConfig config in lspServers) {
+      addLspServer(config);
+    }
+  }
+
+  /// Runtime configuration (workspace root, schemas, JSON switches, priorities,
+  /// diagnostics debounce, URI resolver).
+  final MonacoLanguageRuntimeOptions options;
+
+  /// The feature services the runtime registers providers into. Share this
+  /// object with the controller (see [createController]) and the UI.
+  final MonacoLanguageServiceSet services;
+
+  final Uri? _workspaceRootUri;
+  final Map<MonacoEditorController, MonacoLanguageRuntimeBinding>
+  _byController = <MonacoEditorController, MonacoLanguageRuntimeBinding>{};
+  final Map<Document, MonacoLanguageRuntimeBinding> _byModel =
+      <Document, MonacoLanguageRuntimeBinding>{};
+  final Map<String, MonacoLanguageRuntimeBinding> _byUriKey =
+      <String, MonacoLanguageRuntimeBinding>{};
+  // Attached document -> current language id. A detached document maps to `''`
+  // so an in-flight JSON validation sees a language mismatch and drops its
+  // result instead of republishing markers after detach.
+  final Map<Document, String> _languages = <Document, String>{};
+  final List<MonacoLspClientHandle> _lspHandles = <MonacoLspClientHandle>[];
+  JsonLanguageMode? _jsonMode;
+  JsonLanguageMode? _jsoncMode;
+  JsonLanguageModeRegistration? _jsonRegistration;
+  JsonLanguageModeRegistration? _jsoncRegistration;
+  int _nextDocumentId = 0;
+  bool _disposed = false;
+
+  /// Whether [dispose] has run.
+  bool get isDisposed => _disposed;
+
+  /// Shared diagnostics service (JSON `builtin:*` and LSP `lsp:*` owners).
+  MarkerService get markerService => services.markerService;
+
+  /// Normalised workspace root URI, or `null` when no root is configured.
+  Uri? get workspaceRootUri => _workspaceRootUri;
+
+  /// Built-in `json` mode, or `null` when `enableJson` is `false`.
+  JsonLanguageMode? get jsonMode => _jsonMode;
+
+  /// Built-in `jsonc` mode, or `null` when `enableJsonc` is `false`.
+  JsonLanguageMode? get jsoncMode => _jsoncMode;
+
+  /// Enabled built-in JSON modes in registration order (`json`, `jsonc`).
+  List<JsonLanguageMode> get jsonModes => <JsonLanguageMode>[
+    ?_jsonMode,
+    ?_jsoncMode,
+  ];
+
+  /// All currently attached controller bindings.
+  List<MonacoLanguageRuntimeBinding> get bindings =>
+      List<MonacoLanguageRuntimeBinding>.unmodifiable(_byController.values);
+
+  /// All currently attached controllers.
+  List<MonacoEditorController> get attachedControllers =>
+      List<MonacoEditorController>.unmodifiable(_byController.keys);
+
+  /// Models of all currently attached controllers.
+  List<Document> get attachedModels =>
+      List<Document>.unmodifiable(_byModel.keys);
+
+  /// Attached server handles in registration order.
+  List<MonacoLspClientHandle> get lspClients =>
+      List<MonacoLspClientHandle>.unmodifiable(_lspHandles);
+
+  /// The LSP client handle with [id], or `null`.
+  MonacoLspClientHandle? lspClient(String id) {
+    for (final MonacoLspClientHandle handle in _lspHandles) {
+      if (handle.id == id) return handle;
+    }
+    return null;
+  }
+
+  /// Binding for [controller], or `null` when it is not attached.
+  MonacoLanguageRuntimeBinding? bindingFor(MonacoEditorController controller) =>
+      _byController[controller];
+
+  /// Binding owning [model], or `null` when it is not attached.
+  MonacoLanguageRuntimeBinding? bindingForModel(Document model) =>
+      _byModel[model];
+
+  /// URI assigned to [model] while attached, or `null`.
+  String? uriForModel(Document model) => _byModel[model]?.uri;
+
+  /// URI assigned to [controller] while attached, or `null`.
+  String? uriForController(MonacoEditorController controller) =>
+      _byController[controller]?.uri;
+
+  // ---------------------------------------------------------------------------
+  // Controller attachment
+  // ---------------------------------------------------------------------------
+
+  /// Creates a `MonacoEditorController` wired with the runtime's formatting /
+  /// range-formatting services and marker service, then attaches it.
+  ///
+  /// This is the one-line UI wiring for a controller the runtime should own
+  /// configuration for: `editor.action.formatDocument` /
+  /// `editor.action.formatSelection` use the runtime's (JSON or LSP)
+  /// formatting providers, marker navigation reads the runtime's markers, and
+  /// the model is tracked for JSON diagnostics and LSP document sync.
+  ///
+  /// `markerModelsProvider` defaults to the runtime's attached models so
+  /// multi-file marker navigation (`nextInFiles`/`prevInFiles`) spans every
+  /// controller attached to this runtime.
+  MonacoEditorController createController({
+    String? text,
+    Document? model,
+    String languageId = 'plaintext',
+    MonacoEditorOptions? options,
+    String? documentName,
+    String? uri,
+    MonacoClipboard? clipboard,
+    LanguageConfigurationRegistry? languageConfigurations,
+    DocumentHighlightService? documentHighlightService,
+    LinkedEditingRangeService? linkedEditingRangeService,
+    RenameService? renameService,
+    MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
+    Iterable<Object> Function()? markerModelsProvider,
+    void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    UnusualLineTerminatorsConfirmationService?
+    unusualLineTerminatorsConfirmationService,
+    void Function(UnusualLineTerminatorsPrompt prompt)?
+    onUnusualLineTerminatorsPrompt,
+  }) {
+    _checkNotDisposed();
+    final MonacoEditorController controller = MonacoEditorController(
+      text: text,
+      model: model,
+      languageId: languageId,
+      options: options,
+      clipboard: clipboard,
+      languageConfigurations: languageConfigurations,
+      formattingService: services.formatting,
+      rangeFormattingService: services.rangeFormatting,
+      documentHighlightService: documentHighlightService,
+      linkedEditingRangeService: linkedEditingRangeService,
+      renameService: renameService,
+      documentName: documentName,
+      markerService: services.markerService,
+      markerNavigationOrder: markerNavigationOrder,
+      markerModelsProvider:
+          markerModelsProvider ?? () => List<Object>.of(attachedModels),
+      onOpenMarkerDocument: onOpenMarkerDocument,
+      unusualLineTerminatorsConfirmationService:
+          unusualLineTerminatorsConfirmationService,
+      onUnusualLineTerminatorsPrompt: onUnusualLineTerminatorsPrompt,
+    );
+    attachTo(controller, documentName: documentName, uri: uri);
+    return controller;
+  }
+
+  /// Attaches [controller]'s model to this runtime and returns its binding.
+  ///
+  /// Effects:
+  ///   * assigns a URI (explicit [uri], then `options.uriResolver`, then
+  ///     workspace root + [documentName] or the controller's document name,
+  ///     else `inmemory://model/<n>`);
+  ///   * installs [markerService] on the controller when it has none (so
+  ///     marker navigation sees JSON/LSP diagnostics);
+  ///   * binds JSON/JSONC diagnostics for the current language (when enabled
+  ///     and `bindJsonDiagnostics` is on);
+  ///   * tracks the document in every attached LSP client that accepts its
+  ///     language.
+  ///
+  /// Throws [StateError] when the runtime is disposed, the controller/model is
+  /// already attached, or another attached document already uses the resolved
+  /// URI.
+  MonacoLanguageRuntimeBinding attachTo(
+    MonacoEditorController controller, {
+    String? documentName,
+    String? uri,
+  }) {
+    _checkNotDisposed();
+    if (_byController.containsKey(controller)) {
+      throw StateError(
+        'MonacoEditorController is already attached to this runtime.',
+      );
+    }
+    if (_byModel.containsKey(controller.model)) {
+      throw StateError(
+        'Document model is already attached to this runtime.',
+      );
+    }
+    final String? resolvedName =
+        documentName ?? _documentNameFor(controller);
+    final String resolvedUri = _resolveUri(
+      controller.model,
+      resolvedName,
+      uri,
+    );
+    final String uriKey = resolvedUri.toLowerCase();
+    if (_byUriKey.containsKey(uriKey)) {
+      throw StateError(
+        'URI "$resolvedUri" is already tracked by this runtime.',
+      );
+    }
+    final MonacoLanguageRuntimeBinding binding =
+        MonacoLanguageRuntimeBinding._(
+          runtime: this,
+          controller: controller,
+          model: controller.model,
+          uri: resolvedUri,
+          documentName: resolvedName,
+        );
+    void listener(MonacoEditorChange change) {
+      if (change.language) _handleLanguageChange(binding);
+    }
+
+    binding._listener = listener;
+    // Throws when the controller is disposed; do this before mutating runtime
+    // state so a failed attach leaves the runtime untouched.
+    controller.addListener(listener);
+    try {
+      if (controller.markerService == null) {
+        controller.attachMarkerService(services.markerService);
+        binding._installedMarkerService = true;
+      }
+    } catch (_) {
+      controller.removeListener(listener);
+      binding._listener = null;
+      rethrow;
+    }
+    _byController[controller] = binding;
+    _byModel[controller.model] = binding;
+    _byUriKey[uriKey] = binding;
+    _languages[controller.model] = controller.languageId;
+    _bindJsonDiagnostics(binding);
+    _syncLspTracking(binding);
+    return binding;
+  }
+
+  /// Detaches [controller]: removes the language listener, cancels JSON
+  /// diagnostics and clears their markers, sends `didClose` for the document in
+  /// every LSP client tracking it (clearing `lsp:*` markers), and drops the
+  /// URI mapping. Safe to call twice, after [dispose], or for an unknown
+  /// controller (no-op).
+  void detach(MonacoEditorController controller) {
+    final MonacoLanguageRuntimeBinding? binding = _byController[controller];
+    if (binding == null) return;
+    _detachBinding(binding);
+  }
+
+  // ---------------------------------------------------------------------------
+  // LSP servers
+  // ---------------------------------------------------------------------------
+
+  /// Creates and attaches a runtime-owned LSP client from [config].
+  ///
+  /// The client is constructed with [markerService] so pushed diagnostics are
+  /// written under `lsp:<id>`; `rootUri` defaults to [workspaceRootUri];
+  /// providers register into [services] at `options.lspPriority` while the
+  /// client is running. Already-attached documents passing `languageIds` are
+  /// tracked immediately. Start it with [startLsp] / [MonacoLspClientHandle.start].
+  MonacoLspClientHandle addLspServer(MonacoLspServerConfig config) {
+    _checkNotDisposed();
+    if (lspClient(config.id) != null) {
+      throw ArgumentError.value(
+        config.id,
+        'config.id',
+        'an LSP client with this id is already attached',
+      );
+    }
+    final LspClient client = LspClient(
+      id: config.id,
+      createTransport: config.createTransport,
+      options: LspClientOptions(
+        rootUri: config.rootUri ?? _workspaceRootUri,
+        initializationOptions: config.initializationOptions,
+        clientName: config.clientName,
+        clientVersion: config.clientVersion,
+      ),
+      restartPolicy: config.restartPolicy,
+      markerService: services.markerService,
+      initializeTimeout: config.initializeTimeout,
+      shutdownTimeout: config.shutdownTimeout,
+      defaultRequestTimeout: config.defaultRequestTimeout,
+      logger: config.logger,
+      onDiagnostics: config.onDiagnostics,
+      onShowMessage: config.onShowMessage,
+      configurationProvider: config.configurationProvider,
+    );
+    return _attachLspClient(
+      client: client,
+      languageIds: config.languageIds,
+      ownsClient: true,
+      featureOptions: config.featureOptions,
+    );
+  }
+
+  /// Attaches an externally created [client] to this runtime and returns its
+  /// handle. The runtime does not dispose the client unless [ownsClient] is
+  /// `true`.
+  ///
+  /// Diagnostics note: `LspClient` binds `publishDiagnostics` to the
+  /// `MarkerService` passed at construction. For LSP diagnostics to reach
+  /// [markerService], construct the client with `markerService: runtime.markerService`
+  /// (or let [addLspServer] do it). Provider registration, document tracking
+  /// and lifecycle follow the same path either way.
+  MonacoLspClientHandle attachLspClient(
+    LspClient client, {
+    Set<String>? languageIds,
+    bool ownsClient = false,
+    LspLanguageFeatureOptions featureOptions =
+        const LspLanguageFeatureOptions(),
+  }) {
+    _checkNotDisposed();
+    if (_lspHandles.any(
+      (MonacoLspClientHandle handle) => identical(handle.client, client),
+    )) {
+      throw ArgumentError('LSP client "${client.id}" is already attached.');
+    }
+    if (lspClient(client.id) != null) {
+      throw ArgumentError.value(
+        client.id,
+        'client.id',
+        'an LSP client with this id is already attached',
+      );
+    }
+    return _attachLspClient(
+      client: client,
+      languageIds: languageIds,
+      ownsClient: ownsClient,
+      featureOptions: featureOptions,
+    );
+  }
+
+  /// Starts every attached LSP client, or only the one with [id].
+  Future<void> startLsp({String? id}) async {
+    _checkNotDisposed();
+    if (id != null) {
+      final MonacoLspClientHandle? handle = lspClient(id);
+      if (handle == null) {
+        throw ArgumentError.value(id, 'id', 'unknown LSP client id');
+      }
+      await handle.start();
+      return;
+    }
+    for (final MonacoLspClientHandle handle in List<MonacoLspClientHandle>.of(
+      _lspHandles,
+    )) {
+      await handle.start();
+    }
+  }
+
+  /// Restarts the LSP client with [id] (graceful shutdown + fresh connection;
+  /// tracked documents are re-opened on the new connection).
+  Future<void> restartLsp(String id) async {
+    _checkNotDisposed();
+    final MonacoLspClientHandle? handle = lspClient(id);
+    if (handle == null) {
+      throw ArgumentError.value(id, 'id', 'unknown LSP client id');
+    }
+    await handle.restart();
+  }
+
+  /// Detaches and (when owned) disposes the LSP client with [id]; tracked
+  /// documents are untracked first (`didClose` + marker cleanup).
+  Future<void> removeLspClient(String id) async {
+    final MonacoLspClientHandle? handle = lspClient(id);
+    if (handle == null) return;
+    for (final MonacoLanguageRuntimeBinding binding
+        in List<MonacoLanguageRuntimeBinding>.of(_byModel.values)) {
+      if (handle.hasDocument(binding.uri)) handle.untrack(binding.uri);
+    }
+    _lspHandles.remove(handle);
+    await handle.dispose();
+  }
+
+  /// Detaches all bindings and servers, unregisters JSON/LSP providers, clears
+  /// markers, shuts down runtime-owned LSP clients and disposes the JSON
+  /// modes. Attached controllers are not disposed. Calling it twice is
+  /// harmless; after it the runtime must not be reused.
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    for (final MonacoLanguageRuntimeBinding binding
+        in List<MonacoLanguageRuntimeBinding>.of(_byController.values)) {
+      _detachBinding(binding);
+    }
+    final List<MonacoLspClientHandle> handles =
+        List<MonacoLspClientHandle>.of(_lspHandles);
+    _lspHandles.clear();
+    for (final MonacoLspClientHandle handle in handles) {
+      await handle.dispose();
+    }
+    _jsonRegistration?.dispose();
+    _jsonRegistration = null;
+    _jsoncRegistration?.dispose();
+    _jsoncRegistration = null;
+    _jsonMode?.dispose();
+    _jsoncMode?.dispose();
+    _languages.clear();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internal: attachment state
+  // ---------------------------------------------------------------------------
+
+  void _checkNotDisposed() {
+    if (_disposed) {
+      throw StateError('MonacoLanguageRuntime has been disposed.');
+    }
+  }
+
+  String? _documentNameFor(MonacoEditorController controller) {
+    final String base = controller.documentBaseName;
+    if (base.isEmpty || base == 'Untitled') return null;
+    return base;
+  }
+
+  String _resolveUri(Document model, String? documentName, String? explicitUri) {
+    final String? fixed = explicitUri?.trim();
+    if (fixed != null && fixed.isNotEmpty) return fixed;
+    final String? fromResolver = options.uriResolver?.call(model, documentName);
+    if (fromResolver != null && fromResolver.trim().isNotEmpty) {
+      return fromResolver.trim();
+    }
+    final String? name = documentName?.trim();
+    if (name != null && name.isNotEmpty) {
+      final Uri? parsed = Uri.tryParse(name);
+      if (parsed != null && parsed.hasScheme && parsed.scheme.length > 1) {
+        return name;
+      }
+      final bool absolutePath =
+          name.startsWith('/') ||
+          name.startsWith(r'\') ||
+          RegExp(r'^[A-Za-z]:[\\/]').hasMatch(name);
+      if (absolutePath) return Uri.file(name).toString();
+      final Uri? root = _workspaceRootUri;
+      if (root != null) return root.resolve(name).toString();
+      return Uri(scheme: 'inmemory', host: 'model', path: '/$name').toString();
+    }
+    return 'inmemory://model/${++_nextDocumentId}';
+  }
+
+  void _handleLanguageChange(MonacoLanguageRuntimeBinding binding) {
+    if (!binding._attached) return;
+    _languages[binding.model] = binding.controller.languageId;
+    _bindJsonDiagnostics(binding);
+    _syncLspTracking(binding);
+  }
+
+  void _bindJsonDiagnostics(MonacoLanguageRuntimeBinding binding) {
+    final JsonLanguageMode? mode = _modeForLanguage(
+      binding.controller.languageId,
+    );
+    if (identical(binding._boundJsonMode, mode) &&
+        binding._jsonDiagnostics != null) {
+      return;
+    }
+    if (binding._jsonDiagnostics != null) {
+      binding._jsonDiagnostics!.dispose();
+      binding._jsonDiagnostics = null;
+      binding._boundJsonMode = null;
+    }
+    if (mode != null && options.bindJsonDiagnostics) {
+      binding._boundJsonMode = mode;
+      binding._jsonDiagnostics = mode.bindDiagnostics(
+        binding.model,
+        debounce: options.jsonDiagnosticsDebounce,
+      );
+    }
+  }
+
+  void _syncLspTracking(MonacoLanguageRuntimeBinding binding) {
+    final String languageId = binding.controller.languageId;
+    for (final MonacoLspClientHandle handle
+        in List<MonacoLspClientHandle>.of(_lspHandles)) {
+      final bool shouldTrack = handle.tracksLanguage(languageId);
+      final bool tracked = handle.hasDocument(binding.uri);
+      if (shouldTrack && !tracked) {
+        handle.track(binding.uri, languageId, binding.model);
+      } else if (!shouldTrack && tracked) {
+        handle.untrack(binding.uri);
+      } else if (shouldTrack && tracked) {
+        handle.setLanguageId(binding.uri, languageId);
+      }
+    }
+  }
+
+  void _detachBinding(MonacoLanguageRuntimeBinding binding) {
+    if (!binding._attached) return;
+    binding._attached = false;
+    final void Function(MonacoEditorChange)? listener = binding._listener;
+    binding._listener = null;
+    if (listener != null) binding.controller.removeListener(listener);
+    final JsonDocumentDiagnosticsHandle? handle = binding._jsonDiagnostics;
+    binding._jsonDiagnostics = null;
+    binding._boundJsonMode = null;
+    handle?.dispose();
+    _languages[binding.model] = '';
+    for (final MonacoLspClientHandle lsp
+        in List<MonacoLspClientHandle>.of(_lspHandles)) {
+      if (lsp.hasDocument(binding.uri)) lsp.untrack(binding.uri);
+    }
+    _byController.remove(binding.controller);
+    _byModel.remove(binding.model);
+    _byUriKey.remove(binding.uri.toLowerCase());
+    if (binding._installedMarkerService) {
+      binding._installedMarkerService = false;
+      if (identical(binding.controller.markerService, services.markerService)) {
+        try {
+          binding.controller.attachMarkerService(null);
+        } on StateError {
+          // Controller already disposed; nothing to restore.
+        }
+      }
+    }
+  }
+
+  JsonLanguageMode? _modeForLanguage(String languageId) {
+    if (languageId == 'json') return _jsonMode;
+    if (languageId == 'jsonc') return _jsoncMode;
+    return null;
+  }
+
+  String? _jsonLanguageIdResolver(Document model) => _languages[model];
+
+  String? _jsonUriResolver(Document model) {
+    final MonacoLanguageRuntimeBinding? binding = _byModel[model];
+    if (binding != null) return binding.uri;
+    final String? fromResolver = options.uriResolver?.call(model, null);
+    if (fromResolver != null && fromResolver.trim().isNotEmpty) {
+      return fromResolver.trim();
+    }
+    return null;
+  }
+
+  MonacoLspClientHandle _attachLspClient({
+    required LspClient client,
+    required Set<String>? languageIds,
+    required bool ownsClient,
+    required LspLanguageFeatureOptions featureOptions,
+  }) {
+    final LspLanguageFeatures features = LspLanguageFeatures(
+      client: client,
+      options: featureOptions,
+    );
+    final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+      features: features,
+      services: services.toLspServiceSet(),
+      priority: options.lspPriority,
+    );
+    final MonacoLspClientHandle handle = MonacoLspClientHandle(
+      id: client.id,
+      client: client,
+      features: features,
+      binding: binding,
+      languageIds:
+          languageIds == null ? null : Set<String>.unmodifiable(languageIds),
+      ownsClient: ownsClient,
+    );
+    _lspHandles.add(handle);
+    binding.attach();
+    for (final MonacoLanguageRuntimeBinding document
+        in List<MonacoLanguageRuntimeBinding>.of(_byModel.values)) {
+      _syncLspTracking(document);
+    }
+    return handle;
+  }
+}
+
+/// Handle returned by `MonacoLanguageRuntime.attachTo` / `attachTo`.
+///
+/// Owns the per-controller attachment state: URI, JSON diagnostics binding,
+/// LSP tracking (through the runtime) and the language-change listener. Call
+/// [detach] (or `runtime.detach(controller)`) when the controller is removed.
+class MonacoLanguageRuntimeBinding {
+  MonacoLanguageRuntimeBinding._({
+    required this.runtime,
+    required this.controller,
+    required this.model,
+    required this.uri,
+    required this.documentName,
+  });
+
+  /// The owning runtime.
+  final MonacoLanguageRuntime runtime;
+
+  /// The attached controller. The runtime never disposes it.
+  final MonacoEditorController controller;
+
+  /// The controller's model.
+  final Document model;
+
+  /// URI assigned to this document (used for LSP tracking and schema
+  /// `fileMatch` resolution).
+  final String uri;
+
+  /// Document name used to derive [uri] (`null` when unnamed).
+  final String? documentName;
+
+  bool _attached = true;
+  bool _installedMarkerService = false;
+  void Function(MonacoEditorChange)? _listener;
+  JsonDocumentDiagnosticsHandle? _jsonDiagnostics;
+  JsonLanguageMode? _boundJsonMode;
+
+  /// Whether the binding is still attached.
+  bool get isAttached => _attached;
+
+  /// Current controller language id.
+  String get languageId => controller.languageId;
+
+  /// Built-in JSON/JSONC mode serving the current language, or `null` when the
+  /// language is not one of the enabled JSON modes.
+  JsonLanguageMode? get jsonMode => runtime._modeForLanguage(languageId);
+
+  /// Active JSON diagnostics binding for the current language, or `null` when
+  /// none is bound (`bindJsonDiagnostics: false`, non-JSON language or
+  /// detached).
+  JsonDocumentDiagnosticsHandle? get jsonDiagnostics => _jsonDiagnostics;
+
+  /// Whether automatic JSON diagnostics are bound for this document.
+  bool get hasJsonDiagnostics => _jsonDiagnostics != null;
+
+  /// Result future of the immediate validation started when the current JSON
+  /// diagnostics binding was created (upstream validates on model add), or
+  /// `null` when no binding is active.
+  Future<JsonDiagnosticsPublishResult>? get initialJsonValidation =>
+      _jsonDiagnostics?.initialValidation;
+
+  /// Whether any attached LSP client is tracking [uri].
+  bool get isLspTracked =>
+      runtime._lspHandles.any((MonacoLspClientHandle h) => h.hasDocument(uri));
+
+  /// Ids of the attached LSP clients currently tracking [uri].
+  List<String> get lspClientIdsTracking => <String>[
+    for (final MonacoLspClientHandle h in runtime._lspHandles)
+      if (h.hasDocument(uri)) h.id,
+  ];
+
+  /// Runs JSON validation now (cancelling the pending debounce/in-flight
+  /// request) and publishes the result to the runtime's `MarkerService`.
+  ///
+  /// Throws [StateError] when detached or when no JSON diagnostics binding is
+  /// active for the current language.
+  Future<JsonDiagnosticsPublishResult> validateJsonNow() async {
+    if (!_attached) {
+      throw StateError('MonacoLanguageRuntimeBinding is detached.');
+    }
+    final JsonDocumentDiagnosticsHandle? handle = _jsonDiagnostics;
+    if (handle == null) {
+      throw StateError(
+        'No JSON diagnostics are bound for language "$languageId".',
+      );
+    }
+    return handle.validateNow();
+  }
+
+  /// Starts all LSP clients attached to [runtime] (convenience for the
+  /// `attachTo(controller, lspServers: ...)` one-liner).
+  Future<void> startLsp() => runtime.startLsp();
+
+  /// Detaches this binding (same as `runtime.detach(controller)`). Idempotent.
+  void detach() => runtime.detach(controller);
+}
+
+/// One-line runtime wiring for an existing controller:
+///
+/// ```dart
+/// // Built-in JSON/JSONC only:
+/// final binding = attachTo(controller, workspaceRoot: '/repo');
+/// // With a language server:
+/// final binding = attachTo(
+///   controller,
+///   lspServers: [MonacoLspServerConfig(id: 'dart', createTransport: ...)],
+/// );
+/// await binding.startLsp();
+/// ```
+///
+/// Creates a `MonacoLanguageRuntime` and attaches [controller] to it. The
+/// runtime adopts the controller's existing `MarkerService` (so marker
+/// navigation sees JSON/LSP markers), or creates and installs one when the
+/// controller has none. For `editor.action.formatDocument` /
+/// `editor.action.formatSelection` to use the runtime's providers, construct
+/// the controller with `runtime.services` (or use
+/// `MonacoLanguageRuntime.createController`).
+///
+/// The returned binding exposes `binding.runtime` (and its `services`). Dispose
+/// the runtime with `binding.runtime.dispose()` when done.
+MonacoLanguageRuntimeBinding attachTo(
+  MonacoEditorController controller, {
+  MonacoLanguageRuntimeOptions options = const MonacoLanguageRuntimeOptions(),
+  MonacoLanguageServiceSet? services,
+  List<MonacoLspServerConfig> lspServers = const <MonacoLspServerConfig>[],
+  String? documentName,
+  String? uri,
+}) {
+  final MarkerService? existingMarkerService = controller.markerService;
+  final MonacoLanguageServiceSet resolvedServices =
+      services ??
+      (existingMarkerService != null
+          ? MonacoLanguageServiceSet(markerService: existingMarkerService)
+          : MonacoLanguageServiceSet());
+  final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+    options: options,
+    services: resolvedServices,
+    lspServers: lspServers,
+  );
+  return runtime.attachTo(controller, documentName: documentName, uri: uri);
+}

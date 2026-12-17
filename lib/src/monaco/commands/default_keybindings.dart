@@ -529,6 +529,62 @@ List<KeybindingRule> defaultMonacoKeybindings({
     weight: 1100,
   );
 
+  // Parameter hints (`contrib/parameterHints/browser/parameterHints.ts`):
+  //   * editor.action.triggerParameterHints — CtrlCmd+Shift+Space
+  //     (editorTextFocus; the command precondition is
+  //     `editorHasSignatureHelpProvider`)
+  //   * closeParameterHints — Escape / Shift+Escape (focus &&
+  //     parameterHintsVisible)
+  //   * showPrev/NextParameterHint — Up/Down (and Alt+Up/Down) while visible
+  //     with multiple signatures
+  // Upstream registers these at `EditorContrib + 75`, above the core cursor
+  // rules and the anchor cancel, so the same weight is used here.
+  addWhen(
+    _c(EditorKey.space, ctrl: true, shift: true),
+    'editor.action.triggerParameterHints',
+    'editorTextFocus',
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'closeParameterHints',
+    'editorTextFocus && parameterHintsVisible',
+    weight: 1175,
+  );
+  addWhen(
+    _c(EditorKey.escape, shift: true),
+    'closeParameterHints',
+    'editorTextFocus && parameterHintsVisible',
+    weight: 1175,
+  );
+  addWhen(
+    _c(EditorKey.arrowUp),
+    'showPrevParameterHint',
+    'editorTextFocus && parameterHintsVisible && '
+        'parameterHintsMultipleSignatures',
+    weight: 1175,
+  );
+  addWhen(
+    _c(EditorKey.arrowUp, alt: true),
+    'showPrevParameterHint',
+    'editorTextFocus && parameterHintsVisible && '
+        'parameterHintsMultipleSignatures',
+    weight: 1175,
+  );
+  addWhen(
+    _c(EditorKey.arrowDown),
+    'showNextParameterHint',
+    'editorTextFocus && parameterHintsVisible && '
+        'parameterHintsMultipleSignatures',
+    weight: 1175,
+  );
+  addWhen(
+    _c(EditorKey.arrowDown, alt: true),
+    'showNextParameterHint',
+    'editorTextFocus && parameterHintsVisible && '
+        'parameterHintsMultipleSignatures',
+    weight: 1175,
+  );
+
   // Linked editing (`contrib/linkedEditing/browser/linkedEditing.ts`):
   //   * editor.action.linkedEditing — CtrlCmd+Shift+F2 (editorTextFocus;
   //     upstream's action precondition is writable && hasRenameProvider, and

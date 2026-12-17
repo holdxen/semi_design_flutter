@@ -63,6 +63,7 @@ Future<EditorScrollState> _pumpDiff(
   required String originalText,
   required String modifiedText,
   bool useInlineViewWhenSpaceIsLimited = false,
+  bool showNavigationBar = true,
   double width = 800,
 }) async {
   final EditorScrollState scroll = EditorScrollState();
@@ -74,6 +75,7 @@ Future<EditorScrollState> _pumpDiff(
         modifiedText: modifiedText,
         scrollState: scroll,
         useInlineViewWhenSpaceIsLimited: useInlineViewWhenSpaceIsLimited,
+        showNavigationBar: showNavigationBar,
       ),
       width: width,
     ),
@@ -184,6 +186,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('focus returns to the diff after the viewer closes', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDiff(
+      tester,
+      originalText: _lines(100).join('\n'),
+      modifiedText: _modified100().join('\n'),
+    );
+    await _press(tester, LogicalKeyboardKey.f7);
+    expect(find.text('1/2: @@ -10,1 +10,1 @@'), findsOneWidget);
+
+    // Escape closes the viewer and hands focus back to the editor, so F7 works
+    // again without tapping a pane first.
+    await _press(tester, LogicalKeyboardKey.escape);
+    expect(find.byType(MonacoEditorView), findsNWidgets(2));
+    await _press(tester, LogicalKeyboardKey.f7);
+    expect(find.text('1/2: @@ -10,1 +10,1 @@'), findsOneWidget);
+
+    // The Close button does the same.
+    await tester.tap(find.byKey(const ValueKey<String>('diff-review-close')));
+    await tester.pump();
+    await tester.pump();
+    await _press(tester, LogicalKeyboardKey.f7);
+    expect(find.text('1/2: @@ -10,1 +10,1 @@'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'F7 opens at the current change and Enter reveals it in the editor',
     (WidgetTester tester) async {
@@ -199,7 +228,9 @@ void main() {
         find.byKey(const ValueKey<String>('diff-review-prev')),
         findsNothing,
       );
-      expect(scroll.scrollTop, 0);
+      // Change 0 is at line 10, which already sits inside the 400px viewport:
+      // centring only scrolls a couple of pixels, not down to the second one.
+      expect(scroll.scrollTop, lessThan(40));
       await _press(tester, LogicalKeyboardKey.f5, alt: true);
       expect(scroll.scrollTop, greaterThan(0));
 
@@ -290,21 +321,22 @@ void main() {
         modifiedText: _modified100().join('\n'),
       );
 
-      // Change 0 is at line 10: centring clamps to the top.
+      // Change 0 is at line 10, already inside the viewport: centring leaves
+      // the offset near the top.
       await _press(tester, LogicalKeyboardKey.f5, alt: true);
-      expect(scroll.scrollTop, 0);
+      expect(scroll.scrollTop, lessThan(40));
       // Next change is at line 90 -> centred.
       await _press(tester, LogicalKeyboardKey.f5, alt: true);
       expect(scroll.scrollTop, greaterThan(0));
-      // Wrapping forward returns to change 0 (line 10 -> top).
+      // Wrapping forward returns to change 0 (line 10, near the top).
       await _press(tester, LogicalKeyboardKey.f5, alt: true);
-      expect(scroll.scrollTop, 0);
+      expect(scroll.scrollTop, lessThan(40));
       // Previous wraps back to the last change (line 90).
       await _press(tester, LogicalKeyboardKey.f5, alt: true, shift: true);
       expect(scroll.scrollTop, greaterThan(0));
       // Previous again returns to change 0.
       await _press(tester, LogicalKeyboardKey.f5, alt: true, shift: true);
-      expect(scroll.scrollTop, 0);
+      expect(scroll.scrollTop, lessThan(40));
       expect(find.byType(MonacoEditorView), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
@@ -380,6 +412,90 @@ void main() {
       findsNothing,
     );
     expect(find.byType(MonacoEditorView), findsNWidgets(2));
+    // No changes: the navigation bar shows the empty state and no buttons.
+    expect(find.text('无差异'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('diff-nav-next')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('diff-nav-viewer')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'the navigation bar steps changes and opens the accessible viewer',
+    (WidgetTester tester) async {
+      final EditorScrollState scroll = await _pumpDiff(
+        tester,
+        originalText: _lines(100).join('\n'),
+        modifiedText: _modified100().join('\n'),
+      );
+      expect(
+        find.byKey(const ValueKey<String>('diff-navigation-bar')),
+        findsOneWidget,
+      );
+      // Before any navigation no change is selected yet.
+      expect(find.text('差异 0/2'), findsOneWidget);
+
+      // Next selects change 0 (line 10, already near the top of the viewport).
+      await tester.tap(find.byKey(const ValueKey<String>('diff-nav-next')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('差异 1/2'), findsOneWidget);
+      expect(scroll.scrollTop, lessThan(40));
+
+      // Next again selects change 1 (line 90) and centres it.
+      await tester.tap(find.byKey(const ValueKey<String>('diff-nav-next')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('差异 2/2'), findsOneWidget);
+      expect(scroll.scrollTop, greaterThan(0));
+
+      // Previous steps back to change 0.
+      await tester.tap(find.byKey(const ValueKey<String>('diff-nav-prev')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('差异 1/2'), findsOneWidget);
+
+      // The viewer button opens the accessible diff viewer at the current change.
+      await tester.tap(find.byKey(const ValueKey<String>('diff-nav-viewer')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('1/2: @@ -10,1 +10,1 @@'), findsOneWidget);
+      // The bar gives way to the viewer while it is open.
+      expect(
+        find.byKey(const ValueKey<String>('diff-navigation-bar')),
+        findsNothing,
+      );
+
+      // Closing the viewer restores the bar and keeps the current change.
+      await tester.tap(find.byKey(const ValueKey<String>('diff-review-close')));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('diff-navigation-bar')),
+        findsOneWidget,
+      );
+      expect(find.text('差异 1/2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'showNavigationBar: false hides the bar but keeps keyboard navigation',
+    (WidgetTester tester) async {
+      await _pumpDiff(
+        tester,
+        originalText: _lines(100).join('\n'),
+        modifiedText: _modified100().join('\n'),
+        showNavigationBar: false,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('diff-navigation-bar')),
+        findsNothing,
+      );
+      await _press(tester, LogicalKeyboardKey.f7);
+      expect(find.text('1/2: @@ -10,1 +10,1 @@'), findsOneWidget);
+      await _press(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(MonacoEditorView), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

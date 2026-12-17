@@ -347,13 +347,17 @@ class _DiffAccessibleViewerState extends State<DiffAccessibleViewer> {
     return Semantics(
       button: true,
       label: semanticLabel,
-      child: GestureDetector(
-        key: ValueKey<String>(key),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Text(label, style: style),
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: ValueKey<String>(key),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(label, style: style),
+          ),
         ),
       ),
     );
@@ -389,26 +393,29 @@ class _DiffAccessibleViewerState extends State<DiffAccessibleViewer> {
         label: label,
         excludeSemantics: true,
         selected: selected,
-        child: GestureDetector(
-          key: ValueKey<String>('diff-review-row-$index'),
-          behavior: HitTestBehavior.opaque,
-          // Header rows close the viewer without scrolling (upstream
-          // `modifiedReveal(undefined)`).
-          onTap: () => widget.onRevealElement(element),
-          child: Container(
-            height: _rowHeight,
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            color: selected
-                ? widget.theme.colors.selection.withValues(alpha: 0.25)
-                : null,
-            child: Text(
-              '${diffIndex + 1}/$diffsLength: '
-              '@@ -${original.startLineNumber},${original.length} '
-              '+${modified.startLineNumber},${modified.length} @@',
-              style: baseStyle.copyWith(fontWeight: FontWeight.bold),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: ValueKey<String>('diff-review-row-$index'),
+            behavior: HitTestBehavior.opaque,
+            // Header rows close the viewer without scrolling (upstream
+            // `modifiedReveal(undefined)`).
+            onTap: () => widget.onRevealElement(element),
+            child: Container(
+              height: _rowHeight,
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              color: selected
+                  ? widget.theme.colors.selection.withValues(alpha: 0.25)
+                  : null,
+              child: Text(
+                '${diffIndex + 1}/$diffsLength: '
+                '@@ -${original.startLineNumber},${original.length} '
+                '+${modified.startLineNumber},${modified.length} @@',
+                style: baseStyle.copyWith(fontWeight: FontWeight.bold),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         ),
@@ -436,56 +443,59 @@ class _DiffAccessibleViewerState extends State<DiffAccessibleViewer> {
       label: aria,
       excludeSemantics: true,
       selected: selected,
-      child: GestureDetector(
-        key: ValueKey<String>('diff-review-row-$index'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onRevealElement(element),
-        child: Container(
-          height: _rowHeight,
-          decoration: BoxDecoration(
-            color: rowColor,
-            border: selected
-                ? Border.all(color: widget.theme.colors.selection, width: 1)
-                : null,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: <Widget>[
-              SizedBox(
-                width: 36,
-                child: Text(
-                  originalNumber,
-                  style: baseStyle,
-                  textAlign: TextAlign.right,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: ValueKey<String>('diff-review-row-$index'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onRevealElement(element),
+          child: Container(
+            height: _rowHeight,
+            decoration: BoxDecoration(
+              color: rowColor,
+              border: selected
+                  ? Border.all(color: widget.theme.colors.selection, width: 1)
+                  : null,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 36,
+                  child: Text(
+                    originalNumber,
+                    style: baseStyle,
+                    textAlign: TextAlign.right,
+                  ),
                 ),
-              ),
-              SizedBox(
-                width: 36,
-                child: Text(
-                  modifiedNumber,
-                  style: baseStyle,
-                  textAlign: TextAlign.right,
+                SizedBox(
+                  width: 36,
+                  child: Text(
+                    modifiedNumber,
+                    style: baseStyle,
+                    textAlign: TextAlign.right,
+                  ),
                 ),
-              ),
-              SizedBox(
-                width: 16,
-                child: Text(
-                  element.kind == DiffAccessibleElementKind.unchanged
-                      ? ''
-                      : element.marker,
-                  style: baseStyle,
-                  textAlign: TextAlign.center,
+                SizedBox(
+                  width: 16,
+                  child: Text(
+                    element.kind == DiffAccessibleElementKind.unchanged
+                        ? ''
+                        : element.marker,
+                    style: baseStyle,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: Text(
-                  text,
-                  style: baseStyle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Expanded(
+                  child: Text(
+                    text,
+                    style: baseStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

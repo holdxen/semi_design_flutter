@@ -38,7 +38,7 @@ const like = 'sample';
 > **移植状态提示：** 独立审计见 [PORTING_AUDIT.md](PORTING_AUDIT.md) 与
 > [PORTING_MONACO_MANIFEST.json](PORTING_MONACO_MANIFEST.json)。Monaco 专项 86 条
 > （84 条行为项 + 2 条 support 库存项）中目前
-> 18 条 VERIFIED（含 Upstream 行为参考测试；2026-12-16 确认：不要求 JS API 形状兼容；
+> 19 条 VERIFIED（含 Upstream 行为参考测试；2026-12-16 确认：不要求 JS API 形状兼容；
 > 但功能/行为等价仍需验收）；
 > 本节的“支持/提供”只说明存在对应实现，不代表与 Upstream 行为等价。
 > 后续补齐与验收计划见 [MONACO_GAP_CLOSURE_PLAN.md](MONACO_GAP_CLOSURE_PLAN.md)。

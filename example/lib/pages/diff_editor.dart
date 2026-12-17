@@ -19,7 +19,7 @@ class Greeter {
 }
 
 // A long unchanged section. Collapse unchanged regions hides the middle of it
-// and shows a "N unchanged lines" band; tap the band to expand it.
+// and shows a "N hidden lines" band; double-tap the band to expand it.
 int add(int a, int b) => a + b;
 int sub(int a, int b) => a - b;
 int mul(int a, int b) => a * b;
@@ -59,7 +59,7 @@ class Greeter {
 }
 
 // A long unchanged section. Collapse unchanged regions hides the middle of it
-// and shows a "N unchanged lines" band; tap the band to expand it.
+// and shows a "N hidden lines" band; double-tap the band to expand it.
 int add(int a, int b) => a + b;
 int sub(int a, int b) => a - b;
 int mul(int a, int b) => a * b;

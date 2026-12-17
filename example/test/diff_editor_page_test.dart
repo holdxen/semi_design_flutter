@@ -20,10 +20,10 @@ void main() {
     );
 
     // One band per pane, at the same vertical position.
-    expect(find.textContaining('unchanged lines'), findsNWidgets(2));
-    await tester.tap(find.textContaining('unchanged lines').first);
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('unchanged lines'), findsNothing);
+    expect(find.textContaining('hidden lines'), findsNWidgets(2));
+    await tester.tap(find.textContaining('hidden lines').first);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('hidden lines'), findsNothing);
 
     // Monaco's `renderSideBySide: false` is a single inline column.
     await tester.tap(find.text('Side by side'));

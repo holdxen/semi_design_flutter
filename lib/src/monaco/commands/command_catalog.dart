@@ -30,11 +30,34 @@ abstract final class MonacoQuickAccessCommands {
   static const String quickCommand = 'editor.action.quickCommand';
   static const String quickHelp = 'editor.action.quickHelp';
 
+  /// `contrib/codelens/browser/codelensController.ts` `ShowLensesInCurrentLine`.
+  static const String showLensesInCurrentLine =
+      'codelens.showLensesInCurrentLine';
+
+  /// `contrib/links/browser/links.ts` `OpenLinkAction`.
+  static const String openLink = 'editor.action.openLink';
+
+  /// `contrib/parameterHints/browser/parameterHints.ts`.
+  static const String triggerParameterHints =
+      'editor.action.triggerParameterHints';
+  static const String closeParameterHints = 'closeParameterHints';
+  static const String showPrevParameterHint = 'showPrevParameterHint';
+  static const String showNextParameterHint = 'showNextParameterHint';
+
   /// Actions that `SemiCodeEditor` dispatches itself. They are advertised to
   /// the overlay through the same metadata as controller commands, but are not
   /// registered on the controller (so `controller.executeCommand` returns
   /// false for them).
-  static const List<String> uiActionIds = <String>[quickCommand, quickHelp];
+  static const List<String> uiActionIds = <String>[
+    quickCommand,
+    quickHelp,
+    showLensesInCurrentLine,
+    openLink,
+    triggerParameterHints,
+    closeParameterHints,
+    showPrevParameterHint,
+    showNextParameterHint,
+  ];
 }
 
 /// Static description of one editor command.
@@ -1214,6 +1237,92 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Tokens',
         'Token 检查器',
         '检查 Token',
+      ],
+    ),
+    // `contrib/codelens/browser/codelensController.ts`:
+    //   id: 'codelens.showLensesInCurrentLine'
+    //   precondition: EditorContextKeys.hasCodeLensProvider
+    //   label: "Show CodeLens Commands for Current Line"
+    // Handled by `SemiCodeEditor` (the picker only exists in the view).
+    _d(
+      MonacoQuickAccessCommands.showLensesInCurrentLine,
+      '显示当前行的 CodeLens 命令',
+      _nav,
+      when: 'editorHasCodeLensProvider',
+      aliases: <String>[
+        'Show CodeLens Commands for Current Line',
+        'Show CodeLens Commands',
+        'CodeLens',
+        '显示 CodeLens 命令',
+        '显示当前行的 CodeLens 命令',
+      ],
+    ),
+    // `contrib/links/browser/links.ts`:
+    //   id: 'editor.action.openLink', label "Open Link", no precondition and
+    //   no default keybinding upstream. Handled by `SemiCodeEditor` because
+    //   it needs the link occurrences of the view; not a controller command.
+    _d(
+      MonacoQuickAccessCommands.openLink,
+      '打开链接',
+      _nav,
+      aliases: <String>[
+        'Open Link',
+        'Open link',
+        'Follow Link',
+        '打开链接',
+      ],
+    ),
+    // `contrib/parameterHints/browser/parameterHints.ts`:
+    //   * editor.action.triggerParameterHints — CtrlCmd+Shift+Space,
+    //     precondition `editorHasSignatureHelpProvider`
+    //   * closeParameterHints — Escape / Shift+Escape, `parameterHintsVisible`
+    //   * showPrev/NextParameterHint — Up/Down (+ Alt), visible and multiple
+    //     signatures
+    // The keybinding rules live in `defaultMonacoKeybindings`; the actions
+    // themselves are dispatched by `SemiCodeEditor`.
+    _d(
+      MonacoQuickAccessCommands.triggerParameterHints,
+      '触发参数提示',
+      _edit,
+      when: 'editorHasSignatureHelpProvider',
+      aliases: <String>[
+        'Trigger Parameter Hints',
+        'Parameter Hints',
+        'Signature Help',
+        '触发参数提示',
+      ],
+    ),
+    _d(
+      MonacoQuickAccessCommands.closeParameterHints,
+      '关闭参数提示',
+      _edit,
+      when: 'parameterHintsVisible',
+      aliases: <String>[
+        'Close Parameter Hints',
+        'Hide Parameter Hints',
+        '关闭参数提示',
+      ],
+    ),
+    _d(
+      MonacoQuickAccessCommands.showPrevParameterHint,
+      '上一个参数提示',
+      _edit,
+      when: 'parameterHintsVisible && parameterHintsMultipleSignatures',
+      aliases: <String>[
+        'Show Previous Parameter Hint',
+        'Previous Signature',
+        '上一个参数提示',
+      ],
+    ),
+    _d(
+      MonacoQuickAccessCommands.showNextParameterHint,
+      '下一个参数提示',
+      _edit,
+      when: 'parameterHintsVisible && parameterHintsMultipleSignatures',
+      aliases: <String>[
+        'Show Next Parameter Hint',
+        'Next Signature',
+        '下一个参数提示',
       ],
     ),
 

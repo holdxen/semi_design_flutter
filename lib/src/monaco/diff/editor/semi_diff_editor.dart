@@ -28,12 +28,36 @@
 // `i/N: @@ -a,len +b,len @@` header, removed/added/context rows and
 // Previous / Next / Close buttons; Up/Down select rows, Enter/Space or a tap
 // reveals the row and closes it, Escape closes it.
+// A compact navigation bar (`showNavigationBar`, default on) renders the
+// upstream title-menu action ("Open Accessible Diff Viewer") and the
+// previous/next change actions inline for mouse and touch users.
+//
+// Layout: `renderSideBySide` plus the width-based fallback from
+// `DiffEditorOptions` — `renderSideBySideInlineBreakpoint` (default 900) and
+// `useInlineViewWhenSpaceIsLimited` (default true) switch to the inline view
+// while the diff is at most that wide. Both layouts are computed in
+// `_applyRender`, so resizing across the breakpoint never drops the diff.
+// `DiffEditorLayoutController` carries the smooth-resize `temporaryInlineMode`
+// memory: a pointer-driven resize that crosses from at or below the breakpoint
+// to above it stays inline until reset (`resetWidthBasedLayout`), an option
+// change or a width at or below the breakpoint.
+//
+// `compactMode` follows `diffEditor.compactMode`: a simple diff (only
+// insertions/deletions) is always rendered inline, the inline view hides the
+// original line numbers and only the inner unchanged regions collapse, to a
+// compact non-interactive overlay (upstream `CompactCollapsedCodeOverlayWidget`).
+// `hideOriginalLineNumbers` hides the original line numbers in the inline view.
+// `renderIndicators: false` drops the gutter +/- markers (`diffEditor.renderIndicators`).
+// `accessibilityVerbose` appends the navigation hint to the semantic label
+// (`diffEditor.accessibilityVerbose`).
 //
 // 1:1 reference: `DiffEditorWidget` + `DiffEditorViewModel` in
 // `src/vs/editor/browser/widget/diffEditor/`.
 
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerEvent;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -45,6 +69,7 @@ import '../../textbuffer/document.dart';
 import '../range_mapping.dart' show DetailedLineRangeMapping;
 import 'diff_accessible_viewer.dart';
 import 'diff_breadcrumbs.dart';
+import 'diff_editor_options.dart';
 import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
 import 'diff_theme.dart';
@@ -58,6 +83,17 @@ import '../../editor_view/syntax_highlighter.dart';
 export 'diff_breadcrumbs.dart';
 export 'diff_breadcrumb_icons.dart';
 export 'diff_accessible_viewer.dart';
+export 'diff_editor_options.dart';
+
+/// Navigation tip appended to the diff editor's semantic labels when
+/// `diffEditor.accessibilityVerbose` is on.
+///
+/// 1:1: upstream `DiffEditorEditors._updateAriaLabel` appends
+/// `' use {0} to open the accessibility help.'` with the keybinding of
+/// `editor.action.accessibilityHelp` (default Alt+F1). The port does not bind
+/// an accessibility-help action yet, so the literal default key label is used.
+const String diffAccessibilityNavigationTip =
+    ' use Alt+F1 to open the accessibility help.';
 
 /// A side-by-side diff editor.
 class SemiDiffEditor extends StatefulWidget {
@@ -92,6 +128,12 @@ class SemiDiffEditor extends StatefulWidget {
     this.symbolProvider,
     this.symbolService,
     this.persistentCollapseControl = false,
+    this.showNavigationBar = true,
+    this.compactMode = false,
+    this.hideOriginalLineNumbers = false,
+    this.renderIndicators = true,
+    this.accessibilityVerbose = false,
+    this.layoutController,
   });
 
   final String originalText;
@@ -156,6 +198,53 @@ class SemiDiffEditor extends StatefulWidget {
   /// default layout matches `variant: 'default'`.
   final bool persistentCollapseControl;
 
+  /// Shows the compact read-only navigation bar above the panes: change
+  /// counter, previous / next change buttons and the accessible diff viewer
+  /// button.
+  ///
+  /// Upstream exposes these through the workbench title menu ("Open Accessible
+  /// Diff Viewer") and the `workbench.action.compareEditor.nextChange` /
+  /// `previousChange` commands; the standalone widget renders them inline so
+  /// mouse/touch users can navigate without the keyboard. Set `false` for a
+  /// bare editor surface (F7 / Shift+F7 / Alt+F5 / Alt+Shift+F5 still work).
+  final bool showNavigationBar;
+
+  /// 1:1: `diffEditor.compactMode` (default `false`).
+  ///
+  /// * a simple diff (pure insertions/deletions) is always rendered inline,
+  ///   regardless of width (`shouldRenderInlineViewInSmartMode`);
+  /// * the inline view hides the original line numbers;
+  /// * only the inner unchanged regions collapse, as compact non-interactive
+  ///   "N hidden lines" overlays (the first and last regions stay visible).
+  final bool compactMode;
+
+  /// 1:1: `diffEditor.hideOriginalLineNumbers` (default `false`).
+  ///
+  /// Hides the original line numbers in the inline view. Implied by
+  /// [compactMode] (`inlineViewHideOriginalLineNumbers`).
+  final bool hideOriginalLineNumbers;
+
+  /// 1:1: `diffEditor.renderIndicators` (default `true`).
+  ///
+  /// `false` removes the `+` / `−` markers from the gutter; the line
+  /// backgrounds and inline highlights stay (upstream
+  /// `diffLineAddDecorationBackground` vs
+  /// `diffLineAddDecorationBackgroundWithIndicator`).
+  final bool renderIndicators;
+
+  /// 1:1: `diffEditor.accessibilityVerbose` (default `false`).
+  ///
+  /// Appends [diffAccessibilityNavigationTip] to the semantic label.
+  final bool accessibilityVerbose;
+
+  /// Width-based layout state shared with a `MonacoDiffEditor` /
+  /// `IDiffEditor` handle.
+  ///
+  /// When `null` the editor owns a private controller. A host that owns a
+  /// `MonacoDiffEditor` can pass `diff.layoutController` so
+  /// `resetWidthBasedLayout` / `temporaryInlineMode` apply to the widget.
+  final DiffEditorLayoutController? layoutController;
+
   final EditorScrollState? scrollState;
   final SyntaxHighlighter? originalHighlighter;
   final SyntaxHighlighter? modifiedHighlighter;
@@ -180,7 +269,8 @@ class SemiDiffEditor extends StatefulWidget {
   State<SemiDiffEditor> createState() => _SemiDiffEditorState();
 }
 
-class _SemiDiffEditorState extends State<SemiDiffEditor> {
+class _SemiDiffEditorState extends State<SemiDiffEditor>
+    with WidgetsBindingObserver {
   static const String _defaultMonospaceFamily = 'monospace';
   static const List<String> _defaultMonospaceFallback = <String>[
     'Menlo',
@@ -224,6 +314,26 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   /// accessible viewer's reveal targets and navigation rows depend on it.
   bool _lastSideBySide = true;
 
+  /// Width-based layout state (effective layout + `temporaryInlineMode`).
+  late DiffEditorLayoutController _layout;
+  bool _ownsLayout = false;
+
+  /// Smooth-resize detection, mirroring `DiffEditorWidget`'s
+  /// `lastWidth` / `resizeStartWidth` / `pointerDown` / window-resize counter.
+  ///
+  /// A resize is "smooth" when a pointer is down while the width changes
+  /// (dragging a sash) or when more than one window-resize event arrives
+  /// within 200 ms. Upstream schedules a 200 ms timer to finish a smooth
+  /// resize; the port compares frame timestamps instead so no timer can stay
+  /// pending in tests or outlive the widget.
+  double? _resizeLastWidth;
+  double? _resizeStartWidth;
+  bool _resizePointerDown = false;
+  bool _resizeWasPointerDriven = false;
+  int _windowResizeEventCount = 0;
+  Duration? _lastWindowResizeStamp;
+  Duration? _lastWidthChangeStamp;
+
   /// Focus anchor for the diff editor: the ancestor `Focus` receives keys that
   /// no pane consumed (F7, Alt+F5) and gets focus back after the accessible
   /// viewer closes, so keyboard navigation keeps working without re-clicking a
@@ -248,10 +358,110 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   SemiDiffTheme get _diffTheme =>
       widget.diffTheme ?? SemiDiffTheme.of(widget.theme);
 
+  // ---------------------------------------------------------------------------
+  // Width-based layout (`DiffEditorLayoutController`) + smooth-resize tracking
+  // ---------------------------------------------------------------------------
+
+  void _onGlobalPointerEvent(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      _resizePointerDown = true;
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _resizePointerDown = false;
+      _finishSmoothResize();
+    }
+  }
+
+  /// Clears the in-flight smooth-resize tracking; a temporary inline layout
+  /// already entered stays until `resetWidthBasedLayout`, an option change or
+  /// a width at or below the breakpoint.
+  void _finishSmoothResize() {
+    _resizeStartWidth = null;
+    _resizeWasPointerDriven = false;
+    _windowResizeEventCount = 0;
+    _lastWindowResizeStamp = null;
+    _lastWidthChangeStamp = null;
+  }
+
+  @override
+  void didChangeMetrics() {
+    final Duration now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final Duration? last = _lastWindowResizeStamp;
+    if (last == null || now - last > const Duration(milliseconds: 200)) {
+      _windowResizeEventCount = 0;
+    }
+    _windowResizeEventCount++;
+    _lastWindowResizeStamp = now;
+  }
+
+  /// Upstream `DiffEditorWidget`'s width observables + `setWidth`.
+  void _recordWidth(double width) {
+    double? smoothResizeStartWidth;
+    if (_resizeLastWidth != null && width != _resizeLastWidth) {
+      final Duration now = SchedulerBinding.instance.currentFrameTimeStamp;
+      final Duration? lastChange = _lastWidthChangeStamp;
+      if (lastChange != null &&
+          now - lastChange > const Duration(milliseconds: 200) &&
+          !_resizePointerDown) {
+        // A new resize sequence: upstream's 200 ms `finishSmoothResize` reset.
+        _resizeStartWidth = _resizeLastWidth;
+        _resizeWasPointerDriven = false;
+        _windowResizeEventCount = 0;
+      }
+      _resizeStartWidth ??= _resizeLastWidth;
+      _resizeWasPointerDriven =
+          _resizeWasPointerDriven || _resizePointerDown;
+      _lastWidthChangeStamp = now;
+      if (_resizeStartWidth != null &&
+          (_resizeWasPointerDriven || _windowResizeEventCount > 1)) {
+        smoothResizeStartWidth = _resizeStartWidth;
+      }
+    }
+    _resizeLastWidth = width;
+    _layout.setWidth(
+      width,
+      smoothResizeStartWidth: smoothResizeStartWidth,
+      notify: false,
+    );
+  }
+
+  /// The layout-relevant subset of the widget's options.
+  DiffEditorOptions get _layoutOptions => DiffEditorOptions(
+    renderSideBySide: widget.renderSideBySide,
+    useInlineViewWhenSpaceIsLimited: widget.useInlineViewWhenSpaceIsLimited,
+    renderSideBySideInlineBreakpoint: widget.renderSideBySideInlineBreakpoint,
+    compactMode: widget.compactMode,
+  );
+
+  void _attachLayout(DiffEditorLayoutController controller) {
+    _layout = controller;
+    _layout.configureLayout(
+      renderSideBySide: widget.renderSideBySide,
+      useInlineViewWhenSpaceIsLimited: widget.useInlineViewWhenSpaceIsLimited,
+      renderSideBySideInlineBreakpoint: widget.renderSideBySideInlineBreakpoint,
+      compactMode: widget.compactMode,
+      notify: false,
+    );
+    _layout.addListener(_onLayoutChanged);
+  }
+
+  void _detachLayout() {
+    _layout.removeListener(_onLayoutChanged);
+    if (_ownsLayout) _layout.dispose();
+  }
+
+  void _onLayoutChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll; // create the fallback before the first build
+    _ownsLayout = widget.layoutController == null;
+    _attachLayout(widget.layoutController ?? DiffEditorLayoutController());
     _measure();
     _rebuild();
     _resolveBreadcrumbs();
@@ -954,6 +1164,89 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     );
   }
 
+  /// Compact navigation bar: change counter, previous / next change and the
+  /// accessible diff viewer button.
+  Widget _buildNavigationBar(SemiDiffTheme diffTheme) {
+    final Color fg = widget.theme.colors.foreground;
+    final TextStyle style = TextStyle(
+      color: fg.withValues(alpha: 0.8),
+      fontSize: 12,
+    );
+    final int total = _model.changes.length;
+    // `-1` means "before the first change": the counter reads `0/N` until the
+    // first next / previous step or viewer reveal selects a change.
+    final int current = _changeIndex < 0 ? 0 : _changeIndex.clamp(0, total - 1);
+
+    Widget action(
+      String key,
+      String label,
+      String semanticLabel,
+      VoidCallback onTap,
+    ) {
+      return Semantics(
+        button: true,
+        label: semanticLabel,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: ValueKey<String>(key),
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Text(label, style: style),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey<String>('diff-navigation-bar'),
+      decoration: BoxDecoration(
+        color: widget.theme.colors.background,
+        border: Border(bottom: BorderSide(color: diffTheme.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              total == 0
+                  ? '无差异'
+                  : _changeIndex < 0
+                  ? '差异 0/$total'
+                  : '差异 ${current + 1}/$total',
+              key: const ValueKey<String>('diff-nav-count'),
+              style: style,
+            ),
+          ),
+          if (total > 0) ...<Widget>[
+            action(
+              'diff-nav-prev',
+              '上一个',
+              'Go to Previous Change',
+              () => _stepChange(-1),
+            ),
+            action(
+              'diff-nav-next',
+              '下一个',
+              'Go to Next Change',
+              () => _stepChange(1),
+            ),
+            action(
+              'diff-nav-viewer',
+              '无障碍视图',
+              'Open Accessible Diff Viewer',
+              () => _openAccessibleDiffViewer(delta: 0),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildSideBySide(
     SemiDiffTheme diffTheme,
     double gutterWidth,
@@ -1142,20 +1435,33 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
             child: ClipRect(
               child: _viewerVisible
                   ? _buildViewer(diffTheme)
-                  : LayoutBuilder(
-                      builder: (BuildContext context, BoxConstraints c) {
-                        final bool sideBySide = _isSideBySideForWidth(
-                          c.maxWidth,
-                        );
-                        _lastSideBySide = sideBySide;
-                        return sideBySide
-                            ? _buildSideBySide(
-                                diffTheme,
-                                gutterWidth,
-                                rulerWidth,
-                              )
-                            : _buildUnified(diffTheme, gutterWidth, rulerWidth);
-                      },
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (widget.showNavigationBar)
+                          _buildNavigationBar(diffTheme),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (BuildContext context, BoxConstraints c) {
+                              final bool sideBySide = _isSideBySideForWidth(
+                                c.maxWidth,
+                              );
+                              _lastSideBySide = sideBySide;
+                              return sideBySide
+                                  ? _buildSideBySide(
+                                      diffTheme,
+                                      gutterWidth,
+                                      rulerWidth,
+                                    )
+                                  : _buildUnified(
+                                      diffTheme,
+                                      gutterWidth,
+                                      rulerWidth,
+                                    );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
             ),
           ),

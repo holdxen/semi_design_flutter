@@ -1,0 +1,211 @@
+// Configuration for `MonacoLanguageRuntime`: workspace root, JSON schemas and
+// built-in JSON options, plus the description of a language server the runtime
+// should own (transport factory, root, language filter, restart policy, ...).
+
+import '../languages/json/json.dart';
+import '../lsp/lsp.dart';
+import '../textbuffer/document.dart';
+
+/// Normalises a workspace root (filesystem path or URI string) to a directory
+/// URI ending in `/`, so `root.resolve('settings.json')` keeps the last path
+/// segment (`file:///workspace/project/` + `settings.json` ->
+/// `file:///workspace/project/settings.json`).
+///
+/// Returns `null` for a `null`/empty root.
+Uri? normalizeWorkspaceRootUri(String? workspaceRoot) {
+  if (workspaceRoot == null) return null;
+  final String raw = workspaceRoot.trim();
+  if (raw.isEmpty) return null;
+  Uri uri;
+  final Uri? parsed = Uri.tryParse(raw);
+  // A single-letter "scheme" is a Windows drive letter (`C:\repo`), not a
+  // URI scheme; treat it as a filesystem path.
+  if (parsed != null && parsed.hasScheme && parsed.scheme.length > 1) {
+    uri = parsed;
+  } else {
+    uri = Uri.file(raw.endsWith('/') ? raw : '$raw/');
+  }
+  if (!uri.path.endsWith('/')) {
+    uri = uri.replace(path: '${uri.path}/');
+  }
+  return uri;
+}
+
+/// Options for [MonacoLanguageRuntime] (declared in
+/// `monaco_language_runtime.dart`).
+///
+/// JSON/JSONC built-in support is enabled by default: both `json` and `jsonc`
+/// modes register their providers into the runtime's
+/// `MonacoLanguageServiceSet` and bind diagnostics to attached documents.
+/// Language servers are attached explicitly through
+/// [MonacoLanguageRuntime.addLspServer] or [MonacoLanguageRuntime.attachLspClient];
+/// see [lspServers] on the runtime constructor for the declarative form.
+class MonacoLanguageRuntimeOptions {
+  const MonacoLanguageRuntimeOptions({
+    this.workspaceRoot,
+    this.schemas = const <JsonSchemaAssociation>[],
+    this.enableJson = true,
+    this.enableJsonc = true,
+    this.jsonDiagnostics,
+    this.jsoncDiagnostics,
+    this.jsonFormatting,
+    this.jsoncFormatting,
+    this.jsonMarkerOwner,
+    this.jsoncMarkerOwner,
+    this.jsonPriority = 0,
+    this.lspPriority = 100,
+    this.bindJsonDiagnostics = true,
+    this.jsonDiagnosticsDebounce = const Duration(milliseconds: 500),
+    this.uriResolver,
+  });
+
+  /// Workspace root used for:
+  ///   * default document URIs (`workspaceRoot` + `documentName`);
+  ///   * schema `fileMatch` resolution (via the document URI);
+  ///   * the default `rootUri` sent in LSP `initialize` (a
+  ///     [MonacoLspServerConfig.rootUri] overrides it).
+  ///
+  /// Accepts a filesystem path (`/repo`, `C:\repo`) or a URI string
+  /// (`file:///repo/`). Normalised with [normalizeWorkspaceRootUri].
+  final String? workspaceRoot;
+
+  /// JSON schema associations shared by the `json` and `jsonc` modes
+  /// (`JsonLanguageModeConfig.schemas`). `$schema` ids work without a document
+  /// URI; `fileMatch` globs are matched against the document URI derived from
+  /// [workspaceRoot] / the attach-time `documentName` or `uri`.
+  final List<JsonSchemaAssociation> schemas;
+
+  /// Register the `json` built-in mode (providers + diagnostics). Default
+  /// `true`.
+  final bool enableJson;
+
+  /// Register the `jsonc` built-in mode (providers + diagnostics). Default
+  /// `true`.
+  final bool enableJsonc;
+
+  /// Diagnostics options for the `json` mode; `null` uses the mode defaults
+  /// (`JsonDiagnosticsOptions.json`: comments and trailing commas are errors).
+  final JsonDiagnosticsOptions? jsonDiagnostics;
+
+  /// Diagnostics options for the `jsonc` mode; `null` uses the mode defaults
+  /// (`JsonDiagnosticsOptions.jsonc`: comments ignored, trailing commas warn).
+  final JsonDiagnosticsOptions? jsoncDiagnostics;
+
+  /// Formatting options for the `json` mode; `null` uses the JSON defaults
+  /// (`tabSize: 4`, `insertSpaces: true`).
+  ///
+  /// Deviation: these are the options used by the JSON formatting providers for
+  /// every request. The existing formatting provider interfaces do not receive
+  /// per-request editor options, so `controller.options.tabSize` /
+  /// `insertSpaces` are not forwarded automatically.
+  final JsonFormattingOptions? jsonFormatting;
+
+  /// Formatting options for the `jsonc` mode.
+  final JsonFormattingOptions? jsoncFormatting;
+
+  /// Marker owner for the `json` mode; `null` uses `builtin:json`.
+  final String? jsonMarkerOwner;
+
+  /// Marker owner for the `jsonc` mode; `null` uses `builtin:jsonc`.
+  final String? jsoncMarkerOwner;
+
+  /// Registration priority for the built-in JSON providers (design default
+  /// `0`; LSP providers register at [lspPriority] = `100` and win).
+  final int jsonPriority;
+
+  /// Registration priority for LSP providers (design default `100`).
+  final int lspPriority;
+
+  /// Whether attached documents with language `json` / `jsonc` get automatic
+  /// diagnostics (upstream `DiagnosticsAdapter`): validate on attach, debounce
+  /// content changes, clear on language change / detach. When `false`, the
+  /// JSON providers are still registered; hosts can call
+  /// `runtime.jsonMode.publishDiagnostics(...)` themselves.
+  final bool bindJsonDiagnostics;
+
+  /// Debounce applied to JSON diagnostics after content changes (upstream
+  /// default 500 ms; the initial validation on attach is immediate).
+  final Duration jsonDiagnosticsDebounce;
+
+  /// Host URI resolver, consulted before the default workspace-root /
+  /// `documentName` derivation. Receives the model and the attach-time
+  /// `documentName` (`null` for service calls on documents the runtime does
+  /// not manage). Returning `null`/empty falls back to the default derivation.
+  final String? Function(Document model, String? documentName)? uriResolver;
+}
+
+/// Description of one LSP server owned by the runtime.
+///
+/// [MonacoLanguageRuntime.addLspServer] creates the [LspClient] with the
+/// runtime's [MarkerService] injected (so `textDocument/publishDiagnostics`
+/// lands under `lsp:<id>`) and the workspace root as the default `rootUri`,
+/// builds `LspLanguageFeatures` + `LspLanguageFeatureBinding`, and tracks
+/// attached documents that pass [languageIds].
+class MonacoLspServerConfig {
+  const MonacoLspServerConfig({
+    required this.id,
+    required this.createTransport,
+    this.languageIds,
+    this.rootUri,
+    this.initializationOptions,
+    this.clientName = 'semi_design_flutter',
+    this.clientVersion,
+    this.restartPolicy = const LspRestartPolicy(),
+    this.initializeTimeout = const Duration(seconds: 15),
+    this.shutdownTimeout = const Duration(seconds: 2),
+    this.defaultRequestTimeout = const Duration(seconds: 10),
+    this.featureOptions = const LspLanguageFeatureOptions(),
+    this.onDiagnostics,
+    this.onShowMessage,
+    this.configurationProvider,
+    this.logger,
+  });
+
+  /// Stable client id; also the diagnostics owner (`lsp:<id>`). Must be unique
+  /// within one runtime.
+  final String id;
+
+  /// Transport factory called by [LspClient] on start and on every reconnect.
+  final Future<LspTransport> Function() createTransport;
+
+  /// Language ids this server should see. When `null` (default), every
+  /// attached document is tracked. When set, documents are tracked/untracked
+  /// automatically as their controller language enters/leaves the set.
+  final Set<String>? languageIds;
+
+  /// `initialize` `rootUri`; `null` falls back to the runtime's workspace root
+  /// (or `null` when no workspace root is configured).
+  final Uri? rootUri;
+
+  /// `initialize` `initializationOptions`; omitted when `null`.
+  final Object? initializationOptions;
+
+  final String clientName;
+  final String? clientVersion;
+
+  /// Reconnect policy for unexpected disconnects (default enabled with
+  /// `[0.5s, 1s, 2s, 4s, 8s]`). Use `const LspRestartPolicy.disabled()` to
+  /// make a disconnect move straight to `failed`.
+  final LspRestartPolicy restartPolicy;
+
+  final Duration initializeTimeout;
+  final Duration shutdownTimeout;
+  final Duration defaultRequestTimeout;
+
+  /// Options for the `LspLanguageFeatures` bridge (per-request timeout,
+  /// formatting options sent to the server, cancellation poll interval, ...).
+  final LspLanguageFeatureOptions featureOptions;
+
+  /// Forwarded to [LspClient.onDiagnostics]; marker binding still happens
+  /// first (`lsp:<id>` in the runtime's marker service).
+  final void Function(LspDocumentDiagnostics diagnostics)? onDiagnostics;
+
+  /// Forwarded to [LspClient.onShowMessage].
+  final void Function(LspShowMessage message)? onShowMessage;
+
+  /// Forwarded to [LspClient.configurationProvider] (`workspace/configuration`).
+  final Object? Function(String? section)? configurationProvider;
+
+  /// Forwarded to [LspClient.logger].
+  final void Function(String message)? logger;
+}

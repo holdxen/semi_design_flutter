@@ -1,0 +1,170 @@
+// The service collection owned (or adopted) by [MonacoLanguageRuntime].
+//
+// The existing language features are plain service objects
+// (`CompletionService`, `HoverService`, ...). Each owns a
+// `LanguageFeatureRegistry<T>`; providers are registered into those registries
+// by `JsonLanguageMode` (built-in JSON/JSONC) and `LspLanguageFeatureBinding`
+// (language servers). This class is the single place where a runtime keeps the
+// services it registers into, so the same objects are handed to the editor
+// controller (formatting / marker navigation), the JSON modes and the LSP
+// bridge.
+//
+// Controller injection boundary: `MonacoEditorController` only accepts
+// `formattingService`, `rangeFormattingService` and `markerService` (plus
+// highlight / rename / linked editing). The remaining services
+// (document symbols, folding, selection ranges, document colors, completion,
+// hover, navigation, ...) are standalone services that take the controller as
+// an argument; the UI/host calls them on [MonacoLanguageServiceSet]. The
+// runtime therefore exposes this object as `runtime.services` and wires the
+// three controller-accepted services in `runtime.createController(...)` (and
+// installs the marker service on an existing controller when it has none).
+
+import '../language/code_action.dart';
+import '../language/code_lens.dart';
+import '../language/color.dart';
+import '../language/completion.dart';
+import '../language/document_highlight.dart';
+import '../language/document_link.dart';
+import '../language/document_range_semantic_tokens.dart';
+import '../language/document_symbol.dart';
+import '../language/folding_range.dart';
+import '../language/formatting.dart';
+import '../language/hover.dart';
+import '../language/inlay_hint.dart';
+import '../language/linked_editing.dart';
+import '../language/marker_service.dart';
+import '../language/navigation.dart';
+import '../language/on_type_formatting.dart';
+import '../language/rename.dart';
+import '../language/selection_range.dart';
+import '../language/semantic_tokens.dart';
+import '../language/signature_help.dart';
+import '../language/workspace_symbol.dart';
+import '../lsp/features/lsp_language_feature_binding.dart';
+
+/// The complete set of language feature services managed by one
+/// `MonacoLanguageRuntime`.
+///
+/// Every service is created on demand (or adopted from the constructor
+/// arguments), so passing a pre-built service lets a host share the registry
+/// with code that predates the runtime. [markerService] is the single
+/// `MarkerService` that JSON diagnostics (`builtin:json` / `builtin:jsonc`) and
+/// LSP diagnostics (`lsp:<clientId>`) write to.
+class MonacoLanguageServiceSet {
+  MonacoLanguageServiceSet({
+    MarkerService? markerService,
+    CompletionService? completion,
+    HoverService? hover,
+    DefinitionService? definition,
+    DeclarationService? declaration,
+    ImplementationService? implementation,
+    TypeDefinitionService? typeDefinition,
+    ReferenceService? references,
+    RenameService? rename,
+    DocumentSymbolService? documentSymbols,
+    FoldingRangeService? foldingRanges,
+    DocumentFormattingService? formatting,
+    DocumentRangeFormattingService? rangeFormatting,
+    CodeActionService? codeActions,
+    SignatureHelpService? signatureHelp,
+    DocumentHighlightService? documentHighlight,
+    SelectionRangeService? selectionRange,
+    DocumentLinkService? documentLinks,
+    OnTypeFormattingService? onTypeFormatting,
+    CodeLensService? codeLenses,
+    InlayHintService? inlayHints,
+    SemanticTokensService? semanticTokens,
+    DocumentRangeSemanticTokensService? rangeSemanticTokens,
+    DocumentColorService? documentColors,
+    LinkedEditingRangeService? linkedEditing,
+    WorkspaceSymbolService? workspaceSymbols,
+  }) : markerService = markerService ?? MarkerService(),
+       completion = completion ?? CompletionService(),
+       hover = hover ?? HoverService(),
+       definition = definition ?? DefinitionService(),
+       declaration = declaration ?? DeclarationService(),
+       implementation = implementation ?? ImplementationService(),
+       typeDefinition = typeDefinition ?? TypeDefinitionService(),
+       references = references ?? ReferenceService(),
+       rename = rename ?? RenameService(),
+       documentSymbols = documentSymbols ?? DocumentSymbolService(),
+       foldingRanges = foldingRanges ?? FoldingRangeService(),
+       formatting = formatting ?? DocumentFormattingService(),
+       rangeFormatting =
+           rangeFormatting ?? DocumentRangeFormattingService(),
+       codeActions = codeActions ?? CodeActionService(),
+       signatureHelp = signatureHelp ?? SignatureHelpService(),
+       documentHighlight =
+           documentHighlight ?? DocumentHighlightService(),
+       selectionRange = selectionRange ?? SelectionRangeService(),
+       documentLinks = documentLinks ?? DocumentLinkService(),
+       onTypeFormatting = onTypeFormatting ?? OnTypeFormattingService(),
+       codeLenses = codeLenses ?? CodeLensService(),
+       inlayHints = inlayHints ?? InlayHintService(),
+       semanticTokens = semanticTokens ?? SemanticTokensService(),
+       rangeSemanticTokens =
+           rangeSemanticTokens ?? DocumentRangeSemanticTokensService(),
+       documentColors = documentColors ?? DocumentColorService(),
+       linkedEditing = linkedEditing ?? LinkedEditingRangeService(),
+       workspaceSymbols = workspaceSymbols ?? WorkspaceSymbolService();
+
+  /// Diagnostics sink shared by built-in JSON and every attached LSP client.
+  final MarkerService markerService;
+
+  final CompletionService completion;
+  final HoverService hover;
+  final DefinitionService definition;
+  final DeclarationService declaration;
+  final ImplementationService implementation;
+  final TypeDefinitionService typeDefinition;
+  final ReferenceService references;
+  final RenameService rename;
+  final DocumentSymbolService documentSymbols;
+  final FoldingRangeService foldingRanges;
+  final DocumentFormattingService formatting;
+  final DocumentRangeFormattingService rangeFormatting;
+  final CodeActionService codeActions;
+  final SignatureHelpService signatureHelp;
+  final DocumentHighlightService documentHighlight;
+  final SelectionRangeService selectionRange;
+  final DocumentLinkService documentLinks;
+  final OnTypeFormattingService onTypeFormatting;
+  final CodeLensService codeLenses;
+  final InlayHintService inlayHints;
+  final SemanticTokensService semanticTokens;
+  final DocumentRangeSemanticTokensService rangeSemanticTokens;
+  final DocumentColorService documentColors;
+  final LinkedEditingRangeService linkedEditing;
+  final WorkspaceSymbolService workspaceSymbols;
+
+  /// Projects this collection into the shape `LspLanguageFeatureBinding`
+  /// expects, so LSP providers register into exactly the same service
+  /// registries as the built-in JSON providers.
+  LspLanguageServiceSet toLspServiceSet() => LspLanguageServiceSet(
+    completion: completion,
+    hover: hover,
+    definition: definition,
+    declaration: declaration,
+    implementation: implementation,
+    typeDefinition: typeDefinition,
+    references: references,
+    rename: rename,
+    documentSymbols: documentSymbols,
+    foldingRanges: foldingRanges,
+    formatting: formatting,
+    rangeFormatting: rangeFormatting,
+    codeActions: codeActions,
+    signatureHelp: signatureHelp,
+    documentHighlight: documentHighlight,
+    selectionRange: selectionRange,
+    documentLinks: documentLinks,
+    onTypeFormatting: onTypeFormatting,
+    codeLenses: codeLenses,
+    inlayHints: inlayHints,
+    semanticTokens: semanticTokens,
+    rangeSemanticTokens: rangeSemanticTokens,
+    documentColors: documentColors,
+    linkedEditing: linkedEditing,
+    workspaceSymbols: workspaceSymbols,
+  );
+}

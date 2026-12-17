@@ -403,4 +403,91 @@ void main() {
       expect(resolved.single.command!.arguments, <Object?>['owner', 'name']);
     },
   );
+
+  group('CodeLensCache (contrib/codelens/browser/codeLensCache.ts)', () {
+    Document doc(String text) => Document.create(text);
+
+    test('stores only range and command title; ids and arguments are stripped',
+        () {
+      final CodeLensCache cache = CodeLensCache();
+      final Document model = doc('a\nb');
+      cache.put(model, <MonacoCodeLens>[
+        MonacoCodeLens(
+          range: Range(1, 1, 1, 5),
+          command: const MonacoCommand(
+            id: 'editor.action.rename',
+            title: 'Rename Symbol',
+            arguments: <Object?>['old'],
+          ),
+        ),
+        MonacoCodeLens(range: Range(2, 1, 2, 4)),
+      ]);
+      expect(cache.contains(model), isTrue);
+      final List<MonacoCodeLens>? cached = cache.get(model);
+      expect(cached, isNotNull);
+      expect(cached!.length, 2);
+      expect(cached[0].range, Range(1, 1, 1, 5));
+      expect(cached[0].command!.id, isEmpty);
+      expect(cached[0].command!.title, 'Rename Symbol');
+      expect(cached[0].command!.arguments, isEmpty);
+      expect(cached[1].command, isNull);
+    });
+
+    test('a line-count change invalidates the entry (upstream get)', () {
+      final CodeLensCache cache = CodeLensCache();
+      final Document model = doc('a');
+      cache.put(model, <MonacoCodeLens>[
+        MonacoCodeLens(
+          range: Range(1, 1, 1, 2),
+          command: const MonacoCommand(id: 'x', title: 'X'),
+        ),
+      ]);
+      expect(cache.get(model), isNotNull);
+      model.setValue('a\nb');
+      expect(cache.get(model), isNull);
+      expect(cache.contains(model), isTrue);
+    });
+
+    test('delete and clear remove entries', () {
+      final CodeLensCache cache = CodeLensCache();
+      final Document a = doc('a');
+      final Document b = doc('b');
+      cache.put(a, const <MonacoCodeLens>[]);
+      cache.put(b, const <MonacoCodeLens>[]);
+      cache.delete(a);
+      expect(cache.contains(a), isFalse);
+      expect(cache.contains(b), isTrue);
+      cache.clear();
+      expect(cache.length, 0);
+    });
+
+    test('is an LRU cache bounded to 20 entries by default', () {
+      final CodeLensCache cache = CodeLensCache();
+      expect(cache.capacity, 20);
+      final List<Document> models = <Document>[
+        for (int i = 0; i < 21; i++) doc('m$i'),
+      ];
+      for (final Document model in models) {
+        cache.put(model, const <MonacoCodeLens>[]);
+      }
+      expect(cache.length, 20);
+      // First inserted is the least recently used and was evicted.
+      expect(cache.contains(models.first), isFalse);
+      expect(cache.contains(models.last), isTrue);
+      // Re-inserting the oldest present entry makes it most recently used.
+      cache.put(models[1], const <MonacoCodeLens>[]);
+      cache.put(doc('new'), const <MonacoCodeLens>[]);
+      expect(cache.contains(models[1]), isTrue);
+      expect(cache.contains(models[2]), isFalse);
+    });
+
+    test('the service exposes a shared cache and accepts a custom one', () {
+      final CodeLensService defaulted = CodeLensService();
+      expect(defaulted.cache, isA<CodeLensCache>());
+      final CodeLensCache custom = CodeLensCache(capacity: 3);
+      final CodeLensService service = CodeLensService(null, custom);
+      expect(identical(service.cache, custom), isTrue);
+      expect(CodeLensCache.noProviderExpiry, const Duration(seconds: 30));
+    });
+  });
 }

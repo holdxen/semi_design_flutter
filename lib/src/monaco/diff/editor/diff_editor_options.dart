@@ -1,0 +1,693 @@
+// Diff editor options and width-based layout state.
+//
+// 1:1 reference: `src/vs/editor/browser/widget/diffEditor/diffEditorOptions.ts`
+// (`DiffEditorOptions` + `validateDiffEditorOptions`) and
+// `src/vs/editor/common/config/diffEditor.ts` (`diffEditorDefaultOptions`).
+//
+// `DiffEditorOptions` is the Dart value object for the diff-specific options
+// (`IDiffEditorOptions`): defaults, clamping and the `experimental` /
+// `hideUnchangedRegions` sub-objects follow the upstream defaults. The options
+// that live on the inner editors in upstream (`readOnly`, `wordWrap`, ...) stay
+// in `MonacoEditorOptions`; `Monaco.createDiffEditor` combines both.
+//
+// `DiffEditorLayoutController` owns the derived, mutable state that upstream
+// keeps in `DiffEditorOptions`: the measured width, `couldShowInlineViewBecauseOfSize`,
+// `renderSideBySideInAutomaticMode`, the effective `renderSideBySide` and the
+// `temporaryInlineMode` memory. Widgets and `MonacoDiffEditor` can share one
+// controller so `resetWidthBasedLayout()` applies to both.
+
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+
+import '../range_mapping.dart' show DetailedLineRangeMapping;
+
+/// Upstream `diffEditor.diffWordWrap`: `'off' | 'on' | 'inherit'`.
+///
+/// `inherit` (the default) keeps the inner editors' `editor.wordWrap`; `off`
+/// and `on` override it for both diff panes.
+enum DiffWordWrap { off, on, inherit }
+
+/// Upstream `diffEditor.experimental` options.
+class DiffExperimentalOptions {
+  DiffExperimentalOptions({
+    bool? showMoves,
+    bool? showEmptyDecorations,
+    bool? useTrueInlineView,
+  }) : showMoves = showMoves ?? false,
+       showEmptyDecorations = showEmptyDecorations ?? true,
+       useTrueInlineView = useTrueInlineView ?? false;
+
+  /// `diffEditor.experimental.showMoves` (default `false`).
+  final bool showMoves;
+
+  /// `diffEditor.experimental.showEmptyDecorations` (default `true`).
+  final bool showEmptyDecorations;
+
+  /// `diffEditor.experimental.useTrueInlineView` (default `false`).
+  final bool useTrueInlineView;
+
+  DiffExperimentalOptions copyWith({
+    bool? showMoves,
+    bool? showEmptyDecorations,
+    bool? useTrueInlineView,
+  }) => DiffExperimentalOptions(
+    showMoves: showMoves ?? this.showMoves,
+    showEmptyDecorations: showEmptyDecorations ?? this.showEmptyDecorations,
+    useTrueInlineView: useTrueInlineView ?? this.useTrueInlineView,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is DiffExperimentalOptions &&
+      other.showMoves == showMoves &&
+      other.showEmptyDecorations == showEmptyDecorations &&
+      other.useTrueInlineView == useTrueInlineView;
+
+  @override
+  int get hashCode =>
+      Object.hash(showMoves, showEmptyDecorations, useTrueInlineView);
+
+  @override
+  String toString() =>
+      'DiffExperimentalOptions(showMoves: $showMoves, '
+      'showEmptyDecorations: $showEmptyDecorations, '
+      'useTrueInlineView: $useTrueInlineView)';
+}
+
+/// Upstream `diffEditor.hideUnchangedRegions` options.
+///
+/// `enabled` defaults to `false`, `contextLineCount` to `3`, `minimumLineCount`
+/// to `3` and `revealLineCount` to `20`; the counts are clamped to `>= 0` like
+/// upstream's `clampedInt(..., 0, MAX_SAFE_SMALL_INTEGER)`.
+class DiffHideUnchangedRegionsOptions {
+  DiffHideUnchangedRegionsOptions({
+    bool? enabled,
+    int? contextLineCount,
+    int? minimumLineCount,
+    int? revealLineCount,
+  }) : enabled = enabled ?? false,
+       contextLineCount = _clampedInt(contextLineCount, 3),
+       minimumLineCount = _clampedInt(minimumLineCount, 3),
+       revealLineCount = _clampedInt(revealLineCount, 20);
+
+  final bool enabled;
+  final int contextLineCount;
+  final int minimumLineCount;
+  final int revealLineCount;
+
+  DiffHideUnchangedRegionsOptions copyWith({
+    bool? enabled,
+    int? contextLineCount,
+    int? minimumLineCount,
+    int? revealLineCount,
+  }) => DiffHideUnchangedRegionsOptions(
+    enabled: enabled ?? this.enabled,
+    contextLineCount: contextLineCount ?? this.contextLineCount,
+    minimumLineCount: minimumLineCount ?? this.minimumLineCount,
+    revealLineCount: revealLineCount ?? this.revealLineCount,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is DiffHideUnchangedRegionsOptions &&
+      other.enabled == enabled &&
+      other.contextLineCount == contextLineCount &&
+      other.minimumLineCount == minimumLineCount &&
+      other.revealLineCount == revealLineCount;
+
+  @override
+  int get hashCode =>
+      Object.hash(enabled, contextLineCount, minimumLineCount, revealLineCount);
+
+  @override
+  String toString() =>
+      'DiffHideUnchangedRegionsOptions(enabled: $enabled, '
+      'contextLineCount: $contextLineCount, '
+      'minimumLineCount: $minimumLineCount, '
+      'revealLineCount: $revealLineCount)';
+}
+
+const Object _unset = Object();
+
+/// Upstream diff editor default option values.
+const int _maxSafeSmallInteger = 0x7fffffff;
+
+/// Clamps like upstream `clampedInt(value, defaultValue, 0, MAX_SAFE_SMALL_INTEGER)`.
+int _clampedInt(int? value, int defaultValue) {
+  if (value == null) return defaultValue;
+  if (value < 0) return 0;
+  if (value > _maxSafeSmallInteger) return _maxSafeSmallInteger;
+  return value;
+}
+
+/// Clamps like upstream `clampedFloat(value, 0.5, 0.1, 0.9)`; `NaN` falls back
+/// to the default.
+double _clampedRatio(double? value) {
+  if (value == null || value.isNaN) return 0.5;
+  if (value < 0.1) return 0.1;
+  if (value > 0.9) return 0.9;
+  return value;
+}
+
+/// Diff-specific options for a diff editor.
+///
+/// Defaults, validation and field names follow upstream
+/// `diffEditorDefaultOptions` / `validateDiffEditorOptions`:
+///
+/// | option | default |
+/// |---|---|
+/// | `enableSplitViewResizing` | `true` |
+/// | `splitViewDefaultRatio` | `0.5` (clamped `0.1..0.9`) |
+/// | `renderSideBySide` | `true` |
+/// | `renderMarginRevertIcon` | `true` |
+/// | `renderGutterMenu` | `true` |
+/// | `maxComputationTime` | `5000` ms |
+/// | `maxFileSize` | `50` MB |
+/// | `ignoreTrimWhitespace` | `true` |
+/// | `renderIndicators` | `true` |
+/// | `originalEditable` | `false` |
+/// | `diffCodeLens` | `false` |
+/// | `renderOverviewRuler` | `true` |
+/// | `diffWordWrap` | `inherit` |
+/// | `accessibilityVerbose` | `false` |
+/// | `experimental.showMoves` | `false` |
+/// | `experimental.showEmptyDecorations` | `true` |
+/// | `experimental.useTrueInlineView` | `false` |
+/// | `hideUnchangedRegions.enabled` | `false` |
+/// | `hideUnchangedRegions.contextLineCount` | `3` |
+/// | `hideUnchangedRegions.minimumLineCount` | `3` |
+/// | `hideUnchangedRegions.revealLineCount` | `20` |
+/// | `isInEmbeddedEditor` | `false` |
+/// | `onlyShowAccessibleDiffViewer` | `false` |
+/// | `renderSideBySideInlineBreakpoint` | `900` |
+/// | `useInlineViewWhenSpaceIsLimited` | `true` |
+/// | `compactMode` | `false` |
+/// | `hideOriginalLineNumbers` | `false` |
+///
+/// Two construction options are carried here as well so a single object can be
+/// passed to `Monaco.createDiffEditor`: `originalAriaLabel` /
+/// `modifiedAriaLabel` (`IDiffEditorConstructionOptions`) and
+/// `automaticLayout` (`editor.automaticLayout`, upstream default `false`).
+/// The Flutter port lays widgets out from their constraints (`LayoutBuilder`)
+/// and has no separate size observer, so `automaticLayout` is recorded for API
+/// parity but does not change layout behaviour.
+class DiffEditorOptions {
+  DiffEditorOptions({
+    bool? enableSplitViewResizing,
+    double? splitViewDefaultRatio,
+    bool? renderSideBySide,
+    bool? renderMarginRevertIcon,
+    bool? renderGutterMenu,
+    int? maxComputationTime,
+    int? maxFileSize,
+    bool? ignoreTrimWhitespace,
+    bool? renderIndicators,
+    bool? originalEditable,
+    bool? diffCodeLens,
+    bool? renderOverviewRuler,
+    DiffWordWrap? diffWordWrap,
+    bool? accessibilityVerbose,
+    DiffExperimentalOptions? experimental,
+    DiffHideUnchangedRegionsOptions? hideUnchangedRegions,
+    bool? isInEmbeddedEditor,
+    bool? onlyShowAccessibleDiffViewer,
+    int? renderSideBySideInlineBreakpoint,
+    bool? useInlineViewWhenSpaceIsLimited,
+    bool? compactMode,
+    bool? hideOriginalLineNumbers,
+    bool? automaticLayout,
+    String? originalAriaLabel,
+    String? modifiedAriaLabel,
+  }) : enableSplitViewResizing = enableSplitViewResizing ?? true,
+       splitViewDefaultRatio = _clampedRatio(splitViewDefaultRatio),
+       renderSideBySide = renderSideBySide ?? true,
+       renderMarginRevertIcon = renderMarginRevertIcon ?? true,
+       renderGutterMenu = renderGutterMenu ?? true,
+       maxComputationTime = _clampedInt(maxComputationTime, 5000),
+       maxFileSize = _clampedInt(maxFileSize, 50),
+       ignoreTrimWhitespace = ignoreTrimWhitespace ?? true,
+       renderIndicators = renderIndicators ?? true,
+       originalEditable = originalEditable ?? false,
+       diffCodeLens = diffCodeLens ?? false,
+       renderOverviewRuler = renderOverviewRuler ?? true,
+       diffWordWrap = diffWordWrap ?? DiffWordWrap.inherit,
+       accessibilityVerbose = accessibilityVerbose ?? false,
+       experimental = experimental ?? DiffExperimentalOptions(),
+       hideUnchangedRegions =
+           hideUnchangedRegions ?? DiffHideUnchangedRegionsOptions(),
+       isInEmbeddedEditor = isInEmbeddedEditor ?? false,
+       onlyShowAccessibleDiffViewer = onlyShowAccessibleDiffViewer ?? false,
+       renderSideBySideInlineBreakpoint = _clampedInt(
+         renderSideBySideInlineBreakpoint,
+         900,
+       ),
+       useInlineViewWhenSpaceIsLimited =
+           useInlineViewWhenSpaceIsLimited ?? true,
+       compactMode = compactMode ?? false,
+       hideOriginalLineNumbers = hideOriginalLineNumbers ?? false,
+       automaticLayout = automaticLayout ?? false,
+       originalAriaLabel = originalAriaLabel,
+       modifiedAriaLabel = modifiedAriaLabel;
+
+  final bool enableSplitViewResizing;
+
+  /// `diffEditor.splitViewDefaultRatio`, clamped to `0.1..0.9`.
+  final double splitViewDefaultRatio;
+
+  /// `diffEditor.renderSideBySide` (default `true`).
+  final bool renderSideBySide;
+
+  /// `diffEditor.renderMarginRevertIcon` (default `true`).
+  final bool renderMarginRevertIcon;
+
+  /// `diffEditor.renderGutterMenu` (default `true`).
+  final bool renderGutterMenu;
+
+  /// `diffEditor.maxComputationTime` in milliseconds (default `5000`).
+  final int maxComputationTime;
+
+  /// `diffEditor.maxFileSize` in MB (default `50`).
+  final int maxFileSize;
+
+  /// `diffEditor.ignoreTrimWhitespace` (default `true`).
+  final bool ignoreTrimWhitespace;
+
+  /// `diffEditor.renderIndicators` (default `true`).
+  final bool renderIndicators;
+
+  /// `diffEditor.originalEditable` (default `false`).
+  ///
+  /// When true the original editor is writable; the modified editor follows
+  /// the inner editors' `readOnly` option. Upstream:
+  /// `result.readOnly = !originalEditable` for the original side.
+  final bool originalEditable;
+
+  /// `diffEditor.diffCodeLens` (default `false`).
+  final bool diffCodeLens;
+
+  /// `diffEditor.renderOverviewRuler` (default `true`).
+  final bool renderOverviewRuler;
+
+  /// `diffEditor.diffWordWrap` (default `inherit`).
+  final DiffWordWrap diffWordWrap;
+
+  /// `diffEditor.accessibilityVerbose` (default `false`).
+  final bool accessibilityVerbose;
+
+  final DiffExperimentalOptions experimental;
+  final DiffHideUnchangedRegionsOptions hideUnchangedRegions;
+
+  /// `diffEditor.isInEmbeddedEditor` (default `false`).
+  final bool isInEmbeddedEditor;
+
+  /// `diffEditor.onlyShowAccessibleDiffViewer` (default `false`).
+  final bool onlyShowAccessibleDiffViewer;
+
+  /// `diffEditor.renderSideBySideInlineBreakpoint` (default `900`).
+  final int renderSideBySideInlineBreakpoint;
+
+  /// `diffEditor.useInlineViewWhenSpaceIsLimited` (default `true`).
+  final bool useInlineViewWhenSpaceIsLimited;
+
+  /// `diffEditor.compactMode` (default `false`).
+  ///
+  /// In compact mode a simple diff (only insertions/deletions) renders inline
+  /// regardless of width, original line numbers are hidden in the inline view
+  /// and only the inner unchanged regions collapse, to a compact overlay.
+  final bool compactMode;
+
+  /// `diffEditor.hideOriginalLineNumbers` (default `false`).
+  ///
+  /// Hides the original line numbers in the inline view; in compact mode this
+  /// is implied (`inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
+  /// compactMode`).
+  final bool hideOriginalLineNumbers;
+
+  /// `editor.automaticLayout` (upstream default `false`).
+  ///
+  /// Recorded for parity; the Flutter port always follows its layout
+  /// constraints, so this value does not disable resizing.
+  final bool automaticLayout;
+
+  /// `IDiffEditorConstructionOptions.originalAriaLabel`.
+  final String? originalAriaLabel;
+
+  /// `IDiffEditorConstructionOptions.modifiedAriaLabel`.
+  final String? modifiedAriaLabel;
+
+  bool get hideUnchangedRegionsEnabled => hideUnchangedRegions.enabled;
+
+  /// Whether the inline view hides the original line numbers.
+  ///
+  /// 1:1: `inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
+  /// compactMode`.
+  bool get inlineViewHideOriginalLineNumbers =>
+      hideOriginalLineNumbers || compactMode;
+
+  DiffEditorOptions copyWith({
+    bool? enableSplitViewResizing,
+    double? splitViewDefaultRatio,
+    bool? renderSideBySide,
+    bool? renderMarginRevertIcon,
+    bool? renderGutterMenu,
+    int? maxComputationTime,
+    int? maxFileSize,
+    bool? ignoreTrimWhitespace,
+    bool? renderIndicators,
+    bool? originalEditable,
+    bool? diffCodeLens,
+    bool? renderOverviewRuler,
+    DiffWordWrap? diffWordWrap,
+    bool? accessibilityVerbose,
+    DiffExperimentalOptions? experimental,
+    DiffHideUnchangedRegionsOptions? hideUnchangedRegions,
+    bool? isInEmbeddedEditor,
+    bool? onlyShowAccessibleDiffViewer,
+    int? renderSideBySideInlineBreakpoint,
+    bool? useInlineViewWhenSpaceIsLimited,
+    bool? compactMode,
+    bool? hideOriginalLineNumbers,
+    bool? automaticLayout,
+    Object? originalAriaLabel = _unset,
+    Object? modifiedAriaLabel = _unset,
+  }) => DiffEditorOptions(
+    enableSplitViewResizing:
+        enableSplitViewResizing ?? this.enableSplitViewResizing,
+    splitViewDefaultRatio: splitViewDefaultRatio ?? this.splitViewDefaultRatio,
+    renderSideBySide: renderSideBySide ?? this.renderSideBySide,
+    renderMarginRevertIcon:
+        renderMarginRevertIcon ?? this.renderMarginRevertIcon,
+    renderGutterMenu: renderGutterMenu ?? this.renderGutterMenu,
+    maxComputationTime: maxComputationTime ?? this.maxComputationTime,
+    maxFileSize: maxFileSize ?? this.maxFileSize,
+    ignoreTrimWhitespace: ignoreTrimWhitespace ?? this.ignoreTrimWhitespace,
+    renderIndicators: renderIndicators ?? this.renderIndicators,
+    originalEditable: originalEditable ?? this.originalEditable,
+    diffCodeLens: diffCodeLens ?? this.diffCodeLens,
+    renderOverviewRuler: renderOverviewRuler ?? this.renderOverviewRuler,
+    diffWordWrap: diffWordWrap ?? this.diffWordWrap,
+    accessibilityVerbose: accessibilityVerbose ?? this.accessibilityVerbose,
+    experimental: experimental ?? this.experimental,
+    hideUnchangedRegions: hideUnchangedRegions ?? this.hideUnchangedRegions,
+    isInEmbeddedEditor: isInEmbeddedEditor ?? this.isInEmbeddedEditor,
+    onlyShowAccessibleDiffViewer:
+        onlyShowAccessibleDiffViewer ?? this.onlyShowAccessibleDiffViewer,
+    renderSideBySideInlineBreakpoint:
+        renderSideBySideInlineBreakpoint ??
+        this.renderSideBySideInlineBreakpoint,
+    useInlineViewWhenSpaceIsLimited:
+        useInlineViewWhenSpaceIsLimited ?? this.useInlineViewWhenSpaceIsLimited,
+    compactMode: compactMode ?? this.compactMode,
+    hideOriginalLineNumbers:
+        hideOriginalLineNumbers ?? this.hideOriginalLineNumbers,
+    automaticLayout: automaticLayout ?? this.automaticLayout,
+    originalAriaLabel: identical(originalAriaLabel, _unset)
+        ? this.originalAriaLabel
+        : originalAriaLabel as String?,
+    modifiedAriaLabel: identical(modifiedAriaLabel, _unset)
+        ? this.modifiedAriaLabel
+        : modifiedAriaLabel as String?,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is DiffEditorOptions &&
+      other.enableSplitViewResizing == enableSplitViewResizing &&
+      other.splitViewDefaultRatio == splitViewDefaultRatio &&
+      other.renderSideBySide == renderSideBySide &&
+      other.renderMarginRevertIcon == renderMarginRevertIcon &&
+      other.renderGutterMenu == renderGutterMenu &&
+      other.maxComputationTime == maxComputationTime &&
+      other.maxFileSize == maxFileSize &&
+      other.ignoreTrimWhitespace == ignoreTrimWhitespace &&
+      other.renderIndicators == renderIndicators &&
+      other.originalEditable == originalEditable &&
+      other.diffCodeLens == diffCodeLens &&
+      other.renderOverviewRuler == renderOverviewRuler &&
+      other.diffWordWrap == diffWordWrap &&
+      other.accessibilityVerbose == accessibilityVerbose &&
+      other.experimental == experimental &&
+      other.hideUnchangedRegions == hideUnchangedRegions &&
+      other.isInEmbeddedEditor == isInEmbeddedEditor &&
+      other.onlyShowAccessibleDiffViewer == onlyShowAccessibleDiffViewer &&
+      other.renderSideBySideInlineBreakpoint ==
+          renderSideBySideInlineBreakpoint &&
+      other.useInlineViewWhenSpaceIsLimited == useInlineViewWhenSpaceIsLimited &&
+      other.compactMode == compactMode &&
+      other.hideOriginalLineNumbers == hideOriginalLineNumbers &&
+      other.automaticLayout == automaticLayout &&
+      other.originalAriaLabel == originalAriaLabel &&
+      other.modifiedAriaLabel == modifiedAriaLabel;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+    enableSplitViewResizing,
+    splitViewDefaultRatio,
+    renderSideBySide,
+    renderMarginRevertIcon,
+    renderGutterMenu,
+    maxComputationTime,
+    maxFileSize,
+    ignoreTrimWhitespace,
+    renderIndicators,
+    originalEditable,
+    diffCodeLens,
+    renderOverviewRuler,
+    diffWordWrap,
+    accessibilityVerbose,
+    experimental,
+    hideUnchangedRegions,
+    isInEmbeddedEditor,
+    onlyShowAccessibleDiffViewer,
+    renderSideBySideInlineBreakpoint,
+    useInlineViewWhenSpaceIsLimited,
+    compactMode,
+    hideOriginalLineNumbers,
+    automaticLayout,
+    originalAriaLabel,
+    modifiedAriaLabel,
+  ]);
+
+  @override
+  String toString() =>
+      'DiffEditorOptions(renderSideBySide: $renderSideBySide, '
+      'ignoreTrimWhitespace: $ignoreTrimWhitespace, '
+      'originalEditable: $originalEditable, '
+      'diffWordWrap: $diffWordWrap, '
+      'compactMode: $compactMode, '
+      'hideOriginalLineNumbers: $hideOriginalLineNumbers, '
+      'hideUnchangedRegions: $hideUnchangedRegions, '
+      'renderSideBySideInlineBreakpoint: $renderSideBySideInlineBreakpoint, '
+      'useInlineViewWhenSpaceIsLimited: $useInlineViewWhenSpaceIsLimited)';
+}
+
+/// Whether a mapping can be rendered inline without losing information.
+///
+/// 1:1: upstream `isSimpleDiff` — every mapping must be a pure insertion
+/// (`original` is empty) or a pure deletion (`modified` is empty), or (with
+/// `experimental.useTrueInlineView`) a single-line-range replacement. The
+/// Dart port has no true-inline rendering yet, so the third arm is never
+/// taken; callers pass the mapping list from the computed diff.
+bool isSimpleDiffMapping(DetailedLineRangeMapping mapping) =>
+    mapping.original.isEmpty || mapping.modified.isEmpty;
+
+/// Whether every mapping of a diff is simple ([isSimpleDiffMapping]).
+bool isSimpleLineDiff(Iterable<DetailedLineRangeMapping> changes) =>
+    changes.every(isSimpleDiffMapping);
+
+/// Mutable width-based layout state derived from [DiffEditorOptions].
+///
+/// Mirrors upstream `DiffEditorOptions`' observables:
+///
+///   * `couldShowInlineViewBecauseOfSize` — `renderSideBySide` option on and
+///     `width <= renderSideBySideInlineBreakpoint`;
+///   * `renderSideBySideInAutomaticMode` — what automatic layout would choose:
+///     side-by-side when `width > breakpoint` (or a screen reader is active);
+///     compact mode with a simple diff always prefers the inline view;
+///   * `renderSideBySide` — the effective layout, honouring the width-based
+///     inline fallback, compact mode and the `temporaryInlineMode` memory;
+///   * `temporaryInlineMode` — `_widthBasedLayout === 'inline'`: a smooth
+///     (pointer-driven / repeated window resize) crossing from `<= breakpoint`
+///     to `> breakpoint` keeps the inline layout until
+///     [resetWidthBasedLayout], an option update that changes the breakpoint /
+///     `renderSideBySide` / `useInlineViewWhenSpaceIsLimited`, or a width at or
+///     below the breakpoint.
+///
+/// Upstream `setWidth(width, smoothResizeStartWidth)`: the widget passes the
+/// width at which the current smooth resize began; a one-shot programmatic
+/// width change passes no start width and therefore never enters the temporary
+/// layout (matching a non-smooth resize upstream).
+class DiffEditorLayoutController extends ChangeNotifier {
+  DiffEditorLayoutController({
+    bool renderSideBySide = true,
+    bool useInlineViewWhenSpaceIsLimited = true,
+    int renderSideBySideInlineBreakpoint = 900,
+    bool compactMode = false,
+    bool screenReaderMode = false,
+  }) : _renderSideBySideOption = renderSideBySide,
+       _useInlineViewWhenSpaceIsLimited = useInlineViewWhenSpaceIsLimited,
+       _breakpoint = renderSideBySideInlineBreakpoint,
+       _compactMode = compactMode,
+       _screenReaderMode = screenReaderMode;
+
+  bool _renderSideBySideOption;
+  bool _useInlineViewWhenSpaceIsLimited;
+  int _breakpoint;
+  bool _compactMode;
+  bool _screenReaderMode;
+  bool _simpleDiff = false;
+  bool _temporaryInlineMode = false;
+  double _width = 0;
+
+  /// Current measured width of the diff editor.
+  double get width => _width;
+
+  /// Upstream `diffEditor.renderSideBySide` option (not the effective layout).
+  bool get renderSideBySideOption => _renderSideBySideOption;
+
+  bool get useInlineViewWhenSpaceIsLimited =>
+      _useInlineViewWhenSpaceIsLimited;
+
+  int get renderSideBySideInlineBreakpoint => _breakpoint;
+
+  bool get compactMode => _compactMode;
+
+  bool get screenReaderMode => _screenReaderMode;
+
+  /// Whether the current diff is simple (see [isSimpleLineDiff]).
+  bool get simpleDiff => _simpleDiff;
+
+  /// Upstream `temporaryInlineMode`: `true` while a smooth resize has pinned
+  /// the inline layout above the breakpoint.
+  bool get temporaryInlineMode => _temporaryInlineMode;
+
+  /// Upstream `couldShowInlineViewBecauseOfSize`.
+  bool get couldShowInlineViewBecauseOfSize =>
+      _renderSideBySideOption && _width <= _breakpoint;
+
+  /// Upstream `shouldRenderInlineViewInSmartMode`: compact mode with a simple
+  /// diff.
+  bool get shouldRenderInlineViewInSmartMode => _compactMode && _simpleDiff;
+
+  /// Upstream `renderSideBySideInAutomaticMode`.
+  bool get renderSideBySideInAutomaticMode {
+    if (_compactMode && _simpleDiff) return false;
+    return _width > _breakpoint || _screenReaderMode;
+  }
+
+  /// Effective layout: `true` renders side by side, `false` the inline view.
+  ///
+  /// 1:1: `options.renderSideBySide && widthBasedLayout === 'auto' &&
+  /// !(useInlineViewWhenSpaceIsLimited && couldShowInlineViewBecauseOfSize &&
+  /// !screenReaderMode)`, with compact mode + simple diff forcing inline.
+  bool get renderSideBySide {
+    if (_compactMode && _simpleDiff) return false;
+    return _renderSideBySideOption &&
+        !_temporaryInlineMode &&
+        !(_useInlineViewWhenSpaceIsLimited &&
+            couldShowInlineViewBecauseOfSize &&
+            !_screenReaderMode);
+  }
+
+  ({bool sideBySide, bool automatic, bool temporaryInline}) get _effective => (
+    sideBySide: renderSideBySide,
+    automatic: renderSideBySideInAutomaticMode,
+    temporaryInline: temporaryInlineMode,
+  );
+
+  /// Updates the layout-relevant options.
+  ///
+  /// Mirrors upstream `DiffEditorOptions.updateOptions`: changing
+  /// `renderSideBySide`, `useInlineViewWhenSpaceIsLimited` or
+  /// `renderSideBySideInlineBreakpoint` resets a temporary inline layout back
+  /// to automatic.
+  void configureLayout({
+    required bool renderSideBySide,
+    required bool useInlineViewWhenSpaceIsLimited,
+    required int renderSideBySideInlineBreakpoint,
+    required bool compactMode,
+    bool notify = true,
+  }) {
+    final ({bool sideBySide, bool automatic, bool temporaryInline}) before =
+        _effective;
+    final bool resetTemporary =
+        renderSideBySide != _renderSideBySideOption ||
+        useInlineViewWhenSpaceIsLimited != _useInlineViewWhenSpaceIsLimited ||
+        renderSideBySideInlineBreakpoint != _breakpoint;
+    _renderSideBySideOption = renderSideBySide;
+    _useInlineViewWhenSpaceIsLimited = useInlineViewWhenSpaceIsLimited;
+    _breakpoint = renderSideBySideInlineBreakpoint;
+    _compactMode = compactMode;
+    if (resetTemporary) _temporaryInlineMode = false;
+    if (notify && before != _effective) notifyListeners();
+  }
+
+  /// Applies the layout-relevant fields of [options].
+  void updateOptions(DiffEditorOptions options, {bool notify = true}) {
+    configureLayout(
+      renderSideBySide: options.renderSideBySide,
+      useInlineViewWhenSpaceIsLimited: options.useInlineViewWhenSpaceIsLimited,
+      renderSideBySideInlineBreakpoint: options.renderSideBySideInlineBreakpoint,
+      compactMode: options.compactMode,
+      notify: notify,
+    );
+  }
+
+  /// Records whether the current diff is simple; drives compact mode.
+  void setSimpleDiff(bool value, {bool notify = true}) {
+    if (value == _simpleDiff) return;
+    final ({bool sideBySide, bool automatic, bool temporaryInline}) before =
+        _effective;
+    _simpleDiff = value;
+    if (notify && before != _effective) notifyListeners();
+  }
+
+  /// Screen-reader mode (`IAccessibilityService.isScreenReaderOptimized`).
+  ///
+  /// Upstream disables both the automatic and the temporary inline fallback
+  /// while a screen reader is active.
+  void setScreenReaderMode(bool value, {bool notify = true}) {
+    if (value == _screenReaderMode) return;
+    final ({bool sideBySide, bool automatic, bool temporaryInline}) before =
+        _effective;
+    _screenReaderMode = value;
+    if (notify && before != _effective) notifyListeners();
+  }
+
+  /// Reports a measured width.
+  ///
+  /// [smoothResizeStartWidth] is the width at which the ongoing smooth resize
+  /// began (upstream `DiffEditorOptions.setWidth`); pass `null` for a one-shot
+  /// layout change.
+  void setWidth(
+    double width, {
+    double? smoothResizeStartWidth,
+    bool notify = true,
+  }) {
+    final ({bool sideBySide, bool automatic, bool temporaryInline}) before =
+        _effective;
+    _width = width;
+    if (width <= _breakpoint) {
+      _temporaryInlineMode = false;
+    } else if (smoothResizeStartWidth != null &&
+        !_temporaryInlineMode &&
+        _renderSideBySideOption &&
+        _useInlineViewWhenSpaceIsLimited &&
+        smoothResizeStartWidth <= _breakpoint &&
+        width > _breakpoint &&
+        !_screenReaderMode &&
+        !(_compactMode && _simpleDiff)) {
+      _temporaryInlineMode = true;
+    }
+    if (notify && before != _effective) notifyListeners();
+  }
+
+  /// Upstream `resetWidthBasedLayout()`: drop the temporary inline layout and
+  /// return to automatic width-based rendering.
+  void resetWidthBasedLayout({bool notify = true}) {
+    if (!_temporaryInlineMode) return;
+    final ({bool sideBySide, bool automatic, bool temporaryInline}) before =
+        _effective;
+    _temporaryInlineMode = false;
+    if (notify && before != _effective) notifyListeners();
+  }
+}

@@ -471,6 +471,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _hoverPointerOver = false;
   int _hoverRequest = 0;
   int _hoveredLinkIndex = -1;
+  /// Whether the link trigger modifier (Ctrl/Cmd) was held during the last
+  /// hover sample. Upstream `LinkDetector._onEditorMouseMove` only activates
+  /// `detected-link-active` while the trigger modifier (or a relevant key
+  /// down) is active; plain hover still shows the hover message.
+  bool _linkHoverActive = false;
   Timer? _suggestTimer;
   CompletionList? _suggestList;
   int _suggestIndex = 0;
@@ -549,8 +554,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   List<MonacoCodeLens> _codeLenses = const <MonacoCodeLens>[];
   int _lensRequest = 0;
   CancellationTokenSource? _lensToken;
+  CancellationTokenSource? _lensResolveToken;
+  Timer? _lensResolveTimer;
+  Timer? _lensExpiryTimer;
   MonacoDisposable? _codeLensRegistrySubscription;
   bool _lastCodeLensEnabled = true;
+  bool _codeLensPickerVisible = false;
+  List<({int index, MonacoCodeLens lens})> _codeLensPickerItems =
+      const <({int index, MonacoCodeLens lens})>[];
+  int _codeLensPickerIndex = 0;
   // `MessageController` bounds for the mouse-move dismissal: the anchor line
   // is learned when the message is shown, the first move fixes the bottom.
   ({int startLine, int endLine})? _messageMouseBounds;
@@ -777,6 +789,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
     _focus.addListener(_onFocusChanged);
     _scroll.addListener(_onScrollForHover);
+    _scroll.addListener(_onScrollForCodeLens);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyForLinkHover);
     _attachCursorHistoryScroll();
     _hadFocus = _focus.hasFocus;
     _foldingRegions = widget.foldingRegions.isNotEmpty
@@ -1301,6 +1315,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
+    _scroll.removeListener(_onScrollForCodeLens);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyForLinkHover);
     _suggestTimer?.cancel();
     _suggestScrollController.dispose();
     _signatureTimer?.cancel();
@@ -1345,6 +1361,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lensTimer?.cancel();
     _lensToken?.cancel();
     _lensToken = null;
+    _lensResolveTimer?.cancel();
+    _lensResolveToken?.cancel();
+    _lensResolveToken = null;
+    _lensExpiryTimer?.cancel();
+    _lensExpiryTimer = null;
     _codeLensRegistrySubscription?.call();
     _codeLensRegistrySubscription = null;
     _semanticTimer?.cancel();
@@ -1660,6 +1681,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       });
       _hideHover();
       _closeContextMenu();
+      _hideCodeLensPicker();
     } else if (_hadFocus && mounted) {
       unawaited(_controller.refreshWordHighlights());
     }
@@ -2298,7 +2320,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       decorations.add(
         EditorDecoration.underline(range: link.range, color: linkColor),
       );
-      if (i == _hoveredLinkIndex) {
+      // `detected-link-active`: only while the trigger modifier is held
+      // (upstream `LinkDetector._onEditorMouseMove` -> `isEnabled`); a plain
+      // hover shows the hover message without highlighting the link.
+      if (i == _hoveredLinkIndex && _linkHoverActive) {
         decorations.add(
           EditorDecoration.inline(
             range: link.range,
@@ -3523,6 +3548,27 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // `hasWordHighlights` and `LinkedEditingInputVisible`) come from the
     // controller's single source of truth. Focus keys stay owned by the widget.
     _controller.applyContextKeys(context);
+    // View-owned feature keys (the controller does not own provider registries
+    // or overlay state).
+    final String languageId = _controller.languageId;
+    final bool hasCodeLensProvider =
+        widget.codeLensService?.registry.hasProvidersFor(languageId) ?? false;
+    final bool hasSignatureHelpProvider =
+        widget.signatureHelpService?.registry.hasProvidersFor(languageId) ??
+        false;
+    final bool hintsVisible = _signatureHelp != null;
+    final bool multipleSignatures =
+        hintsVisible && _signatureHelp!.signatures.length > 1;
+    context.setAll(<String, Object?>{
+      // `EditorContextKeys.hasCodeLensProvider` / `hasSignatureHelpProvider`.
+      'editorHasCodeLensProvider': hasCodeLensProvider,
+      'hasCodeLensProvider': hasCodeLensProvider,
+      'editorHasSignatureHelpProvider': hasSignatureHelpProvider,
+      'hasSignatureHelpProvider': hasSignatureHelpProvider,
+      // `contrib/parameterHints/browser/provideSignatureHelp.ts` `Context`.
+      'parameterHintsVisible': hintsVisible,
+      'parameterHintsMultipleSignatures': multipleSignatures,
+    });
     return context;
   }
 
@@ -6069,6 +6115,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           return KeyEventResult.handled;
         }
       }
+      if (_codeLensPickerVisible) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
+          _moveCodeLens(1);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp && !shift) {
+          _moveCodeLens(-1);
+          return KeyEventResult.handled;
+        }
+        if (_codeLensPickerItems.isNotEmpty &&
+            event.logicalKey == LogicalKeyboardKey.enter &&
+            !shift) {
+          final int index = _codeLensPickerIndex.clamp(
+            0,
+            _codeLensPickerItems.length - 1,
+          );
+          _runCodeLens(_codeLensPickerItems[index].lens);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          _hideCodeLensPicker();
+          return KeyEventResult.handled;
+        }
+      }
       if (_locationPickerVisible) {
         if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
           setState(() {
@@ -6331,11 +6401,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // Upstream `LinkDetector.onEditorMouseUp` resolves the link occurrence
       // first and only then opens it; a link without a target never falls
       // through to Go to Definition.
-      if (link.target != null) {
-        widget.onOpenLink?.call(link.target!);
-      } else {
-        unawaited(_openResolvedLink(link));
-      }
+      unawaited(_openLinkOccurrence(link, position: position));
       return true;
     }
     if (widget.definitionService != null) {
@@ -6345,18 +6411,119 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return false;
   }
 
-  /// `Link.resolve`: lazily resolve a link without a target through the
-  /// provider's `resolveLink` before invoking the opener.
-  Future<void> _openResolvedLink(MonacoDocumentLink link) async {
-    final DocumentLinkService? service = widget.documentLinkService;
-    if (service == null) return;
-    final String languageId = _controller.languageId;
-    final MonacoDocumentLink? resolved = await service.resolveLink(
-      link: link,
-      languageId: languageId,
-    );
-    if (!mounted || resolved == null || resolved.target == null) return;
-    widget.onOpenLink?.call(resolved.target!);
+  /// `editor.action.openLink` (`OpenLinkAction.run`): opens the link occurrence
+  /// at the end position of every selection.
+  void _openLinkAtCaret() {
+    for (final Selection selection in _controller.selections) {
+      final Position end = selection.getEndPosition();
+      for (final MonacoDocumentLink link in _documentLinks) {
+        if (_positionInRange(link.range, end)) {
+          unawaited(_openLinkOccurrence(link, position: end));
+          break;
+        }
+      }
+    }
+  }
+
+  /// `LinkDetector.openLinkOccurrence`: resolves a target-less link through
+  /// `Link.resolve` first, then opens the resulting target.
+  Future<void> _openLinkOccurrence(
+    MonacoDocumentLink link, {
+    Position? position,
+  }) async {
+    final Position origin =
+        position ?? _controller.primarySelection.getPosition();
+    String? target = link.target;
+    if (target == null) {
+      final DocumentLinkService? service = widget.documentLinkService;
+      if (service != null) {
+        final String languageId = _controller.languageId;
+        final MonacoDocumentLink? resolved = await service.resolveLink(
+          link: link,
+          languageId: languageId,
+        );
+        target = resolved?.target;
+      }
+      if (!mounted || target == null) {
+        // Upstream `openLinkOccurrence` error handler: `missing` warns that the
+        // target is missing.
+        if (mounted) {
+          _showLinkError(
+            'Failed to open this link because its target is missing.',
+            origin,
+          );
+        }
+        return;
+      }
+    }
+    await _openLinkTarget(target, position: origin);
+  }
+
+  /// Opens one link target. `command:` URIs are executed in-process like
+  /// upstream `CommandOpener` (`allowCommands: true`); everything else is
+  /// handed to the host opener ([SemiCodeEditor.onOpenLink]).
+  Future<void> _openLinkTarget(String target, {Position? position}) async {
+    final Position origin =
+        position ?? _controller.primarySelection.getPosition();
+    final RegExpMatch? command = RegExp(
+      r'^command:([^?#]+)(?:\?(.*))?$',
+      caseSensitive: false,
+    ).firstMatch(target);
+    if (command != null) {
+      final String commandId = Uri.decodeComponent(command.group(1)!);
+      if (commandId.isEmpty) {
+        _showLinkError(
+          'Failed to open this link because it is not well-formed: $target',
+          origin,
+        );
+        return;
+      }
+      final List<Object?> args = _decodeCommandUriArguments(command.group(2));
+      final Object? argument = args.isEmpty
+          ? null
+          : (args.length == 1 ? args.first : args);
+      final bool ran = _controller.executeCommand(commandId, argument);
+      if (!ran) {
+        _showLinkError('Failed to execute command: $commandId', origin);
+      }
+      return;
+    }
+    // NOTE: upstream resolves relative `file:` URIs (`file://./x`,
+    // `file:///./x`) against `model.uri`. The Dart `Document` carries no URI,
+    // so relative file targets are passed through unchanged; the host opener
+    // knows the document path. Absolute targets are forwarded verbatim.
+    widget.onOpenLink?.call(target);
+  }
+
+  /// Upstream `CommandOpener.open`: the query is `decodeURIComponent(query)`
+  /// parsed as JSON; a non-array value is wrapped in a one-element argument
+  /// list. Invalid JSON yields no arguments.
+  List<Object?> _decodeCommandUriArguments(String? query) {
+    if (query == null || query.isEmpty) return const <Object?>[];
+    Object? decoded;
+    bool parsed = false;
+    for (final String candidate in <String>[
+      Uri.decodeComponent(query),
+      query,
+    ]) {
+      try {
+        decoded = jsonDecode(candidate);
+        parsed = true;
+        break;
+      } catch (_) {
+        // ignore and retry, mirroring upstream's nested try/catch
+      }
+    }
+    if (!parsed) return const <Object?>[];
+    if (decoded is List) return decoded.cast<Object?>();
+    return <Object?>[decoded];
+  }
+
+  void _showLinkError(String message, Position position) {
+    if (!mounted) return;
+    // Upstream `INotificationService.warn/error`; the port renders the
+    // equivalent transient inline message (`MessageController`).
+    _controller.messageController.showMessage(message, position);
   }
 
   void _scheduleSemanticTokens() {
@@ -6475,13 +6642,52 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _scheduleCodeLenses() {
     _lensTimer?.cancel();
+    _lensResolveTimer?.cancel();
+    _lensExpiryTimer?.cancel();
+    _lensExpiryTimer = null;
     // Cancel any request still in flight: upstream cancels the previous
     // `getCodeLensModel` promise when a new provide pass starts.
     _lensToken?.cancel();
     _lensToken = null;
-    if (widget.codeLensService == null || !_options.codeLens) {
+    _lensResolveToken?.cancel();
+    _lensResolveToken = null;
+    final CodeLensService? service = widget.codeLensService;
+    if (service == null || !_options.codeLens) {
       _clearCodeLenses();
       return;
+    }
+    final Document model = _controller.model;
+    final bool hasProviders = service.registry.hasProvidersFor(
+      _controller.languageId,
+    );
+    final List<MonacoCodeLens>? cached = service.cache.get(model);
+    if (!hasProviders) {
+      // Upstream `_onModelChange`: without a provider, cached lenses are still
+      // rendered but expire after 30 seconds.
+      if (cached != null) {
+        _lensRequest++;
+        _codeLenses = cached;
+        _syncCodeLensZones();
+        if (mounted) setState(() {});
+        _lensExpiryTimer = Timer(CodeLensCache.noProviderExpiry, () {
+          if (!mounted) return;
+          if (identical(service.cache.get(model), cached)) {
+            service.cache.delete(model);
+            _clearCodeLenses();
+          }
+        });
+      } else {
+        _clearCodeLenses();
+      }
+      return;
+    }
+    if (cached != null) {
+      // Render the previous lens titles immediately (upstream renders the
+      // cached model before the provider pass) so an edit does not flicker the
+      // lenses away; the debounced provider pass replaces them.
+      _codeLenses = cached;
+      _syncCodeLensZones();
+      if (mounted) setState(() {});
     }
     _lensTimer = Timer(const Duration(milliseconds: 150), () {
       _refreshCodeLenses();
@@ -6505,11 +6711,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _clearCodeLenses() {
     _lensToken?.cancel();
     _lensToken = null;
+    _lensResolveTimer?.cancel();
+    _lensResolveToken?.cancel();
+    _lensResolveToken = null;
+    _lensExpiryTimer?.cancel();
+    _lensExpiryTimer = null;
     // Invalidate an in-flight provide/resolve pass so it cannot repopulate
     // the cleared state after the feature was turned off.
     _lensRequest++;
     if (_codeLenses.isEmpty && _codeLensZones.isEmpty) return;
     _codeLenses = const <MonacoCodeLens>[];
+    _codeLensPickerItems = const <({int index, MonacoCodeLens lens})>[];
+    _codeLensPickerVisible = false;
     _syncCodeLensZones();
     if (mounted) setState(() {});
   }
@@ -6524,15 +6737,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     _lensToken = tokenSource;
     final CancellationToken token = tokenSource.token;
-    List<MonacoCodeLens> resolved;
+    List<MonacoCodeLens> provided;
     try {
-      final List<MonacoCodeLens> lenses = await service.provideCodeLenses(
+      provided = await service.provideCodeLenses(
         controller: _controller,
-        token: token,
-      );
-      resolved = await service.resolveCodeLenses(
-        controller: _controller,
-        lenses: lenses,
         token: token,
       );
     } catch (_) {
@@ -6546,9 +6754,261 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _controller.languageId != languageId) {
       return;
     }
-    _codeLenses = resolved;
+    _codeLenses = provided;
+    // Upstream stores the provided model in `ICodeLensCache` right after the
+    // provide pass, then updates it again once the visible lenses resolved.
+    service.cache.put(_controller.model, provided);
     _syncCodeLensZones();
     if (mounted) setState(() {});
+    // Upstream `_resolveCodeLensesInViewport`: only lenses whose view zone is
+    // visible are resolved. Scrolling resolves the rest (`_onScrollForCodeLens`).
+    await _resolveVisibleCodeLenses();
+  }
+
+  /// Lenses without a command whose line is in the current viewport.
+  ///
+  /// `CodeLensWidget.computeIfNecessary` returns the request only when the
+  /// zone is visible; a lens outside the viewport keeps its unresolved symbol
+  /// until it scrolls into view.
+  List<MonacoCodeLens> _unresolvedVisibleCodeLenses() {
+    if (_codeLenses.isEmpty) return const <MonacoCodeLens>[];
+    final ViewLayout layout = _viewLayout();
+    final int first = layout.firstVisibleLine;
+    final int last = layout.lastVisibleLine;
+    final Set<int> visibleLines = <int>{};
+    for (int viewLine = first; viewLine <= last; viewLine++) {
+      visibleLines.add(_viewModel.getModelLineNumber(viewLine));
+    }
+    return <MonacoCodeLens>[
+      for (final MonacoCodeLens lens in _codeLenses)
+        if (lens.command == null &&
+            visibleLines.contains(lens.range.startLineNumber))
+          lens,
+    ];
+  }
+
+  /// Resolves the visible unresolved lenses and merges the results into the
+  /// current lens model. Re-entrant calls cancel the previous resolve token,
+  /// mirroring upstream `_resolveCodeLensesPromise?.cancel()`.
+  Future<void> _resolveVisibleCodeLenses() async {
+    final CodeLensService? service = widget.codeLensService;
+    if (service == null || !_options.codeLens) return;
+    final List<MonacoCodeLens> pending = _unresolvedVisibleCodeLenses();
+    if (pending.isEmpty) return;
+    await _resolveCodeLenses(pending);
+  }
+
+  Future<void> _resolveCodeLenses(List<MonacoCodeLens> pending) async {
+    final CodeLensService? service = widget.codeLensService;
+    if (service == null || pending.isEmpty) return;
+    final int request = _lensRequest;
+    final int version = _controller.model.getVersionId();
+    _lensResolveToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _lensResolveToken = tokenSource;
+    List<MonacoCodeLens> resolved;
+    try {
+      resolved = await service.resolveCodeLenses(
+        controller: _controller,
+        lenses: pending,
+        token: tokenSource.token,
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted ||
+        tokenSource.token.isCancelled ||
+        request != _lensRequest ||
+        _controller.model.getVersionId() != version) {
+      return;
+    }
+    final Map<MonacoCodeLens, MonacoCodeLens> replacements =
+        Map<MonacoCodeLens, MonacoCodeLens>.identity();
+    for (int i = 0; i < pending.length && i < resolved.length; i++) {
+      replacements[pending[i]] = resolved[i];
+    }
+    _codeLenses = <MonacoCodeLens>[
+      for (final MonacoCodeLens lens in _codeLenses) replacements[lens] ?? lens,
+    ];
+    service.cache.put(_controller.model, _codeLenses);
+    _syncCodeLensZones();
+    if (mounted) setState(() {});
+  }
+
+  /// Upstream `_resolveCodeLensesInViewportSoon` on `onDidScrollChange`.
+  void _onScrollForCodeLens() {
+    if (!mounted || widget.codeLensService == null || !_options.codeLens) {
+      return;
+    }
+    if (_codeLenses.isEmpty) return;
+    if (_codeLenses.every((MonacoCodeLens lens) => lens.command != null)) {
+      return;
+    }
+    _lensResolveTimer?.cancel();
+    _lensResolveTimer = Timer(const Duration(milliseconds: 100), () {
+      _resolveVisibleCodeLenses();
+    });
+  }
+
+  // --- `codelens.showLensesInCurrentLine` --------------------------------
+
+  /// Upstream `ShowLensesInCurrentLine`: collects the executable lenses on the
+  /// primary cursor's line and offers them in a quick pick. An empty picker is
+  /// never shown; choosing a lens executes its command.
+  Future<void> _openCodeLensPicker() async {
+    final CodeLensService? service = widget.codeLensService;
+    if (service == null || !_options.codeLens) return;
+    final int line = _controller.primarySelection.getPosition().lineNumber;
+    final List<MonacoCodeLens> pending = <MonacoCodeLens>[
+      for (final MonacoCodeLens lens in _codeLenses)
+        if (lens.command == null && lens.range.startLineNumber == line) lens,
+    ];
+    if (pending.isNotEmpty) {
+      await _resolveCodeLenses(pending);
+      if (!mounted) return;
+    }
+    final List<({int index, MonacoCodeLens lens})> items =
+        <({int index, MonacoCodeLens lens})>[
+          for (int i = 0; i < _codeLenses.length; i++)
+            if (_codeLenses[i].range.startLineNumber == line &&
+                _codeLenses[i].command != null &&
+                _codeLenses[i].command!.id.isNotEmpty)
+              (index: i, lens: _codeLenses[i]),
+        ];
+    if (items.isEmpty) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    _hideCodeActionPicker();
+    _closeContextMenu();
+    setState(() {
+      _codeLensPickerItems = items;
+      _codeLensPickerIndex = 0;
+      _codeLensPickerVisible = true;
+    });
+  }
+
+  void _hideCodeLensPicker() {
+    if (!_codeLensPickerVisible) return;
+    if (!mounted) return;
+    setState(() {
+      _codeLensPickerVisible = false;
+      _codeLensPickerItems = const <({int index, MonacoCodeLens lens})>[];
+      _codeLensPickerIndex = 0;
+    });
+  }
+
+  void _moveCodeLens(int step) {
+    if (_codeLensPickerItems.isEmpty) return;
+    setState(() {
+      _codeLensPickerIndex =
+          (_codeLensPickerIndex + step + _codeLensPickerItems.length) %
+          _codeLensPickerItems.length;
+    });
+  }
+
+  void _runCodeLensCommand(MonacoCommand command) {
+    final ValueChanged<MonacoCommand>? handler = widget.onCodeLensCommand;
+    if (handler != null) {
+      handler(command);
+      return;
+    }
+    final bool ran = _controller.executeCommand(
+      command.id,
+      command.arguments.isEmpty ? null : command.arguments,
+    );
+    if (!ran) {
+      // Upstream catches `commandService.executeCommand` failures and reports
+      // them through the notification service; the port shows an inline
+      // message at the caret instead.
+      final Position position = _controller.primarySelection.getPosition();
+      _controller.messageController.showMessage(
+        '无法执行命令：${command.title}',
+        position,
+      );
+    }
+  }
+
+  void _runCodeLens(MonacoCodeLens lens) {
+    final MonacoCommand? command = lens.command;
+    _hideCodeLensPicker();
+    if (command == null || command.id.isEmpty) {
+      _focus.requestFocus();
+      return;
+    }
+    _runCodeLensCommand(command);
+    _focus.requestFocus();
+  }
+
+  Widget _buildCodeLensPickerOverlay() {
+    if (!_codeLensPickerVisible) return const SizedBox.shrink();
+    final Color fg = _theme.colors.foreground;
+    return Positioned(
+      top: 8,
+      left: 0,
+      right: 0,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Material(
+          color: _widgetBackground,
+          elevation: 4,
+          child: Container(
+            key: const ValueKey<String>('monaco-code-lens-picker'),
+            width: 280,
+            decoration: BoxDecoration(
+              border: Border.all(color: _widgetBorder),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+                  child: Text(
+                    '选择命令',
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.55),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                for (int i = 0; i < _codeLensPickerItems.length; i++)
+                  Semantics(
+                    button: true,
+                    excludeSemantics: true,
+                    selected: i == _codeLensPickerIndex,
+                    label: _codeLensPickerItems[i].lens.command!.title,
+                    child: GestureDetector(
+                      key: ValueKey<String>('monaco-code-lens-picker-item-$i'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          _runCodeLens(_codeLensPickerItems[i].lens),
+                      child: Container(
+                        color: i == _codeLensPickerIndex
+                            ? _selectedWidgetBackground
+                            : null,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _codeLensPickerItems[i].lens.command!.title,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: fg, fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Submits one view zone per model line that carries CodeLens commands.
@@ -6613,21 +7073,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// return { fontSize, codeLensHeight: (fontSize * lineHeightFactor) | 0 };
   /// ```
   ///
-  /// `editor.codeLensFontSize` / `editor.codeLensFontFamily` are documented
-  /// explicit exceptions (stored only), so the default `0` path applies: 90%
-  /// of `editor.fontSize`, floored, times the resolved line-height factor.
+  /// `editor.codeLensFontSize` follows upstream: a configured size `>= 5` is
+  /// used verbatim, otherwise the default is 90% of `editor.fontSize`, floored.
   /// `_metrics.lineHeight` is the resolved `editor.lineHeight` (including
   /// `0` -> golden ratio and zoom), matching `getOption(EditorOption.lineHeight)`.
   ({double fontSize, double height}) _codeLensLayoutInfo() {
     final double editorFontSize = _options.fontSize;
     final double lineHeight = _metrics.lineHeight;
     final double lineHeightFactor = math.max(1.3, lineHeight / editorFontSize);
-    final double fontSize = (editorFontSize * 0.9).floorToDouble();
+    final Object? configured = _options.optionValue('codeLensFontSize');
+    double fontSize = configured is num ? configured.toDouble() : 0;
+    if (fontSize < 5) {
+      fontSize = (editorFontSize * 0.9).floorToDouble();
+    }
     final double height = math.max(
       1.0,
       (fontSize * lineHeightFactor).floorToDouble(),
     );
     return (fontSize: fontSize, height: height);
+  }
+
+  /// `editor.codeLensFontFamily`: empty/absent falls back to the editor font.
+  String? get _codeLensFontFamily {
+    final Object? value = _options.optionValue('codeLensFontFamily');
+    return value is String && value.isNotEmpty ? value : null;
   }
 
   /// Builder for the zone above model [line]: one horizontal row of lens
@@ -6657,41 +7126,63 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           child: Row(
             children: <Widget>[
               for (final ({int index, MonacoCodeLens lens}) entry in entries)
-                Semantics(
-                  button: true,
-                  excludeSemantics: true,
-                  label: entry.lens.command!.title,
-                  child: InkWell(
-                    key: ValueKey<String>('monaco-code-lens-${entry.index}'),
-                    onTap: () =>
-                        widget.onCodeLensCommand?.call(entry.lens.command!),
-                    focusColor: focusColor.withValues(alpha: 0.25),
-                    hoverColor: fg.withValues(alpha: 0.08),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Center(
-                        child: Text(
-                          entry.lens.command!.title,
-                          style: TextStyle(
-                            color: _theme.color(
-                              'editorCodeLens.foreground',
-                              fallback: fg.withValues(alpha: 0.7),
-                            ),
-                            fontFamily: _textStyle.fontFamily,
-                            fontFamilyFallback: _textStyle.fontFamilyFallback,
-                            fontSize: lensLayout.fontSize,
-                            height: lensLayout.height / lensLayout.fontSize,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                _codeLensEntryWidget(
+                  entry,
+                  lensLayout: lensLayout,
+                  fg: fg,
+                  focusColor: focusColor,
                 ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// One lens label. A lens with an empty command id comes from
+  /// `CodeLensCache` and is rendered as plain text (upstream
+  /// `CodeLensContentWidget.withCommands` renders `id === ''` as a `span`),
+  /// so a cached title can never execute a stale command.
+  Widget _codeLensEntryWidget(
+    ({int index, MonacoCodeLens lens}) entry, {
+    required ({double fontSize, double height}) lensLayout,
+    required Color fg,
+    required Color focusColor,
+  }) {
+    final MonacoCommand command = entry.lens.command!;
+    final bool actionable = command.id.isNotEmpty;
+    final Widget text = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Center(
+        child: Text(
+          command.title,
+          style: TextStyle(
+            color: _theme.color(
+              'editorCodeLens.foreground',
+              fallback: fg.withValues(alpha: 0.7),
+            ),
+            fontFamily: _codeLensFontFamily ?? _textStyle.fontFamily,
+            fontFamilyFallback: _textStyle.fontFamilyFallback,
+            fontSize: lensLayout.fontSize,
+            height: lensLayout.height / lensLayout.fontSize,
+            decoration: TextDecoration.underline,
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      button: actionable,
+      excludeSemantics: true,
+      label: command.title,
+      child: actionable
+          ? InkWell(
+              key: ValueKey<String>('monaco-code-lens-${entry.index}'),
+              onTap: () => _runCodeLensCommand(command),
+              focusColor: focusColor.withValues(alpha: 0.25),
+              hoverColor: fg.withValues(alpha: 0.08),
+              child: text,
+            )
+          : text,
     );
   }
 
@@ -7877,8 +8368,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _suggestTimer?.cancel();
     if (position == null) {
       _hoverPosition = null;
-      if (_hoveredLinkIndex != -1) {
-        setState(() => _hoveredLinkIndex = -1);
+      if (_hoveredLinkIndex != -1 || _linkHoverActive) {
+        setState(() {
+          _hoveredLinkIndex = -1;
+          _linkHoverActive = false;
+        });
       }
       _scheduleHoverHide();
       return;
@@ -7890,14 +8384,41 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         break;
       }
     }
-    if (linkIndex != _hoveredLinkIndex) {
-      setState(() => _hoveredLinkIndex = linkIndex);
+    // `ClickLinkGesture.isEnabled`: the trigger modifier is Ctrl/Cmd; the
+    // active link decoration requires it, while the hover message does not.
+    final bool active = _ctrlOrMetaPressed();
+    if (linkIndex != _hoveredLinkIndex || active != _linkHoverActive) {
+      setState(() {
+        _hoveredLinkIndex = linkIndex;
+        _linkHoverActive = active;
+      });
     }
     _hoverPointerOver = false;
     _hoverPosition = position;
     _hoverTimer = Timer(const Duration(milliseconds: 300), () {
       _requestHover(position);
     });
+  }
+
+  bool _ctrlOrMetaPressed() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+  }
+
+  /// Upstream `ClickLinkGesture.onMouseMoveOrRelevantKeyDown`: a modifier key
+  /// down/up re-evaluates the currently hovered link without a mouse move.
+  bool _onHardwareKeyForLinkHover(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyUpEvent) return false;
+    if (_hoverPosition == null && _hoveredLinkIndex < 0) return false;
+    final bool active = _ctrlOrMetaPressed();
+    if (active != _linkHoverActive) {
+      setState(() => _linkHoverActive = active);
+    }
+    return false;
   }
 
   void _scheduleHoverHide() {
@@ -7924,6 +8445,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // Upstream `ContextMenuController` hides the context view on
     // `onMouseWheel` (unless the wheel event originates inside the menu).
     if (_contextMenuPosition != null) _closeContextMenu();
+  }
+
+  /// Upstream `_resolveCodeLensesInViewportSoon` on `onDidScrollChange`.
+  void _onScrollForCodeLens() {
+    if (!mounted || widget.codeLensService == null || !_options.codeLens) {
+      return;
+    }
+    if (_codeLenses.isEmpty) return;
+    if (_codeLenses.every((MonacoCodeLens lens) => lens.command != null)) {
+      return;
+    }
+    _lensResolveTimer?.cancel();
+    _lensResolveTimer = Timer(const Duration(milliseconds: 100), () {
+      _resolveVisibleCodeLenses();
+    });
   }
 
   /// `CursorUndoRedoController` records/restores the viewport scroll offset
@@ -10094,6 +10630,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                     child: Stack(
                                       children: <Widget>[
                                         _buildCodeActionPickerOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (_codeLensPickerVisible)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildCodeLensPickerOverlay(),
                                       ],
                                     ),
                                   ),
