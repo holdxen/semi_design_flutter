@@ -188,34 +188,22 @@ void main() {
       test('${c['name']} matches Upstream', () {
         final TextModel model = TextModel.createFromString(c['text'] as String);
         final _StepRecorder recorder = _StepRecorder(model);
-        final List<Map<String, dynamic>> actual = <Map<String, dynamic>>[];
 
         // The capture stores `initial` and one `{label, eol, state, events}`
         // entry per setEOL call.
-        final Map<String, dynamic> initial = c['initial'] as Map<String, dynamic>;
-        final Map<String, dynamic> initialState =
-            _stateJson(model);
-        expect(initialState, initial, reason: 'initial state');
-        // `_stateJson` carries the same keys as the capture's `stateOf`.
-        expect(_stateJson(model), initial);
+        expect(_stateJson(model), c['initial'], reason: 'initial state');
 
         final List<dynamic> steps = c['steps'] as List<dynamic>;
-        final List<Map<String, dynamic>> expectedStates =
-            <Map<String, dynamic>>[];
         for (final dynamic raw in steps) {
           final Map<String, dynamic> step = raw as Map<String, dynamic>;
           recorder.events.clear();
           model.setEOL(step['eol'] as int);
           final Map<String, dynamic> actualStep = recorder.record();
-          actualStates.add(actualStep['state'] as Map<String, dynamic>);
           expect(actualStep['state'], step['state'],
               reason: '${step['label']}: state');
           expect(actualStep['events'], step['events'],
               reason: '${step['label']}: events');
-          expectedStates.add(step['state'] as Map<String, dynamic>);
         }
-        expect(actualStates, expectedStates);
-        expect(actual, isEmpty);
         model.dispose();
       });
     }
@@ -448,8 +436,10 @@ void main() {
       final List<dynamic> expected = c['steps'] as List<dynamic>;
       expect(actual.length, expected.length);
       for (int i = 0; i < expected.length; i++) {
-        final Map<String, dynamic> e = expected[i] as Map<String, dynamic>;
-        expect(actual[i], e, reason: '${e['label']}');
+        final Map<String, dynamic> e =
+            Map<String, dynamic>.of(expected[i] as Map<String, dynamic>);
+        final String label = e.remove('label') as String;
+        expect(actual[i], e, reason: label);
       }
       m.dispose();
     });

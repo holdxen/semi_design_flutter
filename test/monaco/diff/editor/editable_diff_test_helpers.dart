@@ -11,7 +11,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 
-
 ViewLayout editableDiffLayoutAt(WidgetTester tester, int viewport) {
   final dynamic state = tester.state(find.byType(EditorViewport).at(viewport));
   return state.debugLayout as ViewLayout;
@@ -61,7 +60,11 @@ Future<void> doubleTapInDiffBand(
   required int viewport,
   required Finder finder,
 }) async {
-  final Offset target = _diffBandTarget(tester, viewport: viewport, finder: finder);
+  final Offset target = _diffBandTarget(
+    tester,
+    viewport: viewport,
+    finder: finder,
+  );
   await tester.tapAt(target);
   await tester.pump(const Duration(milliseconds: 50));
   await tester.tapAt(target);
@@ -107,4 +110,31 @@ Offset _diffBandTarget(
     targetRect.center.dx,
     viewportRect.top + slot.offsetY - layout.scrollTop + localY,
   );
+}
+
+/// Drags a widget inside a `diffCollapsed` band at its painted position.
+///
+/// The gesture is split into [steps] move events so continuous reveal
+/// (`mousemove` in upstream's strip handlers) is exercised more than once.
+Future<void> dragInDiffBand(
+  WidgetTester tester, {
+  required int viewport,
+  required Finder finder,
+  required Offset offset,
+  int steps = 4,
+}) async {
+  final Offset start = _diffBandTarget(
+    tester,
+    viewport: viewport,
+    finder: finder,
+  );
+  final TestGesture gesture = await tester.startGesture(start);
+  await tester.pump();
+  for (int i = 0; i < steps; i++) {
+    await gesture.moveBy(Offset(offset.dx / steps, offset.dy / steps));
+    await tester.pump();
+  }
+  await gesture.up();
+  await tester.pump();
+  await tester.pump();
 }

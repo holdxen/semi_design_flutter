@@ -13,6 +13,8 @@ class CodeAction {
     this.disabled,
     this.isPreferred = false,
     this.command,
+    this.commandArguments = const <Object?>[],
+    this.diagnostics = const <Object>[],
   });
 
   final String title;
@@ -30,6 +32,14 @@ class CodeAction {
 
   /// Command id to execute when chosen (in addition to any [edit]).
   final String? command;
+
+  /// Arguments passed to [command] (upstream `Command.arguments`).
+  final List<Object?> commandArguments;
+
+  /// Diagnostics this action addresses (upstream `CodeAction.diagnostics`).
+  /// Only emptiness participates in ordering: actions with diagnostics sort
+  /// before actions without them, matching `ManagedCodeActionSet`.
+  final List<Object> diagnostics;
 }
 
 abstract interface class CodeActionProvider {
@@ -38,6 +48,131 @@ abstract interface class CodeActionProvider {
     Range range,
     CancellationToken token,
   );
+}
+
+/// Optional provider metadata (`CodeActionProvider.providedCodeActionKinds`).
+/// When present, the service skips providers whose declared kinds cannot
+/// contain any action accepted by the active filter, like upstream
+/// `getCodeActionProviders`.
+abstract interface class CodeActionKindProvider {
+  List<String> get providedCodeActionKinds;
+}
+
+/// Upstream `CodeActionKind` containment: `a` contains `a` and `a.b`, but not
+/// `ab`; `a.b` does not contain `a`.
+bool codeActionKindContains(String parent, String child) =>
+    child == parent || child.startsWith('$parent.');
+
+bool _isSourceKind(String? kind) =>
+    kind != null && codeActionKindContains('source', kind);
+
+bool _excludesAction(String? actionKind, String exclude, String? include) {
+  if (actionKind == null) return false;
+  if (!codeActionKindContains(exclude, actionKind)) return false;
+  // The include is more specific: do not filter it out.
+  if (include != null && codeActionKindContains(exclude, include)) {
+    return false;
+  }
+  return true;
+}
+
+/// 1:1: `filtersAction` (`contrib/codeAction/common/types.ts`).
+bool filtersCodeAction(
+  CodeAction action, {
+  String? onlyKind,
+  List<String> excludeKinds = const <String>[],
+  bool includeSourceActions = false,
+  bool onlyPreferred = false,
+}) {
+  final String? kind = action.kind;
+  if (onlyKind != null && onlyKind.isNotEmpty) {
+    if (kind == null || !codeActionKindContains(onlyKind, kind)) return false;
+  }
+  if (excludeKinds.isNotEmpty) {
+    for (final String exclude in excludeKinds) {
+      if (_excludesAction(kind, exclude, onlyKind)) return false;
+    }
+  }
+  if (!includeSourceActions && _isSourceKind(kind)) return false;
+  if (onlyPreferred && !action.isPreferred) return false;
+  return true;
+}
+
+bool _providerMayMatch(
+  List<String> providedKinds, {
+  String? onlyKind,
+  List<String> excludeKinds = const <String>[],
+  bool includeSourceActions = false,
+}) {
+  // Mirrors `mayIncludeActionsOfKind`: a provided kind may be a subset or
+  // superset of the requested kind.
+  for (final String provided in providedKinds) {
+    if (onlyKind != null &&
+        onlyKind.isNotEmpty &&
+        !codeActionKindContains(onlyKind, provided) &&
+        !codeActionKindContains(provided, onlyKind)) {
+      continue;
+    }
+    bool excluded = false;
+    for (final String exclude in excludeKinds) {
+      if (_excludesAction(provided, exclude, onlyKind)) {
+        excluded = true;
+        break;
+      }
+    }
+    if (excluded) continue;
+    if (!includeSourceActions && _isSourceKind(provided)) continue;
+    return true;
+  }
+  return false;
+}
+
+/// Upstream `ManagedCodeActionSet.codeActionsComparator`: actions with
+/// diagnostics come first, then preferred actions; ties keep provider order.
+int compareCodeActions(CodeAction a, CodeAction b) {
+  final bool aHasDiagnostics = a.diagnostics.isNotEmpty;
+  final bool bHasDiagnostics = b.diagnostics.isNotEmpty;
+  if (aHasDiagnostics && bHasDiagnostics) {
+    return _comparePreferred(a, b);
+  }
+  if (aHasDiagnostics) return -1;
+  if (bHasDiagnostics) return 1;
+  return _comparePreferred(a, b);
+}
+
+int _comparePreferred(CodeAction a, CodeAction b) {
+  if (a.isPreferred && !b.isPreferred) return -1;
+  if (!a.isPreferred && b.isPreferred) return 1;
+  return 0;
+}
+
+/// Menu group order from `contrib/codeAction/browser/codeActionMenu.ts`
+/// (`codeActionGroups`); unknown kinds fall into the trailing "More Actions"
+/// group.
+int codeActionGroupRank(String? kind) {
+  if (kind == null) return 7;
+  if (codeActionKindContains('quickfix', kind)) return 0;
+  if (codeActionKindContains('refactor.extract', kind)) return 1;
+  if (codeActionKindContains('refactor.inline', kind)) return 2;
+  if (codeActionKindContains('refactor.rewrite', kind)) return 3;
+  if (codeActionKindContains('refactor.move', kind)) return 4;
+  if (codeActionKindContains('surround', kind)) return 5;
+  if (codeActionKindContains('source', kind)) return 6;
+  return 7;
+}
+
+/// Stable sort for the code-action menu: group order first (upstream
+/// `toMenuItems`), then `compareCodeActions` within a group.
+List<CodeAction> sortCodeActionsForMenu(List<CodeAction> actions) {
+  final List<int> order = List<int>.generate(actions.length, (int i) => i)
+    ..sort((int a, int b) {
+      final int groupCompare = codeActionGroupRank(actions[a].kind)
+          .compareTo(codeActionGroupRank(actions[b].kind));
+      if (groupCompare != 0) return groupCompare;
+      final int actionCompare = compareCodeActions(actions[a], actions[b]);
+      return actionCompare != 0 ? actionCompare : a.compareTo(b);
+    });
+  return <CodeAction>[for (final int index in order) actions[index]];
 }
 
 class CodeActionService {
@@ -50,25 +185,61 @@ class CodeActionService {
     required MonacoEditorController controller,
     required Range range,
     CancellationToken? token,
+    String? onlyKind,
+    List<String> excludeKinds = const <String>[],
+    bool includeSourceActions = false,
+    bool onlyPreferred = false,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
+    // Upstream `getCodeActions` queries all matching providers in parallel and
+    // preserves provider order in the merged result (`allActions` is then
+    // sorted by `ManagedCodeActionSet`).
+    final List<CodeActionProvider> providers = registry
+        .providersFor(controller.languageId)
+        .where((CodeActionProvider provider) {
+          if (provider is! CodeActionKindProvider) return true;
+          return _providerMayMatch(
+            (provider as CodeActionKindProvider).providedCodeActionKinds,
+            onlyKind: onlyKind,
+            excludeKinds: excludeKinds,
+            includeSourceActions: includeSourceActions,
+          );
+        })
+        .toList();
+    if (providers.isEmpty || effectiveToken.isCancelled) {
+      return const <CodeAction>[];
+    }
+    final List<List<CodeAction>?> lists = List<List<CodeAction>?>.filled(
+      providers.length,
+      null,
+    );
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < providers.length; i++)
+        () async {
+          try {
+            final List<CodeAction>? actions = await providers[i]
+                .provideCodeActions(controller.model, range, effectiveToken);
+            if (actions != null) lists[i] = actions;
+          } catch (_) {
+            // Provider errors are isolated.
+          }
+        }(),
+    ]);
+    if (effectiveToken.isCancelled) return const <CodeAction>[];
     final List<CodeAction> result = <CodeAction>[];
-    for (final CodeActionProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
-      if (effectiveToken.isCancelled) break;
-      try {
-        final List<CodeAction>? actions = await provider.provideCodeActions(
-          controller.model,
-          range,
-          effectiveToken,
-        );
-        if (actions != null && !effectiveToken.isCancelled) {
-          result.addAll(actions);
+    for (final List<CodeAction>? actions in lists) {
+      if (actions == null) continue;
+      for (final CodeAction action in actions) {
+        if (filtersCodeAction(
+          action,
+          onlyKind: onlyKind,
+          excludeKinds: excludeKinds,
+          includeSourceActions: includeSourceActions,
+          onlyPreferred: onlyPreferred,
+        )) {
+          result.add(action);
         }
-      } catch (_) {
-        continue;
       }
     }
     return result;

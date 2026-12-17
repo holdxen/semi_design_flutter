@@ -484,6 +484,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   SignatureHelp? _signatureHelp;
   Position? _signaturePosition;
   int _signatureRequest = 0;
+  bool _signaturePending = false;
+  CancellationTokenSource? _signatureToken;
+  SignatureHelpTriggerKind? _pendingSignatureKind;
+  String? _pendingSignatureTriggerCharacter;
   SnippetSession? _snippetSession;
   bool _symbolPickerVisible = false;
   List<({DocumentSymbol symbol, String? container})> _symbolEntries =
@@ -502,6 +506,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   List<CodeAction> _codeActions = const <CodeAction>[];
   int _codeActionIndex = 0;
   int _codeActionRequest = 0;
+  CancellationTokenSource? _codeActionToken;
   bool _renameVisible = false;
   final TextEditingController _renameController = TextEditingController();
   final FocusNode _renameFocus = FocusNode();
@@ -1299,6 +1304,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _suggestTimer?.cancel();
     _suggestScrollController.dispose();
     _signatureTimer?.cancel();
+    _signatureToken?.cancel();
+    _signatureToken = null;
+    _codeActionToken?.cancel();
+    _codeActionToken = null;
     _snippetSession?.dispose();
     _markerService.removeListener(_onMarkersChanged);
     for (final InlineProgressManager manager
@@ -1728,6 +1737,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
+      // Upstream `ParameterHintsModel.onEditorConfigurationChange`: disabling
+      // `editor.parameterHints.enabled` cancels the active/pending hints.
+      if (!_options.parameterHints.enabled) _hideSignatureHelp();
       if (_lastCodeLensEnabled != _options.codeLens) {
         _lastCodeLensEnabled = _options.codeLens;
         _scheduleCodeLenses();
@@ -1777,11 +1789,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             userInitiated: change.userInitiated,
           );
         }
-        if (change.userInitiated) _scheduleSignatureHelp();
+        if (change.userInitiated) _scheduleSignatureHelp(inserted: inserted);
       }
     } else if (change.selection && !change.content) {
       _hideSuggest();
-      _hideSignatureHelp();
+      // Upstream `ParameterHintsModel.onCursorChange`: while hints are
+      // triggered, keyboard cursor moves re-request with
+      // `ContentChange` (a mouse cursor change cancels instead; the port
+      // cannot distinguish the source here).
+      _scheduleSignatureHelpOnCursorChange();
     }
     if (change.content && !_suppressInline) {
       if (!_consumeInlineGhostOnTyping()) {
@@ -3057,7 +3073,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           label: '源代码操作…',
           shortcut: 'Ctrl+.',
           enabled: true,
-          onTap: () => unawaited(_openCodeActionPicker()),
+          onTap: () => unawaited(
+            _openCodeActionPicker(
+              onlyKind: 'source',
+              includeSourceActions: true,
+            ),
+          ),
         ),
       if (!readOnly && _controller.isCommandRegistered('editor.action.selectHighlights'))
         (
@@ -4473,13 +4494,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
-  Future<void> _openCodeActionPicker() async {
+  /// `editor.action.quickFix` (Ctrl+.) requests every non-source action;
+  /// `editor.action.sourceAction` (context menu "Source Action...") requests
+  /// `source` actions explicitly (`CodeActionCommands.SourceAction`).
+  Future<void> _openCodeActionPicker({
+    String? onlyKind,
+    bool includeSourceActions = false,
+  }) async {
     final CodeActionService? service = widget.codeActionService;
     if (service == null) return;
     _suggestRequest++;
     _hideSuggest();
     _hideSignatureHelp();
     final int request = ++_codeActionRequest;
+    _codeActionToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _codeActionToken = tokenSource;
     final Selection selection = _controller.primarySelection;
     final List<CodeAction> actions = await service.provideCodeActions(
       controller: _controller,
@@ -4489,15 +4519,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         selection.endLineNumber,
         selection.endColumn,
       ),
+      token: tokenSource.token,
+      onlyKind: onlyKind,
+      includeSourceActions: includeSourceActions,
     );
     if (!mounted || request != _codeActionRequest) return;
-    final List<CodeAction> sorted = List<CodeAction>.of(actions)
-      ..sort((CodeAction a, CodeAction b) {
-        final int kind = (a.kind ?? '').compareTo(b.kind ?? '');
-        if (kind != 0) return kind;
-        if (a.isPreferred != b.isPreferred) return a.isPreferred ? -1 : 1;
-        return a.title.compareTo(b.title);
-      });
+    if (tokenSource.token.isCancelled) return;
+    // Upstream menu order: fixed group order, then diagnostics / preferred
+    // sorting (`compareCodeActions`) with provider order as the tie-breaker.
+    final List<CodeAction> sorted = sortCodeActionsForMenu(actions);
     int firstEnabled = 0;
     for (int i = 0; i < sorted.length; i++) {
       if (sorted[i].disabled == null) {
@@ -4513,6 +4543,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   void _hideCodeActionPicker() {
+    _codeActionToken?.cancel();
+    _codeActionToken = null;
     if (!_codeActionPickerVisible) return;
     _codeActionRequest++;
     if (!mounted) return;
@@ -4525,7 +4557,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.executeCommand('editor.action.applyTextEdits', action.edit);
     }
     if (action.command != null && action.command!.isNotEmpty) {
-      _controller.executeCommand(action.command!);
+      _controller.executeCommand(
+        action.command!,
+        action.commandArguments.isEmpty ? null : action.commandArguments,
+      );
     }
     _hideCodeActionPicker();
     _focus.requestFocus();
@@ -5237,9 +5272,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final List<({DocumentSymbol symbol, String? container})> visible =
         _visibleSymbols();
     if (visible.isEmpty) {
-      if (_symbolIndex != 0 && mounted) {
-        setState(() => _symbolIndex = 0);
-      }
+      // Always rebuild: the filter may have just become empty without the
+      // index changing (the empty state must replace the old list).
+      if (mounted) setState(() => _symbolIndex = 0);
       return;
     }
     final int next = index.clamp(0, visible.length - 1);
@@ -5438,32 +5473,134 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
-  void _scheduleSignatureHelp() {
-    _signatureTimer?.cancel();
-    if (widget.signatureHelpService == null ||
-        _controller.readOnly ||
-        !_options.parameterHints.enabled) {
+  /// True while hints are visible, a request is in flight, or a trigger is
+  /// waiting for the debounce timer (upstream `isTriggered`).
+  bool get _signatureTriggered =>
+      _signatureHelp != null ||
+      _signaturePending ||
+      (_signatureTimer?.isActive ?? false);
+
+  /// Upstream `ParameterHintsModel.trigger`/`mergeTriggerContexts`: Invoke
+  /// overrides previous triggers, TriggerCharacter overrides ContentChange, and
+  /// ContentChange never downgrades a pending Invoke/TriggerCharacter.
+  void _queueSignatureRequest({
+    required SignatureHelpTriggerKind kind,
+    String? triggerCharacter,
+  }) {
+    final SignatureHelpTriggerKind? pending = _pendingSignatureKind;
+    if (kind == SignatureHelpTriggerKind.contentChange &&
+        pending != null &&
+        pending != SignatureHelpTriggerKind.contentChange) {
       return;
     }
-    _signatureTimer = Timer(const Duration(milliseconds: 100), () {
+    _pendingSignatureKind = kind;
+    _pendingSignatureTriggerCharacter = triggerCharacter;
+    _signatureTimer?.cancel();
+    // Upstream `ParameterHintsModel.DEFAULT_DELAY` is 120 ms.
+    _signatureTimer = Timer(const Duration(milliseconds: 120), () {
       _requestSignatureHelp();
     });
   }
 
-  Future<void> _requestSignatureHelp() async {
+  /// Trigger-on-type (`ParameterHintsModel.onDidType`): with provider trigger
+  /// metadata only trigger/retrigger characters reopen the widget (or any
+  /// content change while already visible); providers without metadata keep
+  /// the legacy trigger-on-any-character behaviour.
+  void _scheduleSignatureHelp({String? inserted}) {
     final SignatureHelpService? service = widget.signatureHelpService;
-    if (service == null ||
-        _controller.readOnly ||
-        !_options.parameterHints.enabled) {
+    if (service == null || !_options.parameterHints.enabled) return;
+    final String languageId = _controller.languageId;
+    final Set<String> triggerCharacters = service.triggerCharactersFor(
+      languageId,
+    );
+    final Set<String> retriggerCharacters = service.retriggerCharactersFor(
+      languageId,
+    );
+    final bool strict = triggerCharacters.isNotEmpty ||
+        retriggerCharacters.isNotEmpty;
+    final bool active = _signatureTriggered;
+    if (inserted == null || inserted.isEmpty) {
+      if (active) {
+        _queueSignatureRequest(kind: SignatureHelpTriggerKind.contentChange);
+      }
       return;
     }
-    final int request = ++_signatureRequest;
-    final Position position = _controller.primarySelection.getPosition();
-    final SignatureHelp? result = await service.provideSignatureHelp(
-      controller: _controller,
-      position: position,
+    final String character = inserted.substring(inserted.length - 1);
+    if (strict) {
+      if (triggerCharacters.contains(character) ||
+          (active && retriggerCharacters.contains(character))) {
+        _queueSignatureRequest(
+          kind: SignatureHelpTriggerKind.triggerCharacter,
+          triggerCharacter: character,
+        );
+      } else if (active) {
+        _queueSignatureRequest(kind: SignatureHelpTriggerKind.contentChange);
+      }
+      return;
+    }
+    _queueSignatureRequest(
+      kind: SignatureHelpTriggerKind.triggerCharacter,
+      triggerCharacter: character,
     );
+  }
+
+  /// Cursor-only change while hints are triggered: re-query with
+  /// `ContentChange` (upstream `onCursorChange`; a mouse click would cancel
+  /// upstream, but the change event does not carry the cursor source).
+  void _scheduleSignatureHelpOnCursorChange() {
+    if (!_signatureTriggered) return;
+    if (_pendingSignatureKind == SignatureHelpTriggerKind.invoke ||
+        _pendingSignatureKind == SignatureHelpTriggerKind.triggerCharacter) {
+      return;
+    }
+    _queueSignatureRequest(kind: SignatureHelpTriggerKind.contentChange);
+  }
+
+  /// Explicit trigger (Ctrl+Shift+Space / `editor.action.triggerParameterHints`):
+  /// bypasses the trigger-character filter and the debounce; upstream binds
+  /// the action on `hasSignatureHelpProvider`, not on `parameterHints.enabled`.
+  void _invokeSignatureHelpExplicitly() {
+    if (widget.signatureHelpService == null) return;
+    _signatureTimer?.cancel();
+    _pendingSignatureKind = SignatureHelpTriggerKind.invoke;
+    _pendingSignatureTriggerCharacter = null;
+    unawaited(_requestSignatureHelp());
+  }
+
+  Future<void> _requestSignatureHelp() async {
+    final SignatureHelpService? service = widget.signatureHelpService;
+    if (service == null) return;
+    final SignatureHelpTriggerKind kind =
+        _pendingSignatureKind ?? SignatureHelpTriggerKind.invoke;
+    final String? triggerCharacter = _pendingSignatureTriggerCharacter;
+    _pendingSignatureKind = null;
+    _pendingSignatureTriggerCharacter = null;
+    final bool isRetrigger = _signatureHelp != null || _signaturePending;
+    final SignatureHelp? activeSignatureHelp = _signatureHelp;
+    final int request = ++_signatureRequest;
+    _signatureToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _signatureToken = tokenSource;
+    _signaturePending = true;
+    final Position position = _controller.primarySelection.getPosition();
+    SignatureHelp? result;
+    try {
+      result = await service.provideSignatureHelp(
+        controller: _controller,
+        position: position,
+        token: tokenSource.token,
+        context: SignatureHelpContext(
+          triggerKind: kind,
+          triggerCharacter: triggerCharacter,
+          isRetrigger: isRetrigger,
+          activeSignatureHelp: activeSignatureHelp,
+        ),
+      );
+    } catch (_) {
+      result = null;
+    }
     if (!mounted || request != _signatureRequest) return;
+    _signaturePending = false;
     if (result == null || result.signatures.isEmpty) {
       _hideSignatureHelp();
       return;
@@ -5476,6 +5613,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _hideSignatureHelp() {
     _signatureTimer?.cancel();
+    _signatureToken?.cancel();
+    _signatureToken = null;
+    _pendingSignatureKind = null;
+    _pendingSignatureTriggerCharacter = null;
+    _signaturePending = false;
+    // Invalidate any in-flight request so its late result cannot reopen the
+    // overlay after Escape/blur/disable.
+    _signatureRequest++;
     if (_signatureHelp == null) return;
     if (!mounted) return;
     setState(() {
@@ -5878,7 +6023,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       if ((ctrl || meta) &&
           !shift &&
           event.logicalKey == LogicalKeyboardKey.period &&
-          widget.codeActionService != null) {
+          widget.codeActionService != null &&
+          !_controller.readOnly) {
         _openCodeActionPicker();
         return KeyEventResult.handled;
       }
@@ -6010,7 +6156,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           shift &&
           !alt &&
           event.logicalKey == LogicalKeyboardKey.space) {
-        _requestSignatureHelp();
+        _invokeSignatureHelpExplicitly();
         return KeyEventResult.handled;
       }
       final SignatureHelp? help = _signatureHelp;
@@ -6019,16 +6165,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           !meta &&
           !alt &&
           !shift &&
-          _options.parameterHints.cycle &&
           help.signatures.length > 1 &&
           (event.logicalKey == LogicalKeyboardKey.arrowUp ||
               event.logicalKey == LogicalKeyboardKey.arrowDown)) {
         final int step = event.logicalKey == LogicalKeyboardKey.arrowDown
             ? 1
             : -1;
-        final int next =
-            (help.activeSignature + step + help.signatures.length) %
-            help.signatures.length;
+        int next = help.activeSignature + step;
+        if (next < 0 || next >= help.signatures.length) {
+          // Upstream `ParameterHintsModel.next/previous`: without `cycle`,
+          // moving past an edge cancels the widget; with `cycle` it wraps.
+          if (!_options.parameterHints.cycle) {
+            _hideSignatureHelp();
+            return KeyEventResult.handled;
+          }
+          next = (next + help.signatures.length) % help.signatures.length;
+        }
         setState(() {
           _signatureHelp = SignatureHelp(
             signatures: help.signatures,
@@ -6781,10 +6933,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _scheduleDocumentLinks() {
     _linkTimer?.cancel();
-    _inlayTimer?.cancel();
-    _colorTimer?.cancel();
-    _lensTimer?.cancel();
-    _semanticTimer?.cancel();
     if (widget.documentLinkService == null || !_options.links) {
       // `LinkDetector` stops the pending computation and removes all link
       // decorations when `editor.links` turns off or the model changes.

@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_view_model.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart'
+    show SemiCodeTheme;
 
 void main() {
   const SemiDiffTheme theme = SemiDiffTheme.light;
@@ -261,6 +263,128 @@ void main() {
         render.rows[render.collapsedBands.single.displayRowIndex].kind,
         DiffRowKind.collapsed,
       );
+    });
+  });
+
+  group('HC text-border decorations', () {
+    SemiDiffTheme hcTheme() => SemiDiffTheme.of(SemiCodeTheme.hcBlack);
+
+    List<EditorDecoration> bordersOf(List<EditorDecoration> decorations) =>
+        decorations
+            .where(
+              (EditorDecoration d) =>
+                  d.kind == EditorDecorationKind.bracketMatch,
+            )
+            .toList();
+
+    test('vs / vs-dark emit no outline decorations', () {
+      final DiffModel model = DiffModel.compute(
+        originalLines: <String>['foo bar'],
+        modifiedLines: <String>['foo baz'],
+      );
+      for (final SemiDiffTheme theme in <SemiDiffTheme>[
+        SemiDiffTheme.light,
+        SemiDiffTheme.dark,
+      ]) {
+        final DiffRender render = model.render(theme: theme);
+        expect(bordersOf(render.originalDecorations), isEmpty);
+        expect(bordersOf(render.modifiedDecorations), isEmpty);
+      }
+    });
+
+    test('HC themes outline changed lines and changed character ranges', () {
+      final SemiDiffTheme hc = hcTheme();
+      final DiffModel model = DiffModel.compute(
+        originalLines: <String>['foo bar'],
+        modifiedLines: <String>['foo baz'],
+      );
+      final DiffRender render = model.render(theme: hc);
+      final List<EditorDecoration> originalBorders = bordersOf(
+        render.originalDecorations,
+      );
+      final List<EditorDecoration> modifiedBorders = bordersOf(
+        render.modifiedDecorations,
+      );
+
+      expect(originalBorders, isNotEmpty);
+      expect(modifiedBorders, isNotEmpty);
+      // Every outline uses the transparent fill (the line/inline decoration
+      // already paints the background) and the matching HC border colour.
+      for (final EditorDecoration decoration in originalBorders) {
+        expect(decoration.color, transparentDiffDecoration);
+        expect(decoration.borderColor, hc.removedTextBorder);
+      }
+      for (final EditorDecoration decoration in modifiedBorders) {
+        expect(decoration.color, transparentDiffDecoration);
+        expect(decoration.borderColor, hc.insertedTextBorder);
+      }
+      // A whole-line outline covers the text ('foo bar' has 7 chars -> the
+      // exclusive end column is 8), and the changed character range gets its
+      // own outline.
+      expect(
+        originalBorders.any(
+          (EditorDecoration d) =>
+              d.range.startColumn == 1 && d.range.endColumn == 8,
+        ),
+        isTrue,
+        reason: 'whole-line outline spans the line text',
+      );
+      expect(
+        originalBorders.any(
+          (EditorDecoration d) =>
+              d.range.startColumn > 1 || d.range.endColumn < 8,
+        ),
+        isTrue,
+        reason: 'the changed character range is outlined separately',
+      );
+    });
+
+    test('an empty line gets a minimum one-character outline', () {
+      final SemiDiffTheme hc = hcTheme();
+      final DiffModel model = DiffModel.compute(
+        originalLines: <String>['a', 'c'],
+        modifiedLines: <String>['a', '', 'c'],
+      );
+      final DiffRender render = model.render(theme: hc);
+      final List<EditorDecoration> borders = bordersOf(
+        render.modifiedDecorations,
+      );
+      expect(borders, isNotEmpty);
+      // The inserted empty line is at display line 2; endColumn 2 keeps the
+      // whole-line outline visible.
+      expect(
+        borders.any(
+          (EditorDecoration d) =>
+              d.range.startLineNumber == 2 && d.range.endColumn == 2,
+        ),
+        isTrue,
+      );
+      expect(bordersOf(render.originalDecorations), isEmpty);
+    });
+
+    test('unified rendering outlines deleted and inserted rows', () {
+      final SemiDiffTheme hc = hcTheme();
+      final DiffModel model = DiffModel.compute(
+        originalLines: <String>['foo bar'],
+        modifiedLines: <String>['foo baz'],
+      );
+      final UnifiedDiffRender render = model.renderUnified(theme: hc);
+      final List<EditorDecoration> borders = bordersOf(render.decorations);
+      expect(
+        borders.where(
+          (EditorDecoration d) => d.borderColor == hc.removedTextBorder,
+        ),
+        isNotEmpty,
+      );
+      expect(
+        borders.where(
+          (EditorDecoration d) => d.borderColor == hc.insertedTextBorder,
+        ),
+        isNotEmpty,
+      );
+      for (final EditorDecoration decoration in borders) {
+        expect(decoration.color, transparentDiffDecoration);
+      }
     });
   });
 }

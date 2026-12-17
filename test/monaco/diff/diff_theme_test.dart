@@ -51,10 +51,22 @@ void main() {
     // `editorColors.ts`: diffEditor.unchangedRegionForeground resolves to
     // `foreground` (#616161 light, #cccccc dark); overview keys are null and
     // fall back to the text colours with doubled alpha.
-    expect(SemiDiffTheme.light.unchangedRegionForeground, const Color(0xFF616161));
-    expect(SemiDiffTheme.dark.unchangedRegionForeground, const Color(0xFFCCCCCC));
-    expect(SemiDiffTheme.light.unchangedRegionBackground, const Color(0xFFF3F3F3));
-    expect(SemiDiffTheme.dark.unchangedRegionBackground, const Color(0xFF252526));
+    expect(
+      SemiDiffTheme.light.unchangedRegionForeground,
+      const Color(0xFF616161),
+    );
+    expect(
+      SemiDiffTheme.dark.unchangedRegionForeground,
+      const Color(0xFFCCCCCC),
+    );
+    expect(
+      SemiDiffTheme.light.unchangedRegionBackground,
+      const Color(0xFFF3F3F3),
+    );
+    expect(
+      SemiDiffTheme.dark.unchangedRegionBackground,
+      const Color(0xFF252526),
+    );
     expect(SemiDiffTheme.light.overviewInserted, const Color(0x809CCC2C));
     expect(SemiDiffTheme.light.overviewRemoved, const Color(0x66FF0000));
     expect(SemiDiffTheme.dark.overviewInserted, const Color(0x669CCC2C));
@@ -77,37 +89,40 @@ void main() {
     expect(dark.overviewRemoved, const Color(0x66FF0000));
   });
 
-  test('overview and unchanged-region fallbacks derive from resolved colors', () {
-    // A theme that customises the text background but not the overview keys:
-    // upstream derives the overview colour from the resolved text background
-    // with `transparent(2)` (alpha * 2). `sideBar.background` feeds the
-    // unchanged-region band background when the diff key is absent.
-    final SemiDiffTheme resolved = SemiDiffTheme.of(
-      _theme(<String, int>{
-        'diffEditor.insertedTextBackground': 0x4000FF00,
-        'diffEditor.removedTextBackground': 0x200000FF,
-        'sideBar.background': 0xFFABCDEF,
-      }),
-    );
-    expect(resolved.insertedText, const Color(0x4000FF00));
-    expect(resolved.removedText, const Color(0x200000FF));
-    expect(resolved.overviewInserted, const Color(0x8000FF00));
-    expect(resolved.overviewRemoved, const Color(0x400000FF));
-    expect(resolved.unchangedRegionBackground, const Color(0xFFABCDEF));
+  test(
+    'overview and unchanged-region fallbacks derive from resolved colors',
+    () {
+      // A theme that customises the text background but not the overview keys:
+      // upstream derives the overview colour from the resolved text background
+      // with `transparent(2)` (alpha * 2). `sideBar.background` feeds the
+      // unchanged-region band background when the diff key is absent.
+      final SemiDiffTheme resolved = SemiDiffTheme.of(
+        _theme(<String, int>{
+          'diffEditor.insertedTextBackground': 0x4000FF00,
+          'diffEditor.removedTextBackground': 0x200000FF,
+          'sideBar.background': 0xFFABCDEF,
+        }),
+      );
+      expect(resolved.insertedText, const Color(0x4000FF00));
+      expect(resolved.removedText, const Color(0x200000FF));
+      expect(resolved.overviewInserted, const Color(0x8000FF00));
+      expect(resolved.overviewRemoved, const Color(0x400000FF));
+      expect(resolved.unchangedRegionBackground, const Color(0xFFABCDEF));
 
-    // `diffEditor.unchangedRegionForeground` falls back to the theme's global
-    // `foreground` before the built-in default.
-    final SemiDiffTheme withForeground = SemiDiffTheme.of(
-      _theme(<String, int>{'foreground': 0xFF123456}),
-    );
-    expect(withForeground.unchangedRegionForeground, const Color(0xFF123456));
+      // `diffEditor.unchangedRegionForeground` falls back to the theme's global
+      // `foreground` before the built-in default.
+      final SemiDiffTheme withForeground = SemiDiffTheme.of(
+        _theme(<String, int>{'foreground': 0xFF123456}),
+      );
+      expect(withForeground.unchangedRegionForeground, const Color(0xFF123456));
 
-    // Doubling saturates at fully opaque.
-    final SemiDiffTheme opaque = SemiDiffTheme.of(
-      _theme(<String, int>{'diffEditor.insertedTextBackground': 0xFF00FF00}),
-    );
-    expect(opaque.overviewInserted, const Color(0xFF00FF00));
-  });
+      // Doubling saturates at fully opaque.
+      final SemiDiffTheme opaque = SemiDiffTheme.of(
+        _theme(<String, int>{'diffEditor.insertedTextBackground': 0xFF00FF00}),
+      );
+      expect(opaque.overviewInserted, const Color(0xFF00FF00));
+    },
+  );
 
   test('high-contrast themes resolve contrast border and foreground keys', () {
     // upstream_theme_colors.dart: hc-black / hc-light set diffEditor.border to
@@ -119,5 +134,36 @@ void main() {
     final SemiDiffTheme hcLight = SemiDiffTheme.of(SemiCodeTheme.hcLight);
     expect(hcLight.border, const Color(0xFF0F4A85));
     expect(hcLight.unchangedRegionForeground, const Color(0xFF292929));
+  });
+
+  test('HC text borders are registered only by high-contrast themes', () {
+    // `editorColors.ts`: diffEditor.insertedTextBorder / removedTextBorder are
+    // `null` for vs/vs-dark and concrete colours for hcDark/hcLight.
+    expect(SemiDiffTheme.light.insertedTextBorder, isNull);
+    expect(SemiDiffTheme.light.removedTextBorder, isNull);
+    expect(SemiDiffTheme.dark.insertedTextBorder, isNull);
+    expect(SemiDiffTheme.dark.removedTextBorder, isNull);
+
+    final SemiDiffTheme hcBlack = SemiDiffTheme.of(SemiCodeTheme.hcBlack);
+    expect(hcBlack.insertedTextBorder, const Color(0xFF33FF2E));
+    expect(hcBlack.removedTextBorder, const Color(0xFFFF008F));
+
+    final SemiDiffTheme hcLight = SemiDiffTheme.of(SemiCodeTheme.hcLight);
+    expect(hcLight.insertedTextBorder, const Color(0xFF374E06));
+    expect(hcLight.removedTextBorder, const Color(0xFFAD0707));
+
+    // vs/vs-dark carry no such keys -> no outline.
+    expect(SemiDiffTheme.of(SemiCodeTheme.vs).insertedTextBorder, isNull);
+    expect(SemiDiffTheme.of(SemiCodeTheme.vsDark).removedTextBorder, isNull);
+
+    // An explicit key in a custom theme is honoured.
+    final SemiDiffTheme custom = SemiDiffTheme.of(
+      _theme(<String, int>{
+        'diffEditor.insertedTextBorder': 0xFF112233,
+        'diffEditor.removedTextBorder': 0xFF445566,
+      }),
+    );
+    expect(custom.insertedTextBorder, const Color(0xFF112233));
+    expect(custom.removedTextBorder, const Color(0xFF445566));
   });
 }

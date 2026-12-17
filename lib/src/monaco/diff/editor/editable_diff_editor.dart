@@ -468,10 +468,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       // `diffEditor.*TextBorder` outline; `EditorDecoration.line` has no
       // border, so use the transparent-fill `bracketMatch` primitive (1px
       // outline) over the line's text, like the read-only diff model.
-      final int endColumn = math.max(
-        2,
-        sourceLines[modelLine - 1].length + 1,
-      );
+      final int endColumn = math.max(2, sourceLines[modelLine - 1].length + 1);
       out.add(
         EditorDecoration.bracketMatch(
           range: Range(modelLine, 1, modelLine, endColumn),
@@ -867,17 +864,17 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       for (final _EditableUnchangedRegion region in regions)
         if (!region.fullyRevealed)
           if (originalSide)
-          FoldingRegion(
-            startLine: region.originalHiddenRange.startLineNumber - 1,
-            endLine: region.originalHiddenRange.endLineNumberExclusive - 1,
-            isCollapsed: true,
-          )
-        else
-          FoldingRegion(
-            startLine: region.modifiedHiddenRange.startLineNumber - 1,
-            endLine: region.modifiedHiddenRange.endLineNumberExclusive - 1,
-            isCollapsed: true,
-          ),
+            FoldingRegion(
+              startLine: region.originalHiddenRange.startLineNumber - 1,
+              endLine: region.originalHiddenRange.endLineNumberExclusive - 1,
+              isCollapsed: true,
+            )
+          else
+            FoldingRegion(
+              startLine: region.modifiedHiddenRange.startLineNumber - 1,
+              endLine: region.modifiedHiddenRange.endLineNumberExclusive - 1,
+              isCollapsed: true,
+            ),
     ];
   }
 
@@ -1602,8 +1599,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                     contextLineCount: widget.contextLineCount,
                     minimumLineCount: widget.minimumLineCount,
                     revealLineCount: widget.revealLineCount,
-                    persistentCollapseControl:
-                        widget.persistentCollapseControl,
+                    persistentCollapseControl: widget.persistentCollapseControl,
                     ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
                     maxComputationTimeMs: widget.maxComputationTimeMs,
                     scrollState: _scroll,

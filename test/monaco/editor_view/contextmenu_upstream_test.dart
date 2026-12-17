@@ -74,7 +74,9 @@ class _CodeActionProvider implements CodeActionProvider {
   ) async => <CodeAction>[
     CodeAction(
       title: 'Fix it',
-      kind: 'quickfix',
+      // The context menu "Source Action..." entry requests `source` actions
+      // (upstream `SourceAction`); a quickfix alone would be filtered out.
+      kind: 'source.organizeImports',
       edit: <MonacoTextEdit>[
         MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'bar'),
       ],
@@ -135,11 +137,9 @@ Future<MonacoEditorController> _pump(
 }
 
 Future<void> _openWithKeyboard(WidgetTester tester) async {
-  await pressShortcut(
-    tester,
-    <LogicalKeyboardKey>[LogicalKeyboardKey.shiftLeft],
-    command: LogicalKeyboardKey.f10,
-  );
+  await pressShortcut(tester, <LogicalKeyboardKey>[
+    LogicalKeyboardKey.shiftLeft,
+  ], command: LogicalKeyboardKey.f10);
 }
 
 void main() {
@@ -155,10 +155,7 @@ void main() {
       );
       final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
       final Rect editorRect = tester.getRect(find.byType(MonacoEditorView));
-      await rightClickAt(
-        tester,
-        origin + Offset(20, editorRect.height - 10),
-      );
+      await rightClickAt(tester, origin + Offset(20, editorRect.height - 10));
       expect(find.byKey(_menuKey), findsNothing);
       // Upstream moves the cursor to the click position before returning.
       expect(controller.primarySelection.startLineNumber, 2);
@@ -204,8 +201,7 @@ void main() {
   testWidgets(
     'definition rename format and source action appear only with providers',
     (WidgetTester tester) async {
-      final DocumentFormattingService formatting =
-          DocumentFormattingService();
+      final DocumentFormattingService formatting = DocumentFormattingService();
       final DefinitionService definition = DefinitionService();
       final RenameService rename = RenameService();
       final CodeActionService codeActions = CodeActionService();

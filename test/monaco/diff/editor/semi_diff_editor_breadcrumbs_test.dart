@@ -78,16 +78,18 @@ void main() {
     clearFontMeasurementCache();
     // Wider than the default 800px test surface so the diff stays above
     // `renderSideBySideInlineBreakpoint` (900) and renders side by side.
-    final TestFlutterView view =
-        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
-            .first as TestFlutterView;
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
     view.physicalSize = const Size(1200, 800);
     view.devicePixelRatio = 1.0;
   });
   tearDown(() {
-    final TestFlutterView view =
-        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
-            .first as TestFlutterView;
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
     view.resetPhysicalSize();
     view.resetDevicePixelRatio();
     clearFontMeasurementCache();
@@ -258,62 +260,61 @@ void main() {
 
   testWidgets(
     'tapping a deep breadcrumb reveals just enough rows and shows the line',
-    (
-    WidgetTester tester,
-  ) async {
-    final List<String> unchanged = <String>[
-      for (int i = 2; i <= 119; i++) 'same $i',
-    ];
-    final List<String> original = <String>['a', ...unchanged, 'z'];
-    final List<String> modified = <String>['a2', ...unchanged, 'z2'];
-    final EditorScrollState scroll = EditorScrollState();
-    final _FakeSymbolProvider provider = _FakeSymbolProvider(
-      (Document document) => <DocumentSymbol>[
-        _symbol('deepFeature', startLine: 100, endLine: 120, kind: 'class'),
-      ],
-    );
+    (WidgetTester tester) async {
+      final List<String> unchanged = <String>[
+        for (int i = 2; i <= 119; i++) 'same $i',
+      ];
+      final List<String> original = <String>['a', ...unchanged, 'z'];
+      final List<String> modified = <String>['a2', ...unchanged, 'z2'];
+      final EditorScrollState scroll = EditorScrollState();
+      final _FakeSymbolProvider provider = _FakeSymbolProvider(
+        (Document document) => <DocumentSymbol>[
+          _symbol('deepFeature', startLine: 100, endLine: 120, kind: 'class'),
+        ],
+      );
 
-    await tester.pumpWidget(
-      _host(
-        SemiDiffEditor(
-          originalText: _text(original),
-          modifiedText: _text(modified),
-          hideUnchangedRegions: true,
-          scrollState: scroll,
-          symbolProvider: provider,
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _text(original),
+            modifiedText: _text(modified),
+            hideUnchangedRegions: true,
+            scrollState: scroll,
+            symbolProvider: provider,
+          ),
         ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    expect(scroll.scrollTop, 0);
-    // Hidden rows: lines 5..116 -> 112 hidden lines.
-    expect(find.text('112 hidden lines'), findsNWidgets(2));
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(scroll.scrollTop, 0);
+      // Hidden rows: lines 5..116 -> 112 hidden lines.
+      expect(find.text('112 hidden lines'), findsNWidgets(2));
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('diff-breadcrumb-modified-1-0')),
-    );
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-breadcrumb-modified-1-0')),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
 
-    // Hidden window is [5, 117) (112 rows). `deepFeature` starts at line 100:
-    // rows 100..116 (17 rows) are revealed, rows 5..99 (95 rows) stay hidden.
-    expect(find.text('112 hidden lines'), findsNothing);
-    expect(find.text('95 hidden lines'), findsNWidgets(2));
-    final List<MonacoEditorView> views = tester
-        .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
-        .toList();
-    // 4 context rows + band + rows 99..119 => target line 100 is row 6.
-    expect(views[0].document.getLineCount(), 26);
-    expect(views[1].document.getLineCount(), 26);
-    expect(views[0].document.getLineContent(6), 'same 100');
-    expect(views[1].document.getLineContent(6), 'same 100');
-    // The revealed line sits right below the band, already inside the viewport,
-    // so no scroll is needed (upstream only changes the hidden areas here).
-    expect(scroll.scrollTop, 0);
-    expect(tester.takeException(), isNull);
-  });
+      // Hidden window is [5, 117) (112 rows). `deepFeature` starts at line 100:
+      // rows 100..116 (17 rows) are revealed, rows 5..99 (95 rows) stay hidden.
+      expect(find.text('112 hidden lines'), findsNothing);
+      expect(find.text('95 hidden lines'), findsNWidgets(2));
+      final List<MonacoEditorView> views = tester
+          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+          .toList();
+      // 4 context rows + band + rows 99..119 => target line 100 is row 6.
+      expect(views[0].document.getLineCount(), 26);
+      expect(views[1].document.getLineCount(), 26);
+      expect(views[0].document.getLineContent(6), 'same 100');
+      expect(views[1].document.getLineContent(6), 'same 100');
+      // The revealed line sits right below the band, already inside the viewport,
+      // so no scroll is needed (upstream only changes the hidden areas here).
+      expect(scroll.scrollTop, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'tapping an original-pane breadcrumb maps the modified line to original',

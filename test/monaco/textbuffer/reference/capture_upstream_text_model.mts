@@ -2644,6 +2644,8 @@ function decorationDeltaMatrixCases(): unknown[] {
         );
     const result = {
       name,
+      decorations,
+      newDecorations,
       initialIdsCount: initialIds.length,
       initialCountAfter: m.getAllDecorations().length,
       initial: read(initialIds),

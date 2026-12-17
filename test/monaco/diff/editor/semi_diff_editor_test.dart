@@ -20,16 +20,18 @@ void main() {
     clearFontMeasurementCache();
     // Wider than the default 800px test surface so the diff stays above
     // `renderSideBySideInlineBreakpoint` (900) and renders side by side.
-    final TestFlutterView view =
-        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
-            .first as TestFlutterView;
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
     view.physicalSize = const Size(1200, 800);
     view.devicePixelRatio = 1.0;
   });
   tearDown(() {
-    final TestFlutterView view =
-        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
-            .first as TestFlutterView;
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
     view.resetPhysicalSize();
     view.resetDevicePixelRatio();
     clearFontMeasurementCache();
@@ -588,7 +590,10 @@ void main() {
         for (int i = 0; i < 22; i++) 'same',
         'Z2',
       ];
-      Future<void> pump({SemiCodeTheme? theme, SemiDiffTheme? diffTheme}) async {
+      Future<void> pump({
+        SemiCodeTheme? theme,
+        SemiDiffTheme? diffTheme,
+      }) async {
         await tester.pumpWidget(
           _host(
             SemiDiffEditor(
@@ -610,10 +615,8 @@ void main() {
         return (container.decoration! as BoxDecoration).color!;
       }
 
-      Color labelColor() => tester
-          .widget<Text>(find.text('16 hidden lines').first)
-          .style!
-          .color!;
+      Color labelColor() =>
+          tester.widget<Text>(find.text('16 hidden lines').first).style!.color!;
 
       DiffOverviewRuler ruler() =>
           tester.widget<DiffOverviewRuler>(find.byType(DiffOverviewRuler));
@@ -658,4 +661,58 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('HC themes paint diffEditor.*TextBorder outlines', (
+    WidgetTester tester,
+  ) async {
+    Future<void> pump(SemiCodeTheme theme) async {
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: 'foo bar',
+            modifiedText: 'foo baz',
+            theme: theme,
+            useInlineViewWhenSpaceIsLimited: false,
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    List<MonacoEditorView> views() => tester
+        .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+        .toList();
+
+    List<EditorDecoration> borders(MonacoEditorView view) => view.decorations
+        .where(
+          (EditorDecoration d) => d.kind == EditorDecorationKind.bracketMatch,
+        )
+        .toList();
+
+    // vs has no text-border colours: the line/inline decorations only.
+    await pump(SemiCodeTheme.vs);
+    expect(borders(views()[0]), isEmpty);
+    expect(borders(views()[1]), isEmpty);
+
+    // hc-black resolves diffEditor.removedTextBorder (#FF008F) and
+    // diffEditor.insertedTextBorder (#33FF2E).
+    await pump(SemiCodeTheme.hcBlack);
+    final List<EditorDecoration> originalBorders = borders(views()[0]);
+    final List<EditorDecoration> modifiedBorders = borders(views()[1]);
+    expect(originalBorders, isNotEmpty);
+    expect(modifiedBorders, isNotEmpty);
+    expect(
+      originalBorders.every(
+        (EditorDecoration d) => d.borderColor == const Color(0xFFFF008F),
+      ),
+      isTrue,
+    );
+    expect(
+      modifiedBorders.every(
+        (EditorDecoration d) => d.borderColor == const Color(0xFF33FF2E),
+      ),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

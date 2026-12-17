@@ -34,8 +34,8 @@ load the Dart port.
 `upstream_text_model_reference.json` was captured by
 `capture_upstream_text_model.mts` against the same checkout/commit
 (`bfbf12b35b9`, VS Code `1.148.0`; see its `meta` block, which records the
-commit and the test-file hashes for `textModel.test.ts` and
-`textModelSearch.test.ts`). It loads the real
+commit and the test-file hashes for `textModel.test.ts`,
+`textModelSearch.test.ts` and `modelDecorations.test.ts`). It loads the real
 `src/vs/editor/common/model/textModel.ts` through the same `createTextModel`
 helper the Upstream tests use (`src/vs/editor/test/common/testTextModel.ts`).
 No expectation comes from the Dart implementation.
@@ -100,6 +100,28 @@ own string/line-splitter oracle.
   and history reset, snapshot input), `createSnapshot` (empty/BOM/regular/
   large/multi-piece), `findMatches` (full model, scopes, regex/multiline/
   captures), and `findNextMatch`/`findPreviousMatch`.
+* `test/monaco/textbuffer/upstream_text_model_eol_options_test.dart` covers the
+  second slice of the same reference: `setEOL` / `getEndOfLineSequence` and
+  the `isEolChange` content event, EOL restoration through `pushEOL` /
+  undo / redo (including Upstream's deferred-event merge of the content edit
+  and the EOL step), `getAlternativeVersionId`, `getOptions` /
+  `updateOptions` / `detectIndentation` / `getFormattingOptions` /
+  `onDidChangeOptions`, and the Upstream `guessIndentation` matrix
+  (`textModel.test.ts` `guess indentation 1`, `#168836`, `#44991`, `#55818`,
+  `#70832`, `#62143`, `#84217`, `#65668`, `#249040`).
+* `test/monaco/textbuffer/upstream_text_model_decorations_test.dart` covers the
+  model-level decoration API against the same reference:
+  `deltaDecorations` (positional reuse/shrink/delete and the `deltaDecorations
+  1/2/3` matrices), `changeDecorations` accessor (batched event, invalid
+  accessor after the callback, out-of-range clamping, owner ids),
+  `getAllDecorations` / `getLineDecorations` / `getLinesDecorations` /
+  `getDecorationsInRange` / `getDecorationOptions` / `getDecorationRange` /
+  `getOverviewRulerDecorations` / `getAllMarginDecorations` /
+  `getInjectedTextDecorations`, the `onDidChangeDecorations` affected flags
+  (including the sticky `affectsLineNumber` quirk and the absence of an event
+  on `setEOL` / `setValue` / `removeAllDecorationsWithOwnerId`), the 14-case
+  editing matrix, `collapseOnReplaceEdit` (#41492), hover updates (#4317) and
+  injected-text routing.
 
 ## Coverage mapping
 
@@ -112,9 +134,18 @@ own string/line-splitter oracle.
 * `textModel.test.ts`: model-level cases covered in
   `upstream_text_model_test.dart` (see its header for the mapping); selected
   `textModelSearch.test.ts` full-range and scoped cases are replayed through
-  `TextModel`. Tokenization, model services, language/options integration and
-  `setEOL` remain outside the current `TextModel` wrapper and are still
-  recorded as MON-CORE-03 gaps.
+  `TextModel`; `guess indentation 1` and the related indentation issues are
+  covered in `upstream_text_model_eol_options_test.dart`.
+* `modelDecorations.test.ts`: model-decoration behavior is covered in
+  `upstream_text_model_decorations_test.dart` (creation/queries, the editing
+  matrix, `deltaDecorations`, hover/copy content, `getDecorationsInRange`
+  issue #16922, `removeAllDecorationsWithOwnerId`). The EOL decoration
+  scenario is in `upstream_text_model_eol_options_test.dart`.
+* Still outside the current `TextModel` wrapper and recorded as MON-CORE-03
+  gaps: tokenization (`textModelTokens.ts`), language switching, the
+  `ModelService` / model resolver registry, bracket-pair colorization and
+  font decoration providers, custom line heights (`getCustomLineHeights*`),
+  and the full `LineInjectedText`/`getLineInjectedText` surface.
 
 ## Notes
 

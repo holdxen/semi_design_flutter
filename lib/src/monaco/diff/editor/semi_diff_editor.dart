@@ -208,8 +208,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   final Map<int, DiffCollapseReveal> _revealed = <int, DiffCollapseReveal>{};
 
   /// Current change for read-only navigation (`_changeIndex` cycles over
-  /// [_model.changes]).
-  int _changeIndex = 0;
+  /// [_model.changes]). `-1` means "before the first change": the first
+  /// next-change step lands on change 0, like upstream `goToDiff('next')`
+  /// starting from the cursor on line 1.
+  int _changeIndex = -1;
 
   /// Accessible diff viewer state (`editor.action.accessibleDiffViewer.next` /
   /// `prev`, F7 / Shift+F7).
@@ -221,6 +223,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   /// Whether the last build laid the panes out side by side (or inline). The
   /// accessible viewer's reveal targets and navigation rows depend on it.
   bool _lastSideBySide = true;
+
+  /// Focus anchor for the diff editor: the ancestor `Focus` receives keys that
+  /// no pane consumed (F7, Alt+F5) and gets focus back after the accessible
+  /// viewer closes, so keyboard navigation keeps working without re-clicking a
+  /// pane.
+  final FocusNode _focusNode = FocusNode(debugLabel: 'SemiDiffEditor');
 
   /// Symbol-derived breadcrumbs loaded from [SemiDiffEditor.symbolProvider] /
   /// [SemiDiffEditor.symbolService]. Replaced asynchronously; `null` until the
@@ -308,6 +316,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
 
   @override
   void dispose() {
+    _focusNode.dispose();
     _originalDocument?.dispose();
     _modifiedDocument?.dispose();
     _unifiedDocument?.dispose();
@@ -353,7 +362,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
     );
-    _changeIndex = 0;
+    _changeIndex = -1;
     _viewerVisible = false;
     _accessibleGroups = const <DiffAccessibleGroup>[];
     _clearCollapseState();
@@ -559,8 +568,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
       0,
       hiddenCount - 1,
     );
-    final int baseCount =
-        band.revealedTop + hiddenCount + band.revealedBottom;
+    final int baseCount = band.revealedTop + hiddenCount + band.revealedBottom;
     final int top = band.revealedTop;
     final int bottom = band.revealedBottom + (hiddenCount - k);
     setState(() {
@@ -568,10 +576,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         _expanded.add(band.expandId);
         _revealed.remove(band.expandId);
       } else {
-        _revealed[band.expandId] = DiffCollapseReveal(
-          top: top,
-          bottom: bottom,
-        );
+        _revealed[band.expandId] = DiffCollapseReveal(top: top, bottom: bottom);
       }
       _applyRender();
     });
@@ -671,6 +676,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   void _closeAccessibleDiffViewer() {
     if (!_viewerVisible) return;
     setState(() => _viewerVisible = false);
+    // The viewer's autofocus node is disposed with the panel; hand focus back
+    // to the editor so F7 / Alt+F5 keep working without clicking a pane first.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
   }
 
   void _moveViewerElement(int delta) {
@@ -734,14 +744,19 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         (_accessibleGroups.isEmpty
             ? _changeIndex
             : _accessibleGroups[_viewerGroupIndex.clamp(
-                0,
-                _accessibleGroups.length - 1,
-              )].changeIndexes.first);
+                    0,
+                    _accessibleGroups.length - 1,
+                  )]
+                  .changeIndexes
+                  .first);
     setState(() {
       _viewerVisible = false;
       if (_model.changes.isNotEmpty) {
         _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
       }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
     });
     if (targetRow < 0) return;
     final int displayLine = targetRow + 1;
@@ -763,7 +778,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   /// target change to the centre of the viewport (upstream `goToDiff`).
   void _stepChange(int delta) {
     if (_model.changes.isEmpty || !mounted) return;
-    final int next = (_changeIndex + delta) % _model.changes.length;
+    final int next;
+    if (_changeIndex < 0) {
+      next = delta > 0 ? 0 : _model.changes.length - 1;
+    } else {
+      next = (_changeIndex + delta) % _model.changes.length;
+    }
     setState(() {
       _changeIndex = next;
       if (_viewerVisible) {
@@ -823,7 +843,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     final LogicalKeyboardKey key = event.logicalKey;
 
     if (key == LogicalKeyboardKey.f7) {
-      _openAccessibleDiffViewer(delta: _viewerVisible ? (shift ? -1 : 1) : (shift ? -1 : 0));
+      _openAccessibleDiffViewer(
+        delta: _viewerVisible ? (shift ? -1 : 1) : (shift ? -1 : 0),
+      );
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.f5 && alt) {
@@ -858,7 +880,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   /// / `visibleLineCountBottom` in upstream's `mousemove` handlers). Revealing
   /// from the bottom keeps the content below the region steady by moving the
   /// scroll offset with the inserted rows (`_runWithLowerScrollAnchor`).
-  void _revealByLines(int expandId, {required bool above, required int deltaLines}) {
+  void _revealByLines(
+    int expandId, {
+    required bool above,
+    required int deltaLines,
+  }) {
     if (deltaLines == 0) return;
     DiffCollapsedBand? current;
     for (final DiffCollapsedBand band in _currentBands) {
@@ -924,8 +950,6 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         onNextGroup: () => _applyViewerGroupDelta(_accessibleGroups, 1),
         onClose: _closeAccessibleDiffViewer,
         onRevealElement: _revealViewerElement,
-        onSelectElement: (int index) =>
-            setState(() => _viewerElementIndex = index),
       ),
     );
   }
@@ -964,8 +988,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
                 _revealMore(band, above: false),
             onRevealByLines: _revealByLines,
             breadcrumbsSource: _breadcrumbs,
-            onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
-                _revealBreadcrumb(band, item, originalPane: true),
+            onBreadcrumbTap: (
+              DiffCollapsedBand band,
+              DiffBreadcrumbItem item,
+            ) => _revealBreadcrumb(band, item, originalPane: true),
             isOriginal: true,
             theme: diffTheme,
             showLineNumbers: widget.showLineNumbers,
@@ -995,8 +1021,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
                 _revealMore(band, above: false),
             onRevealByLines: _revealByLines,
             breadcrumbsSource: _breadcrumbs,
-            onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
-                _revealBreadcrumb(band, item, originalPane: false),
+            onBreadcrumbTap: (
+              DiffCollapsedBand band,
+              DiffBreadcrumbItem item,
+            ) => _revealBreadcrumb(band, item, originalPane: false),
             isOriginal: false,
             theme: diffTheme,
             showLineNumbers: widget.showLineNumbers,
@@ -1054,8 +1082,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
                 _revealMore(band, above: false),
             onRevealByLines: _revealByLines,
             breadcrumbsSource: _breadcrumbs,
-            onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
-                _revealBreadcrumb(band, item, originalPane: false),
+            onBreadcrumbTap: (
+              DiffCollapsedBand band,
+              DiffBreadcrumbItem item,
+            ) => _revealBreadcrumb(band, item, originalPane: false),
             isOriginal: true,
             unified: true,
             sideLabel: 'unified',
@@ -1096,6 +1126,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
               '${_model.originalSource.length} lines to '
               '${_model.modifiedSource.length} lines',
       child: Focus(
+        focusNode: _focusNode,
         onKeyEvent: _handleKeyEvent,
         child: MouseRegion(
           // The whole diff surface behaves like a text input: the I-beam
@@ -1123,11 +1154,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
                                 gutterWidth,
                                 rulerWidth,
                               )
-                            : _buildUnified(
-                                diffTheme,
-                                gutterWidth,
-                                rulerWidth,
-                              );
+                            : _buildUnified(diffTheme, gutterWidth, rulerWidth);
                       },
                     ),
             ),

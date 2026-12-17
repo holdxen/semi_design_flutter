@@ -5,11 +5,7 @@ import '../textbuffer/range.dart';
 import 'language_features.dart';
 
 class MonacoDocumentLink {
-  const MonacoDocumentLink({
-    required this.range,
-    this.target,
-    this.tooltip,
-  });
+  const MonacoDocumentLink({required this.range, this.target, this.tooltip});
 
   final Range range;
   final String? target;
@@ -33,10 +29,8 @@ abstract interface class DocumentLinkResolver {
 }
 
 class DocumentLinkService {
-  DocumentLinkService([
-    LanguageFeatureRegistry<DocumentLinkProvider>? registry,
-  ]) : registry = registry ??
-            LanguageFeatureRegistry<DocumentLinkProvider>();
+  DocumentLinkService([LanguageFeatureRegistry<DocumentLinkProvider>? registry])
+    : registry = registry ?? LanguageFeatureRegistry<DocumentLinkProvider>();
 
   final LanguageFeatureRegistry<DocumentLinkProvider> registry;
 
@@ -92,16 +86,17 @@ class DocumentLinkService {
     if (link.target != null) return link;
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    for (final DocumentLinkProvider provider
-        in registry.providersFor(languageId)) {
+    for (final DocumentLinkProvider provider in registry.providersFor(
+      languageId,
+    )) {
       if (effectiveToken.isCancelled) return null;
       if (provider is! DocumentLinkResolver) continue;
       try {
         final MonacoDocumentLink? resolved =
             await (provider as DocumentLinkResolver).resolveDocumentLink(
-          link,
-          effectiveToken,
-        );
+              link,
+              effectiveToken,
+            );
         if (resolved != null &&
             resolved.target != null &&
             !effectiveToken.isCancelled) {

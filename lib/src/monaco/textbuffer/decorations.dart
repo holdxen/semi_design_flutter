@@ -73,6 +73,54 @@ class ModelDecorationMinimapOptions {
   final String? sectionHeaderText;
 }
 
+/// 1:1: `ModelDecorationInjectedTextOptions`.
+///
+/// `DecorationOptionsLike.after` / `.before` accept either this class or an
+/// option map (`{'content': 'x', ...}`); [from] normalises the map the way
+/// Upstream's `ModelDecorationInjectedTextOptions.from` does (notably
+/// `widthInEm` is kept only when it is a finite, non-negative number).
+class ModelDecorationInjectedTextOptions {
+  const ModelDecorationInjectedTextOptions({
+    this.content = '',
+    this.inlineClassName,
+    this.inlineClassNameAffectsLetterSpacing = false,
+    this.widthInEm,
+    this.attachedData,
+    this.cursorStops,
+    this.tokens,
+  });
+
+  factory ModelDecorationInjectedTextOptions.from(Object? options) {
+    if (options is ModelDecorationInjectedTextOptions) return options;
+    if (options is Map) {
+      final Object? rawWidth = options['widthInEm'];
+      double? widthInEm;
+      if (rawWidth is num && rawWidth.isFinite && rawWidth >= 0) {
+        widthInEm = rawWidth.toDouble();
+      }
+      return ModelDecorationInjectedTextOptions(
+        content: (options['content'] as String?) ?? '',
+        inlineClassName: options['inlineClassName'] as String?,
+        inlineClassNameAffectsLetterSpacing:
+            options['inlineClassNameAffectsLetterSpacing'] == true,
+        widthInEm: widthInEm,
+        attachedData: options['attachedData'],
+        cursorStops: options['cursorStops'],
+        tokens: options['tokens'],
+      );
+    }
+    return const ModelDecorationInjectedTextOptions();
+  }
+
+  final String content;
+  final String? inlineClassName;
+  final bool inlineClassNameAffectsLetterSpacing;
+  final double? widthInEm;
+  final Object? attachedData;
+  final Object? cursorStops;
+  final Object? tokens;
+}
+
 /// 1:1: `IModelDecoration` — one decoration as the model exposes it.
 ///
 /// [range] is resolved against the current model; [options] is the normalized
@@ -144,6 +192,43 @@ Range _toRange(IRange range) => range is Range
     ? range
     : Range(range.startLineNumber, range.startColumn, range.endLineNumber,
         range.endColumn);
+
+/// 1:1: `_normalizeOptions(options)` — normalises injected-text options.
+///
+/// Non-injected options are already normalised by [DecorationOptionsLike]'s
+/// defaults, so the same instance can be returned.
+DecorationOptionsLike _normalizeOptions(DecorationOptionsLike options) {
+  final Object? after = options.after;
+  final Object? before = options.before;
+  if (after == null && before == null) return options;
+  if (after is ModelDecorationInjectedTextOptions &&
+      before is ModelDecorationInjectedTextOptions) {
+    return options;
+  }
+  return DecorationOptionsLike(
+    description: options.description,
+    className: options.className,
+    glyphMarginClassName: options.glyphMarginClassName,
+    stickiness: options.stickiness,
+    collapseOnReplaceEdit: options.collapseOnReplaceEdit,
+    affectsFont: options.affectsFont,
+    overviewRuler: options.overviewRuler,
+    minimap: options.minimap,
+    lineNumberClassName: options.lineNumberClassName,
+    isWholeLine: options.isWholeLine,
+    showIfCollapsed: options.showIfCollapsed,
+    zIndex: options.zIndex,
+    hoverMessage: options.hoverMessage,
+    hoverMessageCopyContent: options.hoverMessageCopyContent,
+    after: after == null
+        ? null
+        : ModelDecorationInjectedTextOptions.from(after),
+    before: before == null
+        ? null
+        : ModelDecorationInjectedTextOptions.from(before),
+    lineHeight: options.lineHeight,
+  );
+}
 
 bool _hasOverviewRulerColor(Object? overviewRuler) {
   if (overviewRuler == null) return false;
@@ -547,19 +632,20 @@ class DecorationManager {
         final int endOffset =
             _host.getOffsetAt(range.endLineNumber, range.endColumn);
 
+        final DecorationOptionsLike options = _normalizeOptions(spec.options);
         node.ownerId = ownerId;
         node.reset(versionId, startOffset, endOffset, range);
-        node.setOptions(spec.options);
+        node.setOptions(options);
 
         trees
-            .treeFor(spec.options,
+            .treeFor(options,
                 hasInjectedText:
-                    spec.hasInjectedText || spec.options.hasInjectedText)
+                    spec.hasInjectedText || options.hasInjectedText)
             .insert(node);
 
         result[newIndex] = node.id;
         newIndex++;
-        _checkAffectedAndFire(spec.options);
+        _checkAffectedAndFire(options);
       } else {
         // No new decoration left: the old node is simply dropped.
         final IntervalNode? existing = node;
@@ -637,7 +723,7 @@ class DecorationManager {
       bool filterFontDecorations = false]) {
     return trees
         .getAll(_host, ownerId, filterOutValidation, filterFontDecorations,
-            false, true)
+            false, false, true)
         .map(ModelDecoration.fromNode)
         .toList();
   }
@@ -718,22 +804,23 @@ class DecorationManager {
     final IntervalNode? node = decorations[decorationId];
     if (node == null) return;
 
+    final DecorationOptionsLike normalized = _normalizeOptions(options);
     final DecorationOptionsLike oldOptions = node.options;
     final bool oldInjected = oldOptions.hasInjectedText;
-    final bool newInjected = options.hasInjectedText;
+    final bool newInjected = normalized.hasInjectedText;
     final bool oldOverview = oldOptions.overviewRuler != null;
-    final bool newOverview = options.overviewRuler != null;
+    final bool newOverview = normalized.overviewRuler != null;
 
     _checkAffectedAndFire(oldOptions);
-    _checkAffectedAndFire(options);
+    _checkAffectedAndFire(normalized);
 
     if (oldInjected != newInjected ||
         (!newInjected && oldOverview != newOverview)) {
       _treeForOptions(trees, oldOptions).delete(node);
-      node.setOptions(options);
-      _treeForOptions(trees, options).insert(node);
+      node.setOptions(normalized);
+      _treeForOptions(trees, normalized).insert(node);
     } else {
-      node.setOptions(options);
+      node.setOptions(normalized);
     }
   }
 

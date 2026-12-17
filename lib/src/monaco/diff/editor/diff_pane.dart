@@ -516,11 +516,7 @@ class _DiffPaneState extends State<DiffPane> {
             final int lines = (_dragLineAccum / lineHeight).truncate();
             if (lines == 0) return;
             _dragLineAccum -= lines * lineHeight;
-            onRevealByLines(
-              band.expandId,
-              above: above,
-              deltaLines: lines,
-            );
+            onRevealByLines(band.expandId, above: above, deltaLines: lines);
           },
           onVerticalDragEnd: (_) => _dragLineAccum = 0,
           onVerticalDragCancel: () => _dragLineAccum = 0,

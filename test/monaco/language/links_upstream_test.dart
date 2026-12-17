@@ -17,15 +17,22 @@ import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
-MonacoDocumentLink _link(int startLine, int startColumn, int endLine, int endColumn, {String? target, String? tooltip}) =>
-    MonacoDocumentLink(
-      range: Range(startLine, startColumn, endLine, endColumn),
-      target: target,
-      tooltip: tooltip,
-    );
+MonacoDocumentLink _link(
+  int startLine,
+  int startColumn,
+  int endLine,
+  int endColumn, {
+  String? target,
+  String? tooltip,
+}) => MonacoDocumentLink(
+  range: Range(startLine, startColumn, endLine, endColumn),
+  target: target,
+  tooltip: tooltip,
+);
 
-List<String> _targets(List<MonacoDocumentLink> links) =>
-    <String>[for (final MonacoDocumentLink link in links) link.target ?? '<none>'];
+List<String> _targets(List<MonacoDocumentLink> links) => <String>[
+  for (final MonacoDocumentLink link in links) link.target ?? '<none>',
+];
 
 class _StaticProvider implements DocumentLinkProvider {
   _StaticProvider(this.links, {this.onProvide});
@@ -55,7 +62,11 @@ class _ResolvingProvider implements DocumentLinkProvider, DocumentLinkResolver {
   _ResolvingProvider(this.links, {this.resolver});
 
   final List<MonacoDocumentLink> links;
-  final Future<MonacoDocumentLink?> Function(MonacoDocumentLink, CancellationToken)? resolver;
+  final Future<MonacoDocumentLink?> Function(
+    MonacoDocumentLink,
+    CancellationToken,
+  )?
+  resolver;
 
   @override
   Future<List<MonacoDocumentLink>?> provideDocumentLinks(
@@ -67,8 +78,7 @@ class _ResolvingProvider implements DocumentLinkProvider, DocumentLinkResolver {
   Future<MonacoDocumentLink?> resolveDocumentLink(
     MonacoDocumentLink link,
     CancellationToken token,
-  ) async =>
-      resolver != null ? resolver!(link, token) : null;
+  ) async => resolver != null ? resolver!(link, token) : null;
 }
 
 void main() {
@@ -112,27 +122,30 @@ void main() {
     expect(links.first.range, Range(1, 1, 1, 3));
   });
 
-  test('a higher-priority provider wins intersecting links (reversed merge order)', () async {
-    final DocumentLinkService service = DocumentLinkService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plain'),
-      priority: 0,
-      provider: _StaticProvider(<MonacoDocumentLink>[
-        _link(1, 1, 1, 5, target: 'low'),
-      ]),
-    );
-    service.registry.register(
-      selector: const LanguageSelector.language('plain'),
-      priority: 10,
-      provider: _StaticProvider(<MonacoDocumentLink>[
-        _link(1, 2, 1, 4, target: 'high'),
-      ]),
-    );
-    final List<MonacoDocumentLink> links = await service.provideLinks(
-      controller: controller,
-    );
-    expect(_targets(links), <String>['high']);
-  });
+  test(
+    'a higher-priority provider wins intersecting links (reversed merge order)',
+    () async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plain'),
+        priority: 0,
+        provider: _StaticProvider(<MonacoDocumentLink>[
+          _link(1, 1, 1, 5, target: 'low'),
+        ]),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('plain'),
+        priority: 10,
+        provider: _StaticProvider(<MonacoDocumentLink>[
+          _link(1, 2, 1, 4, target: 'high'),
+        ]),
+      );
+      final List<MonacoDocumentLink> links = await service.provideLinks(
+        controller: controller,
+      );
+      expect(_targets(links), <String>['high']);
+    },
+  );
 
   test('touching ranges are treated as duplicates (upstream areIntersectingOrTouching)', () async {
     final DocumentLinkService service = DocumentLinkService();
@@ -157,47 +170,52 @@ void main() {
     expect(_targets(links), <String>['high']);
   });
 
-  test('providers are queried in parallel and only for the current language', () async {
-    final DocumentLinkService service = DocumentLinkService();
-    final Completer<void> bothStarted = Completer<void>();
-    int started = 0;
-    int otherLanguageCalls = 0;
-    Future<void> gate(CancellationToken token) async {
-      started++;
-      if (started == 2 && !bothStarted.isCompleted) bothStarted.complete();
-      await bothStarted.future;
-    }
+  test(
+    'providers are queried in parallel and only for the current language',
+    () async {
+      final DocumentLinkService service = DocumentLinkService();
+      final Completer<void> bothStarted = Completer<void>();
+      int started = 0;
+      int otherLanguageCalls = 0;
+      Future<void> gate(CancellationToken token) async {
+        started++;
+        if (started == 2 && !bothStarted.isCompleted) bothStarted.complete();
+        await bothStarted.future;
+      }
 
-    service.registry.register(
-      selector: const LanguageSelector.language('plain'),
-      provider: _StaticProvider(
-        <MonacoDocumentLink>[_link(1, 1, 1, 2, target: 'a')],
-        onProvide: gate,
-      ),
-    );
-    service.registry.register(
-      selector: const LanguageSelector.language('plain'),
-      provider: _StaticProvider(
-        <MonacoDocumentLink>[_link(2, 1, 2, 2, target: 'b')],
-        onProvide: gate,
-      ),
-    );
-    service.registry.register(
-      selector: const LanguageSelector.language('other'),
-      provider: _StaticProvider(
-        <MonacoDocumentLink>[_link(1, 1, 1, 2, target: 'other')],
-        onProvide: (CancellationToken _) async {
-          otherLanguageCalls++;
-        },
-      ),
-    );
-    final List<MonacoDocumentLink> links = await service
-        .provideLinks(controller: controller)
-        .timeout(const Duration(seconds: 2));
-    expect(started, 2, reason: 'both providers must start before either finishes');
-    expect(otherLanguageCalls, 0);
-    expect(_targets(links), <String>['a', 'b']);
-  });
+      service.registry.register(
+        selector: const LanguageSelector.language('plain'),
+        provider: _StaticProvider(<MonacoDocumentLink>[
+          _link(1, 1, 1, 2, target: 'a'),
+        ], onProvide: gate),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('plain'),
+        provider: _StaticProvider(<MonacoDocumentLink>[
+          _link(2, 1, 2, 2, target: 'b'),
+        ], onProvide: gate),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('other'),
+        provider: _StaticProvider(
+          <MonacoDocumentLink>[_link(1, 1, 1, 2, target: 'other')],
+          onProvide: (CancellationToken _) async {
+            otherLanguageCalls++;
+          },
+        ),
+      );
+      final List<MonacoDocumentLink> links = await service
+          .provideLinks(controller: controller)
+          .timeout(const Duration(seconds: 2));
+      expect(
+        started,
+        2,
+        reason: 'both providers must start before either finishes',
+      );
+      expect(otherLanguageCalls, 0);
+      expect(_targets(links), <String>['a', 'b']);
+    },
+  );
 
   test('cancellation before and during the query yields an empty list', () async {
     final DocumentLinkService service = DocumentLinkService();
@@ -223,7 +241,11 @@ void main() {
       ),
       isEmpty,
     );
-    expect(calls, 0, reason: 'cancelled before start must not invoke providers');
+    expect(
+      calls,
+      0,
+      reason: 'cancelled before start must not invoke providers',
+    );
 
     final CancellationTokenSource cts = CancellationTokenSource();
     final Future<List<MonacoDocumentLink>> future = service.provideLinks(
@@ -239,68 +261,71 @@ void main() {
     expect(await future, isEmpty);
   });
 
-  test('resolveLink resolves target-less links and respects cancellation/errors', () async {
-    final DocumentLinkService service = DocumentLinkService();
-    final MonacoDocumentLink unresolved = _link(1, 1, 1, 3, tooltip: 'raw');
-    final _ResolvingProvider provider = _ResolvingProvider(
-      <MonacoDocumentLink>[unresolved],
-      resolver: (MonacoDocumentLink link, CancellationToken token) async =>
-          MonacoDocumentLink(
-            range: link.range,
-            target: 'https://resolved.example',
-            tooltip: link.tooltip,
-          ),
-    );
-    service.registry.register(
-      selector: const LanguageSelector.language('plain'),
-      provider: provider,
-    );
-
-    // A link that already has a target is not resolved.
-    final MonacoDocumentLink already = _link(1, 1, 1, 3, target: 'https://x');
-    expect(
-      await service.resolveLink(link: already, languageId: 'plain'),
-      same(already),
-    );
-    final MonacoDocumentLink? resolved = await service.resolveLink(
-      link: unresolved,
-      languageId: 'plain',
-    );
-    expect(resolved?.target, 'https://resolved.example');
-    expect(resolved?.tooltip, 'raw');
-
-    // No resolver for the language -> unresolved.
-    expect(
-      await service.resolveLink(link: unresolved, languageId: 'other'),
-      isNull,
-    );
-
-    // A throwing resolver is isolated.
-    final DocumentLinkService failing = DocumentLinkService();
-    failing.registry.register(
-      selector: const LanguageSelector.language('plain'),
-      provider: _ResolvingProvider(
+  test(
+    'resolveLink resolves target-less links and respects cancellation/errors',
+    () async {
+      final DocumentLinkService service = DocumentLinkService();
+      final MonacoDocumentLink unresolved = _link(1, 1, 1, 3, tooltip: 'raw');
+      final _ResolvingProvider provider = _ResolvingProvider(
         <MonacoDocumentLink>[unresolved],
-        resolver: (MonacoDocumentLink _, CancellationToken __) async =>
-            throw StateError('resolve failed'),
-      ),
-    );
-    expect(
-      await failing.resolveLink(link: unresolved, languageId: 'plain'),
-      isNull,
-    );
+        resolver: (MonacoDocumentLink link, CancellationToken token) async =>
+            MonacoDocumentLink(
+              range: link.range,
+              target: 'https://resolved.example',
+              tooltip: link.tooltip,
+            ),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('plain'),
+        provider: provider,
+      );
 
-    // Cancelled token -> no resolution.
-    final CancellationTokenSource cts = CancellationTokenSource()..cancel();
-    expect(
-      await service.resolveLink(
+      // A link that already has a target is not resolved.
+      final MonacoDocumentLink already = _link(1, 1, 1, 3, target: 'https://x');
+      expect(
+        await service.resolveLink(link: already, languageId: 'plain'),
+        same(already),
+      );
+      final MonacoDocumentLink? resolved = await service.resolveLink(
         link: unresolved,
         languageId: 'plain',
-        token: cts.token,
-      ),
-      isNull,
-    );
-  });
+      );
+      expect(resolved?.target, 'https://resolved.example');
+      expect(resolved?.tooltip, 'raw');
+
+      // No resolver for the language -> unresolved.
+      expect(
+        await service.resolveLink(link: unresolved, languageId: 'other'),
+        isNull,
+      );
+
+      // A throwing resolver is isolated.
+      final DocumentLinkService failing = DocumentLinkService();
+      failing.registry.register(
+        selector: const LanguageSelector.language('plain'),
+        provider: _ResolvingProvider(
+          <MonacoDocumentLink>[unresolved],
+          resolver: (MonacoDocumentLink _, CancellationToken __) async =>
+              throw StateError('resolve failed'),
+        ),
+      );
+      expect(
+        await failing.resolveLink(link: unresolved, languageId: 'plain'),
+        isNull,
+      );
+
+      // Cancelled token -> no resolution.
+      final CancellationTokenSource cts = CancellationTokenSource()..cancel();
+      expect(
+        await service.resolveLink(
+          link: unresolved,
+          languageId: 'plain',
+          token: cts.token,
+        ),
+        isNull,
+      );
+    },
+  );
 
   test('an empty provider set returns no links', () async {
     final DocumentLinkService service = DocumentLinkService();

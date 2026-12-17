@@ -10,7 +10,7 @@
    "src/vs/editor/test/common/model/textModelSearch.test.ts": "d2067f3081411d5bc37f5b41145863fd05bd63ba",
    "src/vs/editor/test/common/model/modelDecorations.test.ts": "f2ce54ae716a9643b30285c6eeaad5ebd35c76e9"
   },
-  "capturedAt": "2026-12-17T02:39:22.934Z",
+  "capturedAt": "2026-12-17T02:43:40.257Z",
   "sourceHarness": "src/vs/editor/test/common/testTextModel.ts (createTextModel)"
  },
  "valueCases": [
@@ -10398,6 +10398,94 @@
  "decorationDeltaMatrixCases": [
   {
    "name": "deltaDecorations 1",
+   "decorations": [
+    [
+     "a",
+     1,
+     1,
+     1,
+     2
+    ],
+    [
+     "b",
+     1,
+     1,
+     1,
+     15
+    ],
+    [
+     "c",
+     1,
+     1,
+     2,
+     1
+    ],
+    [
+     "d",
+     1,
+     1,
+     2,
+     24
+    ],
+    [
+     "e",
+     2,
+     1,
+     2,
+     24
+    ],
+    [
+     "f",
+     2,
+     1,
+     4,
+     16
+    ]
+   ],
+   "newDecorations": [
+    [
+     "x",
+     1,
+     1,
+     1,
+     2
+    ],
+    [
+     "b",
+     1,
+     1,
+     1,
+     15
+    ],
+    [
+     "c",
+     1,
+     1,
+     2,
+     1
+    ],
+    [
+     "d",
+     1,
+     1,
+     2,
+     24
+    ],
+    [
+     "e",
+     2,
+     1,
+     2,
+     21
+    ],
+    [
+     "f",
+     2,
+     17,
+     4,
+     16
+    ]
+   ],
    "initialIdsCount": 6,
    "initialCountAfter": 6,
    "initial": [
@@ -10517,6 +10605,73 @@
   },
   {
    "name": "deltaDecorations 2",
+   "decorations": [
+    [
+     "a",
+     1,
+     1,
+     1,
+     2
+    ],
+    [
+     "b",
+     1,
+     2,
+     1,
+     3
+    ],
+    [
+     "c",
+     1,
+     3,
+     1,
+     4
+    ],
+    [
+     "d",
+     1,
+     4,
+     1,
+     5
+    ],
+    [
+     "e",
+     1,
+     5,
+     1,
+     6
+    ]
+   ],
+   "newDecorations": [
+    [
+     "a",
+     1,
+     2,
+     1,
+     3
+    ],
+    [
+     "b",
+     1,
+     3,
+     1,
+     4
+    ],
+    [
+     "c",
+     1,
+     4,
+     1,
+     5
+    ],
+    [
+     "d",
+     1,
+     5,
+     1,
+     6
+    ]
+   ],
    "initialIdsCount": 5,
    "initialCountAfter": 5,
    "initial": [
@@ -10609,6 +10764,44 @@
   },
   {
    "name": "deltaDecorations 3",
+   "decorations": [
+    [
+     "a",
+     1,
+     1,
+     1,
+     2
+    ],
+    [
+     "b",
+     1,
+     2,
+     1,
+     3
+    ],
+    [
+     "c",
+     1,
+     3,
+     1,
+     4
+    ],
+    [
+     "d",
+     1,
+     4,
+     1,
+     5
+    ],
+    [
+     "e",
+     1,
+     5,
+     1,
+     6
+    ]
+   ],
+   "newDecorations": [],
    "initialIdsCount": 5,
    "initialCountAfter": 5,
    "initial": [

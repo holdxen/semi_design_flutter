@@ -216,4 +216,49 @@ void main() {
     );
     expect(DiffCollapseReveal.none, const DiffCollapseReveal());
   });
+
+  test('persistentCollapseControl keeps a fully revealed run as a band', () {
+    final DiffModel model = DiffModel.compute(
+      originalLines: <String>['a', for (int i = 1; i <= 38; i++) 'same$i', 'z'],
+      modifiedLines: <String>[
+        'a2',
+        for (int i = 1; i <= 38; i++) 'same$i',
+        'z2',
+      ],
+    );
+    final DiffRender collapsed = model.render(
+      theme: theme,
+      hideUnchangedRegions: true,
+      persistentCollapseControl: true,
+    );
+    expect(collapsed.collapsedBands, hasLength(1));
+    expect(collapsed.collapsedBands.single.fullyRevealed, isFalse);
+    expect(collapsed.collapsedBands.single.hiddenLineCount, 32);
+    expect(collapsed.rows, hasLength(9));
+
+    final DiffRender expanded = model.render(
+      theme: theme,
+      hideUnchangedRegions: true,
+      persistentCollapseControl: true,
+      expanded: <int>{collapsed.collapsedBands.single.expandId},
+    );
+    expect(expanded.rows, hasLength(40));
+    expect(expanded.collapsedBands, hasLength(1));
+    final DiffCollapsedBand control = expanded.collapsedBands.single;
+    expect(control.fullyRevealed, isTrue);
+    expect(control.hiddenLineCount, 0);
+    expect(control.displayRowIndex, 4);
+    expect(control.hiddenOriginalRange, LineRange(5, 5));
+    expect(control.hiddenModifiedRange, LineRange(5, 5));
+    expect(control.expandId, collapsed.collapsedBands.single.expandId);
+
+    // Without the persistent flag, a fully revealed run renders no band.
+    final DiffRender defaultExpanded = model.render(
+      theme: theme,
+      hideUnchangedRegions: true,
+      expanded: <int>{collapsed.collapsedBands.single.expandId},
+    );
+    expect(defaultExpanded.collapsedBands, isEmpty);
+    expect(defaultExpanded.rows, hasLength(40));
+  });
 }

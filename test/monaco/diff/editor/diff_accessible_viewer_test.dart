@@ -6,13 +6,8 @@
 // ordering and ARIA labels can be checked directly, next to the widget tests in
 // `semi_diff_editor_navigation_test.dart`.
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_accessible_viewer.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_view_model.dart';
-import 'package:semi_design_flutter/src/monaco/diff/line_range.dart';
-import 'package:semi_design_flutter/src/monaco/diff/range_mapping.dart';
 
 List<String> _lines(int count, {String prefix = 'line'}) => <String>[
   for (int i = 1; i <= count; i++) '$prefix $i',
@@ -35,7 +30,8 @@ List<String> _changed(
 List<DetailedLineRangeMapping> _changes(
   List<String> original,
   List<String> modified,
-) => DiffModel.compute(originalLines: original, modifiedLines: modified).changes;
+) =>
+    DiffModel.compute(originalLines: original, modifiedLines: modified).changes;
 
 String _summary(DiffAccessibleGroup group) => group.lines
     .map((DiffAccessibleElement e) {
@@ -53,31 +49,35 @@ String _summary(DiffAccessibleGroup group) => group.lines
     .join(' ');
 
 void main() {
-  test('groups adjacent changes within 2 * margin and keeps 3 context lines', () {
-    final List<String> original = _lines(10);
-    final List<String> modified = _changed(
-      _changed(original, start: 3, count: 1, prefix: 'm'),
-      start: 7,
-      count: 1,
-      prefix: 'n',
-    );
-    final List<DiffAccessibleGroup> groups = computeAccessibleDiffViewerGroups(
-      _changes(original, modified),
-      originalLineCount: 10,
-      modifiedLineCount: 10,
-    );
+  test(
+    'groups adjacent changes within 2 * margin and keeps 3 context lines',
+    () {
+      final List<String> original = _lines(10);
+      final List<String> modified = _changed(
+        _changed(original, start: 3, count: 1, prefix: 'm'),
+        start: 7,
+        count: 1,
+        prefix: 'n',
+      );
+      final List<DiffAccessibleGroup> groups =
+          computeAccessibleDiffViewerGroups(
+            _changes(original, modified),
+            originalLineCount: 10,
+            modifiedLineCount: 10,
+          );
 
-    // Gap between the changes is 7 - 4 = 3 < 2 * 3: one group covers both.
-    expect(groups, hasLength(1));
-    expect(groups.single.range.original, LineRange(3, 8));
-    expect(groups.single.range.modified, LineRange(3, 8));
-    expect(groups.single.changeIndexes, <int>[0, 1]);
-    // 3 context lines before / after, removed before added for each change.
-    expect(
-      _summary(groups.single),
-      'H =1/1 =2/2 -3 +3 =4/4 =5/5 =6/6 -7 +7 =8/8 =9/9 =10/10',
-    );
-  });
+      // Gap between the changes is 7 - 4 = 3 < 2 * 3: one group covers both.
+      expect(groups, hasLength(1));
+      expect(groups.single.range.original, LineRange(3, 8));
+      expect(groups.single.range.modified, LineRange(3, 8));
+      expect(groups.single.changeIndexes, <int>[0, 1]);
+      // 3 context lines before / after, removed before added for each change.
+      expect(
+        _summary(groups.single),
+        'H =1/1 =2/2 -3 +3 =4/4 =5/5 =6/6 -7 +7 =8/8 =9/9 =10/10',
+      );
+    },
+  );
 
   test('changes farther apart than 2 * margin form separate groups', () {
     final List<String> original = _lines(20);
@@ -96,40 +96,38 @@ void main() {
     expect(groups, hasLength(2));
     expect(groups[0].changeIndexes, <int>[0]);
     expect(groups[1].changeIndexes, <int>[1]);
-    expect(
-      _summary(groups[0]),
-      'H =1/1 -2 +2 =3/3 =4/4 =5/5',
-    );
+    expect(_summary(groups[0]), 'H =1/1 -2 +2 =3/3 =4/4 =5/5');
     expect(
       _summary(groups[1]),
       'H =12/12 =13/13 =14/14 -15 +15 =16/16 =17/17 =18/18',
     );
   });
 
-  test('a pure insertion emits removed-none, added lines and no deleted rows', () {
-    final List<String> original = _lines(3);
-    final List<String> modified = <String>[
-      'line 1',
-      'inserted a',
-      'inserted b',
-      'line 2',
-      'line 3',
-    ];
-    final List<DiffAccessibleGroup> groups = computeAccessibleDiffViewerGroups(
-      _changes(original, modified),
-      originalLineCount: 3,
-      modifiedLineCount: 5,
-    );
+  test(
+    'a pure insertion emits removed-none, added lines and no deleted rows',
+    () {
+      final List<String> original = _lines(3);
+      final List<String> modified = <String>[
+        'line 1',
+        'inserted a',
+        'inserted b',
+        'line 2',
+        'line 3',
+      ];
+      final List<DiffAccessibleGroup> groups =
+          computeAccessibleDiffViewerGroups(
+            _changes(original, modified),
+            originalLineCount: 3,
+            modifiedLineCount: 5,
+          );
 
-    expect(groups, hasLength(1));
-    expect(
-      _summary(groups.single),
-      'H =1/1 +2 +3 =2/4 =3/5',
-    );
-    // The group range keeps original and modified in their named order.
-    expect(groups.single.range.original, LineRange(2, 2));
-    expect(groups.single.range.modified, LineRange(2, 4));
-  });
+      expect(groups, hasLength(1));
+      expect(_summary(groups.single), 'H =1/1 +2 +3 =2/4 =3/5');
+      // The group range keeps original and modified in their named order.
+      expect(groups.single.range.original, LineRange(2, 2));
+      expect(groups.single.range.modified, LineRange(2, 4));
+    },
+  );
 
   test('a pure deletion emits deleted lines and no added rows', () {
     final List<String> original = <String>[
@@ -210,10 +208,7 @@ void main() {
 
     expect(deleted.ariaLabelFor(original, modified), '- old original line 1');
     expect(added.ariaLabelFor(original, modified), '+ new modified line 1');
-    expect(
-      unchanged.ariaLabelFor(original, modified),
-      'same unchanged line 3',
-    );
+    expect(unchanged.ariaLabelFor(original, modified), 'same unchanged line 3');
     expect(
       shifted.ariaLabelFor(original, modified),
       'same original line 2 modified line 3',

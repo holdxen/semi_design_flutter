@@ -47,8 +47,7 @@ class _SymbolProvider implements DocumentSymbolProvider {
 }
 
 DocumentSymbol _symbol(
-  String name,
-  {
+  String name, {
   required int line,
   String kind = 'function',
   int startColumn = 1,
@@ -59,7 +58,12 @@ DocumentSymbol _symbol(
 }) => DocumentSymbol(
   name: name,
   kind: kind,
-  range: Range(line, 1, endLine == 0 ? line : endLine, endColumn == 0 ? 20 : endColumn),
+  range: Range(
+    line,
+    1,
+    endLine == 0 ? line : endLine,
+    endColumn == 0 ? 20 : endColumn,
+  ),
   selectionRange: Range(line, startColumn, line, startColumn + name.length),
   tags: tags,
   children: children,
@@ -77,7 +81,13 @@ List<EditorDecoration> _lineDecorations(WidgetTester tester) {
       .toList();
 }
 
-Future<({MonacoEditorController controller, FocusNode focus, EditorScrollState scroll})>
+Future<
+  ({
+    MonacoEditorController controller,
+    FocusNode focus,
+    EditorScrollState scroll,
+  })
+>
 _pump(
   WidgetTester tester, {
   required String text,
@@ -115,14 +125,10 @@ _pump(
 }
 
 Future<void> _openOutline(WidgetTester tester) async {
-  await pressShortcut(
-    tester,
-    <LogicalKeyboardKey>[
-      LogicalKeyboardKey.controlLeft,
-      LogicalKeyboardKey.shiftLeft,
-    ],
-    command: LogicalKeyboardKey.keyO,
-  );
+  await pressShortcut(tester, <LogicalKeyboardKey>[
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.shiftLeft,
+  ], command: LogicalKeyboardKey.keyO);
   await tester.pump();
 }
 
@@ -133,16 +139,18 @@ Future<void> _filter(WidgetTester tester, String query) async {
 
 List<String> _visibleLabels(WidgetTester tester) {
   final List<String> labels = <String>[];
-  for (final Element element in find
-      .descendant(of: find.byKey(_pickerKey), matching: find.byType(Text))
-      .evaluate()) {
+  for (final Element element
+      in find
+          .descendant(of: find.byKey(_pickerKey), matching: find.byType(Text))
+          .evaluate()) {
     final String? data = (element.widget as Text).data;
     if (data != null) labels.add(data);
   }
   return labels;
 }
 
-const String _nestedText = 'class Foo {\n  void bar() {}\n  void baz() {}\n}\n\n\n\n}\nfunction topLevel() {}';
+const String _nestedText =
+    'class Foo {\n  void bar() {}\n  void baz() {}\n}\n\n\n\n}\nfunction topLevel() {}';
 
 List<DocumentSymbol> _nestedSymbols() => <DocumentSymbol>[
   _symbol(
@@ -160,47 +168,62 @@ List<DocumentSymbol> _nestedSymbols() => <DocumentSymbol>[
 ];
 
 void main() {
-  testWidgets('fuzzy subsequence filtering matches anywhere in the symbol name', (
-    WidgetTester tester,
-  ) async {
-    final ({MonacoEditorController controller, FocusNode focus, EditorScrollState scroll}) env =
-        await _pump(
-      tester,
-      text: 'aaa\nbbb\nccc\n',
-      symbols: <DocumentSymbol>[
-        _symbol('barFoo', line: 1),
-        _symbol('fooBar', line: 2),
-        _symbol('unrelated', line: 3),
-      ],
-    );
-    await _openOutline(tester);
-    expect(find.byKey(_pickerKey), findsOneWidget);
-    expect(_visibleLabels(tester), containsAll(<String>['barFoo', 'fooBar', 'unrelated']));
+  testWidgets(
+    'fuzzy subsequence filtering matches anywhere in the symbol name',
+    (WidgetTester tester) async {
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(
+        tester,
+        text: 'aaa\nbbb\nccc\n',
+        symbols: <DocumentSymbol>[
+          _symbol('barFoo', line: 1),
+          _symbol('fooBar', line: 2),
+          _symbol('unrelated', line: 3),
+        ],
+      );
+      await _openOutline(tester);
+      expect(find.byKey(_pickerKey), findsOneWidget);
+      expect(
+        _visibleLabels(tester),
+        containsAll(<String>['barFoo', 'fooBar', 'unrelated']),
+      );
 
-    // `oo` is not a prefix of `fooBar` and is not at a word start: upstream
-    // `scoreFuzzy2` matches it as a subsequence.
-    await _filter(tester, 'oo');
-    expect(_visibleLabels(tester), containsAll(<String>['barFoo', 'fooBar']));
-    expect(_visibleLabels(tester), isNot(contains('unrelated')));
+      // `oo` is not a prefix of `fooBar` and is not at a word start: upstream
+      // `scoreFuzzy2` matches it as a subsequence.
+      await _filter(tester, 'oo');
+      expect(_visibleLabels(tester), containsAll(<String>['barFoo', 'fooBar']));
+      expect(_visibleLabels(tester), isNot(contains('unrelated')));
 
-    // Results are sorted by score, not document order: `fooBar` beats
-    // `barFoo` for `foo`, so Enter navigates to line 2.
-    await _filter(tester, 'foo');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(env.controller.primarySelection, Selection.collapsed(const Position(2, 1)));
+      // Results are sorted by score, not document order: `fooBar` beats
+      // `barFoo` for `foo`, so Enter navigates to line 2.
+      await _filter(tester, 'foo');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(2, 1)),
+      );
 
-    // No match -> empty state (upstream "No matching editor symbols").
-    await _openOutline(tester);
-    await _filter(tester, 'zzz');
-    expect(find.byKey(_emptyKey), findsOneWidget);
-  });
+      // No match -> empty state (upstream "No matching editor symbols").
+      await _openOutline(tester);
+      await _filter(tester, 'zzz');
+      expect(find.byKey(_emptyKey), findsOneWidget);
+    },
+  );
 
   testWidgets('container query matches symbols by their container', (
     WidgetTester tester,
   ) async {
-    final ({MonacoEditorController controller, FocusNode focus, EditorScrollState scroll}) env =
-        await _pump(tester, text: _nestedText, symbols: _nestedSymbols());
+    final ({
+      MonacoEditorController controller,
+      FocusNode focus,
+      EditorScrollState scroll,
+    })
+    env = await _pump(tester, text: _nestedText, symbols: _nestedSymbols());
     await _openOutline(tester);
     // First query part matches the symbol name, remaining parts the container
     // (`symbolQuery` / `containerQuery` in upstream `doGetSymbolPicks`).
@@ -211,12 +234,19 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     // Symbol selection range starts at column 8 and is collapsed to the start.
-    expect(env.controller.primarySelection, Selection.collapsed(const Position(2, 8)));
+    expect(
+      env.controller.primarySelection,
+      Selection.collapsed(const Position(2, 8)),
+    );
   });
 
   testWidgets(':query filters by symbol kind', (WidgetTester tester) async {
-    final ({MonacoEditorController controller, FocusNode focus, EditorScrollState scroll}) env =
-        await _pump(tester, text: _nestedText, symbols: _nestedSymbols());
+    final ({
+      MonacoEditorController controller,
+      FocusNode focus,
+      EditorScrollState scroll,
+    })
+    env = await _pump(tester, text: _nestedText, symbols: _nestedSymbols());
     await _openOutline(tester);
     await _filter(tester, ':function');
     expect(_visibleLabels(tester), contains('topLevel'));
@@ -224,75 +254,95 @@ void main() {
     expect(_visibleLabels(tester), isNot(contains('Foo › bar')));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(env.controller.primarySelection, Selection.collapsed(const Position(9, 1)));
+    expect(
+      env.controller.primarySelection,
+      Selection.collapsed(const Position(9, 1)),
+    );
   });
 
-  testWidgets('the picker starts on the innermost symbol containing the cursor', (
-    WidgetTester tester,
-  ) async {
-    final ({MonacoEditorController controller, FocusNode focus, EditorScrollState scroll}) env =
-        await _pump(
-      tester,
-      text: _nestedText,
-      symbols: _nestedSymbols(),
-      caret: const Position(3, 10), // inside Foo › baz
-    );
-    await _openOutline(tester);
-    // Enter accepts the initial active item without any arrow key.
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(env.controller.primarySelection, Selection.collapsed(const Position(3, 8)));
-  });
+  testWidgets(
+    'the picker starts on the innermost symbol containing the cursor',
+    (WidgetTester tester) async {
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(
+        tester,
+        text: _nestedText,
+        symbols: _nestedSymbols(),
+        caret: const Position(3, 10), // inside Foo › baz
+      );
+      await _openOutline(tester);
+      // Enter accepts the initial active item without any arrow key.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(3, 8)),
+      );
+    },
+  );
 
-  testWidgets('the active symbol is previewed with a range highlight and revealed', (
-    WidgetTester tester,
-  ) async {
-    final String text = List<String>.generate(40, (int i) => 'line $i').join('\n');
-    final ({MonacoEditorController controller, FocusNode focus, EditorScrollState scroll}) env =
-        await _pump(
-      tester,
-      text: text,
-      symbols: <DocumentSymbol>[
-        _symbol('first', line: 30, endColumn: 10),
-        _symbol('second', line: 35, endColumn: 10),
-      ],
-    );
-    await _openOutline(tester);
-    // Opening previews the first symbol (line 30): the viewport scrolls and
-    // the whole range is highlighted.
-    expect(env.scroll.scrollTop, greaterThan(0));
-    expect(
-      _lineDecorations(tester).any(
-        (EditorDecoration d) => d.range == Range(30, 1, 30, 10),
-      ),
-      isTrue,
-    );
+  testWidgets(
+    'the active symbol is previewed with a range highlight and revealed',
+    (WidgetTester tester) async {
+      final String text = List<String>.generate(
+        40,
+        (int i) => 'line $i',
+      ).join('\n');
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(
+        tester,
+        text: text,
+        symbols: <DocumentSymbol>[
+          _symbol('first', line: 30, endColumn: 10),
+          _symbol('second', line: 35, endColumn: 10),
+        ],
+      );
+      await _openOutline(tester);
+      // Opening previews the first symbol (line 30): the viewport scrolls and
+      // the whole range is highlighted.
+      expect(env.scroll.scrollTop, greaterThan(0));
+      expect(
+        _lineDecorations(tester)
+            .any((EditorDecoration d) => d.range == Range(30, 1, 30, 10)),
+        isTrue,
+      );
 
-    final double firstScroll = env.scroll.scrollTop;
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump();
-    expect(
-      _lineDecorations(tester).any(
-        (EditorDecoration d) => d.range == Range(35, 1, 35, 10),
-      ),
-      isTrue,
-    );
-    expect(env.scroll.scrollTop, greaterThanOrEqualTo(firstScroll));
+      final double firstScroll = env.scroll.scrollTop;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(
+        _lineDecorations(tester)
+            .any((EditorDecoration d) => d.range == Range(35, 1, 35, 10)),
+        isTrue,
+      );
+      expect(env.scroll.scrollTop, greaterThanOrEqualTo(firstScroll));
 
-    // Escape closes and removes the preview decoration without navigating.
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    expect(find.byKey(_pickerKey), findsNothing);
-    expect(
-      _lineDecorations(tester).any(
-        (EditorDecoration d) =>
-            d.range == Range(30, 1, 30, 10) ||
-            d.range == Range(35, 1, 35, 10),
-      ),
-      isFalse,
-    );
-    expect(env.controller.primarySelection, Selection.collapsed(const Position(1, 1)));
-  });
+      // Escape closes and removes the preview decoration without navigating.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byKey(_pickerKey), findsNothing);
+      expect(
+        _lineDecorations(tester).any(
+          (EditorDecoration d) =>
+              d.range == Range(30, 1, 30, 10) ||
+              d.range == Range(35, 1, 35, 10),
+        ),
+        isFalse,
+      );
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(1, 1)),
+      );
+    },
+  );
 
   testWidgets('deprecated symbols are shown with strikethrough', (
     WidgetTester tester,
@@ -301,7 +351,11 @@ void main() {
       tester,
       text: 'oldFn\nnewFn\n',
       symbols: <DocumentSymbol>[
-        _symbol('oldFn', line: 1, tags: const <String>{documentSymbolTagDeprecated}),
+        _symbol(
+          'oldFn',
+          line: 1,
+          tags: const <String>{documentSymbolTagDeprecated},
+        ),
         _symbol('newFn', line: 2),
       ],
     );
@@ -316,18 +370,30 @@ void main() {
     expect(newText.style?.decoration, isNot(TextDecoration.lineThrough));
   });
 
-  testWidgets('empty symbol list shows the empty state and Enter does nothing', (
-    WidgetTester tester,
-  ) async {
-    final ({MonacoEditorController controller, FocusNode focus, EditorScrollState scroll}) env =
-        await _pump(tester, text: 'abc\n', symbols: const <DocumentSymbol>[]);
-    await _openOutline(tester);
-    expect(find.byKey(_pickerKey), findsOneWidget);
-    expect(find.byKey(_emptyKey), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    // No symbol => the picker stays open and the caret does not move.
-    expect(find.byKey(_pickerKey), findsOneWidget);
-    expect(env.controller.primarySelection, Selection.collapsed(const Position(1, 1)));
-  });
+  testWidgets(
+    'empty symbol list shows the empty state and Enter does nothing',
+    (WidgetTester tester) async {
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(
+        tester,
+        text: 'abc\n',
+        symbols: const <DocumentSymbol>[],
+      );
+      await _openOutline(tester);
+      expect(find.byKey(_pickerKey), findsOneWidget);
+      expect(find.byKey(_emptyKey), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      // No symbol => the picker stays open and the caret does not move.
+      expect(find.byKey(_pickerKey), findsOneWidget);
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(1, 1)),
+      );
+    },
+  );
 }

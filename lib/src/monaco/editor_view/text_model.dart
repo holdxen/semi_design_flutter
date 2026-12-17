@@ -80,8 +80,13 @@ export '../textbuffer/decorations.dart'
     show
         DecorationChangeAccessor,
         DecorationSpec,
+        MinimapPosition,
         ModelDecoration,
-        ModelDecorationsChangedEvent;
+        ModelDecorationInjectedTextOptions,
+        ModelDecorationMinimapOptions,
+        ModelDecorationOverviewRulerOptions,
+        ModelDecorationsChangedEvent,
+        OverviewRulerLane;
 export '../textbuffer/interval_tree.dart' show DecorationOptionsLike;
 export '../textbuffer/piece_tree_types.dart' show EndOfLineSequence;
 

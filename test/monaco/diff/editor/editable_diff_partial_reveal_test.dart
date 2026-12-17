@@ -968,9 +968,7 @@ void main() {
       (bandBox.decoration as BoxDecoration).color,
       const Color(0xFF010203),
     );
-    final Text label = tester.widget<Text>(
-      find.text('32 hidden lines').first,
-    );
+    final Text label = tester.widget<Text>(find.text('32 hidden lines').first);
     expect(label.style?.color, const Color(0xFF040506));
     // The pane divider and the hunk bar border share the same diff palette.
     expect(

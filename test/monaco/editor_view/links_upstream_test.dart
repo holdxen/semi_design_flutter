@@ -29,19 +29,15 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 import 'upstream_feature_support.dart';
 
 class _LinkProvider implements DocumentLinkProvider {
-  _LinkProvider(this.links, {this.onProvide});
+  _LinkProvider(this.links);
 
   final List<MonacoDocumentLink> links;
-  final Future<void> Function(CancellationToken token)? onProvide;
 
   @override
   Future<List<MonacoDocumentLink>?> provideDocumentLinks(
     Document model,
     CancellationToken token,
-  ) async {
-    if (onProvide != null) await onProvide!(token);
-    return links;
-  }
+  ) async => links;
 }
 
 class _FailingLinkProvider implements DocumentLinkProvider {
@@ -52,7 +48,8 @@ class _FailingLinkProvider implements DocumentLinkProvider {
   ) async => throw StateError('no links for you');
 }
 
-class _ResolvingLinkProvider implements DocumentLinkProvider, DocumentLinkResolver {
+class _ResolvingLinkProvider
+    implements DocumentLinkProvider, DocumentLinkResolver {
   _ResolvingLinkProvider(this.links, this.resolver);
 
   final List<MonacoDocumentLink> links;
@@ -77,9 +74,7 @@ class _DefinitionProvider implements DefinitionProvider {
     Document model,
     Position position,
     CancellationToken token,
-  ) async => <MonacoLocation>[
-    MonacoLocation(range: Range(2, 1, 2, 4)),
-  ];
+  ) async => <MonacoLocation>[MonacoLocation(range: Range(2, 1, 2, 4))];
 }
 
 List<EditorDecoration> _decorations(WidgetTester tester) {
@@ -106,9 +101,7 @@ List<EditorDecoration> _linkHighlightDecorations(WidgetTester tester) =>
 
 List<EditorDecoration> _underlines(WidgetTester tester) =>
     _decorations(tester)
-        .where(
-          (EditorDecoration d) => d.kind == EditorDecorationKind.underline,
-        )
+        .where((EditorDecoration d) => d.kind == EditorDecorationKind.underline)
         .toList();
 
 Future<({MonacoEditorController controller, FocusNode focus})> _pump(
@@ -146,9 +139,14 @@ Future<void> _waitLinks(WidgetTester tester) async {
   await tester.pump();
 }
 
-Future<void> _ctrlClick(WidgetTester tester, Offset position, {bool meta = false}) async {
-  final LogicalKeyboardKey modifier =
-      meta ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
+Future<void> _ctrlClick(
+  WidgetTester tester,
+  Offset position, {
+  bool meta = false,
+}) async {
+  final LogicalKeyboardKey modifier = meta
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
   await tester.sendKeyDownEvent(modifier);
   await tester.tapAt(position);
   await tester.sendKeyUpEvent(modifier);
@@ -157,67 +155,74 @@ Future<void> _ctrlClick(WidgetTester tester, Offset position, {bool meta = false
 }
 
 void main() {
-  testWidgets('links are underlined and hover highlights the hovered link only', (
-    WidgetTester tester,
-  ) async {
-    final DocumentLinkService service = DocumentLinkService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _LinkProvider(<MonacoDocumentLink>[
-        MonacoDocumentLink(
-          range: Range(1, 2, 1, 4),
-          target: 'https://example.com',
-          tooltip: 'Open example',
+  testWidgets(
+    'links are underlined and hover highlights the hovered link only',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          MonacoDocumentLink(
+            range: Range(1, 2, 1, 4),
+            target: 'https://example.com',
+            tooltip: 'Open example',
+          ),
+          MonacoDocumentLink(
+            range: Range(1, 7, 1, 9),
+            target: 'https://second.example',
+          ),
+        ]),
+      );
+      await _pump(tester, linkService: service);
+      await _waitLinks(tester);
+
+      // Both links are underlined before any hover.
+      expect(_underlines(tester), hasLength(2));
+      expect(_linkHighlightDecorations(tester), isEmpty);
+
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+      final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
+      // Column 2..3 of the first link (range 1,2-1,4).
+      await tester.sendEventToBinding(
+        pointer.hover(
+          origin +
+              Offset(view.metrics.charWidth * 1.5, view.metrics.lineHeight / 2),
         ),
-        MonacoDocumentLink(
-          range: Range(1, 7, 1, 9),
-          target: 'https://second.example',
+      );
+      await tester.pump();
+      // Exactly one inline highlight, spanning the hovered link's range.
+      final List<EditorDecoration> active = _linkHighlightDecorations(tester);
+      expect(active, hasLength(1));
+      expect(active.single.range, Range(1, 2, 1, 4));
+      expect(
+        find.byKey(const ValueKey<String>('monaco-link-tooltip')),
+        findsOneWidget,
+      );
+      expect(find.text('Open example'), findsOneWidget);
+
+      // Moving to the second link moves the highlight and drops the tooltip.
+      await tester.sendEventToBinding(
+        pointer.hover(
+          origin +
+              Offset(view.metrics.charWidth * 7.5, view.metrics.lineHeight / 2),
         ),
-      ]),
-    );
-    await _pump(tester, linkService: service);
-    await _waitLinks(tester);
+      );
+      await tester.pump();
+      expect(_linkHighlightDecorations(tester).single.range, Range(1, 7, 1, 9));
+      expect(
+        find.byKey(const ValueKey<String>('monaco-link-tooltip')),
+        findsNothing,
+      );
 
-    // Both links are underlined before any hover.
-    expect(_underlines(tester), hasLength(2));
-    expect(_linkHighlightDecorations(tester), isEmpty);
-
-    final MonacoEditorView view = tester.widget<MonacoEditorView>(
-      find.byType(MonacoEditorView),
-    );
-    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
-    final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
-    // Column 2..3 of the first link (range 1,2-1,4).
-    await tester.sendEventToBinding(
-      pointer.hover(origin + Offset(view.metrics.charWidth * 1.5, view.metrics.lineHeight / 2)),
-    );
-    await tester.pump();
-    // Exactly one inline highlight, spanning the hovered link's range.
-    final List<EditorDecoration> active = _linkHighlightDecorations(tester);
-    expect(active, hasLength(1));
-    expect(active.single.range, Range(1, 2, 1, 4));
-    expect(
-      find.byKey(const ValueKey<String>('monaco-link-tooltip')),
-      findsOneWidget,
-    );
-    expect(find.text('Open example'), findsOneWidget);
-
-    // Moving to the second link moves the highlight and drops the tooltip.
-    await tester.sendEventToBinding(
-      pointer.hover(origin + Offset(view.metrics.charWidth * 7.5, view.metrics.lineHeight / 2)),
-    );
-    await tester.pump();
-    expect(_linkHighlightDecorations(tester).single.range, Range(1, 7, 1, 9));
-    expect(
-      find.byKey(const ValueKey<String>('monaco-link-tooltip')),
-      findsNothing,
-    );
-
-    // Leaving the text clears the highlight.
-    await tester.sendEventToBinding(pointer.hover(const Offset(1, 500)));
-    await tester.pump();
-    expect(_linkHighlightDecorations(tester), isEmpty);
-  });
+      // Leaving the text clears the highlight.
+      await tester.sendEventToBinding(pointer.hover(const Offset(1, 500)));
+      await tester.pump();
+      expect(_linkHighlightDecorations(tester), isEmpty);
+    },
+  );
 
   testWidgets('Ctrl+click and Cmd+click open the link target', (
     WidgetTester tester,
@@ -239,7 +244,9 @@ void main() {
     final MonacoEditorView view = tester.widget<MonacoEditorView>(
       find.byType(MonacoEditorView),
     );
-    final Offset target = origin + Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2);
+    final Offset target =
+        origin +
+        Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2);
 
     await _ctrlClick(tester, target);
     expect(opened, <String>['https://example.com']);
@@ -248,37 +255,39 @@ void main() {
     expect(opened, <String>['https://example.com', 'https://example.com']);
   });
 
-  testWidgets('a target-less link is resolved through the provider before opening', (
-    WidgetTester tester,
-  ) async {
-    final DocumentLinkService service = DocumentLinkService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _ResolvingLinkProvider(
-        <MonacoDocumentLink>[
-          MonacoDocumentLink(range: Range(1, 1, 1, 10), tooltip: 'raw'),
-        ],
-        (MonacoDocumentLink link) async => MonacoDocumentLink(
-          range: link.range,
-          target: 'https://resolved.example',
-          tooltip: link.tooltip,
+  testWidgets(
+    'a target-less link is resolved through the provider before opening',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _ResolvingLinkProvider(
+          <MonacoDocumentLink>[
+            MonacoDocumentLink(range: Range(1, 1, 1, 10), tooltip: 'raw'),
+          ],
+          (MonacoDocumentLink link) async => MonacoDocumentLink(
+            range: link.range,
+            target: 'https://resolved.example',
+            tooltip: link.tooltip,
+          ),
         ),
-      ),
-    );
-    final List<String> opened = <String>[];
-    await _pump(tester, linkService: service, onOpenLink: opened.add);
-    await _waitLinks(tester);
-    final MonacoEditorView view = tester.widget<MonacoEditorView>(
-      find.byType(MonacoEditorView),
-    );
-    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
-    await _ctrlClick(
-      tester,
-      origin + Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2),
-    );
-    await tester.pump();
-    expect(opened, <String>['https://resolved.example']);
-  });
+      );
+      final List<String> opened = <String>[];
+      await _pump(tester, linkService: service, onOpenLink: opened.add);
+      await _waitLinks(tester);
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+      await _ctrlClick(
+        tester,
+        origin +
+            Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2),
+      );
+      await tester.pump();
+      expect(opened, <String>['https://resolved.example']);
+    },
+  );
 
   testWidgets(
     'an unresolved link does not open and does not fall through to Go to Definition',
@@ -298,11 +307,11 @@ void main() {
       final List<String> opened = <String>[];
       final ({MonacoEditorController controller, FocusNode focus}) env =
           await _pump(
-        tester,
-        linkService: service,
-        onOpenLink: opened.add,
-        definitionService: definition,
-      );
+            tester,
+            linkService: service,
+            onOpenLink: opened.add,
+            definitionService: definition,
+          );
       await _waitLinks(tester);
       final MonacoEditorView view = tester.widget<MonacoEditorView>(
         find.byType(MonacoEditorView),
@@ -310,7 +319,8 @@ void main() {
       final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
       await _ctrlClick(
         tester,
-        origin + Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2),
+        origin +
+            Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2),
       );
       await tester.pump(const Duration(milliseconds: 20));
       expect(opened, isEmpty);
@@ -327,78 +337,81 @@ void main() {
     },
   );
 
-  testWidgets('Ctrl+click outside every link keeps the Go to Definition fallback', (
-    WidgetTester tester,
-  ) async {
-    final DocumentLinkService service = DocumentLinkService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _LinkProvider(<MonacoDocumentLink>[
-        MonacoDocumentLink(range: Range(1, 1, 1, 3), target: 'https://a'),
-      ]),
-    );
-    final DefinitionService definition = DefinitionService();
-    definition.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _DefinitionProvider(),
-    );
-    final ({MonacoEditorController controller, FocusNode focus}) env =
-        await _pump(
-      tester,
-      text: 'foo\nbar',
-      linkService: service,
-      definitionService: definition,
-    );
-    await _waitLinks(tester);
-    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
-    await _ctrlClick(tester, origin + const Offset(40, 10));
-    await tester.pump(const Duration(milliseconds: 20));
-    expect(env.controller.primarySelection, Selection(2, 1, 2, 4));
-  });
+  testWidgets(
+    'Ctrl+click outside every link keeps the Go to Definition fallback',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          MonacoDocumentLink(range: Range(1, 1, 1, 3), target: 'https://a'),
+        ]),
+      );
+      final DefinitionService definition = DefinitionService();
+      definition.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _DefinitionProvider(),
+      );
+      final ({MonacoEditorController controller, FocusNode focus}) env =
+          await _pump(
+            tester,
+            text: 'foo\nbar',
+            linkService: service,
+            definitionService: definition,
+          );
+      await _waitLinks(tester);
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+      await _ctrlClick(tester, origin + const Offset(40, 10));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(env.controller.primarySelection, Selection(2, 1, 2, 4));
+    },
+  );
 
-  testWidgets('editor.links: false hides link decorations and disables opening', (
-    WidgetTester tester,
-  ) async {
-    final DocumentLinkService service = DocumentLinkService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _LinkProvider(<MonacoDocumentLink>[
-        MonacoDocumentLink(
-          range: Range(1, 1, 1, 10),
-          target: 'https://example.com',
-        ),
-      ]),
-    );
-    final List<String> opened = <String>[];
-    final ({MonacoEditorController controller, FocusNode focus}) env =
-        await _pump(tester, linkService: service, onOpenLink: opened.add);
-    await _waitLinks(tester);
-    expect(_underlines(tester), isNotEmpty);
+  testWidgets(
+    'editor.links: false hides link decorations and disables opening',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          MonacoDocumentLink(
+            range: Range(1, 1, 1, 10),
+            target: 'https://example.com',
+          ),
+        ]),
+      );
+      final List<String> opened = <String>[];
+      final ({MonacoEditorController controller, FocusNode focus}) env =
+          await _pump(tester, linkService: service, onOpenLink: opened.add);
+      await _waitLinks(tester);
+      expect(_underlines(tester), isNotEmpty);
 
-    // Turn `editor.links` off at runtime: the widget recomputes and drops the
-    // links (upstream `onDidChangeConfiguration` -> updateDecorations([])).
-    env.controller.options = env.controller.options.copyWith(links: false);
-    await tester.pump();
-    await _waitLinks(tester);
-    expect(_underlines(tester), isEmpty);
-    expect(_linkHighlightDecorations(tester), isEmpty);
+      // Turn `editor.links` off at runtime: the widget recomputes and drops the
+      // links (upstream `onDidChangeConfiguration` -> updateDecorations([])).
+      env.controller.options = env.controller.options.copyWith(links: false);
+      await tester.pump();
+      await _waitLinks(tester);
+      expect(_underlines(tester), isEmpty);
+      expect(_linkHighlightDecorations(tester), isEmpty);
 
-    final MonacoEditorView view = tester.widget<MonacoEditorView>(
-      find.byType(MonacoEditorView),
-    );
-    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
-    await _ctrlClick(
-      tester,
-      origin + Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2),
-    );
-    expect(opened, isEmpty);
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+      await _ctrlClick(
+        tester,
+        origin +
+            Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2),
+      );
+      expect(opened, isEmpty);
 
-    // Re-enabling recomputes the links.
-    env.controller.options = env.controller.options.copyWith(links: true);
-    await tester.pump();
-    await _waitLinks(tester);
-    expect(_underlines(tester), isNotEmpty);
-  });
+      // Re-enabling recomputes the links.
+      env.controller.options = env.controller.options.copyWith(links: true);
+      await tester.pump();
+      await _waitLinks(tester);
+      expect(_underlines(tester), isNotEmpty);
+    },
+  );
 
   testWidgets('provider changes and language changes recompute links', (
     WidgetTester tester,

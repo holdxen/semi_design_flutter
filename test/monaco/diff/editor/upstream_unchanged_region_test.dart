@@ -72,16 +72,18 @@ void main() {
     clearFontMeasurementCache();
     // Wider than the default 800px test surface so the diff stays above
     // `renderSideBySideInlineBreakpoint` (900) and renders side by side.
-    final TestFlutterView view =
-        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
-            .first as TestFlutterView;
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
     view.physicalSize = const Size(1200, 800);
     view.devicePixelRatio = 1.0;
   });
   tearDown(() {
-    final TestFlutterView view =
-        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
-            .first as TestFlutterView;
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
     view.resetPhysicalSize();
     view.resetDevicePixelRatio();
     clearFontMeasurementCache();
@@ -122,10 +124,7 @@ void main() {
       ),
     );
     // Change covers rows 49..58; unchanged rows 0..48 and 59..99.
-    expect(
-      _bandRanges(model),
-      '[1,47) - [1,47), [63,101) - [63,101)',
-    );
+    expect(_bandRanges(model), '[1,47) - [1,47), [63,101) - [63,101)');
     // 46 hidden rows before + 13 visible rows + 38 hidden rows + 3 context
     // rows => 18 display rows with two bands.
     final DiffRender render = model.render(
@@ -150,10 +149,7 @@ void main() {
       originalLines: _lines(100),
       modifiedLines: modified,
     );
-    expect(
-      _bandRanges(model),
-      '[1,96) - [1,96)',
-    );
+    expect(_bandRanges(model), '[1,96) - [1,96)');
     final DiffRender render = model.render(
       theme: SemiDiffTheme.light,
       hideUnchangedRegions: true,

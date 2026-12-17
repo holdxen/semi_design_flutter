@@ -117,9 +117,7 @@ class GotoLineParser {
       return GotoLineResult(label: '输入要转到的行号（1 至 $maxLine）。');
     }
     // Negative line numbers count from the end; clip to the valid range.
-    int lineNumber = parsedLine >= 0
-        ? parsedLine
-        : (maxLine + 1) + parsedLine;
+    int lineNumber = parsedLine >= 0 ? parsedLine : (maxLine + 1) + parsedLine;
     lineNumber = lineNumber.clamp(1, maxLine);
 
     final String lineContent = model.getLineContent(lineNumber);
@@ -143,9 +141,7 @@ class GotoLineParser {
             : '按 Enter 转到第 $lineNumber 行，或输入列号（1 至 $maxColumn）。',
       );
     }
-    int column = parsedColumn >= 0
-        ? parsedColumn
-        : maxColumn + parsedColumn;
+    int column = parsedColumn >= 0 ? parsedColumn : maxColumn + parsedColumn;
     column = column.clamp(1, maxColumn);
     final int realColumn = columnFromVisibleColumn(
       lineContent,

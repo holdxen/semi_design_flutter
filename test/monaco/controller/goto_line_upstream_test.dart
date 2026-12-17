@@ -14,11 +14,8 @@ Document _document() =>
 
 Document _tabDocument() => Document.create('\tline 1\n\t\tline 2\n\tline 3');
 
-GotoLineResult _parse(
-  Document model,
-  String input, {
-  bool zeroBased = false,
-}) => GotoLineParser.parse(model, input, useZeroBasedOffset: zeroBased);
+GotoLineResult _parse(Document model, String input, {bool zeroBased = false}) =>
+    GotoLineParser.parse(model, input, useZeroBasedOffset: zeroBased);
 
 void _runTest(
   String input,
@@ -145,24 +142,12 @@ void main() {
 
   test('prompts mention the target position or the valid range', () {
     final Document model = _document();
-    expect(
-      _parse(model, '2:3').label,
-      '按 Enter 转到第 2 行第 3 列。',
-    );
-    expect(
-      _parse(model, '2').label,
-      '按 Enter 转到第 2 行，或输入冒号添加列号。',
-    );
+    expect(_parse(model, '2:3').label, '按 Enter 转到第 2 行第 3 列。');
+    expect(_parse(model, '2').label, '按 Enter 转到第 2 行，或输入冒号添加列号。');
     expect(_parse(model, '').label, '输入要转到的行号（1 至 5）。');
-    expect(
-      _parse(model, '2:').label,
-      '按 Enter 转到第 2 行，或输入列号（1 至 7）。',
-    );
+    expect(_parse(model, '2:').label, '按 Enter 转到第 2 行，或输入列号（1 至 7）。');
     expect(_parse(model, ':').label, '输入要转到的字符位置（1 至 34）。');
-    expect(
-      _parse(model, ':', zeroBased: true).label,
-      '输入要转到的字符位置（0 至 33）。',
-    );
+    expect(_parse(model, ':', zeroBased: true).label, '输入要转到的字符位置（0 至 33）。');
   });
 
   test('offset mode uses one-based offsets and clamps at both ends', () {

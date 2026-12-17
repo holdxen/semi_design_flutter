@@ -852,7 +852,12 @@ List<IntervalNode> _search(
       continue;
     }
 
-    if ((filterOwnerId == 0 || node.ownerId == filterOwnerId) &&
+    // 1:1 with Upstream: a non-zero `filterOwnerId` only excludes nodes that
+    // belong to a *different* non-zero owner; owner-less (0) decorations are
+    // treated as global and stay visible in owner-scoped queries.
+    if ((filterOwnerId == 0 ||
+            node.ownerId == 0 ||
+            node.ownerId == filterOwnerId) &&
         (!filterOutValidation || !getNodeIsForValidation(node)) &&
         (!filterFontDecorations || !getNodeAffectsFont(node)) &&
         (!onlyMarginDecorations || getNodeIsInGlyphMargin(node))) {
@@ -921,7 +926,9 @@ List<IntervalNode> _intervalSearch(
 
     final int nodeEnd = delta + node.end;
     if (nodeEnd >= intervalStart &&
-        (filterOwnerId == 0 || node.ownerId == filterOwnerId) &&
+        (filterOwnerId == 0 ||
+            node.ownerId == 0 ||
+            node.ownerId == filterOwnerId) &&
         (!filterOutValidation || !getNodeIsForValidation(node)) &&
         (!filterFontDecorations || !getNodeAffectsFont(node)) &&
         (!onlyMarginDecorations || getNodeIsInGlyphMargin(node))) {

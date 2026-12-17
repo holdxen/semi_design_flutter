@@ -254,9 +254,7 @@ List<DiffAccessibleGroup> computeAccessibleDiffViewerGroups(
           group.first.modified.join(group.last.modified),
         ),
         lines: lines,
-        changeIndexes: <int>[
-          for (int i = groupStart; i < groupEnd; i++) i,
-        ],
+        changeIndexes: <int>[for (int i = groupStart; i < groupEnd; i++) i],
       ),
     );
     groupStart = groupEnd;
@@ -280,7 +278,6 @@ class DiffAccessibleViewer extends StatefulWidget {
     required this.onNextGroup,
     required this.onClose,
     required this.onRevealElement,
-    required this.onSelectElement,
   });
 
   final List<DiffAccessibleGroup> groups;
@@ -300,8 +297,6 @@ class DiffAccessibleViewer extends StatefulWidget {
   /// Enter/Space (or a tap) activates a row: the editor reveals it and the
   /// viewer closes.
   final void Function(DiffAccessibleElement element) onRevealElement;
-
-  final ValueChanged<int> onSelectElement;
 
   @override
   State<DiffAccessibleViewer> createState() => _DiffAccessibleViewerState();
@@ -339,7 +334,12 @@ class _DiffAccessibleViewerState extends State<DiffAccessibleViewer> {
     return '$count lines changed';
   }
 
-  Widget _action(String key, String label, String semanticLabel, VoidCallback onTap) {
+  Widget _action(
+    String key,
+    String label,
+    String semanticLabel,
+    VoidCallback onTap,
+  ) {
     final TextStyle style = TextStyle(
       color: widget.theme.colors.foreground,
       fontSize: 12,
@@ -387,11 +387,14 @@ class _DiffAccessibleViewerState extends State<DiffAccessibleViewer> {
           '${_ariaLines(modified.length)}';
       return Semantics(
         label: label,
+        excludeSemantics: true,
         selected: selected,
         child: GestureDetector(
           key: ValueKey<String>('diff-review-row-$index'),
           behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onSelectElement(index),
+          // Header rows close the viewer without scrolling (upstream
+          // `modifiedReveal(undefined)`).
+          onTap: () => widget.onRevealElement(element),
           child: Container(
             height: _rowHeight,
             alignment: Alignment.centerLeft,
@@ -426,12 +429,12 @@ class _DiffAccessibleViewerState extends State<DiffAccessibleViewer> {
       widget.modifiedLines,
     );
     final String originalNumber = element.originalLineNumber?.toString() ?? '';
-    final String modifiedNumber =
-        element.modifiedLineNumber?.toString() ?? '';
+    final String modifiedNumber = element.modifiedLineNumber?.toString() ?? '';
 
     return Semantics(
       button: true,
       label: aria,
+      excludeSemantics: true,
       selected: selected,
       child: GestureDetector(
         key: ValueKey<String>('diff-review-row-$index'),
@@ -491,13 +494,12 @@ class _DiffAccessibleViewerState extends State<DiffAccessibleViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final DiffAccessibleGroup? group = widget.groupIndex >= 0 &&
-            widget.groupIndex < widget.groups.length
+    final DiffAccessibleGroup? group =
+        widget.groupIndex >= 0 && widget.groupIndex < widget.groups.length
         ? widget.groups[widget.groupIndex]
         : null;
     return Semantics(
-      label:
-          'Accessible Diff Viewer. Use arrow up and down to navigate.',
+      label: 'Accessible Diff Viewer. Use arrow up and down to navigate.',
       explicitChildNodes: true,
       child: ColoredBox(
         color: widget.theme.colors.background,

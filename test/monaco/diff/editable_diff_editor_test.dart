@@ -543,4 +543,67 @@ void main() {
     expect(original.primarySelection.getPosition(), const Position(2, 1));
     expect(modified.primarySelection.getPosition(), const Position(1, 1));
   });
+
+  testWidgets('HC themes outline changed lines in EditableDiff', (
+    WidgetTester tester,
+  ) async {
+    Future<void> pump(SemiCodeTheme theme) async {
+      final MonacoEditorController original = MonacoEditorController(
+        text: 'foo bar',
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: 'foo baz',
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 600,
+            height: 300,
+            child: EditableDiffEditor(
+              originalController: original,
+              modifiedController: modified,
+              theme: theme,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    List<SemiCodeEditor> editors() =>
+        tester.widgetList<SemiCodeEditor>(find.byType(SemiCodeEditor)).toList();
+
+    List<EditorDecoration> borders(SemiCodeEditor editor) => editor.decorations
+        .where(
+          (EditorDecoration d) => d.kind == EditorDecorationKind.bracketMatch,
+        )
+        .toList();
+
+    // vs: no text-border colours, only the line tints.
+    await pump(SemiCodeTheme.vs);
+    expect(borders(editors()[0]), isEmpty);
+    expect(borders(editors()[1]), isEmpty);
+
+    // hc-black: removed/inserted text borders around changed lines.
+    await pump(SemiCodeTheme.hcBlack);
+    final List<EditorDecoration> originalBorders = borders(editors()[0]);
+    final List<EditorDecoration> modifiedBorders = borders(editors()[1]);
+    expect(originalBorders, isNotEmpty);
+    expect(modifiedBorders, isNotEmpty);
+    expect(
+      originalBorders.every(
+        (EditorDecoration d) => d.borderColor == const Color(0xFFFF008F),
+      ),
+      isTrue,
+    );
+    expect(
+      modifiedBorders.every(
+        (EditorDecoration d) => d.borderColor == const Color(0xFF33FF2E),
+      ),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

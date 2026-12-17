@@ -132,8 +132,9 @@ class SemiDiffTheme {
   /// Resolves the palette from [theme]'s `diffEditor.*` color ids, falling
   /// back to the built-in light/dark values when the theme does not carry them.
   static SemiDiffTheme of(SemiCodeTheme theme) {
-    final SemiDiffTheme base =
-        theme.colors.background.computeLuminance() < 0.5 ? dark : light;
+    final SemiDiffTheme base = theme.colors.background.computeLuminance() < 0.5
+        ? dark
+        : light;
     Color c(String key, Color fallback) => theme.color(key, fallback: fallback);
     final Color insertedText = c(
       'diffEditor.insertedTextBackground',
@@ -145,9 +146,8 @@ class SemiDiffTheme {
     );
     // `Color.transparent(factor)` in upstream multiplies alpha by `factor`; the
     // overview ruler falls back to the text background colour doubled.
-    Color doubledAlpha(Color color) => color.withValues(
-      alpha: (color.a * 2).clamp(0.0, 1.0).toDouble(),
-    );
+    Color doubledAlpha(Color color) =>
+        color.withValues(alpha: (color.a * 2).clamp(0.0, 1.0).toDouble());
     return SemiDiffTheme(
       insertedLine: c('diffEditor.insertedLineBackground', base.insertedLine),
       removedLine: c('diffEditor.removedLineBackground', base.removedLine),
@@ -183,7 +183,10 @@ class SemiDiffTheme {
       // concrete colours for `hc-black` / `hc-light`. The built-in HC palettes
       // carry the keys in `themeColors`; every other theme falls back to
       // "no outline" so ordinary light/dark diffs stay borderless.
-      insertedTextBorder: _optionalColor(theme, 'diffEditor.insertedTextBorder'),
+      insertedTextBorder: _optionalColor(
+        theme,
+        'diffEditor.insertedTextBorder',
+      ),
       removedTextBorder: _optionalColor(theme, 'diffEditor.removedTextBorder'),
     );
   }
