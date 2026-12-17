@@ -462,7 +462,7 @@ class CssDiagnosticsBinding {
     if (_bindings.containsKey(model)) return;
     final _CssDocumentBinding binding = _CssDocumentBinding(model);
     _bindings[model] = binding;
-    binding.listener = () => _schedule(model);
+    binding.listener = (DocumentContentChangedEvent event) => _schedule(model);
     model.addContentListener(binding.listener!);
     if (validateOnAttach) {
       publisher.validate(model);
@@ -511,5 +511,5 @@ class _CssDocumentBinding {
 
   final Document model;
   Timer? timer;
-  void Function()? listener;
+  void Function(DocumentContentChangedEvent event)? listener;
 }

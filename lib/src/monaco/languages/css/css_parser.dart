@@ -24,6 +24,8 @@
 //
 // Pure Dart: only offsets, `CssTextDocument`, and local AST types.
 
+import 'dart:math' as math;
+
 import 'css_diagnostics.dart';
 import 'css_scanner.dart';
 import 'css_text_document.dart';
@@ -446,14 +448,6 @@ class CssParser {
     return token;
   }
 
-  bool _accept(CssTokenType type) {
-    if (_current.type == type) {
-      _advance();
-      return true;
-    }
-    return false;
-  }
-
   void _emitError(String code, CssToken token, {String? message}) {
     if (_errorTokens.contains(token.start)) return;
     _errorTokens.add(token.start);
@@ -480,10 +474,6 @@ class CssParser {
       }
       _advance();
     }
-  }
-
-  void _skipComments() {
-    // Comments are already filtered out of `_tokens`.
   }
 
   bool _isSelectorStart(CssToken token) {
@@ -1762,7 +1752,7 @@ class CssParser {
       end = token.end;
     }
     // No closing `)` before `;`/`}`/EOF.
-    args.end = _current.start;
+    args.end = math.max(end, args.start);
     _emitError(CssErrorCode.rightParenthesisExpected, _current);
     _lastEnd = args.end;
   }

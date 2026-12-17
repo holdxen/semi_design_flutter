@@ -53,6 +53,7 @@ class CssLintOptions {
     this.hexColorLength = CssLintSeverity.error,
     this.argumentsInColorFunction = CssLintSeverity.error,
     this.unknownProperties = CssLintSeverity.warning,
+    this.unknownAtRules = CssLintSeverity.warning,
     this.ieHack = CssLintSeverity.ignore,
     this.unknownVendorSpecificProperties = CssLintSeverity.ignore,
     this.propertyIgnoredDueToDisplay = CssLintSeverity.warning,
@@ -73,6 +74,7 @@ class CssLintOptions {
   final CssLintSeverity hexColorLength;
   final CssLintSeverity argumentsInColorFunction;
   final CssLintSeverity unknownProperties;
+  final CssLintSeverity unknownAtRules;
   final CssLintSeverity ieHack;
   final CssLintSeverity unknownVendorSpecificProperties;
   final CssLintSeverity propertyIgnoredDueToDisplay;
@@ -94,6 +96,7 @@ class CssLintOptions {
     hexColorLength: CssLintSeverity.ignore,
     argumentsInColorFunction: CssLintSeverity.ignore,
     unknownProperties: CssLintSeverity.ignore,
+    unknownAtRules: CssLintSeverity.ignore,
     ieHack: CssLintSeverity.ignore,
     unknownVendorSpecificProperties: CssLintSeverity.ignore,
     propertyIgnoredDueToDisplay: CssLintSeverity.ignore,

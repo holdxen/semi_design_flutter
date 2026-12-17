@@ -382,7 +382,6 @@ class SemiCodeEditor extends StatefulWidget {
   const SemiCodeEditor({
     super.key,
     this.controller,
-    this.handle,
     this.text,
     this.languageId = 'plaintext',
     this.options,
@@ -1021,6 +1020,332 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// custom row heights and view zones above the line are included.
   void _revealViewLine(int viewLine) {
     _scroll.revealLineMinimalInLayout(viewLine, _viewLayout());
+  }
+
+  // -------------------------------------------------------------------------
+  // Imperative view API (`ICodeEditor`): view state, reveal, geometry queries
+  // -------------------------------------------------------------------------
+
+  /// Maps a model line to a view line, clamped into the current view model.
+  int _clampViewLine(int modelLine) {
+    final int maxView = math.max(1, _viewModel.viewLineCount);
+    return _viewModel.modelToViewLine(modelLine, 1).clamp(1, maxView);
+  }
+
+  /// Vertical scroll offset that brings the view line into the requested
+  /// position, mirroring upstream `VerticalRevealType`.
+  double _scrollOffsetForReveal(
+    ViewLayout layout,
+    int viewLine,
+    MonacoRevealType revealType,
+  ) {
+    final double lineTop = layout.lineTop(viewLine);
+    final double lineBottom = layout.lineBottomIncludingAdjacentZone(viewLine);
+    final double lineHeight = math.max(1, lineBottom - lineTop);
+    final double viewportHeight = layout.viewportHeight;
+    final double scrollTop = layout.scrollTop;
+    final double viewportBottom = scrollTop + viewportHeight;
+    final bool fullyVisible =
+        lineTop >= scrollTop && lineBottom <= viewportBottom;
+
+    switch (revealType) {
+      case MonacoRevealType.simple:
+      case MonacoRevealType.bottom:
+        // Minimal scroll: only move when the line is outside the viewport.
+        if (lineTop < scrollTop) return lineTop;
+        if (lineBottom > viewportBottom) {
+          return math.max(0, lineBottom - viewportHeight);
+        }
+        return scrollTop;
+      case MonacoRevealType.center:
+        return math.max(0, lineTop - (viewportHeight - lineHeight) / 2);
+      case MonacoRevealType.centerIfOutsideViewport:
+        if (fullyVisible) return scrollTop;
+        return math.max(0, lineTop - (viewportHeight - lineHeight) / 2);
+      case MonacoRevealType.top:
+        return lineTop;
+      case MonacoRevealType.nearTop:
+        // Leave a ~20% (min 5 lines) gap above the target.
+        final double gap = math.max(
+          layout.lineHeight * 5,
+          viewportHeight * 0.2,
+        );
+        return math.max(0, lineTop - gap);
+      case MonacoRevealType.nearTopIfOutsideViewport:
+        if (fullyVisible) return scrollTop;
+        final double gap = math.max(
+          layout.lineHeight * 5,
+          viewportHeight * 0.2,
+        );
+        return math.max(0, lineTop - gap);
+    }
+  }
+
+  void _applyReveal(
+    int startModelLine,
+    int endModelLine,
+    MonacoRevealType revealType,
+  ) {
+    final ViewLayout layout = _viewLayout();
+    final int startView = _clampViewLine(startModelLine);
+    final int endView = _clampViewLine(endModelLine);
+    final int firstView = math.min(startView, endView);
+    final int lastView = math.max(startView, endView);
+    double target;
+    if (revealType == MonacoRevealType.simple ||
+        revealType == MonacoRevealType.bottom) {
+      // Range-aware minimal scroll.
+      final double? offset = layout.scrollOffsetToRevealRange(
+        firstView,
+        lastView,
+      );
+      if (offset == null) return;
+      target = offset;
+    } else {
+      target = _scrollOffsetForReveal(layout, firstView, revealType);
+    }
+    _scroll.setScrollPosition(top: target.clamp(0, layout.maxScrollTop));
+  }
+
+  void revealLine(
+    int lineNumber, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+  }) {
+    _applyReveal(lineNumber, lineNumber, revealType);
+  }
+
+  void revealLines(
+    int startLineNumber,
+    int endLineNumber, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+  }) {
+    _applyReveal(startLineNumber, endLineNumber, revealType);
+  }
+
+  void revealPosition(
+    Position position, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+    bool revealHorizontal = true,
+  }) {
+    _applyReveal(position.lineNumber, position.lineNumber, revealType);
+    if (revealHorizontal) {
+      final double x = (position.column - 1) * _metrics.charWidth;
+      final double viewportWidth = _scroll.viewportWidth;
+      final double scrollLeft = _scroll.scrollLeft;
+      double target = scrollLeft;
+      if (x < scrollLeft) {
+        target = x;
+      } else if (x > scrollLeft + viewportWidth) {
+        target = x - viewportWidth + _metrics.charWidth;
+      }
+      if (target != scrollLeft) {
+        _scroll.setScrollPosition(left: math.max(0, target));
+      }
+    }
+  }
+
+  void revealRange(
+    Range range, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+    bool revealHorizontal = true,
+  }) {
+    _applyReveal(range.startLineNumber, range.endLineNumber, revealType);
+    if (revealHorizontal) {
+      final double x =
+          (range.startColumn - 1) * _metrics.charWidth;
+      final double viewportWidth = _scroll.viewportWidth;
+      final double scrollLeft = _scroll.scrollLeft;
+      double target = scrollLeft;
+      if (x < scrollLeft) {
+        target = x;
+      } else if (x > scrollLeft + viewportWidth) {
+        target = x - viewportWidth + _metrics.charWidth;
+      }
+      if (target != scrollLeft) {
+        _scroll.setScrollPosition(left: math.max(0, target));
+      }
+    }
+  }
+
+  void setScrollPosition({double? top, double? left}) {
+    _scroll.setScrollPosition(top: top, left: left);
+  }
+
+  MonacoEditorViewState saveViewState() {
+    final List<int> collapsed = <int>[
+      for (final FoldingRegion region in _foldingRegions)
+        if (region.isCollapsed) region.startLine,
+    ];
+    return MonacoEditorViewState(
+      selections: List<Selection>.unmodifiable(_controller.selections),
+      scrollTop: _scroll.scrollTop,
+      scrollLeft: _scroll.scrollLeft,
+      collapsedFoldStartLines: List<int>.unmodifiable(collapsed),
+    );
+  }
+
+  void restoreViewState(MonacoEditorViewState? state) {
+    if (state == null) return;
+    // Selections first: an empty list leaves the cursor alone (upstream).
+    if (state.selections.isNotEmpty) {
+      _controller.setSelections(state.selections);
+    }
+    // Folds: mark the matching regions collapsed, mirroring `_toggleFold`.
+    final Set<int> collapsed = state.collapsedFoldStartLines.toSet();
+    final List<FoldingRegion> next = <FoldingRegion>[
+      for (final FoldingRegion fold in _foldingRegions)
+        FoldingRegion(
+          startLine: fold.startLine,
+          endLine: fold.endLine,
+          isCollapsed: collapsed.contains(fold.startLine),
+        ),
+    ];
+    if (!_sameFoldingRegions(next, _foldingRegions)) {
+      setState(() => _foldingRegions = next);
+      _viewModel.setCollapsedRegions(
+        next.where((FoldingRegion fold) => fold.isCollapsed),
+      );
+    }
+    // Scroll last: fold changes rebuild the view model, so apply the offset
+    // against the fresh layout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scroll.setScrollPosition(
+        top: state.scrollTop,
+        left: state.scrollLeft,
+      );
+    });
+  }
+
+  List<Range> get visibleRanges {
+    final ViewLayout layout = _viewLayout();
+    final int first = layout.firstVisibleLine;
+    final int last = layout.lastVisibleLine;
+    final Document document = _controller.model;
+    final int lineCount = document.getLineCount();
+    final List<Range> ranges = <Range>[];
+    int? runStart;
+    int? runEnd;
+    for (int viewLine = first; viewLine <= last; viewLine++) {
+      final int modelLine = _viewModel.getModelLineNumber(viewLine);
+      if (modelLine < 1 || modelLine > lineCount) continue;
+      if (runStart == null) {
+        runStart = modelLine;
+        runEnd = modelLine;
+      } else if (modelLine == runEnd! + 1) {
+        runEnd = modelLine;
+      } else {
+        ranges.add(_lineRange(document, runStart, runEnd));
+        runStart = modelLine;
+        runEnd = modelLine;
+      }
+    }
+    if (runStart != null) {
+      ranges.add(_lineRange(document, runStart, runEnd!));
+    }
+    return ranges;
+  }
+
+  Range _lineRange(Document document, int startLine, int endLine) {
+    return Range(
+      startLine,
+      1,
+      endLine,
+      document.getLineMaxColumn(endLine),
+    );
+  }
+
+  double? getTopForLineNumber(int lineNumber) {
+    if (!mounted) return null;
+    final ViewLayout layout = _viewLayout();
+    if (lineNumber <= 0) return _metrics.paddingTop;
+    final int viewLine = _clampViewLine(lineNumber);
+    return layout.lineTop(viewLine);
+  }
+
+  double? getBottomForLineNumber(int lineNumber) {
+    if (!mounted) return null;
+    final ViewLayout layout = _viewLayout();
+    if (lineNumber <= 0) return _metrics.paddingTop;
+    final int viewLine = _clampViewLine(lineNumber);
+    return layout.lineBottomIncludingAdjacentZone(viewLine);
+  }
+
+  ({double top, double left, double height})? getScrolledVisiblePosition(
+    Position position,
+  ) {
+    if (!mounted) return null;
+    final Position viewPosition = _viewModel.modelToViewPosition(position);
+    final ViewLayout layout = _viewLayout();
+    final double top =
+        layout.lineTop(viewPosition.lineNumber) - _scroll.scrollTop;
+    final double left =
+        (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    return (top: top, left: left, height: layout.lineHeight);
+  }
+
+  /// Registers the view-level commands this widget owns (fold/unfold and the
+  /// pickers/actions that only exist while the editor is mounted). Ids are
+  /// tracked so a host-owned controller stops advertising them on dispose or
+  /// controller swap, matching upstream disposable command registrations.
+  void _registerViewCommands() {
+    // `contrib/folding`: fold/unfold the region at the cursor. Gated by the
+    // `foldingEnabled` context key the controller binds from `editor.folding`.
+    _registerViewCommand('editor.fold', (_) => _foldAtCursor(collapse: true));
+    _registerViewCommand('editor.unfold', (_) => _foldAtCursor(collapse: false));
+    _registerViewCommand(
+      'editor.toggleFold',
+      (_) => _foldAtCursor(collapse: null),
+    );
+    _registerViewCommand('editor.foldAll', (_) => _foldAll(collapse: true));
+    _registerViewCommand('editor.unfoldAll', (_) => _foldAll(collapse: false));
+  }
+
+  void _registerViewCommand(
+    String id,
+    void Function(Object? argument) handler,
+  ) {
+    _controller.registerCommand(id, handler, allowReadOnly: true);
+    _registeredViewCommandIds.add(id);
+  }
+
+  /// Folds/unfolds the innermost foldable region containing the primary cursor.
+  /// [collapse] null toggles.
+  void _foldAtCursor({required bool? collapse}) {
+    if (!_options.folding) return;
+    final int line = _controller.primarySelection.positionLineNumber;
+    FoldingRegion? target;
+    for (final FoldingRegion region in _foldingRegions) {
+      if (!region.isFoldable) continue;
+      if (line >= region.startLine && line <= region.endLine) {
+        if (target == null ||
+            region.endLine - region.startLine <
+                target.endLine - target.startLine) {
+          target = region;
+        }
+      }
+    }
+    if (target == null) return;
+    final bool nextCollapsed = collapse ?? !target.isCollapsed;
+    if (nextCollapsed == target.isCollapsed) return;
+    _toggleFold(target);
+  }
+
+  void _foldAll({required bool collapse}) {
+    if (!_options.folding) return;
+    final List<FoldingRegion> next = <FoldingRegion>[
+      for (final FoldingRegion fold in _foldingRegions)
+        FoldingRegion(
+          startLine: fold.startLine,
+          endLine: fold.endLine,
+          isCollapsed: fold.isFoldable ? collapse : fold.isCollapsed,
+        ),
+    ];
+    if (_sameFoldingRegions(next, _foldingRegions)) return;
+    setState(() => _foldingRegions = next);
+    _viewModel.setCollapsedRegions(
+      next.where((FoldingRegion fold) => fold.isCollapsed),
+    );
   }
 
   MonacoEditorOptions get _options => _controller.options;
@@ -11491,6 +11816,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final MonacoEditorOptions options = _options;
     final Document document = _controller.model;
     final double gutterWidth = _gutterWidth();
+    final List<MonacoContentWidget> contentWidgets = _effectiveContentWidgets;
+    final List<MonacoOverlayWidget> overlayWidgets = _effectiveOverlayWidgets;
+    final List<EditorGlyphMarker> glyphMarkers = _effectiveGlyphMarkers;
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double glyphWidth = options.glyphMargin ? _metrics.lineHeight : 0;
@@ -11523,7 +11851,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                         metrics: _metrics,
                         scroll: _scroll,
                         colors: _theme.colors,
-                        markers: widget.glyphMarkers,
+                        markers: glyphMarkers,
                         viewModel: _viewModel,
                         width: _metrics.lineHeight,
                         lineHeights: _lineHeights,
@@ -11729,7 +12057,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                     ),
                                   ),
                                 ),
-                                if (widget.contentWidgets.isNotEmpty)
+                                if (contentWidgets.isNotEmpty)
                                   Positioned.fill(
                                     child: ListenableBuilder(
                                       listenable: _scroll,
@@ -11743,7 +12071,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                               children: <Widget>[
                                                 for (final MonacoContentWidget
                                                     contentWidget
-                                                    in widget.contentWidgets)
+                                                    in contentWidgets)
                                                   _buildContentWidget(
                                                     contentWidget,
                                                   ),
@@ -11988,7 +12316,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                   ),
                                 _buildMessageOverlay(constraints),
                                 for (final MonacoOverlayWidget overlay
-                                    in widget.overlayWidgets)
+                                    in overlayWidgets)
                                   Positioned.fill(
                                     child: Transform.translate(
                                       offset: overlay.offset,

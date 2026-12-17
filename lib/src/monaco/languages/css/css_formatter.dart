@@ -434,8 +434,6 @@ class _BeautifyOptions {
   final int? wrapLineLength;
 }
 
-const String _lineBreak = '\n';
-
 class _InputScanner {
   _InputScanner(this.input)
     : _length = input.length,
