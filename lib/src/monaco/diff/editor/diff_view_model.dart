@@ -21,6 +21,7 @@ import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../diff.dart';
 import 'diff_editor_options.dart' show DiffAlgorithm;
+import 'diff_true_inline.dart' show allowsTrueInlineDiffRendering;
 import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';
 
@@ -600,6 +601,21 @@ class DiffModel {
 
   /// Renders the inline / unified variant: one column, with removed rows shown
   /// above the modified rows that replace them.
+  ///
+  /// With [useTrueInlineView] (`experimental.useTrueInlineView` while the
+  /// layout is inline) the deleted content of a mapping that
+  /// [allowsTrueInlineDiffRendering] is *not* rendered as separate deleted rows
+  /// (upstream skips the deleted-code view zone for it,
+  /// `diffEditorViewZones.ts`) but is injected into the modified row before the
+  /// mapped modified range, mirroring `diffEditorDecorations.ts`'s
+  /// `before: { content: deletedText, inlineClassName: 'inline-deleted-text' }`
+  /// decoration. Two upstream details are not representable here and are
+  /// deliberate, documented deviations:
+  ///
+  ///   * no `before` content slot — the port's inline pane is a synthetic
+  ///     display document, so the deleted text becomes display-row text;
+  ///   * no `text-decoration: line-through` — `EditorDecoration.inline` paints
+  ///     the `diffEditor.removedTextBackground` fill only.
   UnifiedDiffRender renderUnified({
     required SemiDiffTheme theme,
     bool hideUnchangedRegions = false,
@@ -611,8 +627,65 @@ class DiffModel {
     bool persistentCollapseControl = false,
     bool compactMode = false,
     bool hideOriginalLineNumbers = false,
+    bool useTrueInlineView = false,
   }) {
-    final List<DiffRow> base = unifiedRows;
+    // 1:1: `diffEditorViewZones.ts` skips the inline delete view zone when
+    // `useTrueInlineDiffRendering && allowsTrueInlineDiffRendering(a.diff)`.
+    final Set<int> inlineOriginalLines = <int>{};
+    final Map<int, _TrueInlineLineText> inlineTextByModifiedLine =
+        <int, _TrueInlineLineText>{};
+    final List<bool> inlineChange = List<bool>.filled(changes.length, false);
+    if (useTrueInlineView) {
+      for (int index = 0; index < changes.length; index++) {
+        final DetailedLineRangeMapping change = changes[index];
+        if (!allowsTrueInlineDiffRendering(change)) continue;
+        inlineChange[index] = true;
+        for (
+          int line = change.original.startLineNumber;
+          line < change.original.endLineNumberExclusive;
+          line++
+        ) {
+          inlineOriginalLines.add(line);
+        }
+        // `diffEditorDecorations.ts` only emits the `deleted-text` decoration
+        // in the both-sides-non-empty branch; pure insertions/deletions keep
+        // the whole-line decorations (and their paint disappears with the
+        // skipped deleted rows, exactly like upstream's hidden original pane).
+        if (change.original.isEmpty || change.modified.isEmpty) continue;
+        final List<_InlineDeletedChunk> chunks =
+            <_InlineDeletedChunk>[
+              for (final RangeMapping mapping
+                  in change.innerChanges ?? const <RangeMapping>[])
+                if (_valueInRange(originalSource, mapping.originalRange)
+                    case final String deleted when deleted.isNotEmpty)
+                  _InlineDeletedChunk(
+                    column: mapping.modifiedRange.startColumn,
+                    text: deleted,
+                  ),
+            ];
+        for (final _InlineDeletedChunk chunk in chunks) {
+          final int line = _modifiedLineOfChunk(change, chunk);
+          inlineTextByModifiedLine.putIfAbsent(
+            line,
+            () => _TrueInlineLineText(
+              modifiedSource[line - 1],
+              chunksForLine: <_InlineDeletedChunk>[
+                for (final _InlineDeletedChunk other in chunks)
+                  if (_modifiedLineOfChunk(change, other) == line) other,
+              ],
+            ),
+          );
+        }
+      }
+    }
+
+    final List<DiffRow> base = <DiffRow>[
+      for (final DiffRow row in unifiedRows)
+        if (!(row.kind == DiffRowKind.deleted &&
+            row.originalLine != null &&
+            inlineOriginalLines.contains(row.originalLine)))
+          row,
+    ];
 
     final List<_UnchangedRun> runs = hideUnchangedRegions
         ? _unchangedRuns(base, contextLineCount, minimumLineCount)

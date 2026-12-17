@@ -57,6 +57,11 @@ import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';
 import 'diff_view_model.dart';
 
+// The predicates' upstream file is `diffEditorViewZones.ts`; they live in
+// `diff_true_inline.dart` to keep the import graph acyclic (see that file).
+export 'diff_true_inline.dart'
+    show allowsTrueInlineDiffRendering, rangeIsSingleLine;
+
 /// Height in px of a collapsed band's placeholder zone.
 ///
 /// 1:1: `hideUnchangedRegionsFeature.ts` `new PlaceholderViewZone(d, compactControl ? 40 : 24)`.

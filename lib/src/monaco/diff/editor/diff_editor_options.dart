@@ -19,6 +19,7 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../range_mapping.dart' show DetailedLineRangeMapping;
+import 'diff_true_inline.dart' show allowsTrueInlineDiffRendering;
 
 /// Upstream `diffEditor.diffWordWrap`: `'off' | 'on' | 'inherit'`.
 ///
@@ -128,21 +129,28 @@ class DiffExperimentalOptions {
   /// and `useTrueInlineDiffRendering = !renderSideBySide && trueInlineDiffRenderingEnabled`
   /// (`diffEditorOptions.ts`), then:
   ///
-  ///   * `components/diffEditorDecorations.ts` emits a `deleted-text`
-  ///     decoration with `before: { content: deletedText, inlineClassName:
-  ///     'inline-deleted-text' }` on the modified range instead of a separate
-  ///     deleted view zone;
-  ///   * `components/diffEditorViewZones/diffEditorViewZones.ts` skips the
-  ///     ordinary inline delete view zone for a mapping that
-  ///     `allowsTrueInlineDiffRendering` (a single-line-range replacement);
-  ///   * `diffEditorOptions.ts` `isSimpleDiff` additionally accepts such
-  ///     mappings, which feeds compact mode.
-  ///
-  /// The port is **not wired**: its decoration primitives (`EditorDecoration`)
-  /// have no `before`/`after` inline content, so the deleted text cannot be
-  /// painted inside the modified line; the inline view still renders the deleted
-  /// rows above the inserted ones (`SemiDiffEditor.renderUnified`). Recorded as
-  /// the remaining `useTrueInlineView` gap.
+///   * `components/diffEditorDecorations.ts` emits a `deleted-text`
+///     decoration with `before: { content: deletedText, inlineClassName:
+///     'inline-deleted-text' }` on the modified range instead of a separate
+///     deleted view zone;
+///   * `components/diffEditorViewZones/diffEditorViewZones.ts` skips the
+///     ordinary inline delete view zone for a mapping that
+///     `allowsTrueInlineDiffRendering` (every inner change single-line on both
+///     sides, or deleting nothing at `(1, 1)`);
+///   * `diffEditorOptions.ts` `isSimpleDiff` additionally accepts such
+///     mappings, which feeds compact mode.
+///
+/// The port wires it through the same two gates
+/// ([DiffEditorOptions.trueInlineDiffRenderingEnabled] /
+/// [DiffEditorOptions.useTrueInlineDiffRendering]) and the shared
+/// [allowsTrueInlineDiffRendering] predicate. Its inline layout is a synthetic
+/// display document ([DiffModel.renderUnified] in `diff_view_model.dart`), so
+/// the upstream `before` content decoration becomes an inline deleted-text
+/// chunk injected into the modified display row. Two upstream decoration
+/// details are not paintable with the port's primitives and are documented
+/// there: `text-decoration: line-through` (the port paints the
+/// `diffEditor.removedTextBackground` fill only) and a real `before` content
+/// slot (`EditorDecoration` has no before/after inline content).
   final bool useTrueInlineView;
 
   DiffExperimentalOptions copyWith({
@@ -359,11 +367,20 @@ class DiffEditorOptions {
 
   /// `diffEditor.renderMarginRevertIcon` (default `true`).
   ///
-  /// The port's read-only `SemiDiffEditor` renders no per-hunk revert
-  /// affordances, so this option is currently inert (documented gap).
+  /// Feeds `shouldRenderOldRevertArrows`; the widget renders one glyph-margin
+  /// revert arrow per hunk while that derived flag is on (see
+  /// `SemiDiffEditor.renderMarginRevertIcon`).
   final bool renderMarginRevertIcon;
 
   /// `diffEditor.renderGutterMenu` (default `true`).
+  ///
+  /// Upstream `features/gutterFeature.ts`: while on, the diff editor reserves a
+  /// 35 px split gutter between the panes for a per-hunk / selection action
+  /// toolbar (`MenuId.DiffEditorHunkToolbar` / `DiffEditorSelectionToolbar`)
+  /// and only creates the old revert-arrow feature when it is off
+  /// (`shouldRenderOldRevertArrows`). The port renders the same split-gutter
+  /// `Revert` toolbar (it has no workbench menu service, so Revert is the
+  /// built-in action).
   final bool renderGutterMenu;
 
   /// `diffEditor.maxComputationTime` in milliseconds (default `5000`).
@@ -428,6 +445,19 @@ class DiffEditorOptions {
     required bool readOnly,
   }) =>
       renderMarginRevertIcon && renderSideBySide && !readOnly && !renderGutterMenu;
+
+  /// 1:1: `DiffEditorOptions.trueInlineDiffRenderingEnabled`
+  /// (`diffEditorOptions.ts`): `experimental.useTrueInlineView`.
+  bool get trueInlineDiffRenderingEnabled => experimental.useTrueInlineView;
+
+  /// 1:1: `DiffEditorOptions.useTrueInlineDiffRendering`:
+  /// `!renderSideBySide && trueInlineDiffRenderingEnabled`.
+  ///
+  /// The effective layout is passed in because the port keeps it on
+  /// [DiffEditorLayoutController], like upstream keeps it in the same options
+  /// object.
+  bool useTrueInlineDiffRendering({required bool renderSideBySide}) =>
+      !renderSideBySide && trueInlineDiffRenderingEnabled;
 
   /// `diffEditor.renderSideBySideInlineBreakpoint` (default `900`).
   final int renderSideBySideInlineBreakpoint;
@@ -616,16 +646,32 @@ class DiffEditorOptions {
 /// Whether a mapping can be rendered inline without losing information.
 ///
 /// 1:1: upstream `isSimpleDiff` — every mapping must be a pure insertion
-/// (`original` is empty) or a pure deletion (`modified` is empty), or (with
-/// `experimental.useTrueInlineView`) a single-line-range replacement. The
-/// Dart port has no true-inline rendering yet, so the third arm is never
-/// taken; callers pass the mapping list from the computed diff.
-bool isSimpleDiffMapping(DetailedLineRangeMapping mapping) =>
-    mapping.original.isEmpty || mapping.modified.isEmpty;
+/// (`original` is empty) or a pure deletion (`modified` is empty), or — when
+/// `supportsTrueDiffRendering` (`trueInlineDiffRenderingEnabled`) —
+/// a mapping [allowsTrueInlineDiffRendering] can render as inline deleted text.
+///
+/// ```ts
+/// return diff.mappings.every(m => isInsertion(m.lineRangeMapping) || isDeletion(m.lineRangeMapping)
+///     || (supportsTrueDiffRendering && allowsTrueInlineDiffRendering(m.lineRangeMapping)));
+/// ```
+bool isSimpleDiffMapping(
+  DetailedLineRangeMapping mapping, {
+  bool supportsTrueDiffRendering = false,
+}) =>
+    mapping.original.isEmpty ||
+    mapping.modified.isEmpty ||
+    (supportsTrueDiffRendering && allowsTrueInlineDiffRendering(mapping));
 
 /// Whether every mapping of a diff is simple ([isSimpleDiffMapping]).
-bool isSimpleLineDiff(Iterable<DetailedLineRangeMapping> changes) =>
-    changes.every(isSimpleDiffMapping);
+bool isSimpleLineDiff(
+  Iterable<DetailedLineRangeMapping> changes, {
+  bool supportsTrueDiffRendering = false,
+}) => changes.every(
+  (DetailedLineRangeMapping mapping) => isSimpleDiffMapping(
+    mapping,
+    supportsTrueDiffRendering: supportsTrueDiffRendering,
+  ),
+);
 
 /// Mutable width-based layout state derived from [DiffEditorOptions].
 ///
